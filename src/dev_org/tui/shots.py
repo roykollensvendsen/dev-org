@@ -12,6 +12,8 @@ the folder, named after the screen.
 from __future__ import annotations
 
 import asyncio
+import html
+import re
 import sys
 from pathlib import Path
 
@@ -27,10 +29,10 @@ SEED = 11
 SCREENS = ("org", "places", "needs", "follow", "moves", "versions")
 
 
-async def _take(world: World) -> dict[str, str]:
+async def _take(world: World, size: tuple[int, int] = SIZE) -> dict[str, str]:
     pictures: dict[str, str] = {}
     app = DevOrgTop(world)
-    async with app.run_test(size=SIZE) as pilot:
+    async with app.run_test(size=size) as pilot:
         app.speed = 0
         app.animation_level = "none"
         app.timer.pause()
@@ -60,6 +62,26 @@ def write(folder: Path, world: World | None = None) -> list[Path]:
         path.write_text(svg, encoding="utf-8")
         written.append(path)
     return written
+
+
+#: The widths the likeness gate compares main and a PR at (issue #1789).
+LIKENESS_WIDTHS = (80, 120)
+
+_SVG_TEXT = re.compile(r"<text[^>]*>(.*?)</text>", re.DOTALL)
+
+
+def screen_text(svg: str) -> str:
+    """The plain text a picture shows, without its colours or positions."""
+    return "".join(html.unescape(part) for part in _SVG_TEXT.findall(svg)).replace("\xa0", " ")
+
+
+def take_texts(world: World | None = None) -> dict[str, str]:
+    """The text of each screen at each width of :data:`LIKENESS_WIDTHS`, keyed ``<screen>@<width>``."""
+    texts: dict[str, str] = {}
+    for width in LIKENESS_WIDTHS:
+        shots = asyncio.run(_take(world if world is not None else World(seed=SEED), (width, SIZE[1])))
+        texts.update({f"{name}@{width}": screen_text(svg) for name, svg in shots.items()})
+    return texts
 
 
 def main(argv: list[str] | None = None) -> int:
