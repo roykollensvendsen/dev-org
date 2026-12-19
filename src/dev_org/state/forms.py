@@ -256,6 +256,11 @@ def scratch_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "work" / "scratch"
 
 
+def attempt_tmp_dir(root: Path | str | None = None) -> Path:
+    """The folder holding one ``TMPDIR`` folder per running attempt (issue #1803)."""
+    return _root(root) / "tmp"
+
+
 def dir_size(path: Path | str) -> int:
     """The number of bytes a folder and everything in it occupy on disk.
 
@@ -306,6 +311,7 @@ def _word(part: str) -> str:
 __all__ = [
     "BRANCH_PREFIX",
     "TMUX_SESSION",
+    "attempt_tmp_dir",
     "branch",
     "ci_hold_path",
     "config_dir",
