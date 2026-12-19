@@ -161,8 +161,9 @@ def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
     # The Stats tab came after the demo (issue #1449): its own demo,
     # stats_demo.py, is the reference for it, so the strip reads without it
     # and the underline below the strip, which it shifts, is left out. The
-    # Quality tab (issue #1668) is read the same way: quality_demo.py is its reference.
-    strip = moved[view].replace("HistoryStatsQualityWhere", "HistoryWhere")
+    # Quality tab (issue #1668) is read the same way: quality_demo.py is its reference,
+    # and so is the Upkeep tab (issue #1839), whose reference is upkeep_demo.py.
+    strip = moved[view].replace("HistoryStatsQualityUpkeepWhere", "HistoryWhere")
     *body, keys = _without_underline(strip.replace("HistoryStatsWhere", "HistoryWhere"))
     *demo_body, demo_keys = _without_underline(reference[view])
     assert body == demo_body
