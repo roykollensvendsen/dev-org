@@ -1,13 +1,16 @@
 """Merge-side stalls read from the merge pass's own records (issue #1750).
 
 Each ``loop.merge`` record carries the pass's message, which names every PR
-the pass looked at in queue order as ``#12 (why)``. Three stalls show in a
+the pass looked at in queue order as ``#12 (why)``. Four stalls show in a
 run of those messages, and each finding names the pull requests it covers:
 
 - ``merge-conflict-at-head``: the first PR a pass names is in conflict while
   PRs behind it are green, so the queue waits on the conflict;
 - ``merge-red-past-limit``: a ready PR named with failing checks on every
   pass for longer than the limit;
+- ``merge-ready-passed-over``: a green, ready PR named but not merged on
+  every pass for longer than the limit, outside a conflict at the head
+  (issue #1775);
 - ``merge-hold-put-back``: a PR held by the operator's hold label, then seen
   without it (the owner took it off), then held again.
 
@@ -110,25 +113,44 @@ def _conflict_at_head(passes: list[_Pass], until: datetime) -> list[MergeStall]:
     ]
 
 
-def _red_past_limit(passes: list[_Pass], until: datetime, limit_s: int) -> list[MergeStall]:
-    red_since: dict[str, datetime] = {}
-    worst: dict[str, tuple[datetime, datetime, str]] = {}
+def _longest_runs(
+    passes: list[_Pass], until: datetime, holds: Callable[[str], bool]
+) -> dict[str, tuple[datetime, datetime, str]]:
+    """Each PR's last unbroken run of passes whose reason ``holds``: start, end, and the reason."""
+    since: dict[str, datetime] = {}
+    last_run: dict[str, tuple[datetime, datetime, str]] = {}
     for one in passes:
         named = dict(one.named)
-        for pr in list(red_since):
-            if pr not in named or not _RED.search(named[pr]):
-                del red_since[pr]
+        for pr in [pr for pr in since if pr not in named or not holds(named[pr])]:
+            del since[pr]
         for pr, why in one.named:
-            if _RED.search(why) and not _NOT_READY.search(why):
-                start = red_since.setdefault(pr, one.at)
-                worst[pr] = (start, one.at, why)
+            if holds(why):
+                last_run[pr] = (since.setdefault(pr, one.at), one.at, why)
+    return {pr: (start, until if pr in since else last, why) for pr, (start, last, why) in last_run.items()}
+
+
+def _red_past_limit(passes: list[_Pass], until: datetime, limit_s: int) -> list[MergeStall]:
     stalls = []
-    for pr, (start, last, why) in sorted(worst.items()):
-        end = until if pr in red_since else last
+    runs = _longest_runs(passes, until, lambda why: bool(_RED.search(why)) and not _NOT_READY.search(why))
+    for pr, (start, end, why) in sorted(runs.items()):
         if (end - start).total_seconds() > limit_s:
             summary = f"{pr} stayed red for {_minutes(start, end)} minutes while ready: {why}"
             evidence = {"since": start.isoformat(), "reason": why, "limit_s": limit_s}
             stalls.append(MergeStall("merge-red-past-limit", summary, (pr,), _minutes(start, end), evidence))
+    return stalls
+
+
+def _ready_passed_over(
+    passes: list[_Pass], until: datetime, limit_s: int, covered: set[str]
+) -> list[MergeStall]:
+    """A green, ready PR the pass named but did not merge for longer than the limit (issue #1775)."""
+    stalls = []
+    for pr, (start, end, why) in sorted(_longest_runs(passes, until, _green).items()):
+        if pr not in covered and (end - start).total_seconds() > limit_s:
+            waited = _minutes(start, end)
+            summary = f"{pr} was ready but passed over for {waited} minutes: {why}"
+            evidence = {"since": start.isoformat(), "reason": why, "limit_s": limit_s}
+            stalls.append(MergeStall("merge-ready-passed-over", summary, (pr,), waited, evidence))
     return stalls
 
 
@@ -163,9 +185,12 @@ def merge_stalls(
 ) -> list[MergeStall]:
     """The merge-side stalls in the merge pass's records of one window."""
     passes = _passes(records, moment)
+    conflicts = _conflict_at_head(passes, until)
+    covered = {pr for stall in conflicts for pr in stall.subjects}
     return [
-        *_conflict_at_head(passes, until),
+        *conflicts,
         *_red_past_limit(passes, until, red_limit_s),
+        *_ready_passed_over(passes, until, red_limit_s, covered),
         *_hold_put_back(passes, until),
     ]
 

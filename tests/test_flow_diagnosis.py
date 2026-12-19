@@ -296,3 +296,37 @@ def test_a_window_without_merge_stall_has_no_merge_finding() -> None:
     after = diagnose([*_sixteenth(), *quiet], since=SINCE, until=NOW).findings
     assert not [f for f in after if f.kind.startswith("merge-")]
     assert after == before
+
+
+def test_a_ready_pr_passed_over_past_the_limit_names_its_wait() -> None:
+    """Issue #1775: a green PR left unmerged on every pass past the limit is a merge-side finding."""
+    found = _kinds(_passes(*["passed over #1640 (green, waits for the next pass)"] * 5))
+    finding = found["merge-ready-passed-over"]
+    assert finding.subjects == ("PR #1640",)  # type: ignore[attr-defined]
+    assert finding.minutes == 110  # type: ignore[attr-defined]  # first pass at 10 min, window ends at 120
+
+
+def test_a_ready_pr_passed_over_under_the_limit_is_no_finding() -> None:
+    passes = _passes("passed over #1640 (green)", "passed over #1640 (green)", every=1)
+    short = diagnose(passes, since=SINCE, until=SINCE + timedelta(minutes=5))
+    assert "merge-ready-passed-over" not in {f.kind for f in short.findings}
+
+
+def test_replayed_eighteenth_merge_stall_names_pr_1187_and_its_wait() -> None:
+    """Issue #1775: the 13.24 (Oslo) trace names PR #1187 as the conflicting head, with minutes."""
+    trace = Path(__file__).parent / "fixtures" / "trace_20261218_merge_stall.jsonl"
+    until = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)
+    result = diagnose(follow_trace.read_trace(trace), since=until - timedelta(hours=1), until=until)
+    kinds = {finding.kind: finding for finding in result.findings}
+    head = kinds["merge-conflict-at-head"]
+    assert head.subjects[0] == "PR #1187"
+    assert head.minutes == 54  # from the pass at 12.30 (Oslo) until 13.24 (Oslo)
+    assert "merge-ready-passed-over" not in kinds  # PR #1597 waits behind the head, named there
+
+
+def test_a_window_with_no_merge_record_has_no_merge_finding() -> None:
+    """Issue #1775: without any merge pass record, the findings are the engine side's alone."""
+    result = diagnose(_sixteenth(), since=SINCE, until=NOW)
+    assert not [f for f in result.findings if f.kind.startswith("merge-")]
+    assert {f.kind for f in result.findings} >= {"engine-stops-early"}
+    assert {step.number: step.state for step in result.steps}[8] == "missing"
