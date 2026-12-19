@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_draft_closes_after_three import _Gateway, _git, _repo, _runner, _StepEngine
 
-from dev_org.core import attempt_count, ci_budget
+from dev_org.core import attempt_count, checks_handback, ci_budget
 from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 
 if TYPE_CHECKING:
@@ -25,6 +25,17 @@ SKIPPED = "Skipped here: `tests/test_pg.py::test_store` needs PostgreSQL; CI dec
 CLAIMED = "Claimed: `tests/test_x.py::test_y` passed; the checks did not."
 NOT_MET = "Not met: `tests/test_x.py::test_y` failed."
 CHECKED = "Checked: `tests/test_x.py::test_z` passed."
+
+
+@pytest.fixture(autouse=True)
+def _no_fix_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These deliveries end after one engine turn, as the tests were written for.
+
+    Without git's 10-second pause (#1959) a 60-second budget leaves room for
+    the extra turn that hands red checks back to the engine; that turn has its
+    own tests, and here it would only change what the second delivery pushes.
+    """
+    monkeypatch.setattr(checks_handback, "worth_a_turn", lambda **_: False)
 
 
 def _outcome(*lines: str, checks_failed: bool = False) -> AttemptOutcome:
