@@ -82,6 +82,7 @@ COMMAND_HELP: dict[str, str] = {
     "sessions": "register or revoke a client session for an actor",
     "send": "send a low-level message to a session or role",
     "needs": "what waits on you, each item with the command that answers it",
+    "lessons": "the written lessons by category, with counts",
     "modules": "the module graph: each module, the contracts it provides, each use",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "places": "where work runs: each place, lanes busy, spend against the cap",
@@ -455,6 +456,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "needs": (
         Option(("--json",), "print what needs you as one dev-org.view.v1 document", action="store_true"),
     ),
+    "lessons": (),
     "modules": (Option(("--json",), "print the module graph as one JSON document", action="store_true"),),
     "who": (
         _REPO,

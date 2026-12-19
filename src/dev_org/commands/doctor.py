@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import checkout_staleness, cli_shell, cli_view, hub_facts, loop_control, profile, service
+from dev_org.commands import lessons
 from dev_org.core import delivery as delivery_core
 from dev_org.core import hub_checks, keep, record
 from dev_org.core import processes as proc
@@ -610,6 +611,9 @@ def doctor(args: argparse.Namespace) -> int:
         ordered.append(kept)
     if stale is not None:
         ordered.append(stale)
+    lesson_note = lessons.doctor_note()
+    if lesson_note is not None:
+        ordered.append(Row(*lesson_note))
     ordered.extend(missing)
     state_width = max(len(row.state) for row in ordered) + STATE_PAD
 
