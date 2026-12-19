@@ -161,7 +161,7 @@ def lessons(args: argparse.Namespace) -> int:
     del args
     grouped = by_category()
     total = sum(len(ids) for ids in grouped.values())
-    cli_shell.result(f"{total} lessons in {LESSONS_DIR}")
+    cli_shell.result(f"{total} lessons in docs/lessons/")
     for category in (*CATEGORIES, *sorted(set(grouped) - set(CATEGORIES))):
         ids = grouped.get(category, [])
         cli_shell.result(f"{category}: {len(ids)}")
