@@ -1,0 +1,219 @@
+"""The loop's board reads: what is open on the board right now (issue #1867).
+
+Moved out of ``dev_org.service`` without a change in behaviour; the service
+keeps its old names as aliases until its callers move here (slice S6 of
+docs/design/module-map.md).
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+
+from dev_org import gh_auth
+from dev_org.core.board import BoardIssue, dependency_states, pr_claims
+from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.labels import ensure as ensure_labels
+from dev_org.core.slice_parser import parse_issue
+from dev_org.gateway import dependency_reads
+from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+
+
+def gh() -> str:
+    """The gh executable's absolute path (S607: no partial path)."""
+    found = shutil.which("gh")
+    if not found:
+        message = "gh is not installed"
+        raise DeliveryError(message)
+    return found
+
+
+def ensure_loop_labels(repo: str) -> tuple[str, ...]:
+    """Create the BOARD-R9 labels a loop start finds missing, never an area: one.
+
+    The loop knows exactly the table's labels. An existing label keeps its
+    colour and description; a missing one is created with the description
+    the table gives. Best effort: an unreadable or unwritable board leaves
+    the loop to run as before, since labels only steer the pick.
+    """
+    if repo.startswith("local:"):
+        return ()
+    gh_path = gh()
+    probe = gh_auth.run_gh(
+        [gh_path, "label", "list", "-R", repo, "--limit", "200", "--json", "name"], repo=repo
+    )
+    if probe.returncode != 0:
+        return ()
+    try:
+        listed = json.loads(probe.stdout)
+    except ValueError:
+        return ()
+    existing = {str(item.get("name")) for item in listed if isinstance(item, dict) and item.get("name")}
+
+    def create(name: str, description: str) -> None:
+        gh_auth.run_gh(
+            [gh_path, "label", "create", name, "-R", repo, "--description", description], repo=repo
+        )
+
+    return ensure_labels(existing, create)
+
+
+def branch_issue_number(branch: str) -> str:
+    """The bare issue number a delivery branch names, or "" when it names none.
+
+    Reads ``devorg/<n>-<slug>`` and the generation-1 ``devorg-t-GH-<n>-fix``
+    form alike, so the board can tell whether an issue already has an open PR
+    whichever of dev-org's own branch shapes carries it. A person's branch, or
+    a branch that is not dev-org's, yields "" so it never claims an issue.
+    """
+    text = str(branch or "")
+    if text.startswith("devorg-t-GH-"):
+        return text[len("devorg-t-GH-") :].split("-", 1)[0]
+    if text.startswith("devorg/"):
+        return text[len("devorg/") :].split("-", 1)[0]
+    return ""
+
+
+def fetch_open_issues(repo: str) -> list[BoardIssue]:
+    """Open issues as the selector sees them, from the authenticated board.
+
+    ``repo`` is either a GitHub ``owner/name`` or ``local:<directory>`` for
+    the file-based board adapter (issue #335 AC4): a local board lets a
+    developer exercise the selection and the loop end-to-end without a live
+    board or GitHub token, which is what the synthetic-board acceptance case
+    A87 demands. A PR for the same branch counts as already in flight, so
+    the loop does not start a second delivery for it.
+    """
+    if repo.startswith("local:"):
+        return fetch_local_issues(repo.removeprefix("local:"))
+    gh_path = gh()
+    # --limit 500: gh defaults to the 30 newest open issues, so with more
+    # than 30 open issues the oldest (the highest-priority, created first)
+    # are invisible to the loop (HANDOVER §0.3, issue #254). The call runs as
+    # the app, so a hub with no gh login reads the board too (issue #1335).
+    probe = gh_auth.run_gh(
+        [
+            gh_path,
+            "issue",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "open",
+            "--limit",
+            "500",
+            "--json",
+            "number,title,labels,body",
+        ],
+        repo=repo,
+    )
+    if probe.returncode != 0:
+        message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
+        raise DeliveryError(message)
+    issues = json.loads(probe.stdout)
+    open_numbers = {str(issue["number"]) for issue in issues}
+    parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
+    needed = {str(number) for form in parsed.values() for number in form.depends_on}
+    closed = closed_dependency_states(gh_path, repo, needed - open_numbers)
+    held_by_prs, ready_by_prs = pr_claims(open_prs(gh_path, repo), branch_issue=branch_issue_number)
+    result: list[BoardIssue] = []
+    for issue in issues:
+        number = str(issue["number"])
+        body = str(issue.get("body") or "")
+        result.append(
+            BoardIssue(
+                external_id=number,
+                title=str(issue["title"]),
+                labels=frozenset(str(label["name"]) for label in (issue.get("labels") or [])),
+                has_open_pr=number in held_by_prs,
+                has_ready_pr=number in ready_by_prs,
+                body=body,
+                dependencies=dependency_states(body, open_numbers=open_numbers, closed=closed),
+            )
+        )
+    return result
+
+
+def open_prs(gh_path: str, repo: str) -> list[dict[str, object]]:
+    """Every open pull request on the board, with branch and body, in one read.
+
+    Feeds the per-issue ``has_open_pr`` flag of ``fetch_open_issues``: an
+    issue is held by the open pull request on its own delivery branch and by
+    any open pull request whose body says it closes the issue (issue #1011).
+    One call replaces the per-issue ``gh pr list --head`` N+1 (issue #527). Best
+    effort: a failed read or unparsable answer yields no pull requests, so
+    the flag reads false and the command the board backs never crashes.
+    """
+    probe = gh_auth.run_gh(
+        [
+            gh_path,
+            "pr",
+            "list",
+            "-R",
+            repo,
+            "--state",
+            "open",
+            "--limit",
+            "500",
+            "--json",
+            "number,headRefName,body,isDraft,labels",
+        ],
+        repo=repo,
+    )
+    if probe.returncode != 0:
+        return []
+    try:
+        prs = json.loads(probe.stdout)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(prs, list):
+        return []
+    return [pr for pr in prs if isinstance(pr, dict)]
+
+
+def closed_dependency_states(gh_path: str, repo: str, numbers: set[str]) -> dict[str, str]:
+    """The state of each dependency off the open board: a closed issue or a pull request.
+
+    A dependency no read can show is left out, and ``dependency_states``
+    marks it unreadable, which waits (issue #831, issue #1472).
+    """
+    return dependency_reads.closed_dependency_states(gh_path, repo, numbers, run=gh_auth.run_gh)
+
+
+def fetch_local_issues(directory: str) -> list[BoardIssue]:
+    """Open issues from the file-based local board adapter (issue #335 AC4).
+
+    Reads every issue file the ``LocalBoard`` stores (one JSON file per
+    issue, skip the ``Done`` ones), in the same shape the GitHub path
+    produces: labels, body, open PR and resolved dependencies. A local
+    board has no PR state, so ``has_open_pr`` stays false and a ``## Depends
+    on`` reference counts only while the referenced issue is also on the
+    board — matching the open-set resolution of the GitHub path.
+    """
+    open_issues = LocalBoardAdapter(board=local_board(directory)).fetch_changes()
+    open_numbers = {str(issue["external_id"]) for issue in open_issues}
+    result: list[BoardIssue] = []
+    for raw in open_issues:
+        external_id = str(raw["external_id"])
+        raw_labels = raw.get("labels")
+        labels_values = raw_labels if isinstance(raw_labels, list) else []
+        body = str(raw.get("body") or "")
+        dependencies = {
+            str(dep): ("open" if str(dep) in open_numbers else "completed")
+            for dep in parse_issue(body).depends_on
+        }
+        result.append(
+            BoardIssue(
+                external_id=external_id,
+                title=str(raw.get("title") or external_id),
+                labels=frozenset(str(label) for label in labels_values),
+                body=body,
+                dependencies=dependencies,
+            )
+        )
+    return result
+
+
+def local_board(directory: str) -> LocalBoard:
+    """The LocalBoard store over a directory, created when missing."""
+    return LocalBoard(directory)

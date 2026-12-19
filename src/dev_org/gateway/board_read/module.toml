@@ -1,0 +1,12 @@
+# The loop's board reads (issue #1867, slice S6 of docs/design/module-map.md):
+# open issues, open pull requests and dependency states.
+#
+# By the module map it may use only board, core-common and state. Written
+# down but not checked yet: its code also reaches dev_org.gh_auth,
+# dev_org.core.delivery.errors and the gateway siblings
+# dev_org.gateway.local and dev_org.gateway.dependency_reads. Those siblings
+# are internals of dev_org.gateway, so a checked `uses` list would be refused
+# until they move behind a contract, as for dev_org.gateway.github.
+
+[module]
+name = "dev_org.gateway.board_read"
