@@ -158,7 +158,9 @@ class QualityTab(Vertical, can_focus=True):
         self.keys = [key for key, _ in rows]
         if here in self.keys:
             table.move_cursor(row=self.keys.index(here))
-        if not table.display:
+        if rows and not table.display:
+            # An empty document has no rows: showing the table would only lay out
+            # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
             table.display = True
             if self.has_focus:
                 table.focus()
