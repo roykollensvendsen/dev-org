@@ -7,7 +7,13 @@ import time
 from typing import TYPE_CHECKING
 
 from dev_org.core.limits import Places, lane_refusal
-from dev_org.runtime.tmp_guard import DISK_LOW_EVENT, TMP_MIN_FREE_BYTES, guarded_places, sweep_pytest_runs
+from dev_org.runtime.tmp_guard import (
+    DISK_LOW_EVENT,
+    TMP_MIN_FREE_BYTES,
+    guarded_places,
+    sweep_pytest_runs,
+    sweep_trace_copies,
+)
 
 if TYPE_CHECKING:
     import pathlib
@@ -51,3 +57,16 @@ def test_scratch_sweep_removes_old_pytest_runs(tmp_path: pathlib.Path) -> None:
     assert sweep_pytest_runs(tmp_path) == 1
     assert not old.exists()
     assert fresh.exists()
+
+
+def test_trace_copies_leave_no_folder(tmp_path: pathlib.Path) -> None:
+    copy, other = tmp_path / "tmpab12cd", tmp_path / "tmpkeepme"
+    for folder in (copy, other):
+        folder.mkdir()
+    (copy / "follow.jsonl").write_text("{}\n", encoding="utf-8")
+    two_days_ago = time.time() - 2 * 24 * 3600
+    for folder in (copy, other):
+        os.utime(folder, (two_days_ago, two_days_ago))
+    assert sweep_trace_copies(tmp_path) == 1
+    assert not copy.exists()
+    assert other.exists()

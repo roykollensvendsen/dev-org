@@ -66,7 +66,7 @@ from dev_org.gateway.github_ci_handback import (
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
-from dev_org.runtime.tmp_guard import guarded_places, sweep_pytest_runs
+from dev_org.runtime.tmp_guard import guarded_places, sweep_pytest_runs, sweep_trace_copies
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -312,6 +312,7 @@ def work(args: argparse.Namespace) -> int:
 
     in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
     deliver = in_flight.wrap(deliver)
+    sweep_trace_copies()  # old trace copies filled the temporary disk too (issue #1882)
     sweep_pytest_runs()  # old pytest run folders filled the temporary disk on 19 Dec (issue #1882)
     # The temporary disk is watched too: under 2 GB free, no place and disk.low (issue #1882).
     places = guarded_places(machine_places(forms.work_dir(), loop_limits, in_flight.count), on_event)

@@ -73,4 +73,26 @@ def sweep_pytest_runs(tmp: Path = TMP, now: float | None = None, max_age: float 
     return removed
 
 
-__all__ = ["DISK_LOW_EVENT", "TMP_MIN_FREE_BYTES", "guarded_places", "sweep_pytest_runs"]
+def sweep_trace_copies(tmp: Path = TMP, now: float | None = None, max_age: float = PYTEST_RUN_MAX_AGE) -> int:
+    """Remove ``tmp*`` folders older than a day that hold a ``follow.jsonl`` copy; return how many."""
+    cutoff = (time.time() if now is None else now) - max_age
+    removed = 0
+    for folder in sorted(tmp.glob("tmp*")):
+        try:
+            old = folder.is_dir() and not folder.is_symlink() and folder.stat().st_mtime < cutoff
+            holds_trace = old and (folder / "follow.jsonl").is_file()
+        except OSError:
+            continue
+        if holds_trace:
+            shutil.rmtree(folder, ignore_errors=True)
+            removed += 1
+    return removed
+
+
+__all__ = [
+    "DISK_LOW_EVENT",
+    "TMP_MIN_FREE_BYTES",
+    "guarded_places",
+    "sweep_pytest_runs",
+    "sweep_trace_copies",
+]
