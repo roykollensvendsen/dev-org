@@ -22,6 +22,7 @@ import pytest
 from dev_org.agents.acp import OWNER_ENV, AcpAdapter
 from dev_org.agents.acp import adapter as acp_adapter
 from dev_org.core import workspace
+from dev_org.core.workspace import housekeeping
 from dev_org.reconcilers import EngineWithoutOwnerReconciler
 
 OPERATORS_OWN = "101"
@@ -65,9 +66,9 @@ def machine(tmp_path, monkeypatch):
     class Listed:
         stdout = listing + "\n"
 
-    monkeypatch.setattr(workspace, "PROC", tmp_path)
-    monkeypatch.setattr(workspace.shutil, "which", lambda _name: "/usr/bin/ps")
-    monkeypatch.setattr(workspace.subprocess, "run", lambda *_args, **_kwargs: Listed())
+    monkeypatch.setattr(housekeeping, "_PROC", tmp_path)
+    monkeypatch.setattr(housekeeping.shutil, "which", lambda _name: "/usr/bin/ps")
+    monkeypatch.setattr(housekeeping.subprocess, "run", lambda *_args, **_kwargs: Listed())
 
 
 @pytest.mark.usefixtures("machine")
@@ -75,7 +76,7 @@ def test_the_clean_up_stops_only_an_engine_this_program_started():
     """Of four engines, only the one we started and then lost is stopped."""
     stopped: list[str] = []
     clean_up = EngineWithoutOwnerReconciler(
-        processes=workspace.engine_processes,  # the real listing is what is on trial
+        processes=lambda: workspace.engine_processes(OWNER_ENV),  # the real listing is what is on trial
         kill=stopped.append,
     )
 
@@ -88,7 +89,7 @@ def test_the_clean_up_stops_only_an_engine_this_program_started():
 @pytest.mark.usefixtures("machine")
 def test_an_engine_without_the_owner_mark_is_never_listed():
     """The operator's own engine, and one whose environment is closed to us, stay unseen."""
-    listed = [process_id for process_id, _owner in workspace.engine_processes()]
+    listed = [process_id for process_id, _owner in workspace.engine_processes(OWNER_ENV)]
 
     assert OPERATORS_OWN not in listed
     assert UNREADABLE not in listed
@@ -97,7 +98,7 @@ def test_an_engine_without_the_owner_mark_is_never_listed():
 @pytest.mark.usefixtures("machine")
 def test_an_engine_is_listed_with_its_starter_while_the_starter_lives():
     """A live starter is the owner; a starter that is gone leaves the owner empty."""
-    assert workspace.engine_processes() == [
+    assert workspace.engine_processes(OWNER_ENV) == [
         (OURS_AND_IN_USE, LIVE_STARTER),
         (OURS_AND_LEFT_BEHIND, ""),
     ]

@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_shell, service, settings
-from dev_org.core import hub_checks, workspace
+from dev_org import cli, cli_shell, service, settings, workspace_wiring
+from dev_org.core import hub_checks
 from dev_org.loop_control import restart as _restart
 
 if TYPE_CHECKING:
@@ -262,7 +262,7 @@ def test_live_drain_detail_ignores_a_stale_view_and_names_a_live_delivery(
     def no_processes() -> list[tuple[str, str]]:
         return []
 
-    monkeypatch.setattr(workspace, "engine_processes", no_processes)
+    monkeypatch.setattr(workspace_wiring, "engine_processes", no_processes)
     # A finished delivery's tmux view is not in the attempts/trace/process list,
     # so with none of those live the drain detail is empty — clean.
     assert service._live_drain_detail() == ""  # noqa: SLF001 - the detail under test
@@ -278,7 +278,7 @@ def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
     its attempt and age, so the operator sees which delivery keeps the drain
     from a clean stop.
     """
-    monkeypatch.setattr(workspace, "engine_processes", list)
+    monkeypatch.setattr(workspace_wiring, "engine_processes", list)
     now = time.time()
     monkeypatch.setattr(
         service,
