@@ -153,3 +153,18 @@ def test_a_test_that_reaches_a_destructive_helper_fails_instead_of_doing_it(the_
 
     assert the_machine_is_left_alone == ["kill_process", "remove_worktree", "discard_branch"]
     the_machine_is_left_alone.clear()  # reaching them was the point of this test
+
+
+def test_the_loops_clean_up_reaches_the_refused_helpers_at_their_new_place(
+    the_machine_is_left_alone, monkeypatch
+):
+    """The start-up clean-up the service wires calls the workspace helpers, so the guard still holds there."""
+    monkeypatch.setattr(service, "_durable_store", lambda **_: None)
+    reconcilers = vars(service)["_compose_reconcilers"](".")
+    engines = next(r for r in reconcilers if isinstance(r, EngineWithoutOwnerReconciler))
+
+    with pytest.raises(pytest.fail.Exception, match="changes the machine for real"):
+        engines.kill(str(os.getpid()))
+
+    assert the_machine_is_left_alone == ["kill_process"]
+    the_machine_is_left_alone.clear()  # reaching it was the point of this test
