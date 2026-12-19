@@ -15,22 +15,30 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   The app's JWT and short-lived installation token, REST and GraphQL calls,
   and the `git` and `gh` commands. `rebase_taking_main` lives here too.
   The token stays in the gateway; it never reaches the agent process.
-- `__init__.py`: `GitHubAdapter`, built on the client: issues, the project
-  board, pull requests, merging and conflict repair. It re-exports every
-  name callers import, so `from dev_org.gateway.github import ...` is stable.
+- `__init__.py`: `GitHubAdapter`, built on the client and the mixins below:
+  issues, labels and the project board. It re-exports every name callers
+  import, so `from dev_org.gateway.github import ...` is stable.
+- `pulls.py`: the pull request actions: publish a branch, open, find and
+  list pull requests, reviews, merge status, merging, branch deletes and the
+  release of a partial pull request.
+- `conflicts.py`: a pull request's conflict with main, regenerating the
+  generated files on it, and closing one whose code main removed.
+- `already_on_main.py`: GitHub's side of stopping an issue whose work is
+  already on main.
 - `module.toml` and `contracts/github-adapter.md`: what the folder provides.
 
-The module map (`docs/design/module-map.md`) splits `__init__.py` further,
-one responsibility at a time: `board.py`, `pulls.py`, `conflicts.py`.
+The CI, review and sent-back mixins still live beside this folder, in
+`dev_org.gateway.github_ci` and `dev_org.gateway.github_sent_back`; until they
+move in, `module.toml` cannot list a checked `uses`.
 
 ## Rules for a change here
 
 - A new GitHub call goes through the client's `_api`, `_api_list`,
   `_graphql`, `_run_git` or `_run_gh`; never open a second HTTP or
   subprocess path.
-- A branch delete, pull request close or force-push stays in `__init__.py`,
-  behind its keep tag (`tests/test_nothing_lost.py` guards that file only).
-- No file here passes 800 lines; `__init__.py` is already past it and may
-  only shrink (`tests/test_complexity_ratchet.py`).
+- A branch delete, pull request close or force-push stays in `pulls.py` or
+  `conflicts.py`, behind its keep tag (`tests/test_nothing_lost.py` guards
+  those files).
+- No file here passes 800 lines (`tests/test_complexity_ratchet.py`).
 - Tests: `tests/test_github_adapter.py`, `tests/test_merge_conflicts.py`
   and the tests that import `GitHubAdapter`.
