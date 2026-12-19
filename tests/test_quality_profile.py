@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import FileFacts, FunctionFacts, LanguageAdapter
@@ -12,8 +13,6 @@ from dev_org.commands import quality as command
 from dev_org.core import quality, quality_profile
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 BRANCHY = (
@@ -140,3 +139,52 @@ def test_the_document_names_its_profile_and_leaves_the_unmeasured_null(tmp_path:
     assert quality.worsenings(doc, doc) == []
     unknown = FunctionFacts("f", 3, None, None, None, None)
     assert unknown.complexity is None
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+SHARED_HELPERS = ("actual_files", "dependency_graph", "junit_results", "generation_lock")
+
+
+def test_the_shared_helpers_are_core_common_so_their_users_import_nothing_upward() -> None:
+    profile = quality_profile.CLEAN
+    for name in SHARED_HELPERS:
+        assert profile.layer_of(f"core.{name}") == "core-common", name
+    doc = quality.measure(SOURCE, adapter=PythonAdapter())
+    upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
+    assert {name: upward[name] for name in ("core.board", "core.lifecycle", "core.record")} == {
+        "core.board": 0,
+        "core.lifecycle": 0,
+        "core.record": 0,
+    }
+
+
+def _upward_from_core_common(root: Path) -> list[str]:
+    """Each import from a core-common module of ``root`` into a layer ranked above core-common."""
+    profile = quality_profile.CLEAN
+    adapter = PythonAdapter()
+    known = {quality.module_of(p.relative_to(root), profile) for p in adapter.files(root)}
+    floor = profile.ranks["core-common"]
+    wrong = []
+    for module, layer in sorted(profile.members.items()):
+        path = root / "core" / f"{module.removeprefix('core.')}.py"
+        if layer != "core-common" or not path.exists():
+            continue
+        for name in adapter.read(root, path).imports or ():
+            target = quality.target_module(name, known, profile)
+            above = profile.layer_of(target) if target and target != module else None
+            if above and profile.ranks.get(above, 0) > floor:
+                wrong.append(f"{module} imports dev_org.{name} (layer {above})")
+    return wrong
+
+
+def test_no_core_common_module_imports_a_higher_layer() -> None:
+    assert (SOURCE / "core" / "labels.py").exists()
+    assert _upward_from_core_common(SOURCE) == []
+
+
+def test_the_core_common_check_names_a_helper_that_imports_upward(tmp_path: Path) -> None:
+    root = tmp_path / "dev_org"
+    (root / "core").mkdir(parents=True)
+    (root / "core" / "labels.py").write_text("from dev_org.core.merge import x\n")
+    (root / "core" / "merge.py").write_text("x = 1\n")
+    assert _upward_from_core_common(root) == ["core.labels imports dev_org.core.merge.x (layer core)"]
