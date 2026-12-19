@@ -13,8 +13,9 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.board import READY_LABEL
 from dev_org.core.branches import is_delivery_branch
-from dev_org.core.ci_handback import RedRun, give_up_comment, red_run
+from dev_org.core.ci_handback import RedRun, failing_tests, give_up_comment, red_run
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.red_from_main import RedEvidence
 from dev_org.core.red_pr_sweep import partial_release_comment
 
 if TYPE_CHECKING:
@@ -227,6 +228,52 @@ def holding_on(gateway: Callable[[], CiReader]) -> Callable[[str, str], None]:
         github.add_issue_comment(issue, comment)
 
     return hold
+
+
+class BaseReader(Protocol):
+    """What weighing a red PR against the main it ran on reads, and the update it asks (issue #1816)."""
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        """The failed required jobs on the PR's head, with their log tail."""
+        ...
+
+    def pr_base_commit(self, *, pr: str) -> str:
+        """The main commit the PR's head was built on."""
+        ...
+
+    def main_failed_tests_on(self, sha: str) -> list[str]:
+        """The tests main's run on one commit failed."""
+        ...
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Bring the PR's branch up to date with main; False on a conflict."""
+        ...
+
+
+def red_evidence_on(gateway: Callable[[], BaseReader]) -> Callable[[str], RedEvidence | None]:
+    """A red PR's failing tests beside main's failures on its base commit (issue #1816)."""
+
+    def evidence(pr: str) -> RedEvidence | None:
+        github = gateway()
+        logs = [str(job.get("log") or "") for job in github.failed_check_jobs(pr=pr)]
+        tests = tuple(dict.fromkeys(test for log in logs for test in failing_tests(log)))
+        if not tests:
+            return None
+        base = github.pr_base_commit(pr=pr)
+        if not base:
+            return None
+        return RedEvidence(tests=tests, base_sha=base, base_tests=tuple(github.main_failed_tests_on(base)))
+
+    return evidence
+
+
+def update_branch_on(gateway: Callable[[], BaseReader]) -> Callable[[str], bool]:
+    """Bring a PR's branch up to date with main, which runs its checks again (issue #1816)."""
+
+    def update(pr: str) -> bool:
+        return gateway().rebase_pr(pr=pr)
+
+    return update
 
 
 def _red(github: CiReader, pr: dict[str, object]) -> RedRun | None:
