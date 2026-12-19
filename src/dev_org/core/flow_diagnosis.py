@@ -181,6 +181,16 @@ def _of(records: Iterable[Mapping[str, object]], kind: str) -> list[Mapping[str,
     return [record for record in records if record.get("event_type") == kind]
 
 
+def _merges(records: Iterable[Mapping[str, object]]) -> dict[str, datetime]:
+    """Each merged pull request's number and the moment of its first ``pr.merged``."""
+    merged: dict[str, datetime] = {}
+    for record in _of(records, "pr.merged"):
+        pr, at = str(_payload(record).get("pr") or "").removeprefix("#"), _moment(record)
+        if pr and at is not None and (pr not in merged or at < merged[pr]):
+            merged[pr] = at
+    return merged
+
+
 def _in(records: list[Mapping[str, object]], since: datetime, until: datetime) -> list[Mapping[str, object]]:
     return [r for r in records if (at := _moment(r)) is not None and since <= at <= until]
 
@@ -326,12 +336,13 @@ def _step_repicks(
     ends: dict[int, list[_End]] = defaultdict(list)
     for end in filter(None, map(_end, _of(records, "delivery.ended"))):
         ends[end.issue].append(end)
+    merged = _merges(records)
     hits: dict[int, list[str]] = defaultdict(list)
     for pick in picks:
         issue, at = _issue(pick), _moment(pick)
         if issue is None or at is None:
             continue
-        pr = ready_pr_at([(end.at, end.outcome, end.pr) for end in ends.get(issue, [])], at)
+        pr = ready_pr_at([(end.at, end.outcome, end.pr) for end in ends.get(issue, [])], at, merged)
         if pr is not None:
             hits[issue].append(f"picked {at.isoformat()} with PR #{pr} ready")
     findings = [
