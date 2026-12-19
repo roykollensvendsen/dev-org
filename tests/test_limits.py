@@ -675,3 +675,28 @@ def test_the_loop_gives_the_late_issues_of_lesson_1840_the_time_they_need(tmp_pa
     assert evidence_split.time_split_issues(base, ["1779", "1822", "1824", "1830"], trace) == ()
     # Should issue #1779 run out again with twice the time, the next verdict is a split.
     assert limits.time_verdict(base, [1861, 1700, 2700], judged_s=1320) == "split"
+
+
+# -- issue #1877: three attempts of issue #1558 ran to the engine's time ------
+
+
+def test_the_loop_split_step_asks_to_split_issue_1558_after_three_late_runs(tmp_path: pathlib.Path) -> None:
+    """Issue #1558 ran 1497 s, then 2033 s and 1989 s with twice the time, so the loop asks for a split."""
+    trace = tmp_path / "follow.jsonl"
+    first, second, third = "a-t-GH-1558-b6b8c2e1ce29", "a-t-GH-1558-d071dcfe2070", "a-t-GH-1558-f09747e573e5"
+    lines = [
+        *_attempt_events(1558, first, "2026-12-19T09:00:00+00:00", "2026-12-19T09:24:57+00:00", pr=True),
+        *_attempt_events(1558, second, "2026-12-19T10:00:00+00:00", "2026-12-19T10:33:53+00:00", pr=True),
+        *_attempt_events(1558, third, "2026-12-19T11:00:00+00:00", "2026-12-19T11:33:09+00:00", pr=False),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1558) == [1497, 2033, 1989]
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    # The first late run already doubled the time; the second ran past 1320 s again with it.
+    assert limits.time_verdict(base, [1497], judged_s=1320) == "more"
+    assert limits.time_verdict(base, [1497, 2033], judged_s=1320) == "split"
+    # The loop's split step reads the trace and asks for a split instead of a fourth long attempt.
+    late = evidence_split.time_split_issues(base, ["1558"], trace)
+    assert late == ("1558",)
+    endings = evidence_split.with_time_outs({}, late)
+    assert split_evidence.split_unfinished_reasons(endings["1558"])
