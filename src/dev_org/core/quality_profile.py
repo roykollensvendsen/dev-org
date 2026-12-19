@@ -59,6 +59,7 @@ _CLEAN_MEMBERS = {
         "main_runs",
         "delivery_error",
         "sent_back",
+        "red_runs",
     )
 }
 _CLEAN_RANKS = {
