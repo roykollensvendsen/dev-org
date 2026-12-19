@@ -4,7 +4,7 @@ date: 2026-12-16
 found_by: loop
 category: false-complete
 cost: unknown; at least 5 attempts ended unfinished well before the time limit
-issues: [1171, 1488, 1639, 1782]
+issues: [1171, 1488, 1639, 1782, 1906]
 fixed_by: []
 ---
 
@@ -29,7 +29,8 @@ the issues name no single fix.
 
 ## Did it work
 
-Not yet known: issue #1782 on 19 Dec reports it again.
+Not yet known: issue #1782 and issue #1906 on 19 Dec report it again.
 
 Evidence: https://github.com/roykollensvendsen/dev-org/issues/1171,
-https://github.com/roykollensvendsen/dev-org/issues/1782
+https://github.com/roykollensvendsen/dev-org/issues/1782,
+https://github.com/roykollensvendsen/dev-org/issues/1906
