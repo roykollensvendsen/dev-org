@@ -26,9 +26,15 @@ STARTS = ("loop.picked", "delivery.started")
 ENDS = ("delivery.ended", "loop.delivered")
 
 
+_TRAILING_NUMBER = re.compile(r"(\d+)$")
+_TASK_ID = re.compile(r"t-GH-(\d+)")
+
+
 def issue_number(external_id: object) -> int | None:
     """The number in an issue's id, ``GH-1239`` or ``#1239`` alike, else None."""
-    found = re.search(r"(\d+)$", str(external_id or ""))
+    if not external_id:
+        return None
+    found = _TRAILING_NUMBER.search(str(external_id))
     return int(found.group(1)) if found else None
 
 
@@ -42,7 +48,10 @@ def record_issue(record: Record) -> int | None:
     number = issue_number(payload.get("external_id") if isinstance(payload, dict) else None)
     if number is not None:
         return number
-    found = re.fullmatch(r"t-GH-(\d+)", str(record.get("task_id") or ""))
+    task_id = record.get("task_id")
+    if not task_id:
+        return None
+    found = _TASK_ID.fullmatch(str(task_id))
     return int(found.group(1)) if found else None
 
 
