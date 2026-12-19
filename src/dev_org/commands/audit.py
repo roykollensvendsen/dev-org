@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, gh_auth, service
 from dev_org.cli_shell import unreachable
 from dev_org.core import audit as audit_core
+from dev_org.core import workspace
 from dev_org.core.work_view import WorkView as _WorkView
 from dev_org.follow import trace as follow_trace
 from dev_org.gateway.board_dir import BoardDirAdapter
@@ -192,7 +193,7 @@ class _GhAuditSource:
     def open_holds(self) -> list[audit_core.OpenHold]:
         try:
             prs = _gh_open_prs(self.repo)
-            branches = service._delivery_branches(self.repo)
+            branches = workspace.delivery_branches(self.repo)
         except Exception:  # noqa: BLE001 - a broken PR source is best-effort, not fatal
             return []
         holds: list[audit_core.OpenHold] = []
@@ -350,7 +351,7 @@ class _Repairer:
         if branch:
             # Best-effort branch deletion; the audit only ever names dev-org's
             # own delivery branches (GIT-R2), so this cannot touch a person's.
-            service._discard_branch(self.repo, branch)
+            workspace.discard_branch(self.repo, branch)
 
     def comment(self, issue: str, body: str) -> None:
         """Leave a comment on an issue, for a reading human."""

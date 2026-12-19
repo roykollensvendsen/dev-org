@@ -1,0 +1,13 @@
+# Delivery worktrees and branches (MOD-R2, issue #1924,
+# docs/design/module-map.md): listing, discarding and removing what a past
+# delivery left behind. It may use only the state layer and core-common, the
+# small shared core modules; tests/test_architecture.py refuses an import from
+# this folder's code into any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.workspace"
+uses = [
+    "dev_org.core.branches",
+    "dev_org.core.keep",
+    "dev_org.state",
+]

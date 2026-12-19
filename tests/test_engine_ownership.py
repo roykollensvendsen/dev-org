@@ -22,6 +22,8 @@ import pytest
 from dev_org import service
 from dev_org.agents.acp import OWNER_ENV, AcpAdapter
 from dev_org.agents.acp import adapter as acp_adapter
+from dev_org.core import workspace
+from dev_org.core.workspace import housekeeping
 from dev_org.reconcilers import EngineWithoutOwnerReconciler
 
 OPERATORS_OWN = "101"
@@ -65,9 +67,9 @@ def machine(tmp_path, monkeypatch):
     class Listed:
         stdout = listing + "\n"
 
-    monkeypatch.setattr(service, "_PROC", tmp_path)
-    monkeypatch.setattr(service.shutil, "which", lambda _name: "/usr/bin/ps")
-    monkeypatch.setattr(service.subprocess, "run", lambda *_args, **_kwargs: Listed())
+    monkeypatch.setattr(housekeeping, "_PROC", tmp_path)
+    monkeypatch.setattr(housekeeping.shutil, "which", lambda _name: "/usr/bin/ps")
+    monkeypatch.setattr(housekeeping.subprocess, "run", lambda *_args, **_kwargs: Listed())
 
 
 @pytest.mark.usefixtures("machine")
@@ -142,12 +144,12 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
 def test_a_test_that_reaches_a_destructive_helper_fails_instead_of_doing_it(the_machine_is_left_alone):
     """The guard in conftest.py: a test may not stop a process, remove a working copy or delete a branch."""
     for reach in (
-        lambda: service._kill_process(str(os.getpid())),  # noqa: SLF001
-        lambda: service._remove_worktree(".", "/nowhere"),  # noqa: SLF001
-        lambda: service._discard_branch(".", "no-such-branch"),  # noqa: SLF001
+        lambda: workspace.kill_process(str(os.getpid())),
+        lambda: workspace.remove_worktree(".", "/nowhere"),
+        lambda: workspace.discard_branch(".", "no-such-branch"),
     ):
         with pytest.raises(pytest.fail.Exception, match="changes the machine for real"):
             reach()
 
-    assert the_machine_is_left_alone == ["_kill_process", "_remove_worktree", "_discard_branch"]
+    assert the_machine_is_left_alone == ["kill_process", "remove_worktree", "discard_branch"]
     the_machine_is_left_alone.clear()  # reaching them was the point of this test

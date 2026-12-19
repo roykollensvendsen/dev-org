@@ -46,7 +46,15 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core import ci_hold, delivery_hooks, keep, spec_label, stale_review, stall_watch, tmux_ending
+from dev_org.core import (
+    ci_hold,
+    delivery_hooks,
+    spec_label,
+    stale_review,
+    stall_watch,
+    tmux_ending,
+    workspace,
+)
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core import split as _split
 from dev_org.core.board import (
@@ -72,7 +80,6 @@ from dev_org.core.delivery import (
     delivery_branch,
     delivery_identity,
     ensure_delivery_workspace,
-    is_delivery_branch,
     last_check_time_from,
     live_engine_session_from_trace,
     make_policy,
@@ -1349,189 +1356,25 @@ def _reconcile_hook(repo: str) -> Callable[[bool], list[object]]:
     return reconcile
 
 
-def _delivery_branches(repo: str) -> list[str]:
-    """Every delivery branch in the local clone (GIT-E8), or [] on failure.
-
-    Only branches dev-org itself would have named are listed (GIT-R2): a
-    reused generation-1 form (``devorg-t-GH-<n>-fix``) or a person's branch
-    is not dev-org's, so the clean-up never touches it.
-    """
-    git = shutil.which("git")
-    if git is None:
-        return []
-    try:
-        probe = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git, "-C", repo, "branch", "--list", "devorg/*"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
-    except OSError:
-        return []
-    return [line.strip() for line in probe.stdout.splitlines() if is_delivery_branch(line.strip())]
+def _open_pr_heads(branch: str) -> str | None:
+    """The open pull requests on the hub whose head is ``branch``, as JSON; None without gh."""
+    gh = shutil.which("gh")
+    if gh is None:
+        return None
+    repo = hub_repo.hub_repository()
+    return gh_auth.run_gh(
+        [gh, "pr", "list", "-R", repo, "--head", branch, "--json", "number"], repo=repo
+    ).stdout
 
 
 def _branch_has_pr(branch: str) -> bool:
-    """Whether a delivery branch has an open PR; True when gh is unavailable."""
-    gh = shutil.which("gh")
-    if gh is None:
-        return True  # no way to check: do not discard anything
-    repo = hub_repo.hub_repository()
-    probe = gh_auth.run_gh([gh, "pr", "list", "-R", repo, "--head", branch, "--json", "number"], repo=repo)
-    return bool(probe.stdout.strip() and probe.stdout.strip() != "[]")
-
-
-def _discard_branch(repo: str, branch: str) -> None:
-    """Delete a delivery branch locally; best-effort."""
-    git = shutil.which("git")
-    if git is None:
-        return
-    try:
-        subprocess.run(  # noqa: S603 - git with our own arguments
-            [git, "-C", repo, "branch", "-D", branch],
-            capture_output=True,
-            check=False,
-            timeout=30,
-        )
-    except OSError:
-        return
-
-
-def _worktree_list(repo: str) -> list[tuple[str, str]]:
-    """Every ``(path, branch)`` worktree in the clone, or [] on failure."""
-    git = shutil.which("git")
-    if git is None:
-        return []
-    try:
-        probe = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git, "-C", repo, "worktree", "list", "--porcelain"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
-    except OSError:
-        return []
-    out: list[tuple[str, str]] = []
-    path, branch = "", ""
-    for line in probe.stdout.splitlines():
-        if line.startswith("worktree "):
-            if path:
-                out.append((path, branch))
-            path = line.split(" ", 1)[1]
-            branch = ""
-        elif line.startswith("branch "):
-            branch = line.split(" ", 1)[1].replace("refs/heads/", "")
-    if path:
-        out.append((path, branch))
-    return out
-
-
-def _worktree_live(path: str) -> bool:
-    """Whether a worktree path is the cwd of any running process."""
-    proc = pathlib.Path("/proc")
-    for entry in proc.iterdir():
-        if not entry.name.isdigit():
-            continue
-        try:
-            cwd = entry.joinpath("cwd").resolve()
-        except OSError:
-            continue
-        if str(cwd) == path:
-            return True
-    return False
-
-
-def _remove_worktree(repo: str, path: str) -> None:
-    """Remove a git worktree, keeping its folder aside first (best-effort).
-
-    The worktree folder dev-org is about to remove is moved whole under the
-    state keep tree (t-GH-873), so a clean-up can never lose the working copy
-    for good; git's registration is then pruned. A folder that cannot be kept
-    is left where it is, never force-removed. Best-effort and idempotent.
-    """
-    git = shutil.which("git")
-    worktree = pathlib.Path(path)
-    state = forms.state_dir()
-    if git is not None and worktree.is_dir():
-        try:
-            keep.move_folder_aside(worktree, state)
-            subprocess.run(  # noqa: S603 - git with our own arguments
-                [git, "-C", repo, "worktree", "prune"],
-                capture_output=True,
-                check=False,
-                timeout=30,
-            )
-            keep.purge_expired(state)
-        except OSError:
-            return
-
-
-#: Where the kernel shows every process. A test points this at a made-up tree.
-_PROC = pathlib.Path("/proc")
-
-
-def _engine_owner(process_id: str) -> str | None:
-    """Who started an engine process: its live starter, "" when that is gone, None when unmarked.
-
-    The answer comes from the owner mark the adapter puts in the environment of
-    every engine it starts. No mark means somebody else started the process,
-    and so does an environment that cannot be read: what cannot be proven ours
-    is not ours to stop.
-    """
-    try:
-        environment = (_PROC / process_id / "environ").read_bytes()
-    except OSError:
-        return None
-    for entry in environment.split(b"\0"):
-        name, _, value = entry.partition(b"=")
-        if name == OWNER_ENV.encode():
-            starter = value.decode(errors="replace")
-            alive = starter.isdigit() and (_PROC / starter).exists()
-            return starter if alive else ""
-    return None
+    """Whether a delivery branch has an open PR on the hub; True when gh is unavailable."""
+    return workspace.branch_has_pr(branch, _open_pr_heads)
 
 
 def _engine_processes() -> list[tuple[str, str]]:
-    """Every engine process this program started, with its starter while that lives.
-
-    An engine without the owner mark is left out, so the clean-up never sees
-    it. An engine whose starter is gone comes back with an empty owner, which
-    is what makes it a leftover. [] when ``ps`` cannot be run.
-    """
-    ps = shutil.which("ps")
-    if ps is None:
-        return []
-    try:
-        probe = subprocess.run(  # noqa: S603 - ps with our own arguments
-            [ps, "-eo", "pid=,args="],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
-    except OSError:
-        return []
-    found: list[tuple[str, str]] = []
-    for line in probe.stdout.splitlines():
-        if "opencode acp" in line or "opencode serve" in line:
-            parts = line.strip().split(None, 1)
-            if not parts:
-                continue
-            owner = _engine_owner(parts[0])
-            # RULE: the clean-up stops only an engine this program started
-            if owner is not None:
-                found.append((parts[0], owner))
-    return found
-
-
-def _kill_process(process_id: str) -> None:
-    """Stop an engine process; best-effort."""
-    try:
-        os.kill(int(process_id), 9)
-    except OSError, ValueError:
-        return
+    """Every engine process this program started, read by the adapter's owner mark."""
+    return workspace.engine_processes(OWNER_ENV)
 
 
 def _compose_reconcilers(repo: str) -> list[Reconciler]:
@@ -1547,18 +1390,18 @@ def _compose_reconcilers(repo: str) -> list[Reconciler]:
     reconcilers: list[Reconciler] = [
         StoreLockReconciler(store=store, clock=datetime.now),
         BranchWithoutPrReconciler(
-            branches=lambda: _delivery_branches(repo),
+            branches=lambda: workspace.delivery_branches(repo),
             has_pr=_branch_has_pr,
-            discard=lambda branch: _discard_branch(repo, branch),
+            discard=lambda branch: workspace.discard_branch(repo, branch),
         ),
         WorktreeWithoutDeliveryReconciler(
-            worktrees=lambda: _worktree_list(repo),
-            is_live=_worktree_live,
-            remove=lambda path: _remove_worktree(repo, path),
+            worktrees=lambda: workspace.worktree_list(repo),
+            is_live=workspace.worktree_live,
+            remove=lambda path: workspace.remove_worktree(repo, path),
         ),
         EngineWithoutOwnerReconciler(
             processes=_engine_processes,
-            kill=_kill_process,
+            kill=workspace.kill_process,
         ),
         StaleStopMarkerReconciler(
             marker_path=str(_loop_control.STOP_MARKER),
