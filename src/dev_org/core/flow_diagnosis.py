@@ -24,6 +24,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
+from dev_org.core.merge_stalls import merge_stalls
 from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
 
 #: The stall watch's rule for one subject skipped again and again; the merge
@@ -450,6 +451,10 @@ def _step_merge(
         findings.append(
             Finding(f"merge-{rule}", summary, issues, (), evidence, subjects, sum(stalled_minutes.values()))
         )
+    findings += [  # the queue's own stalls (issue #1750)
+        Finding(s.kind, s.summary, (), (), s.evidence, s.subjects, s.minutes)
+        for s in merge_stalls(window, until=until, moment=_moment)
+    ]
     state = "found" if findings else "clear"
     return Step(8, "merge", state, f"{len(findings)} merge-side causes"), findings
 
