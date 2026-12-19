@@ -14,9 +14,11 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+from datetime import UTC, datetime
 
 from dev_org import service
 from dev_org.core.log import LogRecord
+from dev_org.core.views import overview, windows
 from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
 from dev_org.follow import trace as follow_trace
 from dev_org.follow import watch as follow_watch
@@ -254,3 +256,66 @@ def test_no_module_imports_the_old_tmux_views_place() -> None:
     ]
     assert offenders == []
     assert not (root / "src" / "dev_org" / "core" / "tmux_views.py").exists()
+
+
+_STATUS_LINES = [
+    "2 need you",
+    "example/shop, read 09:31 CET",
+    "loop running; board, log, engine ok",
+    "",
+    "RUNNING 1 of 2",
+    "  ● #13 running 9m of 30m",
+    "CHECKING 1",
+    "  ◷ #12 checking: pull request open",
+    "NEXT 1 ready, 1 waiting",
+    "  ○ #14 ready",
+    "TODAY 1 merged, 0 failed, 0 partial",
+    "  ✓ #11 done: 09:20",
+    "",
+    "NEEDS YOU 2",
+    "◐ #16 Orders can be exported as a spreadsheet",
+    "  needs you: partial, must be split",
+    "  dev-org show 16",
+    "? #15 Choose between card and invoice at checkout",
+    "  needs you: a question waits",
+    '  dev-org answer 15 "<your answer>"',
+]
+
+
+def test_the_overview_draws_the_same_text_from_its_own_file() -> None:
+    """The overview, moved out of the delivery window's file, draws the same rows (issue #1744).
+
+    The expected rows were taken from the overview as it was drawn before the
+    move: the blocks shrink to their headings, the read line names the
+    second, and the needs that do not fit end in ``and 1 more``.
+    """
+    read_at = datetime(2026, 12, 19, 8, 31, 0, tzinfo=UTC)
+    assert overview.render_overview(_STATUS_LINES, height=15, read_at=read_at) == [
+        "2 need you",
+        "example/shop, read 09:31:00 CET",
+        "loop running; board, log, engine ok",
+        "",
+        "RUNNING 1 of 2",
+        "CHECKING 1",
+        "NEXT 1 ready, 1 waiting",
+        "TODAY 1 merged, 0 failed, 0 partial",
+        "",
+        "NEEDS YOU 2",
+        "◐ #16 Orders can be exported as a spreadsheet",
+        "  needs you: partial, must be split",
+        "  dev-org show 16",
+        "and 1 more: dev-org status",
+        "",
+    ]
+
+
+def test_the_overview_lives_apart_from_the_delivery_window() -> None:
+    """The delivery window's file no longer holds the overview, and both stay small (issue #1744)."""
+    assert not hasattr(windows, "render_overview")
+    assert not hasattr(windows, "overview_read_line")
+    folder = pathlib.Path(overview.__file__).parent
+    for name in ("overview.py", "windows.py"):
+        assert len((folder / name).read_text(encoding="utf-8").splitlines()) < 800
+    source = (folder / "overview.py").read_text(encoding="utf-8")
+    imports = re.findall(r"^\s*(?:from|import)\s+(dev_org\S*)", source, re.MULTILINE)
+    assert all(name.startswith("dev_org.core.views") for name in imports)
