@@ -10,13 +10,15 @@ fails a file without the front matter or with an unknown category, and
 
 ```console
 $ dev-org lessons
-6 lessons in docs/lessons/
-false-complete: 1
+8 lessons in docs/lessons/
+false-complete: 2
   engine-stops-unfinished
+  first-part-closes-issue
 stall-between-rules: 1
   lanes-idle-no-place
-resource: 1
+resource: 2
   engine-time-runs-out
+  github-burst-limit-parks-issues
 merge-flow: 1
   ready-pr-picked-again
 engine: 1
