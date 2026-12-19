@@ -1,0 +1,16 @@
+# Journal event sinks (slice S8, issue #1935, docs/design/module-map.md):
+# turns loop, delivery and merge events into journal records and appends them
+# to the log store, the follow trace and the durable store. It may use the log,
+# the state layer and the small shared modules below; tests/test_architecture.py
+# refuses an import from this folder's code into any dev_org module not listed.
+
+[module]
+name = "dev_org.sinks"
+uses = [
+    "dev_org.core.log",
+    "dev_org.follow.trace",
+    "dev_org.hub_log",
+    "dev_org.profile",
+    "dev_org.settings",
+    "dev_org.state",
+]
