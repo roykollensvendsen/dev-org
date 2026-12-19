@@ -99,6 +99,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers
+from dev_org.core.already_on_main import ON_MAIN, on_main_reason
 from dev_org.core.attempt_count import failures_after, follow_line
 from dev_org.core.backlog_groom import Propose, groom_idle_lane
 from dev_org.core.board import (
@@ -149,7 +150,7 @@ TRANSIENT_FAILURE_REASONS = frozenset({"engine_closed", "timeout", "no_change", 
 #: reason — each try spends the attempt and fails the same way, so the fix
 #: is a corrected issue or a rule change, never another retry. The issue
 #: stays in ``_started``, so it is never picked again in this run.
-DETERMINISTIC_FAILURE_REASONS = frozenset({"message_table", "verify_failed", "already_started"})
+DETERMINISTIC_FAILURE_REASONS = frozenset({"message_table", "verify_failed", "already_started", ON_MAIN})
 
 #: How many looks a transient failure holds its issue before the retry may be
 #: picked again (t-GH-752). The 2026-12-12 night left a failed issue parked
@@ -901,11 +902,8 @@ class BoardLoop:
         if lane is not None:
             payload["lane"] = lane
         self._emit("loop.failed", payload)
-        stop = self.already_on_main
-        if stop and stop.consider(chosen.external_id, str(error), str(error), declared_files(chosen)):
-            self._started.add(chosen.external_id)
-            return
-        reason = failure_reason(error)
+        # Work already on main parks the issue at once (issue #1801).
+        reason = on_main_reason(self.already_on_main, chosen, error) or failure_reason(error)
         count = failures_after(self._failed_attempts.get(chosen.external_id, 0), reason)
         self._failed_attempts[chosen.external_id] = count
         if reason is not None:

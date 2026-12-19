@@ -20,8 +20,12 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.board import declared_files
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from dev_org.core.board import BoardIssue
 
 #: GitHub's 422 when a branch adds no commit on top of main.
 NO_COMMITS = re.compile(r"No commits between", re.IGNORECASE)
@@ -133,3 +137,15 @@ class AlreadyOnMain:
             self.board.close_as_duplicate(external_id, duplicate.issue)
         self.stopped.add(external_id)
         return verdict
+
+
+#: The failure reason the loop parks an issue with once its work is on main.
+ON_MAIN = "already_on_main"
+
+
+def on_main_reason(stop: AlreadyOnMain | None, issue: BoardIssue, error: Exception) -> str | None:
+    """:data:`ON_MAIN` when ``stop`` acted on this failed attempt, else None."""
+    text = str(error)
+    if stop is None or stop.consider(issue.external_id, text, text, declared_files(issue)) is None:
+        return None
+    return ON_MAIN
