@@ -12,6 +12,7 @@ from tests.test_board_loop import issue as board_issue
 from dev_org.agents import ssh_node
 from dev_org.agents.ssh_lanes import NodeLanes
 from dev_org.agents.ssh_node import SshNode, SshNodeError
+from dev_org.commands import node_work
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery.messages import delivery_trailers, node_trailers
 
@@ -87,7 +88,7 @@ def test_delivery_trailers_name_the_node_that_built_it() -> None:
 
 def _fake_ssh(bin_dir: Path, *, answers: bool) -> None:
     """An ``ssh`` that runs the remote line in this machine's shell, or never answers."""
-    body = 'shift 2; shift; exec sh -c "$1"\n' if answers else "exit 255\n"
+    body = 'for a; do last="$a"; done; exec sh -c "$last"\n' if answers else "exit 255\n"
     script = bin_dir / "ssh"
     script.write_text("#!/bin/sh\n" + body)
     script.chmod(0o755)
@@ -123,14 +124,16 @@ def test_the_loop_runs_a_delivery_through_a_fake_ssh_node(
         ' && git push -q origin "delivery/$DEV_ORG_ISSUE" && pwd'
     )
     events: list[tuple[str, dict[str, object]]] = []
-    lanes = NodeLanes(
-        local=lambda _issue: "local",
+    settings_file = tmp_path / "config.toml"
+    settings_file.write_text(f'[nodes.home]\nkind = "ssh"\nhost = "home"\nlanes = 1\ncheckout = "{home}"\n')
+    lanes, width = node_work.with_nodes(
+        lambda _issue: "local",
         local_lanes=0,
-        nodes=[SshNode(name="home", host="home", lanes=1, checkout=str(home))],
-        command=command,
         on_event=lambda kind, payload: events.append((kind, payload)),
-        is_reachable=lambda _node: True,
+        settings_file=settings_file,
+        command=command,
     )
+    assert width == 1
     loop = BoardLoop(fetch=lambda: [_issue("7")], deliver=lanes, on_event=lambda k, p: events.append((k, p)))
     assert loop.run_once() is not None
     pushed = _git("--git-dir", str(origin), "log", "-1", "--format=%an", "delivery/7", cwd=tmp_path)
