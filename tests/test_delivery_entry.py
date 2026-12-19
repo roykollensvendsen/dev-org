@@ -29,6 +29,7 @@ from dev_org.cli import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.sinks import records as sinks_records
 from dev_org.state import forms
 from dev_org.state.models import Attempt
 
@@ -357,7 +358,7 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: lambda **_: object())
-    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))
@@ -451,7 +452,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
         return object()
 
     monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: make_engine)
-    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
         cli, "_record_session_start", staticmethod(lambda start: captured.update(start=start))
@@ -895,7 +896,7 @@ def _run_with_result(
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: lambda **_: object())
-    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(cli, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(cli, "_record_session_start", staticmethod(lambda _start: None))

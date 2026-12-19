@@ -35,6 +35,7 @@ from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
 from dev_org.runtime.capacity import Machine, count_places, minimums_from
+from dev_org.sinks import records as sinks_records
 
 if TYPE_CHECKING:
     import pathlib
@@ -289,7 +290,7 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
         return object()
 
     monkeypatch.setattr(service.engine_registry, "opencode_adapter", lambda: make_engine)
-    monkeypatch.setattr(service, "_durable_event_sink", staticmethod(lambda: None))
+    monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(service, "_apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
         service, "_record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
