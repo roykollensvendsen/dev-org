@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
+from dev_org.core import likeness_screens
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -173,6 +174,10 @@ def hold_for_likeness(
             shaped.append(snapshot)
             continue
         if number not in announced:
+            if _draws_the_same(gateway, number, record):
+                memory["labelled_at"][number] = head
+                shaped.append({**snapshot, "labels": [*_as_list(snapshot.get("labels")), LIKENESS_LABEL]})
+                continue
             announced.add(number)
             _emit(record, "merge.waits_for_likeness", {"pr": number, "file": drawing})
         if snapshot.get("auto_merge_armed"):
@@ -225,6 +230,21 @@ def _approved(
     view_diffs.pop(number, None)
     _emit(record, "merge.likeness_withdrawn", {"pr": number, "head_sha": head})
     return False
+
+
+def _draws_the_same(
+    gateway: object, number: str, record: Callable[[str, dict[str, object]], None] | None
+) -> bool:
+    """Label a PR whose screens equal main's and say so; comment both pictures when they differ."""
+    outcome = likeness_screens.compare(gateway, number)
+    if outcome is None:
+        return False
+    same, comment = outcome
+    if same:
+        _call(gateway, "add_pr_labels", number, (LIKENESS_LABEL,))
+        _emit(record, "merge.likeness_same_screens", {"pr": number})
+    _call(gateway, "comment_pr", number, comment)
+    return same
 
 
 def _drawing_file(gateway: object, number: str) -> str | None:
