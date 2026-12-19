@@ -146,6 +146,44 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
     assert not slow, f"keys over {LIMIT} s: {slow}"
 
 
+def test_coming_back_to_the_quality_tab_draws_no_row_again(monkeypatch: Any) -> None:
+    doc = _doc()
+    drawn: list[int] = []
+    # Counts each cell Textual's own table draws, under the cells the Quality table keeps.
+    textual_draw = vars(DataTable)["_render_cell"]
+
+    def counting(self: DataTable[Any], row_index: int, *rest: Any, **more: Any) -> Any:
+        drawn.append(row_index)
+        return textual_draw(self, row_index, *rest, **more)
+
+    monkeypatch.setattr(DataTable, "_render_cell", counting)
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await pilot.press("shift+tab", "tab")
+            await pilot.pause()
+            drawn.clear()
+            # Leaving the tab and coming back changes the table's focus twice, and nothing else.
+            await pilot.press("shift+tab", "tab")
+            await pilot.pause()
+            assert view.screen.query_one("#tabs", TabbedContent).active == "quality"
+
+    asyncio.run(go())
+    assert drawn, "the header is drawn again"
+    assert all(row < 0 for row in drawn), "a row was drawn again although nothing in it changed"
+
+
 def test_the_tree_draws_the_system_layers_and_open_modules() -> None:
     doc = _doc()
     rows = quality_rows.tree(doc)
