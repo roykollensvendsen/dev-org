@@ -33,6 +33,12 @@ Things to try:
 
 Pictures: `shots/stats-*.png`.
 
+## Refreshing the real shots
+
+`shots/real/` holds pictures of the real `dev-org top`, drawn by its picture tests, for a person and the likeness check to compare with the demo. A plain test run saves its pictures in a temporary folder and leaves these alone. To write them anew, set `DEVORG_UPDATE_SHOTS=1`, then commit the changed pictures:
+
+    DEVORG_UPDATE_SHOTS=1 uv run pytest src/dev_org/tui/tests/test_stats_shots.py src/dev_org/tui/tests/test_stats_charts.py src/dev_org/tui/tests/test_stats_checks.py src/dev_org/tui/tests/test_top_real_data.py src/dev_org/tui/tests/test_top_matches_demo.py
+
 ## Quality tab (third demo, real data)
 
 The owner approved this demo on 18 December 2026; it is frozen here as it stood at fffa1800 on the branch `devorg/quality-tab-demo`. The real Quality tab of `dev-org top` is built to it, under rules TUI-11 to TUI-17 in `src/dev_org/tui/SPEC.md` and ADR-DEV-040. Change the real tab through its issues (epic #1608), never this demo.
