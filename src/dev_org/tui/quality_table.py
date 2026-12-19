@@ -16,6 +16,8 @@ from rich.style import Style
 from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.cache import LRUCache
+from textual.geometry import Size
+from textual.reactive import Reactive
 
 from dev_org.tui.widgets import Table
 
@@ -34,6 +36,16 @@ class QualityTable(Table):
     """The grade tree; Enter folds a layer out or in instead of opening a row."""
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "fold out/in")]
+    #: Textual lays out the whole screen when the rows' size changes; this table's own size is
+    #: set by the tab, so only its scroll bar needs to follow, and that layout was most of an Enter.
+    virtual_size: Reactive[Size] = Reactive(Size(0, 0), layout=False)
+
+    def watch_virtual_size(self, new: Size) -> None:
+        """Follow a new row count with the scroll bar alone, unless the bar comes or goes."""
+        shown = self.show_vertical_scrollbar, self.show_horizontal_scrollbar
+        self._scroll_update(new)
+        if (self.show_vertical_scrollbar, self.show_horizontal_scrollbar) != shown:
+            self.refresh(layout=True)
 
     def __init__(self, **kwargs: Unpack[_TableArgs]) -> None:
         """A table that also keeps drawn cells across focus changes."""
