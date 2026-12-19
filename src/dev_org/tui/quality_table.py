@@ -11,15 +11,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Unpack, override
 
+from rich.segment import Segment
+from rich.style import Style
+from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.cache import LRUCache
 
 from dev_org.tui.widgets import Table
 
 if TYPE_CHECKING:
-    from rich.segment import Segment
-    from rich.style import Style
-
     from dev_org.tui.widgets import _TableArgs
 
 #: Enough drawn cells for every row of a large checkout, in both looks (focused or not).
@@ -71,6 +71,46 @@ class QualityTable(Table):
         kept = self._kept.get(key)
         if kept is not None and kept[0] is cell:
             return kept[1]
-        lines = draw()
+        if isinstance(cell, Text) and self.rows[row_key].height == 1:
+            pre, post = self.cell_styles(row_index, column_index, base_style, cursor=cursor, hover=hover)
+            lines = [self.draw_line(cell, width, pre, post)]
+        else:
+            lines = draw()
         self._kept[key] = (cell, lines)
         return lines
+
+    def cell_styles(
+        self, row_index: int, column_index: int, base_style: Style, *, cursor: bool, hover: bool
+    ) -> tuple[Style, Style | None]:
+        """The styles Textual draws a body cell in: under its text, and over it."""
+        component_style, post_style = self._get_styles_to_render_cell(
+            is_header_cell=False,
+            is_row_label_cell=False,
+            is_fixed_style_cell=False,  # this table has no fixed rows or columns
+            hover=hover,
+            cursor=cursor,
+            show_cursor=self.show_cursor,
+            show_hover_cursor=self._show_hover_cursor,
+            has_css_foreground_priority=self.cursor_foreground_priority == "css",
+            has_css_background_priority=self.cursor_background_priority == "css",
+        )
+        meta = Style.from_meta({"row": row_index, "column": column_index})
+        return base_style + meta + component_style, post_style
+
+    def draw_line(self, cell: Text, width: int, pre: Style, post: Style | None) -> list[Segment]:
+        """One line of text drawn straight into segments, as Textual's padded drawing would show it.
+
+        Textual draws a cell through Rich's padding and line splitting, which costs
+        most of a new row; a grade cell is one cropped line, so it needs neither.
+        """
+        pad = self.cell_padding
+        room = max(width - 2 * pad, 0)
+        text = cell.copy()
+        text.truncate(room, overflow="crop")
+        console = self.app.console
+        own = console.get_style(text.style) if text.style else Style.null()
+        inner = Segment.apply_style(text.render(console), own)
+        # What the text leaves of the cell is blank, outside the text's own style.
+        rest = Segment(" " * (pad + room - text.cell_len), Style.null())
+        line = [Segment(" " * pad, Style.null()), *inner, rest]
+        return list(Segment.apply_style(line, pre, post))
