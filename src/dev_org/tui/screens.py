@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from rich.text import Text
 from textual import on
 from textual.app import ComposeResult
@@ -11,6 +13,7 @@ from textual.widgets import DataTable, Static, TabbedContent, TabPane
 from dev_org.tui import board_order
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
+from dev_org.tui.now_flow import FlowScreen, demo_flows, flow_now
 from dev_org.tui.quality import QualityTab
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
 from dev_org.tui.stats import StatsTab
@@ -20,13 +23,14 @@ from dev_org.tui.widgets import (
     Scroll,
     Table,
     ago,
-    attention_first,
     fill,
     held_line,
     hub_health,
-    session_state,
 )
-from dev_org.tui.world import AMBER, BLUE, HELD, MAG, RED, YEL, at, bar, mk, ref
+from dev_org.tui.world import AMBER, HELD, MAG, RED, YEL, at, bar, mk, ref
+
+if TYPE_CHECKING:
+    from dev_org.core.issue_flow import Flow
 
 
 def titled(project: str, n: int, title: str) -> Text:
@@ -293,34 +297,7 @@ class ProjectScreen(Base):
                 hub_health(h),
             )
         )
-        ss = attention_first([s for s in self.app.world.sessions if s.project == p])
-        if self.app.place_filter:
-            ss = [s for s in ss if s.place == self.app.place_filter]
-        if self.app.attention_only:
-            ss = [s for s in ss if session_state(self.app.world, s) != "running" or s.minutes >= 27]
-        cols = [("issue", 34 if w >= 100 else (24 if w >= 70 else 18)), ("state", 10 if w >= 70 else 2)] + (
-            [("where", 24)] if w >= 70 else []
-        )
-        if w >= 100:
-            cols += [("time of 30m", 18), ("engine", 18)]
-        rows = []
-        for s in ss:
-            iss = self.app.world.issue(s.project, s.issue)
-            st = session_state(self.app.world, s)
-            cells = [titled(p, s.issue, iss.title), mk(st, w >= 70)] + (
-                [at(s.place, s.machine, s.lane)] if w >= 70 else []
-            )
-            if w >= 100:
-                cells += [
-                    bar(s.minutes / 30, 10, RED if s.minutes >= 27 else BLUE)
-                    + Text(f" {int(s.minutes)}m", style="grey70"),
-                    Text(s.engine, style="grey70"),
-                ]
-            rows.append((f"s{s.issue}", cells))
-        fill(self.query_one("#now_t", DataTable), cols, rows)
-        self.query_one("#now_more", Static).update(
-            Text(f"  {len(ss)} running · attention first · Enter opens the session", style="grey50")
-        )
+        flow_now(self.query_one("#now_t", DataTable), self.query_one("#now_more", Static), w, self.flows())
         # board
         q = [
             i
@@ -477,6 +454,10 @@ class ProjectScreen(Base):
         super().on_mount()
         self.query_one("#now_t", DataTable).focus()
 
+    def on_resize(self) -> None:
+        # Now's titles take the spare width at once after a resize, not at the next tick (issue #1824).
+        self.call_after_refresh(self.refresh_all)
+
     def on_screen_resume(self) -> None:
         # A kept screen shown again draws the world as it is now; unchanged tables stay as they are.
         self.refresh_all()
@@ -524,12 +505,25 @@ class ProjectScreen(Base):
             self.app.push_screen(MachinesScreen(self.app.world.hub(self.project).place))
         elif k in self.app.world.places:
             self.app.push_screen(MachinesScreen(k))
+        elif k.startswith("f") and num.isdigit():
+            self.app.push_screen(FlowScreen(int(num), self.flows))
         elif k.startswith("s") and num.isdigit():
             self.app.push_screen(SessionScreen(self.project, int(num)))
         elif k.startswith(("i", "h")) and num.isdigit():
             self.app.push_screen(IssueScreen(self.project, int(num)))
         else:
             self.notify("Nothing to open on this row.")
+
+    def flows(self) -> list[Flow]:
+        """The started issues the Now tab follows: the real trace's, or the demo's own."""
+        world = self.app.world
+        if getattr(world, "flows", None) is not None:
+            return list(world.flows)
+        if world.real:
+            return []
+        if not hasattr(self.app, "demo_flows"):
+            self.app.demo_flows = demo_flows()
+        return list(self.app.demo_flows)
 
     def action_move(self) -> None:
         self.app.push_screen(MoveDialog(kind="group", project=self.project))

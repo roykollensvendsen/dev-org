@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 from textual.widgets import DataTable, Static
 
 from dev_org.core import flow_hourly
+from dev_org.core.issue_flow import IssueFlows
 from dev_org.tui import board_order, command, model
 from dev_org.tui.screens import ProjectScreen
 from dev_org.tui.top import DevOrgTop
@@ -400,6 +401,8 @@ def test_number_and_title_keep_their_space_in_every_now_row() -> None:
     """Rows that are not selected drew "#1376The merge pass" (issue #1387)."""
     records = [*_live_pick(), *_trace()]
     world = model.real_world(records, now=NOW, lanes=2, zone=UTC)
+    # Now follows each started issue (issue #1824): its rows are the trace's flows.
+    world.flows = IssueFlows().add_all(records).started(NOW)
     app = DevOrgTop(world, refresh=lambda: world)
 
     async def now_tab() -> tuple[list[str], list[list[str]]]:
@@ -413,10 +416,10 @@ def test_number_and_title_keep_their_space_in_every_now_row() -> None:
     # A piece that opens with the space is where a drawn picture lost it; the number keeps it.
     assert not [text for row in pieces for text in row if re.search(r"#\d+$", text)]
     rows = [line for line in lines if "#" in line]
-    assert len(rows) == 3, lines
+    assert len(rows) == len(world.flows) > 0, lines
     for line in rows:
         assert re.search(r"#\d+ \S", line), line
-    assert any("18m" in line and "claude-code" in line for line in rows), rows
+    assert any("#1376" in line and "working" in line for line in rows), rows
 
 
 def test_the_real_view_is_not_titled_a_demo() -> None:

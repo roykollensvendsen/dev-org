@@ -30,6 +30,9 @@ a module owns a folder with its code, tests, rules and this file.
   `running_at_once` even when nothing is running.
 - `dev_org.core.flow_hourly`, only its pure counting, so "merged today"
   is counted exactly as `dev-org flow --hourly` counts it (issue #1239).
+- `dev_org.core.issue_flow`, the pure reader of each started issue's way to
+  main, which the Now tab draws, and `dev_org.follow.issue_flows`, which
+  reads the trace for it (issue #1824).
 
 Nothing else in dev-org may be imported here: [module.toml](module.toml) lists
 these, and `tests/test_architecture.py` refuses an import it does not name. Nothing outside this folder

@@ -33,7 +33,9 @@ DEMO = ROOT / "docs" / "design" / "tui-demo" / "demo.py"
 SHOTS = DEMO.parent / "shots" / "real"
 SIZE = (120, 40)
 SECTIONS = ["org", "places", "needs", "follow", "moves", "versions"]
-TABS = ["now", "board", "flow", "history", "where", "settings"]
+# Now follows each started issue (issue #1824); its reference is the flow demo the
+# owner approved on 19 Dec, whose data was a trace extract, so test_now_flow reads it.
+TABS = ["board", "flow", "history", "where", "settings"]
 VIEWS = [f"section-{s}" for s in SECTIONS] + [f"project-shop-{t}" for t in TABS] + ["issue", "session"]
 
 

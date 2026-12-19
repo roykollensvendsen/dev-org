@@ -21,7 +21,7 @@ from dev_org import cli_shell, cli_view
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
-from dev_org.follow import needs
+from dev_org.follow import issue_flows, needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, real_world
@@ -152,7 +152,15 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held, stalls=needs.read_open_stalls))
+    # Now follows each started issue over the trace's whole history (issue #1824).
+    tail = issue_flows.flow_tail(merged=needs.reused(needs.read_merged_prs, 60))
+
+    def refresh() -> World:
+        world = live(read, held=held, stalls=needs.read_open_stalls)
+        world.flows = tail.started(datetime.now().astimezone())
+        return world
+
+    view = DevOrgTop(world_from({}), refresh=refresh)
     view.release_hold = releaser(held)
     view.run()
     return 0

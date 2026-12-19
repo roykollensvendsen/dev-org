@@ -195,6 +195,8 @@ LOGLINES = [
 class World:
     #: True for a world read from dev-org's own trace, so the view drops "(demo)" (issue #1338).
     real = False
+    #: The started issues Now follows, read from the whole trace; None for the demo's own (issue #1824).
+    flows: list | None = None
 
     def __init__(self, seed: int = 11) -> None:
         self.rng = random.Random(seed)
