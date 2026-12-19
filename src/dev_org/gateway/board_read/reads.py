@@ -9,14 +9,20 @@ from __future__ import annotations
 
 import json
 import shutil
+from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_auth
 from dev_org.core.board import BoardIssue, dependency_states, pr_claims
-from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
 from dev_org.gateway import dependency_reads
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+
+if TYPE_CHECKING:
+    # Each read takes ``run``, the caller's way to run ``gh`` with a token
+    # (the token helper's ``run_gh`` in the service), so the gateway never
+    # imports the token helper that itself imports the gateway (issue #1659).
+    from dev_org.gateway.dependency_reads import GhRunner
 
 
 def gh() -> str:
@@ -28,7 +34,7 @@ def gh() -> str:
     return found
 
 
-def ensure_loop_labels(repo: str) -> tuple[str, ...]:
+def ensure_loop_labels(repo: str, *, run: GhRunner) -> tuple[str, ...]:
     """Create the BOARD-R9 labels a loop start finds missing, never an area: one.
 
     The loop knows exactly the table's labels. An existing label keeps its
@@ -39,9 +45,7 @@ def ensure_loop_labels(repo: str) -> tuple[str, ...]:
     if repo.startswith("local:"):
         return ()
     gh_path = gh()
-    probe = gh_auth.run_gh(
-        [gh_path, "label", "list", "-R", repo, "--limit", "200", "--json", "name"], repo=repo
-    )
+    probe = run([gh_path, "label", "list", "-R", repo, "--limit", "200", "--json", "name"], repo=repo)
     if probe.returncode != 0:
         return ()
     try:
@@ -51,9 +55,7 @@ def ensure_loop_labels(repo: str) -> tuple[str, ...]:
     existing = {str(item.get("name")) for item in listed if isinstance(item, dict) and item.get("name")}
 
     def create(name: str, description: str) -> None:
-        gh_auth.run_gh(
-            [gh_path, "label", "create", name, "-R", repo, "--description", description], repo=repo
-        )
+        run([gh_path, "label", "create", name, "-R", repo, "--description", description], repo=repo)
 
     return ensure_labels(existing, create)
 
@@ -74,7 +76,7 @@ def branch_issue_number(branch: str) -> str:
     return ""
 
 
-def fetch_open_issues(repo: str) -> list[BoardIssue]:
+def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     """Open issues as the selector sees them, from the authenticated board.
 
     ``repo`` is either a GitHub ``owner/name`` or ``local:<directory>`` for
@@ -91,22 +93,8 @@ def fetch_open_issues(repo: str) -> list[BoardIssue]:
     # than 30 open issues the oldest (the highest-priority, created first)
     # are invisible to the loop (HANDOVER §0.3, issue #254). The call runs as
     # the app, so a hub with no gh login reads the board too (issue #1335).
-    probe = gh_auth.run_gh(
-        [
-            gh_path,
-            "issue",
-            "list",
-            "-R",
-            repo,
-            "--state",
-            "open",
-            "--limit",
-            "500",
-            "--json",
-            "number,title,labels,body",
-        ],
-        repo=repo,
-    )
+    command = [gh_path, "issue", "list", "-R", repo, "--state", "open", "--limit", "500"]
+    probe = run([*command, "--json", "number,title,labels,body"], repo=repo)
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
         raise DeliveryError(message)
@@ -114,27 +102,33 @@ def fetch_open_issues(repo: str) -> list[BoardIssue]:
     open_numbers = {str(issue["number"]) for issue in issues}
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
     needed = {str(number) for form in parsed.values() for number in form.depends_on}
-    closed = closed_dependency_states(gh_path, repo, needed - open_numbers)
-    held_by_prs, ready_by_prs = pr_claims(open_prs(gh_path, repo), branch_issue=branch_issue_number)
-    result: list[BoardIssue] = []
-    for issue in issues:
-        number = str(issue["number"])
-        body = str(issue.get("body") or "")
-        result.append(
-            BoardIssue(
-                external_id=number,
-                title=str(issue["title"]),
-                labels=frozenset(str(label["name"]) for label in (issue.get("labels") or [])),
-                has_open_pr=number in held_by_prs,
-                has_ready_pr=number in ready_by_prs,
-                body=body,
-                dependencies=dependency_states(body, open_numbers=open_numbers, closed=closed),
-            )
-        )
-    return result
+    closed = closed_dependency_states(gh_path, repo, needed - open_numbers, run=run)
+    held, ready = pr_claims(open_prs(gh_path, repo, run=run), branch_issue=branch_issue_number)
+    return [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
 
 
-def open_prs(gh_path: str, repo: str) -> list[dict[str, object]]:
+def _board_issue(
+    issue: dict[str, Any],
+    held: frozenset[str],
+    ready: frozenset[str],
+    open_numbers: set[str],
+    closed: dict[str, str],
+) -> BoardIssue:
+    """One issue of the GitHub board's answer as the selector sees it."""
+    number = str(issue["number"])
+    body = str(issue.get("body") or "")
+    return BoardIssue(
+        external_id=number,
+        title=str(issue["title"]),
+        labels=frozenset(str(label["name"]) for label in (issue.get("labels") or [])),
+        has_open_pr=number in held,
+        has_ready_pr=number in ready,
+        body=body,
+        dependencies=dependency_states(body, open_numbers=open_numbers, closed=closed),
+    )
+
+
+def open_prs(gh_path: str, repo: str, *, run: GhRunner) -> list[dict[str, object]]:
     """Every open pull request on the board, with branch and body, in one read.
 
     Feeds the per-issue ``has_open_pr`` flag of ``fetch_open_issues``: an
@@ -144,22 +138,8 @@ def open_prs(gh_path: str, repo: str) -> list[dict[str, object]]:
     effort: a failed read or unparsable answer yields no pull requests, so
     the flag reads false and the command the board backs never crashes.
     """
-    probe = gh_auth.run_gh(
-        [
-            gh_path,
-            "pr",
-            "list",
-            "-R",
-            repo,
-            "--state",
-            "open",
-            "--limit",
-            "500",
-            "--json",
-            "number,headRefName,body,isDraft,labels",
-        ],
-        repo=repo,
-    )
+    command = [gh_path, "pr", "list", "-R", repo, "--state", "open", "--limit", "500"]
+    probe = run([*command, "--json", "number,headRefName,body,isDraft,labels"], repo=repo)
     if probe.returncode != 0:
         return []
     try:
@@ -171,13 +151,13 @@ def open_prs(gh_path: str, repo: str) -> list[dict[str, object]]:
     return [pr for pr in prs if isinstance(pr, dict)]
 
 
-def closed_dependency_states(gh_path: str, repo: str, numbers: set[str]) -> dict[str, str]:
+def closed_dependency_states(gh_path: str, repo: str, numbers: set[str], *, run: GhRunner) -> dict[str, str]:
     """The state of each dependency off the open board: a closed issue or a pull request.
 
     A dependency no read can show is left out, and ``dependency_states``
     marks it unreadable, which waits (issue #831, issue #1472).
     """
-    return dependency_reads.closed_dependency_states(gh_path, repo, numbers, run=gh_auth.run_gh)
+    return dependency_reads.closed_dependency_states(gh_path, repo, numbers, run=run)
 
 
 def fetch_local_issues(directory: str) -> list[BoardIssue]:
