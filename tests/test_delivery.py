@@ -39,7 +39,6 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRefusedError,
     DeliveryRunner,
-    _why,
     apply_delivery_trailers,
     delivery_branch,
     delivery_trailers,
@@ -50,6 +49,7 @@ from dev_org.core.delivery import (
     review_mandate_amendment,
 )
 from dev_org.core.delivery import pr_body as pr_body_module
+from dev_org.core.delivery.issue_text import issue_why as _why
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.service import _read_trace_records
 from dev_org.state.models import Task
