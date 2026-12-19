@@ -73,4 +73,9 @@ class AttemptClaimMixin:
         raise NotImplementedError
 
 
-__all__ = ["CLAIMED_REASON", "AttemptClaimMixin"]
+def delivery_running(issue: str) -> bool:
+    """Whether a live attempt holds issue ``issue`` (a bare number) right now (issue #1739)."""
+    return attempt_claim.live_holder(forms.claims_dir(), f"GH-{issue.removeprefix('GH-')}") is not None
+
+
+__all__ = ["CLAIMED_REASON", "AttemptClaimMixin", "delivery_running"]

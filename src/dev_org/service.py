@@ -79,6 +79,7 @@ from dev_org.core.delivery import (
     make_policy,
     scratch_pause_reason,
 )
+from dev_org.core.delivery.claim import delivery_running
 from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.escalation import (
     EscalationPolicy,
@@ -756,10 +757,8 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
     separate night-watch process. Returns a callable that runs one
     ``MergeService.run_once`` pass — the same gate machinery as the
     ``dev-org merge`` command (#387) — against the live repository, and
-    returns a one-line human reason for what it did (or did not) merge. The
-    pass merges at most one PR per round, rebases a BEHIND candidate before
-    arming, and never arms a protected-class, needs:human, or person's PR:
-    the guards from ``core/merge/`` are exactly the ones used here.
+    returns a one-line human reason for what it did (or did not) merge. One PR merges per round,
+    a BEHIND one is rebased first, and a protected, needs:human or person's PR is never armed.
 
     The loop has already passed its shadow/canary period (issue 462 is its
     deploy), so this service runs armed, not in shadow. Wiring the concrete
@@ -779,7 +778,8 @@ def _loop_merge_pass(repo: str) -> Callable[[], str]:
             policy=make_merge_policy(),
             ownership=lambda: True,
         )
-        service = MergeService(gateway=gateway, store=MergeStateStore(), on_event=_merge_event_sink())
+        sink, store = _merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
+        service = MergeService(gateway=gateway, store=store, on_event=sink, delivery_running=delivery_running)
         try:
             snapshots = stale_review.ask_again(_loop_merge_snapshots(adapter), adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
