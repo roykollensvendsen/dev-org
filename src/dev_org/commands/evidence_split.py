@@ -13,12 +13,17 @@ from typing import TYPE_CHECKING
 
 from dev_org import service, settings
 from dev_org.core import split_evidence
+from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, issue_durations
+from dev_org.core.limits import split_for_time
 from dev_org.follow import trace as follow_trace
+from dev_org.follow.trace import read_trace
 from dev_org.gateway.github import GitHubAdapter
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
+
+    from dev_org.core.limits import Limits
 
 
 def loop_flag_unfinished(repo: str) -> Callable[[], str]:
@@ -38,7 +43,9 @@ def loop_flag_unfinished(repo: str) -> Callable[[], str]:
             return "evidence split skipped: the GitHub App id or key is missing"
         adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
         issues = service._fetch_open_issues(repo)
-        flags = split_evidence.flag_split_on_evidence(adapter, issues, endings=delivery_ending_evidence())
+        endings = delivery_ending_evidence()
+        late = time_split_issues(settings.load_limits(), [issue.external_id for issue in issues])
+        flags = split_evidence.flag_split_on_evidence(adapter, issues, endings=with_time_outs(endings, late))
         if not flags:
             return "no issue ended unfinished twice"
         return "; ".join(f"#{flag.external_id} {flag.status}" for flag in flags)
@@ -75,6 +82,41 @@ def delivery_ending_evidence(
         )
         endings.setdefault(external_id, []).append(ending)
     return endings
+
+
+def time_split_issues(
+    limits: Limits, external_ids: Sequence[str], trace: pathlib.Path | None = None
+) -> tuple[str, ...]:
+    """The open issues that ran out of time again after they had more time (issue #1781).
+
+    The durations are measured the way the flow diagnosis measures them, against
+    its time, so the issues the diagnosis calls late are the ones split here.
+    """
+    records = read_trace(trace or service.CONFIG_DIR / "follow.jsonl")
+    durations = {
+        external_id: issue_durations(records, int(external_id))
+        for external_id in external_ids
+        if external_id.isdigit()
+    }
+    return split_for_time(limits, durations, judged_s=DEFAULT_BUDGET_S)
+
+
+def with_time_outs(
+    endings: Mapping[str, Sequence[split_evidence.AttemptEnding]], late: Sequence[str]
+) -> dict[str, list[split_evidence.AttemptEnding]]:
+    """The endings, with the last two attempts of each ``late`` issue read as time-outs.
+
+    A time-out is an unfinished ending, so an issue that more time did not help
+    is asked for a split by the same note, instead of a third long attempt.
+    """
+    merged = {external_id: list(history) for external_id, history in endings.items()}
+    time_out = split_evidence.AttemptEnding(finished=False)
+    for external_id in late:
+        history = merged.setdefault(external_id, [])
+        if split_evidence.split_unfinished_reasons(history):
+            continue
+        history.extend([time_out] * split_evidence.UNFINISHED_IN_A_ROW)
+    return merged
 
 
 def _ints(value: object) -> tuple[int, ...]:
