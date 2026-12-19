@@ -25,8 +25,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from datetime import datetime
 
-#: A PR the merge pass named, as its message writes it: ``#12 (why)``.
-_NAMED = re.compile(r"#(\d+) \(([^)]+)\)")
+#: A PR the merge pass named, as its message writes it: ``#12 (why)``, or
+#: ``#12 not updated, handed to its engine`` for a PR whose update on main
+#: was refused, which is how the real pass names a conflict (18 Dec trace).
+_NAMED = re.compile(r"#(\d+) (?:\(([^)]+)\)|not updated, (handed to [^;]+))")
 
 #: How long a ready PR may stay red before it counts as a stall: 30 minutes.
 RED_LIMIT_S = 30 * 60
@@ -55,6 +57,14 @@ class _Pass:
     named: tuple[tuple[str, str], ...]
 
 
+def _named(text: str) -> list[tuple[str, str]]:
+    """Each PR a pass message names, in order, with why; a refused update reads as a conflict."""
+    return [
+        (f"PR #{n}", why.strip() if why else f"conflict: not updated, {handed.strip()}")
+        for n, why, handed in _NAMED.findall(text)
+    ]
+
+
 def _passes(
     records: Iterable[Mapping[str, object]], moment: Callable[[Mapping[str, object]], datetime | None]
 ) -> list[_Pass]:
@@ -64,7 +74,7 @@ def _passes(
         text = str(payload.get("pass") or "") if isinstance(payload, Mapping) else ""
         at = moment(record)
         if record.get("event_type") == "loop.merge" and at is not None:
-            found.append(_Pass(at, tuple((f"PR #{n}", why.strip()) for n, why in _NAMED.findall(text))))
+            found.append(_Pass(at, tuple(_named(text))))
     return sorted(found, key=lambda one: one.at)
 
 
