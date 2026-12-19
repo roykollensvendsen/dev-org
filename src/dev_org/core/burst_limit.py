@@ -32,6 +32,44 @@ def burst_wait(error: BaseException) -> float | None:
     return max([MIN_WAIT, *asked])
 
 
+def refused(error: BaseException) -> bool:
+    """Whether GitHub answered 403 or 429 anywhere along the error's chain of causes.
+
+    On 19 December five issues were put in Needs you after 403s that carried no
+    ``retry-after`` and no secondary-limit text (issue #1822): any refusal is a wait.
+    """
+    return any(_status(link) in _LIMITED for link in _chain(error))
+
+
+def refusal(error: BaseException) -> dict[str, object]:
+    """The endpoint that refused, GitHub's message, and its ``retry-after`` header, when known."""
+    chain = _chain(error)
+    endpoint = next((url for link in chain if (url := _endpoint(link))), "")
+    message = next((said.group(1) for link in chain if (said := _MESSAGE.search(str(link)))), "")
+    retry_after = next((value for link in chain if (value := _header(link)) is not None), None)
+    return {"endpoint": endpoint, "message": message or str(error), "retry_after": retry_after}
+
+
+_ENDPOINT_IN_TEXT = re.compile(r"github api (\S+ \S+) ->")
+_MESSAGE = re.compile(r'"message"\s*:\s*"([^"]*)"')
+
+
+def _endpoint(error: BaseException) -> str:
+    url = getattr(error, "url", None) or getattr(error, "filename", None)
+    if isinstance(url, str) and url:
+        return url
+    found = _ENDPOINT_IN_TEXT.search(str(error))
+    return found.group(1) if found else ""
+
+
+def _header(error: BaseException) -> str | None:
+    getter = getattr(getattr(error, "headers", None), "get", None)
+    if getter is None:
+        return None
+    value = getter("retry-after") or getter("Retry-After")
+    return None if value is None else str(value)
+
+
 def _chain(error: BaseException) -> list[BaseException]:
     links: list[BaseException] = []
     current: BaseException | None = error

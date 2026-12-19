@@ -21,7 +21,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.burst_limit import burst_wait
+from dev_org.core.burst_limit import MIN_WAIT, burst_wait, refusal, refused
 from dev_org.core.ready_pr_guard import conflict_already_tried, holds_ready_pr, ready_withheld
 
 if TYPE_CHECKING:
@@ -47,6 +47,10 @@ UNREADABLE_EVENT = "delivery.pr_unreadable"
 UNREADABLE_LOOKS = 3
 #: The event written when GitHub's burst limit refuses a read and the loop waits (issue #1715).
 LIMITED_EVENT = "delivery.pr_read_limited"
+#: The event written when the loop takes off a ``needs:human`` it set for an unreadable PR.
+RELEASED_EVENT = "delivery.pr_readable_again"
+#: The longest back-off between reads GitHub keeps refusing, in seconds (issue #1822).
+MAX_WAIT = 900.0
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,12 @@ class ReviewRetry:
     #: When, on ``clock``, each issue GitHub's burst limit refused may be read again (issue #1715).
     waiting: dict[str, float] = field(default_factory=dict)
     clock: Callable[[], float] = time.monotonic
+    #: Told ``issue`` to take off the ``needs:human`` this step set, once its PR reads or closes.
+    release: Callable[[str], None] | None = None
+    #: The issues this step put in Needs you for an unreadable PR (issue #1822).
+    held: set[str] = field(default_factory=set)
+    #: How many refusals (403 or 429) in a row each issue's PR read met, for the back-off.
+    refusals: dict[str, int] = field(default_factory=dict)
     #: Each ready PR's conflict head already handed to the engine (issue #1770).
     conflicts_tried: set[tuple[str, str, str]] = field(default_factory=set)
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
@@ -132,7 +142,8 @@ class ReviewRetry:
 
         A burst refusal (a 403 or 429 with GitHub's secondary-limit signs) is a wait:
         the issue is not read again until GitHub's ``retry-after`` (at least 60 s) has
-        passed, and it never counts toward :data:`UNREADABLE_LOOKS` (issue #1715).
+        passed, and it never counts toward :data:`UNREADABLE_LOOKS` (issue #1715). Any
+        other 403 or 429 is a wait too, doubling up to :data:`MAX_WAIT` (issue #1822).
         """
         key = issue.external_id
         until = self.waiting.get(key)
@@ -141,16 +152,43 @@ class ReviewRetry:
             return False, None
         self.waiting.pop(key, None)
         try:
-            return True, self.source(issue)
+            sent = self.source(issue)
         except (OSError, RuntimeError, ValueError) as error:
-            wait = burst_wait(error)
-            if wait is None:
+            if burst_wait(error) is None and not refused(error):
                 self._unreadable(issue, error, emit)
-                return False, None
-            self.waiting[key] = self.clock() + wait
-            self.withheld[key] = f"GitHub's burst limit refused the read of its PR; it waits {wait:.0f} s"
-            emit(LIMITED_EVENT, {"external_id": key, "title": issue.title, "wait": wait, "error": str(error)})
+            else:
+                self._refused(issue, error, emit)
             return False, None
+        self.refusals.pop(key, None)
+        return True, sent
+
+    def _refused(
+        self, issue: BoardIssue, error: Exception, emit: Callable[[str, dict[str, object]], None]
+    ) -> None:
+        """Wait with back-off after GitHub refused the read; a person is never asked (issue #1822)."""
+        key = issue.external_id
+        count = self.refusals.get(key, 0) + 1
+        self.refusals[key] = count
+        asked = burst_wait(error)
+        # GitHub's own wait is kept; a refusal without one doubles up to the cap.
+        wait = asked if asked is not None else min(MAX_WAIT, MIN_WAIT * 2 ** (count - 1))
+        self.waiting[key] = self.clock() + wait
+        self.withheld[key] = f"GitHub's burst limit refused the read of its PR; it waits {wait:.0f} s"
+        facts = {"external_id": key, "title": issue.title, **refusal(error)}
+        emit(LIMITED_EVENT, {**facts, "wait": wait, "error": str(error)})
+        if asked is None and count == UNREADABLE_LOOKS:
+            # A refusal without GitHub's limit signs is named once, but it only waits.
+            emit(UNREADABLE_EVENT, {**facts, "error": f"{type(error).__name__}: {error}", "looks": count})
+
+    def _released(self, key: str, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Take off the ``needs:human`` this step set, now its PR reads or has closed."""
+        if key not in self.held:
+            return
+        self.held.discard(key)
+        if self.release is not None:
+            with suppress(OSError, RuntimeError, ValueError):
+                self.release(key)
+        emit(RELEASED_EVENT, {"external_id": key})
 
     def _unreadable(
         self, issue: BoardIssue, error: Exception, emit: Callable[[str, dict[str, object]], None]
@@ -167,12 +205,14 @@ class ReviewRetry:
         self.unreadable[key] = looks
         if looks != UNREADABLE_LOOKS:
             return
-        emit(UNREADABLE_EVENT, {"external_id": key, "title": issue.title, "error": why, "looks": looks})
+        facts = {"external_id": key, "title": issue.title, **refusal(error)}
+        emit(UNREADABLE_EVENT, {**facts, "error": why, "looks": looks})
         if self.hold is not None:
             note = f"The loop could not read this issue's open pull request on {looks} looks in a row: {why}"
             # A failed hold is quiet: the event above already names the error.
             with suppress(OSError, RuntimeError, ValueError):
                 self.hold(key, note)
+                self.held.add(key)
 
     def reopen(
         self,
@@ -195,12 +235,15 @@ class ReviewRetry:
             key = issue.external_id
             if (key not in started and not issue.has_open_pr) or key in busy:
                 self.unreadable.pop(key, None)
+                self.refusals.pop(key, None)
+                self._released(key, emit)  # a closed PR leaves nothing for a person (issue #1822)
                 holds_ready_pr(issue, self.answered)
                 continue
             read, sent = self._read(issue, emit)
             if not read:
                 continue  # an unreadable or rate-limited pull request leaves the issue waiting
             self.unreadable.pop(key, None)
+            self._released(key, emit)
             if issue.has_ready_pr and (sent is None or sent.event not in READY_RELEASES):
                 holds_ready_pr(issue, self.answered)  # a change request or a red run releases a ready PR
                 if sent is not None:

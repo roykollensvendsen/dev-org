@@ -54,7 +54,7 @@ from dev_org.gateway.github_ci_handback import (
     red_run_source,
     rerun_on,
 )
-from dev_org.gateway.github_sent_back import asking_on, sent_back_source
+from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
@@ -429,6 +429,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     loop.review_retry = ReviewRetry(
         source=review_or_ci(sent_back_source(board), red_ci),
         hold=asking_on(board),
+        # The label it set comes off once the PR reads again or closes (issue #1822).
+        release=unasking_on(board),
         # A ready PR's conflict at one head is tried once per process (issue #1770).
         conflicts_tried=ready_pr_guard.CONFLICTS_TRIED,
     )
