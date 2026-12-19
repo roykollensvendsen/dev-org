@@ -422,6 +422,7 @@ def test_the_quality_summary_fits_120_columns() -> None:
     doc["system"]["over_10"], doc["system"]["functions"] = 269, 2000
     for i, mod in enumerate(doc["modules"]):
         mod["module"] = f"{i:03}_a_module_with_a_long_name"  # cut to the room its column keeps
+        mod["jobs"] = {"extra_jobs": 32}  # the view itself had 32 extra jobs on 19 Dec
 
     def check(tab: QualityTab, table: QualityTable) -> None:
         tab.draw()
