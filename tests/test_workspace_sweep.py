@@ -76,13 +76,15 @@ def test_a_closed_issue_s_worktree_is_removed_and_its_loose_work_kept(tmp_path: 
     assert events[0][1]["kept_tag"] == tag
 
 
-def test_a_clean_worktree_is_removed_without_a_tag(tmp_path: pathlib.Path) -> None:
+def test_a_merged_clean_worktree_like_issue_1011_is_removed_without_a_tag(tmp_path: pathlib.Path) -> None:
+    # On 19 Dec, 1011-any-open-pr-holds-issue sat clean after PR #1012 merged:
+    # the prune of issue #1225 would have removed it, but nothing called it.
     main, work = _repo(tmp_path)
-    folder = _workspace(main, work, "1225-old")
-    _git(main, "update-ref", "refs/remotes/origin/devorg/1225-old", "HEAD")
-    sweep, events = _sweep(work, {"1225"}, set())
+    folder = _workspace(main, work, "1011-any-open-pr-holds-issue")
+    _git(main, "update-ref", "refs/remotes/origin/devorg/1011-any-open-pr-holds-issue", "HEAD")
+    sweep, events = _sweep(work, {"1011"}, set())
 
-    assert sweep.remove_issue("1225") == 1
+    assert sweep.remove_issue("1011") == 1
 
     assert not folder.exists()
     assert _git(main, "tag", "--list") == ""
