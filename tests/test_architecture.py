@@ -38,8 +38,9 @@ import pathlib
 import re
 
 from dev_org.agents import CodexAdapter
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import modules as module_map
-from dev_org.core import ExtensionLifecycle
+from dev_org.core import ExtensionLifecycle, quality, quality_profile
 from dev_org.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -173,6 +174,25 @@ def test_the_module_graph_has_no_import_cycles():
         for name in removable:
             del remaining[name]
     assert not remaining, "import cycle in the module graph: " + ", ".join(sorted(remaining))
+
+
+#: The report modules whose cycle the quality measure found at ec02a454 (issue #1672).
+REPORT_CYCLE = {"core.report", "core.report_text"}
+
+
+def test_the_iteration_report_and_its_printed_page_form_no_cycle() -> None:
+    """The quality measure finds no module cycle through the iteration report.
+
+    On 18 Dec the measure's ``module_cycles`` held core.report <-> core.report_text:
+    the printed page imported the report back (issue #1672, epic #1608). The split
+    into the core/report/ folder (issue #1541) moved the shared shape down into
+    core.report.model, so text and totals import it and nothing imports upward.
+    The test reads the same measure ``dev-org quality`` uses, so it sees a
+    cycle at module grain that a per-file graph would miss.
+    """
+    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
+    back = [c for c in doc["system"]["module_cycles"] if REPORT_CYCLE & set(c)]
+    assert not back, f"the iteration report is in an import cycle again: {back}"
 
 
 #: The file in a module folder that lists the modules it may use (ADR-DEV-036).
