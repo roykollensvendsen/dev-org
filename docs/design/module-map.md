@@ -332,11 +332,8 @@ dev_org.core.views
   provides views@1 (python): dev_org.core.views.log_view, dev_org.core.views.issue_state, dev_org.core.views.needs, dev_org.core.views.text, dev_org.core.views.windows, dev_org.core.views.overview
   -> dev_org.core.log [module]
 dev_org.core.workspace
-  -> dev_org.agents [engine@1]
   -> dev_org.core.branches [module]
   -> dev_org.core.keep [module]
-  -> dev_org.gh_auth [module]
-  -> dev_org.hub_repo [module]
   -> dev_org.state [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol
