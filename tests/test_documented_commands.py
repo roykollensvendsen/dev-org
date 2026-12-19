@@ -399,10 +399,22 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
     # reachable at all): the exact number/title is not deterministic. The test
     # checks the shape, not the exact text, for that command.
     if "work --dry-run" in command:
-        assert got.startswith(("dev-org work: would", "dev-org work: dry run — no clear eligible issue")), (
+        assert got.startswith(
+            (
+                "dev-org work: would",
+                "dev-org work: dry run — no clear eligible issue",
+                "dev-org work: the next issue would be refused",
+            )
+        ), f"{page} says:\n{expected}\nit prints:\n{got}"
+        assert "no PR opened" in got or got.rstrip().endswith("nothing was started")
+        return
+    # A `deliver --dry-run` makes the real start's checks on the live board
+    # and hub (DEL-R34), so it may be refused; it never claims to have started.
+    if "deliver" in command and "--dry-run" in command:
+        assert "would" in got or "error: the board cannot be read" in got or "not on the board" in got, (
             f"{page} says:\n{expected}\nit prints:\n{got}"
         )
-        assert "no PR opened" in got
+        assert "was refused" not in got
         return
     # `dev-org audit` reads the live board, the trace and the open pull
     # requests, so what it names is not deterministic; in CI a lost board is
