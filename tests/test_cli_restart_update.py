@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, cli_shell, service, settings
-from dev_org.core import hub_checks
+from dev_org.core import hub_checks, workspace
 from dev_org.loop_control import restart as _restart
 
 if TYPE_CHECKING:
@@ -126,7 +126,7 @@ def test_update_never_constructs_a_kill_command_line() -> None:
     This is the acceptance rule that the drain never force-stops a live
     delivery: every command in the three-phase restart — and the wait helpers
     that sit under it — must not build a kill/pkill command line. The
-    reconcile clean-up's distinct ``_kill_process`` (which only stops an
+    reconcile clean-up's distinct ``kill_process`` (which only stops an
     ownerless leftover at ``work`` start-up) is not part of this path.
     """
     for name in ("stop_loop", "stop_issue", "update_engine", "start_loop", "restart"):
@@ -262,7 +262,7 @@ def test_live_drain_detail_ignores_a_stale_view_and_names_a_live_delivery(
     def no_processes() -> list[tuple[str, str]]:
         return []
 
-    monkeypatch.setattr(service, "_engine_processes", no_processes)
+    monkeypatch.setattr(workspace, "engine_processes", no_processes)
     # A finished delivery's tmux view is not in the attempts/trace/process list,
     # so with none of those live the drain detail is empty — clean.
     assert service._live_drain_detail() == ""  # noqa: SLF001 - the detail under test
@@ -278,7 +278,7 @@ def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
     its attempt and age, so the operator sees which delivery keeps the drain
     from a clean stop.
     """
-    monkeypatch.setattr(service, "_engine_processes", list)
+    monkeypatch.setattr(workspace, "engine_processes", list)
     now = time.time()
     monkeypatch.setattr(
         service,

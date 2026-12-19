@@ -1,0 +1,16 @@
+# Worktree and branch housekeeping (MOD-R2, issue #1931,
+# docs/design/module-map.md slice S7): listing, keeping and removing the
+# delivery worktrees and branches, and stopping leftover engine processes.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.workspace"
+uses = [
+    "dev_org.agents:engine@1",
+    "dev_org.core.branches",
+    "dev_org.core.keep",
+    "dev_org.gh_auth",
+    "dev_org.hub_repo",
+    "dev_org.state",
+]
