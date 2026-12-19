@@ -16,6 +16,7 @@ from dev_org.core import green_draft
 from dev_org.core.branches import issue_number_from_branch as _issue_number_from_branch
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
+from dev_org.core.merge import orphaned
 from dev_org.core.merge.conflicts import (
     _CONFLICT_ACTIONS,
     ConflictResolutionGateway,
@@ -60,6 +61,7 @@ class MergeService(ArmEvery):
         on_event: Callable[[str, dict[str, object]], None] | None = None,
         shadow_rounds: int | None = None,
         now: Callable[[], datetime] | None = None,
+        delivery_running: Callable[[str], bool] | None = None,
     ) -> None:
         """Bind the service to its gateway, policy, and durable state.
 
@@ -84,6 +86,7 @@ class MergeService(ArmEvery):
             self.state.shadow_rounds = max(0, int(shadow_rounds))
         self.on_event = on_event
         self._now_fn = now or (lambda: datetime.now(UTC))
+        self.delivery_running = delivery_running  # issue number -> a live delivery holds it (#1739)
 
     # -- the decision -------------------------------------------------------
 
@@ -556,6 +559,8 @@ class MergeService(ArmEvery):
                     "a ready draft waits for its own un-draft/merge flow and is never released",
                     pr.number,
                 )
+            if orphaned.is_orphaned(pr, self._now_fn(), self.delivery_running):
+                return MergeDecision("release", orphaned.ORPHANED_REASON, pr.number)
             if not self._is_stale_for_release(pr):
                 return MergeDecision("skip", left_reason(pr.number), pr.number)  # red says so (#1493)
             return MergeDecision(
