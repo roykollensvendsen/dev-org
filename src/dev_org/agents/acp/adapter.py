@@ -15,9 +15,6 @@ mirror those operations.
 from __future__ import annotations
 
 import asyncio
-import re
-import shutil
-import subprocess as sp
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -31,7 +28,7 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.acp import directive, environment, finish, process, subjects, trace
+from dev_org.agents.acp import directive, environment, finish, process, subjects, trace, watch
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import decided_first
 from dev_org.agents.protocol import (
@@ -495,134 +492,43 @@ class AcpAdapter:
         session_done: asyncio.Task[object] | None = None,
         attempt: Attempt | None = None,
     ) -> str:
-        """Wait for the engine's work while its session runs, then ensure commit.
+        """Watch the engine's work while its session runs, then ensure commit.
 
-        The ACP SDK's ``prompt()`` blocks until the session finishes, so the
-        session runs as a background task and this polls the working tree
-        *concurrently* — that is what makes the commit safety net reachable
-        (the stalled-delivery root cause). Commits and file changes are
-        journaled as they appear (follow shows the delivery moving); when the
-        session ends, leftover uncommitted work is committed or the engine's
-        own commit is returned. A clean tree at session end means nothing was
-        produced.
+        The watching itself lives in ``watch``; the adapter hands it this
+        attempt's git, its journal, and where the session's usage goes.
         """
-        budget_s = int(re.sub(r"\D", "", budget) or 300)
-        deadline = time.monotonic() + budget_s
         git = self._git_runner(workspace)
-        # The delivery branch is created from origin/main, never by resetting
-        # local main (delivery.py _ensure_clean_workspace, issue #173). So the
-        # "did the engine commit?" baseline must also be origin/main when a
-        # remote exists; a stale local main would make head != base_sha at
-        # session start, journaling the base commit as the engine's own and
-        # dropping the engine's working-tree changes (issue #188).
-        base_ref = "origin/main" if git("remote").strip() else "main"
-        base_sha = git("rev-parse", base_ref).strip()
-        # The set of files the engine touched this run. Only these are ever
-        # staged when a leftover commit is needed: never ``git add -A``, which
-        # would sweep unrelated edits into the delivery (issue #251).
-        touched: set[str] = set()
-        while time.monotonic() < deadline:
-            head = git("rev-parse", "HEAD").strip()
-            status = git("status", "--porcelain").strip()
-            if head != base_sha:
-                # The engine committed on its own — the expected path. Journal
-                # the commit as verified progress, but do not return yet: the
-                # session may still be working, and returning would cancel it.
-                self._record_commit(task, workspace, commit_sha=head)
-            if status:
-                # Record the observed change so follow_run can report honest,
-                # source-verified progress: the files the engine has touched.
-                self._record_progress(task, workspace, status)
-                touched.update(finish.status_files(status))
-            if session_done is not None:
-                if await self._session_still_running(session_done):
-                    continue  # the engine is still working; keep polling
-            else:
-                # No live session (a test double): poll on a fixed cadence.
-                await asyncio.sleep(5)
-            if session_done is not None:
-                # The session is done; take its own usage report so the one
-                # ``session.usage`` record of this session can carry it.
-                self._capture_prompt_usage(session_done)
-            return self._finalize(task, workspace, git, base_sha=base_sha, touched=touched, attempt=attempt)
-        # The budget ran out while the engine was still working: the delivery
-        # is partial, never finished-looking. The produced commit and any
-        # leftover engine work are preserved, and the runner is told to open a
-        # draft PR with a split request instead of closing the issue.
-        if session_done is not None:
-            self._capture_prompt_usage(session_done)
-        return self._finalize(
-            task, workspace, git, base_sha=base_sha, touched=touched, budget_reached=True, attempt=attempt
+
+        def finalize(base_sha: str, touched: set[str], *, budget_reached: bool) -> str:
+            return self._finalize(
+                task,
+                workspace,
+                git,
+                base_sha=base_sha,
+                touched=touched,
+                budget_reached=budget_reached,
+                attempt=attempt,
+            )
+
+        def take_usage(session_done: asyncio.Task[object]) -> None:
+            self._session_usage = watch.prompt_usage(
+                session_done, started=self._session_started, retries=self._retry_count.retries
+            )
+
+        seen = watch.Watch(
+            git=git,
+            record_commit=lambda sha: self._record_commit(task, workspace, commit_sha=sha),
+            record_progress=lambda status: self._record_progress(task, workspace, status),
+            finalize=finalize,
+            refuse_unknown_model=self._raise_if_model_unknown,
+            take_usage=take_usage,
         )
+        return await watch.wait_and_commit(seen, budget=budget, session_done=session_done)
 
     @staticmethod
     def _git_runner(workspace: str) -> Callable[..., str]:
         """A git runner bound to the workspace, raising EngineError on failure."""
-
-        def git(*args: str) -> str:
-            found = shutil.which("git")
-            if not found:
-                message = "git is not installed"
-                raise EngineError(message)
-            done = sp.run(  # noqa: S603 - git with our own arguments
-                [found, *args], cwd=workspace, capture_output=True, text=True, timeout=60, check=False
-            )
-            if done.returncode != 0:
-                message = f"git {' '.join(args)} failed: {done.stderr.strip()[-200:]}"
-                raise EngineError(message)
-            return done.stdout
-
-        return git
-
-    async def _session_still_running(self, session_done: asyncio.Task[object]) -> bool:
-        """Whether the session is still working; a failed session is EngineError.
-
-        Returns True when the session has not finished yet (keep polling).
-        A session that raised is surfaced as EngineError, or as
-        ModelUnknownError when the cause is a model the provider does not
-        know (DEL-R41); a finished one returns False so the caller finalizes
-        the delivery.
-        """
-        try:
-            await asyncio.wait_for(asyncio.shield(session_done), timeout=5)
-        except TimeoutError:
-            return True  # still working
-        except Exception as error:  # noqa: BLE001 - every session failure is a delivery failure
-            self._raise_if_model_unknown(error)
-            msg = f"the engine session failed: {error}"
-            raise EngineError(msg) from None
-        return False
-
-    def _capture_prompt_usage(self, session_done: asyncio.Task[object]) -> None:
-        """Take a finished session's own usage report into ``self._session_usage``.
-
-        The ACP ``prompt`` result carries the provider's own token counts when
-        the engine reports them (``input_tokens``/``output_tokens``, LOG-R24);
-        dev-org's own clock measured the session's latency. Best-effort: a
-        session that ended without a result, or that reported no usage, leaves
-        the figures unknown rather than fabricated, and never raises into the
-        delivery (a usage failure never changes the work, A28).
-        """
-        usage = None
-        try:
-            response = session_done.result()
-            usage = getattr(response, "usage", None)
-        except Exception:  # noqa: BLE001 - a session with no result reports no usage
-            usage = None
-        tokens_in: int | None = None
-        tokens_out: int | None = None
-        if usage is not None:
-            tokens_in = _usage_int(getattr(usage, "input_tokens", None))
-            tokens_out = _usage_int(getattr(usage, "output_tokens", None))
-        latency_ms: int | None = None
-        if self._session_started is not None:
-            latency_ms = round((time.monotonic() - self._session_started) * 1000)
-        self._session_usage = SessionUsage(
-            tokens_in=tokens_in,
-            tokens_out=tokens_out,
-            latency_ms=latency_ms,
-            retries=self._retry_count.retries,
-        )
+        return watch.git_runner(workspace)
 
     def session_usage(self) -> SessionUsage | None:
         """What the last delivery session reported it used, or None.
@@ -741,13 +647,6 @@ class AcpAdapter:
         """Return artifacts, evidence, unresolved items, and next action."""
         msg = "result delivery lands with the pilot in #11"
         raise NotImplementedError(msg)
-
-
-def _usage_int(value: object) -> int | None:
-    """One integer part of a usage reply, ``None`` when it is not a number."""
-    if isinstance(value, bool):
-        return None
-    return value if isinstance(value, int) else None
 
 
 def _event(event_type: str, attempt: Attempt, payload: dict[str, object]) -> Event:
