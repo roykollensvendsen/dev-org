@@ -395,12 +395,32 @@ def _valid_path(path: str) -> bool:
     return all(part not in {"", ".", ".."} for part in parts)
 
 
-def _read_criteria(lines: list[str] | None) -> tuple[tuple[Criterion, ...], bool]:
-    """One criteria section: the items, and whether it is free of faults."""
+#: A line that starts like a list item, so a reader means it as a criterion.
+_LIST_LIKE = re.compile(r"^(?:[-*+]|\d+[.)])(?:\s|$)")
+
+#: How much of an unreadable line the fault's words quote.
+_QUOTE_MAX = 80
+
+
+def _quoted(line: str) -> str:
+    """One body line, shortened to fit a fault's words."""
+    text = line.strip()
+    return text if len(text) <= _QUOTE_MAX else f"{text[: _QUOTE_MAX - 3]}..."
+
+
+def _read_criteria(lines: list[str] | None) -> tuple[tuple[Criterion, ...], str | None]:
+    """One criteria section: the items, and the fault's words, or None when clean.
+
+    A plain paragraph between or after the items is a note and is ignored
+    (issue #1833). A line that starts like a list item but is not a
+    ``- [ ]`` criterion is a fault, and the words quote it, as they quote
+    the first line when the section holds no criterion at all.
+    """
     if lines is None:
-        return (), False
+        return (), FAULT_WORDS["no_criteria"]
     criteria: list[Criterion] = []
-    clean = True
+    unreadable: str | None = None
+    first_note: str | None = None
     for line in lines:
         match = CRITERION_ITEM.match(line)
         if match:
@@ -418,8 +438,15 @@ def _read_criteria(lines: list[str] | None) -> tuple[tuple[Criterion, ...], bool
             joined = f"{last.text} {continuation.group(1).strip()}"
             criteria[-1] = Criterion(n=last.n, ticked=last.ticked, text=joined)
             continue
-        clean = False
-    return tuple(criteria), clean and bool(criteria)
+        if _LIST_LIKE.match(line.strip()):
+            unreadable = unreadable or line
+        else:
+            first_note = first_note or line
+    if unreadable is not None:
+        return tuple(criteria), f'{FAULT_WORDS["no_criteria"]}: cannot read "{_quoted(unreadable)}"'
+    if not criteria and first_note is not None:
+        return (), f'{FAULT_WORDS["no_criteria"]}: no "- [ ]" item, only "{_quoted(first_note)}"'
+    return tuple(criteria), None if criteria else FAULT_WORDS["no_criteria"]
 
 
 def _read_files(lines: list[str] | None) -> tuple[tuple[str, ...], bool]:
@@ -524,9 +551,10 @@ def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every 
         found["no_why"] = FAULT_WORDS["no_why"]
         why = None
 
-    criteria, criteria_ok = _read_criteria(_one(sections, "## Acceptance criteria"))
-    if not criteria_ok:
-        found["no_criteria"] = FAULT_WORDS["no_criteria"]
+    criteria, criteria_fault = _read_criteria(_one(sections, "## Acceptance criteria"))
+    criteria_ok = criteria_fault is None
+    if criteria_fault is not None:
+        found["no_criteria"] = criteria_fault
 
     expected_files, files_ok = _read_files(_one(sections, "## Expected files"))
     if not expected_files:
