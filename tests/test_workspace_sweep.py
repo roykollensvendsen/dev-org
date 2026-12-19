@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.commands.workspace_round import WorkspaceRound
 from dev_org.core.delivery.workspace import (
     KEEP_FAILED_EVENT,
     REMOVED_EVENT,
@@ -146,3 +148,31 @@ def test_a_running_delivery_s_worktree_is_never_removed(tmp_path: pathlib.Path) 
 
     assert folder.exists()
     assert events == []
+
+
+def test_the_loop_round_removes_closed_worktrees_and_sweeps_once_a_night(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    closed = _workspace(main, work, "20-closed")
+    still_open = _workspace(main, work, "21-open")
+    old = NOW.timestamp() - 3 * 3600
+    for folder in (closed, still_open):
+        os.utime(folder, (old, old))
+    events: Events = []
+    loop_round = WorkspaceRound(work, lambda: {"21"}, lambda kind, payload: events.append((kind, payload)))
+
+    assert loop_round(NOW.replace(hour=12)) == 1
+
+    assert not closed.exists()
+    assert still_open.exists()
+    assert SWEPT_EVENT not in [kind for kind, _ in events]
+    loop_round(NOW.replace(hour=2).astimezone())
+    assert [kind for kind, _ in events].count(SWEPT_EVENT) == 1
+
+
+def test_the_loop_round_removes_nothing_when_open_issues_cannot_be_read(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    folder = _workspace(main, work, "22-unknown")
+
+    assert WorkspaceRound(work, lambda: None, lambda *_: None)(NOW) == 0
+
+    assert folder.exists()
