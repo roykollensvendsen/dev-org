@@ -14,6 +14,7 @@ nothing under a layer imports it back, so the module graph stays acyclic.
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import os
 import pathlib
@@ -165,11 +166,12 @@ if TYPE_CHECKING:
 
 #: The loop's board reads, under the names they had here before they moved to
 #: the board-read module (issue #1867); commands and tests still reach them so.
+#: The service hands each read the app-token ``gh`` runner the gateway may not import.
 _gh = _board_reads.gh
-_ensure_loop_labels = _board_reads.ensure_loop_labels
-_fetch_open_issues = _board_reads.fetch_open_issues
-_open_prs = _board_reads.open_prs
-_closed_dependency_states = _board_reads.closed_dependency_states
+_ensure_loop_labels = functools.partial(_board_reads.ensure_loop_labels, run=gh_auth.run_gh)
+_fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_auth.run_gh)
+_open_prs = functools.partial(_board_reads.open_prs, run=gh_auth.run_gh)
+_closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_auth.run_gh)
 _fetch_local_issues = _board_reads.fetch_local_issues
 _local_board = _board_reads.local_board
 _branch_issue_number = _board_reads.branch_issue_number

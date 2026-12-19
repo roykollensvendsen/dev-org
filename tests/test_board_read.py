@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import gh_auth, service
 from dev_org.core.board import BoardIssue
 from dev_org.gateway.board_read import reads
 from dev_org.gateway.local import LocalBoard
@@ -16,7 +17,8 @@ if TYPE_CHECKING:
 def _board(directory: pathlib.Path) -> None:
     store = LocalBoard(directory)
     depends = "## Depends on\n\n- #2\n- #9\n"
-    first = {"external_id": "1", "title": "First", "labels": ["type:slice"], "body": depends}
+    first: dict[str, object] = {"external_id": "1", "title": "First", "labels": ["type:slice"]}
+    first["body"] = depends
     store.save_issue("1", first)
     store.save_issue("2", {"external_id": "2", "title": "Second", "labels": [], "body": "plain"})
     store.save_issue("3", {"external_id": "3", "title": "Gone", "labels": [], "body": "", "state": "Done"})
@@ -35,12 +37,38 @@ def test_a_folder_of_issue_files_reads_into_the_same_board_issues(tmp_path: path
         ),
         BoardIssue(external_id="2", title="Second", labels=frozenset(), body="plain", dependencies={}),
     ]
-    assert reads.fetch_open_issues(f"local:{tmp_path}") == issues
+    assert reads.fetch_open_issues(f"local:{tmp_path}", run=_no_gh) == issues
 
 
-def test_the_service_still_answers_to_the_old_names() -> None:
+def _no_gh(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+    msg = "a local board never runs gh"
+    raise AssertionError(msg)
+
+
+def test_the_service_still_answers_to_the_old_names(tmp_path: pathlib.Path) -> None:
     # The aliases commands and tests patch, read by name since they are private.
     names = vars(service)
     assert names["_fetch_local_issues"] is reads.fetch_local_issues
-    assert names["_fetch_open_issues"] is reads.fetch_open_issues
+    assert names["_fetch_open_issues"].func is reads.fetch_open_issues
+    assert names["_fetch_open_issues"].keywords == {"run": gh_auth.run_gh}
     assert names["_branch_issue_number"]("devorg/1867-board-read") == "1867"
+    _board(tmp_path)
+    assert names["_fetch_open_issues"](f"local:{tmp_path}") == reads.fetch_local_issues(str(tmp_path))
+
+
+def test_the_open_board_read_runs_gh_through_the_runner_it_is_given() -> None:
+    answers = {
+        "issue": '[{"number": 4, "title": "Four", "labels": [{"name": "type:slice"}], "body": ""}]',
+        "pr": '[{"number": 7, "headRefName": "devorg/4-four", "body": "", "isDraft": true, "labels": []}]',
+    }
+    calls: list[list[str]] = []
+
+    def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, answers[command[1]], "")
+
+    issues = reads.fetch_open_issues("o/r", run=run)
+    assert [(i.external_id, i.labels, i.has_open_pr) for i in issues] == [
+        ("4", frozenset({"type:slice"}), True)
+    ]
+    assert [call[1] for call in calls] == ["issue", "pr"]
