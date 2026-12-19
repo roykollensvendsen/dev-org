@@ -7,7 +7,8 @@
   the next row of one delivery's tmux window.
 - :mod:`dev_org.core.views.text` holds the text and clock rules the tmux
   window's parts share.
-- :mod:`dev_org.core.views.windows` draws the delivery window and the
-  status line.
+- :mod:`dev_org.core.views.windows` draws the status line and offers the
+  delivery window's names, whose rows
+  :mod:`dev_org.core.views.delivery_window` draws.
 - :mod:`dev_org.core.views.overview` draws the overview (window 0).
 """
