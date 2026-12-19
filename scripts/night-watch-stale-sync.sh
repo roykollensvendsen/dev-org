@@ -88,13 +88,13 @@ stale_sync_before_start() {
         "$refused"*) ;;
         *)
             log "rig sync skipped: the rig moved from $refused to ${head:0:8} since the stale_checkout refusal"
-            rm -f "$STALE_SYNC_MARKER"
+            rm -f "$STALE_SYNC_MARKER" "$STALE_SYNC_HOLD"
             return 0
             ;;
     esac
     if why=$(stale_fast_forward); then
         log "rig synced after stale_checkout refusal: $refused -> $(git -C "$DEV_ORG_HOME" rev-parse --short=8 HEAD)"
-        rm -f "$STALE_SYNC_MARKER"
+        rm -f "$STALE_SYNC_MARKER" "$STALE_SYNC_HOLD"
         return 0
     fi
     log "rig sync skipped after stale_checkout refusal: $why; not restarting the loop"

@@ -143,6 +143,14 @@ def test_a_stale_refusal_moves_the_rig_to_main_even_while_blocked(tmp_path: path
     assert f"rig synced after stale_checkout refusal: {old[:8]}" in _log(tmp_path)
 
 
+def test_a_synced_rig_clears_an_old_hold(tmp_path: pathlib.Path) -> None:
+    """AC2: a hold left from an earlier failure must not let a later failure skip its ten minutes."""
+    rig, _old, _new = _rig_one_behind(tmp_path)
+    (tmp_path / "stale-sync-hold").write_text("1\n", encoding="utf-8")
+    assert _run(tmp_path, _ROUND, rig=rig) == "started=1"
+    assert not (tmp_path / "stale-sync-hold").exists()
+
+
 def test_an_unsyncable_rig_waits_ten_minutes_before_the_next_start(tmp_path: pathlib.Path) -> None:
     """AC2: when the rig cannot move, the next start waits 10 minutes, never a tight cycle."""
     rig, _old, _new = _rig_one_behind(tmp_path)
