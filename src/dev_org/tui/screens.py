@@ -8,7 +8,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
-from dev_org.tui import board_order
+from dev_org.tui import board_order, now_flow
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
@@ -309,10 +309,16 @@ class ProjectScreen(Base):
                     Text(s.engine, style="grey70"),
                 ]
             rows.append((f"s{s.issue}", cells))
+        more = f"  {len(ss)} running · attention first · Enter opens the session"
+        flows = getattr(self.app.world, "flows", [])
+        if flows:
+            # Every started issue until its work is in main (issue #1824).
+            cols, rows = now_flow.rows(p, flows, self.app.world.flow_titles, w)
+            more = (
+                f"  {len(flows)} started · queued, working, checks, merge queue, main · Enter opens its flow"
+            )
         fill(self.query_one("#now_t", DataTable), cols, rows)
-        self.query_one("#now_more", Static).update(
-            Text(f"  {len(ss)} running · attention first · Enter opens the session", style="grey50")
-        )
+        self.query_one("#now_more", Static).update(Text(more, style="grey50"))
         # board
         q = [
             i
@@ -512,6 +518,8 @@ class ProjectScreen(Base):
             self.app.push_screen(MachinesScreen(self.app.world.hub(self.project).place))
         elif k in self.app.world.places:
             self.app.push_screen(MachinesScreen(k))
+        elif k.startswith("f") and num.isdigit():
+            self.app.push_screen(now_flow.FlowScreen(self.project, int(num)))
         elif k.startswith("s") and num.isdigit():
             self.app.push_screen(SessionScreen(self.project, int(num)))
         elif k.startswith(("i", "h")) and num.isdigit():

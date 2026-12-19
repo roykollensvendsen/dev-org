@@ -284,6 +284,8 @@ class World:
         self.sessions[2].state = "quiet"
         self.moves: list[Move] = []
         self.events: list[tuple] = []
+        self.flows: list = []  # the real trace's started issues (issue #1824); the demo has none
+        self.flow_titles: dict[int, str] = {}
         self.needs: list[tuple] = [
             ("shop", "PR #430", "touches payments, a protected class", 25),
             ("shop", "#401", "3 of 3 attempts failed: refund tests", 8),

@@ -15,9 +15,9 @@ import random
 from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
-from dev_org.core import flow_hourly
+from dev_org.core import flow_hourly, issue_flow
 from dev_org.follow.trace_tail import ENDS, STARTS, issue_number, record_issue
-from dev_org.tui import board_order, real_events
+from dev_org.tui import board_order, now_flow, real_events
 from dev_org.tui.world import Hub, Issue, Machine, Session, World
 
 if TYPE_CHECKING:
@@ -170,6 +170,8 @@ def build(
     world.idle = {project: 0}
     world.moves = []
     world.events = real_events.events(records, project=project, zone=zone)
+    world.flows = issue_flow.started(records, now=now)
+    world.flow_titles = now_flow.titles(records)
     world.needs = []
     world.banner = None
     return world
