@@ -136,8 +136,13 @@ def test_tab_changes_the_screen_while_a_slow_refresh_runs() -> None:
             release.set()
             return took
 
+    # A blocked screen would hold Tab until the refresh is released (5 s), so
+    # the focus moving at all proves the point. Alone Tab takes well under
+    # 0.2 s, but beside the full parallel suite the wall clock measures the
+    # machine's load and failed 0.2 s on 19 December (issue #1738's branch,
+    # which never touched the view); 1.0 s still tells a stall from a busy box.
     try:
-        assert asyncio.run(run()) < 0.2
+        assert asyncio.run(run()) < 1.0
     finally:
         release.set()
 
