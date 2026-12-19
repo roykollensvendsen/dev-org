@@ -57,6 +57,7 @@ _CLEAN_MEMBERS = {
         "junit_results",
         "generation_lock",
         "main_runs",
+        "delivery_error",
     )
 }
 _CLEAN_RANKS = {
