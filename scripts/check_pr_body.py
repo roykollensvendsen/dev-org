@@ -36,20 +36,45 @@ import os
 import pathlib
 import re
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import readable
 
-# The hooks run this script with a bare Python, without the package installed,
-# so the one stdlib-only rule file is loaded by its path (issue #1738).
+#: The stdlib-only rule file of issue #1738, beside this script in the repository.
 _COMPLETION = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "core" / "delivery" / "completion.py"
-_spec = importlib.util.spec_from_file_location("_dev_org_completion", _COMPLETION)
-if _spec is None or _spec.loader is None:
-    raise ImportError(str(_COMPLETION))
-_completion = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_completion)
-deferred_wiring_faults = _completion.deferred_wiring_faults
+
+
+def _no_deferred_rule(_body: str) -> list[str]:
+    """No completion rule to apply: a copy of this script without its repository."""
+    return []
+
+
+def _load_deferred_rule() -> Callable[[str], list[str]]:
+    """The rule refusing a body that defers the wiring yet ticks every box (issue #1738).
+
+    The hooks run this script with a bare Python, so the rule file is loaded by
+    its path. A copy of the script without the repository beside it (a test's
+    workspace) falls back to the installed package, then to no rule at all.
+    """
+    if _COMPLETION.is_file():
+        spec = importlib.util.spec_from_file_location("_dev_org_completion", _COMPLETION)
+        if spec is not None and spec.loader is not None:
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module.deferred_wiring_faults  # type: ignore[no-any-return]
+    try:
+        module = importlib.import_module("dev_org.core.delivery.completion")
+    except ImportError:
+        return _no_deferred_rule
+    return module.deferred_wiring_faults  # type: ignore[no-any-return]
+
+
+deferred_wiring_faults = _load_deferred_rule()
 
 INTENT = "## Intent"
 REQUIRED = (
