@@ -598,7 +598,7 @@ OWN_REPOSITORY_ALLOWED: dict[str, str] = {
     "commands/status/health_gather.py": "read-only health view; not yet moved to the hub's setting",
     "commands/issue_check.py": "read-only issue check; not yet moved to the hub's setting",
     "commands/log.py": "the project an empty log view names; not yet moved to the hub's setting",
-    "commands/show.py": "read-only issue view; not yet moved to the hub's setting",
+    "commands/status/show_gather.py": "read-only issue view; not yet moved to the hub's setting",
     "commands/transcript.py": "read-only transcript view; not yet moved to the hub's setting",
 }
 
