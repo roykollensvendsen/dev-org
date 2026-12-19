@@ -53,6 +53,7 @@ from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
+from dev_org.core.shared_check_failure import SharedFailureWatch
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
@@ -450,6 +451,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     loop.already_on_main = already_on_main(
         GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
     )
+    # One test failing three unrelated deliveries' checks gets a priority-1 issue (issue #1893).
+    loop.shared_failure = SharedFailureWatch(main_watch_gateway(repo), loop.on_event)
 
 
 def _groom_board(repo: str) -> GitHubAdapter:

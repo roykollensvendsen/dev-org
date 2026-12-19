@@ -98,7 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import maintainers
+from dev_org.core import maintainers, shared_check_failure
 from dev_org.core.already_on_main import ON_MAIN, on_main_reason
 from dev_org.core.attempt_count import failures_after, follow_line
 from dev_org.core.board import (
@@ -258,13 +258,13 @@ class BoardLoop:
     eligible issue whose expected files do not overlap any in-flight lane and
     starts it in parallel, so a second delivery begins while the first is
     still running. A lone direct call to :meth:`run_once` keeps the single,
-    synchronous delivery behaviour used by the one-pass ``work`` and
-    ``start`` entries.
+    synchronous delivery of the one-pass ``work`` and ``start`` entries.
     """
 
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
+    shared_failure: shared_check_failure.SharedFailureWatch | None = None  # one test failing all (t-GH-1893)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -937,6 +937,7 @@ class BoardLoop:
                     {"engine": engine, "in_a_row": streak, "resumes_at": resumes_at},
                 )
         self._account_failed_test_streak(chosen, error, reason)
+        shared_check_failure.note(self.shared_failure, chosen.external_id, error, reason)
 
     def _account_failed_test_streak(self, chosen: BoardIssue, error: Exception, reason: str | None) -> None:
         """Count a local-check failure's test toward the checks-broken pause (t-GH-846).
@@ -1135,10 +1136,9 @@ class BoardLoop:
             if work is not None:
                 payload["work"] = work
             self._emit("loop.delivered", payload)
-            # A delivery that succeeded breaks any engine failure streak and
-            # any checks-broken streak: it answered, so a later failure starts
-            # over from one (t-GH-754; t-GH-846, DEL-R64).
+            # A success breaks every failure streak (t-GH-754; t-GH-846, DEL-R64; t-GH-1893).
             self._reset_engine_health()
+            shared_check_failure.note(self.shared_failure, chosen.external_id, None, None)
             self._reset_checks_streak()
         finally:
             # The delivery is no longer in flight now deliver() has returned,
@@ -1441,9 +1441,9 @@ class BoardLoop:
                 if work is not None:
                     payload["work"] = work
                 self._emit("loop.delivered", payload)
-                # A delivery that succeeded breaks any engine failure streak
-                # and any checks-broken streak (t-GH-754; t-GH-846, DEL-R64).
+                # A success breaks every failure streak (t-GH-754; t-GH-846, DEL-R64; t-GH-1893).
                 self._reset_engine_health()
+                shared_check_failure.note(self.shared_failure, chosen.external_id, None, None)
                 self._reset_checks_streak()
             finally:
                 self._release_running(number=number, files=files)
