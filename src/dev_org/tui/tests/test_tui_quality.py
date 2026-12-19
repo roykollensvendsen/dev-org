@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from rich.style import Style
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.agents.quality_python import PythonAdapter
@@ -15,6 +16,7 @@ from dev_org.core import quality as core_quality
 from dev_org.tui import quality as quality_tab
 from dev_org.tui import quality_rows, screens
 from dev_org.tui.quality import Explain, QualityTab
+from dev_org.tui.quality_table import QualityTable
 from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -182,6 +184,47 @@ def test_coming_back_to_the_quality_tab_draws_no_row_again(monkeypatch: Any) -> 
     asyncio.run(go())
     assert drawn, "the header is drawn again"
     assert all(row < 0 for row in drawn), "a row was drawn again although nothing in it changed"
+
+
+def _chars(lines: list[list[Any]]) -> list[tuple[str, Any]]:
+    """Each character of a drawn cell with the style it is shown in."""
+    return [(char, seg.style or Style.null()) for line in lines for seg in line for char in seg.text]
+
+
+def test_the_quality_table_draws_each_cell_as_textual_would() -> None:
+    doc = _doc()
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            tab = view.screen.query_one(QualityTab)
+            tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])  # module rows too
+            tab.draw()
+            await pilot.pause()
+            table = view.screen.query_one(QualityTable)
+            assert table.row_count == 1 + len(doc["layers"]) + len(doc["modules"])
+            textual_draw = vars(DataTable)["_render_cell"]
+            style = table.rich_style
+            for row in range(table.row_count):
+                for col, column in enumerate(table.ordered_columns):
+                    width = column.get_render_width(table)
+                    for cursor in (False, True):
+                        pre, post = table.cell_styles(row, col, style, cursor=cursor, hover=False)
+                        ours = table.draw_line(table.get_row_at(row)[col], width, pre, post)
+                        theirs = textual_draw(table, row, col, style, width, cursor=cursor, hover=False)
+                        assert _chars([ours]) == _chars(theirs), (row, col, cursor)
+
+    asyncio.run(go())
 
 
 def test_the_tree_draws_the_system_layers_and_open_modules() -> None:
