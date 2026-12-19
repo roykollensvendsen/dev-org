@@ -148,8 +148,13 @@ def _module(stem: str, record: dict[str, Any]) -> list[Text]:
         ),
         _coverage_cell(record.get("coverage")),
         Text(f"  {_k(int(record['lines']))} lines" + (f", {big} big" if big else "")),
-        Text.assemble((f"  {extra_jobs(record)}", "red" if extra_jobs(record) else "dim"), " extra jobs"),
+        _module_jobs(extra_jobs(record)),
     ]
+
+
+def _module_jobs(n: int) -> Text:
+    # Right-aligned in three places: a module with 32 extra jobs still fits its column (issue #1668).
+    return Text.assemble((f"{n:>3}", "red" if n else "dim"), " extra jobs")
 
 
 def worst_first(doc: dict[str, Any]) -> list[dict[str, Any]]:
