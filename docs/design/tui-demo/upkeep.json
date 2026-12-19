@@ -1,0 +1,843 @@
+{
+ "read_at": "19.12 10.12",
+ "jobs": [
+  {
+   "job": "Backlog refill",
+   "trigger": "fewer than 8 ready issues",
+   "state": "ok",
+   "did": "35 of 62 did something",
+   "last": "19.12 09.38",
+   "runs_24h": 62,
+   "runs_all": 68,
+   "achieved_24h": 35,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "19.12 09.38",
+     "what": "nothing to file, passed over 4",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.56",
+     "what": "filed 1",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.24",
+     "what": "filed 2",
+     "issues": []
+    },
+    {
+     "at": "19.12 07.54",
+     "what": "filed 1",
+     "issues": []
+    },
+    {
+     "at": "19.12 07.21",
+     "what": "nothing to file, passed over 4",
+     "issues": []
+    },
+    {
+     "at": "19.12 06.52",
+     "what": "filed 1",
+     "issues": []
+    },
+    {
+     "at": "19.12 05.48",
+     "what": "filed 1",
+     "issues": []
+    },
+    {
+     "at": "19.12 05.18",
+     "what": "filed 1",
+     "issues": []
+    },
+    {
+     "at": "19.12 04.47",
+     "what": "filed 1",
+     "issues": []
+    },
+    {
+     "at": "19.12 04.28",
+     "what": "nothing to file, passed over 5",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "job": "Backlog groom",
+   "trigger": "each loop round",
+   "state": "unseen",
+   "did": "not recorded",
+   "last": "",
+   "runs_24h": 0,
+   "runs_all": 0,
+   "achieved_24h": 0,
+   "next": "next round",
+   "recent": []
+  },
+  {
+   "job": "Split proposals",
+   "trigger": "each loop round",
+   "state": "bad",
+   "did": "9 wait for a split, 8 unseen",
+   "last": "19.12 10.02",
+   "runs_24h": 71,
+   "runs_all": 902,
+   "achieved_24h": 4,
+   "next": "next round",
+   "waiting": [
+    1587,
+    1558,
+    1192,
+    914,
+    699,
+    656,
+    655,
+    644,
+    381
+   ],
+   "unseen": [
+    1558,
+    1192,
+    914,
+    699,
+    656,
+    655,
+    644,
+    381
+   ],
+   "recent": [
+    {
+     "at": "19.12 10.02",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 09.30",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 09.20",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.54",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.48",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.20",
+     "what": "proposed a split",
+     "issues": [
+      "1806"
+     ]
+    },
+    {
+     "at": "19.12 07.47",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 07.18",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 06.48",
+     "what": "no issue needs a split",
+     "issues": []
+    },
+    {
+     "at": "19.12 06.38",
+     "what": "no issue needs a split",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "job": "Red-main watch",
+   "trigger": "each loop round",
+   "state": "bad",
+   "did": "12 done, 3 failed",
+   "last": "19.12 10.10",
+   "runs_24h": 15,
+   "runs_all": 27,
+   "achieved_24h": 12,
+   "next": "next round",
+   "recent": [
+    {
+     "at": "19.12 10.10",
+     "what": "main green again",
+     "issues": []
+    },
+    {
+     "at": "19.12 10.07",
+     "what": "main red",
+     "issues": [
+      "1830"
+     ]
+    },
+    {
+     "at": "19.12 10.05",
+     "what": "main red",
+     "issues": [
+      "1830"
+     ]
+    },
+    {
+     "at": "19.12 10.03",
+     "what": "main red",
+     "issues": [
+      "1830"
+     ]
+    },
+    {
+     "at": "19.12 09.51",
+     "what": "failed: The read operation timed out",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.21",
+     "what": "failed: The read operation timed out",
+     "issues": []
+    },
+    {
+     "at": "19.12 07.42",
+     "what": "main red",
+     "issues": [
+      "1802"
+     ]
+    },
+    {
+     "at": "19.12 07.40",
+     "what": "main red",
+     "issues": [
+      "1802"
+     ]
+    },
+    {
+     "at": "19.12 07.38",
+     "what": "main red",
+     "issues": [
+      "1802"
+     ]
+    },
+    {
+     "at": "19.12 07.36",
+     "what": "main red",
+     "issues": [
+      "1802"
+     ]
+    }
+   ]
+  },
+  {
+   "job": "Red PR sweep",
+   "trigger": "a PR's checks fail",
+   "state": "bad",
+   "did": "17 done, 1 failed",
+   "last": "19.12 08.50",
+   "runs_24h": 18,
+   "runs_all": 23,
+   "achieved_24h": 17,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "19.12 08.50",
+     "what": "released a red partial",
+     "issues": [
+      "1807",
+      "PR 1819"
+     ]
+    },
+    {
+     "at": "19.12 08.44",
+     "what": "released a red partial",
+     "issues": [
+      "1801",
+      "PR 1809"
+     ]
+    },
+    {
+     "at": "19.12 08.44",
+     "what": "released a red partial",
+     "issues": [
+      "1798",
+      "PR 1814"
+     ]
+    },
+    {
+     "at": "19.12 08.15",
+     "what": "released a red partial",
+     "issues": [
+      "1797",
+      "PR 1805"
+     ]
+    },
+    {
+     "at": "19.12 08.15",
+     "what": "handed a red PR back",
+     "issues": [
+      "1789",
+      "PR 1800"
+     ]
+    },
+    {
+     "at": "19.12 05.12",
+     "what": "released a red partial",
+     "issues": [
+      "1764",
+      "PR 1774"
+     ]
+    },
+    {
+     "at": "19.12 02.14",
+     "what": "released a red partial",
+     "issues": [
+      "1744",
+      "PR 1751"
+     ]
+    },
+    {
+     "at": "18.12 23.14",
+     "what": "released a red partial",
+     "issues": [
+      "1668",
+      "PR 1705"
+     ]
+    },
+    {
+     "at": "18.12 23.14",
+     "what": "released a red partial",
+     "issues": [
+      "1685",
+      "PR 1710"
+     ]
+    },
+    {
+     "at": "18.12 20.24",
+     "what": "released a red partial",
+     "issues": [
+      "1587",
+      "PR 1666"
+     ]
+    }
+   ]
+  },
+  {
+   "job": "Partial release",
+   "trigger": "an attempt runs out of time",
+   "state": "ok",
+   "did": "16 done",
+   "last": "19.12 05.38",
+   "runs_24h": 16,
+   "runs_all": 173,
+   "achieved_24h": 16,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "19.12 05.38",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1784"
+     ]
+    },
+    {
+     "at": "19.12 05.23",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1780"
+     ]
+    },
+    {
+     "at": "19.12 04.43",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1773"
+     ]
+    },
+    {
+     "at": "19.12 03.03",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1759"
+     ]
+    },
+    {
+     "at": "19.12 01.40",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1747"
+     ]
+    },
+    {
+     "at": "19.12 00.35",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1733"
+     ]
+    },
+    {
+     "at": "18.12 23.45",
+     "what": "kept as partial",
+     "issues": [
+      "1668",
+      "PR 1722"
+     ]
+    },
+    {
+     "at": "18.12 23.24",
+     "what": "kept as partial",
+     "issues": [
+      "1550",
+      "PR 1716"
+     ]
+    },
+    {
+     "at": "18.12 23.05",
+     "what": "kept as partial",
+     "issues": [
+      "1587",
+      "PR 1709"
+     ]
+    },
+    {
+     "at": "18.12 16.08",
+     "what": "kept as partial",
+     "issues": [
+      "1595",
+      "PR 1601"
+     ]
+    }
+   ]
+  },
+  {
+   "job": "Dead draft close",
+   "trigger": "a draft's issue is closed",
+   "state": "ok",
+   "did": "1 done",
+   "last": "18.12 18.55",
+   "runs_24h": 1,
+   "runs_all": 8,
+   "achieved_24h": 1,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "18.12 18.55",
+     "what": "closed a dead draft",
+     "issues": [
+      "1596",
+      "PR 1599"
+     ]
+    },
+    {
+     "at": "17.12 15.18",
+     "what": "closed a dead draft",
+     "issues": [
+      "1377",
+      "PR 1396"
+     ]
+    },
+    {
+     "at": "17.12 06.07",
+     "what": "closed a dead draft",
+     "issues": [
+      "274",
+      "PR 1306"
+     ]
+    },
+    {
+     "at": "16.12 14.40",
+     "what": "closed a dead draft",
+     "issues": [
+      "1149",
+      "PR 1193"
+     ]
+    },
+    {
+     "at": "16.12 14.34",
+     "what": "closed a dead draft",
+     "issues": [
+      "1158",
+      "PR 1164"
+     ]
+    },
+    {
+     "at": "16.12 14.34",
+     "what": "closed a dead draft",
+     "issues": [
+      "1158",
+      "PR 1164"
+     ]
+    },
+    {
+     "at": "16.12 14.22",
+     "what": "closed a dead draft",
+     "issues": [
+      "697",
+      "PR 1181"
+     ]
+    },
+    {
+     "at": "16.12 07.18",
+     "what": "closed a dead draft",
+     "issues": [
+      "1016",
+      "PR 1115"
+     ]
+    }
+   ]
+  },
+  {
+   "job": "Stall watch",
+   "trigger": "each loop round",
+   "state": "unseen",
+   "did": "not recorded",
+   "last": "",
+   "runs_24h": 0,
+   "runs_all": 0,
+   "achieved_24h": 0,
+   "next": "next round",
+   "recent": []
+  },
+  {
+   "job": "Merge-rate watch",
+   "trigger": "each merge",
+   "state": "ok",
+   "did": "6 done",
+   "last": "19.12 08.31",
+   "runs_24h": 6,
+   "runs_all": 22,
+   "achieved_24h": 6,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "19.12 08.31",
+     "what": "merge rate back",
+     "issues": []
+    },
+    {
+     "at": "19.12 05.37",
+     "what": "merge rate dropped",
+     "issues": []
+    },
+    {
+     "at": "19.12 05.21",
+     "what": "merge rate back",
+     "issues": []
+    },
+    {
+     "at": "19.12 04.32",
+     "what": "merge rate dropped",
+     "issues": []
+    },
+    {
+     "at": "18.12 17.01",
+     "what": "merge rate back",
+     "issues": []
+    },
+    {
+     "at": "18.12 13.24",
+     "what": "merge rate dropped",
+     "issues": []
+    },
+    {
+     "at": "18.12 02.58",
+     "what": "merge rate back",
+     "issues": []
+    },
+    {
+     "at": "18.12 01.32",
+     "what": "merge rate dropped",
+     "issues": []
+    },
+    {
+     "at": "17.12 22.32",
+     "what": "merge rate back",
+     "issues": []
+    },
+    {
+     "at": "17.12 16.57",
+     "what": "merge rate dropped",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "job": "Review asked again",
+   "trigger": "a retry answers a review",
+   "state": "ok",
+   "did": "6 done",
+   "last": "18.12 17.48",
+   "runs_24h": 6,
+   "runs_all": 15,
+   "achieved_24h": 6,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "18.12 17.48",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1486"
+     ]
+    },
+    {
+     "at": "18.12 17.18",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1486"
+     ]
+    },
+    {
+     "at": "18.12 17.02",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1486"
+     ]
+    },
+    {
+     "at": "18.12 16.33",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1486"
+     ]
+    },
+    {
+     "at": "18.12 16.28",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1486"
+     ]
+    },
+    {
+     "at": "18.12 16.21",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1486"
+     ]
+    },
+    {
+     "at": "18.12 09.11",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1503"
+     ]
+    },
+    {
+     "at": "18.12 08.34",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1503"
+     ]
+    },
+    {
+     "at": "18.12 08.23",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1503"
+     ]
+    },
+    {
+     "at": "18.12 08.16",
+     "what": "asked for a review again",
+     "issues": [
+      "PR 1503"
+     ]
+    }
+   ]
+  },
+  {
+   "job": "Quality after merge",
+   "trigger": "each merge to main",
+   "state": "ok",
+   "did": "23 done",
+   "last": "19.12 08.28",
+   "runs_24h": 23,
+   "runs_all": 23,
+   "achieved_24h": 23,
+   "next": "on its event",
+   "recent": [
+    {
+     "at": "19.12 08.28",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.26",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.24",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.22",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.20",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.17",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.16",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.14",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.12",
+     "what": "measured main",
+     "issues": []
+    },
+    {
+     "at": "19.12 08.09",
+     "what": "measured main",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "job": "Workspace prune",
+   "trigger": "a delivery merges",
+   "state": "unseen",
+   "did": "not recorded",
+   "last": "",
+   "runs_24h": 0,
+   "runs_all": 0,
+   "achieved_24h": 0,
+   "next": "on its event",
+   "recent": []
+  },
+  {
+   "job": "Scratch sweep",
+   "trigger": "each loop round",
+   "state": "ok",
+   "did": "1 done",
+   "last": "19.12 09.25",
+   "runs_24h": 1,
+   "runs_all": 3,
+   "achieved_24h": 1,
+   "next": "next round",
+   "recent": [
+    {
+     "at": "19.12 09.25",
+     "what": "removed ?, freed 3.9 GB",
+     "issues": []
+    },
+    {
+     "at": "15.12 21.03",
+     "what": "removed ?, freed 0.0 GB",
+     "issues": []
+    },
+    {
+     "at": "15.12 19.46",
+     "what": "removed ?, freed 0.0 GB",
+     "issues": []
+    }
+   ]
+  },
+  {
+   "job": "Quality cleanup issues",
+   "trigger": "each quality measure",
+   "state": "unseen",
+   "did": "not recorded",
+   "last": "",
+   "runs_24h": 0,
+   "runs_all": 0,
+   "achieved_24h": 0,
+   "next": "on its event",
+   "recent": []
+  },
+  {
+   "job": "Night watch: rig and loop",
+   "trigger": "every 20 s",
+   "state": "ok",
+   "did": "rig advanced 15\u00d7, loop started 92\u00d7",
+   "last": "10.08",
+   "runs_24h": null,
+   "runs_all": 107,
+   "achieved_24h": 15,
+   "next": "in 20 s",
+   "note": "its own log, not the trace; times have no date",
+   "recent": [
+    {
+     "at": "09.24",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "09.13",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "08.50",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "08.43",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "08.14",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "07.42",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "07.13",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "06.42",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "06.34",
+     "what": "loop started",
+     "issues": []
+    },
+    {
+     "at": "06.33",
+     "what": "loop started",
+     "issues": []
+    }
+   ]
+  }
+ ]
+}
