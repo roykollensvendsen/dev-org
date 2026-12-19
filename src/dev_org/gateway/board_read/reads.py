@@ -12,7 +12,6 @@ import shutil
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.board import BoardIssue, dependency_states, pr_claims
-from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
 from dev_org.gateway import dependency_reads
@@ -31,12 +30,20 @@ class GhRun(Protocol):
         ...
 
 
+class BoardReadError(RuntimeError):
+    """A board read stopped: gh is missing or the board could not be read.
+
+    The gateway sits below the delivery's core, so it raises its own error;
+    the service turns it back into the delivery's error its callers catch.
+    """
+
+
 def _gh() -> str:
     """The gh executable's absolute path (S607: no partial path)."""
     found = shutil.which("gh")
     if not found:
         message = "gh is not installed"
-        raise DeliveryError(message)
+        raise BoardReadError(message)
     return found
 
 
@@ -117,7 +124,7 @@ def _fetch_open_issues(repo: str, *, run: GhRun) -> list[BoardIssue]:
     )
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
-        raise DeliveryError(message)
+        raise BoardReadError(message)
     issues = json.loads(probe.stdout)
     open_numbers = {str(issue["number"]) for issue in issues}
     parsed = {str(issue["number"]): parse_issue(str(issue.get("body") or "")) for issue in issues}
@@ -237,6 +244,7 @@ def _fetch_local_issues(directory: str) -> list[BoardIssue]:
 
 
 __all__ = [
+    "BoardReadError",
     "GhRun",
     "_branch_issue_number",
     "_closed_dependency_states",
