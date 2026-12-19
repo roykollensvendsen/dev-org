@@ -28,6 +28,7 @@ from dev_org import cli, cli_view
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands import show as show_module
 from dev_org.commands import transcript as transcript_module
+from dev_org.commands.status import show_gather, show_render
 from dev_org.core.board import BoardIssue
 from dev_org.follow import steps as follow_steps
 from dev_org.follow import watch as follow_watch
@@ -368,6 +369,30 @@ def test_show_of_a_waiting_issue_shows_waits_and_ready_and_no_attempt_rows(
     assert rows["waits"][1] == "         checking 10m 20s: PR #22"
     assert rows["ready"][0] == "ready    2 of 3: marked ready, lists its files; missing: #12 is still open"
     assert rows["you"][0] == "you      nothing is asked of you"
+
+
+def test_show_renders_gathered_facts_without_reading_the_board_or_github() -> None:
+    """The renderer turns gathered plain data into the page with no read at all.
+
+    The issue, its facts and the issue it waits for are handed in as data;
+    nothing is read from the board, the log or GitHub, and the rows match
+    what ``dev-org show 14`` prints.
+    """
+    page = show_gather.Page(
+        now=NOW,
+        width=cli_view.view_width(narrow=False),
+        ascii_marks=cli_view.ascii_marks(),
+    )
+    issue = ISSUES["14"]
+    waits = show_gather.Blocker(number="12", issue=ISSUES["12"], facts=FACTS["12"])
+    lines = show_render.render_rows(issue, FACTS_14, page, waits)
+    rows = _row_lines(lines, "state", "waits", "ready", "you")
+    assert rows["state"][0] == "state    waiting for #12 to merge"
+    assert rows["waits"][0] == "waits    ◷ #12 An empty cart says so instead of showing a blank page"
+    assert rows["waits"][1] == "         checking 10m 20s: PR #22"
+    assert rows["you"][0] == "you      nothing is asked of you"
+    unknown = show_gather.Blocker(number="12")
+    assert show_render.render_rows(issue, FACTS_14, page, unknown)[1] == "waits    #12"
 
 
 def test_show_of_a_ready_issue_counts_the_gates(
