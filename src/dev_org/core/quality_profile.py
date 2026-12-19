@@ -52,6 +52,10 @@ _CLEAN_MEMBERS = {
         "slice_parser",
         "verdicts",
         "record",
+        "actual_files",
+        "dependency_graph",
+        "junit_results",
+        "generation_lock",
     )
 }
 _CLEAN_RANKS = {
