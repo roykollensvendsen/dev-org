@@ -38,6 +38,7 @@ from dev_org.core.escalation import (
     repeated_failure_case,
     standing_alarm_case,
 )
+from dev_org.loop_wiring import escalation as escalation_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -349,7 +350,12 @@ def test_state_round_trips_through_its_json_shape() -> None:
     assert default.started_count == 0
 
 
-# -- the service wiring: the loop's step reads the log and acts ------------
+# -- the loop wiring: the loop's step reads the log and acts ---------------
+
+
+def _no_pull_requests(_adapter: object) -> list[dict[str, object]]:
+    """The merge pass's snapshot reader, seeing no open pull request."""
+    return []
 
 
 def _write_trace(lines: list[dict[str, object]]) -> None:
@@ -386,7 +392,7 @@ def test_the_loop_step_marks_a_repeated_failure_stuck_and_starts_one_session(
         mandates.append(mandate)
         return None
 
-    monkeypatch.setattr(service, "_escalation_start_session", record_mandate)
+    monkeypatch.setattr(escalation_wiring, "_escalation_start_session", record_mandate)
     _write_trace(
         [
             _trace_record("delivery.finished", task_id="t-GH-1305", minutes_ago=5),
@@ -394,7 +400,7 @@ def test_the_loop_step_marks_a_repeated_failure_stuck_and_starts_one_session(
             _trace_record("delivery.finished", task_id="t-GH-1305", minutes_ago=25),
         ]
     )
-    outcome = service._loop_escalate("roykollensvendsen/dev-org")()  # noqa: SLF001
+    outcome = escalation_wiring._loop_escalate("roykollensvendsen/dev-org", _no_pull_requests)()  # noqa: SLF001
     assert outcome == STARTED
     assert len(mandates) == 1
     # The stand-in received the mandate charged with the evidence and the
@@ -402,10 +408,10 @@ def test_the_loop_step_marks_a_repeated_failure_stuck_and_starts_one_session(
     assert "repeated_failure" in mandates[0]
     assert "1305" in mandates[0]
     # The state records the active session, so one session runs at a time.
-    state = service._EscalationJsonStore().load()  # noqa: SLF001
+    state = escalation_wiring._EscalationJsonStore().load()  # noqa: SLF001
     assert state.active is True
     assert state.started_count == 1
-    second = service._loop_escalate("roykollensvendsen/dev-org")()  # noqa: SLF001
+    second = escalation_wiring._loop_escalate("roykollensvendsen/dev-org", _no_pull_requests)()  # noqa: SLF001
     assert second == ALREADY_RUNNING
     assert len(mandates) == 1  # never a second while one runs
 
@@ -416,7 +422,7 @@ def test_the_stuck_notice_reaches_the_operator_through_the_log() -> None:
     trace.parent.mkdir(parents=True, exist_ok=True)
     with trace.open("w", encoding="utf-8"):
         pass
-    service._escalation_start_session("find the cause and fix it")  # noqa: SLF001
+    escalation_wiring._escalation_start_session("find the cause and fix it")  # noqa: SLF001
     text = trace.read_text(encoding="utf-8")
     assert "escalation.started" in text
     assert "find the cause and fix it" in text
