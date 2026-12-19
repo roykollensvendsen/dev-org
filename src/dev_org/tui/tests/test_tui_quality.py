@@ -143,9 +143,13 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
     for _ in range(ROUNDS):
         took = asyncio.run(run())
         best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
-        if max(best) < LIMIT:
+        if all(t < LIMIT for t, key in zip(best, keys, strict=True) if key != "shift+tab"):
             break
-    slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
+    # Shift+Tab leaves for Stats and pays for drawing Stats, which test_top_key_timing
+    # times; it is pressed so the Tab after it times coming back to this tab.
+    slow = {
+        f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT and keys[i] != "shift+tab"
+    }
     assert not slow, f"keys over {LIMIT} s: {slow}"
 
 
