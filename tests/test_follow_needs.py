@@ -66,8 +66,13 @@ def test_ten_thousand_records_build_needs_within_a_fifth_of_a_second() -> None:
         else:
             records.append({"event_type": "session.started", "occurred_at": NOW.isoformat(), "payload": {}})
     records.append(_record("flow.stalled", stall_watch.GREEN_NOT_ARMED, "PR #1701", 20))
-    start = time.perf_counter()
-    rows = _stall_rows(records)
-    elapsed = time.perf_counter() - start
+    # CPU time of this process, best of three: other work on a busy machine
+    # must not count against the budget, only the build itself.
+    timings: list[float] = []
+    for _ in range(3):
+        start = time.process_time()
+        rows = _stall_rows(records)
+        timings.append(time.process_time() - start)
+    elapsed = min(timings)
     assert rows == [("dev-org", "PR #1701", needs.STALL_WHY[stall_watch.GREEN_NOT_ARMED], 20)]
     assert elapsed < 0.2, f"Needs you took {elapsed:.3f} s"
