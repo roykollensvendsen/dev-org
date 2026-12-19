@@ -1,0 +1,12 @@
+# The loop's reads of the board (slice S6 of the module map, issue #1779).
+#
+# What it uses, written down but not checked yet: dev_org.core.board,
+# dev_org.core.labels, dev_org.core.slice_parser, dev_org.core.delivery.errors,
+# and the gateway siblings dev_org.gateway.dependency_reads and
+# dev_org.gateway.local. Those siblings are internals of dev_org.gateway, so a
+# checked `uses` list would be refused until they move behind a contract.
+# The gh call is handed in by the caller (the service signs it in as the app),
+# so this module never imports dev_org.gh_auth or dev_org.settings.
+
+[module]
+name = "dev_org.gateway.board_read"
