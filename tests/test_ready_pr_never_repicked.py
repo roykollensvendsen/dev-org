@@ -11,6 +11,7 @@ advance, and a delivery stops before it restarts a branch a ready PR holds.
 from __future__ import annotations
 
 import dataclasses
+from datetime import UTC, datetime, timedelta
 
 from tests.test_board_loop import issue
 from tests.test_delivery import (
@@ -21,8 +22,10 @@ from tests.test_delivery import (
 
 from dev_org.core.board import BoardIssue, pick, pr_claims
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.flow_diagnosis import diagnose
 from dev_org.core.ready_pr_guard import (
     holds_ready_pr,
+    ready_pr_at,
     ready_pr_on_branch,
     ready_withheld,
 )
@@ -187,3 +190,70 @@ def test_issue_1550s_repick_with_ready_pr_1633_is_refused_on_a_fresh_loop_run() 
     pushed = SentBack(pr="1633", review=Review(state="CONFLICT", submitted_at="def456"), event=CONFLICT_EVENT)
     retry = ReviewRetry(source=lambda _issue: pushed, conflicts_tried=tried)
     assert not retry.reopen([held], started=set(), running=[], emit=lambda *_: None)[0].has_ready_pr
+
+
+def _end_1550(at: str, **payload: object) -> dict[str, object]:
+    """One ``delivery.ended`` of issue #1550 as the trace keeps it."""
+    return {
+        "event_type": "delivery.ended",
+        "task_id": "t-GH-1550",
+        "occurred_at": at,
+        "payload": {"issue": "GH-1550", **payload},
+    }
+
+
+def _night_of_1550(*, closed: bool) -> list[dict[str, object]]:
+    """Issue #1550 from PR #1633's opening on 18 December to the four picks on 19 December."""
+    ready = {"step": "opened", "pr_opened": True, "draft": False, "pr": "1633"}
+    records = [_end_1550("2026-12-18T16:37:34+00:00", **ready)]
+    if closed:  # PR #1633 closed at 22.02 UTC; every later delivery ended without it
+        records.append(_end_1550("2026-12-18T22:24:03+00:00", step="opened", pr_opened=True, draft=True))
+        records.append(_end_1550("2026-12-19T02:37:02+00:00", step="opened", pr_opened=False))
+    records.extend(
+        {
+            "event_type": "loop.picked",
+            "task_id": "t-GH-1550",
+            "occurred_at": f"2026-12-19T{at}+00:00",
+            "payload": {"external_id": "1550"},
+        }
+        for at in ("02:50:45", "02:58:26", "03:49:49", "04:18:33")
+    )
+    return records
+
+
+def _repicks(records: list[dict[str, object]]) -> list[object]:
+    since = datetime(2026, 12, 19, 2, 37, 25, tzinfo=UTC)
+    result = diagnose(records, since=since, until=since + timedelta(hours=2))
+    return [f for f in result.findings if f.kind == "repicked-with-ready-pr"]
+
+
+def test_issue_1550s_picks_after_pr_1633_closed_are_not_re_picks_of_a_ready_pr() -> None:
+    """Issue #1783: an old ready end does not make a later pick a re-pick of a ready PR."""
+    assert _repicks(_night_of_1550(closed=True)) == []
+    still_ready = _repicks(_night_of_1550(closed=False))
+    assert [f.issues for f in still_ready] == [(1550,)]  # type: ignore[attr-defined]
+
+
+def test_only_the_latest_end_before_a_pick_says_its_pr_is_ready() -> None:
+    """The guard reads the issue's last end before the pick, whatever order the trace gives."""
+    opened = datetime(2026, 12, 18, 16, 37, tzinfo=UTC)
+    failed = datetime(2026, 12, 19, 2, 37, tzinfo=UTC)
+    pick = datetime(2026, 12, 19, 2, 50, tzinfo=UTC)
+    ends = [(failed, "no-pr", None), (opened, "ready", "1633")]
+    assert ready_pr_at(ends, pick) is None
+    assert ready_pr_at(ends, failed) == "1633"
+    assert ready_pr_at([], pick) is None
+
+
+def test_the_loop_picks_issue_1550_only_once_pr_1633_is_no_longer_ready() -> None:
+    """The board read decides: an open ready PR holds the issue, a closed one does not."""
+    picked: list[str] = []
+    for ready in (True, False):
+        held = dataclasses.replace(issue("1550"), has_open_pr=ready, has_ready_pr=ready)
+        loop = BoardLoop(
+            fetch=lambda held=held: [held],
+            deliver=lambda chosen: picked.append(chosen.external_id),
+            on_event=lambda *_: None,
+        )
+        loop.run_once()
+        assert picked == ([] if ready else ["1550"])
