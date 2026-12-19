@@ -7,6 +7,7 @@ import ast
 import inspect
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import attempt_time
@@ -17,8 +18,6 @@ from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
@@ -242,3 +241,51 @@ def test_trace_is_read_from_the_follow_layer_not_a_command(tmp_path: Path) -> No
     tree = ast.parse(inspect.getsource(attempt_time))
     imported = {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert not any(name.startswith("dev_org.commands") for name in imported)
+
+
+def _passes(*texts: str, every: int = 10) -> list[dict[str, object]]:
+    return [
+        _record("loop.merge", SINCE + timedelta(minutes=every * (n + 1)), **{"pass": text})
+        for n, text in enumerate(texts)
+    ]
+
+
+def test_merge_pass_records_give_the_three_merge_side_kinds() -> None:
+    """Issue #1750: a conflict at the head, a ready PR red past the limit, a hold put back."""
+    texts = [
+        "passed over #1187 (merge conflict with main); #1597 (green, waits behind the head);"
+        f" #1610 (required checks failed); #1620 ({hold})"
+        for hold in ("a PR the operator holds back", "checks running", "a PR the operator holds back")
+    ] * 2
+    found = _kinds(_passes(*texts, every=15))
+    conflict = found["merge-conflict-at-head"]
+    assert conflict.subjects == ("PR #1187", "PR #1597")  # type: ignore[attr-defined]
+    assert found["merge-red-past-limit"].subjects == ("PR #1610",)  # type: ignore[attr-defined]
+    assert found["merge-hold-put-back"].subjects == ("PR #1620",)  # type: ignore[attr-defined]
+
+
+def test_red_under_the_limit_is_no_finding() -> None:
+    found = _kinds(_passes("passed over #1610 (required checks failed)", "passed over #1610 (green)"))
+    assert "merge-red-past-limit" not in found
+
+
+def test_replayed_eighteenth_drop_names_the_conflict_at_the_head() -> None:
+    """Issue #1750: the 13.24 (Oslo) drop names PR #1187 and PR #1597, not only the engine."""
+    trace = Path(__file__).parent / "data" / "trace_2026-12-18_rate_drop.jsonl"
+    records = follow_trace.read_trace(trace)
+    until = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)
+    result = diagnose(records, since=until - timedelta(hours=1), until=until)
+    kinds = {finding.kind: finding for finding in result.findings}
+    assert kinds["merge-conflict-at-head"].subjects == ("PR #1187", "PR #1597")
+    assert "engine-stops-early" in kinds
+    ranks = [finding.kind for finding in result.findings]
+    assert ranks.index("merge-conflict-at-head") < ranks.index("engine-stops-early")
+
+
+def test_a_window_without_merge_stall_has_no_merge_finding() -> None:
+    """Issue #1750: quiet passes add no merge-side finding and leave the delivery side as it was."""
+    quiet = _passes("armed auto-merge for PR #1700: green", "passed over #1701 (checks running)")
+    before = diagnose(_sixteenth(), since=SINCE, until=NOW).findings
+    after = diagnose([*_sixteenth(), *quiet], since=SINCE, until=NOW).findings
+    assert not [f for f in after if f.kind.startswith("merge-")]
+    assert after == before
