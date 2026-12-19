@@ -67,3 +67,22 @@ The tab never measures the checkout on a key: the document is read once per
 commit and kept, in memory and in the state folder. At a load average near
 20, Enter on the 67-module layer still took 0.20 to 0.29 seconds, since it
 draws a full screen of rows that were never drawn before.
+
+Measured again later on 19.12, once the table stopped measuring the width of
+cells whose column has a set width, at a load average near 14 (best of five
+rounds, the worst of each key over the list):
+
+| Key | Seconds |
+| --- | --- |
+| Tab onto the Quality tab, or back to it | 0.17 |
+| Enter, folding out a layer | 0.15 |
+| Shift+Tab | 0.11 |
+| ? opening the explanation | 0.11 |
+| PgDn, End, Home, Esc | 0.06 to 0.09 |
+| Up, Down | 0.03 |
+
+Most of a Tab is Textual laying out and drawing the whole project screen
+again, as it does for every other tab; a Tab onto another tab of the same
+screen took 0.08 to 0.24 seconds in the same runs. In the full check, at a
+load average of 30, Tab, Enter and Shift+Tab still reached 0.21 to 0.24
+seconds.
