@@ -1,0 +1,195 @@
+"""Whether each acceptance criterion is met: a delivery's evidence reading.
+
+The runner hands these functions what they read: the working tree for the
+engine's report and the JUnit results, the outcome record, and the branch
+head. They read the evidence for each criterion (GIT-R14, GIT-R27) and turn
+the outcome into the verdicts the merged issue is ticked with (GIT-R24).
+"""
+
+from __future__ import annotations
+
+import json
+import xml.etree.ElementTree as ET
+from contextlib import suppress
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
+from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
+from dev_org.core.junit_results import junit_result_for, results_by_name
+from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, criterion_evidence
+from dev_org.core.slice_parser import parse_slice
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
+
+
+@dataclass(frozen=True)
+class BranchHead:
+    """The branch a delivery's evidence is read from, and how to read it.
+
+    ``git`` runs git in the working tree; ``test_changed`` says whether a
+    named test changed on the branch, or the branch only moves code.
+    """
+
+    git: Callable[..., str]
+    name: str
+    test_changed: Callable[[str], bool]
+
+
+def criteria_unchanged(body: str, outcome: AttemptOutcome) -> bool:
+    """Whether the issue's criteria still read as the outcome judged them.
+
+    GIT-R24 step 2 ticks nothing when the issue's criteria changed after
+    the PR body was written, so the tick matched by number stays honest.
+    """
+    judged = [" ".join(item.text.split()) for item in outcome.evidence]
+    current = [" ".join(criterion.text.split()) for criterion in parse_slice(body).criteria]
+    return judged == current
+
+
+def ticked_verdicts(outcome: AttemptOutcome) -> list[CriterionVerdict]:
+    """The outcome's evidence as verdicts, so only checked boxes are ticked.
+
+    The verdict module owns the tick rule (``Checked:`` only, BOARD-R25);
+    the runner hands it the same evidence it rendered in the PR body, so
+    the box ticked after the merge is the same criterion the body showed
+    checked — never a box a person ticked in the issue.
+    """
+    return [
+        CriterionVerdict(
+            n=item.n,
+            text=item.text,
+            kind=VerdictKind.CHECKED if item.ticked else VerdictKind.NOT_MET,
+            evidence=item.evidence,
+        )
+        for item in outcome.evidence
+    ]
+
+
+def verdicts_from_outcome(outcome: AttemptOutcome) -> tuple[CriterionVerdict, ...]:
+    """The GIT-R14 verdicts of the one outcome record (GIT-R24).
+
+    The record's evidence lines already carry the words that name a verdict
+    (``Checked:``, ``Claimed:``, ``Not met:``, ``Unknown:``); this re-reads
+    them into the verdict objects the merged comment and body tick want, so
+    the tick and the comment derive from the same single record.
+    """
+    kinds = {
+        "Checked:": VerdictKind.CHECKED,
+        "Claimed:": VerdictKind.CLAIMED,
+        "Not met:": VerdictKind.NOT_MET,
+        "Unknown:": VerdictKind.UNKNOWN,
+    }
+    verdicts: list[CriterionVerdict] = []
+    for item in outcome.evidence:
+        kind = next((choice for prefix, choice in kinds.items() if item.evidence.startswith(prefix)), None)
+        if kind is None:
+            continue
+        verdicts.append(CriterionVerdict(n=item.n, text=item.text, kind=kind, evidence=item.evidence))
+    return tuple(verdicts)
+
+
+def read_engine_report(work_dir: pathlib.Path) -> EngineReport | None:
+    """The engine's report (GIT-R27), or None for no report.
+
+    The engine leaves ``.devorg/report.json`` of the shape
+    ``dev-org.engine-report.v1`` at the end of its turn: the intent and
+    what changed as sentences, the weakest points for the reviewer, and
+    one test per criterion. Dev-org reads it and removes it, so the
+    report is never committed; a file that is missing, does not parse,
+    or is not the ``dev-org.engine-report.v1`` shape is "no report". A
+    report that parses but names no criteria is an ``EngineReport`` with
+    an empty criteria map, which is different from no report: its
+    criteria read ``Not met`` (GIT-R13).
+    """
+    note = work_dir / ".devorg" / "report.json"
+    try:
+        raw = note.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    with suppress(OSError):
+        note.unlink()  # best-effort; the read already happened
+    try:
+        return parse_engine_report(json.loads(raw))
+    except ValueError:
+        return None
+
+
+def note_report_unread(
+    report: EngineReport | None, *, ids: tuple[str, str, str], emit: Callable[[dict[str, object]], None]
+) -> None:
+    """Name in the trace each report field of a shape dev-org cannot read (issue #1431).
+
+    ``ids`` are the task's, the attempt's and the issue's identifiers.
+    """
+    task_id, attempt_id, external_id = ids
+    if record := unread_record(report, task_id=task_id, attempt_id=attempt_id, external_id=external_id):
+        emit(record)
+
+
+def read_junit_results(work_dir: pathlib.Path) -> dict[str, str] | None:
+    """Each test's result from the checks' ``.devorg/junit.xml`` (GIT-R27), or None.
+
+    dev-org reads it itself, never the engine's word; no readable tests is None.
+    """
+    note = work_dir / ".devorg" / "junit.xml"
+    try:
+        tree = ET.fromstring(note.read_text(encoding="utf-8"))  # noqa: S314 - the checks wrote this file
+    except OSError, ET.ParseError:
+        return None
+    return results_by_name(tree) or None
+
+
+def _checks_passed(verification: dict[str, object]) -> bool:
+    """Whether the local checks ran and every one of them passed."""
+    raw_results = verification.get("results", [])
+    return (
+        bool(raw_results)
+        and isinstance(raw_results, list)
+        and all(isinstance(raw, dict) and raw.get("passed") for raw in raw_results)
+    )
+
+
+def criterion_evidence_lines(
+    issue: dict[str, object],
+    *,
+    report: EngineReport | None,
+    verification: dict[str, object],
+    junit: dict[str, str] | None,
+    head: BranchHead,
+) -> tuple[CriterionEvidence, ...]:
+    """One evidence line per criterion of the issue (GIT-R14).
+
+    The criteria are the issue's words, read with the one BOARD-R4
+    parser; an issue naming none has no evidence lines and its outcome
+    rests on the checks alone. A named test is read from the JUnit file
+    and the diff; a named file and phrase from the branch head.
+    """
+    criteria = parse_slice(str(issue.get("body") or "")).criteria
+    if not criteria:
+        return ()
+    checks_passed = _checks_passed(verification)
+    evidence: list[CriterionEvidence] = []
+    for criterion in criteria:
+        named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
+        result: str | None = None
+        changed = False
+        if named is not None:
+            result = junit_result_for(named, junit) or junit_result_for(named.rsplit("::", 1)[-1], junit)
+            changed = head.test_changed(named)
+        line = criterion_evidence(
+            criterion.n,
+            criterion.text,
+            report_present=report is not None,
+            named_test=named,
+            junit_present=junit is not None,
+            test_result=result,
+            test_changed=changed,
+            local_checks_passed=checks_passed,
+            read_file=branch_file_reader(head.git, head.name),
+        )
+        evidence.append(with_doc_evidence(line, git=head.git, branch=head.name, passed=checks_passed))
+    return tuple(evidence)
