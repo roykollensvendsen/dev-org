@@ -159,10 +159,17 @@ class QualityTab(Vertical, can_focus=True):
         table = self.query_one("#quality_t", DataTable)
         for label, width in quality_rows.COLUMNS:
             table.add_column(label, width=width)
+        # Hidden until its rows arrive: an empty table still draws every line of its height,
+        # which kept the key that shows the tab near 0.2 s on a loaded machine.
+        table.display = False
 
     def shown(self) -> None:
         """The tab came into view: focus the tree, and read the document once, in the background."""
-        self.query_one("#quality_t", DataTable).focus()
+        table = self.query_one("#quality_t", DataTable)
+        if table.display:
+            table.focus()
+        else:
+            self.focus()  # the tree takes the focus over when its rows arrive
         if self.doc or self.reading:
             return
         self.reading = True
@@ -185,6 +192,10 @@ class QualityTab(Vertical, can_focus=True):
         self.keys = [key for key, _ in rows]
         if here in self.keys:
             table.move_cursor(row=self.keys.index(here))
+        if not table.display:
+            table.display = True
+            if self.has_focus:
+                table.focus()
         why = (
             quality_rows.bottleneck(self.doc)
             or "No quality document: run dev-org quality from a dev-org checkout."
