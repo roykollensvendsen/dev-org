@@ -358,6 +358,8 @@ class MergeState:
     released_drafts: dict[str, str] = field(default_factory=dict)
     #: When each armed PR was first seen clean and green, so a stalled auto-merge is bounded (#1217).
     clean_since: dict[str, str] = field(default_factory=dict)
+    #: How often each PR went back to its engine for a conflict, as ``<head>:<count>`` (issue #1956).
+    conflict_returns: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -381,6 +383,7 @@ class MergeState:
             "updated_at": self.updated_at,
             "released_drafts": self.released_drafts,
             "clean_since": self.clean_since,
+            "conflict_returns": self.conflict_returns,
         }
 
     @classmethod
@@ -397,6 +400,7 @@ class MergeState:
             updated_at=str(data.get("updated_at") or ""),
             released_drafts=_string_map(data.get("released_drafts")),
             clean_since=_string_map(data.get("clean_since")),
+            conflict_returns=_string_map(data.get("conflict_returns")),
         )
 
 
