@@ -59,37 +59,53 @@ def _cells(table: DataTable[Any]) -> tuple[list[tuple[str, int]], list[list[str]
     return cols, rows
 
 
-async def _demo_table(data: Path, width: int) -> tuple[list[tuple[str, int]], list[list[str]]]:
+WIDTHS = (80, 120, 160)
+Tables = dict[int, tuple[list[tuple[str, int]], list[list[str]]]]
+
+
+async def _demo_tables(data: Path) -> Tables:
+    """The demo's table at each width, from one run resized in turn: one start costs less."""
     demo = _load("upkeep_demo")
     demo.DATA = data
     app = demo.UpkeepDemo()
-    async with app.run_test(size=(width, 40)) as pilot:
-        await pilot.pause()
-        return _cells(app.query_one("#jobs", DataTable))
+    tables: Tables = {}
+    async with app.run_test(size=(WIDTHS[0], 40)) as pilot:
+        for width in WIDTHS:
+            await pilot.resize_terminal(width, 40)
+            await pilot.pause()
+            tables[width] = _cells(app.query_one("#jobs", DataTable))
+    return tables
 
 
 async def _open_tab(view: Any, pilot: Any) -> UpkeepTab:
     view.speed = 0
     await view.push_screen(screens.ProjectScreen("shop"))
     await pilot.pause()
-    for _ in range(6):
-        await pilot.press("tab")
+    # Straight to the tab: stepping through Stats and Quality would start their readers too.
+    view.screen.query_one("#tabs", TabbedContent).active = "quality"
+    view.screen.action_next_tab()  # what Tab does on the Quality tab
     assert view.screen.query_one("#tabs", TabbedContent).active == "upkeep"
     await pilot.pause(upkeep.READ_AFTER_S + 0.3)
     tab: UpkeepTab = view.screen.query_one(UpkeepTab)
     return tab
 
 
-async def _tab_table(width: int) -> tuple[list[tuple[str, int]], list[list[str]]]:
+async def _tab_tables() -> Tables:
+    """The tab's table at each width, from one run resized in turn."""
     view: Any = DevOrgTop(World())
 
     async def reader() -> dict[str, Any]:
         return build(_trace(), WATCH, now=NOW)
 
     view.upkeep_reader = reader
-    async with view.run_test(size=(width, 40)) as pilot:
+    tables: Tables = {}
+    async with view.run_test(size=(WIDTHS[0], 40)) as pilot:
         tab = await _open_tab(view, pilot)
-        return _cells(tab.query_one("#upkeep_t", DataTable))
+        for width in WIDTHS:
+            await pilot.resize_terminal(width, 40)
+            await pilot.pause()
+            tables[width] = _cells(tab.query_one("#upkeep_t", DataTable))
+    return tables
 
 
 def test_upkeep_tab_matches_demo(tmp_path: Path) -> None:
@@ -98,10 +114,10 @@ def test_upkeep_tab_matches_demo(tmp_path: Path) -> None:
     log.write_text("\n".join(WATCH) + "\n")
     _load("upkeep_build").main(trace, log, data, now=NOW)
     assert json.loads(data.read_text())["jobs"] == build(_trace(), WATCH, now=NOW)["jobs"]
-    for width in (80, 120, 160):
-        demo = asyncio.run(_demo_table(data, width))
-        tab = asyncio.run(_tab_table(width))
-        assert tab == demo, width
+    demo, tab = asyncio.run(_demo_tables(data)), asyncio.run(_tab_tables())
+    for width in WIDTHS:
+        assert tab[width] == demo[width], width
+    assert len(tab[80][0]) < len(tab[160][0])  # the "on" column shows only when there is room
     # The live reader builds the same document from the files on disk.
     assert read_from(trace, log, now=NOW)["jobs"][0]["job"] == "Write new issues"
 
