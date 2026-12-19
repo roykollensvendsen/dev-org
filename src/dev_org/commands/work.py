@@ -26,6 +26,7 @@ from dev_org.commands import (
     flow_lessons,
     loop_drain,
     loop_stop_reason,
+    node_work,
     refill_wiring,
     repeat_wiring,
     upgrade,
@@ -324,6 +325,10 @@ def work(args: argparse.Namespace) -> int:
 
     in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
     deliver = in_flight.wrap(deliver)
+    # After its own lanes the loop fills each reachable ssh node's (issue #1729).
+    deliver, effective_concurrent = node_work.with_nodes(
+        deliver, local_lanes=effective_concurrent, on_event=on_event
+    )
     places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
     # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
     hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
