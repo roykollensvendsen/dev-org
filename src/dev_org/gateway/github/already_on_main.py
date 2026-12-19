@@ -11,8 +11,6 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
-
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -58,8 +56,8 @@ class GitHubAlreadyOnMainMixin:
             body={"state": "closed", "state_reason": "duplicate"},
         )
 
-    def merged_work(self) -> Iterator[MergedWork]:
-        """The recent merged pull requests that close an issue, with their files."""
+    def merged_work(self) -> Iterator[tuple[int, int, frozenset[str]]]:
+        """The recent merged pull requests as (closed issue, PR, files touched)."""
         pulls = self._api_list("GET", f"/repos/{self.repo}/pulls?state=closed&per_page={RECENT_PRS}")
         for pull in pulls:
             closes = _CLOSES.search(str(pull.get("body") or ""))
@@ -67,19 +65,4 @@ class GitHubAlreadyOnMainMixin:
                 continue
             files = self._api_list("GET", f"/repos/{self.repo}/pulls/{pull['number']}/files?per_page=100")
             names = frozenset(str(item.get("filename") or "") for item in files)
-            yield MergedWork(int(closes[1]), int(pull["number"]), names)
-
-
-class _Lazy:
-    """Reads the merged work only when a verdict iterates it."""
-
-    def __init__(self, github: GitHubAlreadyOnMainMixin) -> None:
-        self.github = github
-
-    def __iter__(self) -> Iterator[MergedWork]:
-        return self.github.merged_work()
-
-
-def already_on_main(github: GitHubAlreadyOnMainMixin) -> AlreadyOnMain:
-    """The loop's stop for issues whose work is on main, acting through ``github``."""
-    return AlreadyOnMain(github, _Lazy(github))
+            yield int(closes[1]), int(pull["number"]), names

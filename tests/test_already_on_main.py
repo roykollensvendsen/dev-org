@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dev_org.commands import work
+from dev_org.commands.already_on_main import already_on_main
 from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin, already_on_main
+from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
 
 _422 = "GitHub 422: No commits between main and devorg/1586-the-log-page"
 _BODY = (

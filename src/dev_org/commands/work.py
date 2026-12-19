@@ -19,6 +19,7 @@ from dev_org import (
 )
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
+from dev_org.commands.already_on_main import already_on_main
 from dev_org.core import (
     flow_rate,
     loop_handover,
@@ -44,7 +45,6 @@ from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github.already_on_main import already_on_main
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     holding_on,
