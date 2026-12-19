@@ -123,9 +123,11 @@ class Base(Screen):
 
     def show_command(self, w: int) -> None:
         """Show the command line that prints what this screen shows."""
-        c = Text(" = ", style="grey50")
-        c.append(self.command, style="grey70")
-        c.append("   (the same as text, --json, or the MCP tool)", style="grey35") if w >= 110 else None
+        # Rich's grey50, grey70 and grey35 as hex: Textual does not know those names and
+        # looks for a near one on every draw, a tenth of each Tab between tabs.
+        c = Text(" = ", style="#808080")
+        c.append(self.command, style="#b2b2b2")
+        c.append("   (the same as text, --json, or the MCP tool)", style="#585858") if w >= 110 else None
         self.query_one("#cmd", Static).update(c)
 
     def strip(self, w: int) -> Text:
