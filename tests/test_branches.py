@@ -11,9 +11,9 @@ import pathlib
 
 from dev_org.core import branches, delivery, merge
 
-_GITHUB = (
-    pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "gateway" / "github" / "__init__.py"
-)
+#: The GitHub adapter is a folder: its pull request and conflict files read the
+#: branch rules, so the check looks at every file in it (issue #1558).
+_GITHUB = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "gateway" / "github"
 
 
 def test_old_names_are_the_moved_objects() -> None:
@@ -33,8 +33,12 @@ def test_generated_files_name_their_script() -> None:
 
 
 def test_github_adapter_no_longer_imports_the_large_core_files() -> None:
-    tree = ast.parse(_GITHUB.read_text(encoding="utf-8"))
-    imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    imported = {
+        node.module
+        for path in sorted(_GITHUB.glob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.ImportFrom)
+    }
     assert "dev_org.core.branches" in imported
     assert "dev_org.core.delivery" not in imported
     assert "dev_org.core.merge" not in imported
