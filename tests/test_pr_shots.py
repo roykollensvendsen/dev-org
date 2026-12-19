@@ -74,7 +74,8 @@ def test_the_pictures_are_taken_from_main_and_from_the_head(tmp_path: Path) -> N
     runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, ran)
     assert pr_shots.post(FakeGitHub(), delivery, lambda _e: None, runner)
     assert [cwd for _, cwd in ran] == [delivery.main_checkout, delivery.head_checkout]
-    assert all(cmd[:5] == ["uv", "run", "python", "-m", "dev_org.tui.shots"] for cmd, _ in ran)
+    shots_cmd = ["uv", "run", "--all-extras", "python", "-m", "dev_org.tui.shots"]
+    assert all(cmd[:6] == shots_cmd for cmd, _ in ran)
 
 
 def test_changed_screens_are_pushed_and_shown_side_by_side(tmp_path: Path) -> None:
