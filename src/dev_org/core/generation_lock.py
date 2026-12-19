@@ -16,11 +16,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.record import SWITCH, switch_text
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-#: The switch that grants protected classes autonomous merging.
-SWITCH = "DEV_ORG_AUTONOMOUS_MERGE"
 
 #: The protected class a locked generation never grants.
 LOCKED_CLASS = "specification"
@@ -59,14 +58,6 @@ def lock_refusal(generation: int, settings: Mapping[str, str] | None) -> str | N
         f"generation {generation} locks its specification, but its settings grant it: "
         f"{SWITCH}={switch_value(settings)}; remove {LOCKED_CLASS} from {SWITCH}"
     )
-
-
-def switch_text(value: str) -> str:
-    """The ``Kept apart`` continuation that names the switch's value (GEN-R46)."""
-    shown = value.strip()
-    if not shown:
-        return f"{SWITCH} unset: the specification waits for the owner"
-    return f"{SWITCH}={shown}"
 
 
 __all__ = [

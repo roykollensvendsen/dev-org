@@ -23,10 +23,22 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core.generation_lock import switch_text
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+#: The switch that grants protected classes autonomous merging (GEN-R46).
+#: It lives here, in the lower layer, so the generation lock imports it
+#: downward and the record never imports the lock (issue #1766).
+SWITCH = "DEV_ORG_AUTONOMOUS_MERGE"
+
+
+def switch_text(value: str) -> str:
+    """The ``Kept apart`` continuation that names the switch's value (GEN-R46)."""
+    shown = value.strip()
+    if not shown:
+        return f"{SWITCH} unset: the specification waits for the owner"
+    return f"{SWITCH}={shown}"
+
 
 #: The schema name the twin carries, stable until a new version (GEN-R39).
 SCHEMA = "dev-org.generation.v1"
