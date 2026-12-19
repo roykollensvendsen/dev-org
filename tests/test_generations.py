@@ -8,6 +8,7 @@ GEN-E9, and the record fixtures are the specification's own (GEN-E5, GEN-E15).
 
 from __future__ import annotations
 
+import ast
 import json
 import pathlib
 import re
@@ -372,3 +373,29 @@ def test_doctor_prints_no_engine_key_finding_when_it_is_in_place(capsys, monkeyp
     out = " ".join(capsys.readouterr().out.splitlines())
     assert "MISSING" not in out
     assert "engy/test-model is set, and the engine uses it" in out
+
+
+# ---------------------------------------------------------------------------
+# GEN-R46: the switch's text in the record, written without the lock (issue #1766)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("credentials", "DEV_ORG_AUTONOMOUS_MERGE=credentials"),
+        ("  credentials  ", "DEV_ORG_AUTONOMOUS_MERGE=credentials"),
+        ("", "DEV_ORG_AUTONOMOUS_MERGE unset: the specification waits for the owner"),
+    ],
+)
+def test_the_record_writes_the_switch_text_unchanged(candidate_twin, value, expected):
+    twin = dict(candidate_twin, kept_apart="enforced", autonomous_merge=value)
+    lines = record.render(twin).splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("Kept apart"))
+    assert lines[at + 1].strip() == expected
+
+
+def test_the_record_does_not_import_the_generation_lock():
+    tree = ast.parse(pathlib.Path(record.__file__).read_text(encoding="utf-8"))
+    imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert "dev_org.core.generation_lock" not in imported
