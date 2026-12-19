@@ -92,14 +92,13 @@ deliberately out of scope for this first version.
 
 from __future__ import annotations
 
-import threading
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, files_overlap, pick
+from dev_org.core.board import AttemptText, BoardIssue, edit_notice, pick
 from dev_org.core.board_loop.accounting import FailureAccounting
+from dev_org.core.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
 from dev_org.core.board_loop.policy import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
@@ -119,6 +118,7 @@ from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable, Mapping
 
     from dev_org.core.already_on_main import AlreadyOnMain
@@ -134,22 +134,6 @@ DEFAULT_INTERVAL_S = 60
 #: gone within 5 s, so the ordering tick must run at least every 5 seconds even
 #: while the loop sleeps 60 s between selection cycles.
 DEFAULT_TICK_S = 5
-
-
-#: How long a graceful restart waits for a delivery that is still writing code
-#: before it restarts at once and adopts the running delivery (t-GH-878). A
-#: restart must not park an idle lane behind one long delivery, so once this
-#: bound passes the loop restarts even with a lane in flight and lets the new
-#: loop adopt that delivery through its durable lease and open branch/PR. The
-#: 10-minute value is the AC3 guarantee that no lane waits longer than this
-#: for a restart.
-RESTART_WAIT_S = 10 * 60
-
-#: How often a graceful restart re-asks whether an in-flight delivery is still
-#: writing code, while it waits (t-GH-878). A bounded step toward the restart
-#: bound: short enough that a delivery finishing its writing phase is adopted
-#: without holding the restart, long enough that the wait does not busy-spin.
-_RESTART_DRAIN_POLL_S = 5
 
 
 @dataclass(frozen=True)
@@ -182,13 +166,7 @@ class CheckoutStaleError(Exception):
         self.status = status
 
 
-#: How many letter lane names the loop can form (``a``..``z``) before falling
-#: back to numbered ``lane-<n>`` names (t-GH-463). Two lanes never need it,
-#: but a larger ``max_concurrent`` in a configurable future stays unambiguous.
-_LANE_LETTERS = 26
-
-
-class BoardLoop(FailureAccounting, IssueSelection):
+class BoardLoop(FailureAccounting, IssueSelection, LaneRunner):
     """Pick clear eligible issues and deliver them, up to two lanes at once.
 
     ``fetch`` returns the open issues as the selector sees them; ``deliver``
@@ -567,21 +545,6 @@ class BoardLoop(FailureAccounting, IssueSelection):
             )
             raise CheckoutStaleError(status)
 
-    def _release_running(self, *, number: int | None, files: frozenset[str]) -> None:
-        """Drop one delivery from the running account once it has finished.
-
-        The delivery is no longer in flight once its worker returns (the
-        runner is synchronous: a PR is open, or the attempt failed), so its
-        declared files stop holding the interference gate. Only this one
-        delivery's files and number are removed — the other lanes keep their
-        hold (t-GH-463) — and the lifetime never outlives the delivery, so a
-        long loop does not accumulate every issue it has ever delivered and
-        skip any overlapping candidate forever (issue #335).
-        """
-        self._running_files = [other for other in self._running_files if other != files]
-        if number is not None:
-            self._running_issues = [n for n in self._running_issues if n != number]
-
     def _probe_engine(self, engine: str) -> bool:
         """Ask the caller whether ``engine`` answers now; False when unsure."""
         if self.probe_engine is None:
@@ -784,7 +747,7 @@ class BoardLoop(FailureAccounting, IssueSelection):
                 self._join_lanes()
                 self.on_draining([])
             elif self._remote_author is not None:
-                self._drain_restart(sleep=sleep, poll=_RESTART_DRAIN_POLL_S)
+                self._drain_restart(sleep=sleep, poll=RESTART_DRAIN_POLL_S)
             else:
                 self._join_lanes()
             if self.log is not None and not dry_run:
@@ -826,19 +789,6 @@ class BoardLoop(FailureAccounting, IssueSelection):
             start=self._start_picked,
             next_pick=lambda: self._next_pick(candidates),
         )
-
-    def _can_fill_lane(self) -> bool:
-        """A lane is free and no stop, engine stop or checks pause came up meanwhile."""
-        paused = bool(self._engine_resumes_at) or self._checks_paused_until is not None
-        return len(self._threads) < self._lanes() and not paused and not self._stopping()
-
-    def _lanes(self) -> int:
-        return lanes_for(None if self.places is None else self.places(), self.max_concurrent)
-
-    def _start_picked(self, chosen: BoardIssue) -> None:
-        lane = self._free_lane()
-        number, files = self._record_pick(chosen, lane=lane)
-        self._start_lane(lane, chosen, number=number, files=files)
 
     def _tick_tmux(self) -> None:
         """Run the caller-wired tmux reconcile once per cycle, best-effort.
@@ -931,209 +881,6 @@ class BoardLoop(FailureAccounting, IssueSelection):
         else:
             self._emit("loop.escalation", {"outcome": str(result)})
 
-    def _free_lane(self) -> str:
-        """A lane name not currently in flight (``a``, ``b``, ...)."""
-        index = 0
-        while True:
-            label = chr(ord("a") + index) if index < _LANE_LETTERS else f"lane-{index}"
-            if label not in self._threads:
-                return label
-            index += 1
-
-    def _start_lane(
-        self, lane: str, chosen: BoardIssue, *, number: int | None, files: frozenset[str]
-    ) -> None:
-        """Run one delivery on its own lane, parallel to the others (t-GH-463).
-
-        The worker runs ``deliver`` to completion on its lane thread; when it
-        finishes it emits the lane's ``loop.delivered`` and releases the
-        delivery's files and number from the running account, so the next
-        cycle has a free lane and the overlap gate is clear (issue #335).
-        """
-
-        def worker() -> None:
-            try:
-                result = self.deliver(chosen)
-            except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
-                self._record_failure(chosen, error, lane=lane)
-            else:
-                post = self.post_delivery(result) if self.post_delivery is not None else None
-                payload: dict[str, object] = {
-                    "external_id": chosen.external_id,
-                    "lane": lane,
-                    "result": str(result),
-                    "post": post,
-                }
-                if isinstance(result, dict):
-                    pr = result.get("pr")
-                    if pr is not None:
-                        payload["pr"] = pr  # the loop.delivered event names the PR (t-GH-851 AC3)
-                work = self._measure_work(chosen)
-                if work is not None:
-                    payload["work"] = work
-                self._emit("loop.delivered", payload)
-                # A delivery that succeeded breaks any engine failure streak
-                # and any checks-broken streak (t-GH-754; t-GH-846, DEL-R64).
-                self._reset_engine_health()
-                self._reset_checks_streak()
-            finally:
-                self._release_running(number=number, files=files)
-                # Free the lane so the running account and the loop's capacity
-                # check both stop counting this finished delivery (t-GH-463).
-                self._threads.pop(lane, None)
-                # The lane is no longer in flight, so the restart-adoption probe
-                # no longer needs its issue (t-GH-878).
-                self._lane_issues.pop(lane, None)
-
-        thread = threading.Thread(target=worker, name=f"dev-org-lane-{lane}", daemon=True)
-        self._threads[lane] = thread
-        self._lane_issues[lane] = chosen
-        thread.start()
-
-    def _join_lanes(self) -> None:
-        """Wait for every in-flight lane to finish and drop it from the account."""
-        for lane, thread in list(self._threads.items()):
-            thread.join()
-            self._threads.pop(lane, None)
-            self._lane_issues.pop(lane, None)
-
-    def _waiting_lanes(self) -> set[str]:
-        """Lanes whose delivery the restart must still wait for (still writing code).
-
-        A delivery that has passed its code-writing phase — only its local
-        checks or its push left — is not waited for: the new loop adopts it
-        through its durable lease and open branch/PR (t-GH-878). Without a
-        ``writing_code`` probe the loop cannot tell the phases apart, so it
-        treats every running lane as still writing, and only the restart bound
-        then caps the wait.
-        """
-        if self.writing_code is None:
-            return set(self._threads)
-        waiting: set[str] = set()
-        for lane, thread in self._threads.items():
-            if not thread.is_alive():
-                continue
-            issue = self._lane_issues.get(lane)
-            if issue is None:
-                continue
-            try:
-                still_writing = bool(self.writing_code(issue))
-            except Exception:  # noqa: BLE001 - an unreadable phase probe must not hang the restart
-                still_writing = True
-            if still_writing:
-                waiting.add(lane)
-        return waiting
-
-    @staticmethod
-    def _lane_numbers(lanes: set[str], issues: Mapping[str, BoardIssue]) -> list[int]:
-        """The issue numbers of the waited lanes, in board order (t-GH-878).
-
-        The restart names on the trace exactly which deliveries it waits for,
-        as their issue numbers, so a reader at the console sees the wait
-        without opening the loop's bookkeeping.
-        """
-        return sorted(
-            (
-                number
-                for issue in (issues.get(lane) for lane in lanes)
-                if issue is not None and (number := issue_number(issue)) is not None
-            ),
-            key=int,
-        )
-
-    def _drain_restart(
-        self,
-        *,
-        sleep: Callable[[float], None],
-        poll: float,
-    ) -> None:
-        """Wait only for still-writing lanes, then let the new loop adopt the rest.
-
-        A graceful restart with no hand-off joins no lane outright; it:
-
-          - asks :attr:`writing_code` for each lane and waits only for the
-            deliveries that are still writing code (the phase a restart must
-            not cut — t-GH-878 AC2);
-          - adopts a delivery that has passed writing (only its local checks
-            or push left), leaving it to finish under the new loop, which picks
-            it up through its durable lease and open branch/PR rather than
-            starting it again;
-          - gives up once :data:`RESTART_WAIT_S` passes even with a lane still
-            writing, so no lane ever waits longer than that for the restart
-            (AC3). The trace names, throughout, the deliveries it still waits
-            for and since when (AC1).
-        """
-        if not self._threads:
-            return
-        since = datetime.now(UTC).isoformat()
-        started = self._clock()
-        deadline = started + RESTART_WAIT_S
-        last_waiting: set[str] | None = None
-        while self._threads:
-            waiting = self._waiting_lanes()
-            if not waiting:
-                break
-            if waiting != last_waiting:
-                # The set of deliveries the restart still waits for changed (a
-                # lane finished writing or was adopted); the trace names the
-                # current wait and how long it has stood, so it never looks
-                # like a silent idle. ``None`` forces the first write.
-                self._emit(
-                    "loop.restart_wait",
-                    {
-                        "waiting": self._lane_numbers(waiting, self._lane_issues),
-                        "since": since,
-                        "waited_for_s": int(self._clock() - started),
-                        "requested_by": self._stop_source(),
-                    },
-                )
-                last_waiting = waiting
-            if self._clock() >= deadline:
-                break
-            # One bounded step toward the bound, on the lanes we still wait
-            # for. Joining a thread returns as soon as that lane finishes, so a
-            # delivery that stops writing is adopted without holding the full
-            # poll; a run-on lane is re-probed each poll until the bound.
-            lane = next(iter(waiting))
-            thread = self._threads.get(lane)
-            if thread is None:
-                sleep(min(poll, max(0.0, deadline - self._clock())))
-            else:
-                thread.join(timeout=min(poll, max(0.0, deadline - self._clock())))
-        # Every lane still thread-running here (if any) is adopted by the new
-        # loop through its durable lease and open branch/PR; this run no longer
-        # waits on it, so the restart proceeds.
-
-    def _write_idle(self, candidates: list[BoardIssue]) -> None:
-        """Write the idle line for a look that starts nothing (LOG-R7).
-
-        The reason is the first one that holds: files shared with a
-        delivery this run started, or nothing ready. ``waiting`` names the
-        issues left over and ``held_by`` the started deliveries they share
-        files with.
-        """
-        if self.log is None:
-            return
-        running = list(self._running_issues)
-        waiting = [number for issue in candidates if (number := issue_number(issue)) is not None]
-        occupied = [files for files in self._running_files if files]
-        overlapping: list[int] = []
-        for issue in candidates:
-            number = issue_number(issue)
-            if number is None:
-                continue
-            if any(files_overlap(declared_files(issue), files) for files in occupied):
-                overlapping.append(number)
-        if overlapping:
-            self.log.idle(
-                reason="files_overlap",
-                waiting=overlapping,
-                held_by=running,
-                running=running,
-            )
-        else:
-            self.log.idle(reason="nothing_ready", waiting=waiting, running=running)
-
     def _notice_edits(self, issues: list[BoardIssue]) -> None:
         """Write one ``issue.edited`` line for a change since an attempt started.
 
@@ -1167,23 +914,6 @@ class BoardLoop(FailureAccounting, IssueSelection):
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink."""
         self.on_event(event_type, payload)
-
-    def _measure_work(self, chosen: BoardIssue) -> object | None:
-        """Measure one delivered PR's work for ``loop.delivered``, best-effort.
-
-        A caller-wired ``measure_delivery`` returns the per-delivery work (a
-        ``DeliveryWork``-shaped record) so the loop can record it on the
-        delivered event; ``None`` when no measure is wired. The measure is a
-        best-effort observation (t-GH-501): a raising measure must never fail
-        or suppress the delivery, so the exception is swallowed and the event
-        still fires with no ``work`` field (unknown) rather than a guessed one.
-        """
-        if self.measure_delivery is None:
-            return None
-        try:
-            return self.measure_delivery(chosen)
-        except Exception:  # noqa: BLE001 - a failed measure never fails the delivery (#501)
-            return None
 
 
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
