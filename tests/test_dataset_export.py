@@ -110,6 +110,15 @@ def test_scrubber_replaces_each_kind_in_kept_text() -> None:
     assert set(scrub.removed) == {"token", "email", "ip_address", "home_path"}
 
 
+def test_a_machine_name_inside_a_file_name_becomes_a_pseudonym() -> None:
+    scrub = dataset.Scrubber(hosts={"laptop-arch-bob"})
+    coverage = scrub.path(".coverage.build-box.pid42.Xab")
+    assert coverage == ".coverage.node-1.pid42.Xab"
+    assert scrub.text("tmp/LAPTOP-arch-bob-log") == "tmp/node-2-log"
+    assert scrub.node("worker-7") == "node-3"
+    assert scrub.text("ran on worker-7") == "ran on node-3"
+
+
 def test_two_exports_are_byte_identical_and_name_the_commit(tmp_path: Path) -> None:
     trace = _trace(tmp_path)
     first, second = tmp_path / "a", tmp_path / "b"

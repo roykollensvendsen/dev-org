@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +32,10 @@ _TOKEN = re.compile(r"\b(?:gh[pousr]_\w{10,}|github_pat_\w{10,}|sk-[\w-]{10,}|xo
 _HOST = re.compile(
     r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|internal|home|com|net|org|io)\b", re.IGNORECASE
 )
+#: A parallel coverage file carries its machine's name: ``.coverage.<host>.pid<n>``.
+_COVERAGE_HOST = re.compile(r"(?<=\.coverage\.)[^/\s\"']+?(?=\.pid\d+)")
+#: A shorter known name would match inside ordinary words.
+_MIN_HOST = 4
 _HOME = re.compile(r"(?:/home|/Users|/root)(?:/[^\s\"']*)?")
 #: A working copy under dev-org's state: everything after it is repository-relative.
 _WORKSPACE = re.compile(r"/work/[^/]+/[^/]+/(.+)$")
@@ -63,7 +68,10 @@ class Scrubber:
     """Replace private values with stable pseudonyms and count each removal."""
 
     removed: Counter[str] = field(default_factory=Counter)
+    #: Machine names known to be private: found anywhere in kept text, they become pseudonyms.
+    hosts: set[str] = field(default_factory=set)
     _names: dict[str, dict[str, str]] = field(default_factory=dict)
+    _pattern: tuple[tuple[str, ...], re.Pattern[str]] | None = None
 
     def pseudonym(self, kind: str, prefix: str, value: str) -> str:
         """The same value always gets the same name, numbered in order of first sight."""
@@ -78,7 +86,19 @@ class Scrubber:
         value = self._sub(_EMAIL, "email", value, lambda m: self.pseudonym("email", "person", m))
         value = self._sub(_IP, "ip_address", value, lambda m: self.pseudonym("node", "node", m))
         value = self._sub(_HOST, "host_name", value, lambda m: self.pseudonym("node", "node", m))
+        value = self._sub(_COVERAGE_HOST, "host_name", value, lambda m: self.pseudonym("node", "node", m))
+        if self.hosts:
+            value = self._sub(
+                self._known(), "host_name", value, lambda m: self.pseudonym("node", "node", m.lower())
+            )
         return self._sub(_HOME, "home_path", value, lambda _: "[path]")
+
+    def _known(self) -> re.Pattern[str]:
+        """One pattern for every known machine name, built again only when the names change."""
+        names = tuple(sorted(self.hosts, key=lambda h: (-len(h), h)))
+        if self._pattern is None or self._pattern[0] != names:
+            self._pattern = (names, re.compile("|".join(map(re.escape, names)), re.IGNORECASE))
+        return self._pattern[1]
 
     def _sub(self, pattern: re.Pattern[str], kind: str, value: str, name: Callable[[str], str]) -> str:
         def one(match: re.Match[str]) -> str:
@@ -98,6 +118,8 @@ class Scrubber:
     def node(self, value: str) -> str:
         """A machine's name or address as its stable pseudonym."""
         self.removed["host_name"] += 1
+        if len(value) >= _MIN_HOST:
+            self.hosts.add(value)
         return self.pseudonym("node", "node", value)
 
 
@@ -313,7 +335,8 @@ def _dump(value: object) -> str:
 
 def export(trace: Path, out: Path, since: str, *, commit: str | None = None) -> Counter[str]:
     """Write the dataset for ``trace`` into ``out`` and return what was removed, by kind."""
-    scrub = Scrubber()
+    host = socket.gethostname().split(".")[0]
+    scrub = Scrubber(hosts={host} if len(host) >= _MIN_HOST else set())
     rows = [export_event(scrub, event) for event in read_events(trace, since)]
     out.mkdir(parents=True, exist_ok=True)
     lines = "".join(json.dumps(row, sort_keys=True, ensure_ascii=True) + "\n" for row in rows)
