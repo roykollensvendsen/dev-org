@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
-from dev_org.commands import health as _health
+from dev_org.commands.status import health_gather as _health
 from dev_org.core import board as board_core
 from dev_org.core import flow_rate, loop_handover
 from dev_org.core.views import overview, windows
