@@ -8,13 +8,8 @@ deliver each, wait, repeat — and the safety: never more than
 ``max_concurrent`` deliveries in flight (DEL-R15's two), only when their
 expected files do not overlap, and never two starts for the same issue.
 
-A delivery runs on its own lane. The loop starts a second delivery in
-parallel while the first is still in flight as soon as the board holds a
-second eligible issue whose expected files do not overlap the running one
-(DEL-R15, issue #335's interference gate). Overlap, a shared lease, or one
-engine lane having no free slot refuses the second start with a clear reason
-in the trace (AC2). The ``loop.picked`` and ``loop.delivered`` events name
-the lane that started each delivery (AC4).
+How a delivery runs on its lane, drains and restarts is in ``lanes.py``;
+how a failure is retried, parked or pauses the loop is in ``accounting.py``.
 
 The board is the durable lease (A05): an issue with an open PR or an
 existing branch is not eligible, so a crash or restart that left either one
@@ -37,57 +32,6 @@ core depends on contracts, never on concrete adapters). Wiring the real
 board read, the session source, and the delivery runner is the caller's job
 (the CLI). ``on_event`` carries every choice and result to the event log,
 so the loop's work is auditable (A28).
-
-A failed delivery is journaled and never terminates the loop (t-GH-623): a
-delivery whose ``deliver`` raises — a closed engine connection included — is
-recorded as ``loop.failed``, its files are released, and the loop carries on,
-so the issue stays on the board for a later try. Neither the parallel lane
-worker nor the synchronous :meth:`BoardLoop.run_once` cycle propagates a
-delivery failure out of its cycle.
-
-A failure that may pass on a second try gets one retry in the same run
-(t-GH-752): when the raised exception names a transient reason (the engine
-channel closed, a timeout, the engine changed nothing), the issue leaves
-``_started`` and becomes pickable again after three looks, so a stalled
-engine no longer parks the whole board until the next restart. The retry is
-bounded: after two failed attempts in one run the issue is parked for that
-run with a ``loop.parked`` event naming the attempt count and the reasons,
-and only a fresh run may try it again.
-
-A failure that a retry would only repeat parks the issue at once
-(t-GH-753): when the raised exception names ``message_table``,
-``verify_failed`` or ``already_started`` — a commit message the message
-rules refuse, a result that cannot be verified, an issue another worker
-already started — the issue is parked on its first failure with a
-``loop.parked`` event naming the reason, because each try costs the attempt
-and fails the same way; its fix is a corrected issue or a rule change, not
-another retry. The loop knows only the exception's ``reason`` code and its
-own two sets — the transient reasons and the deterministic ones — and which
-concrete failure carries which code is the delivery's contract
-(ADR-DEV-012).
-
-A broken engine stops the loop picking before it burns the whole queue
-(t-GH-754): when deliveries fail in a row on one engine — no credit, a
-provider that is down, a model that is gone — and the raised exception names
-that engine (its ``engine`` attribute, read like ``failure_reason`` reads the
-code), the loop counts the streak. On the third consecutive failure it writes
-``loop.engine_unhealthy`` and starts no new delivery on that engine, while it
-still merges and reports (those steps are engine-independent). The stop is
-per engine and spans issues; a delivery that succeeds resets the count. The
-loop starts the engine again on its own after ``probe_engine`` answers true or
-after :data:`ENGINE_RECOVERY_S` passes. Choosing another engine instead
-(OD-BOARD-5) is deliberately out of scope.
-
-Broken local checks do the same across the whole queue (t-GH-846, DEL-R64):
-when two different issues in a row fail the local checks with the same failing
-test — the exception names the test in its ``failed_test`` attribute, read like
-``failure_reason`` reads the code — the loop writes ``loop.paused`` with the
-reason ``checks_broken`` and the test's name, and starts no third delivery,
-matching the pause DEL-R46 asks for when the engine fails. The two failures do
-not count against their issues (DEL-R14). The pause ends after
-:data:`CHECKS_BROKEN_RECOVERY_S` passes or when the owner starts the loop
-again. Checking that the test passes on the main branch's GitHub checks is
-deliberately out of scope for this first version.
 """
 
 from __future__ import annotations
@@ -113,6 +57,7 @@ from dev_org.core.board_loop.policy import (
     failure_reason,
 )
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
+from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
@@ -166,7 +111,7 @@ class CheckoutStaleError(Exception):
         self.status = status
 
 
-class BoardLoop(FailureAccounting, IssueSelection, LaneRunner):
+class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
     """Pick clear eligible issues and deliver them, up to two lanes at once.
 
     ``fetch`` returns the open issues as the selector sees them; ``deliver``
@@ -545,50 +490,6 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner):
             )
             raise CheckoutStaleError(status)
 
-    def _probe_engine(self, engine: str) -> bool:
-        """Ask the caller whether ``engine`` answers now; False when unsure."""
-        if self.probe_engine is None:
-            return False
-        try:
-            return bool(self.probe_engine(engine))
-        except Exception:  # noqa: BLE001 - a failed probe never fails the loop
-            return False
-
-    def _engine_blocking(self) -> str | None:
-        """The engine that blocks new deliveries now, or None when none does.
-
-        Each cycle an unhealthy engine is asked through ``probe_engine``
-        whether it answers again, and when it does — or when the 30-minute
-        wait (:data:`ENGINE_RECOVERY_S`) has passed — the loop clears the stop
-        and lets new deliveries start on it again (AC2). A still-unhealthy
-        engine returns its name so the selection starts nothing new.
-        """
-        for engine, resumes_at in list(self._engine_resumes_at.items()):
-            if self._probe_engine(engine) or self._clock() >= resumes_at:
-                self._engine_streak.pop(engine, None)
-                self._engine_resumes_at.pop(engine, None)
-        return next(iter(self._engine_resumes_at), None)
-
-    def _checks_blocking(self) -> str | None:
-        """The failing test that blocks new deliveries now, or None when none does.
-
-        t-GH-846 (DEL-R64): when two different issues in a row failed the local
-        checks with the same test, the loop paused until
-        :data:`CHECKS_BROKEN_RECOVERY_S` passes, at which point it clears the
-        pause and lets new deliveries start on their own. A still-paused loop
-        returns the failing test's name so the selection starts nothing new — a
-        check that failed for every issue is presumably still broken.
-        """
-        until = self._checks_paused_until
-        if until is None:
-            return None
-        if self._clock() >= until:
-            self._checks_paused_until = None
-            self._checks_blocking_test = None
-            self._reset_checks_streak()
-            return None
-        return self._checks_blocking_test
-
     def run_once(self) -> BoardIssue | None:
         """One synchronous pass: fetch, choose, deliver. Returns the chosen issue or None.
 
@@ -789,97 +690,6 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner):
             start=self._start_picked,
             next_pick=lambda: self._next_pick(candidates),
         )
-
-    def _tick_tmux(self) -> None:
-        """Run the caller-wired tmux reconcile once per cycle, best-effort.
-
-        ``TMUX-R23`` — while the loop runs, the caller's ``tmux_tick`` keeps the
-        one ``devorg`` session in order; it is wired as a plain callable, so the
-        core never names a tmux command or starts a server itself (ADR-DEV-012,
-        TMUX-R1). A raising tick must never stop the loop: it is a view of the
-        work, and a deliverable runs the same without tmux (TMUX-R28).
-        """
-        if self.tmux_tick is None:
-            return
-        try:
-            self.tmux_tick()
-        except Exception:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
-            return
-
-    def _run_merge_pass(self) -> None:
-        """Run the caller's one-at-a-time merge pass, best-effort.
-
-        t-GH-462: the loop runs its own merge step each cycle — a green,
-        own, unprotected delivery is merged one PR at a time — instead of a
-        separate night-watch process. The pass is anonymous to the core so
-        it knows only the contract and never the concrete gateway
-        (ADR-DEV-012). A raising pass is journaled as ``loop.merge_failed``
-        and the cycle carries on: merging is a promotion step, never a
-        reason the loop cannot pick or deliver.
-        """
-        if self.merge_pass is None:
-            return
-        try:
-            result = self.merge_pass()
-        except Exception as error:  # noqa: BLE001 - a failed merge pass must not stop the loop
-            self._emit("loop.merge_failed", {"error": str(error)})
-        else:
-            self._emit("loop.merge", {"pass": str(result)})
-
-    def _run_blockage_check(self) -> None:
-        """Run the caller's blockage check, best-effort.
-
-        t-GH-462: the loop detects a grind itself — an aborted delivery, a
-        full disk, a run of failed deliveries — and writes the operator's
-        BLOCKED notice, so the blockage check runs every round even without
-        the night watch. Like the merge pass, the check is anonymous to the
-        core and a raising check is journaled and carried on; a blockage is a
-        report the operator reads, never a reason the loop stops itself.
-        """
-        if self.blockage_check is None:
-            return
-        try:
-            blocked = self.blockage_check()
-        except Exception as error:  # noqa: BLE001 - a failed check must not stop the loop
-            self._emit("loop.blockage_check_failed", {"error": str(error)})
-        else:
-            self._emit("loop.blockage", {"blocked": bool(blocked)})
-
-    def _run_propose_splits(self) -> None:
-        """Run the caller's split-proposal step, at most once per 30 minutes.
-
-        t-GH-755: dev-org flags an open delivery too large for one slice with
-        ``needs:split`` (BOARD-R52). The scan took 3.5 minutes a cycle, so the
-        cycles between skip it (t-GH-1070). A raising step is journaled and
-        the cycle carries on: a split never stops picking or delivering.
-        """
-        if self.propose_splits is None or not self._split_cadence.due():
-            return
-        try:
-            result = self.propose_splits()
-        except Exception as error:  # noqa: BLE001 - a failed proposal must not stop the loop
-            self._emit("loop.split_proposal_failed", {"error": str(error)})
-        else:
-            self._emit("loop.split_proposal", {"flags": str(result)})
-
-    def _run_escalate(self) -> None:
-        """Run the caller's stuck-detection step once per cycle, best-effort.
-
-        DEL-R59 (t-GH-729): dev-org notices from its own log when it is stuck
-        and calls in a stronger engine, before a person has to. The step is a
-        plain callable the caller wires to the escalation policy, so it is
-        anonymous to the core (ADR-DEV-012) and a raising step is journaled
-        and the cycle carries on: a stuck-repair session is a way to unstick
-        the loop, never a reason the loop cannot pick or deliver.
-        """
-        if self.escalate is None:
-            return
-        try:
-            result = self.escalate()
-        except Exception as error:  # noqa: BLE001 - a failed detection must not stop the loop
-            self._emit("loop.escalation_failed", {"error": str(error)})
-        else:
-            self._emit("loop.escalation", {"outcome": str(result)})
 
     def _notice_edits(self, issues: list[BoardIssue]) -> None:
         """Write one ``issue.edited`` line for a change since an attempt started.
