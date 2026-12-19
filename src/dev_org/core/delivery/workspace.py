@@ -1,0 +1,128 @@
+"""Workspaces of closed issues are removed, so the disk holds (issue #1788).
+
+On 19 December the work folder held 318 delivery worktrees (27 GB), 313 of
+them for closed issues. The prune of issue #1225 was written but never called
+from the loop, and it kept every workspace without a merged pull request.
+
+:class:`WorkspaceSweep` removes the worktree of a closed issue that no running
+delivery holds. Loose work (an uncommitted change or a commit no remote
+branch has) is first kept under a ``partial/GH-N/<time>`` tag in the shared
+repository, so removal never loses it. :meth:`WorkspaceSweep.remove_issue`
+serves one issue as it closes; :meth:`WorkspaceSweep.sweep` walks the whole
+folder once a night and reports the count and the bytes freed as
+``work.swept``.
+
+The module knows only plain callables: a git runner, whether an issue is
+closed and whether a delivery runs for it; the caller wires them (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
+
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
+    from datetime import datetime
+
+    #: Runs one git command in a folder; returns its exit code and stdout.
+    type Git = Callable[[pathlib.Path, tuple[str, ...]], tuple[int, str]]
+
+#: The trace event one night's sweep writes.
+SWEPT_EVENT: Final = "work.swept"
+#: The trace event one removed worktree writes.
+REMOVED_EVENT: Final = "workspace.removed"
+
+_IDENTITY: Final = ("-c", "user.name=dev-org", "-c", "user.email=dev-org@localhost")
+
+
+def issue_of(folder: pathlib.Path) -> str | None:
+    """The issue number a workspace folder ``<n>-<slug>`` is for, or None."""
+    head = folder.name.split("-", 1)[0]
+    return head if head.isdigit() else None
+
+
+def keep_loose_work(git: Git, folder: pathlib.Path, issue: str, now: datetime) -> str | None:
+    """Tag the workspace's loose work as ``partial/GH-N/<time>``; return the tag, or None."""
+    code, status = git(folder, ("status", "--porcelain"))
+    dirty = code != 0 or bool(status.strip())
+    if dirty:
+        git(folder, ("add", "-A"))
+        git(folder, (*_IDENTITY, "commit", "-q", "--no-verify", "-m", f"wip: loose work of issue #{issue}"))
+    code, ahead = git(folder, ("rev-list", "--count", "HEAD", "--not", "--remotes"))
+    if not dirty and code == 0 and ahead.strip() == "0":
+        return None
+    tag = f"partial/GH-{issue}/{now.strftime('%Y%m%dT%H%M%SZ')}"
+    if git(folder, ("tag", tag, "HEAD"))[0] != 0:
+        return None
+    return tag
+
+
+@dataclass(frozen=True)
+class SweepPorts:
+    """The caller's plain answers: git, whether an issue is closed or running, the sink and the clock."""
+
+    git: Git
+    closed: Callable[[str], bool]
+    running: Callable[[str], bool]
+    emit: Callable[[str, dict[str, object]], None]
+    now: Callable[[], datetime]
+
+
+class WorkspaceSweep:
+    """Remove the worktrees of closed issues, keeping their loose work under a tag."""
+
+    def __init__(self, work_root: pathlib.Path, ports: SweepPorts) -> None:
+        """Bind the sweep to a work folder and the caller's ports."""
+        self.work_root = work_root
+        self._git = ports.git
+        self._closed = ports.closed
+        self._running = ports.running
+        self._emit = ports.emit
+        self._now = ports.now
+
+    def _workspaces(self) -> list[pathlib.Path]:
+        if not self.work_root.is_dir():
+            return []
+        return [f for f in sorted(self.work_root.iterdir()) if (f / ".git").is_file() and issue_of(f)]
+
+    def _remove(self, folder: pathlib.Path, issue: str) -> int | None:
+        """Remove one worktree after keeping its loose work; return the bytes freed."""
+        if self._running(issue):
+            return None
+        tag = keep_loose_work(self._git, folder, issue, self._now())
+        freed = forms.dir_size(folder)
+        if self._git(folder, ("worktree", "remove", "--force", str(folder)))[0] != 0:
+            return None
+        self._emit(
+            REMOVED_EVENT, {"issue": issue, "workspace": str(folder), "freed_bytes": freed, "kept_tag": tag}
+        )
+        return freed
+
+    def remove_issue(self, issue: str) -> int:
+        """Remove the worktrees of one closed issue; return how many went."""
+        removed = 0
+        for folder in self._workspaces():
+            if issue_of(folder) == issue and self._remove(folder, issue) is not None:
+                removed += 1
+        return removed
+
+    def sweep(self) -> tuple[int, int]:
+        """Remove every closed issue's worktree; emit ``work.swept``; return count and bytes."""
+        count = freed = 0
+        for folder in self._workspaces():
+            issue = issue_of(folder) or ""
+            if not self._closed(issue):
+                continue
+            got = self._remove(folder, issue)
+            if got is not None:
+                count += 1
+                freed += got
+        self._emit(SWEPT_EVENT, {"removed": count, "freed_bytes": freed, "work_root": str(self.work_root)})
+        return count, freed
+
+
+__all__ = ["REMOVED_EVENT", "SWEPT_EVENT", "SweepPorts", "WorkspaceSweep", "issue_of", "keep_loose_work"]
