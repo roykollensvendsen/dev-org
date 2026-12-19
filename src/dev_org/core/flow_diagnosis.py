@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from dev_org.core.merge_stalls import merge_stalls
+from dev_org.core.ready_pr_guard import ready_pr_at
 from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
 
 #: The stall watch's rule for one subject skipped again and again; the merge
@@ -322,16 +323,17 @@ def _step_repicks(
     picks = _in(_of(records, "loop.picked"), since, until)
     if not picks:
         return Step(5, "re-picks", "missing", "no pick in the window"), []
-    ready: dict[int, list[_End]] = defaultdict(list)
+    ends: dict[int, list[_End]] = defaultdict(list)
     for end in filter(None, map(_end, _of(records, "delivery.ended"))):
-        if end.outcome == "ready":
-            ready[end.issue].append(end)
+        ends[end.issue].append(end)
     hits: dict[int, list[str]] = defaultdict(list)
     for pick in picks:
         issue, at = _issue(pick), _moment(pick)
-        before = [end for end in ready.get(issue or 0, []) if at is not None and end.at < at]
-        if issue is not None and before:
-            hits[issue].append(f"picked {at.isoformat() if at else '?'} with PR #{before[-1].pr} ready")
+        if issue is None or at is None:
+            continue
+        pr = ready_pr_at([(end.at, end.outcome, end.pr) for end in ends.get(issue, [])], at)
+        if pr is not None:
+            hits[issue].append(f"picked {at.isoformat()} with PR #{pr} ready")
     findings = [
         Finding(
             "repicked-with-ready-pr",
