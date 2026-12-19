@@ -88,7 +88,7 @@ class Facts:
 
 
 @dataclass(frozen=True)
-class _Page:
+class Page:
     """What every line needs to know about the moment and where to read."""
 
     now: datetime
@@ -96,6 +96,10 @@ class _Page:
     ascii_marks: bool
     repo: str = REPO
     store: Store | None = None
+
+
+#: The name the show and transcript commands knew the page by before the split.
+_Page = Page
 
 
 @dataclass(frozen=True)
