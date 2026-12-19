@@ -700,3 +700,28 @@ def test_the_loop_split_step_asks_to_split_issue_1558_after_three_late_runs(tmp_
     assert late == ("1558",)
     endings = evidence_split.with_time_outs({}, late)
     assert split_evidence.split_unfinished_reasons(endings["1558"])
+
+
+# -- issue #1885: two attempts of issue #1797 ran to the engine's time --------
+
+
+def test_the_loop_gives_issue_1797_more_time_after_two_late_runs(tmp_path: pathlib.Path) -> None:
+    """Issue #1797 ran 1193 s and 1220 s of 1320 s, both over 90 percent; the next gets twice the time."""
+    trace = tmp_path / "follow.jsonl"
+    first, second = "a-t-GH-1797-94c68d04c7ee", "a-t-GH-1797-d39f395aecf8"
+    lines = _attempt_events(1797, first, "2026-12-19T07:00:00+00:00", "2026-12-19T07:19:53+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    # One late attempt alone is chance: the second attempt kept the set time.
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1797) == [1193]
+    assert attempt_time.for_issue(base, trace, "GH-1797") == 1320
+    lines += _attempt_events(1797, second, "2026-12-19T08:00:00+00:00", "2026-12-19T08:20:20+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    durations = flow_diagnosis.issue_durations(read_trace(trace), 1797)
+    assert durations == [1193, 1220]
+    # The second late run in a row is the pattern: the delivery start doubles the time.
+    assert attempt_time.for_issue(base, trace, "GH-1797") == 2 * 1320
+    assert limits.time_verdict(base, durations, judged_s=1320) == "more"
+    # It has not had the more time yet, so the split step waits; a third late run asks for a split.
+    assert evidence_split.time_split_issues(base, ["1797"], trace) == ()
+    assert limits.time_verdict(base, [*durations, 2500], judged_s=1320) == "split"
