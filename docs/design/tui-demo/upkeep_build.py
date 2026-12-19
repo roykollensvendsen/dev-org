@@ -99,8 +99,9 @@ def what(kind: str, e: dict) -> tuple[str, bool]:
     return WORDS.get(et, et), True
 
 
-def main(trace: Path, watch_log: Path, out: Path, needs_split: Path | None = None) -> None:
-    now = datetime.now(UTC)
+def main(trace: Path, watch_log: Path, out: Path, needs_split: Path | None = None,
+         now: datetime | None = None) -> None:
+    now = now or datetime.now(UTC)
     day = now - timedelta(hours=24)
     wanted = {ev: i for i, job in enumerate(JOBS) for ev in job[2] + job[3]}
     records: dict[int, list[dict]] = defaultdict(list)
@@ -126,6 +127,9 @@ def main(trace: Path, watch_log: Path, out: Path, needs_split: Path | None = Non
             did, state = "not recorded", "unseen"
         elif not rs:
             did, state = f"{untimed[i]} records without a time", "unseen"
+        elif not recent:
+            # No record in 24 hours: nothing shows the job still runs (issue #1839).
+            did, state = "nothing in 24 h", "unseen"
         else:
             did = f"{achieved} of {len(recent)} did something" if kind in ("split", "refill") else (
                 f"{achieved} done" if recent else "nothing in 24 h")
