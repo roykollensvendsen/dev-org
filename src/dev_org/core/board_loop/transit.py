@@ -1,0 +1,130 @@
+"""The board loop's per-cycle caller steps that keep open work moving (issue #1936).
+
+The methods here are mixed into :class:`BoardLoop`. Each cycle, before the
+look starts new work, the loop runs the caller-wired tmux tick, merge pass,
+blockage check, split proposal and stuck detection (t-GH-462). Every step is
+a plain callable, anonymous to the core (ADR-DEV-012), and best-effort: a
+raising step is journaled and the cycle carries on.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.core.loop_cycle import SplitCadence
+
+
+class TransitSteps:
+    """The board loop's best-effort cycle steps, mixed into :class:`BoardLoop`.
+
+    The fields below are set by :class:`BoardLoop`; they are named here so
+    the steps know their types.
+    """
+
+    tmux_tick: Callable[[], None] | None
+    merge_pass: Callable[[], object] | None
+    blockage_check: Callable[[], bool] | None
+    propose_splits: Callable[[], object] | None
+    escalate: Callable[[], object] | None
+    _split_cadence: SplitCadence
+
+    if TYPE_CHECKING:
+        # Defined by BoardLoop; declared for the type checker only.
+        def _emit(self, event_type: str, payload: dict[str, object]) -> None: ...
+
+    def _tick_tmux(self) -> None:
+        """Run the caller-wired tmux reconcile once per cycle, best-effort.
+
+        ``TMUX-R23`` — while the loop runs, the caller's ``tmux_tick`` keeps the
+        one ``devorg`` session in order; it is wired as a plain callable, so the
+        core never names a tmux command or starts a server itself (ADR-DEV-012,
+        TMUX-R1). A raising tick must never stop the loop: it is a view of the
+        work, and a deliverable runs the same without tmux (TMUX-R28).
+        """
+        if self.tmux_tick is None:
+            return
+        try:
+            self.tmux_tick()
+        except Exception:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
+            return
+
+    def _run_merge_pass(self) -> None:
+        """Run the caller's one-at-a-time merge pass, best-effort.
+
+        t-GH-462: the loop runs its own merge step each cycle — a green,
+        own, unprotected delivery is merged one PR at a time — instead of a
+        separate night-watch process. The pass is anonymous to the core so
+        it knows only the contract and never the concrete gateway
+        (ADR-DEV-012). A raising pass is journaled as ``loop.merge_failed``
+        and the cycle carries on: merging is a promotion step, never a
+        reason the loop cannot pick or deliver.
+        """
+        if self.merge_pass is None:
+            return
+        try:
+            result = self.merge_pass()
+        except Exception as error:  # noqa: BLE001 - a failed merge pass must not stop the loop
+            self._emit("loop.merge_failed", {"error": str(error)})
+        else:
+            self._emit("loop.merge", {"pass": str(result)})
+
+    def _run_blockage_check(self) -> None:
+        """Run the caller's blockage check, best-effort.
+
+        t-GH-462: the loop detects a grind itself — an aborted delivery, a
+        full disk, a run of failed deliveries — and writes the operator's
+        BLOCKED notice, so the blockage check runs every round even without
+        the night watch. Like the merge pass, the check is anonymous to the
+        core and a raising check is journaled and carried on; a blockage is a
+        report the operator reads, never a reason the loop stops itself.
+        """
+        if self.blockage_check is None:
+            return
+        try:
+            blocked = self.blockage_check()
+        except Exception as error:  # noqa: BLE001 - a failed check must not stop the loop
+            self._emit("loop.blockage_check_failed", {"error": str(error)})
+        else:
+            self._emit("loop.blockage", {"blocked": bool(blocked)})
+
+    def _run_propose_splits(self) -> None:
+        """Run the caller's split-proposal step, at most once per 30 minutes.
+
+        t-GH-755: dev-org flags an open delivery too large for one slice with
+        ``needs:split`` (BOARD-R52). The scan took 3.5 minutes a cycle, so the
+        cycles between skip it (t-GH-1070). A raising step is journaled and
+        the cycle carries on: a split never stops picking or delivering.
+        """
+        if self.propose_splits is None or not self._split_cadence.due():
+            return
+        try:
+            result = self.propose_splits()
+        except Exception as error:  # noqa: BLE001 - a failed proposal must not stop the loop
+            self._emit("loop.split_proposal_failed", {"error": str(error)})
+        else:
+            self._emit("loop.split_proposal", {"flags": str(result)})
+
+    def _run_escalate(self) -> None:
+        """Run the caller's stuck-detection step once per cycle, best-effort.
+
+        DEL-R59 (t-GH-729): dev-org notices from its own log when it is stuck
+        and calls in a stronger engine, before a person has to. The step is a
+        plain callable the caller wires to the escalation policy, so it is
+        anonymous to the core (ADR-DEV-012) and a raising step is journaled
+        and the cycle carries on: a stuck-repair session is a way to unstick
+        the loop, never a reason the loop cannot pick or deliver.
+        """
+        if self.escalate is None:
+            return
+        try:
+            result = self.escalate()
+        except Exception as error:  # noqa: BLE001 - a failed detection must not stop the loop
+            self._emit("loop.escalation_failed", {"error": str(error)})
+        else:
+            self._emit("loop.escalation", {"outcome": str(result)})
+
+
+__all__ = ["TransitSteps"]
