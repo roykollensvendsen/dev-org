@@ -25,7 +25,7 @@ cycle, and that the slices wait only for slices named here.
 | src/dev_org/core/delivery/__init__.py | 4100 | delivery, workspace, core-common |
 | src/dev_org/core/log.py | 1831 | log |
 | src/dev_org/core/merge.py | 1750 | merge, core-common |
-| src/dev_org/core/board_loop/loop.py | 1652 | board-loop |
+| src/dev_org/core/board_loop/loop.py | 1471 | board-loop |
 | src/dev_org/voice/say.py | 1654 | voice |
 | src/dev_org/agents/acp/adapter.py | 1381 | acp |
 | src/dev_org/core/split.py | 1508 | split |
