@@ -48,6 +48,41 @@ def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[s
     return rows
 
 
+def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[str, object]]:
+    """The stalls the trace still holds open at ``now`` (issue #1756), in one pass over the records.
+
+    A ``flow.stalled`` record opens a stall for its rule and subject; a later
+    ``flow.unstalled`` with the same rule and subject closes it. A second open
+    record for a stall already open keeps the first one's time, so the age counts
+    from when the stall was first written.
+    """
+    opened: dict[tuple[str, str], object] = {}
+    for record in records:
+        event = record.get("event_type")
+        if event not in {"flow.stalled", "flow.unstalled"}:
+            continue
+        payload = record.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        key = (str(payload.get("rule") or ""), str(payload.get("subject") or ""))
+        if event == "flow.unstalled":
+            opened.pop(key, None)
+        elif key not in opened:
+            opened[key] = record.get("occurred_at")
+    return [
+        {"rule": rule, "subject": subject, "age_minutes": _minutes(when, now)}
+        for (rule, subject), when in opened.items()
+    ]
+
+
+def merged_stalls(
+    from_trace: list[dict[str, object]], remembered: list[dict[str, object]]
+) -> list[dict[str, object]]:
+    """The trace's open stalls, then each one only the stall watch's own memory still holds."""
+    seen = {(stall.get("rule"), stall.get("subject")) for stall in from_trace}
+    return [*from_trace, *(s for s in remembered if (s.get("rule"), s.get("subject")) not in seen)]
+
+
 def read_open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
     """The open stalls the stall watch remembers at ``now``; a small local file, read each refresh."""
     return stall_watch.open_stalls(now, state_path)

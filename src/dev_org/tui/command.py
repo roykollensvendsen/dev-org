@@ -100,7 +100,9 @@ def world_from(
     world = model.real_world(records, now=moment, lanes=lanes)
     world.needs = [
         *needs.held_rows(held or [], now=moment, project="dev-org"),
-        *needs.stall_rows(stalls or [], project="dev-org"),
+        *needs.stall_rows(
+            needs.merged_stalls(needs.trace_stalls(records, moment), stalls or []), project="dev-org"
+        ),
         *world.needs,
     ]
     return world
