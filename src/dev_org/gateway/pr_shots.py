@@ -217,7 +217,10 @@ class AfterDelivery:
             return
         if not wants_shots(files):
             return
-        with tempfile.TemporaryDirectory(prefix="pr-shots-trees-") as tmp:
+        # Beside the delivery's checkout, not in /tmp: there each tree's fresh
+        # environment copied every package, and the SDK's large wheel filled
+        # the quota; on the cache's own disk uv links them (issue #1878).
+        with tempfile.TemporaryDirectory(prefix="pr-shots-trees-", dir=self.checkout.parent) as tmp:
             main, tip = Path(tmp) / "main", Path(tmp) / "head"
             made: list[Path] = []
             try:

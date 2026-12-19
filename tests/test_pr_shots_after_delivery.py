@@ -100,6 +100,15 @@ def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> 
     assert {"event": "pr_shots_posted", "pr": "1500", "head": HEAD, "changed": ["home"]} in traced
 
 
+def test_the_throwaway_checkouts_sit_beside_the_delivery_checkout(tmp_path: Path) -> None:
+    checkout = tmp_path / "attempt"
+    checkout.mkdir()
+    _, runner, _ = _deliver(["src/dev_org/tui/top.py"], checkout)
+    trees = [Path(cmd[4]) for cmd in runner.ran if cmd[:3] == ["git", "worktree", "add"]]
+    assert len(trees) == 2
+    assert all(tree.parent.parent == tmp_path for tree in trees)
+
+
 def test_a_delivery_that_leaves_the_view_alone_posts_no_pictures(tmp_path: Path) -> None:
     host, runner, _ = _deliver(["src/dev_org/core/board.py", "docs/readme.md"], tmp_path)
     assert host.comments == []
