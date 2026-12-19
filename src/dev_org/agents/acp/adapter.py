@@ -20,10 +20,9 @@ import re
 import shutil
 import signal
 import subprocess as sp
-import tempfile
 import time
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -34,24 +33,19 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.acp import subjects, trace
+from dev_org.agents.acp import directive, environment, finish, subjects, trace
 from dev_org.agents.acp.client import _Client
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, decided_first
+from dev_org.agents.brief import decided_first
 from dev_org.agents.protocol import (
     OWNER_ENV,
     Capabilities,
-    DeliveryPartialError,
     EngineError,
     ModelUnknownError,
     SessionUsage,
-    attempt_mark,
 )
-from dev_org.agents.python_env import scrub_python_env
-from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
+from dev_org.agents.report_shape import REPORT_REMINDER
 from dev_org.agents.retry_count import RetryCount
 from dev_org.agents.session_steer import SessionSteer
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
-from dev_org.state import forms
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -210,52 +204,55 @@ class AcpAdapter:
         )
 
     def _engine_environment(self, workspace: str | None = None) -> dict[str, str]:
-        """The spawned engine's environment: the owner mark plus the settings' key.
+        """The spawned engine's environment, for this attempt's tree and scratch."""
+        return environment.engine_environment(
+            attempt_id=self._current_attempt_id,
+            workspace=workspace or self._workspace,
+            engine_env=self.engine_env,
+            scratch=self._scratch,
+        )
 
-        Only what the settings named enters the child's environment. The ACP
-        SDK already trims the environment to a few base variables, and this
-        dict adds exactly the settings' platform key — never an ambient
-        ``OPENAI_API_KEY``, so a foreign credential in the caller's
-        environment cannot leak into the delivery session (ADR-DEV-039,
-        t-GH-436).
+    _adopt_engine_group = staticmethod(environment.adopt_engine_group)
+    _scratch_name = staticmethod(environment.scratch_name)
 
-        With an attempt's working tree (``workspace``, or the one this
-        adapter last started), the engine also gets that attempt's own
-        dev-org home (#647, ``forms.attempt_sandbox``): a ``dev-org stop``
-        or ``dev-org interrupt`` the model runs, or a test it starts, lands
-        in the attempt, never in the operator's ``loop-stop`` or
-        ``follow.jsonl``. Only dev-org's folders move; the engine's own
-        ``XDG_*`` folders, where it keeps its login, are left alone.
-        """
-        env = {OWNER_ENV: str(os.getpid()), **attempt_mark(self._current_attempt_id)}  # issue #1252
-        tree = workspace or self._workspace
-        if tree:
-            env.update(forms.attempt_sandbox(tree))
-        env.update(self.engine_env)
-        # The engine keeps its own scratch in this attempt's folder under the
-        # work folder (t-GH-823): ``TMPDIR`` points at it, and the process
-        # starts in it, so nothing the engine writes transiently lands in
-        # ``/tmp`` (which lives in memory on the rig); the adapter removes it when the attempt ends.
-        if self._scratch is not None:
-            scratch = str(self._scratch)
-            env["TMPDIR"] = scratch
-            env.setdefault("TMP", scratch)
-        # t-GH-688: a delivery engine must never reach the operator's tmux
-        # server — on 2026-12-11 a delivery experimenting with tmux commands
-        # while the server died helped take the operator's whole session
-        # group down. Strip TMUX and give the engine its own throwaway TMUX_TMPDIR, so any
-        # ``tmux`` a model runs creates its own isolated server, unable to touch the operator's.
-        env.pop("TMUX", None)
-        env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
-        # On 2026-12-14 a delivery engine opened pull request #881 itself,
-        # through the owner's own GitHub login, outside dev-org's gates. The
-        # engine writes code; only dev-org speaks to GitHub. Point the GitHub
-        # command line at an empty settings folder and carry no token, so any
-        # ``gh`` the model runs is not logged in.
-        for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"):
-            env.pop(name, None)
-        env["GH_CONFIG_DIR"] = tempfile.mkdtemp(prefix="dev-org-engine-gh-")
-        return scrub_python_env(env, tree)  # never the operator's Python (issue #1311)
+    def _make_scratch(self, task: Task) -> Path | None:
+        """Create this attempt's scratch folder under the work folder, or None."""
+        self._scratch = environment.make_scratch(self.scratch_root, task.id)
+        return self._scratch
+
+    def _remove_scratch(self) -> None:
+        """Remove this attempt's scratch folder, whatever the attempt did."""
+        try:
+            environment.remove_scratch(self._scratch)
+        finally:
+            self._scratch = None
+
+    def delivery_directive(self) -> str:
+        """The commit convention this adapter adds to every delivery mandate."""
+        return directive.delivery_directive()
+
+    def _finalize(
+        self,
+        task: Task,
+        workspace: str,
+        git: Callable[..., str],
+        *,
+        base_sha: str,
+        touched: set[str],
+        budget_reached: bool = False,
+        attempt: Attempt | None = None,
+    ) -> str:
+        """The session is done: prefer the engine's commit, else commit leftover work."""
+
+        def record(sha: str) -> None:
+            self._record_commit(task, workspace, commit_sha=sha)
+
+        return finish.finalize(
+            finish.Finish(task=task, git=git, record_commit=record, attempt=attempt),
+            base_sha=base_sha,
+            touched=touched,
+            budget_reached=budget_reached,
+        )
 
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:
@@ -294,73 +291,6 @@ class AcpAdapter:
         finally:
             if engine_pgid is not None:
                 _end_process_group(engine_pgid)
-
-    @staticmethod
-    def _adopt_engine_group(pid: int) -> int | None:
-        """Put an engine process in a process group of its own, or None.
-
-        The SDK spawns the engine without a session of its own, so it starts
-        in dev-org's group. Moving it to a group of its own (its pid is its
-        group id) means everything it later starts shares that group, which
-        dev-org ends with the session. A process that is already its own
-        leader (or that cannot be moved) keeps whatever group it has, and its
-        pid is still that group's id, so the group is ended the same way.
-        ``None`` when the process is gone or its pid is not a group id: then
-        there is no group to end (t-GH-879).
-        """
-        with suppress(OSError):
-            os.setpgid(pid, pid)  # already its own leader or gone; the pid may name its group
-        try:
-            group = os.getpgid(pid)
-        except OSError:
-            return None
-        return pid if group == pid else None
-
-    @staticmethod
-    def _scratch_name(task_id: str) -> str:
-        """The name of one attempt's scratch folder under the work folder.
-
-        The name is the task's lower-cased id with non-alphanumeric runs
-        collapsed to a hyphen, so it is a safe folder name on any disk. The
-        loop's start-up clean-up (t-GH-823) scans this same root and removes a
-        folder whose marker shows its owner is gone, so the name never encodes
-        a running state — the owner marker does.
-        """
-        cleaned = "-".join(part for part in re.split(r"\W+", task_id.lower()) if part)
-        return cleaned or "scratch"
-
-    def _make_scratch(self, task: Task) -> Path | None:
-        """Create this attempt's scratch folder under the work folder, or None.
-
-        With no configured work folder there is nothing to keep scratch in, and
-        the engine keeps its old behavior (its own temporary folders); a real
-        delivery always has one. The attempt's owner pid is written into a
-        marker file, so a later loop start-up can see who owned the scratch and
-        remove it once that process is gone (t-GH-823).
-        """
-        if self.scratch_root is None:
-            return None
-        scratch = self.scratch_root / self._scratch_name(task.id)
-        scratch.mkdir(parents=True, exist_ok=True)
-        with suppress(OSError):
-            (scratch / ".owner").write_text(str(os.getpid()), encoding="utf-8")
-        self._scratch = scratch
-        return scratch
-
-    def _remove_scratch(self) -> None:
-        """Remove this attempt's scratch folder, whatever the attempt did.
-
-        The root of the engine's own scratch lives under the work folder and
-        is removed when the attempt ends (t-GH-823), so nothing the engine
-        wrote transiently is left to fill the disk. Best-effort: a removal
-        that fails is not allowed to fail the delivery.
-        """
-        if self._scratch is None:
-            return
-        try:
-            shutil.rmtree(self._scratch, ignore_errors=True)
-        finally:
-            self._scratch = None
 
     async def _prompt(self, session_id: str, text: str) -> None:
         """Send one user prompt to an ACP session."""
@@ -586,38 +516,6 @@ class AcpAdapter:
 
         return asyncio.run(_deliver())
 
-    def delivery_directive(self) -> str:
-        """The commit convention this adapter adds to every delivery mandate.
-
-        ACP engines are told to commit each logical step themselves; the
-        convention is the project's real one (AGENTS.md, scripts/readable.py),
-        not a guessed variant. The adapter owns this, so the core stays
-        engine-agnostic.
-        """
-        return (
-            "\n\nWork in small logical steps and commit each one yourself with "
-            "`git commit`, following this repository's commit convention "
-            "(AGENTS.md, scripts/readable.py): start with a type (feat:/fix:/"
-            "docs:/test:/refactor:), then an intent-first subject in English "
-            "that states what the change is for and where it stood before, in "
-            "words a newcomer could follow. Do not name a file or setting "
-            "before that sentence is explained. Keep every sentence under 30 "
-            "words (the readable.py limit) and the whole message under 80 "
-            "words. Stage only the files of the current step with "
-            "`git add <files>` — never `git add -A` — and make one commit per "
-            "logical change. Leave the tree clean when you are done. "
-            f"{AFFECTED_TESTS_RULE} "
-            f"{MECHANICAL_FAULTS_RULE} "
-            "When the work is complete, write the delivery's report to "
-            f"`.devorg/report.json` in the workspace: {REPORT_SHAPE}. "
-            "Write the intent for someone who does not know the code in two "
-            "to five sentences: what the change is for and where it stood "
-            "before, and explain any word a newcomer would not know. Use no "
-            "commit hashes, no file names up front, no AI phrasing. Do not "
-            "commit that file; "
-            "it stays untracked for the delivery to read and remove."
-        )
-
     async def _wait_and_commit(
         self,
         *,
@@ -665,7 +563,7 @@ class AcpAdapter:
                 # Record the observed change so follow_run can report honest,
                 # source-verified progress: the files the engine has touched.
                 self._record_progress(task, workspace, status)
-                touched.update(self._status_files(status))
+                touched.update(finish.status_files(status))
             if session_done is not None:
                 if await self._session_still_running(session_done):
                     continue  # the engine is still working; keep polling
@@ -686,213 +584,6 @@ class AcpAdapter:
         return self._finalize(
             task, workspace, git, base_sha=base_sha, touched=touched, budget_reached=True, attempt=attempt
         )
-
-    @staticmethod
-    def _status_files(status: str) -> set[str]:
-        """The file paths a porcelain status listing names.
-
-        Only files the engine actually touched belong in this set; it is what
-        a leftover commit stages (never ``git add -A``). Porcelain v1 lines
-        are "XY path" (modified/added/deleted/renamed/untracked); a rename is
-        "R  old -> new", whose target is the last token. Spaces inside paths
-        are not handled (the same approximation the progress journal uses).
-        """
-        files: set[str] = set()
-        for line in status.splitlines():
-            parts = line.split() if line.strip() else []
-            if parts:
-                files.add(parts[-1])
-        return files
-
-    def _finalize(
-        self,
-        task: Task,
-        workspace: str,
-        git: Callable[..., str],
-        *,
-        base_sha: str,
-        touched: set[str],
-        budget_reached: bool = False,
-        attempt: Attempt | None = None,
-    ) -> str:
-        """The session is done: prefer the engine's commit, else commit leftover work.
-
-        Returns the commit sha that ends the delivery. The engine's own
-        commit is journaled here too, because the session may finish between
-        polls — the final head is progress even if no poll saw it move. A
-        clean tree at session end is "no change": nothing was produced.
-
-        Work the engine left uncommitted is committed by dev-org itself under
-        the fixed message of GIT-R8/GIT-E10, staging only the files the engine
-        was seen to touch (DEL-R13). The reason in that message says whether
-        the attempt ran out of its time or ended in time. Only the attempt
-        that ran out of its time is partial (issue #251): the budget ran out
-        before the engine finished, so the leftover is committed and
-        ``DeliveryPartial`` is raised so the runner opens a draft PR rather
-        than closing the issue. A leftover committed when the attempt ended in
-        time is carried as a normal part of the delivery and judged like any
-        other — not a draft (GIT-R8).
-        """
-        final_head = git("rev-parse", "HEAD").strip()
-        left_work = bool(git("status", "--porcelain").strip())
-        budget_reason = self._budget_reason(stops_early=budget_reached)
-        if final_head != base_sha:
-            self._record_commit(task, workspace, commit_sha=final_head)
-            if left_work:
-                self._commit_leftover(
-                    task, workspace, git, touched=touched, budget_reason=budget_reason, attempt=attempt
-                )
-            if budget_reached:
-                raise DeliveryPartialError(
-                    git("rev-parse", "HEAD").strip(),
-                    reason=self._partial_reason(task, budget_reason=budget_reason),
-                )
-            return git("rev-parse", "HEAD").strip()
-        if left_work:
-            head = self._commit_leftover(
-                task, workspace, git, touched=touched, budget_reason=budget_reason, attempt=attempt
-            )
-            if budget_reached:
-                raise DeliveryPartialError(
-                    head,
-                    reason=self._partial_reason(task, budget_reason=budget_reason),
-                )
-            return head
-        message = "engine made no change; nothing opened"
-        raise EngineError(message)
-
-    @staticmethod
-    def _partial_reason(task: Task, *, budget_reason: str) -> str:
-        """A short reason for a partial delivery, for the draft PR body.
-
-        Only a delivery that ran out of its time is partial today (GIT-R8): a
-        leftover commit made when the attempt ended in time is carried as a
-        normal part of the delivery, not a draft (the ended-in-time work is
-        judged like any other). ``budget_reason`` is the fixed reason phrasing
-        (``stopped so that the local checks could run``), so the draft's
-        reason and the commit message cannot disagree about what stopped the
-        delivery.
-        """
-        return f"{task.id}: {budget_reason}"
-
-    def _commit_leftover(
-        self,
-        task: Task,
-        workspace: str,
-        git: Callable[..., str],
-        *,
-        touched: set[str],
-        budget_reason: str,
-        attempt: Attempt | None = None,
-    ) -> str:
-        """Commit the engine's leftover work, staging only the files it named.
-
-        Only the files the engine touched are staged — never ``git add -A``,
-        which would sweep unrelated edits into the delivery (issue #251). An
-        empty set with uncommitted work means the engine named nothing we can
-        attribute to it, so nothing is committed and the delivery stops;
-        attributing someone else's edits to the engine would be dishonest.
-        The commit is dev-org's own, under the fixed message of GIT-R8/GIT-E10
-        (GIT-R4: the one message dev-org writes itself, never the engine's).
-        """
-        files = sorted(name for name in touched if name)
-        if not files:
-            msg = "uncommitted work remains but no engine-named file could be staged; nothing committed"
-            raise EngineError(msg)
-        git("add", *files)
-        message = self._leftover_message(
-            task=task, git=git, files=files, budget_reason=budget_reason, attempt=attempt
-        )
-        git("commit", "-m", message)
-        head = git("rev-parse", "HEAD").strip()
-        self._record_commit(task, workspace, commit_sha=head)
-        return head
-
-    @staticmethod
-    def _budget_reason(*, stops_early: bool) -> str:
-        """The fixed GIT-E8 reason phrase; ``stops_early`` false means the attempt ended in time.
-
-        t-GH-931: the engine's working budget now withholds the local checks'
-        time, so a session that reaches its deadline stopped to let the checks
-        decide the delivery rather than running out of an unqualified thirty
-        minutes. GIT-R8: only the reason, numbers, slug and paths change in
-        dev-org's own commit.
-        """
-        if stops_early:
-            return "stopped so that the local checks could run"
-        return "ended in time"
-
-    def _leftover_message(
-        self,
-        task: Task,
-        git: Callable[..., str],
-        *,
-        files: list[str],
-        budget_reason: str,
-        attempt: Attempt | None = None,
-    ) -> str:
-        """The fixed message dev-org writes for the engine's leftover work (GIT-E10).
-
-        Only the reason, numbers, slug and paths change; the rest is the exact
-        prose of GIT-E10, written by dev-org and never by a model (GIT-R4's one
-        self-written commit). The subject ends with the branch's slug, spaced,
-        so no two such pull requests share a title; the counts read ``1 file``
-        or ``2 files``. The ``Attempt`` reference uses the attempt dev-org is
-        delivering, and the ``Issue`` number comes from the task's own id.
-        """
-        slug = self._branch_slug(git)
-        count = "1 file" if len(files) == 1 else f"{len(files)} files"
-        issue_number = self._issue_number(task)
-        attempt_ref = self._attempt_number(attempt)
-        lines = [
-            f"chore: Keep unfinished work on {slug}",
-            "",
-            f"Attempt {attempt_ref} on issue #{issue_number} {budget_reason}, and the engine had",
-            f"not committed {count} it changed. dev-org kept them here as they",
-            "were, so that the work is not lost.",
-            "",
-            "dev-org wrote this message; no model did. The local checks run after",
-            "this commit, and the pull request says how they went.",
-            "",
-            "The details, for whoever maintains this:",
-            *[f"- {path}" for path in files],
-        ]
-        return "\n".join(lines)
-
-    @staticmethod
-    def _issue_number(task: Task) -> str:
-        """The bare issue number, from the task's external id (``GH-16`` -> ``16``)."""
-        external_id = task.external_id or task.id
-        match = re.search(r"(\d+)\s*$", external_id)
-        return match.group(1) if match else external_id
-
-    @staticmethod
-    def _attempt_number(attempt: Attempt | None) -> str:
-        """The attempt's ordinal in the leftover message (GIT-E10's fixed form).
-
-        GIT-E10's narrative names the attempt by number. dev-org counts
-        attempts for the issue (the trailer table's source for the ``Attempt``
-        trailer), and that per-issue ordinal is Slice 1's machine-table
-        concern, which this slice does not track. Until the loop records it,
-        the message reads ``Attempt 1`` (the reference form); the commit's own
-        ``Attempt`` trailer still names the real attempt, so identity is never
-        lost between one delivery and the next.
-        """
-        del attempt
-        return "1"
-
-    def _branch_slug(self, git: Callable[..., str]) -> str:
-        """The delivery branch's slug, spaced (``orders-export`` -> ``orders export``).
-
-        The subject of dev-org's own leftover commit must end with the branch's
-        slug, spaced, so no two such pull requests share a title (GIT-R8/GIT-E10).
-        The slug is the branch name after ``devorg/<number>-``; a branch that
-        does not match that shape falls back to the branch name itself.
-        """
-        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
-        match = re.match(r"^devorg/[0-9]+-(.+)$", branch)
-        slug = match.group(1) if match else branch
-        return slug.replace("-", " ")
 
     @staticmethod
     def _git_runner(workspace: str) -> Callable[..., str]:
