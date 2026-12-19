@@ -14,7 +14,6 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from dev_org import cli, cli_shell, cli_view, service
-from dev_org.cli import _event_from_trace
 from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
 from dev_org.core.log import make_record
@@ -22,6 +21,7 @@ from dev_org.core.tmux_sessions import TmuxSessions
 from dev_org.core.views import overview, windows
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.follow import trace as follow_trace
+from dev_org.follow.trace import _event_from_trace
 from dev_org.state.models import Attempt, Event, Task
 from dev_org.state.store import InMemoryStore
 
