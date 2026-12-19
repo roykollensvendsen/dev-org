@@ -66,6 +66,7 @@ from dev_org.gateway.github_ci_handback import (
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
+from dev_org.runtime.tmp_guard import guarded_places, sweep_pytest_runs
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -311,7 +312,9 @@ def work(args: argparse.Namespace) -> int:
 
     in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
     deliver = in_flight.wrap(deliver)
-    places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
+    sweep_pytest_runs()  # old pytest run folders filled the temporary disk on 19 Dec (issue #1882)
+    # The temporary disk is watched too: under 2 GB free, no place and disk.low (issue #1882).
+    places = guarded_places(machine_places(forms.work_dir(), loop_limits, in_flight.count), on_event)
     # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
     hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
