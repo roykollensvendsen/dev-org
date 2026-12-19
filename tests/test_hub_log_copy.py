@@ -34,6 +34,11 @@ def _picked(issue: int) -> object:
     )
 
 
+def _records(page: str) -> list[str]:
+    """The log page without its header, which names the clock time it was read at."""
+    return [line for line in page.splitlines() if ", read " not in line]
+
+
 @pytest.fixture
 def hub(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[pathlib.Path, pathlib.Path]:
     """A hub whose settings name a ``[log] copy`` folder; its log and copy places."""
@@ -120,7 +125,7 @@ def test_reconstruct_from_copy_writes_a_lost_store_back(
     assert "3 record(s)" in capsys.readouterr().out
     assert (log / STORE_FILENAME).read_bytes() == before
     assert cli.main(["log"]) == 0
-    assert capsys.readouterr().out == shown_before
+    assert _records(capsys.readouterr().out) == _records(shown_before)
 
     assert cli.main(["reconstruct", "--from-copy"]) == 0
     assert "0 record(s)" in capsys.readouterr().out
