@@ -70,7 +70,7 @@ class Runs(ModalScreen):
         j = self.job
         t = Text()
         t.append(j["job"], style=f"bold {CYAN}")
-        t.append(f"   starts on: {j['trigger']}\n", style="grey70")
+        t.append(f"   on: {j['trigger']}\n", style="grey70")
         if j.get("note"):
             t.append(f"{j['note']}\n", style="grey50")
         t.append("\n")
@@ -147,19 +147,19 @@ class UpkeepDemo(App):
         def fit(header: str, texts) -> int:
             return max([len(header)] + [len(t) for t in texts]) + 1
         job_w = fit("job", (j["job"] for j in jobs_in)) + 2
-        start_w = fit("starts on", (j["trigger"] for j in jobs_in))
+        start_w = fit("on", (j["trigger"] for j in jobs_in))
         last_w = fit("last", (j["last"] or "never" for j in jobs_in))
         runs_w = fit("24 h", ("" if j["runs_24h"] is None else str(j["runs_24h"]) for j in jobs_in))
         next_w = fit("next", (j["next"] for j in jobs_in if j["state"] != "unseen"))
         did_full = fit("did", (j["did"] for j in jobs_in))
         # "did" is what the owner reads; when space is short, "next" goes first, then "starts on".
         base = job_w + last_w + runs_w + 16
-        show_next = w - base - start_w - next_w - 2 * 6 >= did_full
+        show_next = False  # "next" only said the trigger again (owner, 19 Dec)
         show_start = show_next or w - base - start_w - 2 * 5 >= did_full
         n_cols = 4 + show_start + show_next
         did_w = max(16, min(did_full, w - (base - 16) - (start_w if show_start else 0)
                             - (next_w if show_next else 0) - 2 * n_cols - 6))
-        cols = [("job", job_w)] + ([("starts on", start_w)] if show_start else []) + [
+        cols = [("job", job_w)] + ([("on", start_w)] if show_start else []) + [
             ("last", last_w), ("24 h", runs_w), ("did", did_w)] + ([("next", next_w)] if show_next else [])
         wide = show_start
         self._show_next = show_next
