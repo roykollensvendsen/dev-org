@@ -557,7 +557,7 @@ def unwired_steps(src: pathlib.Path, cls_file: pathlib.Path, cls_name: str) -> l
 
 
 def test_every_optional_board_loop_step_is_wired_by_a_caller() -> None:
-    unwired = unwired_steps(SRC, CORE / "board_loop.py", "BoardLoop")
+    unwired = unwired_steps(SRC, CORE / "board_loop" / "loop.py", "BoardLoop")
     assert not unwired, f"BoardLoop steps no caller outside core/ sets: {unwired}"
 
 

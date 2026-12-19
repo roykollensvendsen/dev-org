@@ -1,0 +1,47 @@
+"""The board loop: picks the next issue, runs lanes and accounts failures.
+
+The loop itself lives in ``loop.py``; this package re-exports the names its
+callers import, so ``dev_org.core.board_loop`` keeps its old surface.
+"""
+
+from __future__ import annotations
+
+from dev_org.core.board_loop.loop import (
+    CHECKS_BROKEN_AFTER,
+    CHECKS_BROKEN_RECOVERY_S,
+    DEFAULT_INTERVAL_S,
+    DEFAULT_TICK_S,
+    DETERMINISTIC_FAILURE_REASONS,
+    ENGINE_RECOVERY_S,
+    ENGINE_UNHEALTHY_AFTER,
+    PARK_AFTER_ATTEMPTS,
+    RESTART_WAIT_S,
+    RETRY_HOLD_LOOKS,
+    TRANSIENT_FAILURE_REASONS,
+    BoardLoop,
+    CheckoutStaleError,
+    CheckoutStatus,
+    failure_engine,
+    failure_failed_test,
+    failure_reason,
+)
+
+__all__ = [
+    "CHECKS_BROKEN_AFTER",
+    "CHECKS_BROKEN_RECOVERY_S",
+    "DEFAULT_INTERVAL_S",
+    "DEFAULT_TICK_S",
+    "DETERMINISTIC_FAILURE_REASONS",
+    "ENGINE_RECOVERY_S",
+    "ENGINE_UNHEALTHY_AFTER",
+    "PARK_AFTER_ATTEMPTS",
+    "RESTART_WAIT_S",
+    "RETRY_HOLD_LOOKS",
+    "TRANSIENT_FAILURE_REASONS",
+    "BoardLoop",
+    "CheckoutStaleError",
+    "CheckoutStatus",
+    "failure_engine",
+    "failure_failed_test",
+    "failure_reason",
+]
