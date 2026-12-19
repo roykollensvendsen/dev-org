@@ -115,16 +115,20 @@ def runs_text(j: dict[str, Any]) -> Text:
         t.append("No run of this job is in dev-org's record.\n", style=AMBER)
         t.append("It may run, but nothing shows whether it does or what it does.", style="grey70")
     for r in j["recent"]:
-        bad = r["what"].startswith("failed")
-        idle = r["what"].startswith(("no issue", "nothing", "skipped"))
-        t.append(f"{r['at']:>11}  ", style="grey70")
-        t.append(r["what"], style=RED if bad else "grey50" if idle else "grey85")
-        if r["issues"]:
-            t.append(
-                "  " + " ".join(x if x.startswith("PR") else f"#{x}" for x in r["issues"][:6]), style=CYAN
-            )
-        t.append("\n")
+        t.append_text(run_line(r))
     t.append("\nnewest first · Esc closes", style="grey50")
+    return t
+
+
+def run_line(r: dict[str, Any]) -> Text:
+    """One run: when, what it did, red when it failed, and the issues it touched."""
+    bad = r["what"].startswith("failed")
+    idle = r["what"].startswith(("no issue", "nothing", "skipped"))
+    t = Text(f"{r['at']:>11}  ", style="grey70")
+    t.append(r["what"], style=RED if bad else "grey50" if idle else "grey85")
+    if r["issues"]:
+        t.append("  " + " ".join(x if x.startswith("PR") else f"#{x}" for x in r["issues"][:6]), style=CYAN)
+    t.append("\n")
     return t
 
 
