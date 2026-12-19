@@ -647,3 +647,31 @@ def test_the_delivery_start_gives_issue_1790_more_time_after_two_late_runs(tmp_p
     assert attempt_time.for_issue(default, trace, "GH-1790") == 2 * 1800
     # The loop's split step lets issue #1790 have its more time before asking for a split.
     assert evidence_split.time_split_issues(base, ["1790"], trace) == ()
+
+
+# -- issue #1840: four attempts ran to the engine's time ----------------------
+
+
+def test_the_loop_gives_the_late_issues_of_lesson_1840_the_time_they_need(tmp_path: pathlib.Path) -> None:
+    """Issues #1779, #1822 and #1824 ran past 1320 s and get twice the time; issue #1830 came near it once."""
+    trace = tmp_path / "follow.jsonl"
+    start = "2026-12-19T08:00:00+00:00"
+    lines = [
+        *_attempt_events(1779, "a-t-GH-1779-b65755daab98", start, "2026-12-19T08:31:01+00:00", pr=True),
+        *_attempt_events(1822, "a-t-GH-1822-fa7d37da85a2", start, "2026-12-19T08:27:42+00:00", pr=True),
+        *_attempt_events(1824, "a-t-GH-1824-9d546e385d61", start, "2026-12-19T08:25:18+00:00", pr=True),
+        *_attempt_events(1830, "a-t-GH-1830-d8c85c37c8a9", start, "2026-12-19T08:20:07+00:00", pr=True),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    for number, seconds in ((1779, 1861), (1822, 1662), (1824, 1518)):
+        assert flow_diagnosis.issue_durations(read_trace(trace), number) == [seconds]
+        assert attempt_time.for_issue(base, trace, f"GH-{number}") == 2 * 1320
+    # Issue #1830 used 1207 s, over 90 percent: one near miss is chance, a second one doubles the time.
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1830) == [1207]
+    assert attempt_time.for_issue(base, trace, "GH-1830") == 1320
+    assert limits.time_verdict(base, [1207, 1207], judged_s=1320) == "more"
+    # None of them has had more time yet, so the loop's split step asks for no split.
+    assert evidence_split.time_split_issues(base, ["1779", "1822", "1824", "1830"], trace) == ()
+    # Should issue #1779 run out again with twice the time, the next verdict is a split.
+    assert limits.time_verdict(base, [1861, 1700, 2700], judged_s=1320) == "split"
