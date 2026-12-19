@@ -259,19 +259,20 @@ def test_deliver_refuses_a_number_not_on_the_board(
     assert caught.value.code == Code.NO_SUCH_ISSUE
 
 
-def test_deliver_dry_run_is_deterministic_and_opens_nothing(
+def test_deliver_dry_run_reads_the_board_like_a_real_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """CLI-R4: a dry run changes nothing and does not read the live board."""
+    """DEL-R34: a dry run makes the real start's board check, framed ``would be``."""
     _clear_repo_state(monkeypatch, tmp_path)
 
     def fake_fetch(_repo: str) -> list[BoardIssue]:
-        msg = "the dry run must not read the board"
-        raise AssertionError(msg)
+        return []
 
     monkeypatch.setattr(service, "_fetch_open_issues", fake_fetch)
-    assert cli.main(["deliver", "--issue", "77", "--dry-run"]) == 0
-    assert "would deliver GH-77" in capsys.readouterr().out
+    assert cli.main(["deliver", "--issue", "77", "--dry-run"]) == 1
+    captured = capsys.readouterr()
+    assert "#77 is not on the board" in captured.err
+    assert captured.out.strip().splitlines()[-1] == "nothing was started"
 
 
 def test_deliver_guard_passes_for_a_clear_issue(

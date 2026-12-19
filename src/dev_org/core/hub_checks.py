@@ -114,3 +114,19 @@ def first_missing(facts: HubFacts) -> Check | None:
 def refusal_reason(check: Check) -> str:
     """The words a refusal uses for a missing check: its name and what was found."""
     return f"{check.name}: {check.found}"
+
+
+#: The last line of a dry run: it started nothing (CLI-R4, DEL-R34).
+NOTHING_STARTED = "nothing was started"
+
+
+def as_dry_run(message: str) -> str:
+    """A real start's refusal, framed as a dry run says it (DEL-R34).
+
+    Only the frame changes: ``was refused`` becomes ``would be refused``,
+    and the verdict and reason stay word for word.
+    """
+    for real in (" was refused", " was not delivered"):
+        if real in message:
+            return message.replace(real, " would be refused", 1)
+    return message

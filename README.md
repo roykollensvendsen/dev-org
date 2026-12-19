@@ -212,12 +212,15 @@ error: "init" is not built yet
 `dev-org deliver` runs one live delivery: it takes a real issue, has the
 OpenCode engine work on it in a fresh working copy, and turns the result into
 a real PR. Use it when an issue is ready and you want it delivered end to end.
-A real run opens a PR; `--dry-run` only prints what would be built and opens
-nothing. The runnable example below is the safe dry run:
+A real run opens a PR; `--dry-run` makes every check the real start makes,
+gives its verdict framed as `would be refused`, and starts nothing. The
+runnable example below is the safe dry run; what it says depends on the board
+and the hub at that moment:
 
 ```console
 $ dev-org deliver --issue 77 --dry-run
-dev-org deliver: would deliver GH-77 on roykollensvendsen/dev-org (dry run, no PR)
+dev-org deliver: would deliver GH-77 on roykollensvendsen/dev-org
+nothing was started
 ```
 
 A real (non-dry) run needs GitHub App credentials in `~/.config/dev-org/`:
