@@ -17,6 +17,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
+from dev_org.commands import lessons as _lessons
+from dev_org.commands.doctor import checks as _checks
 from dev_org.commands.doctor import report
 from dev_org.commands.doctor.checks import (
     CHECK_NAMES,
@@ -59,7 +61,12 @@ def doctor(args: argparse.Namespace) -> int:
     # The disk warning (t-GH-823), what dev-org keeps aside (t-GH-873) and
     # engine processes left in an ended delivery (t-GH-879) are notes an
     # operator should see, never a missing delivery prerequisite.
-    found = (_check_scratch_disk(), _kept_note(), _leftover_process_note())
+    found = (
+        _check_scratch_disk(),
+        _kept_note(),
+        _leftover_process_note(),
+        _lessons.doctor_note(REPO, _checks._run),
+    )
     lines = report.render(rows, [row for row in found if row is not None], now)
     gen_lines, gen_code = generation_report()
     lines.append("")
