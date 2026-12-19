@@ -1181,6 +1181,7 @@ run_pin_trial() {
 #: restart a genuinely stuck one (silent-past-the-bound with no live session).
 #: A loop that refused a stale checkout gets the rig synced first (t-GH-1404).
 . "$SCRIPT_DIR/night-watch-stale-sync.sh" 2>/dev/null || stale_sync_before_start() { return 0; }
+. "$SCRIPT_DIR/night-watch-block-lift.sh" 2>/dev/null || lift_measured_block() { return 0; }
 ensure_loop_healthy() {
     if ! loop_running; then
         # Test hook: a --health test never starts the real loop.
@@ -1515,11 +1516,10 @@ while true; do
     # running watch never reads a changed file line-by-line.
     dedupe_watch
     re_exec_if_replaced
-    # Advance the rig to the delivery pin (or origin/main when unpinned) each
-    # round — never a reset or rebase, never while BLOCKED, and always as a
-    # separate step from the loop restart (t-GH-657). The pin's trial step then
-    # runs before the loop-health check, so a trial delivery never leaves the rig
-    # on unproven code for ``loop_code_advanced`` to see (t-GH-852).
+    # A disk block whose measure is back above its limit is lifted first (issue #1790).
+    lift_measured_block
+    # Advance the rig each round, never while BLOCKED and apart from the loop restart
+    # (t-GH-657); the pin's trial step runs before the loop-health check (t-GH-852).
     advance_rig
     pin_decision
     ensure_loop_healthy
