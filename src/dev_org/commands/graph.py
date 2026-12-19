@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.commands import graph_detail
-from dev_org.commands import status as _status
+from dev_org.commands.status import gather as _status
 from dev_org.core.dependency_graph import DependencyGraph, circle_text
 
 if TYPE_CHECKING:

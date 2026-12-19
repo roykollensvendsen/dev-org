@@ -24,7 +24,7 @@ import pytest
 
 from dev_org import cli, loop_control
 from dev_org.commands import next as next_cmd_module
-from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_gather
 from dev_org.core.board import BoardIssue
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
@@ -126,14 +126,14 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """The story at a fixed moment: board, log, loop and clock all held."""
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     monkeypatch.delenv("COLUMNS", raising=False)
-    monkeypatch.setattr(status_module, "_now", lambda: NOW)
+    monkeypatch.setattr(status_gather, "_now", lambda: NOW)
     monkeypatch.setattr(next_cmd_module, "_now", lambda: NOW)
-    monkeypatch.setattr(status_module, "_board", lambda _repo: list(STORY))
+    monkeypatch.setattr(status_gather, "_board", lambda _repo: list(STORY))
     monkeypatch.setattr(next_cmd_module, "_board", lambda _repo: list(STORY_NEXT))
-    monkeypatch.setattr(status_module, "_store", object)
+    monkeypatch.setattr(status_gather, "_store", object)
     monkeypatch.setattr(next_cmd_module, "_store", lambda: None)
-    monkeypatch.setattr(status_module, "_attempt_of", _attempt_of)
-    monkeypatch.setattr(status_module, "_last_sign", lambda _store, _attempt: None)
+    monkeypatch.setattr(status_gather, "_attempt_of", _attempt_of)
+    monkeypatch.setattr(status_gather, "_last_sign", lambda _store, _attempt: None)
     monkeypatch.setattr(
         next_cmd_module,
         "_in_flight",
@@ -166,7 +166,7 @@ def test_the_first_line_counts_what_needs_the_operator(
     lines = _run_status(capsys)
     assert lines[0] == "2 need you"
     monkeypatch.setattr(
-        status_module, "_board", lambda _repo: [issue for issue in STORY if issue.external_id != "15"]
+        status_gather, "_board", lambda _repo: [issue for issue in STORY if issue.external_id != "15"]
     )
     lines = _run_status(capsys)
     assert lines[0] == "1 needs you"
@@ -191,7 +191,7 @@ def test_a_lost_board_pauses_the_loop_and_shows_it(
         msg = "the board cannot be reached"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(status_module, "_board", down)
+    monkeypatch.setattr(status_gather, "_board", down)
     lines = _run_status(capsys)
     assert lines[0].startswith("LOOP PAUSED: ")
     assert lines[0].endswith("need you")
@@ -201,7 +201,7 @@ def test_a_lost_log_is_named_before_the_count(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """With the loop running and the board ok, a lost log reads ``LOG DOWN:``."""
-    monkeypatch.setattr(status_module, "_store", lambda: None)
+    monkeypatch.setattr(status_gather, "_store", lambda: None)
     lines = _run_status(capsys)
     assert lines[0].startswith("LOG DOWN: ")
 
@@ -255,8 +255,8 @@ def test_every_zero_block_still_shows_its_count(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An empty board is a true answer, and every block still stands."""
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
-    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    monkeypatch.setattr(status_gather, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_gather, "_attempt_of", lambda _store, _number: None)
     lines = _run_status(capsys)
     assert lines[0] == "0 need you"
     joined = "\n".join(lines)
@@ -283,8 +283,8 @@ def test_a_block_shows_at_most_five_issues_then_says_how_many_more(
 ) -> None:
     """Six waiting issues: five stand, then ``  and 1 more``."""
     many = [_issue(str(100 + i), f"Issue {i}", labels=("prio:3",)) for i in range(6)]
-    monkeypatch.setattr(status_module, "_board", lambda _repo: many)
-    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    monkeypatch.setattr(status_gather, "_board", lambda _repo: many)
+    monkeypatch.setattr(status_gather, "_attempt_of", lambda _store, _number: None)
     lines = _run_status(capsys)
     assert "  and 1 more" in lines
 
@@ -294,8 +294,8 @@ def test_needs_you_is_never_shortened(
 ) -> None:
     """Six items that need the operator: all six stand."""
     many = [_issue(str(200 + i), f"Question {i}", labels=("needs:human",)) for i in range(6)]
-    monkeypatch.setattr(status_module, "_board", lambda _repo: many)
-    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    monkeypatch.setattr(status_gather, "_board", lambda _repo: many)
+    monkeypatch.setattr(status_gather, "_attempt_of", lambda _store, _number: None)
     lines = _run_status(capsys)
     assert "  and" not in "\n".join(lines)
     assert sum(1 for line in lines if line.startswith("? #")) == 6
@@ -306,11 +306,11 @@ def test_nothing_running_and_nothing_ready_gives_a_hint(
 ) -> None:
     """A ``hint:`` line on stderr names the cause."""
     monkeypatch.setattr(
-        status_module,
+        status_gather,
         "_board",
         lambda _repo: [_issue("14", "Waiting work", labels=("ready", "prio:3"), blocked=("12",))],
     )
-    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    monkeypatch.setattr(status_gather, "_attempt_of", lambda _store, _number: None)
     cli.main(["status"])
     captured = capsys.readouterr()
     assert captured.err.startswith("hint: ")
