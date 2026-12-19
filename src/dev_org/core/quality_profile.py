@@ -63,6 +63,10 @@ _CLEAN_MEMBERS = {
         "backlog_refill",
         "backlog_groom",
         "released_split",
+        # The value types and text the GitHub hand-back adapters share with the
+        # loop's red-CI and sent-back rules (issue #1975).
+        "red_runs",
+        "sent_back",
     )
 }
 _CLEAN_RANKS = {
