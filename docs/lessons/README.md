@@ -8,6 +8,25 @@ later by later generations and by the research papers.
 fails a file without the front matter or with an unknown category, and
 `dev-org doctor` names a closed "Lesson:" issue that no lesson file lists.
 
+```console
+$ dev-org lessons
+6 lessons in docs/lessons/
+false-complete: 1
+  engine-stops-unfinished
+stall-between-rules: 1
+  lanes-idle-no-place
+resource: 1
+  engine-time-runs-out
+merge-flow: 1
+  ready-pr-picked-again
+engine: 1
+  guard-refusal-ends-delivery
+quality: 1
+  skipped-tests-count-missing
+```
+
+A new lesson file changes this output, so add it to the example above too.
+
 ## The shape
 
 A lesson file is named `<id>.md` and opens with a front matter:
