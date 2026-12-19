@@ -401,6 +401,7 @@ Its options:
 ```console
 $ dev-org quality --help
 usage: dev-org quality [-h] [--json] [--record] [--history] [--module MODULE]
+                       [--backfill] [--days DAYS]
 
 Code quality of this checkout: each module, each layer and the system, graded A to E.
 
@@ -413,6 +414,8 @@ options:
   --record         append this commit's record to the history, once
   --history        print the quality history as JSON
   --module MODULE  with --history: one line per kept record for this module
+  --backfill       rebuild the history from past days on main
+  --days DAYS      with --backfill: how many past days to rebuild
 
 Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
@@ -444,6 +447,11 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   `--history --module <name>` prints one line per kept record for that
   module (date, commit, each measure) and leaves out records from before
   the module existed.
+- `--backfill --days N` rebuilds the history for the last N days (issue
+  #1720): it measures the last commit on main of each day the history
+  lacks, oldest first, in a throwaway checkout, one measurement at a time.
+  Each rebuilt record carries `backfilled: true` and `rebuilt_at`, and sits
+  at its own date among the live ones.
 - `--record` also keeps the whole `dev-org.quality.v1` document as
   `quality-documents/<commit>.json` in the state folder, once per commit
   (issue #1736), so the Quality tab can draw a commit without measuring it.
