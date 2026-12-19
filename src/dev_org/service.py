@@ -3641,6 +3641,7 @@ __all__ = [
     "board_stamp",
     "eligible",
     "hub_credentialed",
+    "log_store",
     "opencode_session_store",
     "psycopg",
     "redact_strict",
