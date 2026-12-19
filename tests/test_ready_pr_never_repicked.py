@@ -26,7 +26,7 @@ from dev_org.core.ready_pr_guard import (
     ready_pr_on_branch,
     ready_withheld,
 )
-from dev_org.core.review_retry import Review, ReviewRetry, SentBack
+from dev_org.core.review_retry import CONFLICT_EVENT, Review, ReviewRetry, SentBack
 from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
 
 
@@ -171,3 +171,19 @@ def test_a_release_remembered_from_before_the_pr_turned_ready_is_dropped() -> No
     assert holds_ready_pr(_issue_282(ready=True), answered)
     assert answered == {}
     assert not holds_ready_pr(_issue_282(ready=False), {"282": sent})
+
+
+def test_issue_1550s_repick_with_ready_pr_1633_is_refused_on_a_fresh_loop_run() -> None:
+    """Issue #1770: one conflict head on ready PR #1633 releases issue #1550 only once."""
+    held = dataclasses.replace(issue("1550"), has_open_pr=True, has_ready_pr=True)
+    sent = SentBack(pr="1633", review=Review(state="CONFLICT", submitted_at="abc123"), event=CONFLICT_EVENT)
+    tried: set[tuple[str, str, str]] = set()
+    picks: list[str] = []
+    for _run in range(4):  # four fresh loop runs, as between 01.50 and 02.58 UTC on 19 December
+        retry = ReviewRetry(source=lambda _issue: sent, conflicts_tried=tried)
+        seen = retry.reopen([held], started=set(), running=[], emit=lambda *_: None)
+        picks += [i.external_id for i in seen if not i.has_ready_pr]
+    assert picks == ["1550"]
+    pushed = SentBack(pr="1633", review=Review(state="CONFLICT", submitted_at="def456"), event=CONFLICT_EVENT)
+    retry = ReviewRetry(source=lambda _issue: pushed, conflicts_tried=tried)
+    assert not retry.reopen([held], started=set(), running=[], emit=lambda *_: None)[0].has_ready_pr
