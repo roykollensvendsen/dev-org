@@ -14,6 +14,7 @@ import datetime as dt
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core import main_watch
+from dev_org.core.board import BoardIssue, slice_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -51,6 +52,23 @@ class MainWatchGateway(Protocol):
         ...
 
 
+#: Reasons that mean the watch's issue is already being worked, not stuck.
+_RUNNING = frozenset({"it already has an open PR", "a branch already exists for it"})
+
+
+def unpicked_reasons(held: Sequence[object]) -> list[str] | None:
+    """Why the watch's issue cannot be picked now, or None when it can or is running."""
+    if not held:
+        return ["it is not on the open board"]
+    issue = held[0]
+    if not isinstance(issue, BoardIssue):
+        return None
+    reasons = slice_reasons(issue, [issue])
+    if not reasons or _RUNNING & set(reasons):
+        return None
+    return reasons
+
+
 class MainWatchStep:
     """One look of the main watch: read, decide, act, and say whether main is red."""
 
@@ -66,11 +84,14 @@ class MainWatchStep:
         self.now = now
         self.red = False
         self.watch_issue: str | None = None
+        #: Whether this look filed the issue; the board read predates it (t-GH-1806).
+        self.just_filed = False
 
     def look(self) -> bool:
         """Run the watch once; True while main is red."""
         runs = list(self.gateway.main_runs())
         merges = list(self.gateway.main_merges())
+        self.just_filed = False
         self.watch_issue = self.gateway.open_issue_titled(main_watch.TITLE_MARK)
         action = main_watch.decide(
             runs,
@@ -101,6 +122,7 @@ class MainWatchStep:
                 title=action.title, body=action.body, labels=action.labels
             )
             payload["filed"] = self.watch_issue
+            self.just_filed = True
         elif isinstance(action, main_watch.RevertMerge):
             payload["revert"] = self.gateway.open_revert_pr(merge=action.merge, reason=action.reason)
         payload["issue"] = self.watch_issue
@@ -115,6 +137,26 @@ class MainWatchStep:
         self.gateway.close_main_issue(number, comment=main_watch.green_note(last_green))
         self.watch_issue = None
         return number
+
+    def _unpicked(self, held: Sequence[object]) -> None:
+        """Say why the watch's issue cannot be picked, and revert at once (t-GH-1806)."""
+        if self.watch_issue is None or self.just_filed:
+            return
+        reasons = unpicked_reasons(held)
+        if reasons is None:
+            return
+        payload: dict[str, object] = {"issue": self.watch_issue, "reasons": reasons}
+        runs = list(self.gateway.main_runs())
+        last_green, red = main_watch.red_stretch(runs)
+        since = main_watch.merges_since(list(self.gateway.main_merges()), last_green)
+        culprit = main_watch.suspect(since, red[-1].failing_tests) if red else None
+        if culprit is not None and not self.gateway.revert_pr_open():
+            reason = (
+                f"Main is red and its own issue #{self.watch_issue} cannot be picked "
+                f"({'; '.join(reasons)}), so PR #{culprit.number} is reverted now."
+            )
+            payload["revert"] = self.gateway.open_revert_pr(merge=culprit, reason=reason)
+        self.on_event("main.red_unpicked", payload)
 
     def guard[T](self, fetch: Callable[[], list[T]]) -> Callable[[], list[T]]:
         """Wrap the loop's board read: while main is red, only the watch's issue is offered."""
@@ -133,6 +175,8 @@ class MainWatchStep:
                 return issues
             if not red:
                 return issues
-            return [i for i in issues if getattr(i, "external_id", None) == self.watch_issue]
+            held = [i for i in issues if getattr(i, "external_id", None) == self.watch_issue]
+            self._unpicked(held)
+            return held
 
         return guarded
