@@ -26,7 +26,7 @@ from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
 from dev_org.commands import health as _health
 from dev_org.core import board as board_core
 from dev_org.core import flow_rate, loop_handover
-from dev_org.core.views.windows import ViewLoop, in_place_frame, render_overview
+from dev_org.core.views import overview, windows
 
 if TYPE_CHECKING:
     import argparse
@@ -883,13 +883,13 @@ def _watch() -> int:
             for line in lines:
                 cli_shell.result(line)
             return False
-        drawn = render_overview(lines, height=size.lines, read_at=datetime.now().astimezone())
-        sys.stdout.write(in_place_frame(drawn, clear=first))
+        drawn = overview.render_overview(lines, height=size.lines, read_at=datetime.now().astimezone())
+        sys.stdout.write(windows.in_place_frame(drawn, clear=first))
         sys.stdout.flush()
         first = False
         return True
 
-    ViewLoop(refresh).run()
+    windows.ViewLoop(refresh).run()
     return 0
 
 
