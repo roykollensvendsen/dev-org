@@ -23,18 +23,20 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.burst_limit import MIN_WAIT, burst_wait, refusal, refused
 from dev_org.core.ready_pr_guard import conflict_already_tried, holds_ready_pr, ready_withheld
+from dev_org.core.sent_back import (
+    CONFLICT_EVENT,
+    REVIEW_EVENT,
+    REVIEW_HEADING,
+    Review,
+    SentBack,
+    changes_requested,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
     from dev_org.core.board import BoardIssue
 
-#: The heading the review's text is put under in the retry's brief.
-REVIEW_HEADING = "## Review to answer"
-#: The event a person's change request writes when it goes back to the engine.
-REVIEW_EVENT = "loop.retry_after_review"
-#: The event a conflict with main writes when it goes back to the engine.
-CONFLICT_EVENT = "loop.retry_after_conflict"
 #: The send-backs that release a ready pull request: a change request, a red CI run
 #: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593),
 #: and a conflict with main the merge pass handed to the engine (issue #1673): the
@@ -51,45 +53,6 @@ LIMITED_EVENT = "delivery.pr_read_limited"
 RELEASED_EVENT = "delivery.pr_readable_again"
 #: The longest back-off between reads GitHub keeps refusing, in seconds (issue #1822).
 MAX_WAIT = 900.0
-
-
-@dataclass(frozen=True)
-class Review:
-    """One review on a pull request, as the gateway reports it."""
-
-    state: str  # ``CHANGES_REQUESTED``, ``APPROVED``, ``COMMENTED``, ...
-    submitted_at: str  # ISO 8601, comparable as text when in the same zone
-    body: str = ""
-    author: str = ""
-    review_id: str = ""
-
-
-@dataclass(frozen=True)
-class SentBack:
-    """A delivered pull request a person sent back, with the review to answer."""
-
-    pr: str
-    review: Review
-    event: str = REVIEW_EVENT  # another step (a red CI run, issue #1350) names its own
-    heading: str = REVIEW_HEADING
-    lead: str = ""  # the line before the text; empty gives the review's own
-
-
-def changes_requested(
-    *, draft: bool, reviews: Iterable[Review], last_push_at: str, on_head: bool = False
-) -> Review | None:
-    """The newest "changes requested" review newer than the last push.
-
-    A review the last push already answered asks for nothing new, so it gives
-    None. A ready pull request counts only when ``on_head`` says the caller kept
-    the reviews made on its current head: on 18 December PR #1503 (issue #1456)
-    was ready, held by its likeness label, with a change request no push had
-    answered, and the loop never sent it back (issue #1511).
-    """
-    if not draft and not on_head:
-        return None
-    asked = [r for r in reviews if r.state.upper() == "CHANGES_REQUESTED" and r.submitted_at > last_push_at]
-    return max(asked, key=lambda review: review.submitted_at, default=None)
 
 
 def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
@@ -311,3 +274,24 @@ def _payload(issue: BoardIssue, sent: SentBack) -> dict[str, object]:
     if sent.review.review_id:
         review["id"] = sent.review.review_id
     return {"external_id": issue.external_id, "title": issue.title, "pr": sent.pr, "review": review}
+
+
+#: The names other modules take from here; the value types now live in the core's common layer.
+__all__ = [
+    "CONFLICT_EVENT",
+    "LIMITED_EVENT",
+    "MAX_WAIT",
+    "READY_RELEASES",
+    "RELEASED_EVENT",
+    "REVIEW_EVENT",
+    "REVIEW_HEADING",
+    "UNREADABLE_EVENT",
+    "UNREADABLE_LOOKS",
+    "Review",
+    "ReviewRetry",
+    "SentBack",
+    "changes_requested",
+    "reopened",
+    "skipped_payload",
+    "with_review",
+]
