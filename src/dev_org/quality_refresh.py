@@ -1,0 +1,127 @@
+"""Measure main's newest commit once after each merge, in the background (issue #1791).
+
+A full quality measurement of dev-org takes about 40 seconds, so the Quality
+tab must never measure while a person presses keys. The loop's merge step is
+wrapped by :func:`after_each_merge`: when main has moved since the last pass,
+one child process fetches main into the shared checkout, checks the newest
+commit out in a working copy of its own, and keeps that commit's document in
+the state folder. At most one child runs at a time: the loop never starts a
+second while the first lives, and the child holds a lock file besides.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import multiprocessing
+import subprocess
+from typing import TYPE_CHECKING, Protocol
+
+from dev_org.commands.quality import kept_or_measured
+from dev_org.core import quality
+from dev_org.core.merge import MergeStateStore
+from dev_org.core.runner import _git as runner_git
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+#: The ref measured: the remote's main branch as fetched into the shared checkout.
+MAIN_REF = "origin/main"
+#: The lock file a measuring child holds, so two never run at once.
+LOCK_FILE = "quality-refresh.lock"
+
+
+class Child(Protocol):
+    """A started measurement: it only has to say whether it still runs."""
+
+    def is_alive(self) -> bool:
+        """Whether the measurement still runs."""
+        ...
+
+
+class Refresher:
+    """Starts one measuring child when main has moved; never two at once."""
+
+    def __init__(self, workspace: Path, main_sha: Callable[[], str], spawn: Callable[[Path], Child]) -> None:
+        """Bind the shared checkout, the reader of main's last seen commit, and the child starter."""
+        self.workspace = workspace
+        self.main_sha = main_sha
+        self.spawn = spawn
+        self.seen = ""
+        self.child: Child | None = None
+
+    def running(self) -> bool:
+        """Whether the last started child is still measuring."""
+        return self.child is not None and self.child.is_alive()
+
+    def maybe_start(self) -> bool:
+        """Start a child when main moved since the last start and none runs; True when one started."""
+        if not (self.workspace / ".git").exists():
+            return False
+        sha = self.main_sha()
+        if not sha or sha == self.seen or self.running():
+            return False
+        self.seen = sha
+        if quality.kept_document(quality.documents_folder(), sha) is not None:
+            return False
+        self.child = self.spawn(self.workspace)
+        return True
+
+
+def after_each_merge(merge_pass: Callable[[], str], refresher: Refresher) -> Callable[[], str]:
+    """``merge_pass`` followed by a background measurement when main moved; its reason unchanged."""
+
+    def _pass() -> str:
+        reason = merge_pass()
+        # a quality measurement never fails the merge step
+        with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+            refresher.maybe_start()
+        return reason
+
+    return _pass
+
+
+def _start_child(workspace: Path) -> Child:
+    """A fresh interpreter that measures main, so the loop's threads are never forked."""
+    child = multiprocessing.get_context("spawn").Process(target=measure_main, args=(workspace,), daemon=True)
+    child.start()
+    return child
+
+
+def _last_main_sha() -> str:
+    return MergeStateStore().load().last_main_sha
+
+
+def loop_refresher(workspace: Path) -> Refresher:
+    """The refresher the loop wires: main's commit from the merge state, a child process."""
+    return Refresher(workspace, _last_main_sha, _start_child)
+
+
+def checkout_main(workspace: Path, target: Path) -> Path:
+    """Fetch main into ``workspace`` and check its newest commit out at ``target``; ``target``."""
+    # an offline fetch measures the main already fetched
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        runner_git(workspace, "fetch", "--quiet", "origin", "main")
+    sha = runner_git(workspace, "rev-parse", MAIN_REF).strip()
+    if (target / ".git").exists():
+        runner_git(target, "checkout", "--quiet", "--force", "--detach", sha)
+    else:
+        runner_git(workspace, "worktree", "prune")
+        runner_git(workspace, "worktree", "add", "--quiet", "--force", "--detach", str(target), sha)
+    return target
+
+
+def measure_main(workspace: Path, target: Path | None = None) -> bool:
+    """Check main out and keep its document, unless another child holds the lock; True when it ran."""
+    target = forms.quality_checkout_dir() if target is None else target
+    lock_path = forms.state_dir() / LOCK_FILE
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        kept_or_measured(checkout_main(workspace, target))
+        return True

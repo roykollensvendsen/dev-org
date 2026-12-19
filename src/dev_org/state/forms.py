@@ -236,6 +236,11 @@ def repos_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "repos"
 
 
+def quality_checkout_dir(root: Path | str | None = None) -> Path:
+    """The working copy where main's newest commit is checked out to measure its quality (issue #1791)."""
+    return _root(root) / "quality-checkout"
+
+
 def scratch_dir(root: Path | str | None = None) -> Path:
     """The one work folder each delivery attempt keeps its scratch in (t-GH-823).
 
