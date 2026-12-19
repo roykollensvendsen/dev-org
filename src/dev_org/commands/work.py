@@ -6,19 +6,11 @@ import argparse
 import json
 import sys
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import checkout_staleness, cli_shell, engine_choice, loop_control, service, settings
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import (
-    evidence_split,
-    flow_lessons,
-    loop_drain,
-    quality_after_merge,
-    refill_wiring,
-    upgrade,
-)
+from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.core import (
     flow_rate,
     loop_handover,
@@ -319,8 +311,6 @@ def work(args: argparse.Namespace) -> int:
             release=red_partials_released_on(lambda: _groom_board(args.repo)),
         ),
     )
-    # Main's newest commit is measured once after each pass, in the background (issue #1791).
-    merge_step = quality_after_merge.MeasureAfterMerge(merge_step, Path.cwd(), on_event)
     # The running loop merges on its own two-minute timer, busy lanes or not (issue #1572).
     merge_timer = MergeTimer(merge_step, on_event) if getattr(args, "loop", False) else None
     loop = service.BoardLoop(
