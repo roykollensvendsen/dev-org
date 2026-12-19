@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import time
 from pathlib import Path
@@ -25,9 +26,14 @@ from dev_org.tui.world import World
 PACKAGE = Path(__file__).resolve().parents[2]
 
 
+@functools.cache
+def _measured() -> str:
+    return json.dumps(core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter()))
+
+
 def _doc() -> dict[str, Any]:
-    """The same measure ``dev-org quality --json`` runs, on a few real modules."""
-    return core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter())
+    """The same measure ``dev-org quality --json`` runs on a few real modules, measured once."""
+    return dict(json.loads(_measured()))
 
 
 def _names(table: DataTable[Any]) -> list[str]:
