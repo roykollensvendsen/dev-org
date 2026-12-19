@@ -397,7 +397,7 @@ Its options:
 
 ```console
 $ dev-org quality --help
-usage: dev-org quality [-h] [--json] [--record] [--history]
+usage: dev-org quality [-h] [--json] [--record] [--history] [--module MODULE]
 
 Code quality of this checkout: each module, each layer and the system, graded A to E.
 
@@ -405,10 +405,11 @@ Code quality of this checkout: each module, each layer and the system, graded A 
 record to the history once; ``--history`` prints the history.
 
 options:
-  -h, --help  show this help message and exit
-  --json      print the measures as one dev-org.quality.v1 document
-  --record    append this commit's record to the history, once
-  --history   print the quality history as JSON
+  -h, --help       show this help message and exit
+  --json           print the measures as one dev-org.quality.v1 document
+  --record         append this commit's record to the history, once
+  --history        print the quality history as JSON
+  --module MODULE  with --history: one line per kept record for this module
 
 Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
@@ -429,9 +430,17 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   `modules_in_cycles` and `module_cycles`.
 - Coverage is read from `coverage.json` (coverage.py's JSON report) at the
   checkout's root when it exists, and is `null` otherwise.
-- `--record` appends `{commit, measured_at, layers, system}` as one JSON
-  line to `quality-history.jsonl` in the state folder, once per commit;
-  `--history` prints that file as a JSON list, oldest first.
+- `--record` appends `{commit, measured_at, profile, layers, system,
+  modules, big_functions}` as one JSON line to `quality-history.jsonl` in
+  the state folder, once per commit (issue #1718). `modules` holds only the
+  modules whose measures changed since the earlier records; a reader fills
+  the rest from those. `big_functions` names each function over the
+  complexity or length limit with its module, complexity, body lines and
+  arguments. Records older than 30 days are thinned to the last commit of
+  each day. `--history` prints that file as a JSON list, oldest first;
+  `--history --module <name>` prints one line per kept record for that
+  module (date, commit, each measure) and leaves out records from before
+  the module existed.
 - `--record` also keeps the whole `dev-org.quality.v1` document as
   `quality-documents/<commit>.json` in the state folder, once per commit
   (issue #1736), so the Quality tab can draw a commit without measuring it.
