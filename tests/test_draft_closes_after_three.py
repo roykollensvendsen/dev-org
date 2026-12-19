@@ -195,6 +195,9 @@ def test_a_branch_that_no_longer_applies_closes_the_draft_and_starts_a_new_pr(tm
     _git(other, "commit", "-m", "docs: Add main's own step")
     _git(other, "push", "-q", "origin", "main")
     main_head = _git(other, "rev-parse", "HEAD").strip()
+    # The first delivery may take more than one engine turn within its budget,
+    # so the second delivery's first turn is found by count, not by position.
+    turns_before = len(engine.started_at)
 
     second = DeliveryRunner(
         workspace=work,
@@ -207,7 +210,7 @@ def test_a_branch_that_no_longer_applies_closes_the_draft_and_starts_a_new_pr(tm
     ).deliver(external_id="GH-945")
 
     assert gateway.released == [first["pr"]]
-    assert engine.started_at[1] == main_head
+    assert engine.started_at[turns_before] == main_head
     assert second["pr"] != first["pr"]
     closed = [e for e in events if e["event_type"] == "delivery.draft_closed"]
     assert len(closed) == 1

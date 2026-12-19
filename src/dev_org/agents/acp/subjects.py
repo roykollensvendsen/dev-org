@@ -9,6 +9,7 @@ change; the ACP adapter calls them (slice A2 of the module map, issue #1742).
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess as sp
@@ -122,6 +123,8 @@ def normalize_engine_subjects(workspace: str, git: Callable[..., str]) -> str:
             text=True,
             timeout=120,
             check=False,
+            # Without this git prints a warning and sleeps 10 seconds (#1959).
+            env={**os.environ, "FILTER_BRANCH_SQUELCH_WARNING": "1"},
         )
     finally:
         Path(script).unlink(missing_ok=True)

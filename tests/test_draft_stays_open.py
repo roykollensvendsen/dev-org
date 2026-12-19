@@ -120,10 +120,13 @@ def test_a_second_attempt_starts_from_the_first_attempts_last_commit(tmp_path: p
     _git(work, "worktree", "remove", "--force", str(tmp_path / "trees" / branch))
     _git(work, "branch", "-D", branch)
 
+    # The first delivery may take more than one engine turn within its budget,
+    # so the second delivery's first turn is found by count, not by position.
+    turns_before = len(engine.started_at)
     second = runner().deliver(external_id="GH-942")
     main_head = _git(work, "rev-parse", "origin/main").strip()
-    assert engine.started_at[1] == first_head
-    assert engine.started_at[1] != main_head
+    assert engine.started_at[turns_before] == first_head
+    assert engine.started_at[turns_before] != main_head
     assert second["pr"] == first["pr"]  # the same pull request
     assert second["branch"] == branch
     continued = [e for e in events if e["event_type"] == "delivery.continued"]
@@ -187,8 +190,11 @@ def test_a_continued_draft_is_brought_up_to_date_with_main(tmp_path: pathlib.Pat
     _git(other, "commit", "-m", "docs: Add news")
     _git(other, "push", "-q", "origin", "main")
 
+    # The first delivery may take more than one engine turn within its budget,
+    # so the second delivery's first turn is found by count, not by position.
+    turns_before = len(engine.started_at)
     second = runner().deliver(external_id="GH-942")
-    start = engine.started_at[1]
+    start = engine.started_at[turns_before]
     tree = tmp_path / "trees" / str(first["branch"])
     main_head = _git(work, "rev-parse", "origin/main").strip()
     _git(tree, "merge-base", "--is-ancestor", main_head, start)
