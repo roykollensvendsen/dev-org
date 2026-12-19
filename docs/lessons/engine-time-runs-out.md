@@ -4,7 +4,7 @@ date: 2026-12-16
 found_by: loop
 category: resource
 cost: unknown; at least 23 attempts ran to the engine's time limit from 16 to 19 Dec
-issues: [1172, 1393, 1478, 1539, 1570, 1583, 1619, 1644, 1723, 1757, 1769, 1781, 1810, 1840, 1877, 1885]
+issues: [1172, 1393, 1478, 1539, 1570, 1583, 1619, 1644, 1723, 1757, 1769, 1781, 1810, 1840, 1877, 1885, 1901]
 fixed_by: []
 ---
 
@@ -33,8 +33,9 @@ themselves name no single fix, so `fixed_by` is empty.
 ## Did it work
 
 No: issue #1877 on 19 Dec still counts 3 attempts that ran to the time,
-and issue #1885 later that day counts 2 more.
+issue #1885 later that day counts 2 more, and issue #1901 one more.
 
 Evidence: https://github.com/roykollensvendsen/dev-org/issues/1172,
 https://github.com/roykollensvendsen/dev-org/issues/1877,
-https://github.com/roykollensvendsen/dev-org/issues/1885
+https://github.com/roykollensvendsen/dev-org/issues/1885,
+https://github.com/roykollensvendsen/dev-org/issues/1901
