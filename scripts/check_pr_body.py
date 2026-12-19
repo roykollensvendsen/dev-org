@@ -40,6 +40,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import readable
 
+from dev_org.core.delivery.completion import deferred_wiring_faults
+
 INTENT = "## Intent"
 REQUIRED = (
     "## Intent",
@@ -54,7 +56,7 @@ OPTIONAL_AFTER = {
     "## What happens next": "## What changed",
 }
 STATUS_LINES = ("Status:", "Needs you:", "Written by dev-org")
-ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of) #\d+|No issue: \S.*)$")
+ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of|Refs) #\d+|No issue: \S.*)$")
 MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
 DECISIONS_KEPT = re.compile(r"^\s*(?:[-*] ?)?Decisions kept: (\S.*)$")
 INTENT_MAX_WORDS = 120
@@ -335,6 +337,7 @@ def faults(body: str, issue_body: str = "", changed: list[str] | None = None) ->
     found = headings(body)
     blocking = _intent_faults(body, found) + _order_faults(found) + decisions_faults(body, issue_body)
     blocking += spec_version_faults(body, changed or [])
+    blocking += deferred_wiring_faults(body)  # issue #1738
     if "## Risk" in found:
         blocking.append("the heading '## Risk' is not part of the layout (GIT-R13 dropped it)")
     lines = [line.strip() for line in body.splitlines()]
