@@ -30,7 +30,6 @@ import sys
 import tempfile
 import time
 import uuid
-import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
@@ -60,10 +59,10 @@ from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
+from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
-from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.messages import (
     _CHANGELOG_EXPUNGE_SUBJECT,
@@ -80,10 +79,9 @@ from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.delivery.session_model import read_session_usage, session_model
-from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
-from dev_org.core.junit_results import junit_result_for, results_by_name, with_failed_cases
+from dev_org.core.junit_results import with_failed_cases
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.labels import READY_LABEL as LABEL_READY
@@ -92,14 +90,12 @@ from dev_org.core.lifecycle import (
     AttemptOutcome,
     CriterionEvidence,
     attempt_outcome,
-    criterion_evidence,
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
 from dev_org.core.refactor_evidence import only_moves
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
+from dev_org.core.verdicts import tick_criteria_in_body
 from dev_org.core.workspace_prepare import clear_leftover
 from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
@@ -107,6 +103,8 @@ from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from dev_org.core.delivery.engine_report import EngineReport
 
 #: The default durable root for per-delivery worktrees (ADR-DEV-020).
 #: Outside /tmp and outside any repository checkout, so a delivery survives a
@@ -1775,7 +1773,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         )
         if emit is not None:
             emit("pr.merged", payload)
-        verdicts = _verdicts_from_outcome(outcome)
+        verdicts = evidence_reading.verdicts_from_outcome(outcome)
         # Close the issue, tick the checked criteria, move the board, write
         # the one done-kind merged comment, then clean the branch up.
         self.gateway.update_issue(external_id, {"state": "closed"})
@@ -1832,44 +1830,14 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             fields["labels"] = tuple(label for label in labels if label != LABEL_READY)
             changed["dropped_ready"] = True
         body = str(issue.get("body") or "")
-        if outcome.evidence and self._criteria_unchanged(body, outcome):
-            ticked = tick_criteria_in_body(body, self._ticked_verdicts(outcome))
+        if outcome.evidence and evidence_reading.criteria_unchanged(body, outcome):
+            ticked = tick_criteria_in_body(body, evidence_reading.ticked_verdicts(outcome))
             if ticked != body:
                 fields["body"] = ticked
                 changed["ticked"] = sum(1 for item in outcome.evidence if item.ticked)
         if fields:
             self.gateway.update_issue(external_id, fields)
         return changed
-
-    @staticmethod
-    def _criteria_unchanged(body: str, outcome: AttemptOutcome) -> bool:
-        """Whether the issue's criteria still read as the outcome judged them.
-
-        GIT-R24 step 2 ticks nothing when the issue's criteria changed after
-        the PR body was written, so the tick matched by number stays honest.
-        """
-        judged = [" ".join(item.text.split()) for item in outcome.evidence]
-        current = [" ".join(criterion.text.split()) for criterion in parse_slice(body).criteria]
-        return judged == current
-
-    @staticmethod
-    def _ticked_verdicts(outcome: AttemptOutcome) -> list[CriterionVerdict]:
-        """The outcome's evidence as verdicts, so only checked boxes are ticked.
-
-        The verdict module owns the tick rule (``Checked:`` only, BOARD-R25);
-        the runner hands it the same evidence it rendered in the PR body, so
-        the box ticked after the merge is the same criterion the body showed
-        checked — never a box a person ticked in the issue.
-        """
-        return [
-            CriterionVerdict(
-                n=item.n,
-                text=item.text,
-                kind=VerdictKind.CHECKED if item.ticked else VerdictKind.NOT_MET,
-                evidence=item.evidence,
-            )
-            for item in outcome.evidence
-        ]
 
     # -- the mandate -------------------------------------------------------
 
@@ -1899,48 +1867,14 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
     # -- git plumbing ------------------------------------------------------
 
     def _read_engine_report(self) -> EngineReport | None:
-        """The engine's report (GIT-R27), or None for no report.
-
-        The engine leaves ``.devorg/report.json`` of the shape
-        ``dev-org.engine-report.v1`` at the end of its turn: the intent and
-        what changed as sentences, the weakest points for the reviewer, and
-        one test per criterion. Dev-org reads it and removes it, so the
-        report is never committed; a file that is missing, does not parse,
-        or is not the ``dev-org.engine-report.v1`` shape is "no report". A
-        report that parses but names no criteria is an ``EngineReport`` with
-        an empty criteria map, which is different from no report: its
-        criteria read ``Not met`` (GIT-R13).
-        """
-        note = self._active_dir() / ".devorg" / "report.json"
-        try:
-            raw = note.read_text(encoding="utf-8")
-        except OSError:
-            return None
-        with suppress(OSError):
-            note.unlink()  # best-effort; the read already happened
-        try:
-            return parse_engine_report(json.loads(raw))
-        except ValueError:
-            return None
+        """The engine's report (GIT-R27), or None for no report; see ``evidence_reading``."""
+        return evidence_reading.read_engine_report(self._active_dir())
 
     def _note_report_unread(
         self, report: EngineReport | None, *, task: Task, attempt: Attempt, external_id: str
     ) -> None:
         """Name in the trace each report field of a shape dev-org cannot read (issue #1431)."""
-        if record := unread_record(report, task_id=task.id, attempt_id=attempt.id, external_id=external_id):
-            self._emit(record)
-
-    def _read_junit_results(self) -> dict[str, str] | None:
-        """Each test's result from the checks' ``.devorg/junit.xml`` (GIT-R27), or None.
-
-        dev-org reads it itself, never the engine's word; no readable tests is None.
-        """
-        note = self._active_dir() / ".devorg" / "junit.xml"
-        try:
-            tree = ET.fromstring(note.read_text(encoding="utf-8"))  # noqa: S314 - the checks wrote this file
-        except OSError, ET.ParseError:
-            return None
-        return results_by_name(tree) or None
+        evidence_reading.note_report_unread(report, ids=(task.id, attempt.id, external_id), emit=self._emit)
 
     def _criterion_evidence(
         self,
@@ -1950,44 +1884,16 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         report: EngineReport | None,
         verification: dict[str, object],
     ) -> tuple[CriterionEvidence, ...]:
-        """One evidence line per criterion of the issue (GIT-R14).
-
-        The criteria are the issue's words, read with the one BOARD-R4
-        parser; an issue naming none has no evidence lines and its outcome
-        rests on the checks alone. A named test is read from the JUnit file
-        and the diff; a named file and phrase from the branch head.
-        """
-        criteria = parse_slice(str(issue.get("body") or "")).criteria
-        if not criteria:
-            return ()
-        raw_results = verification.get("results", [])
-        checks_passed = (
-            bool(raw_results)
-            and isinstance(raw_results, list)
-            and all(isinstance(raw, dict) and raw.get("passed") for raw in raw_results)
+        """One evidence line per criterion of the issue (GIT-R14); see ``evidence_reading``."""
+        head = evidence_reading.BranchHead(
+            git=self._git,
+            name=branch,
+            test_changed=lambda test: self._test_changed_on_branch(branch, test) or self._only_moves(branch),
         )
-        junit = self._read_junit_results()
-        evidence: list[CriterionEvidence] = []
-        for criterion in criteria:
-            named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
-            result: str | None = None
-            changed = False
-            if named is not None:
-                result = junit_result_for(named, junit) or junit_result_for(named.rsplit("::", 1)[-1], junit)
-                changed = self._test_changed_on_branch(branch, named) or self._only_moves(branch)
-            line = criterion_evidence(
-                criterion.n,
-                criterion.text,
-                report_present=report is not None,
-                named_test=named,
-                junit_present=junit is not None,
-                test_result=result,
-                test_changed=changed,
-                local_checks_passed=checks_passed,
-                read_file=branch_file_reader(self._git, branch),
-            )
-            evidence.append(with_doc_evidence(line, git=self._git, branch=branch, passed=checks_passed))
-        return tuple(evidence)
+        junit = evidence_reading.read_junit_results(self._active_dir())
+        return evidence_reading.criterion_evidence_lines(
+            issue, report=report, verification=verification, junit=junit, head=head
+        )
 
     def _only_moves(self, branch: str) -> bool:
         """Whether the branch only moves code, so unchanged tests are its proof (t-GH-1086)."""
@@ -3443,29 +3349,6 @@ def _approval_names(approved_by: tuple[str, ...], *, status_only: bool) -> str:
     if approved_by:
         return ", ".join(str(name) for name in approved_by)
     return "status_only" if status_only else "none"
-
-
-def _verdicts_from_outcome(outcome: AttemptOutcome) -> tuple[CriterionVerdict, ...]:
-    """The GIT-R14 verdicts of the one outcome record (GIT-R24).
-
-    The record's evidence lines already carry the words that name a verdict
-    (``Checked:``, ``Claimed:``, ``Not met:``, ``Unknown:``); this re-reads
-    them into the verdict objects the merged comment and body tick want, so
-    the tick and the comment derive from the same single record.
-    """
-    kinds = {
-        "Checked:": VerdictKind.CHECKED,
-        "Claimed:": VerdictKind.CLAIMED,
-        "Not met:": VerdictKind.NOT_MET,
-        "Unknown:": VerdictKind.UNKNOWN,
-    }
-    verdicts: list[CriterionVerdict] = []
-    for item in outcome.evidence:
-        kind = next((choice for prefix, choice in kinds.items() if item.evidence.startswith(prefix)), None)
-        if kind is None:
-            continue
-        verdicts.append(CriterionVerdict(n=item.n, text=item.text, kind=kind, evidence=item.evidence))
-    return tuple(verdicts)
 
 
 #: The trace event types that open and close a delivery session, for the night
