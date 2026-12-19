@@ -45,6 +45,7 @@ from dev_org.commands import interrupt as _interrupt
 from dev_org.commands import issue_check as _issue_check
 from dev_org.commands import iteration as _iteration
 from dev_org.commands import knowledge as _knowledge
+from dev_org.commands import lessons as _lessons
 from dev_org.commands import log as _log
 from dev_org.commands import login as _login
 from dev_org.commands import merge as _merge
@@ -116,6 +117,7 @@ COMMANDS: tuple[str, ...] = (
     "issue-check",
     "iteration",
     "knowledge",
+    "lessons",
     "log",
     "login",
     "merge",
@@ -181,6 +183,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "issue-check": _issue_check.issue_check,
     "iteration": _iteration.iteration,
     "knowledge": _knowledge.knowledge,
+    "lessons": _lessons.lessons,
     "log": _log.log,
     "login": _login.login,
     "merge": _merge.merge,

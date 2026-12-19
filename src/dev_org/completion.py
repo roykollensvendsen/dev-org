@@ -65,6 +65,7 @@ COMMAND_HELP: dict[str, str] = {
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
     "iteration": "print one iteration's report from the board and the log",
     "knowledge": "share or query a durable knowledge item (experience memory)",
+    "lessons": "list the written lessons by category, with counts",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
     "merge": "arm gated auto-merge for one PR at a time, or switch it off",
@@ -308,6 +309,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--shadow",), "start a fresh shadow period of N rounds (0 arms immediately)"),
         Option(("--status",), "print the durable merge state without changing it", action="store_true"),
     ),
+    "lessons": (),
     "knowledge": (
         Option(("--scope",), "record scope: organization, role, project, component, or worker"),
         Option(("--problem",), "the problem or context the record answers"),
