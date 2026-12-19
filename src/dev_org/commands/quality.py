@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality, quality_jobs, quality_profile
+from dev_org.core import quality, quality_history, quality_jobs, quality_profile
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
@@ -126,7 +126,9 @@ def document(checkout: Path) -> dict[str, Any]:
     profile = quality_profile.load(checkout)
     adapter = PythonAdapter()
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
-    quality_jobs.attach(doc, quality_jobs.module_jobs(_job_inputs(checkout, root, profile), profile))
+    inputs = _job_inputs(checkout, root, profile)
+    quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile))
+    doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -134,16 +136,18 @@ def document(checkout: Path) -> dict[str, Any]:
     }
 
 
-def history_record(doc: dict[str, Any]) -> dict[str, Any]:
-    """The line the history keeps for one measurement: commit, time, layers and system."""
-    layers = {row["layer"]: row for row in doc["layers"]}
-    return {
-        "commit": doc["commit"],
-        "measured_at": doc["measured_at"],
-        "profile": doc["profile"],
-        "layers": layers,
-        "system": doc["system"],
-    }
+def history_record(doc: dict[str, Any], earlier: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The line the history keeps for one measurement: layers, system, changed modules, big functions."""
+    return quality_history.record(doc, earlier or [])
+
+
+def _print_history(module: str | None) -> None:
+    records = quality_history.read(history_path())
+    if not module:
+        cli_shell.result(json.dumps(records, indent=2))
+        return
+    for line in quality_history.module_trend(records, module):
+        cli_shell.result(line)
 
 
 def _line(name: str, row: dict[str, Any]) -> str:
@@ -159,14 +163,15 @@ def quality_command(args: argparse.Namespace) -> int:
     record to the history once; ``--history`` prints the history.
     """
     if getattr(args, "history", False):
-        cli_shell.result(json.dumps(quality.read_history(history_path()), indent=2))
+        _print_history(getattr(args, "module", None))
         return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(kept_or_measured(Path.cwd()), indent=2))
         return 0
     doc = document(Path.cwd())
     if getattr(args, "record", False):
-        written = quality.append_history(history_path(), history_record(doc))
+        record = history_record(doc, quality_history.read(history_path()))
+        written = quality_history.append(history_path(), record)
         state = "recorded" if written else "already recorded"
         cli_shell.result(f"{state}: {doc['commit'][:8]} in {history_path()}")
         kept = quality.keep_document(documents_path(), doc)
