@@ -2,6 +2,57 @@
 
 The methods here are mixed into :class:`BoardLoop`; they read and write its
 failure counts, engine streaks and checks-broken pause (issue #1886).
+
+A failed delivery is journaled and never terminates the loop (t-GH-623): a
+delivery whose ``deliver`` raises — a closed engine connection included — is
+recorded as ``loop.failed``, its files are released, and the loop carries on,
+so the issue stays on the board for a later try. Neither the parallel lane
+worker nor the synchronous :meth:`BoardLoop.run_once` cycle propagates a
+delivery failure out of its cycle.
+
+A failure that may pass on a second try gets one retry in the same run
+(t-GH-752): when the raised exception names a transient reason (the engine
+channel closed, a timeout, the engine changed nothing), the issue leaves
+``_started`` and becomes pickable again after three looks, so a stalled
+engine no longer parks the whole board until the next restart. The retry is
+bounded: after two failed attempts in one run the issue is parked for that
+run with a ``loop.parked`` event naming the attempt count and the reasons,
+and only a fresh run may try it again.
+
+A failure that a retry would only repeat parks the issue at once
+(t-GH-753): when the raised exception names ``message_table``,
+``verify_failed`` or ``already_started`` — a commit message the message
+rules refuse, a result that cannot be verified, an issue another worker
+already started — the issue is parked on its first failure with a
+``loop.parked`` event naming the reason, because each try costs the attempt
+and fails the same way; its fix is a corrected issue or a rule change, not
+another retry. The loop knows only the exception's ``reason`` code and its
+own two sets — the transient reasons and the deterministic ones — and which
+concrete failure carries which code is the delivery's contract
+(ADR-DEV-012).
+
+A broken engine stops the loop picking before it burns the whole queue
+(t-GH-754): when deliveries fail in a row on one engine — no credit, a
+provider that is down, a model that is gone — and the raised exception names
+that engine (its ``engine`` attribute, read like ``failure_reason`` reads the
+code), the loop counts the streak. On the third consecutive failure it writes
+``loop.engine_unhealthy`` and starts no new delivery on that engine, while it
+still merges and reports (those steps are engine-independent). The stop is
+per engine and spans issues; a delivery that succeeds resets the count. The
+loop starts the engine again on its own after ``probe_engine`` answers true or
+after :data:`ENGINE_RECOVERY_S` passes. Choosing another engine instead
+(OD-BOARD-5) is deliberately out of scope.
+
+Broken local checks do the same across the whole queue (t-GH-846, DEL-R64):
+when two different issues in a row fail the local checks with the same failing
+test — the exception names the test in its ``failed_test`` attribute, read like
+``failure_reason`` reads the code — the loop writes ``loop.paused`` with the
+reason ``checks_broken`` and the test's name, and starts no third delivery,
+matching the pause DEL-R46 asks for when the engine fails. The two failures do
+not count against their issues (DEL-R14). The pause ends after
+:data:`CHECKS_BROKEN_RECOVERY_S` passes or when the owner starts the loop
+again. Checking that the test passes on the main branch's GitHub checks is
+deliberately out of scope for this first version.
 """
 
 from __future__ import annotations
@@ -40,6 +91,7 @@ class FailureAccounting:
     """
 
     already_on_main: AlreadyOnMain | None
+    probe_engine: Callable[[str], bool] | None
     _clock: Callable[[], float]
     _started: set[str]
     _round: int
@@ -233,3 +285,47 @@ class FailureAccounting:
         """
         self._engine_streak.clear()
         self._engine_resumes_at.clear()
+
+    def _probe_engine(self, engine: str) -> bool:
+        """Ask the caller whether ``engine`` answers now; False when unsure."""
+        if self.probe_engine is None:
+            return False
+        try:
+            return bool(self.probe_engine(engine))
+        except Exception:  # noqa: BLE001 - a failed probe never fails the loop
+            return False
+
+    def _engine_blocking(self) -> str | None:
+        """The engine that blocks new deliveries now, or None when none does.
+
+        Each cycle an unhealthy engine is asked through ``probe_engine``
+        whether it answers again, and when it does — or when the 30-minute
+        wait (:data:`ENGINE_RECOVERY_S`) has passed — the loop clears the stop
+        and lets new deliveries start on it again (AC2). A still-unhealthy
+        engine returns its name so the selection starts nothing new.
+        """
+        for engine, resumes_at in list(self._engine_resumes_at.items()):
+            if self._probe_engine(engine) or self._clock() >= resumes_at:
+                self._engine_streak.pop(engine, None)
+                self._engine_resumes_at.pop(engine, None)
+        return next(iter(self._engine_resumes_at), None)
+
+    def _checks_blocking(self) -> str | None:
+        """The failing test that blocks new deliveries now, or None when none does.
+
+        t-GH-846 (DEL-R64): when two different issues in a row failed the local
+        checks with the same test, the loop paused until
+        :data:`CHECKS_BROKEN_RECOVERY_S` passes, at which point it clears the
+        pause and lets new deliveries start on their own. A still-paused loop
+        returns the failing test's name so the selection starts nothing new — a
+        check that failed for every issue is presumably still broken.
+        """
+        until = self._checks_paused_until
+        if until is None:
+            return None
+        if self._clock() >= until:
+            self._checks_paused_until = None
+            self._checks_blocking_test = None
+            self._reset_checks_streak()
+            return None
+        return self._checks_blocking_test
