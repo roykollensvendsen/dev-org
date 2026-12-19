@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from dev_org.tui import command
 from dev_org.tui.node_lanes import NodeRow, configured
+
+if TYPE_CHECKING:
+    import pytest
 
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 HOME = NodeRow("home", 1)
@@ -15,7 +19,7 @@ def _record(kind: str, payload: dict[str, object]) -> dict[str, object]:
     return {"event_type": kind, "occurred_at": NOW.isoformat(), "payload": payload}
 
 
-def test_top_shows_the_node_lanes_beside_the_local_ones(monkeypatch) -> None:
+def test_top_shows_the_node_lanes_beside_the_local_ones(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(command, "_configured_nodes", lambda: [HOME])
     monkeypatch.setattr(command, "_configured_lanes", lambda: 2)
     records = [
