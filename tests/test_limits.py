@@ -571,3 +571,33 @@ def test_the_loop_gives_each_late_issue_of_lesson_1769_more_time_or_a_split() ->
     assert limits.time_verdict(base, [1188], judged_s=1320) == "set"
     assert limits.time_verdict(base, [1188, 1190], judged_s=1320) == "more"
     assert limits.time_verdict(base, [1359, 600], judged_s=1320) == "set"
+
+
+# -- issue #1781: five attempts ran to the engine's time ----------------------
+
+
+def test_the_delivery_start_gives_each_late_issue_of_lesson_1781_more_time(tmp_path: pathlib.Path) -> None:
+    """Issues #1738, #1764 and #1766 ran past 1320 s once; their next attempt gets twice the time."""
+    trace = tmp_path / "follow.jsonl"
+    start = "2026-12-19T03:00:00+00:00"
+    lines = [
+        *_attempt_events(1738, "a-t-GH-1738-dcedbc22fa4f", start, "2026-12-19T03:26:42+00:00", pr=True),
+        *_attempt_events(1764, "a-t-GH-1764-9207fbd73410", start, "2026-12-19T03:30:35+00:00", pr=True),
+        *_attempt_events(1766, "a-t-GH-1766-3eff8ba22b5c", start, "2026-12-19T03:24:23+00:00", pr=True),
+        *_attempt_events(1586, "a-t-GH-1586-11e2f93851fd", start, "2026-12-19T03:19:48+00:00", pr=True),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    for number, seconds in ((1738, 1602), (1764, 1835), (1766, 1463)):
+        assert flow_diagnosis.issue_durations(read_trace(trace), number) == [seconds]
+        assert attempt_time.for_issue(base, trace, f"GH-{number}") == 2 * 1320
+    # One near miss (1188 s, 90 percent) is chance; a second one in a row doubles the time.
+    assert attempt_time.for_issue(base, trace, "GH-1586") == 1320
+    assert limits.time_verdict(base, [1188, 1188], judged_s=1320) == "more"
+
+
+def test_issue_1668_that_ran_out_again_with_more_time_is_split() -> None:
+    """Issue #1668 ran 2566 s after it had already had twice the time, so more time is not the answer."""
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    assert limits.time_verdict(base, [1359, 1337, 2216, 2566], judged_s=1320) == "split"
+    assert limits.time_verdict(base, [2566], judged_s=1320) == "more"
