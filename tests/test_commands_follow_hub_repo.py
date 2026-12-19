@@ -19,6 +19,7 @@ from dev_org import cli, loop_control, service
 from dev_org.commands import merge as merge_module
 from dev_org.commands import next as next_module
 from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_gather
 from dev_org.state.forms import CONFIG_DIR_ENV
 
 if TYPE_CHECKING:
@@ -43,8 +44,8 @@ def boards_read(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> list
 
     monkeypatch.setattr(next_module, "_board", board)
     monkeypatch.setattr(next_module, "_store", lambda: None)
-    monkeypatch.setattr(status_module, "_board", board)
-    monkeypatch.setattr(status_module, "_store", lambda: None)
+    monkeypatch.setattr(status_gather, "_board", board)
+    monkeypatch.setattr(status_gather, "_store", lambda: None)
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
     return seen
 

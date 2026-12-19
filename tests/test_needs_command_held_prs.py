@@ -17,6 +17,7 @@ from tests.test_cli_status import NOW, story_env  # noqa: F401 - the held board,
 from dev_org import cli
 from dev_org.commands import needs as needs_module
 from dev_org.commands import status as status_module
+from dev_org.commands.status import gather as status_gather
 from dev_org.follow import needs as held_module
 
 if TYPE_CHECKING:
@@ -95,7 +96,7 @@ def test_needs_json_gives_the_held_prs_as_objects(
 def test_needs_says_nothing_waits_when_nothing_does(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [])
+    monkeypatch.setattr(status_gather, "_board", lambda _repo: [])
     _board_with(monkeypatch, [NOT_HELD])
     lines = _run(capsys).splitlines()
     assert lines[-1] == needs_module.NOTHING_WAITS

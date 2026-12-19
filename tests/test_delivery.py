@@ -28,7 +28,8 @@ from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod
-from dev_org.commands import status as status_mod
+from dev_org.commands.status import gather as status_gather
+from dev_org.commands.status import render as status_mod
 from dev_org.core import lifecycle
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -3499,7 +3500,7 @@ def test_the_health_view_renders_the_most_recent_refusals_next_step(
     # the same cause and next step, so the diagnosis is not only on the health
     # screen.
     status_lines = status_mod._refusal_lines(  # noqa: SLF001 - the status view's refusal lines are the surface under test
-        status_mod._View(now=now, width=80, ascii_marks=True),  # noqa: SLF001 - a plain status view for the test
+        status_gather._View(now=now, width=80, ascii_marks=True),  # noqa: SLF001 - a plain status view for the test
         records=_read_trace_records(trace),
     )
     text = "\n".join(status_lines)
