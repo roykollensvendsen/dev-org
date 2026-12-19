@@ -1200,7 +1200,25 @@ ensure_loop_healthy() {
     fi
 }
 
+#: Where the loop leaves its exit code when it ends (issue #1826).
+LOOP_EXIT="${LOOP_EXIT:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-exit}"
+
+#: Log how the old loop ended before a new one starts: its exit code from
+#: the file it left, and the reason of the newest `loop.stopped` on the
+#: trace. A loop killed outright leaves no file, so its code is unknown.
+log_old_loop_end() {
+    local code="unknown" reason
+    if [ -f "$LOOP_EXIT" ]; then
+        code=$(sed -n 's/^code=//p' "$LOOP_EXIT" | tail -1)
+        rm -f "$LOOP_EXIT"
+    fi
+    reason=$(grep '"loop.stopped"' "$LOOP_EVENTS" 2>/dev/null | tail -1 \
+        | sed -n 's/.*"reason": *"\(\([^"\\]\|\\.\)*\)".*/\1/p')
+    log "old loop ended: exit code ${code:-unknown}; reason: ${reason:-none on the trace}"
+}
+
 start_loop() {
+    log_old_loop_end
     # A fresh loop, once per round; nohup keeps it alive after the watch dies.
     # OPENAI_API_KEY is unset so the engine's own key (the configured
     # provider) is used, never a stray environment key. The code the loop is
