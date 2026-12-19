@@ -337,3 +337,68 @@ def test_the_brief_asks_for_a_task_list_per_criterion_and_the_whole_issue() -> N
     assert "one item per acceptance criterion" in directive
     assert "whole issue is the goal of this session" in directive
     assert "Commit each step yourself" in directive
+
+
+REBASE_MANDATE = "A rebase of this branch onto origin/main stopped on conflicts. Resolve them."
+
+
+def test_an_early_stop_in_a_turn_with_no_criteria_is_sent_on_once(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = StopGuard(
+        workspace=str(tmp_path), criteria=[], deadline=time.monotonic() + 1200, head=heads, budget_s=1320
+    )
+    first = _stop(guard)
+    assert first["decision"] == "block"
+    assert "no new commit" in str(first["reason"])
+    assert _stop(guard) == {}  # told once already: a second stop may end
+
+
+def test_a_late_stop_in_a_turn_with_no_criteria_is_allowed(tmp_path: Path) -> None:
+    guard = StopGuard(
+        workspace=str(tmp_path), criteria=[], deadline=time.monotonic() + 400, head=_Heads(), budget_s=1320
+    )
+    assert _stop(guard) == {}
+
+
+class _StopsAtOnceClient:
+    """A session that tries to end at once, and finishes its work only when sent on."""
+
+    workspace: ClassVar[str] = ""
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    def __init__(self, options: object) -> None:
+        self.options = options
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def query(self, prompt: str) -> None:
+        del prompt
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        while True:
+            output = dict(await stop({"hook_event_name": "Stop"}, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            (pathlib.Path(self.workspace) / "resolved.txt").write_text("done\n")
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_an_early_stop_in_a_rebase_turn_continues_instead_of_ending_as_a_draft(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    _StopsAtOnceClient.workspace = str(tmp_path)
+    _StopsAtOnceClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_StopsAtOnceClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), REBASE_MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _StopsAtOnceClient.stops][:2] == ["block", None]
+    assert (tmp_path / "resolved.txt").exists()  # the work was done after the early stop, not left
