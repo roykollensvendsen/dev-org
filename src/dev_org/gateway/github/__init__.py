@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.core.branches import is_delivery_branch
+from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
 from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
 from dev_org.gateway.github.conflicts import GitHubConflictsMixin
 from dev_org.gateway.github.pulls import GitHubPullsMixin
@@ -80,7 +81,14 @@ def _card_column(item: dict[str, Any]) -> str:
     return ""
 
 
-class GitHubAdapter(GitHubCiMixin, ConflictReturnMixin, GitHubConflictsMixin, GitHubPullsMixin, GitHubClient):
+class GitHubAdapter(
+    GitHubCiMixin,
+    ConflictReturnMixin,
+    GitHubConflictsMixin,
+    GitHubAlreadyOnMainMixin,
+    GitHubPullsMixin,
+    GitHubClient,
+):
     """Talk to GitHub as the dev-org-app installation."""
 
     def __init__(  # noqa: PLR0913 - credentials, target and test seam are distinct inputs
