@@ -14,6 +14,7 @@ and the pull request is told the pictures are missing.
 from __future__ import annotations
 
 import base64
+import re
 import shlex
 import subprocess
 import tempfile
@@ -34,6 +35,9 @@ FAILURES = (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyEr
 #: Every optional dependency is installed, because importing ``dev_org.state``
 #: needs the database driver; without it main drew nothing (issue #1844).
 PYTHON = ("uv", "run", "--all-extras", "python")
+
+#: A line that names a Python error, such as ``ModuleNotFoundError: ...``.
+ERROR_LINE = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception)\b")
 
 Runner = Callable[[Sequence[str], Path], None]
 Trace = Callable[[dict[str, object]], None]
@@ -113,11 +117,26 @@ def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> s
 
 
 def missing_body(head: str, reason: str) -> str:
-    """The comment that says the pictures are missing, and why."""
+    """The comment that says the pictures are missing, and why.
+
+    The missing piece is named in one line first, before the full reason
+    with its traceback (issue #1844).
+    """
     return (
         f"### Pictures of the view at {head[:12]} are missing\n\n"
-        f"This pull request changes the view, but its pictures could not be taken: {reason}\n"
+        f"**Missing:** {missing_piece(reason)}\n\n"
+        f"This pull request changes the view, but its pictures could not be taken:\n\n"
+        f"```\n{reason}\n```\n"
     )
+
+
+def missing_piece(reason: str) -> str:
+    """The one line of a failure that names what is missing: its last error line."""
+    lines = [line.strip() for line in reason.splitlines() if line.strip()]
+    errors = [line for line in lines if ERROR_LINE.match(line)]
+    if errors:
+        return errors[-1]
+    return lines[-1] if lines else "an unknown failure"
 
 
 @dataclass(frozen=True)
