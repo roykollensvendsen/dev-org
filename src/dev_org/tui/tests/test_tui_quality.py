@@ -116,12 +116,20 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
         + ["pagedown", "end", "home"]
     )
     keys += ["question_mark", "escape", "shift+tab", "tab"]
-
-    async def reader() -> dict[str, Any]:
-        return doc
+    # Where the document's arrival is timed, as a step of its own after the key that showed the tab.
+    arrive = 5
+    steps = [*keys[:arrive], "rows arrive", *keys[arrive:]]
 
     async def run() -> list[float]:
         took: list[float] = []
+        # Reading takes a process or a file read, never no time at all: the document arrives
+        # once the key that showed the tab is timed, so each is timed on its own.
+        ready = asyncio.Event()
+
+        async def reader() -> dict[str, Any]:
+            await ready.wait()
+            return doc
+
         view: Any = DevOrgTop(World())
         view.quality_reader = reader
         async with view.run_test(size=(140, 40)) as pilot:
@@ -129,12 +137,15 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
             await view.push_screen(screens.ProjectScreen("shop"))
             await pilot.pause()
             for i, key in enumerate(keys):
+                if i == arrive:
+                    cpu = time.process_time()
+                    ready.set()
+                    await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+                    took.append(time.process_time() - cpu)
                 cpu = time.process_time()
                 await pilot.press(key)
                 await pilot.pause()
                 took.append(time.process_time() - cpu)
-                if i == 4:  # the tab is shown: let its document arrive before the row keys
-                    await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
             assert len(view.screen.query_one(QualityTab).keys) == 1 + len(doc["layers"]) + len(doc["modules"])
         return took
 
@@ -143,12 +154,12 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
     for _ in range(ROUNDS):
         took = asyncio.run(run())
         best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
-        if all(t < LIMIT for t, key in zip(best, keys, strict=True) if key != "shift+tab"):
+        if all(t < LIMIT for t, step in zip(best, steps, strict=True) if step != "shift+tab"):
             break
     # Shift+Tab leaves for Stats and pays for drawing Stats, which test_top_key_timing
     # times; it is pressed so the Tab after it times coming back to this tab.
     slow = {
-        f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT and keys[i] != "shift+tab"
+        f"{i}:{steps[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT and steps[i] != "shift+tab"
     }
     assert not slow, f"keys over {LIMIT} s: {slow}"
 
