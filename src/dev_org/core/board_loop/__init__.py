@@ -1,11 +1,13 @@
 """The board loop: picks the next issue, runs lanes and accounts failures.
 
-The loop itself lives in ``loop.py``; this package re-exports the names its
-callers import, so ``dev_org.core.board_loop`` keeps its old surface.
+The loop itself lives in ``loop.py`` and its lanes in ``lanes.py``; this
+package re-exports the names its callers import, so
+``dev_org.core.board_loop`` keeps its old surface.
 """
 
 from __future__ import annotations
 
+from dev_org.core.board_loop.lanes import RESTART_WAIT_S
 from dev_org.core.board_loop.loop import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
@@ -15,7 +17,6 @@ from dev_org.core.board_loop.loop import (
     ENGINE_RECOVERY_S,
     ENGINE_UNHEALTHY_AFTER,
     PARK_AFTER_ATTEMPTS,
-    RESTART_WAIT_S,
     RETRY_HOLD_LOOKS,
     TRANSIENT_FAILURE_REASONS,
     BoardLoop,
