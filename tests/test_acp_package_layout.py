@@ -40,6 +40,16 @@ def test_the_acp_client_file_does_not_import_the_adapter() -> None:
     assert not forbidden_in((ACP / "client.py").read_text())
 
 
+def test_the_engine_process_file_does_not_import_the_adapter() -> None:
+    """Issue #1937: the engine's process and scratch live apart from the adapter."""
+    assert not forbidden_in((ACP / "process.py").read_text())
+
+
+def test_the_adapter_calls_the_engine_process_file() -> None:
+    """Issue #1937: the adapter reaches its engine process through process.py."""
+    assert "dev_org.agents.acp.process" in client_imports((ACP / "adapter.py").read_text())
+
+
 def test_the_guard_catches_an_adapter_import_in_any_form() -> None:
     """The check itself fails on each way the client could reach the adapter."""
     assert forbidden_in("from dev_org.agents.acp.adapter import AcpAdapter\n")
