@@ -66,6 +66,7 @@ from dev_org.gateway.github_ci_handback import (
     rerun_on,
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
+from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.state import forms
 
@@ -380,7 +381,7 @@ def work(args: argparse.Namespace) -> int:
         propose_splits=evidence_split.both_split_steps(
             service._loop_propose_splits(args.repo), evidence_split.loop_flag_unfinished(args.repo)
         ),
-        escalate=service._loop_escalate(args.repo),
+        escalate=loop_escalation._loop_escalate(args.repo, service._loop_merge_snapshots),
         writing_code=_loop_writing_code,
         held_issues=restart_handoff.held,
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
