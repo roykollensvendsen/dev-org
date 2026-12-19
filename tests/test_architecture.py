@@ -590,7 +590,6 @@ OWN_REPOSITORY = "roykollensvendsen/dev-org"
 #: Modules that still hold the name, each with the reason it is let through.
 #: An entry leaves this list when its module reads ``hub_repo.hub_repository()``.
 OWN_REPOSITORY_ALLOWED: dict[str, str] = {
-    "service.py": "the log store's project label (OD-LOG-6); the file may not grow (MOD-R5)",
     "commands/audit.py": "read-only board audit; not yet moved to the hub's setting",
     "commands/doctor/checks.py": "names the repository it checks; not yet moved to the hub's setting",
     "commands/flow.py": "the project label of the flow report; not yet moved to the hub's setting",
