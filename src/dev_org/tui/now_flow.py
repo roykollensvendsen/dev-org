@@ -11,7 +11,7 @@ The flows come from ``dev_org.core.issue_flow``, fed by
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
@@ -45,8 +45,12 @@ TIMES = "\N{MULTIPLICATION SIGN}"
 
 
 def demo_flows(now: datetime | None = None) -> list[Flow]:
-    """A few issues on their way, for the demo world that has no trace."""
-    start = (now or datetime.now(UTC)) - timedelta(hours=5)
+    """A few issues on their way, for the demo world that has no trace.
+
+    The demo's clock stands at 14.20 local time, so its pictures read the same on every run and machine.
+    """
+    now = now or datetime.now().astimezone().replace(hour=14, minute=20, second=0, microsecond=0)
+    start = now - timedelta(hours=5)
     records: list[dict[str, object]] = []
 
     def rec(kind: str, minutes: int, n: int, **payload: object) -> None:
@@ -87,7 +91,7 @@ def demo_flows(now: datetime | None = None) -> list[Flow]:
         rec("delivery.ended", 140, n, reason="opened a pull request", pr=str(pr))
         for k, kind in enumerate(end):  # a merge record names its pull request only
             records.append(_pr_record(kind, start + timedelta(minutes=200 + 80 * k), pr))
-    return IssueFlows().add_all(records).started(now or datetime.now(UTC))
+    return IssueFlows().add_all(records).started(now)
 
 
 MERGED = ("merge.armed", "pr.merged")
@@ -128,7 +132,7 @@ def flow_now(table: DataTable[object], note: Static, w: int, flows: list[Flow]) 
     """Now: every started issue until its work is in main, and where it stands."""
     wide = w >= WIDE
     # The title takes all the width the flow marks and the state leave over (owner, 19 Dec).
-    nw = 40 if wide else 28
+    nw = 40 if wide else 30
     flow_w = 32 if wide else 9
     tw = max(22, w - flow_w - nw - 12)
     cols: list[tuple[str, int | None]] = [

@@ -6,15 +6,15 @@
  Now  Board  Flow  History  Stats  Quality  Upkeep  Where  Settings
 ╸━━━╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ╭────────────────────────────────────────────────────────────────────────────╮
- │ issue                     state       where                                │
- │ shop#416 Order mail in N  ‖ quiet     trajrl›tee-613a›a                    │
- │ shop#404 Shipping zones   ● running   trajrl›tee-e79e›a                    │
- │ shop#419 Search ranks by  ● running   trajrl›tee-f397›a                    │
- │ shop#425 Gift cards at c  ● running   trajrl›tee-e4a7›a                    │
- │ shop#491 Stock alert mai  ● running   trajrl›tee-cad5›a                    │
+ │ issue                          flow       now                              │
+ │ #1586 Steer checks and sessi   ●─○─○─○─○  waits for a lane  since 11.50    │
+ │ #1729 The loop runs some del   ●─●─○─○─○  working  since 11.00             │
+ │ #1668 The Quality tab shows    ●─●─○─○─○  working  since 12.40  try 5      │
+ │ #1779 Board reads of the loo   ●─●─●─○─○  checks running  since 11.40      │
+ │ #1878 PR pictures install ev   ●─●─●─●─○  in merge queue  since 12.40      │
+ │ #1839 dev-org top shows the    ●─●─●─●─●  in main ✓  since 14.00           │
  ╰────────────────────────────────────────────────────────────────────────────╯
-  5 running · attention first · Enter opens the session
-
+  6 started, not yet in main · red after 3 tries · Enter shows the flow
 
 
 
