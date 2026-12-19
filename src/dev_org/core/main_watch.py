@@ -31,7 +31,8 @@ if TYPE_CHECKING:
 REVERT_AFTER = dt.timedelta(hours=1)
 
 #: The labels of the issue the watch files: urgent, a delivery, Claude Code's.
-ISSUE_LABELS = ("prio:1", "type:delivery", "engine:claude-code")
+#: ``ready`` lets the loop pick it as written (t-GH-1806).
+ISSUE_LABELS = ("prio:1", "type:delivery", "engine:claude-code", "ready")
 
 #: The marker the watch puts in its issue title, so it finds its own issue.
 TITLE_MARK = "Main is red"
@@ -151,15 +152,30 @@ def suspect(merges: Sequence[Merge], failing_tests: Sequence[str]) -> Merge | No
     return (pointed or list(merges))[-1]
 
 
+def _expected_files(merges: Sequence[Merge]) -> list[str]:
+    """Every file the merges since green changed, once each, in order."""
+    seen: dict[str, None] = {}
+    for merge in merges:
+        seen.update(dict.fromkeys(merge.files))
+    return list(seen)
+
+
 def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
-    """The priority-1 issue naming the failing tests and the merges since green."""
+    """The ready priority-1 issue naming the failing tests and the merges since green.
+
+    It passes the loop's slice grammar as written (t-GH-1806): numbered
+    criteria, the files the merges touched, and ``Depends on: nothing``.
+    """
     newest = red[-1]
     tests = newest.failing_tests or ("(the run named no failing test)",)
+    files = _expected_files(merges) or ["tests/"]
     lines = [
         "## Why",
         "",
         f"The checks on main failed at {newest.sha[:12]}. Main is red, and every",
-        "delivery after it is checked against a broken base.",
+        "delivery after it is checked against a broken base. If main is still red",
+        "an hour after the first failure, dev-org reverts the newest merge the",
+        "failing tests point to, through a pull request.",
         "",
         "## Failing tests",
         "",
@@ -171,10 +187,16 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
         "",
         "## Acceptance criteria",
         "",
-        "- [ ] The checks on main are green again.",
+        "- [ ] 1. The checks on main are green again.",
+        *[f"- [ ] {n}. `{test}` passes." for n, test in enumerate(newest.failing_tests, start=2)],
         "",
-        "If main is still red an hour after the first failure, dev-org reverts",
-        "the newest merge the failing tests point to, through a pull request.",
+        "## Expected files",
+        "",
+        *[f"- {name}" for name in files],
+        "",
+        "## Depends on",
+        "",
+        "- nothing",
     ]
     return FileIssue(title=f"{TITLE_MARK}: {tests[0]}", body="\n".join(lines))
 
