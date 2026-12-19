@@ -465,6 +465,28 @@ def test_the_loop_notices_issue_1668_keeps_running_to_its_time(tmp_path: pathlib
     assert limits.needs_split(durations, 1320)
 
 
+# -- issue #1757: issue #1738 ran to its time twice ---------------------------
+
+
+def test_the_loop_notices_issue_1738_keeps_running_to_its_time(tmp_path: pathlib.Path) -> None:
+    """Issue #1738's two attempts (1237 s, 1216 s of 1320 s) double the next one's time."""
+    trace = tmp_path / "follow.jsonl"
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    first = ("a-t-GH-1738-0dae7b6ed787", "2026-12-19T00:22:01+00:00", "2026-12-19T00:42:38+00:00")
+    second = ("a-t-GH-1738-7643f13046d3", "2026-12-19T01:30:42+00:00", "2026-12-19T01:50:58+00:00")
+    lines = _attempt_events(1738, *first, pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1738) == [1237]
+    assert attempt_time.for_issue(base, trace, "GH-1738") == 1320
+    lines += _attempt_events(1738, *second, pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    durations = flow_diagnosis.issue_durations(read_trace(trace), 1738)
+    assert durations == [1237, 1216]
+    assert attempt_time.for_issue(base, trace, "GH-1738") == 2 * 1320
+    assert not limits.needs_split(durations, 1320)
+    assert limits.needs_split([*durations, 2600], 1320)
+
+
 def test_an_issue_that_stops_running_to_its_time_needs_no_split() -> None:
     """A short attempt after the extra time, or one late attempt alone, is no reason to split."""
     assert not limits.needs_split([1359, 600], 1320)
