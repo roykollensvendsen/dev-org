@@ -14,7 +14,8 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "dark_orange", "E": "red"}
+#: Rich's dark_orange as hex: Textual does not know that name and guesses a near one on every draw.
+GRADE_COLOUR = {"A": "green", "B": "green", "C": "yellow", "D": "#ff8700", "E": "red"}
 #: The grade dimensions, in the order a tie between equal grades is broken.
 DIMENSIONS = ("coupling", "complexity", "size", "coverage")
 #: The columns, left to right, with their widths, as in the demo's Summary.
