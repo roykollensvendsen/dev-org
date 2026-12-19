@@ -76,7 +76,12 @@ def _gate(monkeypatch: pytest.MonkeyPatch, body: str) -> tuple[set[str], list[st
     monkeypatch.setenv("ISSUE_LABELS", ",".join(sorted(labels)))
     monkeypatch.setattr(gate, "list_comments", lambda _repo, _number: [])
     monkeypatch.setattr(gate, "remove_label", lambda _repo, _number, label: labels.discard(label))
-    monkeypatch.setattr(gate, "post_comment", lambda _repo, _number, text: posted.append(text) or 1)
+
+    def post(_repo: str, _number: str, text: str) -> int:
+        posted.append(text)
+        return len(posted)
+
+    monkeypatch.setattr(gate, "post_comment", post)
     assert gate.main() == 0
     return labels, posted
 
