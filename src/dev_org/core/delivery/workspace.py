@@ -25,9 +25,10 @@ import contextlib
 import functools
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
+from dev_org.core import keep
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -44,6 +45,9 @@ SWEPT_EVENT: Final = "work.swept"
 REMOVED_EVENT: Final = "workspace.removed"
 #: The trace event a worktree writes when its loose work could not be kept.
 KEEP_FAILED_EVENT: Final = "work.keep_failed"
+#: The trace event a workspace with a broken ``.git`` link writes when moved aside (issue #1865).
+MOVED_ASIDE_EVENT: Final = "workspace.moved_aside"
+_BROKEN_LINK: Final = "its .git file points at a worktree record git no longer has"
 
 _IDENTITY: Final = ("-c", "user.name=dev-org", "-c", "user.email=dev-org@localhost")
 
@@ -92,15 +96,46 @@ def _must(git: Git, folder: pathlib.Path, args: tuple[str, ...]) -> str:
     return out
 
 
+def broken_link(folder: pathlib.Path) -> bool:
+    """Whether the folder's ``.git`` file names a worktree record that is gone.
+
+    Git answers such a folder with "gitfile does not point to a valid
+    repository", so no git step can ever keep its work (issue #1865).
+    """
+    try:
+        text = (folder / ".git").read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    if not text.startswith("gitdir:"):
+        return False
+    record = folder / text.removeprefix("gitdir:").strip()
+    return not (record / "HEAD").is_file()
+
+
+def _mark(folder: pathlib.Path) -> tuple[int, int]:
+    """What a change to the workspace would move: its own and its ``.git`` file's times."""
+    try:
+        return folder.stat().st_mtime_ns, (folder / ".git").stat().st_mtime_ns
+    except OSError:
+        return 0, 0
+
+
 @dataclass(frozen=True)
 class SweepPorts:
-    """The caller's plain answers: git, whether an issue is closed or running, the sink and the clock."""
+    """The caller's plain answers: git, whether an issue is closed or running, the sink and the clock.
+
+    ``tried`` is the caller's memory of workspaces whose keep step failed, kept
+    across rounds so the same failure is not tried again until the folder
+    changes; ``state_root`` is where a broken workspace is moved aside to.
+    """
 
     git: Git
     closed: Callable[[str], bool]
     running: Callable[[str], bool]
     emit: Callable[[str, dict[str, object]], None]
     now: Callable[[], datetime]
+    tried: dict[str, tuple[int, int]] = field(default_factory=dict)
+    state_root: pathlib.Path | None = None
 
 
 class WorkspaceSweep:
@@ -114,20 +149,49 @@ class WorkspaceSweep:
         self._running = ports.running
         self._emit = ports.emit
         self._now = ports.now
+        self._tried = ports.tried
+        self._state_root = ports.state_root
 
     def _workspaces(self) -> list[pathlib.Path]:
         if not self.work_root.is_dir():
             return []
         return [f for f in sorted(self.work_root.iterdir()) if (f / ".git").is_file() and issue_of(f)]
 
+    def _failed(self, folder: pathlib.Path, issue: str, reason: str) -> None:
+        """Write one ``work.keep_failed`` and remember the folder as it stands now."""
+        self._tried[str(folder)] = _mark(folder)
+        self._emit(KEEP_FAILED_EVENT, {"issue": issue, "workspace": str(folder), "reason": reason})
+
+    def _move_aside(self, folder: pathlib.Path, issue: str) -> int | None:
+        """Move a workspace with a broken ``.git`` link into the kept folder, never deleting it."""
+        freed = forms.dir_size(folder)
+        try:
+            kept = keep.move_folder_aside(folder, self._state_root or forms.state_dir(), self._now())
+        except OSError as error:
+            self._failed(folder, issue, f"moving aside failed: {error}")
+            return None
+        self._emit(
+            MOVED_ASIDE_EVENT,
+            {
+                "issue": issue,
+                "workspace": str(folder),
+                "to": str(kept),
+                "reason": _BROKEN_LINK,
+                "freed_bytes": freed,
+            },
+        )
+        return freed
+
     def _remove(self, folder: pathlib.Path, issue: str) -> int | None:
         """Remove one worktree after keeping its loose work; return the bytes freed."""
-        if self._running(issue):
+        if self._running(issue) or self._tried.get(str(folder)) == _mark(folder):
             return None
+        if broken_link(folder):
+            return self._move_aside(folder, issue)
         try:
             tag = keep_loose_work(self._git, folder, issue, self._now())
         except KeepFailedError as error:
-            self._emit(KEEP_FAILED_EVENT, {"issue": issue, "workspace": str(folder), "reason": str(error)})
+            self._failed(folder, issue, str(error))
             return None
         freed = forms.dir_size(folder)
         if self._git(folder, ("worktree", "remove", "--force", str(folder)))[0] != 0:
@@ -241,6 +305,7 @@ def sweep_attempt_tmp(
 
 __all__ = [
     "KEEP_FAILED_EVENT",
+    "MOVED_ASIDE_EVENT",
     "REMOVED_EVENT",
     "SWEPT_EVENT",
     "TMP_SWEPT_EVENT",
@@ -249,6 +314,7 @@ __all__ = [
     "WorkspaceSweep",
     "attempt_tmp",
     "attempt_tmp_path",
+    "broken_link",
     "issue_of",
     "keep_loose_work",
     "sweep_attempt_tmp",

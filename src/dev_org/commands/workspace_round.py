@@ -86,6 +86,8 @@ class WorkspaceRound:
         self._open_now = open_now
         self._emit = emit
         self._swept_on: str | None = None
+        #: Workspaces whose keep step failed, so a later round does not repeat it (issue #1865).
+        self._tried: dict[str, tuple[int, int]] = {}
 
     def __call__(self, now: datetime | None = None) -> int:
         """Remove closed issues' worktrees; return how many went."""
@@ -99,6 +101,7 @@ class WorkspaceRound:
             running=lambda issue: held_recently(self.work_root, issue, moment.timestamp()),
             emit=self._emit,
             now=lambda: moment,
+            tried=self._tried,
         )
         sweep = WorkspaceSweep(self.work_root, ports)
         night = moment.astimezone().strftime("%Y-%m-%d")
