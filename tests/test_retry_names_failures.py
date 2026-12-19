@@ -12,7 +12,9 @@ import pathlib
 import subprocess
 from typing import Any, cast
 
-from dev_org.core import retry_failures
+import pytest
+
+from dev_org.core import checks_handback, retry_failures
 from dev_org.core.delivery import DeliveryRunner
 
 #: A check that fails, pytest-style, until the second step of the docs exists.
@@ -20,6 +22,17 @@ CHECK = (
     "test -f docs/step-2.md || "
     "{ echo 'FAILED tests/test_docs.py::test_step_two - AssertionError: step 2 is missing'; exit 1; }"
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_fix_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These deliveries end after one engine turn, as the tests were written for.
+
+    Without git's 10-second pause (#1959) a 60-second budget leaves room for
+    the extra turn that hands red checks back to the engine; that turn has its
+    own tests, and here it would only shift which brief is the retry's.
+    """
+    monkeypatch.setattr(checks_handback, "worth_a_turn", lambda **_: False)
 
 
 def _git(where: pathlib.Path, *args: str) -> str:

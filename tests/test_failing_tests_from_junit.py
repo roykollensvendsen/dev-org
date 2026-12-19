@@ -13,7 +13,9 @@ import pathlib
 import subprocess
 from typing import Any, cast
 
-from dev_org.core import draft_body, junit_results, retry_failures
+import pytest
+
+from dev_org.core import checks_handback, draft_body, junit_results, retry_failures
 from dev_org.core.delivery import DeliveryRunner
 
 _JUNIT = """<?xml version="1.0" encoding="utf-8"?>
@@ -28,6 +30,17 @@ _JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 _NAMES = ["tests/test_docs.py::test_broken", "tests/test_docs.py::TestSetup::test_fixture"]
 #: One gateway per working copy, so a second attempt finds the first one's draft.
 _GATEWAYS: dict[str, object] = {}
+
+
+@pytest.fixture(autouse=True)
+def _no_fix_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These deliveries end after one engine turn, as the tests were written for.
+
+    Without git's 10-second pause (#1959) a 60-second budget leaves room for
+    the extra turn that hands red checks back to the engine; that turn has its
+    own tests, and here it would only shift which brief is the retry's.
+    """
+    monkeypatch.setattr(checks_handback, "worth_a_turn", lambda **_: False)
 
 
 def _git(where: pathlib.Path, *args: str) -> str:

@@ -29,7 +29,7 @@ from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnkn
 from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
-from dev_org.core import lifecycle
+from dev_org.core import checks_handback, lifecycle
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
@@ -1982,7 +1982,7 @@ def test_a_checked_criterion_is_ticked_and_the_delivery_is_complete(workspace: p
 
 
 def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
-    workspace: pathlib.Path,
+    workspace: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A passed test in failed checks is ``Claimed``, never ticked (GIT-R14).
 
@@ -1991,6 +1991,8 @@ def test_a_claimed_criterion_stays_unticked_when_the_checks_fail_as_a_whole(
     ``partial``, its status line says the checks failed, and its last line
     keeps the issue open.
     """
+    # One engine turn, as written: the hand-back turn has its own tests (#1959).
+    monkeypatch.setattr(checks_handback, "worth_a_turn", lambda **_: False)
     runner, git = _evidence_runner(
         workspace,
         report={"1": "tests/test_evidence.py::test_evidence_passes"},
