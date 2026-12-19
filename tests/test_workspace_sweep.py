@@ -1,0 +1,117 @@
+"""Workspaces of closed issues are removed, so the disk holds (issue #1788)."""
+
+from __future__ import annotations
+
+import subprocess
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from dev_org.core.delivery.workspace import REMOVED_EVENT, SWEPT_EVENT, SweepPorts, WorkspaceSweep
+
+if TYPE_CHECKING:
+    import pathlib
+
+Events = list[tuple[str, dict[str, object]]]
+NOW = datetime(2026, 12, 19, 1, 38, tzinfo=UTC)
+
+
+def _git(folder: pathlib.Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def _run_git(folder: pathlib.Path, args: tuple[str, ...]) -> tuple[int, str]:
+    done = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=False)
+    return done.returncode, done.stdout
+
+
+def _repo(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    main = tmp_path / "main"
+    main.mkdir()
+    _git(main, "init", "-q", "-b", "main")
+    _git(main, "config", "user.email", "t@example.com")
+    _git(main, "config", "user.name", "t")
+    (main / "a.txt").write_text("a\n")
+    _git(main, "add", "a.txt")
+    _git(main, "commit", "-q", "-m", "first")
+    work = tmp_path / "work"
+    work.mkdir()
+    return main, work
+
+
+def _workspace(main: pathlib.Path, work: pathlib.Path, name: str) -> pathlib.Path:
+    folder = work / name
+    _git(main, "worktree", "add", "-q", "-b", f"devorg/{name}", str(folder))
+    return folder
+
+
+def _sweep(work: pathlib.Path, closed: set[str], running: set[str]) -> tuple[WorkspaceSweep, Events]:
+    events: Events = []
+    ports = SweepPorts(
+        git=_run_git,
+        closed=closed.__contains__,
+        running=running.__contains__,
+        emit=lambda kind, payload: events.append((kind, payload)),
+        now=lambda: NOW,
+    )
+    return WorkspaceSweep(work, ports), events
+
+
+def test_a_closed_issue_s_worktree_is_removed_and_its_loose_work_kept(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    folder = _workspace(main, work, "1788-sweep")
+    (folder / "b.txt").write_text("unpushed\n")
+    _git(folder, "add", "b.txt")
+    _git(folder, "commit", "-q", "-m", "unpushed")
+    (folder / "c.txt").write_text("uncommitted\n")
+    sweep, events = _sweep(work, {"1788"}, set())
+
+    assert sweep.remove_issue("1788") == 1
+
+    assert not folder.exists()
+    tag = "partial/GH-1788/20261219T013800Z"
+    assert _git(main, "tag", "--list", "partial/*") == tag
+    assert set(_git(main, "ls-tree", "--name-only", tag).split()) == {"a.txt", "b.txt", "c.txt"}
+    assert events[0][0] == REMOVED_EVENT
+    assert events[0][1]["kept_tag"] == tag
+
+
+def test_a_clean_worktree_is_removed_without_a_tag(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    folder = _workspace(main, work, "1225-old")
+    _git(main, "update-ref", "refs/remotes/origin/devorg/1225-old", "HEAD")
+    sweep, events = _sweep(work, {"1225"}, set())
+
+    assert sweep.remove_issue("1225") == 1
+
+    assert not folder.exists()
+    assert _git(main, "tag", "--list") == ""
+    assert events[0][1]["kept_tag"] is None
+
+
+def test_the_night_sweep_removes_closed_issues_and_reports_the_space(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    closed = _workspace(main, work, "10-closed")
+    still_open = _workspace(main, work, "11-open")
+    held = _workspace(main, work, "12-running")
+    sweep, events = _sweep(work, {"10", "12"}, {"12"})
+
+    count, freed = sweep.sweep()
+
+    assert count == 1
+    assert freed > 0
+    assert not closed.exists()
+    assert still_open.exists()
+    assert held.exists()
+    assert events[-1] == (SWEPT_EVENT, {"removed": 1, "freed_bytes": freed, "work_root": str(work)})
+
+
+def test_a_running_delivery_s_worktree_is_never_removed(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    folder = _workspace(main, work, "7-live")
+    sweep, events = _sweep(work, {"7"}, {"7"})
+
+    assert sweep.remove_issue("7") == 0
+
+    assert folder.exists()
+    assert events == []
