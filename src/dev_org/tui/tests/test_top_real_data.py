@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
-import pathlib
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -23,20 +21,23 @@ from textual.widgets import DataTable, Static
 from dev_org.core import flow_hourly
 from dev_org.tui import board_order, command, model
 from dev_org.tui.screens import ProjectScreen
+from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
 
 if TYPE_CHECKING:
+    import pathlib
+
     import pytest
 
 NOW = datetime(2026, 12, 16, 14, 0, tzinfo=UTC)
 #: The owner's zone; the saved shots are drawn in it, as the owner reads them (issue #1338).
 OSLO = ZoneInfo("Europe/Oslo")
-SHOTS = pathlib.Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "shots" / "real"
+SHOTS = picture_folder.COMMITTED
 # The saved shots change on every run (Textual hashes its style names), so a
-# plain test run leaves them alone; set this to write them again.
-SAVE_SHOTS = os.environ.get("DEV_ORG_SAVE_SHOTS") == "1"
+# plain test run leaves them alone; set DEVORG_UPDATE_SHOTS=1 to write them again.
+SAVE_SHOTS = picture_folder.updating()
 
 
 def _at(minutes_ago: int) -> str:
@@ -143,8 +144,7 @@ def test_the_screens_draw_the_real_world_and_save_shots() -> None:
                 await pilot.pause()
                 svg = app.export_screenshot(title=f"dev-org top: live {section}")
                 if SAVE_SHOTS:
-                    SHOTS.mkdir(parents=True, exist_ok=True)
-                    (SHOTS / f"live-{section}.svg").write_text(svg)
+                    (picture_folder.folder() / f"live-{section}.svg").write_text(svg)
                 texts.append(svg)
         return texts
 

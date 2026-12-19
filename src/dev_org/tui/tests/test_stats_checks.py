@@ -8,20 +8,21 @@ from __future__ import annotations
 
 import asyncio
 import json
-import pathlib
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
 from dev_org.tui import screens, stats_charts, stats_checks, stats_series
 from dev_org.tui import stats as stats_tab
+from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
-SHOTS = ROOT / "docs" / "design" / "tui-demo" / "shots" / "real"
+if TYPE_CHECKING:
+    import pathlib
+
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
 BLOCK = 10  # 12:00-14:00 in a 24 h window of 2 h blocks starting 15:00 the day before
 
@@ -207,6 +208,6 @@ def test_the_tab_draws_time_in_checks_and_the_four_stages(tmp_path: pathlib.Path
     assert "Time in checks" in text["7-checks-bars"]
     assert "1/2" in text["7-checks-bars"]
     assert shots["7-checks-bars"] != shots["7-checks-curve"]
-    SHOTS.mkdir(parents=True, exist_ok=True)
+    target = picture_folder.folder()
     for name, svg in shots.items():
-        (SHOTS / f"stats-{name}.svg").write_text(svg)
+        (target / f"stats-{name}.svg").write_text(svg)

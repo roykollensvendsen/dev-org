@@ -4,7 +4,8 @@ Both apps run side by side on the demo's made-up world with the clock
 stopped, at 120 by 40 cells. For each of the six sections, the six tabs of a
 project, an issue and a session, the text of the screen must be the same.
 Each moved screen is also saved as an SVG under the demo's shots folder, so a
-person can lay it beside the demo's own screenshots.
+person can lay it beside the demo's own screenshots; a plain run saves them
+in a temporary folder, and ``DEVORG_UPDATE_SHOTS=1`` writes the committed ones.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import pytest
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import detail, screens
+from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -30,7 +32,6 @@ if TYPE_CHECKING:
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 DEMO = ROOT / "docs" / "design" / "tui-demo" / "demo.py"
-SHOTS = DEMO.parent / "shots" / "real"
 SIZE = (120, 40)
 SECTIONS = ["org", "places", "needs", "follow", "moves", "versions"]
 TABS = ["now", "board", "flow", "history", "where", "settings"]
@@ -112,8 +113,7 @@ async def _open(app: Any, group: str, screens: dict[str, Any]) -> dict[str, str]
             svg = app.export_screenshot(title=f"dev-org top: {view}")
             texts[view] = _text(svg)
             if screens.get("svg"):
-                SHOTS.mkdir(parents=True, exist_ok=True)
-                (SHOTS / f"{view}.svg").write_text(svg)
+                (picture_folder.folder() / f"{view}.svg").write_text(svg)
     return texts
 
 
