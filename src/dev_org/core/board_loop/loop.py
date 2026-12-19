@@ -98,17 +98,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import maintainers
-from dev_org.core.board import (
-    AttemptText,
-    BoardIssue,
-    declared_files,
-    edit_notice,
-    files_overlap,
-    held_reason,
-    pick,
-    slice_reasons,
-)
+from dev_org.core.board import AttemptText, BoardIssue, declared_files, edit_notice, files_overlap, pick
 from dev_org.core.board_loop.accounting import FailureAccounting
 from dev_org.core.board_loop.policy import (
     CHECKS_BROKEN_AFTER,
@@ -123,18 +113,17 @@ from dev_org.core.board_loop.policy import (
     failure_failed_test,
     failure_reason,
 )
-from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
-from dev_org.core.review_retry import ReviewRetry, reopened, skipped_payload
-from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.log import LoopLog
+    from dev_org.core.review_retry import ReviewRetry
 
 #: How long to wait between iterations when the board is fetched again.
 DEFAULT_INTERVAL_S = 60
@@ -199,7 +188,7 @@ class CheckoutStaleError(Exception):
 _LANE_LETTERS = 26
 
 
-class BoardLoop(FailureAccounting):
+class BoardLoop(FailureAccounting, IssueSelection):
     """Pick clear eligible issues and deliver them, up to two lanes at once.
 
     ``fetch`` returns the open issues as the selector sees them; ``deliver``
@@ -557,42 +546,6 @@ class BoardLoop(FailureAccounting):
             return "this process"
         return self._remote_author or "author unknown"
 
-    def _held(self) -> Mapping[str, str] | None:
-        """The issues a live delivery session holds, or None when unreadable.
-
-        ``held_issues`` is the caller's contract (ADR-DEV-012): it answers
-        which open issues a live session holds right now, external id to the
-        session's name. None means the source could not be read; the loop
-        fails the look closed rather than risk a second owner for a held
-        issue, in the same spirit as an unreadable board (BOARD-R39) — a
-        quiet cycle costs less than the collision it prevents.
-        """
-        if self.held_issues is None:
-            return {}
-        try:
-            mapping = self.held_issues()
-        except Exception as error:  # noqa: BLE001 - an unreadable source is one answer: pick nothing
-            self._emit("loop.held_unknown", {"error": str(error)})
-            return None
-        return dict(mapping) if mapping else {}
-
-    def _filter_held(self, candidates: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
-        """Skip every candidate a live delivery session holds.
-
-        A candidate held by a live session (issue #406) is skipped before the
-        pick, with a ``loop.skipped`` event whose reason names its session so
-        the hold is visible in the flow. ``held`` is the live-held mapping the
-        caller already read (an unreadable source fails the look closed in the
-        caller), so a look reads it exactly once instead of twice (t-GH-574).
-        """
-        if not held:
-            return candidates
-        for issue in candidates:
-            if (reason := held_reason(issue, held)) is not None:
-                named = {"external_id": issue.external_id, "title": issue.title}
-                self._emit("loop.skipped", {**named, "reason": reason})
-        return [issue for issue in candidates if issue.external_id not in held]
-
     def _refuse_stale_checkout(self) -> None:
         """Refuse to start when the checkout the loop runs from is behind.
 
@@ -613,194 +566,6 @@ class BoardLoop(FailureAccounting):
                 {"reason": "stale_checkout", "head": status.head, "needed": status.needed},
             )
             raise CheckoutStaleError(status)
-
-    def _keep_board(self, issues: list[BoardIssue]) -> bool:
-        """Run the board-keeping step at this look; False when it cannot run.
-
-        BOARD-R39: when the board cannot be read, the loop picks nothing and
-        never from a copy it remembers. When only a write fails, deliveries
-        go on and the keeper tries the write again at the next look.
-        """
-        if self.keep_board is None:
-            return True
-        try:
-            self.keep_board(issues)
-        except BoardUnreadableError as error:
-            self._emit("board.unreadable", {"error": str(error)})
-            return False
-        except BoardWriteError as error:
-            self._emit("board.write_failed", {"error": str(error)})
-        return True
-
-    def _pickable(self, issue: BoardIssue) -> bool:
-        """Whether the selection may consider this issue this look (t-GH-752).
-
-        An issue this run started is never re-picked (A05) unless a review sent
-        its PR back (issue #1236) or a transient failure released it, held for
-        :data:`RETRY_HOLD_LOOKS` looks. A parked issue stays in ``_started``.
-        """
-        if issue.external_id in self._started:
-            return False
-        held_until = self._retry_at.get(issue.external_id)
-        return held_until is None or self._round >= held_until
-
-    def _select_candidate(self) -> tuple[list[BoardIssue] | None, BoardIssue | None]:
-        """One look: fetch the board and pick one clear eligible issue, or None.
-
-        Shared by the synchronous :meth:`run_once` and the parallel lanes of
-        :meth:`run`. Returns ``(candidates, chosen)`` so the caller can name
-        the silent-but-waiting issues when nothing is clear, or ``(None, None)``
-        when the look failed closed (an unreadable board or an unreadable
-        held-issue source) and must leave no trace of an idle. An issue already
-        started this run is skipped, so a delivery that left no branch or PR is
-        not re-started in a tight loop (t-GH-752); see :meth:`_pickable`.
-        """
-        issues = self.fetch()
-        if not self._keep_board(issues):
-            return None, None
-        issues = reopened(self.review_retry, issues, self._started, self._running_issues, self._emit)
-        self._notice_edits(issues)
-        self._round += 1
-        for issue in issues:
-            if issue.external_id not in self._first_seen:
-                self._first_seen[issue.external_id] = self._round
-        age = {
-            external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
-        }
-        candidates = [issue for issue in issues if self._pickable(issue)]
-        # A live delivery session already owns some issues (issue #406): before
-        # a pick the loop must not start a second owner, so each held candidate
-        # is skipped with a reason naming its session. An unreadable held-issue
-        # source fails the look closed, exactly like an unreadable board: both
-        # come back as ``(None, None)`` so the caller leaves the look silent.
-        held = self._held()
-        if held is None:
-            return None, None
-        held_filtered = self._filter_held(candidates, held)
-        candidates = held_filtered
-        # The selection judges the one-way interference gate against the open
-        # board, not just the candidates (t-GH-574): a candidate blocked by
-        # another issue's open PR or branch must not start. Those holders are
-        # open-board issues the selector otherwise never sees as candidates, so
-        # the full board minus the live-held issues is handed to it as the peer
-        # set — a live session already advances its own issue, so that issue
-        # must never be picked as the holder to continue (issue #406).
-        peers = [
-            issue
-            for issue in issues
-            if issue.external_id not in self._started and issue.external_id not in held
-        ]
-        self._last_peers = peers
-
-        def report_skip(issue: BoardIssue, reason: str) -> None:
-            self._emit(
-                "loop.skipped",
-                {"external_id": issue.external_id, "title": issue.title, "reason": reason},
-            )
-
-        blocking = self._engine_blocking()
-        if blocking is not None:
-            # An engine went unhealthy: deliveries on it failed in a row, so
-            # the loop starts nothing new on it while it still merges and
-            # reports. Each eligible issue waits with the engine named, so the
-            # stop is visible in the flow rather than a silent idle (t-GH-754).
-            for issue in held_filtered:
-                report_skip(issue, f"the model engine {blocking!r} is still down")
-            return candidates, None
-
-        checks_blocking = self._checks_blocking()
-        if checks_blocking is not None:
-            # The local checks failed the same way for two issues in a row: the
-            # loop paused on broken checks, so it starts nothing new until the
-            # wait passes or the owner restarts it. Each eligible issue waits
-            # with the failing test named, so the stop is visible in the flow
-            # rather than a silent idle (t-GH-846, DEL-R64).
-            for issue in held_filtered:
-                report_skip(issue, f"the local checks are broken on test {checks_blocking!r}")
-            return candidates, None
-
-        chosen = self.select_fn(
-            candidates,
-            running_files=self._running_files,
-            age=age,
-            on_skip=report_skip,
-            peers=peers,
-        )
-        self._report_waiting_reasons(issues, chosen=chosen, held=held)
-        return candidates, chosen
-
-    def _report_waiting_reasons(
-        self, issues: list[BoardIssue], *, chosen: BoardIssue | None, held: Mapping[str, str]
-    ) -> None:
-        """Name why every open issue the selection left unstarted is not a slice.
-
-        The readiness gates — a missing ``ready`` label, an open dependency, an
-        epic, an open PR or branch, a ``needs:`` label — sit in ``slice_reasons``
-        and were silent: ``pick``'s ``on_skip`` names only interference and
-        live-session holds, so an issue that waits on ``ready`` or a dependency
-        produced no ``loop.skipped`` and the loop looked idle for no named
-        reason (the 2026-12-05 night, when a stale checkout picked non-ready
-        issues and a torn trace line preceded a silent loop). Each such issue is
-        now named on the trail with its most fundamental reason, so the full
-        event trail (``loop.skipped`` with reasons) shows why each open issue
-        waits. A live-held issue was already reported by :meth:`_filter_held`,
-        and an interference-hold by ``pick``'s ``on_skip``; those stay theirs.
-        An issue this run started, or holds before a retry, is named too, so
-        none is left out without a word (issue #1213).
-        """
-        chosen_id = None if chosen is None else chosen.external_id
-        for issue in issues:
-            key = issue.external_id
-            if key in held or key == chosen_id:
-                continue
-            pickable = self._pickable(issue)
-            reasons = slice_reasons(issue, issues) if pickable else [self._unpicked_reason(issue)]
-            if reasons:
-                self._emit("loop.skipped", skipped_payload(self.review_retry, issue, reasons))
-
-    def _unpicked_reason(self, issue: BoardIssue) -> str:
-        """Why an issue this run started or holds for a retry is left out (issue #1213)."""
-        key = issue.external_id
-        if key not in self._started:
-            return retry_hold_reason(self._retry_at.get(key), self._round) or "held before a retry"
-        running = _issue_number(issue) in self._running_issues
-        attempts = self._failed_attempts.get(key)  # None: no attempt of it failed this run
-        return started_reason(running=running, attempts=attempts, reasons=self._failure_reasons.get(key, []))
-
-    def _record_pick(
-        self, chosen: BoardIssue, *, lane: str | None = None
-    ) -> tuple[int | None, frozenset[str]]:
-        """Record one picked issue as in flight; return (number, declared files).
-
-        The issue joins the ``_started`` set, its declared files join ``_running_files`` so the
-        interference gate holds them until the delivery finishes (issue #335), and the choice lands on
-        the audit trail with the experts its files call for (issue #1458). ``lane`` names the delivery's
-        lane (AC4): the lone synchronous deliverer of :meth:`run_once` has no lane, so it is unlabelled.
-        """
-        self._started.add(chosen.external_id)
-        files = declared_files(chosen)
-        self._running_files.append(files)
-        self._attempt_text[chosen.external_id] = AttemptText(
-            external_id=chosen.external_id,
-            body=chosen.body,
-            ready="ready" in chosen.labels,
-        )
-        number = _issue_number(chosen)
-        if number is not None:
-            self._running_issues.append(number)
-        payload: dict[str, object] = {"external_id": chosen.external_id, "title": chosen.title}
-        payload["experts"] = maintainers.pick(files, maintainers.default_root()).as_payload()
-        # The pick names the attempt's ordinal and how the previous attempt ended this run, so the
-        # watch and ``dev-org status`` tell a retry from a new start (t-GH-851 AC3). ``attempt`` is
-        # the failed-requests count plus one; ``previous_ended`` is the last failure reason when the
-        # issue was tried earlier this run, or ``new`` for a first pick.
-        previous = self._failure_reasons.get(chosen.external_id, [])
-        payload["attempt"] = self._failed_attempts.get(chosen.external_id, 0) + 1
-        payload["previous_ended"] = previous[-1] if previous else "new"
-        if lane is not None:
-            payload["lane"] = lane
-        self._emit("loop.picked", payload)
-        return number, files
 
     def _release_running(self, *, number: int | None, files: frozenset[str]) -> None:
         """Drop one delivery from the running account once it has finished.
@@ -1075,17 +840,6 @@ class BoardLoop(FailureAccounting):
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
 
-    def _next_pick(self, candidates: list[BoardIssue]) -> BoardIssue | None:
-        """Choose once more from this cycle's look, against the lanes now running."""
-        chosen = self.select_fn(
-            [issue for issue in candidates if self._pickable(issue)],
-            running_files=self._running_files,
-            age={key: self._round - first for key, first in self._first_seen.items()},
-            on_skip=lambda _issue, _reason: None,  # the look already named each skip
-            peers=[issue for issue in self._last_peers if issue.external_id not in self._started],
-        )
-        return None if chosen is None or chosen.external_id in self._started else chosen
-
     def _tick_tmux(self) -> None:
         """Run the caller-wired tmux reconcile once per cycle, best-effort.
 
@@ -1282,7 +1036,7 @@ class BoardLoop(FailureAccounting):
             (
                 number
                 for issue in (issues.get(lane) for lane in lanes)
-                if issue is not None and (number := _issue_number(issue)) is not None
+                if issue is not None and (number := issue_number(issue)) is not None
             ),
             key=int,
         )
@@ -1361,11 +1115,11 @@ class BoardLoop(FailureAccounting):
         if self.log is None:
             return
         running = list(self._running_issues)
-        waiting = [number for issue in candidates if (number := _issue_number(issue)) is not None]
+        waiting = [number for issue in candidates if (number := issue_number(issue)) is not None]
         occupied = [files for files in self._running_files if files]
         overlapping: list[int] = []
         for issue in candidates:
-            number = _issue_number(issue)
+            number = issue_number(issue)
             if number is None:
                 continue
             if any(files_overlap(declared_files(issue), files) for files in occupied):
@@ -1401,7 +1155,7 @@ class BoardLoop(FailureAccounting):
             self._reported_edits.add(external_id)
             self._emit("issue.edited", {"external_id": external_id, **notice})
             if self.log is not None:
-                number = _issue_number(current)
+                number = issue_number(current)
                 if number is not None:
                     self.log.edited(
                         issue=number,
@@ -1430,14 +1184,6 @@ class BoardLoop(FailureAccounting):
             return self.measure_delivery(chosen)
         except Exception:  # noqa: BLE001 - a failed measure never fails the delivery (#501)
             return None
-
-
-def _issue_number(issue: BoardIssue) -> int | None:
-    """An issue's number, or None when the board's id is not a number."""
-    try:
-        return int(issue.external_id)
-    except ValueError:
-        return None
 
 
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
