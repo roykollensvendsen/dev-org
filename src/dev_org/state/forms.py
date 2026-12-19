@@ -208,6 +208,11 @@ def loop_draining_path(root: Path | str | None = None) -> Path:
     return _root(root) / "loop-draining"
 
 
+def loop_exit_path(root: Path | str | None = None) -> Path:
+    """The last loop process's exit code, read by the watch before it starts the next (issue #1826)."""
+    return _root(root) / "loop-exit"
+
+
 def claims_dir(root: Path | str | None = None) -> Path:
     """The folder of attempt claims: which live attempt holds which issue (issue #1178)."""
     return _root(root) / "claims"
