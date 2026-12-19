@@ -36,7 +36,6 @@ cycle, and that the slices wait only for slices named here.
 | src/dev_org/core/comments.py | 1085 | comments |
 | src/dev_org/commands/health.py | 978 | status-commands |
 | src/dev_org/commands/show.py | 953 | status-commands |
-| src/dev_org/commands/status.py | 945 | status-commands |
 | src/dev_org/core/log_view.py | 858 | views |
 | src/dev_org/commands/doctor.py | 830 | doctor |
 
