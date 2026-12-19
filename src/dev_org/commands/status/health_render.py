@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_view
 from dev_org.commands.status.health_gather import (
     ChainStatus,
+    HoldingClaim,
     MergePass,
     Refusal,
     SessionRow,
@@ -185,20 +186,7 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     lines.append("")
 
     # 1. Sessions.
-    lines.append(f"sessions  {_sessions_heading(sessions)}")
-    shown = sessions[:MAX_SESSIONS]
-    for row in shown:
-        age = cli_view.age(row.age) if row.age is not None else "no event"
-        mark = _state_mark(row.state, style)
-        number = f"#{row.number}"
-        left = cli_view.display_width(f"{mark} {number} ") + cli_view.display_width(age) + 1
-        room = max(style.width - left, 1)
-        title = cli_view.cut(row.title, room, ascii_marks=style.ascii_marks)
-        lines.append(f"{mark} {number} {title} {age}")
-        if row.fact:
-            lines.append(f"    {row.fact}")
-    if len(sessions) > MAX_SESSIONS:
-        lines.append(f"  ... and {len(sessions) - MAX_SESSIONS} more session(s)")
+    lines.extend(_session_lines(sessions, style))
     lines.append("")
 
     # 2. Next.
@@ -209,15 +197,7 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
     lines.append("")
 
     # 3. Holding claims.
-    if holds:
-        lines.append(f"holds  {len(holds)} open claim(s) with no live process")
-        for claim in holds[:MAX_CLAIMS]:
-            files = ", ".join(sorted(claim.files))
-            lines.append(f"  {claim.holder} holds: {files}")
-        if len(holds) > MAX_CLAIMS:
-            lines.append(f"  ... and {len(holds) - MAX_CLAIMS} more holding claim(s)")
-    else:
-        lines.append("holds  none")
+    lines.extend(_hold_lines(holds))
     lines.append("")
 
     # 4. Chain.
@@ -235,6 +215,37 @@ def render(  # noqa: PLR0913 - one keyword per fact the one screen holds
 
     # 5. Last real event, consolidated, then the most recent refused delivery.
     lines.extend(_last_lines(sessions, refusal, style))
+    return lines
+
+
+def _session_lines(sessions: list[SessionRow], style: _Style) -> list[str]:
+    """The sessions row: a heading, one line per shown session with its fact, and the overflow count."""
+    lines = [f"sessions  {_sessions_heading(sessions)}"]
+    for row in sessions[:MAX_SESSIONS]:
+        age = cli_view.age(row.age) if row.age is not None else "no event"
+        mark = _state_mark(row.state, style)
+        number = f"#{row.number}"
+        left = cli_view.display_width(f"{mark} {number} ") + cli_view.display_width(age) + 1
+        room = max(style.width - left, 1)
+        title = cli_view.cut(row.title, room, ascii_marks=style.ascii_marks)
+        lines.append(f"{mark} {number} {title} {age}")
+        if row.fact:
+            lines.append(f"    {row.fact}")
+    if len(sessions) > MAX_SESSIONS:
+        lines.append(f"  ... and {len(sessions) - MAX_SESSIONS} more session(s)")
+    return lines
+
+
+def _hold_lines(holds: list[HoldingClaim]) -> list[str]:
+    """The holding-claims row: each claim with no live process and its files, or none."""
+    if not holds:
+        return ["holds  none"]
+    lines = [f"holds  {len(holds)} open claim(s) with no live process"]
+    for claim in holds[:MAX_CLAIMS]:
+        files = ", ".join(sorted(claim.files))
+        lines.append(f"  {claim.holder} holds: {files}")
+    if len(holds) > MAX_CLAIMS:
+        lines.append(f"  ... and {len(holds) - MAX_CLAIMS} more holding claim(s)")
     return lines
 
 
