@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.cli_shell import Exit, issue_arg, result
+from dev_org.cli_shell import issue_arg
+from dev_org.commands import dry_run
 
 if TYPE_CHECKING:
     import argparse
@@ -35,12 +36,9 @@ def deliver(args: argparse.Namespace) -> int:
     """
     issue = issue_arg(getattr(args, "issue", "") or None, command="deliver")
     if args.dry_run:
-        # The documented dry run is deterministic: it prints what would start
-        # and opens nothing, without reading the live board (CLI-R4's "dry run
-        # changes nothing" keeps an example recomputable). The real command is
-        # where DEL-R33's checks must come first.
-        result(f"dev-org deliver: would deliver GH-{issue} on {args.repo} (dry run, no PR)")
-        return Exit.OK
+        # DEL-R34: the dry run makes the checks a real start makes and gives
+        # the same verdict, framed as "would be refused", writing nothing.
+        return dry_run.deliver(issue, repo=args.repo)
     # CLI-R27 / DEL-R33: the board checks come before any lease, engine
     # session or writing, so a real refusal is the whole answer in a moment.
     service._guard_deliverable(issue, repo=args.repo)

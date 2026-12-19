@@ -4293,7 +4293,7 @@ def _end_attempt_stopped(
     return 0
 
 
-def _guard_deliverable(number: int, *, repo: str) -> None:
+def _guard_deliverable(number: int, *, repo: str, verb: str = "was refused") -> None:
     """The DEL-R33 issue checks a ``dev-org deliver`` makes before any start.
 
     ``dev-org deliver <issue>`` answers within five seconds because these
@@ -4316,7 +4316,7 @@ def _guard_deliverable(number: int, *, repo: str) -> None:
         )
     reasons = wait_reasons(target, peers=issues)
     if reasons:
-        refused = f"#{number} was refused: {reasons[0]}"
+        refused = f"#{number} {verb}: {reasons[0]}"
         raise cli_shell.wrong_state(
             refused,
             why="the checks of DEL-R33 must pass before an attempt starts",

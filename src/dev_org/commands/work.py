@@ -18,7 +18,7 @@ from dev_org import (
     settings,
 )
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
+from dev_org.commands import dry_run, evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.core import (
     flow_rate,
@@ -245,7 +245,7 @@ def work(args: argparse.Namespace) -> int:
     a one-pass run. ``--interval 0`` is allowed for tests and scheduled runs.
     """
     if args.dry_run:
-        return service._work_dry_run(args.repo)
+        return dry_run.work(args.repo)
     # The loop knows exactly the labels of BOARD-R9 and creates a missing one
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
