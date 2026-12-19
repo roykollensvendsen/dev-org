@@ -47,3 +47,13 @@ def test_the_guard_catches_an_adapter_import_in_any_form() -> None:
     assert forbidden_in("from .adapter import AcpAdapter\n")
     assert forbidden_in("import dev_org.agents.acp.variants\n")
     assert not forbidden_in("from dev_org.agents.retry_count import RetryCounting\n")
+
+
+def test_the_finishing_environment_and_directive_steps_live_beside_the_adapter() -> None:
+    """Issue #1813: three jobs left the adapter, which stays under 800 lines."""
+    for name in ("finish.py", "environment.py", "directive.py"):
+        assert (ACP / name).is_file(), name
+    adapter = (ACP / "adapter.py").read_text()
+    assert len(adapter.splitlines()) < 800
+    assert "def _leftover_message" not in adapter
+    assert "from dev_org.agents.acp import directive, environment, finish" in adapter
