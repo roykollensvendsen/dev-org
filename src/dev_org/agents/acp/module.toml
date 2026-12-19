@@ -1,0 +1,15 @@
+# The ACP engine adapter (MOD-R2, MOD-R9, issue #1834): the protocol client
+# in client.py, the adapter that drives a delivery in adapter.py, and the
+# OpenCode and Hermes engines in variants.py.
+#
+# What it may use, by the module map (docs/design/module-map.md): only the
+# engine contract (dev_org.agents:engine@1, agents-contract) and dev_org.state.
+#
+# Written down but not checked yet: the adapter still imports the shared
+# helpers dev_org.agents.brief, python_env, report_shape, retry_count,
+# session_steer and test_scope. Those are internals of dev_org.agents that its
+# engine contract does not provide, so a checked `uses` list would be refused
+# until they move behind the contract with a later slice of the split.
+
+[module]
+name = "dev_org.agents.acp"
