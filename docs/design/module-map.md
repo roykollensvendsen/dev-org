@@ -318,7 +318,7 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 14
+MODULES 15
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   uses (not yet declared)
@@ -365,6 +365,13 @@ dev_org.gateway.board_read
 dev_org.gateway.github
   provides github-adapter@1 (protocol): dev_org.gateway.github.GitHubAdapter, dev_org.gateway.github.export_work_v1, dev_org.gateway.github.rebase_taking_main
   uses (not yet declared)
+dev_org.loop_wiring
+  -> dev_org.core.escalation [module]
+  -> dev_org.follow.trace [module]
+  -> dev_org.gateway.github [module]
+  -> dev_org.hub_repo [module]
+  -> dev_org.settings [module]
+  -> dev_org.sinks [module]
 dev_org.sinks
   -> dev_org.core.log [module]
   -> dev_org.follow.trace [module]
