@@ -8,20 +8,21 @@ from __future__ import annotations
 
 import asyncio
 import json
-import pathlib
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
 from dev_org.tui import screens, stats_series
 from dev_org.tui import stats as stats_tab
+from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
-SHOTS = ROOT / "docs" / "design" / "tui-demo" / "shots" / "real"
+if TYPE_CHECKING:
+    import pathlib
+
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
 START = stats_cmd.window_start(NOW, 24)  # 15:00 the day before
 
@@ -152,7 +153,7 @@ def test_the_tab_draws_all_four_charts_as_bars_and_curves(tmp_path: pathlib.Path
     assert shots["4-outcomes-bars"] != shots["4-outcomes-curve"]
     assert "engine" in shots["5-stages-bars"]
     assert shots["5-stages-bars"] != shots["5-stages-curve"]
-    SHOTS.mkdir(parents=True, exist_ok=True)
+    target = picture_folder.folder()
     for name in (
         "2-states-bars",
         "3-lanes-bars",
@@ -161,4 +162,4 @@ def test_the_tab_draws_all_four_charts_as_bars_and_curves(tmp_path: pathlib.Path
         "5-stages-bars",
         "5-stages-curve",
     ):
-        (SHOTS / f"stats-{name}.svg").write_text(shots[name])
+        (target / f"stats-{name}.svg").write_text(shots[name])

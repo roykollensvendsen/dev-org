@@ -1,14 +1,14 @@
 """Pictures of the Stats tab at 120x38, saved beside the demo's (issue #1449).
 
 The Merges chart is photographed as bars and as the estimated-rate curve,
-under ``docs/design/tui-demo/shots/real/``, so a person can lay each one
+under ``docs/design/tui-demo/shots/real/`` when ``DEVORG_UPDATE_SHOTS=1``
+is set (a temporary folder otherwise, issue #1947), so a person can lay each one
 beside the demo's ``stats-1-merges-bars.png`` and ``stats-1-merges-curve.png``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -17,11 +17,10 @@ from textual.widgets import TabbedContent
 from dev_org.commands import stats as stats_cmd
 from dev_org.tui import screens
 from dev_org.tui import stats as stats_tab
+from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
-SHOTS = ROOT / "docs" / "design" / "tui-demo" / "shots" / "real"
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
 MINUTES_AGO = (2, 20, 70, 75, 130, 200, 260, 265, 270, 400, 520, 700, 820, 1000, 1200, 1300)
 
@@ -50,8 +49,8 @@ def test_the_stats_tab_is_photographed_as_bars_and_as_a_curve() -> None:
         return shots
 
     shots = asyncio.run(go())
-    SHOTS.mkdir(parents=True, exist_ok=True)
+    target = picture_folder.folder()
     for name, svg in shots.items():
         assert "Merges" in svg
-        (SHOTS / f"stats-1-merges-{name}.svg").write_text(svg)
+        (target / f"stats-1-merges-{name}.svg").write_text(svg)
     assert shots["bars"] != shots["curve"]
