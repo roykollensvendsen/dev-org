@@ -58,6 +58,11 @@ _CLEAN_MEMBERS = {
         "generation_lock",
         "main_runs",
         "delivery_error",
+        # Backlog rules that read only core-common, so the agents' adapters
+        # may follow them without importing upward (issue #1976).
+        "backlog_refill",
+        "backlog_groom",
+        "released_split",
     )
 }
 _CLEAN_RANKS = {
