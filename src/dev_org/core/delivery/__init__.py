@@ -18,7 +18,6 @@ commit.
 
 from __future__ import annotations
 
-import ast
 import json
 import os
 import pathlib
@@ -1479,12 +1478,13 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             diff = self._git("diff", "--unified=0", f"{base}...{branch}", "--", path)
         except DeliveryError:
             return False
-        test_range = _test_line_range(self._active_dir() / path, test_name)
+        test_range = evidence_reading.named_test_range(self._active_dir() / path, test_name)
         if test_range is None:
             return False
         start, end = test_range
         return any(
-            not (range_end < start or range_start > end) for range_start, range_end in _added_ranges(diff)
+            not (range_end < start or range_start > end)
+            for range_start, range_end in evidence_reading.changed_line_ranges(diff)
         )
 
     def _ensure_clean_workspace(
@@ -2974,58 +2974,6 @@ def live_engine_session_from_trace(trace: pathlib.Path | str) -> dict[str, objec
         "started_epoch": marker["occurred_epoch"],
         "marker": marker["event_type"],
     }
-
-
-def _added_ranges(diff: str) -> list[tuple[int, int]]:
-    """The new-file line ranges a ``--unified=0`` diff adds or changes."""
-    ranges: list[tuple[int, int]] = []
-    for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
-        start = int(match.group(1))
-        count = int(match.group(2)) if match.group(2) is not None else 1
-        if count:
-            ranges.append((start, start + count - 1))
-    return ranges
-
-
-def _test_line_range(path: pathlib.Path, test_name: str) -> tuple[int, int] | None:
-    """The line range of one test function in ``path``, or None if absent.
-
-    For a Python file the range is the function's own lines, read with the
-    AST. For any other file it is the line that names the test and the
-    lines indented under it. A test the branch does not contain has no
-    range, and so cannot have been changed on the branch.
-    """
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    if path.suffix == ".py":
-        try:
-            tree = ast.parse("\n".join(lines))
-        except SyntaxError:
-            tree = None
-        if tree is not None:
-            for node in ast.walk(tree):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == test_name:
-                    return (node.lineno, node.end_lineno or node.lineno)
-            return None
-    return _text_test_range(lines, test_name)
-
-
-def _text_test_range(lines: list[str], test_name: str) -> tuple[int, int] | None:
-    """The named test's lines in a non-Python file, by its indented block."""
-    for index, line in enumerate(lines):
-        if test_name not in line:
-            continue
-        indent = len(line) - len(line.lstrip())
-        end = index + 1
-        while end < len(lines):
-            following = lines[end]
-            if following.strip() and len(following) - len(following.lstrip()) <= indent:
-                break
-            end += 1
-        return (index + 1, end)
-    return None
 
 
 __all__ = [
