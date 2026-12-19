@@ -15,7 +15,6 @@ mirror those operations.
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import re
 import shutil
@@ -35,7 +34,7 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.acp import subjects
+from dev_org.agents.acp import subjects, trace
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, decided_first
 from dev_org.agents.protocol import (
@@ -1044,162 +1043,28 @@ class AcpAdapter:
                 )
         return events
 
-    def _record_progress(self, task: Task, workspace: str, status: str) -> None:
-        """Journal one observed working-tree snapshot for a task.
+    def _trace_target(self) -> trace.TraceTarget:
+        """Where this adapter's records go, for the running attempt."""
+        return trace.TraceTarget(self.engine_name, self.trace_path, self.event_sink, self._current_attempt_id)
 
-        Only files the engine actually touched are kept; the listing is
-        bounded so a journal cannot grow without limit while a long delivery
-        waits. When a trace file is set, the event is also appended there as
-        one JSON line, so a separate follow process can read it. The trace
-        carries the task's real organization and project ids, so the view
-        never fabricates scope.
-        """
-        files = [line.split()[-1] if line.split() else "" for line in status.splitlines() if line.strip()]
+    def _record_progress(self, task: Task, workspace: str, status: str) -> None:
+        """Journal one observed working-tree snapshot for a task."""
         snapshots = self._progress.setdefault(task.id, [])
-        observed_at = datetime.now(UTC)
-        snapshot = {
-            "files_changed": len(files),
-            "files": files[:20],  # bounded: the journal stays small
-            "observed_at": observed_at.isoformat(),
-            "workspace": workspace,
-        }
-        snapshots.append(snapshot)
-        self._record_event(
-            {
-                "event_type": "task.progress",
-                "task_id": task.id,
-                "title": task.title,
-                "organization_id": task.organization_id,
-                "project_id": task.project_id,
-                "source": self.engine_name,
-                "occurred_at": observed_at.isoformat(),
-                "payload": {
-                    "files_changed": snapshot["files_changed"],
-                    "files": snapshot["files"],
-                    # The engine claims this itself; the view must present
-                    # it as agent-reported, never as verified (§8.2).
-                    "agent_reported": True,
-                },
-            },
-        )
+        trace.record_progress(self._trace_target(), snapshots, task, workspace, status)
 
     def _record_session(self, task: Task, workspace: str, *, session_id: str | None = None) -> None:
-        """Journal the session as started, so startup is not a black box.
-
-        The ACP session takes minutes to begin working; before #118 there
-        was no signal between "engine starting" and "engine dead". This
-        marker makes the very start visible, and the trace carries it for a
-        separate follow process.
-
-        ``session_id`` is the engine's own session id (issue #155): carried
-        in the event payload, it is the durable task -> session mapping the
-        drill-in view reads to show the engine's own history.
-        """
-        observed_at = datetime.now(UTC)
+        """Journal the session as started, so startup is not a black box."""
         snapshots = self._progress.setdefault(task.id, [])
-        snapshots.append(
-            {
-                "session_started": True,
-                "observed_at": observed_at.isoformat(),
-                "workspace": workspace,
-            }
-        )
-        payload: dict[str, object] = {"session_started": True, "agent_reported": True}
-        if session_id:
-            payload["engine_session_id"] = session_id
-        self._record_event(
-            {
-                "event_type": "session.started",
-                "task_id": task.id,
-                "title": task.title,
-                "organization_id": task.organization_id,
-                "project_id": task.project_id,
-                "source": self.engine_name,
-                "occurred_at": observed_at.isoformat(),
-                "payload": payload,
-            }
-        )
+        trace.record_session(self._trace_target(), snapshots, task, workspace, session_id)
 
     def _record_commit(self, task: Task, workspace: str, *, commit_sha: str) -> None:
-        """Journal one commit the engine made itself, as verified progress.
-
-        The engine committing on its own is the expected path, but until
-        #117 nothing was journaled on it, so follow_run reported no progress
-        on exactly the deliveries that worked. The commit subject is the
-        engine's own intent-first words, and the sha is the verified fact.
-        """
-        subject = ""
-        try:
-            found = shutil.which("git")
-            if found is not None:
-                done = sp.run(  # noqa: S603 - git with our own arguments
-                    [found, "log", "-1", "--format=%s", commit_sha],
-                    cwd=workspace,
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                    check=False,
-                )
-                subject = done.stdout.strip()
-        except OSError:
-            subject = ""  # a best-effort label; the sha is still the fact
-        observed_at = datetime.now(UTC)
+        """Journal one commit the engine made itself, as verified progress."""
         snapshots = self._progress.setdefault(task.id, [])
-        snapshots.append(
-            {
-                "commit": commit_sha,
-                "commit_subject": subject or commit_sha[:12],
-                "observed_at": observed_at.isoformat(),
-                "workspace": workspace,
-            }
-        )
-        self._record_event(
-            {
-                "event_type": "task.progress",
-                "task_id": task.id,
-                "title": task.title,
-                "organization_id": task.organization_id,
-                "project_id": task.project_id,
-                "source": self.engine_name,
-                "occurred_at": observed_at.isoformat(),
-                "payload": {
-                    "commit": commit_sha,
-                    "commit_subject": subject or commit_sha[:12],
-                    "agent_reported": True,
-                },
-            }
-        )
+        trace.record_commit(self._trace_target(), snapshots, task, workspace, commit_sha)
 
     def _record_event(self, record: dict[str, object]) -> None:
-        """Record one observed event to every configured sink.
-
-        The JSONL trace (temporary) and the durable event sink (issue #90)
-        both receive the same record. Each sink is best-effort: a write
-        failure must never fail the delivery it is only reporting on.
-
-        The record is stamped with the running attempt's own identity when
-        one is active (issue #193), so the trace and the durable log can
-        attribute the event to its specific run instead of the whole task.
-        """
-        if self._current_attempt_id and not record.get("attempt_id"):
-            record["attempt_id"] = self._current_attempt_id
-        if self.trace_path is not None:
-            self._append_trace(self.trace_path, record)
-        if self.event_sink is not None:
-            try:
-                self.event_sink(record)
-            except Exception:  # noqa: BLE001 - a durable-log failure never fails the delivery
-                return
-
-    def _append_trace(self, path: Path, record: dict[str, object]) -> None:
-        """Append one JSON line to the trace file, creating it if needed."""
-        try:
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
-        except OSError:
-            # The trace is best-effort observability: a write failure must
-            # never fail the delivery it is only reporting on.
-            return
+        """Record one observed event to every configured sink."""
+        trace.record_event(self._trace_target(), record)
 
     def interrupt_and_end(self, attempt: Attempt) -> None:
         """Confirm actual stop, what is secured, and what still runs."""
