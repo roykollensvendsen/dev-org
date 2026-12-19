@@ -12,16 +12,16 @@ adapter; without one and without the app's key, ``gh`` keeps its own login.
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from typing import TYPE_CHECKING
 
 import jwt
 
 from dev_org import settings
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable, Mapping, Sequence
 
 #: How long a minted installation token is reused; GitHub keeps it for an hour.
@@ -57,9 +57,8 @@ def app_token(repo: str) -> str:
     app_id = settings.read_key("GITHUB_APP_ID")
     if not app_id or not settings.PEM_FILE.exists():
         return ""
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
     try:
-        token = adapter.installation_token()
+        token = gh_run.installation_token(int(app_id), settings.PEM_FILE, repo)
     except OSError, RuntimeError, TypeError, ValueError, KeyError, jwt.PyJWTError:
         # A failed exchange leaves gh to its own login; gh's own error then
         # says why the read failed, as it did before the app token existed.
@@ -83,12 +82,8 @@ def git_token(repo: str) -> str:
 
 
 def run_gh(command: Sequence[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
-    """Run one ``gh`` command (its absolute path first) as the app, never raising on its exit code."""
-    return subprocess.run(  # noqa: S603 - gh with our own arguments
-        list(command),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=timeout,
-        env=gh_env(repo),
-    )
+    """Run one ``gh`` command (its absolute path first) as the app, never raising on its exit code.
+
+    The call itself belongs to the gateway (issue #1659); this adds only the token.
+    """
+    return gh_run.run_gh(command, env=gh_env(repo), timeout=timeout)

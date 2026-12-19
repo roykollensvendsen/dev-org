@@ -14,7 +14,7 @@ from pathlib import Path
 from dev_org import service as cli
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, dependency_states, pick, slice_reasons
-from dev_org.gateway import dependency_reads
+from dev_org.gateway import dependency_reads, gh_run
 from dev_org.gateway.scenario_watch import _ISSUE_FIELDS as ISSUE_FIELDS
 from dev_org.gateway.scenario_watch import GhCaseWatch
 
@@ -89,7 +89,7 @@ def _ready_check_issue(monkeypatch, closed: tuple[int, str]) -> BoardIssue:
         return _fake_gh([{"number": 7}], closed)(cmd, **kwargs)
 
     monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
-    monkeypatch.setattr(ready_check_module.gh_auth.subprocess, "run", fake_run)
+    monkeypatch.setattr(gh_run.subprocess, "run", fake_run)
     issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "7")
     assert issue is not None
     return issue
