@@ -160,7 +160,7 @@ def _attempt_that_changes(
     def reached(_branch: str) -> None:
         raise _ReachedError
 
-    monkeypatch.setattr(runner, "_ensure_delivery_trailers", reached)
+    monkeypatch.setattr(runner, "_retrail", reached)
     task = Task(id="t-GH-1029", organization_id="o", project_id="p", external_id="GH-1029", title="t")
     attempt = Attempt(id="a-1", task_id=task.id)
 
