@@ -2480,7 +2480,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         the follow stream shows the clean-up as it happened; best-effort like
         every runner event.
         """
-        leftovers = [info for info in proc.processes_with_cwd(self._active_dir()) if info.owner is not None]
+        leftovers = proc.leftovers(self._active_dir())
         if not leftovers:
             return
         for info in leftovers:

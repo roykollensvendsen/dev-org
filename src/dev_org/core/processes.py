@@ -113,12 +113,62 @@ def processes_with_cwd(folder: pathlib.Path) -> list[ProcessInfo]:
     return found
 
 
+def _parent_of(pid: int) -> int:
+    """The parent's process id, or 0 when the kernel no longer shows it."""
+    try:
+        stat = (_PROBE_ROOT / str(pid) / "stat").read_text()
+    except OSError:
+        return 0
+    # The command sits in parentheses and may hold spaces; the parent follows it.
+    fields = stat.rpartition(")")[2].split()
+    return int(fields[1]) if len(fields) > 1 and fields[1].isdigit() else 0
+
+
+def _ancestors(pid: int) -> set[int]:
+    """Every process above ``pid``, up to the first process."""
+    found: set[int] = set()
+    parent = _parent_of(pid)
+    while parent > 1 and parent not in found:
+        found.add(parent)
+        parent = _parent_of(parent)
+    return found
+
+
+def spared(pid: int) -> bool:
+    """Whether ``pid`` must never be ended, owner mark or not (issue #1987).
+
+    A tmux server holds every window dev-org runs in, and the processes
+    above this one are what it runs under. On 15 December the ``devorg``
+    tmux server was started from an engine session inside a delivery
+    folder, so it carries the owner mark and that folder as its working
+    directory: a leftover by every other sign. The shell tmux runs in
+    each window is spared too, since ending it closes the window.
+    """
+    return _is_tmux(pid) or _is_tmux(_parent_of(pid)) or pid in _ancestors(os.getpid())
+
+
+def _is_tmux(pid: int) -> bool:
+    """Whether ``pid`` runs tmux; a shell tmux runs in a window is spared with it."""
+    program = _command_of(pid).split(" ", 1)[0] if pid > 0 else ""
+    return pathlib.PurePath(program).name.startswith("tmux")
+
+
+def leftovers(folder: pathlib.Path) -> list[ProcessInfo]:
+    """The marked processes in ``folder`` a delivery may end: never a spared one."""
+    return [info for info in processes_with_cwd(folder) if info.owner is not None and not spared(info.pid)]
+
+
 def kill(pid: int) -> None:
-    """Stop one process with SIGKILL; best-effort, a missing process is fine."""
+    """Stop one process with SIGKILL; best-effort, a missing process is fine.
+
+    A process :func:`spared` names is left running.
+    """
+    if spared(pid):
+        return
     try:
         os.kill(pid, signal.SIGKILL)
     except OSError, ValueError:
         return
 
 
-__all__ = ["ProcessInfo", "kill", "process_owner", "processes_with_cwd"]
+__all__ = ["ProcessInfo", "kill", "leftovers", "process_owner", "processes_with_cwd", "spared"]

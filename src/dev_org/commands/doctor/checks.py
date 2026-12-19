@@ -477,7 +477,8 @@ def _leftover_process_note() -> Row | None:
         for info in proc.processes_with_cwd(folder):
             if info.owner == "":
                 command = f" ({info.command})" if info.command else ""
-                found.append(f"{info.pid}{command} in {folder.name}")
+                kept = ", spared: dev-org never ends it" if proc.spared(info.pid) else ""
+                found.append(f"{info.pid}{command}{kept} in {folder.name}")
     if not found:
         return None
     shown = ", ".join(found)
