@@ -47,6 +47,7 @@ from dev_org.commands.status.gather import (
 )
 from dev_org.commands.status.render import (
     _in_flight_line,
+    _refusal_lines,
     _state_line,
     entry_document,
     needs_body,
@@ -160,6 +161,7 @@ __all__ = [
     "_last_sign",
     "_needs_you_kind",
     "_now",
+    "_refusal_lines",
     "_state_line",
     "_store",
     "entry_document",
