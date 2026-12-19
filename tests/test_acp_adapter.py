@@ -25,6 +25,7 @@ from types import SimpleNamespace
 import pytest
 
 from dev_org.agents.acp import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter
+from dev_org.agents.acp.process import scratch_name
 
 
 def _fake_process() -> SimpleNamespace:
@@ -254,7 +255,7 @@ def test_the_engine_starts_inside_the_attempt_work_folder_and_tmpdir_points_ther
     scratch = str(adapter._scratch)  # noqa: SLF001 - direct contract test
     assert captured["cwd"] == scratch
     assert env["TMPDIR"] == scratch
-    assert (tmp_path / adapter._scratch_name("t-GH-823")).exists()  # noqa: SLF001
+    assert (tmp_path / scratch_name("t-GH-823")).exists()
     adapter._remove_scratch()  # noqa: SLF001
     assert not pathlib.Path(scratch).exists()
 

@@ -21,6 +21,7 @@ import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 from dev_org import service as service_module
 from dev_org import settings
 from dev_org.agents.acp import AcpAdapter
+from dev_org.agents.acp.process import scratch_name
 from dev_org.core import delivery as delivery_module
 from dev_org.state import forms
 
@@ -168,7 +169,7 @@ def test_the_adapter_nests_an_attempts_scratch_in_the_work_folder() -> None:
         scratch = adapter._make_scratch(SimpleNamespace(id="t-GH-42", title="t"))  # noqa: SLF001
         assert scratch is not None
         assert str(scratch).startswith(str(pathlib.Path(td)))
-        assert scratch.name == adapter._scratch_name("t-GH-42")  # noqa: SLF001
+        assert scratch.name == scratch_name("t-GH-42")
         adapter._remove_scratch()  # noqa: SLF001
         assert not scratch.exists()
 

@@ -15,15 +15,12 @@ mirror those operations.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import shutil
-import signal
 import subprocess as sp
-import tempfile
 import time
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -34,6 +31,7 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
+from dev_org.agents.acp import process as engine_process
 from dev_org.agents.acp import subjects, trace
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, decided_first
@@ -44,14 +42,11 @@ from dev_org.agents.protocol import (
     EngineError,
     ModelUnknownError,
     SessionUsage,
-    attempt_mark,
 )
-from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
 from dev_org.agents.retry_count import RetryCount
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
-from dev_org.state import forms
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -78,21 +73,6 @@ _MODEL_UNKNOWN_MARKERS = (
 def _report_written(workspace: str) -> bool:
     """Whether the engine left its report where the delivery reads it (t-GH-951)."""
     return (Path(workspace) / ".devorg" / "report.json").is_file()
-
-
-def _end_process_group(pgid: int) -> None:
-    """Kill every process left in an engine session's group; gone is fine.
-
-    The session ends when its connection closes, whatever ended it (the
-    engine finished, its time ran out, or it crashed); everything the engine
-    started in its own group dies with it, so no child outlives the session
-    (t-GH-879). ``OSError`` covers a group already gone or one a test may not
-    touch, and either way yields the same clean result.
-    """
-    try:
-        os.killpg(pgid, signal.SIGKILL)
-    except OSError:
-        return
 
 
 class AcpAdapter:
@@ -210,52 +190,13 @@ class AcpAdapter:
         )
 
     def _engine_environment(self, workspace: str | None = None) -> dict[str, str]:
-        """The spawned engine's environment: the owner mark plus the settings' key.
-
-        Only what the settings named enters the child's environment. The ACP
-        SDK already trims the environment to a few base variables, and this
-        dict adds exactly the settings' platform key — never an ambient
-        ``OPENAI_API_KEY``, so a foreign credential in the caller's
-        environment cannot leak into the delivery session (ADR-DEV-039,
-        t-GH-436).
-
-        With an attempt's working tree (``workspace``, or the one this
-        adapter last started), the engine also gets that attempt's own
-        dev-org home (#647, ``forms.attempt_sandbox``): a ``dev-org stop``
-        or ``dev-org interrupt`` the model runs, or a test it starts, lands
-        in the attempt, never in the operator's ``loop-stop`` or
-        ``follow.jsonl``. Only dev-org's folders move; the engine's own
-        ``XDG_*`` folders, where it keeps its login, are left alone.
-        """
-        env = {OWNER_ENV: str(os.getpid()), **attempt_mark(self._current_attempt_id)}  # issue #1252
-        tree = workspace or self._workspace
-        if tree:
-            env.update(forms.attempt_sandbox(tree))
-        env.update(self.engine_env)
-        # The engine keeps its own scratch in this attempt's folder under the
-        # work folder (t-GH-823): ``TMPDIR`` points at it, and the process
-        # starts in it, so nothing the engine writes transiently lands in
-        # ``/tmp`` (which lives in memory on the rig); the adapter removes it when the attempt ends.
-        if self._scratch is not None:
-            scratch = str(self._scratch)
-            env["TMPDIR"] = scratch
-            env.setdefault("TMP", scratch)
-        # t-GH-688: a delivery engine must never reach the operator's tmux
-        # server — on 2026-12-11 a delivery experimenting with tmux commands
-        # while the server died helped take the operator's whole session
-        # group down. Strip TMUX and give the engine its own throwaway TMUX_TMPDIR, so any
-        # ``tmux`` a model runs creates its own isolated server, unable to touch the operator's.
-        env.pop("TMUX", None)
-        env["TMUX_TMPDIR"] = tempfile.mkdtemp(prefix="dev-org-engine-tmux-")
-        # On 2026-12-14 a delivery engine opened pull request #881 itself,
-        # through the owner's own GitHub login, outside dev-org's gates. The
-        # engine writes code; only dev-org speaks to GitHub. Point the GitHub
-        # command line at an empty settings folder and carry no token, so any
-        # ``gh`` the model runs is not logged in.
-        for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"):
-            env.pop(name, None)
-        env["GH_CONFIG_DIR"] = tempfile.mkdtemp(prefix="dev-org-engine-gh-")
-        return scrub_python_env(env, tree)  # never the operator's Python (issue #1311)
+        """The spawned engine's environment, built from this adapter's state (the ``process`` module)."""
+        return engine_process.engine_environment(
+            attempt_id=self._current_attempt_id,
+            workspace=workspace or self._workspace,
+            engine_env=self.engine_env,
+            scratch=self._scratch,
+        )
 
     @asynccontextmanager
     async def _connection(self) -> AsyncIterator[ClientSideConnection]:
@@ -288,77 +229,24 @@ class AcpAdapter:
                 process,
             ):
                 engine_pid = getattr(process, "pid", None)
-                engine_pgid = self._adopt_engine_group(engine_pid) if isinstance(engine_pid, int) else None
+                engine_pgid = None
+                if isinstance(engine_pid, int):
+                    engine_pgid = engine_process.adopt_engine_group(engine_pid)
                 await conn.initialize(protocol_version=1)
                 yield conn
         finally:
             if engine_pgid is not None:
-                _end_process_group(engine_pgid)
-
-    @staticmethod
-    def _adopt_engine_group(pid: int) -> int | None:
-        """Put an engine process in a process group of its own, or None.
-
-        The SDK spawns the engine without a session of its own, so it starts
-        in dev-org's group. Moving it to a group of its own (its pid is its
-        group id) means everything it later starts shares that group, which
-        dev-org ends with the session. A process that is already its own
-        leader (or that cannot be moved) keeps whatever group it has, and its
-        pid is still that group's id, so the group is ended the same way.
-        ``None`` when the process is gone or its pid is not a group id: then
-        there is no group to end (t-GH-879).
-        """
-        with suppress(OSError):
-            os.setpgid(pid, pid)  # already its own leader or gone; the pid may name its group
-        try:
-            group = os.getpgid(pid)
-        except OSError:
-            return None
-        return pid if group == pid else None
-
-    @staticmethod
-    def _scratch_name(task_id: str) -> str:
-        """The name of one attempt's scratch folder under the work folder.
-
-        The name is the task's lower-cased id with non-alphanumeric runs
-        collapsed to a hyphen, so it is a safe folder name on any disk. The
-        loop's start-up clean-up (t-GH-823) scans this same root and removes a
-        folder whose marker shows its owner is gone, so the name never encodes
-        a running state — the owner marker does.
-        """
-        cleaned = "-".join(part for part in re.split(r"\W+", task_id.lower()) if part)
-        return cleaned or "scratch"
+                engine_process.end_process_group(engine_pgid)
 
     def _make_scratch(self, task: Task) -> Path | None:
-        """Create this attempt's scratch folder under the work folder, or None.
-
-        With no configured work folder there is nothing to keep scratch in, and
-        the engine keeps its old behavior (its own temporary folders); a real
-        delivery always has one. The attempt's owner pid is written into a
-        marker file, so a later loop start-up can see who owned the scratch and
-        remove it once that process is gone (t-GH-823).
-        """
-        if self.scratch_root is None:
-            return None
-        scratch = self.scratch_root / self._scratch_name(task.id)
-        scratch.mkdir(parents=True, exist_ok=True)
-        with suppress(OSError):
-            (scratch / ".owner").write_text(str(os.getpid()), encoding="utf-8")
-        self._scratch = scratch
-        return scratch
+        """Create this attempt's scratch folder under the work folder, or None (t-GH-823)."""
+        self._scratch = engine_process.make_scratch(self.scratch_root, task.id)
+        return self._scratch
 
     def _remove_scratch(self) -> None:
-        """Remove this attempt's scratch folder, whatever the attempt did.
-
-        The root of the engine's own scratch lives under the work folder and
-        is removed when the attempt ends (t-GH-823), so nothing the engine
-        wrote transiently is left to fill the disk. Best-effort: a removal
-        that fails is not allowed to fail the delivery.
-        """
-        if self._scratch is None:
-            return
+        """Remove this attempt's scratch folder, whatever the attempt did (t-GH-823)."""
         try:
-            shutil.rmtree(self._scratch, ignore_errors=True)
+            engine_process.remove_scratch(self._scratch)
         finally:
             self._scratch = None
 
