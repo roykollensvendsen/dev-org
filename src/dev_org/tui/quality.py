@@ -30,7 +30,7 @@ from textual.widgets import DataTable, Static
 from dev_org.commands.quality import commit_of
 from dev_org.state import forms
 from dev_org.tui import quality_rows
-from dev_org.tui.widgets import Table
+from dev_org.tui.quality_table import QualityTable
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -123,12 +123,6 @@ class Explain(ModalScreen[None]):
     def action_close(self) -> None:
         """Back to the tab."""
         self.dismiss(None)
-
-
-class QualityTable(Table):
-    """The grade tree; Enter folds a layer out or in instead of opening a row."""
-
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "fold out/in")]
 
 
 class QualityTab(Vertical, can_focus=True):
