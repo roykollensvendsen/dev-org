@@ -103,6 +103,8 @@ class DevOrgTop(App):
                 self.refreshing = True
                 self.run_worker(self.reload, thread=True, group="refresh")
             return
+        if self.world.real:
+            return  # a real world with no reader stays as it was read, never simulated
         for _ in range(self.speed):
             self.world.tick()
 

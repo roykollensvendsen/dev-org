@@ -367,6 +367,15 @@ def test_repeated_skips_fold_into_one_row_until_the_reason_changes() -> None:
         assert "opened a PR" in shown
 
 
+def test_a_timer_tick_before_the_speed_is_set_does_not_crash_a_real_world() -> None:
+    """The refresh timer once ran the demo on real data and raised on an empty max()."""
+    world = model.real_world([], now=NOW, lanes=1, zone=UTC)
+    app = DevOrgTop(world)
+    before = list(world.events)
+    app.tick()
+    assert world.events == before, "real data is never simulated forward"
+
+
 def _live_pick() -> list[dict[str, object]]:
     """A pick as the loop writes it to its trace, then the engine it chose (issue #1387)."""
     payload = {"external_id": "1376", "title": "The merge pass", "attempt": 1, "lane": "a"}
