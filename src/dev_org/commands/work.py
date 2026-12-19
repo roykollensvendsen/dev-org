@@ -42,6 +42,7 @@ from dev_org.core.ci_handback import (
     CiHandback,
     dropping_closed_drafts,
     holding_red_drafts,
+    main_failures_from,
     releasing,
     review_or_ci,
 )
@@ -57,7 +58,7 @@ from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     holding_on,
-    main_failures_on,
+    main_logs_on,
     open_prs_on,
     red_partials_released_on,
     red_prs_on,
@@ -427,7 +428,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         source=red_run_source(board),
         give_up=releasing(give_up_on(board), ready_on_ci_round.WAITING.release_handback),
         rerun=rerun_on(board),
-        main_failures=main_failures_on(board),
+        main_failures=main_failures_from(main_logs_on(board)),
         emit=noting(loop.on_event),
         released=same_failure.MEMORY.record,
         # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).
