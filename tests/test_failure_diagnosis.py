@@ -1,0 +1,112 @@
+"""An unexplained failure gets one diagnosis session that names its cause (t-GH-1982)."""
+
+from __future__ import annotations
+
+from dev_org.core.failure_diagnosis import DIAGNOSED, FailureDiagnosis, passing, read_result
+
+
+def _record(error: str, *, day: str = "2026-12-19", pr: str = "1633") -> dict[str, object]:
+    return {
+        "event_type": "loop.merge_failed",
+        "occurred_at": f"{day}T03:49:42+00:00",
+        "payload": {"pr": pr, "error": error, "head": "abc"},
+    }
+
+
+class _Engine:
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.prompts: list[str] = []
+
+    def diagnose(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        return self.answer
+
+
+_FIX = 'Hypotheses...\nDIAGNOSIS: {"result": "pr", "ref": "2001", "cause": "the hunk folder is reused"}'
+
+
+_Events = list[tuple[str, dict[str, object]]]
+
+
+def _guard(answer: str = _FIX, limit: int = 10) -> tuple[FailureDiagnosis, _Engine, _Events]:
+    events: _Events = []
+    engine = _Engine(answer)
+    guard = FailureDiagnosis(engine, lambda name, payload: events.append((name, payload)), limit)
+    return guard, engine, events
+
+
+def test_an_unexplained_failure_starts_a_session_with_its_trace() -> None:
+    guard, engine, _ = _guard()
+    before = {"event_type": "loop.cycle", "occurred_at": "2026-12-19T03:40:00+00:00", "payload": {"n": 7}}
+    diagnosed = guard.consider(_record("Directory not empty"), [before])
+    assert diagnosed is not None
+    assert len(engine.prompts) == 1
+    text = engine.prompts[0]
+    assert "loop.merge_failed" in text
+    assert "pr:1633" in text
+    assert "Directory not empty" in text
+    assert '"n": 7' in text
+    assert "refutable hypotheses" in text
+    assert "cheapest check" in text
+
+
+def test_the_diagnosis_records_the_fix_and_the_cause() -> None:
+    guard, _, events = _guard()
+    guard.consider(_record("Directory not empty"))
+    assert events == [
+        (
+            DIAGNOSED,
+            {
+                "step": "loop.merge_failed",
+                "subject": "pr:1633",
+                "outcome": "Directory not empty",
+                "state": "abc",
+                "result": "pr",
+                "ref": "2001",
+                "cause": "the hunk folder is reused",
+            },
+        )
+    ]
+
+
+def test_an_issue_ending_and_an_unreadable_ending_are_told_apart() -> None:
+    assert read_result('DIAGNOSIS: {"result": "issue", "ref": "7", "cause": "c"}') == ("issue", "7", "c")
+    assert read_result("I could not tell") == ("none", "", "")
+    assert read_result("DIAGNOSIS: {broken") == ("none", "", "")
+
+
+def test_a_passing_cause_is_retried_without_a_diagnosis() -> None:
+    guard, engine, events = _guard()
+    errors = ("Read timed out", "HTTP 502 Bad Gateway", "API rate limit exceeded", "429 Too Many Requests")
+    for error in errors:
+        assert passing(error)
+        assert guard.consider(_record(error)) is None
+    assert engine.prompts == []
+    assert events == []
+
+
+def test_a_failure_is_diagnosed_once() -> None:
+    guard, engine, _ = _guard()
+    assert guard.consider(_record("Directory not empty")) is not None
+    assert guard.consider(_record("Directory not empty")) is None
+    assert len(engine.prompts) == 1
+
+
+def test_a_restart_remembers_earlier_diagnoses_from_the_trace() -> None:
+    first, _, events = _guard()
+    first.consider(_record("Directory not empty"))
+    name, payload = events[0]
+    trace = [{"event_type": name, "occurred_at": "2026-12-19T04:00:00+00:00", "payload": payload}]
+    second, engine, _ = _guard()
+    assert second.replay([*trace, _record("Directory not empty")]) == []
+    assert engine.prompts == []
+
+
+def test_no_more_sessions_than_the_daily_limit() -> None:
+    guard, engine, events = _guard(limit=2)
+    for pr in ("1", "2", "3"):
+        guard.consider(_record("boom", pr=pr))
+    assert len(engine.prompts) == 2
+    assert events[-1][0] == "failure.diagnosis_capped"
+    assert guard.consider(_record("boom", pr="3", day="2026-12-20")) is not None
