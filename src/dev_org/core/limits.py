@@ -443,6 +443,22 @@ def time_verdict(limits: Limits, durations_s: Sequence[int], *, judged_s: int = 
     return "set"
 
 
+def split_for_time(
+    limits: Limits, durations_by_issue: Mapping[str, Sequence[int]], *, judged_s: int = 0
+) -> tuple[str, ...]:
+    """The issues the loop asks to split because more time did not help them.
+
+    ``durations_by_issue`` maps each open issue to its attempt durations, oldest
+    first. Issue #1781 found five attempts that ran to their time; one of them
+    (issue #1668) ran out again with twice the time, so its verdict is a split.
+    """
+    return tuple(
+        issue
+        for issue, durations in durations_by_issue.items()
+        if time_verdict(limits, durations, judged_s=judged_s) == "split"
+    )
+
+
 def lanes_line(places: Places | None, running_at_once: int) -> str:
     """Name the lane count and what set it, for the loop's start line and ``dev-org flow``."""
     lanes = lanes_for(places, running_at_once)
