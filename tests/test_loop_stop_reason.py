@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import signal
+import subprocess
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,9 +16,9 @@ from dev_org.commands import loop_stop_reason
 from dev_org.core.board_loop import BoardLoop
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from dev_org.core.board import BoardIssue
+
+WATCH = Path(__file__).parent.parent / "scripts" / "night-watch.sh"
 
 
 class _Drain:
@@ -87,3 +91,23 @@ def test_a_clean_end_writes_its_exit_code(tmp_path: Path) -> None:
     exit_file = tmp_path / "loop-exit"
     assert loop_stop_reason.exit_noted(lambda: 0, exit_file) == 0
     assert exit_file.read_text(encoding="utf-8").startswith("code=0\n")
+
+
+def test_the_watch_logs_the_old_loops_exit_code_and_reason(tmp_path: Path) -> None:
+    script = WATCH.read_text(encoding="utf-8")
+    match = re.search(r"^log_old_loop_end\(\) \{.*?^\}", script, re.MULTILINE | re.DOTALL)
+    assert match is not None
+    events = tmp_path / "follow.jsonl"
+    events.write_text(json.dumps({"event": "loop.stopped", "payload": {"reason": "signal SIGHUP"}}) + "\n")
+    (tmp_path / "loop-exit").write_text("code=0\npid=1\n")
+    log = tmp_path / "watch.log"
+    shell = f'log() {{ printf "%s\\n" "$*" >>"$LOG"; }}\n{match.group(0)}\nlog_old_loop_end\n'
+    env = {
+        "PATH": os.environ["PATH"],
+        "LOG": str(log),
+        "LOOP_EVENTS": str(events),
+        "LOOP_EXIT": str(tmp_path / "loop-exit"),
+    }
+    subprocess.run(["bash", "-c", shell], env=env, check=True)
+    assert log.read_text() == "old loop ended: exit code 0; reason: signal SIGHUP\n"
+    assert not (tmp_path / "loop-exit").exists()
