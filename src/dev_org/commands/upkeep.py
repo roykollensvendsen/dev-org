@@ -203,29 +203,39 @@ def _split_row(row: dict[str, Any], recent: list[dict[str, Any]], waiting: list[
         row["did"] += f", {failed} failed"
 
 
+def _ran(kind: str, runs: int, achieved: int, failed: int) -> tuple[str, str]:
+    """What a job that ran in 24 hours did, and whether it failed or ran without effect."""
+    did = f"{achieved} of {runs} did something" if kind in ("split", "refill") else f"{achieved} done"
+    did += f", {failed} failed" if failed else ""
+    return did, "bad" if failed or (runs >= IDLE_RUNS and achieved == 0) else "ok"
+
+
+def _last_day(
+    kind: str, rs: list[dict[str, Any]], fail_events: list[str], now: datetime
+) -> tuple[list[dict[str, Any]], int, int]:
+    """A job's records of the last 24 hours, how many achieved something, and how many failed."""
+    day = now - timedelta(hours=24)
+    recent = [e for e in rs if oslo(e["occurred_at"]) >= day]
+    achieved = sum(1 for e in recent if what(kind, e)[1])
+    failed = sum(1 for e in recent if e["event_type"] in fail_events)
+    return recent, achieved, failed
+
+
+def _unseen(rs: list[dict[str, Any]], untimed: int) -> tuple[str, str]:
+    """A job with no record in 24 hours is unseen: nothing shows it still runs."""
+    if rs:
+        return "nothing in 24 h", "unseen"
+    return (f"{untimed} records without a time" if untimed else "not recorded"), "unseen"
+
+
 def job_row(
     i: int, rs: list[dict[str, Any]], untimed: int, now: datetime, waiting: list[int]
 ) -> dict[str, Any]:
     """One job's row: its state, what it did in 24 hours and its last ten runs."""
     name, trigger, _ok, fail_events, kind = JOBS[i]
     rs = sorted(rs, key=lambda e: e["occurred_at"])
-    day = now - timedelta(hours=24)
-    recent = [e for e in rs if oslo(e["occurred_at"]) >= day]
-    achieved = sum(1 for e in recent if what(kind, e)[1])
-    failed = sum(1 for e in recent if e["event_type"] in fail_events)
-    if not rs:
-        did = f"{untimed} records without a time" if untimed else "not recorded"
-        state = "unseen"
-    elif not recent:
-        # A job that wrote nothing in 24 hours is unseen too: nothing shows it still runs.
-        did, state = "nothing in 24 h", "unseen"
-    else:
-        if kind in ("split", "refill"):
-            did = f"{achieved} of {len(recent)} did something"
-        else:
-            did = f"{achieved} done" if recent else "nothing in 24 h"
-        did += f", {failed} failed" if failed else ""
-        state = "bad" if failed or (len(recent) >= IDLE_RUNS and achieved == 0) else "ok"
+    recent, achieved, failed = _last_day(kind, rs, fail_events, now)
+    did, state = _ran(kind, len(recent), achieved, failed) if recent else _unseen(rs, untimed)
     row: dict[str, Any] = {
         "job": name,
         "trigger": trigger,
