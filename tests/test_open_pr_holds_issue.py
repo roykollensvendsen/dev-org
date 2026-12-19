@@ -11,10 +11,11 @@ import json
 
 from dev_org import service as cli
 from dev_org.core.board import BoardIssue, closed_by_body, issues_held_by_open_prs, wait_reasons
+from dev_org.core.workspace import leftovers
 
 
 def _branch_issue(branch: str) -> str:
-    return cli._branch_issue_number(branch)  # noqa: SLF001 - the real branch reader
+    return leftovers.branch_issue_number(branch)
 
 
 def test_the_loops_own_branch_holds_its_issue() -> None:

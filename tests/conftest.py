@@ -37,6 +37,7 @@ from dev_org import loop_control, service, settings
 from dev_org.core import tmux_ending
 from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.core.merge import model as merge_model
+from dev_org.core.workspace import leftovers
 from dev_org.follow import watch as follow_watch
 from dev_org.state import forms
 
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 #: The helpers that change the machine for real. The loop's start-up clean-up
 #: is their only caller, and a test reaches them by running the ``work``
 #: command without replacing that step.
-DESTRUCTIVE_HELPERS = ("_kill_process", "_remove_worktree", "_discard_branch")
+DESTRUCTIVE_HELPERS = ("kill_process", "remove_worktree", "discard_branch")
 
 #: The explicit go for a test that starts a real engine.
 REAL_ENGINES_ENV = "DEVORG_REAL_ENGINES"
@@ -143,14 +144,14 @@ def the_machine_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         def refused(*_args: object, **_kwargs: object) -> None:
             reached.append(name)
             pytest.fail(
-                f"this test reached service.{name}, which changes the machine for real; "
+                f"this test reached leftovers.{name}, which changes the machine for real; "
                 "replace the loop's clean-up step in the test instead"
             )
 
         return refused
 
     for name in DESTRUCTIVE_HELPERS:
-        monkeypatch.setattr(service, name, refuse(name))
+        monkeypatch.setattr(leftovers, name, refuse(name))
     yield reached
     if reached:
         pytest.fail(f"this test reached {', '.join(reached)}, which change the machine for real")
