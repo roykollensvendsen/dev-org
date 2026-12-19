@@ -33,6 +33,7 @@ from dev_org import profile as pf
 from dev_org.cli_shell import CliError, Exit
 from dev_org.core.message_channel import MessageChannel
 from dev_org.follow import watch as follow_watch
+from dev_org.sinks import records as sinks_records
 from dev_org.state.messages import MessageInbox
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
@@ -190,7 +191,7 @@ def test_store_helpers_refuse_without_hub_credentials(monkeypatch: pytest.Monkey
     assert cli._durable_store() is None  # noqa: SLF001
     assert cli._durable_events() is None  # noqa: SLF001
     assert follow_watch._durable_follow_batch(None) is None  # noqa: SLF001
-    assert cli._durable_event_sink() is None  # noqa: SLF001
+    assert sinks_records.durable_event_sink() is None
     assert calls == [], "a session context opened a direct database connection"
 
     _clear(monkeypatch)
