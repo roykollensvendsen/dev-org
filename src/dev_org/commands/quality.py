@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell
+from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality, quality_history, quality_jobs, quality_profile
@@ -165,6 +165,8 @@ def quality_command(args: argparse.Namespace) -> int:
     if getattr(args, "history", False):
         _print_history(getattr(args, "module", None))
         return 0
+    if getattr(args, "backfill", False):
+        return _backfill(getattr(args, "days", None))
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(kept_or_measured(Path.cwd()), indent=2))
         return 0
@@ -179,6 +181,21 @@ def quality_command(args: argparse.Namespace) -> int:
         cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents_path()}")
         return 0
     _print_lines(doc)
+    return 0
+
+
+def _backfill(days: str | None) -> int:
+    """Rebuild the history for the last ``days`` days of main, one measurement at a time."""
+    if not (days or "").isdigit() or int(days or 0) < 1:
+        raise cli_shell.usage(
+            f"--days must be a whole number of days, not {days!r}",
+            why="--backfill measures the last commit of each of the last N days on main",
+            next_step="run dev-org quality --backfill --days 14",
+        )
+    added = quality_backfill.backfill(Path.cwd(), int(days or 0), history_path(), document)
+    for sha in added:
+        cli_shell.result(f"rebuilt: {sha[:8]} in {history_path()}")
+    cli_shell.result(f"rebuilt {len(added)} day(s); the other days were in the history already")
     return 0
 
 

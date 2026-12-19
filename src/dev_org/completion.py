@@ -466,6 +466,8 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--record",), "append this commit's record to the history, once", action="store_true"),
         Option(("--history",), "print the quality history as JSON", action="store_true"),
         Option(("--module",), "with --history: one line per kept record for this module"),
+        Option(("--backfill",), "rebuild the history from past days on main", action="store_true"),
+        Option(("--days",), "with --backfill: how many past days to rebuild"),
     ),
     "stats": (
         Option(("--window",), "the window: 24h, 48h or 7d (default 24h)"),
