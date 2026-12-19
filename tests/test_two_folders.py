@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.commands import doctor
+from dev_org.commands.doctor import checks as doctor
 from dev_org.core import delivery
 from dev_org.state import forms
 

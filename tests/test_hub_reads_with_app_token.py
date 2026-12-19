@@ -27,7 +27,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 #: Calls in these files that deliberately run as the operator's own login.
 OWN_LOGIN = {
     # doctor checks that *your* account may write to the repository.
-    "commands/doctor.py",
+    "commands/doctor/checks.py",
 }
 
 BOARD = [{"number": 5, "title": "a slice", "labels": [], "body": "## Why\n\nNeeded.\n"}]
