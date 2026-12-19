@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.review_retry import CONFLICT_EVENT, Review, SentBack, changes_requested
+from dev_org.core.sent_back import CONFLICT_EVENT, Review, SentBack, changes_requested
 from dev_org.gateway.conflict_hunks import trial_rebase_hunks
 
 if TYPE_CHECKING:
