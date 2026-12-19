@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import status as _status
+from dev_org.commands.status import gather as _status
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
