@@ -24,6 +24,8 @@ from dev_org.core.log import (
     measure_delivery_work,
 )
 from dev_org.follow import watch as follow_watch
+from dev_org.follow.trace import _event_from_trace
+from dev_org.sinks import records as sink_records
 from dev_org.state.log_exporter import LogExporter
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
@@ -46,7 +48,7 @@ class _FakeDurable:
         """Append one trace-shaped record as an Event, like the durable sink."""
         task_id = str(record.get("task_id") or "")
         attempt_id = str(record.get("attempt_id") or "")
-        self.events.append(cli._event_from_trace(record, task_id=task_id, attempt_id=attempt_id))  # noqa: SLF001
+        self.events.append(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
 
     def read_follow_batch(self, _cursor: int | None) -> tuple[list[Event], int, bool]:
         """The whole log as ``follow`` sees it: events, new high-water, fresh."""
@@ -272,7 +274,7 @@ def test_a_partial_gateway_reply_is_partial_not_a_guess() -> None:
 def test_the_delivery_runner_feeds_the_durable_without_reconstruct(tmp_path, monkeypatch, capsys) -> None:
     """A delivery's own events reach the durable store, so follow reads them.
 
-    Continuity (t-GH-619 acceptance): after ``_delivery_event_sink`` writes a
+    Continuity (t-GH-619 acceptance): after ``delivery_event_sink`` writes a
     delivery event, a fresh follow reads it from the durable with no
     ``reconstruct`` call. Red on the old code — the sink wrote only the recovery
     trace, the durable stayed empty.
@@ -280,11 +282,11 @@ def test_the_delivery_runner_feeds_the_durable_without_reconstruct(tmp_path, mon
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
-    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
+    monkeypatch.setattr(sink_records, "durable_event_sink", staticmethod(lambda: durable.write))
     monkeypatch.setattr(follow_watch, "_durable_follow_batch", staticmethod(durable.read_follow_batch))
     cursor_path = follow_watch._follow_cursor_path("reader-a")  # noqa: SLF001 - direct helper test
 
-    cli._delivery_event_sink()(_delivery_record())  # noqa: SLF001 - the delivery writes one event
+    sink_records.delivery_event_sink(tmp_path / "follow.jsonl")(_delivery_record())
 
     had, _identity = follow_watch._follow_once(cursor_path)  # noqa: SLF001 - a fresh follow, no reconstruct
     assert had is True  # the durable event was shown
@@ -303,7 +305,7 @@ def test_the_loop_audit_sink_feeds_the_durable_store(tmp_path, monkeypatch) -> N
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
-    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
+    monkeypatch.setattr(sink_records, "durable_event_sink", staticmethod(lambda: durable.write))
 
     sink = cli._loop_event_sink()  # noqa: SLF001 - direct helper test
     sink("loop.picked", {"external_id": "94", "title": "Tool registry"})
@@ -324,7 +326,7 @@ def test_a_recorded_session_start_feeds_the_durable_store(tmp_path, monkeypatch)
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
     durable = _FakeDurable()
-    monkeypatch.setattr(cli, "_durable_event_sink", staticmethod(lambda: durable.write))
+    monkeypatch.setattr(sink_records, "durable_event_sink", staticmethod(lambda: durable.write))
 
     cli._record_session_start(  # noqa: SLF001 - direct helper test
         {

@@ -1,0 +1,16 @@
+# The journal event sinks (MOD-R2, issue #1935, docs/design/module-map.md
+# slice S8): turning loop, delivery and merge events into journal records,
+# and the best-effort writers that store them in the log, the follow trace
+# and the durable store.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.sinks"
+uses = [
+    "dev_org.core.log",
+    "dev_org.follow.trace",
+    "dev_org.hub_log",
+    "dev_org.profile",
+    "dev_org.state",
+]

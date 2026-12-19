@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, hub_log, hub_repo, settings
+from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, hub_repo, settings
 from dev_org import loop_control as _loop_control
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -101,7 +101,6 @@ from dev_org.core.limits import LimitsError
 from dev_org.core.log import (
     DeliveryWork,
     FileLogStore,
-    LogError,
     LogRecord,
     make_record,
     measure_delivery_work,
@@ -118,7 +117,7 @@ from dev_org.core.slice_parser import parse_issue
 from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
-from dev_org.follow.trace import _event_from_trace, _load_trace, _read_trace_records, _TraceTail
+from dev_org.follow.trace import _load_trace, _read_trace_records, _TraceTail
 from dev_org.follow.watch import _durable_events
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
 from dev_org.gateway.board_read import reads as _board_reads
@@ -155,8 +154,9 @@ from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import project_settings as _project_settings
 from dev_org.settings import resolve_engine_key as _resolve_engine_key
 from dev_org.settings import scratch_dir as _scratch_dir
+from dev_org.sinks import records as sinks
 from dev_org.state import PostgresOperationJournal, forms, generations
-from dev_org.state.models import Attempt, Event, Task
+from dev_org.state.models import Attempt, Event
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
 
@@ -334,6 +334,9 @@ REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
 #: follow cursor and trace below live in it.
 CONFIG_DIR = settings.CONFIG_DIR
 
+#: The one log store (LOG-R2); the journal sinks own it (issue #1935).
+log_store = sinks.log_store
+
 
 def _install_hooks() -> None:
     """Point the checkout's ``core.hooksPath`` at the repository's own hooks.
@@ -463,262 +466,6 @@ def _validate_dispatch(node: str, model: str | None) -> None:
         raise DeliveryError(message)
 
 
-def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
-    """The one log store, from the one log setting (LOG-R2, LOG-R9).
-
-    This composition root (ADR-DEV-013) chooses the concrete store: the
-    core contract in :mod:`dev_org.core.log` knows the record shape, the
-    closed catalogue and the order, never where the store lives. The
-    place comes from ``place``, else the ``DEVORG_LOG_DIR`` setting,
-    else the operator default; a ``[log] copy`` setting copies it (t-GH-913).
-    A test writer is refused at the operator's place by the store itself.
-    """
-    return hub_log.log_store(place)
-
-
-#: The one project the log store records are written for. The log page shows
-#: one project (OD-LOG-6); dev-org delivers on its own repository.
-_LOGGED_PROJECT = "roykollensvendsen/dev-org"
-
-#: How a followed event becomes a log event: the catalogue name. Progress
-#: rows (``task.progress``) have no log line (LOG-R16), and an event with no
-#: entry here is left to the trace and the durable store, not the log page.
-#: The per-look ``loop.skipped`` bookkeeping of every waiting issue is left
-#: out too: the log page names silence in one ``idle`` line, not one refused
-#: line per waiting issue each look (LOG-R7).
-_LOG_EVENT_MAP: dict[str, str] = {
-    "loop.picked": "delivery.picked",
-    "loop.failed": "delivery.finished",
-    "delivery.ended": "delivery.finished",
-    "pr.opened": "pr.opened",
-    "pr.checks": "pr.checks",
-    "pr.merged": "pr.merged",
-    "branch.pushed": "branch.pushed",
-    "session.usage": "session.usage",
-}
-
-#: A finished reason the trace gives that is also a catalogue code; anything
-#: else falls back, so a translated ``delivery.finished`` stays readable.
-_FINISHED_REASONS = {
-    "no_change",
-    "engine_died",
-    "local_checks_failed",
-    "pr_checks_failed",
-    "conflict",
-    "out_of_time",
-}
-
-
-def _issue_from_task(task_id: str) -> int | None:
-    """The issue number a ``t-GH-<n>`` task id names, or None."""
-    match = re.match(r"^t-GH-(\d+)$", task_id.strip())
-    return int(match[1]) if match else None
-
-
-def _record_moment(value: object) -> datetime | None:
-    """One trace record's ``occurred_at`` as a datetime, or None."""
-    try:
-        return datetime.fromisoformat(str(value)) if value else None
-    except TypeError, ValueError:
-        return None
-
-
-def _log_record_for(record: dict[str, object]) -> LogRecord | None:  # noqa: C901, PLR0911, PLR0912 - one branch per catalogue event
-    """One followed event as the log page's catalogue event, or None to leave out.
-
-    The loop and the deliveries journal in the follow vocabulary; the log page
-    reads its own closed catalogue (LOG-R3). This translates one followed
-    event into that catalogue's shape, filling only what the event carried and
-    leaving the fields it did not learn as null, never guessed (LOG-R6). An
-    event with no catalogue equivalent (a progress row, a lookalike dev-org
-    bookkeeping event) is left out: the log gives a step no line for its
-    progress (LOG-R16), and these events stay in the trace and the durable
-    store that other readers use. ``None`` leaves the event out.
-    """
-    event_type = str(record.get("event_type") or "")
-    target = _LOG_EVENT_MAP.get(event_type)
-    if target is None or event_type == "task.progress":
-        return None
-    raw_payload = record.get("payload")
-    payload: dict[str, object] = raw_payload if isinstance(raw_payload, dict) else {}
-    issue = _issue_from_task(str(record.get("task_id") or ""))
-    at = _record_moment(record.get("occurred_at"))
-    if target == "delivery.picked":
-        title = payload.get("title")
-        if not isinstance(title, str):
-            title = str(record.get("title") or "")
-        priority = payload.get("priority")
-        if not isinstance(priority, int):
-            priority = 0
-        return make_record(
-            "delivery.picked",
-            _LOGGED_PROJECT,
-            {"title": title, "priority": priority, "reason": "highest_priority"},
-            issue=issue,
-            occurred_at=at,
-            text=title,
-            details=(f"why: priority {priority}, ready, depends on nothing open",),
-        )
-    if target == "delivery.finished" and event_type == "delivery.ended":
-        # The delivery's own one ``delivery.ended`` line (t-GH-851): every way a
-        # delivery ended is journaled here in plain words, carrying the step, the
-        # reason, the attempt and the PR (or that none was opened). The log page
-        # draws it as one ``delivery.finished`` line naming the reason and, when
-        # there is a pull request, that PR — so the watch shows that the delivery
-        # gave up and, when it got further, what it left.
-        reason = payload.get("reason")
-        if not isinstance(reason, str) or not reason:
-            reason = "delivery ended"
-        pr = payload.get("pr")
-        step = payload.get("step")
-        attempt = payload.get("attempt")
-        details: list[str] = []
-        if isinstance(pr, int):
-            details.append(f"pull request #{pr}")
-        if isinstance(step, str) and step:
-            details.append(f"stopped at {step}")
-        return make_record(
-            "delivery.finished",
-            _LOGGED_PROJECT,
-            {
-                "outcome": "done" if payload.get("pr_opened") is True or pr is not None else "failed",
-                "reason": reason,
-                "duration_s": None,
-                "used": {"engine_s": None, "tokens": None, "money": None},
-                "kept": None,
-                "next": None,
-            },
-            issue=issue,
-            attempt=int(attempt) if isinstance(attempt, int) else None,
-            occurred_at=at,
-            details=tuple(details),
-            claimed=("used",),
-        )
-    if target == "delivery.finished":
-        reason = payload.get("reason")
-        if not isinstance(reason, str) or reason not in _FINISHED_REASONS:
-            reason = "no_change"
-        return make_record(
-            "delivery.finished",
-            _LOGGED_PROJECT,
-            {
-                "outcome": "failed",
-                "reason": reason,
-                "duration_s": None,
-                "used": {"engine_s": None, "tokens": None, "money": None},
-                "kept": None,
-                "next": None,
-            },
-            issue=issue,
-            occurred_at=at,
-            claimed=("used",),
-        )
-    if target == "pr.opened":
-        pr = payload.get("pr")
-        if not isinstance(pr, int):
-            return None
-        return make_record(
-            "pr.opened",
-            _LOGGED_PROJECT,
-            {"pr": pr, "url": payload.get("url"), "draft": None, "labels": []},
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "pr.checks":
-        pr = payload.get("pr")
-        outcome = payload.get("outcome")
-        if not isinstance(pr, int) or not isinstance(outcome, str):
-            return None
-        return make_record(
-            "pr.checks",
-            _LOGGED_PROJECT,
-            {
-                "pr": pr,
-                "outcome": outcome,
-                "passed": payload.get("passed"),
-                "total": payload.get("total"),
-                "duration_s": None,
-                "failed": [],
-                "commit": None,
-            },
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "pr.merged":
-        pr = payload.get("pr")
-        # The loop's own merge pass hands the number as text, the delivery as
-        # an integer; both are kept as a number when numeric, never guessed.
-        if isinstance(pr, str):
-            number = pr.removeprefix("GH-").removeprefix("#")
-            pr = int(number) if number.isdigit() else pr
-        commit = payload.get("merge_commit")
-        if not isinstance(pr, int) or not isinstance(commit, str):
-            return None
-        return make_record(
-            "pr.merged",
-            _LOGGED_PROJECT,
-            {"pr": pr, "merge_commit": commit, "by": "dev-org", "rule": "green_complete_unprotected"},
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "branch.pushed":
-        branch = payload.get("branch")
-        if not isinstance(branch, str):
-            return None
-        return make_record(
-            "branch.pushed",
-            _LOGGED_PROJECT,
-            {"branch": branch, "commit": None, "rebased_at": None},
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "session.usage":
-        return make_record(
-            "session.usage",
-            _LOGGED_PROJECT,
-            {
-                "model": payload.get("model"),
-                "provider": payload.get("provider"),
-                "tokens_in": payload.get("tokens_in"),
-                "tokens_out": payload.get("tokens_out"),
-                "tokens_per_s": payload.get("tokens_per_s"),
-                "latency_ms": payload.get("latency_ms"),
-                "request_id": payload.get("request_id"),
-            },
-            issue=issue,
-            occurred_at=at,
-        )
-    return None
-
-
-def _log_store_writer() -> Callable[[dict[str, object]], None]:
-    """A best-effort writer that appends followed events to the log store.
-
-    This is how `dev-org log` comes to show the live work (t-GH-726): the loop
-    and the deliveries journal in the follow vocabulary, and this writer
-    translates each into the log page's catalogue event and stores it, so the
-    ``log`` command reads the same events as ``follow``. A record that has no
-    catalogue equivalent (a progress row) or that the catalogue refuses is
-    dropped silently, exactly as a failed trace or durable write never fails
-    the loop or the delivery (A28).
-    """
-    store = log_store()
-
-    def writer(record: dict[str, object]) -> None:
-        try:
-            translated = _log_record_for(record)
-        except LogError:
-            return
-        if translated is None:
-            return
-        try:
-            store.append(translated)
-        except LogError:
-            return
-
-    return writer
-
-
 def _loop_event_sink(
     durable: Callable[[dict[str, object]], None] | None = None,
 ) -> Callable[[str, dict[str, object]], None]:
@@ -732,8 +479,8 @@ def _loop_event_sink(
     best-effort: a trace or durable write failure never fails the loop.
     """
     trace = CONFIG_DIR / "follow.jsonl"
-    durable = _durable_event_sink() if durable is None else durable
-    log = _log_store_writer()
+    durable = sinks.durable_event_sink() if durable is None else durable
+    log = sinks.log_store_writer()
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
         # The same task id the delivery runner builds (t-GH-<number>), so the
@@ -857,7 +604,7 @@ def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     trace or log write failure never fails the merge.
     """
     trace = CONFIG_DIR / "follow.jsonl"
-    log = _log_store_writer()
+    log = sinks.log_store_writer()
 
     def sink(event_type: str, payload: dict[str, object]) -> None:
         record: dict[str, object] = {
@@ -1177,7 +924,7 @@ def _escalation_restart_tried(records: list[dict[str, object]], now: datetime) -
         if not isinstance(record, dict):
             continue
         if str(record.get("event_type") or "").startswith("loop.restart"):
-            at = _record_moment(record.get("occurred_at"))
+            at = sinks.record_moment(record.get("occurred_at"))
             if at is not None and (now - at).total_seconds() <= bound:
                 return True
     return False
@@ -1286,46 +1033,6 @@ def _last_check_time(trace: pathlib.Path) -> int | None:
     except OSError:
         return None
     return last_check_time_from(tail.splitlines())
-
-
-def _delivery_event_sink(
-    durable: Callable[[dict[str, object]], None] | None = None,
-) -> Callable[[dict[str, object]], None]:
-    """A best-effort observation writer for the delivery runner's events (t-GH-459).
-
-    The runner journals its preservation and reuse of an aborted attempt's work
-    (``attempt.preserved`` / ``attempt.reused``) through this sink, appending
-    each record to the same ``follow.jsonl`` the loop and engine already write,
-    so a preserved-and-reused delivery is observable in the follow trace. The
-    records carry the runner's own ``task_id``/``attempt_id``, shaped exactly
-    like the engine's, so they merge into one work-view row. The same record is
-    also appended to the durable store (the authoritative event sink), so the
-    runner's own events feed the durable log continuously and never wait for a
-    ``reconstruct`` (t-GH-619). ``durable`` is an optional already-built durable
-    appender shared with the engine so a delivery does not open extra
-    connections; when omitted the sink builds its own best-effort one. The sink
-    is best-effort: a trace or durable write failure never fails the delivery.
-    """
-    trace = CONFIG_DIR / "follow.jsonl"
-    durable = _durable_event_sink() if durable is None else durable
-    log = _log_store_writer()
-
-    def sink(record: dict[str, object]) -> None:
-        try:
-            with trace.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
-        except OSError:
-            return
-        # The same event reaches the log store `dev-org log` reads, so the log
-        # page shows the delivery's live work (t-GH-726); best-effort.
-        log(record)
-        if durable is not None:
-            try:
-                durable(record)
-            except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
-                return
-
-    return sink
 
 
 def _reconcile_hook(repo: str) -> Callable[[bool], list[object]]:
@@ -1852,7 +1559,7 @@ def _record_session_start(
     stops the delivery.
     """
     trace = CONFIG_DIR / "follow.jsonl"
-    durable = _durable_event_sink() if durable is None else durable
+    durable = sinks.durable_event_sink() if durable is None else durable
     node_id = str(start.get("node") or "")
     record: dict[str, object] = {
         "event_type": "session.started",
@@ -1887,53 +1594,6 @@ def _record_session_start(
             durable(record)
         except Exception:  # noqa: BLE001 - a durable-log write never stops the delivery
             return
-
-
-def _durable_event_sink() -> Callable[[dict[str, object]], None] | None:
-    """A sink that appends each observed event to the durable log (#90).
-
-    Best-effort and silent: if PostgreSQL is unreachable, events go only to
-    the JSONL trace and the delivery continues. The sink returns None (no
-    durable write) when the database cannot be reached, so the caller never
-    depends on it.
-
-    Direct durable-store reach is hub-only (issue #211): without believable hub
-    credentials no durable sink is built — event payloads fall back to the
-    trace alone.
-    """
-    if not hub_credentialed():
-        return None
-    try:
-        dsn = require_hub_dsn()
-        conn = psycopg.connect(dsn)
-    except Exception:  # noqa: BLE001 - no durable log reachable
-        return None
-    store = PostgresStore(conn)
-
-    def sink(record: dict[str, object]) -> None:
-        try:
-            task_id = str(record.get("task_id") or "")
-            if task_id and store.get_task(task_id) is None:
-                store.save_task(
-                    Task(
-                        id=task_id,
-                        organization_id=str(record.get("organization_id") or ""),
-                        project_id=str(record.get("project_id") or ""),
-                        title=str(record.get("title") or task_id),
-                    )
-                )
-            # Attribute the event to the run identity the record names (issue
-            # #193), so the durable log keeps each attempt's history separate
-            # from the task's other attempts; an event with no attempt stays
-            # task-scoped.
-            attempt_id = str(record.get("attempt_id") or "")
-            if task_id and attempt_id and store.get_attempt(attempt_id) is None:
-                store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
-            store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
-        except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
-            return
-
-    return sink
 
 
 def _verb(args: argparse.Namespace) -> str:
@@ -2280,7 +1940,7 @@ def _journal_trace_record(record: dict[str, object]) -> None:
             handle.write(json.dumps(record) + "\n")
     except OSError:
         return
-    durable = _durable_event_sink()
+    durable = sinks.durable_event_sink()
     if durable is not None:
         try:
             durable(record)
@@ -2593,7 +2253,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     # feeds the authoritative event log on one connection (t-GH-619). It is
     # None when the durable store is unreachable, in which case the trace alone
     # stays the recovery copy.
-    durable_sink = _durable_event_sink()
+    durable_sink = sinks.durable_event_sink()
     # The engine is built by its own registry entry (t-GH-1020); the service
     # names none. The session authenticates with the settings' platform key,
     # never an ambient credential (ADR-DEV-039, t-GH-436); scratch in tmp/<attempt>.
@@ -2651,7 +2311,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         last_check_time_s=_last_check_time(CONFIG_DIR / "follow.jsonl"),
         verify_commands=(DELIVERY_VERIFY_COMMAND,),
         worktrees_root=worktrees_root,
-        event_sink=_delivery_event_sink(durable=durable_sink),
+        event_sink=sinks.delivery_event_sink(CONFIG_DIR / "follow.jsonl", durable=durable_sink),
         # The work folder of DEL-R28 under the state (a ``[project]`` setting):
         # the checks write TMPDIR in this attempt's tmp/<attempt>, never /tmp (issue #1803).
         scratch_root=attempt_tmp_path(external_id),
@@ -2688,7 +2348,8 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     else:
         _record_session_start(start)
     _apply_tmux_view(start=start)
-    sink = _delivery_event_sink(durable=durable_sink)  # a stand-in forge may post no pictures (issue #1428)
+    # A stand-in forge may post no pictures (issue #1428).
+    sink = sinks.delivery_event_sink(CONFIG_DIR / "follow.jsonl", durable=durable_sink)
     after = getattr(adapter, "after_delivery", delivery_hooks.no_step)(workspace, sink)
     try:
         result = delivery_hooks.deliver_then(runner, after, external_id=external_id, attempt_id=attempt_id)
