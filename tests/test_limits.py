@@ -725,3 +725,23 @@ def test_the_loop_gives_issue_1797_more_time_after_two_late_runs(tmp_path: pathl
     # It has not had the more time yet, so the split step waits; a third late run asks for a split.
     assert evidence_split.time_split_issues(base, ["1797"], trace) == ()
     assert limits.time_verdict(base, [*durations, 2500], judged_s=1320) == "split"
+
+
+# -- issue #1901: one attempt of issue #1822 ran to the engine's time ---------
+
+
+def test_the_loop_gives_issue_1822_more_time_then_a_split_by_default(tmp_path: pathlib.Path) -> None:
+    """Issue #1822 ran 1662 s of 1320 s: next attempt gets twice the time, a late one after that a split."""
+    trace = tmp_path / "follow.jsonl"
+    first, second = "a-t-GH-1822-fa7d37da85a2", "a-t-GH-1822-0f1e2d3c4b5a"
+    lines = _attempt_events(1822, first, "2026-12-19T08:00:00+00:00", "2026-12-19T08:27:42+00:00", pr=True)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1822) == [1662]
+    # Under the default 30-minute time the diagnosis's 1320 s still judges lateness.
+    default = limits.parse_limits("")
+    assert attempt_time.for_issue(default, trace, "GH-1822") == 2 * 1800
+    assert evidence_split.time_split_issues(default, ["1822"], trace) == ()
+    # Should the attempt with twice the time run past 1320 s again, the split step asks for a split.
+    lines += _attempt_events(1822, second, "2026-12-19T16:00:00+00:00", "2026-12-19T16:40:00+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert evidence_split.time_split_issues(default, ["1822"], trace) == ("1822",)
