@@ -81,6 +81,7 @@ from dev_org.core.delivery import (
 )
 from dev_org.core.delivery.claim import delivery_running
 from dev_org.core.delivery.git_auth import PUSH_FAILED
+from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
 from dev_org.core.escalation import (
     EscalationPolicy,
     EscalationProbe,
@@ -2664,13 +2665,12 @@ def _journal_trace_record(record: dict[str, object]) -> None:
 def _loop_startup_cleanup() -> None:
     """Remove dead attempts' scratch at loop start and say how much it freed.
 
-    Every delivery attempt keeps its scratch in one work folder under the
-    state (t-GH-823 AC2). The loop runs this once, before it starts work: a
-    scratch folder left by an attempt whose owner process is gone is removed
-    there, and the freed bytes are journaled to the follow trace so the clean-up
-    is not a silent erase. Best-effort like every trace write.
+    A scratch folder whose owner process is gone is removed (t-GH-823 AC2), as is
+    every ``tmp/<attempt>`` no running attempt holds (``tmp.swept``, issue #1803);
+    the freed bytes go to the follow trace. Best-effort like every trace write.
     """
-    freed = clean_scratch(_scratch_dir())
+    swept = sweep_attempt_tmp(lambda kind, data: _journal_trace_record({"event_type": kind, "payload": data}))
+    freed = clean_scratch(_scratch_dir()) + swept[1]
     if freed <= 0:
         return
     _journal_trace_record(
@@ -2792,6 +2792,7 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
     return 1
 
 
+@with_attempt_tmp
 def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
     args: argparse.Namespace,
     *,
@@ -2969,15 +2970,14 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     durable_sink = _durable_event_sink()
     # The engine is built by its own registry entry (t-GH-1020); the service
     # names none. The session authenticates with the settings' platform key,
-    # never an ambient credential (ADR-DEV-039, t-GH-436), and keeps its
-    # scratch in the work folder of DEL-R28, never /tmp (t-GH-823).
+    # never an ambient credential (ADR-DEV-039, t-GH-436); scratch in tmp/<attempt>.
     engine: EngineAdapter = engine_spec.build(
         engine_registry.EngineBuild(
             trace_path=trace,
             model=chosen_model,
             event_sink=durable_sink,
             engine_env={} if engine_spec.own_login else _engine_env(chosen_model),
-            scratch_root=_scratch_dir(),
+            scratch_root=attempt_tmp_path(external_id),
             budget_per_window=claude_budget,
             spend_ledger=_claude_spend_ledger() if engine_spec.own_login else None,
             default_adapter=engine_registry.opencode_adapter(),
@@ -3027,8 +3027,8 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
         worktrees_root=worktrees_root,
         event_sink=_delivery_event_sink(durable=durable_sink),
         # The work folder of DEL-R28 under the state (a ``[project]`` setting):
-        # the checks write TMPDIR there, and never to /tmp (t-GH-823).
-        scratch_root=_scratch_dir(),
+        # the checks write TMPDIR in this attempt's tmp/<attempt>, never /tmp (issue #1803).
+        scratch_root=attempt_tmp_path(external_id),
         # The operator's GitHub login is the owner of this repository: a
         # request-for-changes review by that login amends the next attempt so
         # the engine answers the operator on the same branch (GIT-R28).
