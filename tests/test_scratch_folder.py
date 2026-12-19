@@ -14,13 +14,12 @@ from __future__ import annotations
 import os
 import pathlib
 import tempfile
-from types import SimpleNamespace
 
 import pytest  # noqa: TC002 - only the annotation uses pytest in this file
 
 from dev_org import service as service_module
 from dev_org import settings
-from dev_org.agents.acp import AcpAdapter
+from dev_org.agents.acp import AcpAdapter, process
 from dev_org.core import delivery as delivery_module
 from dev_org.state import forms
 
@@ -165,11 +164,11 @@ def test_the_adapter_nests_an_attempts_scratch_in_the_work_folder() -> None:
     """
     with tempfile.TemporaryDirectory() as td:
         adapter = AcpAdapter(command="fake", version="test", scratch_root=pathlib.Path(td))
-        scratch = adapter._make_scratch(SimpleNamespace(id="t-GH-42", title="t"))  # noqa: SLF001
+        scratch = process.make_scratch(adapter.scratch_root, "t-GH-42")
         assert scratch is not None
         assert str(scratch).startswith(str(pathlib.Path(td)))
-        assert scratch.name == adapter._scratch_name("t-GH-42")  # noqa: SLF001
-        adapter._remove_scratch()  # noqa: SLF001
+        assert scratch.name == process.scratch_name("t-GH-42")
+        process.remove_scratch(scratch)
         assert not scratch.exists()
 
 

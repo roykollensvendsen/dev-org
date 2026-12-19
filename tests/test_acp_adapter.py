@@ -24,7 +24,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.agents.acp import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter
+from dev_org.agents.acp import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter, process
 
 
 def _fake_process() -> SimpleNamespace:
@@ -238,7 +238,7 @@ def test_the_engine_starts_inside_the_attempt_work_folder_and_tmpdir_points_ther
     captured: dict[str, object] = {}
     monkeypatch.setattr("dev_org.agents.acp.adapter.spawn_agent_process", _spawn_fake_scratch(captured))
     adapter = _adapter(model="engy/deepseek-v4-flash-0731", scratch_root=tmp_path)
-    adapter._scratch = adapter._make_scratch(_task())  # noqa: SLF001 - direct contract test
+    adapter._scratch = process.make_scratch(adapter.scratch_root, _task().id)  # noqa: SLF001 - direct contract test
     assert adapter._scratch is not None  # noqa: SLF001
     assert adapter._scratch.is_dir()  # noqa: SLF001
     assert (adapter._scratch / ".owner").is_file()  # noqa: SLF001
@@ -254,12 +254,12 @@ def test_the_engine_starts_inside_the_attempt_work_folder_and_tmpdir_points_ther
     scratch = str(adapter._scratch)  # noqa: SLF001 - direct contract test
     assert captured["cwd"] == scratch
     assert env["TMPDIR"] == scratch
-    assert (tmp_path / adapter._scratch_name("t-GH-823")).exists()  # noqa: SLF001
-    adapter._remove_scratch()  # noqa: SLF001
+    assert (tmp_path / process.scratch_name("t-GH-823")).exists()
+    process.remove_scratch(adapter._scratch)  # noqa: SLF001
     assert not pathlib.Path(scratch).exists()
 
 
-def _task() -> object:
+def _task() -> _TaskStub:
     """A minimal task object the adapter reads only its id from."""
     return _TaskStub(task_id="t-GH-823", title="Each attempt removes its own scratch")
 
@@ -283,11 +283,11 @@ def test_scratch_is_removed_when_an_attempt_ends_without_a_configured_root(
     for the attempt is removed; only the root remains.
     """
     adapter = _adapter(scratch_root=tmp_path)
-    scratch = adapter._make_scratch(_task())  # noqa: SLF001
+    scratch = process.make_scratch(adapter.scratch_root, _task().id)
     assert scratch is not None
     (scratch / "opencode-ls.log").write_text("x", encoding="utf-8")
     assert (scratch / "opencode-ls.log").exists()
-    adapter._remove_scratch()  # noqa: SLF001
+    process.remove_scratch(scratch)
     assert not scratch.exists()
     assert tmp_path.exists()  # the work folder itself survives
 
@@ -299,6 +299,6 @@ def test_an_adapter_with_no_work_folder_leaves_no_scratch_and_no_tmpdir() -> Non
     and the engine environment carries no TMPDIR override.
     """
     adapter = _adapter()
-    assert adapter._make_scratch(_task()) is None  # noqa: SLF001
+    assert process.make_scratch(adapter.scratch_root, _task().id) is None
     env = adapter._engine_environment()  # noqa: SLF001
     assert "TMPDIR" not in env

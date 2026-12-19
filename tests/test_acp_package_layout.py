@@ -57,3 +57,14 @@ def test_the_finishing_environment_and_directive_steps_live_beside_the_adapter()
     assert len(adapter.splitlines()) < 800
     assert "def _leftover_message" not in adapter
     assert "from dev_org.agents.acp import directive, environment, finish" in adapter
+
+
+def test_the_engine_process_and_scratch_steps_live_beside_the_adapter() -> None:
+    """Issue #1937: starting and ending the engine's process and scratch left the adapter."""
+    assert (ACP / "process.py").is_file()
+    adapter = (ACP / "adapter.py").read_text()
+    moved = ("_end_process_group", "_adopt_engine_group", "_scratch_name", "_make_scratch", "_remove_scratch")
+    for name in moved:
+        assert name not in adapter, name
+    assert "process.make_scratch(" in adapter
+    assert "process.end_process_group(" in adapter
