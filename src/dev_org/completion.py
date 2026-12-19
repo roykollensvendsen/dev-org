@@ -465,6 +465,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print the measures as one dev-org.quality.v1 document", action="store_true"),
         Option(("--record",), "append this commit's record to the history, once", action="store_true"),
         Option(("--history",), "print the quality history as JSON", action="store_true"),
+        Option(("--module",), "with --history: one line per kept record for this module"),
     ),
     "stats": (
         Option(("--window",), "the window: 24h, 48h or 7d (default 24h)"),
