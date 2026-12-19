@@ -21,11 +21,14 @@ from __future__ import annotations
 
 import json
 import statistics
+import subprocess
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality_profile import CLEAN, Profile
+from dev_org.core.runner import _git as runner_git
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -484,3 +487,32 @@ def kept_document(folder: Path, commit: str | None = None) -> dict[str, Any] | N
         return _load(folder / f"{commit}.json")
     kept = _kept(folder)
     return _load(kept[-1][1]) if kept else None
+
+
+#: The folder in the state folder that keeps one whole document per commit (issue #1791).
+DOCUMENTS_DIR = "quality"
+
+
+def documents_folder() -> Path:
+    """Where the whole document of each measured commit is kept."""
+    return forms.state_dir() / DOCUMENTS_DIR
+
+
+def head_commit(checkout: Path) -> str:
+    """The commit ``checkout`` stands on; empty when Git cannot tell."""
+    try:
+        return runner_git(checkout, "rev-parse", "HEAD").strip()
+    except OSError, subprocess.CalledProcessError:
+        return ""
+
+
+def latest(checkout: Path, folder: Path | None = None) -> dict[str, Any] | None:
+    """The kept document of the checkout's commit, else the newest kept one, else None.
+
+    A fallback document names its own commit in ``commit``, so a reader can
+    tell it from the checkout's. It never measures (issue #1791).
+    """
+    folder = documents_folder() if folder is None else folder
+    commit = head_commit(checkout)
+    own = kept_document(folder, commit) if commit else None
+    return own if own is not None else kept_document(folder)
