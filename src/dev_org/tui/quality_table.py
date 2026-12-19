@@ -1,0 +1,76 @@
+"""The Quality tab's grade table, which keeps each cell's drawing while the cell is unchanged (issue #1668).
+
+Textual's table forgets every drawn cell when anything changes, its focus
+included, so coming back to the tab drew all its visible cells again: about a
+quarter of a second on a loaded machine, for a screen that looks the same.
+This table keeps a cell's drawing as long as the cell object, its place and
+its look are the same, and draws only what is new.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar, Unpack, override
+
+from textual.binding import Binding, BindingType
+from textual.cache import LRUCache
+
+from dev_org.tui.widgets import Table
+
+if TYPE_CHECKING:
+    from rich.segment import Segment
+    from rich.style import Style
+
+    from dev_org.tui.widgets import _TableArgs
+
+#: Enough drawn cells for every row of a large checkout, in both looks (focused or not).
+KEPT_CELLS = 6000
+
+
+class QualityTable(Table):
+    """The grade tree; Enter folds a layer out or in instead of opening a row."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "select_cursor", "fold out/in")]
+
+    def __init__(self, **kwargs: Unpack[_TableArgs]) -> None:
+        """A table that also keeps drawn cells across focus changes."""
+        super().__init__(**kwargs)
+        self._kept: LRUCache[tuple[object, ...], tuple[object, list[list[Segment]]]] = LRUCache(KEPT_CELLS)
+
+    @override
+    def _render_cell(  # Textual's own signature
+        self,
+        row_index: int,
+        column_index: int,
+        base_style: Style,
+        width: int,
+        cursor: bool = False,
+        hover: bool = False,
+    ) -> list[list[Segment]]:
+        def draw() -> list[list[Segment]]:
+            return super(QualityTable, self)._render_cell(
+                row_index, column_index, base_style, width, cursor=cursor, hover=hover
+            )
+
+        row_key = self._row_locations.get_key(row_index)
+        column_key = self._column_locations.get_key(column_index)
+        if row_key is None or column_key is None:  # the header: drawn as Textual draws it
+            return draw()
+        cell = self._data[row_key][column_key]
+        # The drawing carries its row and column for the mouse, so the place is part of the key.
+        key = (
+            id(cell),
+            row_index,
+            column_index,
+            base_style,
+            width,
+            cursor,
+            hover,
+            self._show_hover_cursor,
+            self._pseudo_class_state,
+        )
+        kept = self._kept.get(key)
+        if kept is not None and kept[0] is cell:
+            return kept[1]
+        lines = draw()
+        self._kept[key] = (cell, lines)
+        return lines
