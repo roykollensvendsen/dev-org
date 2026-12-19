@@ -155,7 +155,18 @@ def _screens(group: str) -> tuple[dict[str, str], dict[str, str]]:
     return reference, moved
 
 
-@pytest.mark.parametrize("view", VIEWS)
+#: Views the demo has redesigned before the real view caught up. Each one is
+#: expected to differ, strictly: once the real view matches, the test turns
+#: red until the entry here is removed.
+AHEAD = {
+    "project-shop-now": "the demo follows each started issue on Now; the real view is issue #1824",
+}
+CASES = [
+    pytest.param(v, marks=pytest.mark.xfail(reason=AHEAD[v], strict=True)) if v in AHEAD else v for v in VIEWS
+]
+
+
+@pytest.mark.parametrize("view", CASES)
 def test_the_moved_screen_reads_the_same_as_the_demo(view: str) -> None:
     reference, moved = _screens(_group(view))
     # The Stats tab came after the demo (issue #1449): its own demo,
