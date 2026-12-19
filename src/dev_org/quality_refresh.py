@@ -116,7 +116,7 @@ def checkout_main(workspace: Path, target: Path) -> Path:
 def measure_main(workspace: Path, target: Path | None = None) -> bool:
     """Check main out and keep its document, unless another child holds the lock; True when it ran."""
     target = forms.quality_checkout_dir() if target is None else target
-    lock_path = forms.state_dir() / LOCK_FILE
+    lock_path = forms.quality_lock_file()
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("w") as lock:
         try:
