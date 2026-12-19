@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
 from dev_org.core.delivery.unwired import (
@@ -51,6 +52,9 @@ class PrBodyMixin:
     #: The "Wire in" follow-up filed for this attempt, when its feature is not yet called (issue #1454).
     _wire_in: str | None = None
 
+    #: The new source files nothing but tests imports, which make the status partial (issue #1738).
+    _unwired_paths: tuple[str, ...] = ()
+
     if TYPE_CHECKING:
         engine_budget_s: int
         engine_name: str
@@ -80,12 +84,12 @@ class PrBodyMixin:
         number, which turns the body's last line from ``Closes`` to ``Part of``.
         """
         found: tuple[str, ...] = ()
+        self._unwired_paths = ()
         if where is not None and outcome.complete:
             branch, issue = where
             expected = issue_expected_files(str(issue.get("body") or ""))
-            found = unimported_sentences(
-                unimported_modules(self._active_dir(), self._added_paths(branch), expected)
-            )
+            self._unwired_paths = unimported_modules(self._active_dir(), self._added_paths(branch), expected)
+            found = unimported_sentences(self._unwired_paths)
         filed = file_unwired_followup(
             getattr(self, "gateway", None),
             external_id=external_id,
@@ -305,8 +309,9 @@ class PrBodyMixin:
         ran_any = bool(verification.get("ran_any"))
         checks_passed = _checks_passed(verification)
         # RULE: a self-delivered PR body opens with its status line
+        unwired = unwired_complete(outcome, self._unwired_paths)  # issue #1738
         parts = [
-            _state_line(outcome),
+            unwired_state_line(self._unwired_paths) if unwired else _state_line(outcome),
             _needs_line(outcome, number),
             _written_line(self._now(), checks_passed=checks_passed, checks_ran=ran_any),
             "",
@@ -323,7 +328,10 @@ class PrBodyMixin:
         # expected list disagree on are named just before it (issue #668).
         details[-1:-1] = drift_lines(issue_expected_files(issue_body), self._changed_paths(branch))
         parts.extend(details)
-        if outcome.complete and self._wire_in:
+        if unwired:
+            # New code nothing calls never closes its issue (issue #1738).
+            parts.append(unwired_refs_line(number=number, unwired=self._unwired_paths))
+        elif outcome.complete and self._wire_in:
             # A feature not yet called keeps its issue open until the follow-up merges (issue #1454).
             parts.append(wired_in_line(number=number, followup=self._wire_in))
         elif outcome.complete:
