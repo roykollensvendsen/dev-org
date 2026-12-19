@@ -17,7 +17,7 @@ from textual.widgets import _data_table as data_table_module
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality as core_quality
 from dev_org.tui import quality as quality_tab
-from dev_org.tui import quality_rows, screens
+from dev_org.tui import quality_head, quality_rows, screens
 from dev_org.tui.quality import Explain, QualityTab
 from dev_org.tui.quality_table import QualityTable
 from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS
@@ -338,3 +338,106 @@ def test_the_tab_reads_the_kept_document_and_never_measures(tmp_path: Path, monk
     core_quality.keep_document(tmp_path, doc)
     assert asyncio.run(quality_tab.read_quality()) == doc
     assert not measured
+
+
+def _graded_doc() -> dict[str, Any]:
+    """The real measure with coverage, extra jobs and when it was measured, as a kept document holds them."""
+    doc = _doc()
+    doc["measured_at"], doc["commit"] = "2026-12-18T13:05:00+00:00", "abcdef0123456789"
+    for record in [doc["system"], *doc["layers"], *doc["modules"]]:
+        record["coverage"] = 85.0
+        record["grades"]["coverage"] = "B"
+    for i, mod in enumerate(doc["modules"]):
+        mod["jobs"] = {"extra_jobs": i % 2}
+    return doc
+
+
+def _open_every_layer(view: Any, doc: dict[str, Any]) -> tuple[QualityTab, QualityTable]:
+    tab = view.screen.query_one(QualityTab)
+    tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])
+    tab.draw()
+    return tab, view.screen.query_one(QualityTable)
+
+
+def _shown(doc: dict[str, Any], size: tuple[int, int], check: Any) -> None:
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=size) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            tab, table = _open_every_layer(view, doc)
+            await pilot.pause()
+            check(tab, table)
+
+    asyncio.run(go())
+
+
+def test_the_quality_summary_has_the_demos_columns() -> None:
+    doc = _graded_doc()
+
+    def check(tab: QualityTab, table: QualityTable) -> None:
+        head = str(tab.query_one("#quality_head").render())
+        # The demo's line of sub-views, Summary first, and when and where it was measured.
+        assert all(name in head for name in quality_head.VIEWS)
+        assert head.index("Summary") < head.index("Hotspots") < head.index("Ratchet & trend")
+        assert "measured 18.12 14.05 at abcdef01" in head  # 13.05 UTC is 14.05 in Oslo
+        labels = [str(column.label) for column in table.ordered_columns]
+        assert labels == [
+            "system / layer / module",
+            "",
+            "complexity",
+            "coupling",
+            "coverage",
+            "size",
+            "responsibility",
+        ]
+        system = [str(c) for c in table.get_row_at(0)]
+        assert system[4] == "B 85%"  # the coverage, not a dash
+        jobs = sum(m["jobs"]["extra_jobs"] for m in doc["modules"])
+        assert system[6] == f"{jobs} extra jobs"
+        layer = doc["layers"][0]["layer"]
+        inside = sum(m["jobs"]["extra_jobs"] for m in doc["modules"] if m["layer"] == layer)
+        assert str(table.get_row_at(tab.keys.index(layer))[6]) == f"{inside} extra jobs"
+        odd = doc["modules"][1]
+        cells = [str(c) for c in table.get_row_at(tab.keys.index(f"{odd['layer']}/{odd['module']}"))]
+        assert cells[4].strip() == "85%"
+        assert cells[6].strip() == "1 extra jobs"
+
+    _shown(doc, (140, 40), check)
+
+
+def test_the_quality_summary_fits_120_columns() -> None:
+    doc = _graded_doc()
+    # As large as dev-org's own measure of 19 Dec, with a share of complex functions over 10%.
+    doc["system"]["lines"], doc["system"]["files_over_800"] = 107_635, 7
+    doc["system"]["upward_imports"], doc["system"]["cc_max"] = 62, 68
+    doc["system"]["over_10"], doc["system"]["functions"] = 269, 2000
+    for i, mod in enumerate(doc["modules"]):
+        mod["module"] = f"{i:03}_a_module_with_a_long_name"  # cut to the room its column keeps
+
+    def check(tab: QualityTab, table: QualityTable) -> None:
+        tab.draw()
+        # The table is no wider than the room it has, so it never scrolls sideways.
+        assert table.virtual_size.width <= table.scrollable_content_region.width, (
+            table.virtual_size.width,
+            table.scrollable_content_region.width,
+        )
+        assert table.max_scroll_x == 0
+        # Every header and every cell fits inside its column, so nothing is cut.
+        for col, (label, width) in enumerate(quality_rows.COLUMNS):
+            assert len(label) <= width, label
+            for row in range(table.row_count):
+                cell = table.get_row_at(row)[col]
+                assert cell.cell_len <= width, (row, label, str(cell))
+        head = str(tab.query_one("#quality_head").render())
+        assert all(len(line) <= 120 for line in head.splitlines())
+
+    _shown(doc, (120, 40), check)
