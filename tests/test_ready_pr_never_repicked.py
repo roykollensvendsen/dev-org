@@ -257,3 +257,56 @@ def test_the_loop_picks_issue_1550_only_once_pr_1633_is_no_longer_ready() -> Non
         )
         loop.run_once()
         assert picked == ([] if ready else ["1550"])
+
+
+def _night_of_1729(*, merged: bool) -> list[dict[str, object]]:
+    """Issue #1729: PR #1740 ready at 00.09 UTC, merged at 00.18, the issue picked at 09.28."""
+    records: list[dict[str, object]] = [
+        {
+            "event_type": "delivery.ended",
+            "task_id": "t-GH-1729",
+            "occurred_at": "2026-12-19T00:09:38+00:00",
+            "payload": {
+                "issue": "GH-1729",
+                "step": "opened",
+                "pr_opened": True,
+                "draft": False,
+                "pr": "1740",
+            },
+        },
+        {
+            "event_type": "loop.picked",
+            "task_id": "t-GH-1729",
+            "occurred_at": "2026-12-19T09:28:40.857655+00:00",
+            "payload": {"external_id": "1729"},
+        },
+    ]
+    if merged:
+        records.append(
+            {
+                "event_type": "pr.merged",
+                "task_id": "t-GH-1729",
+                "occurred_at": "2026-12-19T00:18:25+00:00",
+                "payload": {"pr": 1740, "merge_commit": "abc", "by": "dev-org"},
+            }
+        )
+    return records
+
+
+def test_issue_1729s_pick_after_pr_1740_merged_is_not_a_re_pick_of_a_ready_pr() -> None:
+    """Issue #1841: a pull request merged before the pick no longer holds its reopened issue."""
+    since = datetime(2026, 12, 19, 7, 45, 28, tzinfo=UTC)
+    result = diagnose(_night_of_1729(merged=True), since=since, until=since + timedelta(hours=2))
+    assert [f for f in result.findings if f.kind == "repicked-with-ready-pr"] == []
+    unmerged = diagnose(_night_of_1729(merged=False), since=since, until=since + timedelta(hours=2))
+    assert [f.issues for f in unmerged.findings if f.kind == "repicked-with-ready-pr"] == [(1729,)]
+
+
+def test_a_pr_merged_after_the_pick_still_counts_as_ready_then() -> None:
+    """Only a merge before the pick releases the issue; a later one does not rewrite the past."""
+    opened = datetime(2026, 12, 19, 0, 9, tzinfo=UTC)
+    pick = datetime(2026, 12, 19, 9, 28, tzinfo=UTC)
+    ends = [(opened, "ready", "1740")]
+    assert ready_pr_at(ends, pick, {"1740": datetime(2026, 12, 19, 0, 18, tzinfo=UTC)}) is None
+    assert ready_pr_at(ends, pick, {"1740": datetime(2026, 12, 19, 10, 0, tzinfo=UTC)}) == "1740"
+    assert ready_pr_at(ends, pick) == "1740"

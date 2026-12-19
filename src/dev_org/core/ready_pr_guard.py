@@ -54,18 +54,28 @@ def ready_pr_on_branch(gateway: object, *, branch: str) -> str | None:
     return None
 
 
-def ready_pr_at(ends: Iterable[tuple[datetime, str, str | None]], at: datetime) -> str | None:
+def ready_pr_at(
+    ends: Iterable[tuple[datetime, str, str | None]],
+    at: datetime,
+    merged: Mapping[str, datetime] | None = None,
+) -> str | None:
     """The pull request still ready at ``at``, read from an issue's ``(moment, outcome, pr)`` ends.
 
     Only the issue's latest end before ``at`` counts (issue #1783). On 19 December
     the flow diagnosis named four picks of issue #1550 "with PR #1633 ready", but
     PR #1633 had been closed at 22.02 UTC the evening before and every later
     delivery had ended without it: an old ready end is not a ready PR now.
+
+    A pull request in ``merged`` (number to the moment it merged) before ``at``
+    is not ready either (issue #1841): PR #1740 merged at 00.18 UTC on 19 December,
+    issue #1729 was reopened, and its pick at 09.28 UTC was a fresh start.
     """
     earlier = sorted((end for end in ends if end[0] < at), key=lambda end: end[0])
     if not earlier or earlier[-1][1] != "ready":
         return None
-    return earlier[-1][2] or "?"
+    pr = earlier[-1][2] or "?"
+    gone = (merged or {}).get(pr)
+    return None if gone is not None and gone < at else pr
 
 
 def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bool:
