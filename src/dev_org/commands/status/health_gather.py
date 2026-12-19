@@ -22,6 +22,8 @@ from dev_org.core.work_view import STALE_AFTER
 from dev_org.core.work_view import WorkView as _WorkView
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from dev_org.core.board import BoardIssue
 
 #: The repository the command reads, as ``status`` and ``next`` name it.
@@ -181,38 +183,45 @@ def last_refusal(records: list[dict[str, object]], *, now: datetime) -> Refusal 
     sorted last by their age being unknown. Malformed records never fabricate
     a refusal.
     """
-
-    def age_of(record: dict[str, object]) -> float | None:
-        occurred = record.get("occurred_at")
-        if not isinstance(occurred, str):
-            return None
-        try:
-            moment = datetime.fromisoformat(occurred)
-        except ValueError:
-            return None
-        return max((now - moment.astimezone()).total_seconds(), 0.0)
-
     newest: tuple[float | None, Refusal] | None = None
     for record in records:
-        if record.get("event_type") != "loop.failed":
+        refusal = _refusal_of(record, now=now)
+        if refusal is None:
             continue
-        payload = record.get("payload")
-        if not isinstance(payload, dict):
-            continue
-        why = payload.get("why")
-        nxt = payload.get("next")
-        if not isinstance(why, str) or not isinstance(nxt, str):
-            continue  # not a carried refusal (no full diagnosis)
-        refusal = Refusal(
-            external_id=str(payload.get("external_id") or ""),
-            error=str(payload.get("error") or "the delivery was refused"),
-            why=why,
-            next=nxt,
-            age=age_of(record),
-        )
         if newest is None or _older_or_unknown(newest[0], refusal.age):
             newest = (refusal.age, refusal)
     return newest[1] if newest is not None else None
+
+
+def _age_since(stamp: object, *, now: datetime) -> float | None:
+    """Seconds from an ISO time to now, never below zero; None when it is not a readable time."""
+    if not isinstance(stamp, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    return max((now - moment.astimezone()).total_seconds(), 0.0)
+
+
+def _refusal_of(record: dict[str, object], *, now: datetime) -> Refusal | None:
+    """The refusal one trace record carries, or None when it carries no full diagnosis."""
+    if record.get("event_type") != "loop.failed":
+        return None
+    payload = record.get("payload")
+    if not isinstance(payload, dict):
+        return None
+    why = payload.get("why")
+    nxt = payload.get("next")
+    if not isinstance(why, str) or not isinstance(nxt, str):
+        return None  # not a carried refusal (no full diagnosis)
+    return Refusal(
+        external_id=str(payload.get("external_id") or ""),
+        error=str(payload.get("error") or "the delivery was refused"),
+        why=why,
+        next=nxt,
+        age=_age_since(record.get("occurred_at"), now=now),
+    )
 
 
 def _older_or_unknown(current: float | None, candidate: float | None) -> bool:
@@ -249,6 +258,20 @@ class MergePass:
     silent: bool
 
 
+#: The heartbeat file's fields the health view reads.
+_HEARTBEAT_FIELDS = frozenset({"last_pass_ts", "silent_bound_s", "longest_call_s", "longest_call"})
+
+
+def _read_number[N, D](raw: str | None, convert: Callable[[str], N], default: D) -> N | D:
+    """One heartbeat number, or the default when the field is absent or unreadable."""
+    if raw is None:
+        return default
+    try:
+        return convert(raw)
+    except ValueError:
+        return default
+
+
 def _merge_pass_heartbeat(
     *,
     now: datetime,
@@ -263,36 +286,20 @@ def _merge_pass_heartbeat(
     is not yet silent. ``silent`` is decided by the same bound the watch itself
     uses.
     """
-    path = MERGE_PASS_HEARTBEAT
-    last: float | None = None
-    longest_call_s = 0
-    longest_call = ""
-    silent_bound = 900  # the watch's MERGE_SILENT_AFTER_S default, until the pass names it
     try:
-        text = path.read_text(encoding="utf-8")
+        text = MERGE_PASS_HEARTBEAT.read_text(encoding="utf-8")
     except OSError:
         text = ""
+    fields: dict[str, str] = {}
     for line in text.splitlines():
-        if line.startswith("last_pass_ts="):
-            raw = line.split("=", 1)[1].strip()
-            try:
-                last = float(raw)
-            except ValueError:
-                last = None
-        elif line.startswith("silent_bound_s="):
-            raw = line.split("=", 1)[1].strip()
-            try:
-                silent_bound = int(raw)
-            except ValueError:
-                silent_bound = 900
-        elif line.startswith("longest_call_s="):
-            raw = line.split("=", 1)[1].strip()
-            try:
-                longest_call_s = int(float(raw))
-            except ValueError:
-                longest_call_s = 0
-        elif line.startswith("longest_call="):
-            longest_call = line.split("=", 1)[1].strip()
+        key, sep, raw = line.partition("=")
+        if sep and key in _HEARTBEAT_FIELDS:
+            fields[key] = raw.strip()  # the last line naming a field wins
+    last = _read_number(fields.get("last_pass_ts"), float, None)
+    # The watch's MERGE_SILENT_AFTER_S default, until the pass names it.
+    silent_bound = _read_number(fields.get("silent_bound_s"), int, 900)
+    longest_call_s = _read_number(fields.get("longest_call_s"), lambda raw: int(float(raw)), 0)
+    longest_call = fields.get("longest_call", "")
     silent = last is not None and (now.timestamp() - last) > silent_bound
     return MergePass(
         last_ts=last,
@@ -359,51 +366,59 @@ def _session_rows(
     by_number = {issue.external_id: issue for issue in issues}
     result: list[SessionRow] = []
     for row in rows:
-        number = str(row.get("external_id") or _number_of(str(row.get("task_id") or "")))
-        if not number:
-            continue
-        row_status = str(row.get("status") or "running")
-        updated = row.get("data_updated_at")
-        age: float | None = None
-        if isinstance(updated, str):
-            try:
-                moment = datetime.fromisoformat(updated)
-            except ValueError:
-                moment = None
-            if moment is not None:
-                age = max((now - moment.astimezone()).total_seconds(), 0.0)
-        recent = age is not None and age < STALE_AFTER.total_seconds()
-        proc_live = number in live
-        open_numbers = {issue.external_id for issue in issues}
-        delivered_within_window = age is not None and age < SESSION_WINDOW.total_seconds()
-        if not (proc_live or recent or (number in open_numbers and delivered_within_window)):
-            # A row with no live process, no recent sign of life, and an issue
-            # either closed on the board or last touched beyond the session
-            # window is history, not a session an operator watches; it belongs
-            # in status or the log, never here.
-            continue
-        issue = by_number.get(number)
-        has_open_pr = bool(issue.has_open_pr) if issue is not None else False
-        state = _session_state(
-            proc_live=proc_live,
-            recent=recent,
-            row_status=row_status,
-            has_open_pr=has_open_pr,
-        )
-        title = str(row.get("title") or number)
-        if issue is not None and issue.title:
-            title = issue.title
-        result.append(
-            SessionRow(
-                number=number,
-                title=title,
-                state=state,
-                age=age,
-                fact=_progress_fact(row, state),
-            )
-        )
+        session = _session_of(row, by_number, live, now=now)
+        if session is not None:
+            result.append(session)
     result.sort(key=lambda s: s.age if s.age is not None else float("inf"))
     return _dedupe(result)
+
+
+def _session_of(
+    row: dict[str, object],
+    by_number: dict[str, BoardIssue],
+    live: set[str],
+    *,
+    now: datetime,
+) -> SessionRow | None:
+    """One durable-log row as a watched session, or None when it is history or has no issue."""
+    number = str(row.get("external_id") or _number_of(str(row.get("task_id") or "")))
+    if not number:
+        return None
+    age = _age_since(row.get("data_updated_at"), now=now)
+    recent = age is not None and age < STALE_AFTER.total_seconds()
+    proc_live = number in live
+    if not (proc_live or recent or _open_and_in_window(number, by_number, age)):
+        # A row with no live process, no recent sign of life, and an issue
+        # either closed on the board or last touched beyond the session
+        # window is history, not a session an operator watches; it belongs
+        # in status or the log, never here.
+        return None
+    issue = by_number.get(number)
+    state = _session_state(
+        proc_live=proc_live,
+        recent=recent,
+        row_status=str(row.get("status") or "running"),
+        has_open_pr=bool(issue.has_open_pr) if issue is not None else False,
+    )
+    return SessionRow(
+        number=number,
+        title=_session_title(row, issue, number),
+        state=state,
+        age=age,
+        fact=_progress_fact(row, state),
+    )
+
+
+def _open_and_in_window(number: str, open_issues: dict[str, BoardIssue], age: float | None) -> bool:
+    """Whether the session's issue is open on the board and was touched within the session window."""
+    return number in open_issues and age is not None and age < SESSION_WINDOW.total_seconds()
+
+
+def _session_title(row: dict[str, object], issue: BoardIssue | None, number: str) -> str:
+    """The board's title for the session's issue, else the row's own, else its number."""
+    if issue is not None and issue.title:
+        return issue.title
+    return str(row.get("title") or number)
 
 
 #: The signal order used to collapse several attempts of one issue into one
