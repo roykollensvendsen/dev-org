@@ -86,3 +86,20 @@ again, as it does for every other tab; a Tab onto another tab of the same
 screen took 0.08 to 0.24 seconds in the same runs. In the full check, at a
 load average of 30, Tab, Enter and Shift+Tab still reached 0.21 to 0.24
 seconds.
+
+Measured a third time on 19.12, once the table stayed hidden until its
+rows came, at a load average near 16. The test now hands over the grades
+only after the Tab onto the tab is timed, as a real read does, and times
+their arrival as a step of its own:
+
+| Step | Seconds |
+| --- | --- |
+| Tab onto the Quality tab | 0.10 to 0.12 |
+| The grades arriving and being drawn | 0.08 to 0.12 |
+| Tab back to it from Stats | 0.13 to 0.16 |
+| Enter, folding out a layer of 67 modules | 0.18 |
+| Shift+Tab, ? and PgDn | 0.08 to 0.13 |
+| End, Home, Esc, Up, Down | 0.04 to 0.10 |
+
+Before the hidden table, the Tab onto the tab took 0.18 to 0.21 seconds,
+because the grades arrived and were drawn inside that same key.
