@@ -38,6 +38,7 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
+from dev_org.agents.acp import subjects
 from dev_org.agents.protocol import (
     AgentAdapter,
     DeliveryPartialError,
@@ -126,7 +127,7 @@ def test_the_delivery_brief_the_adapter_sends_carries_the_newcomer_intent(monkey
         return "deadbeef"
 
     monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
+    monkeypatch.setattr(subjects, "normalize_engine_subjects", lambda _workspace, _git: "deadbeef")
     attempt = Attempt(id="a-1", task_id="t-1")
     task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
 
@@ -648,7 +649,8 @@ def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> No
     base = _git_rev(tmp_path, "main")
     tree_before = _git_rev(tmp_path, "HEAD^{tree}")
     adapter = AcpAdapter(command="fake-acp", version="test")
-    head = adapter._normalize_engine_subjects(str(tmp_path))  # noqa: SLF001 - direct contract test
+    git = adapter._git_runner(str(tmp_path))  # noqa: SLF001 - direct contract test
+    head = subjects.normalize_engine_subjects(str(tmp_path), git)
     assert head  # a commit sha
     # The change is preserved: rewriting messages never touches the trees.
     assert _git_rev(tmp_path, "HEAD^{tree}") == tree_before
@@ -658,7 +660,7 @@ def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> No
     assert status == ""  # nothing lost, nothing left uncommitted
 
     # Both engine subjects are now committed-compliant (capitalized, ≤72).
-    subjects = [
+    written = [
         line.split("\t", 1)[1]
         for line in subprocess.run(
             ["git", "log", f"{base}..HEAD", "--format=%h\t%s"],
@@ -668,8 +670,8 @@ def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> No
             check=True,
         ).stdout.splitlines()
     ]
-    assert len(subjects) == 2
-    for subject in subjects:
+    assert len(written) == 2
+    for subject in written:
         assert len(subject) <= 72, subject
         assert not subject.split(": ", 1)[-1][0].islower(), subject
         if committed_bin := shutil.which("committed"):
@@ -690,25 +692,23 @@ def test_engine_commit_subjects_are_normalized_before_push(tmp_path: Path) -> No
             )
             assert checked.returncode == 0, f"{subject}: {checked.stderr}"
     # Deterministic and idempotent: a second pass churns no shas.
-    assert head == adapter._normalize_engine_subjects(str(tmp_path))  # noqa: SLF001
+    assert head == subjects.normalize_engine_subjects(str(tmp_path), git)
 
 
 def test_normalize_subject_capitalizes_and_truncates() -> None:
     """The normalizer fixes a lowercase word and an over-long subject, alone."""
-    capitalized = AcpAdapter._normalize_subject(  # noqa: SLF001
+    capitalized = subjects.normalize_subject(
         "feat: make dev-org follow a truthful, throttled, backward-lookable log"
     )
     assert capitalized == "feat: Make dev-org follow a truthful, throttled, backward-lookable log"
     long = "feat: " + "word " * 30
-    truncated = AcpAdapter._normalize_subject(long)  # noqa: SLF001
+    truncated = subjects.normalize_subject(long)
     assert len(truncated) <= 72
     assert truncated.startswith("feat: ")  # the type token survives
     # A compliant subject is reported compliant and left untouched.
-    assert AcpAdapter._subject_is_compliant(capitalized)  # noqa: SLF001
-    assert not AcpAdapter._subject_is_compliant(  # noqa: SLF001
-        "feat: lowercase first word"
-    )
-    assert not AcpAdapter._subject_is_compliant(capitalized + " and a tail that pushes it past seventy two")  # noqa: SLF001
+    assert subjects.subject_is_compliant(capitalized)
+    assert not subjects.subject_is_compliant("feat: lowercase first word")
+    assert not subjects.subject_is_compliant(capitalized + " and a tail that pushes it past seventy two")
 
 
 def test_subject_normalization_runs_even_when_the_session_fails(
@@ -745,14 +745,14 @@ def test_subject_normalization_runs_even_when_the_session_fails(
         failure = "the engine session failed: Connection closed"
         raise EngineError(failure)
 
-    def fake_normalize(workspace: str) -> str:
-        del workspace
+    def fake_normalize(workspace: str, git: object) -> str:
+        del workspace, git
         calls.append("normalize")
         return "deadbeef"
 
     monkeypatch.setattr(adapter, "_connection", FakeCtx)
     monkeypatch.setattr(adapter, "_wait_and_commit", failing_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", fake_normalize)
+    monkeypatch.setattr(subjects, "normalize_engine_subjects", fake_normalize)
 
     attempt = Attempt(id="a-1", task_id="t-1")
     task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
@@ -1172,7 +1172,7 @@ def test_deliver_issue_sends_the_configured_model_to_new_session(monkeypatch) ->
         return "deadbeef"
 
     monkeypatch.setattr(adapter, "_wait_and_commit", fake_wait)
-    monkeypatch.setattr(adapter, "_normalize_engine_subjects", lambda _workspace: "deadbeef")
+    monkeypatch.setattr(subjects, "normalize_engine_subjects", lambda _workspace, _git: "deadbeef")
     attempt = Attempt(id="a-1", task_id="t-1")
     task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="T")
 
