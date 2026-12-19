@@ -557,3 +557,17 @@ def test_the_loop_on_a_two_core_machine_fills_both_default_lanes_without_no_plac
     starts = loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=0)
     assert starts == 2
     assert not [kind for kind, _ in events if kind == "loop.no_place"]
+
+
+# -- issue #1769: four attempts ran to the engine's time ----------------------
+
+
+def test_the_loop_gives_each_late_issue_of_lesson_1769_more_time_or_a_split() -> None:
+    """Issue #1756 and issue #1738 get more time; issue #1668 is split; issue #1586 waits."""
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    assert limits.time_verdict(base, [1349], judged_s=1320) == "more"
+    assert limits.time_verdict(base, [1237, 1216], judged_s=1320) == "more"
+    assert limits.time_verdict(base, [1359, 1337, 2216, 1970], judged_s=1320) == "split"
+    assert limits.time_verdict(base, [1188], judged_s=1320) == "set"
+    assert limits.time_verdict(base, [1188, 1190], judged_s=1320) == "more"
+    assert limits.time_verdict(base, [1359, 600], judged_s=1320) == "set"
