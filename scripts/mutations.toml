@@ -47,7 +47,7 @@ replace = 'return False'
 
 [[rule]]
 name = "the clean-up stops only an engine this program started"
-file = "src/dev_org/service.py"
+file = "src/dev_org/core/workspace/__init__.py"
 find = 'if owner is not None:'
 replace = 'if True:'
 
