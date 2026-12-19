@@ -30,6 +30,11 @@ VIEW_FOLDER = "src/dev_org/tui/"
 #: What taking or posting pictures may raise; none of it fails the delivery.
 FAILURES = (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyError, TypeError)
 
+#: The Python the pictures are drawn with, in a checkout of main or of a head.
+#: Every optional dependency is installed, because importing ``dev_org.state``
+#: needs the database driver; without it main drew nothing (issue #1844).
+PYTHON = ("uv", "run", "--all-extras", "python")
+
 Runner = Callable[[Sequence[str], Path], None]
 Trace = Callable[[dict[str, object]], None]
 
@@ -59,7 +64,7 @@ def take(checkout: Path, out: Path, runner: Runner) -> dict[str, bytes]:
     The runner runs one command in a folder and raises when it fails; the
     caller gives it, so this module never starts a process of its own.
     """
-    runner(["uv", "run", "python", "-m", "dev_org.tui.shots", str(out)], checkout)
+    runner([*PYTHON, "-m", "dev_org.tui.shots", str(out)], checkout)
     return {p.stem: p.read_bytes() for p in sorted(out.glob("*.svg"))}
 
 
