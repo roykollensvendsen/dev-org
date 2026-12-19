@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.test_board_loop import issue as board_issue
 
 from dev_org.agents import ssh_node
+from dev_org.agents.ssh_lanes import NodeLanes
 from dev_org.agents.ssh_node import SshNode, SshNodeError
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery.messages import delivery_trailers, node_trailers
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 HOME = SshNode(name="home", host="home", lanes=1, checkout="~/dev-org")
 
@@ -76,3 +83,89 @@ def test_delivery_trailers_name_the_node_that_built_it() -> None:
     assert node_trailers(base, "home") == base + "\nNode: home"
     assert node_trailers(base, None) == base
     assert node_trailers(base, "local") == base
+
+
+def _fake_ssh(bin_dir: Path, *, answers: bool) -> None:
+    """An ``ssh`` that runs the remote line in this machine's shell, or never answers."""
+    body = 'shift 2; shift; exec sh -c "$1"\n' if answers else "exit 255\n"
+    script = bin_dir / "ssh"
+    script.write_text("#!/bin/sh\n" + body)
+    script.chmod(0o755)
+
+
+def _git(*args: str, cwd: Path) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def _issue(number: str) -> Any:
+    return board_issue(number)
+
+
+def test_the_loop_runs_a_delivery_through_a_fake_ssh_node(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _fake_ssh(bin_dir, answers=True)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    origin = tmp_path / "origin.git"
+    _git("init", "--bare", "-q", str(origin), cwd=tmp_path)
+    home = tmp_path / "home-checkout"
+    _git("clone", "-q", str(origin), str(home), cwd=tmp_path)
+    _git("config", "user.email", "n@example.org", cwd=home)
+    _git("config", "user.name", "node", cwd=home)
+    _git("commit", "-q", "--allow-empty", "-m", "first", cwd=home)
+    _git("push", "-q", "origin", "HEAD", cwd=home)
+    command = (
+        'git worktree add -q -b "delivery/$DEV_ORG_ISSUE" "wt-$DEV_ORG_ISSUE" && cd "wt-$DEV_ORG_ISSUE"'
+        ' && echo engine > built.txt && git add built.txt && git commit -qm "feat: built"'
+        ' && git push -q origin "delivery/$DEV_ORG_ISSUE" && pwd'
+    )
+    events: list[tuple[str, dict[str, object]]] = []
+    lanes = NodeLanes(
+        local=lambda _issue: "local",
+        local_lanes=0,
+        nodes=[SshNode(name="home", host="home", lanes=1, checkout=str(home))],
+        command=command,
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        is_reachable=lambda _node: True,
+    )
+    loop = BoardLoop(fetch=lambda: [_issue("7")], deliver=lanes, on_event=lambda k, p: events.append((k, p)))
+    assert loop.run_once() is not None
+    pushed = _git("--git-dir", str(origin), "log", "-1", "--format=%an", "delivery/7", cwd=tmp_path)
+    assert pushed == "node"
+    assert ("node.started", {"issue": "7", "node": "home"}) in events
+    assert (home / "wt-7" / "built.txt").exists()
+
+
+def test_a_silent_node_gets_no_work_and_its_delivery_is_handed_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _fake_ssh(bin_dir, answers=False)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    events: list[tuple[str, dict[str, object]]] = []
+    local_runs: list[str] = []
+
+    def run_here(chosen: Any) -> str:
+        local_runs.append(chosen.external_id)
+        return "local"
+
+    home = SshNode(name="home", host="home", lanes=1, checkout=str(tmp_path))
+    lanes = NodeLanes(
+        local=run_here,
+        local_lanes=1,
+        nodes=[home],
+        command="true",
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+    # A delivery was running on the node when it went quiet.
+    lanes.running["5"] = "home"
+    loop = BoardLoop(fetch=lambda: [_issue("8")], deliver=lanes, on_event=lambda k, p: events.append((k, p)))
+    assert loop.run_once() is not None
+    assert local_runs == ["8"]
+    assert ("node.lost", {"event": "node.lost", "issue": "5", "node": "home"}) in events
+    assert lanes.busy() == {}
+    assert lanes.lanes == 2
