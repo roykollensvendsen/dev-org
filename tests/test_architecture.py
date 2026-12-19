@@ -195,6 +195,18 @@ def test_the_iteration_report_and_its_printed_page_form_no_cycle() -> None:
     assert not back, f"the iteration report is in an import cycle again: {back}"
 
 
+def test_the_quality_measure_finds_no_module_cycle_on_this_checkout() -> None:
+    """No module cycle is left without its own cleanup issue (issue #1933, epic #1608).
+
+    The 3 cycles measured on 18 Dec were broken by issues #1672, #1660 and #1659,
+    and main at cc8bec3b reports none. A cycle that comes back fails here, and
+    gets its own cleanup issue (docs/design/module-map.md) before it can merge.
+    """
+    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
+    cycles = doc["system"]["module_cycles"]
+    assert cycles == [], f"module cycles need a cleanup issue each: {cycles}"
+
+
 #: The file in a module folder that lists the modules it may use (ADR-DEV-036).
 DECLARED_USES = "module.toml"
 
