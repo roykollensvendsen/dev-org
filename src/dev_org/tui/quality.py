@@ -24,7 +24,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
-from dev_org.tui import quality_rows
+from dev_org.tui import quality_head, quality_rows
 from dev_org.tui.quality_table import QualityTable
 
 if TYPE_CHECKING:
@@ -114,9 +114,7 @@ class QualityTab(Vertical, can_focus=True):
 
     def compose(self) -> ComposeResult:
         """A title, the tree, and the line naming the bottleneck."""
-        yield Static(
-            " [b]Grades for the whole system and, under it, each layer, worst first[/b]", id="quality_head"
-        )
+        yield Static(quality_head.head({}), id="quality_head")
         yield QualityTable(id="quality_t", cursor_type="row", zebra_stripes=True)
         yield Static("Measuring the code...", id="quality_why")
 
@@ -145,6 +143,7 @@ class QualityTab(Vertical, can_focus=True):
         doc = await self.reader()
         self.reading = False
         self.doc = doc
+        self.query_one("#quality_head", Static).update(quality_head.head(doc))
         self.draw()
 
     def draw(self) -> None:
