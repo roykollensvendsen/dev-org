@@ -14,9 +14,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import service, settings, workspace_wiring
+from dev_org import settings, workspace_wiring
 from dev_org.cli import build_parser
 from dev_org.hub_repo import DEFAULT_REPOSITORY, hub_repository
+from dev_org.loop_wiring import escalation as escalation_wiring
 from dev_org.state.forms import CONFIG_DIR_ENV
 
 if TYPE_CHECKING:
@@ -49,10 +50,9 @@ def _record_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 
     pem = tmp_path / "app.pem"
     pem.write_text("not a key", encoding="utf-8")
-    monkeypatch.setattr(service, "GitHubAdapter", RecordingAdapter)
+    monkeypatch.setattr(escalation_wiring, "GitHubAdapter", RecordingAdapter)
     monkeypatch.setattr(settings, "PEM_FILE", pem)
     monkeypatch.setattr(settings, "read_key", lambda name: "1" if name == "GITHUB_APP_ID" else None)
-    monkeypatch.setattr(service, "_loop_merge_snapshots", lambda _adapter: [])
     monkeypatch.setattr("dev_org.service.shutil.which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr("dev_org.service.subprocess.run", fake_run)
     return seen
@@ -61,8 +61,8 @@ def _record_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 def _loop_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> list[str]:
     """Every repository the live loop names: ``--repo`` defaults, adapters, and ``gh``."""
     seen = _record_repositories(monkeypatch, tmp_path)
-    # The two loop steps are private to the service; read them by name.
-    vars(service)["_escalation_has_mergeable"]()
+    # The two loop steps are private to their modules; read them by name.
+    vars(escalation_wiring)["_escalation_has_mergeable"](lambda _adapter: [])
     workspace_wiring.branch_has_pr("devorg/912-hub-repo")
     parser = build_parser()
     defaults = [parser.parse_args([name]).repo for name in LOOP_COMMANDS if _takes_repo(name)]
