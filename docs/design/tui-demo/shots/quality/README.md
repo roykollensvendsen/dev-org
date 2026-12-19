@@ -45,3 +45,25 @@ What '?' opens on the built tab: [real-explain.svg](real-explain.svg).
 9. The '?' dialog lists the four grades in the built tab, and shows the
    bottleneck line rather than the demo's longer "where the system stands"
    block with the next-worst dimension.
+
+## How fast each key is
+
+Measured on 19.12 with the key list of
+`test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second`:
+processor time per key, best of five rounds, at 140 x 40, on the commands
+package (some 70 modules), with every layer folded out. The worst of each key
+over the list, on a 12-core machine at a load average near 7:
+
+| Key | Seconds |
+| --- | --- |
+| Tab onto the Quality tab, or back to it | 0.14 to 0.16 |
+| Enter, folding out a layer of 67 modules | 0.16 to 0.17 |
+| PgDn | 0.09 to 0.15 |
+| End | 0.09 to 0.10 |
+| ? opening the explanation | 0.05 to 0.14 |
+| Up, Down, Home, Esc, Shift+Tab | 0.04 to 0.08 |
+
+The tab never measures the checkout on a key: the document is read once per
+commit and kept, in memory and in the state folder. At a load average near
+20, Enter on the 67-module layer still took 0.20 to 0.29 seconds, since it
+draws a full screen of rows that were never drawn before.
