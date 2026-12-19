@@ -15,7 +15,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, MutableMapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
+    from datetime import datetime
 
     from dev_org.core.board import BoardIssue
 
@@ -51,6 +52,20 @@ def ready_pr_on_branch(gateway: object, *, branch: str) -> str | None:
         if str(pr.get("branch") or "") == branch and not pr.get("draft"):
             return str(pr.get("number") or "") or "?"
     return None
+
+
+def ready_pr_at(ends: Iterable[tuple[datetime, str, str | None]], at: datetime) -> str | None:
+    """The pull request still ready at ``at``, read from an issue's ``(moment, outcome, pr)`` ends.
+
+    Only the issue's latest end before ``at`` counts (issue #1783). On 19 December
+    the flow diagnosis named four picks of issue #1550 "with PR #1633 ready", but
+    PR #1633 had been closed at 22.02 UTC the evening before and every later
+    delivery had ended without it: an old ready end is not a ready PR now.
+    """
+    earlier = sorted((end for end in ends if end[0] < at), key=lambda end: end[0])
+    if not earlier or earlier[-1][1] != "ready":
+        return None
+    return earlier[-1][2] or "?"
 
 
 def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bool:
