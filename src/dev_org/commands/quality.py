@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 
 #: The history file's name in the state folder: one JSON line per main commit.
 HISTORY_FILE = "quality-history.jsonl"
-#: The folder in the state folder that keeps one whole document per main commit.
-DOCUMENTS_DIR = "quality-documents"
+#: The folder in the state folder that keeps one whole document per commit (issue #1791).
+DOCUMENTS_DIR = quality.DOCUMENTS_DIR
 #: The coverage.py JSON report read when the checkout has one.
 COVERAGE_FILE = "coverage.json"
 
@@ -40,7 +40,7 @@ def history_path() -> Path:
 
 def documents_path() -> Path:
     """Where the whole document of each recorded commit is kept."""
-    return forms.state_dir() / DOCUMENTS_DIR
+    return quality.documents_folder()
 
 
 def _git_dir(checkout: Path) -> Path:
@@ -161,6 +161,9 @@ def quality_command(args: argparse.Namespace) -> int:
     if getattr(args, "history", False):
         cli_shell.result(json.dumps(quality.read_history(history_path()), indent=2))
         return 0
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps(kept_or_measured(Path.cwd()), indent=2))
+        return 0
     doc = document(Path.cwd())
     if getattr(args, "record", False):
         written = quality.append_history(history_path(), history_record(doc))
@@ -170,12 +173,25 @@ def quality_command(args: argparse.Namespace) -> int:
         state = "kept" if kept else "already kept"
         cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents_path()}")
         return 0
-    if getattr(args, "json", False):
-        cli_shell.result(json.dumps(doc, indent=2))
-        return 0
+    _print_lines(doc)
+    return 0
+
+
+def kept_or_measured(checkout: Path) -> dict[str, Any]:
+    """The kept document of the checkout's commit; measured and kept once when there is none."""
+    commit = commit_of(checkout)
+    kept = quality.kept_document(documents_path(), commit) if commit else None
+    if kept is not None:
+        return kept
+    doc = document(checkout)
+    if doc["commit"]:
+        quality.keep_document(documents_path(), doc)
+    return doc
+
+
+def _print_lines(doc: dict[str, Any]) -> None:
     cli_shell.result(_line("system", doc["system"]))
     for row in doc["layers"]:
         cli_shell.result(_line(f"layer {row['layer']}", row))
     for row in doc["modules"]:
         cli_shell.result(_line(row["module"], row))
-    return 0
