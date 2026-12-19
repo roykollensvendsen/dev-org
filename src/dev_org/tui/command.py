@@ -13,18 +13,20 @@ import platform
 import shutil
 import sys
 import tempfile
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
+from dev_org import settings as _settings
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
 from dev_org.follow import needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
-from dev_org.tui import app, model, real_world
+from dev_org.tui import app, model, node_lanes, real_world
 from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
@@ -97,7 +99,9 @@ def world_from(
     # The hub's lanes are the configured ones, never fewer than are busy and never
     # none: a loop with nothing running still has its lanes, free.
     lanes = max(len(real_world.running(records, now=moment)), _configured_lanes(), 1)
-    world = model.real_world(records, now=moment, lanes=lanes)
+    world = node_lanes.add_nodes(
+        model.real_world(records, now=moment, lanes=lanes), records, _configured_nodes()
+    )
     world.needs = [
         *needs.held_rows(held or [], now=moment, project="dev-org"),
         *needs.stall_rows(
@@ -117,6 +121,16 @@ def live(
     """The world from the follow document, the held pull requests and the open stalls at ``now``."""
     moment = now or datetime.now().astimezone()
     return world_from(read(moment), moment, held() if held else None, stalls(moment) if stalls else None)
+
+
+def _configured_nodes() -> list[node_lanes.NodeRow]:
+    """The settings' ssh nodes (issue #1729), or none when the settings cannot be read."""
+    try:
+        return node_lanes.configured(
+            tomllib.loads(_settings.PROJECT_SETTINGS_FILE.read_text(encoding="utf-8"))
+        )
+    except OSError, ValueError:  # no or a malformed settings file; the view still draws
+        return []
 
 
 def _configured_lanes() -> int:
