@@ -26,7 +26,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 from collections.abc import Iterable, Mapping
@@ -59,17 +58,11 @@ from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery import endings, git_auth
 from dev_org.core.delivery import evidence as evidence_reading
+from dev_org.core.delivery import messages as msg
 from dev_org.core.delivery.claim import AttemptClaimMixin
-from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
 from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.filter_branch import quiet_filter_branch_env
 from dev_org.core.delivery.messages import (
-    _CHANGELOG_EXPUNGE_SUBJECT,
-    _CHANGELOG_RE,
-    _SUBJECT_LIMIT,
     TRAILER_KEYS,
-    _is_changelog_expunge,
-    _numstat,
     apply_delivery_trailers,
     delivery_trailers,
     message_faults,
@@ -1184,11 +1177,12 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         self._rebase_onto_main(branch=branch, task=task, attempt=attempt, budget=engine_budget)
         # GIT-R7/GIT-R3: dev-org writes the delivery trailers onto every commit, then the message
         # table runs; a changelog hand edit is taken out first (t-GH-868), strays refused (#1029).
-        self._expunge_changelog_edits(branch)
+        msg.expunge_changelog_edits(self._history(), branch)
         refuse_strays(issue, self._changed_paths(branch), error=DeliveryError)
-        self._ensure_delivery_trailers(branch)
+        self._retrail(branch)
         # A message fault goes back to the engine once (issue #943); only one that survives stops here.
-        self._mend_delivery_messages(branch, task=task, attempt=attempt, budget=engine_budget)
+        mending = self._mending(task=task, attempt=attempt, budget=engine_budget, branch=branch)
+        msg.mend_delivery_messages(self._history(), branch, mending)
         self._push(branch=branch)
         workspace = self._active_dir()
         verification = hand_back_red_checks(  # a red check with time left goes back once (t-GH-1330)
@@ -1197,7 +1191,7 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             engine_turn=lambda prompt, left: self.engine.deliver_issue(
                 task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
             ),
-            republish=(lambda: self._ensure_delivery_trailers(branch), lambda: self._push(branch=branch)),
+            republish=(lambda: self._retrail(branch), lambda: self._push(branch=branch)),
             reverify=lambda: self._verify(branch=branch, external_id=external_id),
         )
         verified_head = self._head(branch=branch)
@@ -2225,75 +2219,12 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         """
         return self._git("rev-parse", branch).strip()
 
-    def _expunge_changelog_edits(self, branch: str) -> None:
-        """Take a hand changelog edit out of the delivery before the push.
+    def _history(self) -> msg.HistoryTools:
+        """The runner's git, working tree and trace, for the history rewrites (issue #1977)."""
+        return msg.HistoryTools(git=self._git, git_bin=self._git_bin, cwd=self._active_dir, emit=self._emit)
 
-        A changelog converges on main by the operator's hand (GIT-R25); a change
-        the engine made to one must not stay on dev-org's own branch or the
-        changelog check refuses the delivery (t-GH-868 AC2). When the delivery
-        range changed a changelog file, this rewrites the range so the changelog
-        stays at main's content in every commit (the edit is taken out of the
-        work), then records an empty commit naming why, so the check passes and
-        the purpose is on the log. Nothing is changed when the range touched no
-        changelog file.
-        """
-        base = "origin/main" if self._git("remote").strip() else "main"
-        try:
-            changed = self._git("diff", "--name-only", f"{base}..{branch}")
-        except DeliveryError:
-            return
-        changelogs = [
-            name.strip()
-            for name in changed.splitlines()
-            if name.strip() and _CHANGELOG_RE.match(pathlib.PurePosixPath(name.strip()).name)
-        ]
-        if not changelogs:
-            return
-        self._rewrite_changelog_to_main(base=base, branch=branch, changelogs=changelogs)
-        # The rewrite removed the edit from every commit; the one empty commit
-        # with the explanatory subject records why, and changes no file, so the
-        # changelog check still passes for it.
-        self._git("commit", "--allow-empty", "-m", _CHANGELOG_EXPUNGE_SUBJECT)
-
-    def _rewrite_changelog_to_main(self, *, base: str, branch: str, changelogs: list[str]) -> None:
-        """Rewrite the delivery range so every changelog file is main's.
-
-        ``git filter-branch`` re-applies the range, and its ``--tree-filter``
-        runs once per commit against that commit's working tree; checking out
-        the changelog paths from ``base`` makes every commit in the delivery
-        carry exactly the operator's changelog content, so the hand edit is gone
-        from history. The ``git checkout`` restores each path (a path main no
-        longer has is removed), matching main.
-        """
-        tree_filter = "git checkout " + base + " -- " + " ".join(repr(path) for path in changelogs)
-        git_bin = self._git_bin()
-        done = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git_bin, "filter-branch", "-f", "--tree-filter", tree_filter, "--", f"{base}..{branch}"],
-            cwd=self._active_dir(),
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-            env=quiet_filter_branch_env(),
-        )
-        if done.returncode != 0:
-            detail = done.stderr.strip()[-200:]
-            message = f"could not take the changelog edit out of the delivery: {detail}"
-            raise DeliveryError(message)
-
-    def _ensure_delivery_trailers(self, branch: str) -> None:
-        """Write the delivery trailers onto every delivery commit (GIT-R7).
-
-        dev-org ends each commit in the delivery range with ``Issue``,
-        ``Attempt``, ``Engine``, ``Model`` and ``Session``, in order, once
-        each, from its own record (the issue, the attempt, the engine and
-        model it chose, and the attempt's own session identity), replacing
-        any lines the engine already used those keys for. The rewrite changes
-        only the message lines, never a tree. The result is read back with
-        ``git interpret-trailers --parse`` by the caller's evidence or by a
-        test, so the trailers are a verified fact, not a claim.
-        """
-        base = "origin/main" if self._git("remote").strip() else "main"
+    def _retrail(self, branch: str) -> None:
+        """Write the delivery trailers (GIT-R7) from the runner's own record onto the branch."""
         trailers = delivery_trailers(
             issue=self._issue_number,
             attempt=self._attempt.id,
@@ -2301,146 +2232,17 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             model=self.model,
             session=self.session_id,
         )
-        subjects = self._git("log", "--format=%h", f"{base}..{branch}").splitlines()
-        if not subjects:
-            return  # no delivery commits (a test engine made none); nothing to write
-        script = self._trailer_filter_script(trailers)
-        git_bin, cwd = self._git_bin(), self._active_dir()
-        # A tool's cache folder is never part of a change (issue #943): it is
-        # taken out of every delivery commit here. Uncommitted work is set aside
-        # around the rewrite and put back, so it never blocks it (issue #1680).
-        argv = [git_bin, "filter-branch", "-f", "--prune-empty", "--index-filter", _CACHE_FILTER]
-        argv += ["--msg-filter", f"{sys.executable} {script}", "--", f"{base}..{branch}"]
-        quiet = {"env": quiet_filter_branch_env(), "capture_output": True, "text": True, "check": False}
-        run = partial(subprocess.run, argv, cwd=cwd, timeout=120, **quiet)
-        try:
-            done, kept = rewrite_keeping_uncommitted(self._git, branch, run)
-        finally:
-            pathlib.Path(script).unlink(missing_ok=True)
-        if kept is not None:
-            ids = {"task_id": self._attempt.task_id, "attempt_id": self._attempt.id}
-            self._emit(set_aside_record(kept, branch=branch, **ids))
-        if done.returncode != 0:
-            detail = done.stderr.strip()[-200:]
-            message = f"could not write the delivery trailers: {detail}"
-            raise DeliveryError(message)
+        ids = {"task_id": self._attempt.task_id, "attempt_id": self._attempt.id}
+        msg.ensure_delivery_trailers(self._history(), branch, trailers=trailers, ids=ids)
 
-    def _trailer_filter_script(self, trailers: str) -> str:
-        """A temporary msg-filter script that appends the delivery trailers.
-
-        filter-branch runs its msg-filter through a shell, so a ``-c "..."`
-        program with embedded quotes does not survive it; a plain script path
-        does. The script carries the trailer rule inline and never imports
-        the package, so it runs in any workspace and interpreter whether or
-        not dev-org is importable there. It replaces any line with one of the
-        four owned keys and keeps every other line exactly as it was.
-        """
-        keys = "{" + ", ".join(repr(key.lower()) for key in TRAILER_KEYS) + "}"
-        trailer_literal = repr(trailers)
-        source = (
-            "import sys\n"
-            f"KEYS = {keys}\n"
-            f"TRAILERS = {trailer_literal}\n"
-            "def owned(line):\n"
-            '    head, _, _ = line.partition(":")\n'
-            "    return head.strip().lower() in KEYS\n"
-            "def main():\n"
-            '    lines = sys.stdin.read().rstrip("\\n").splitlines()\n'
-            "    kept = [line for line in lines if not owned(line)]\n"
-            # A repeat pass on a message that already carries the trailers
-            # leaves their blank separator line behind; drop trailing blanks so
-            # the fresh trailers get exactly one blank line, once (GIT-R7 is
-            # idempotent: the record keeps the same four keys in the same order).
-            "    while kept and not kept[-1].strip():\n"
-            "        kept.pop()\n"
-            "    if not kept:\n"
-            '        sys.stdout.write(TRAILERS + "\\n")\n'
-            "    else:\n"
-            '        sys.stdout.write("\\n".join(kept) + "\\n\\n" + TRAILERS + "\\n")\n'
-            "main()\n"
+    def _mending(self, *, task: Task, attempt: Attempt, budget: int, branch: str) -> msg.Mending:
+        """One engine turn to rewrite refused messages, then the trailers again (issue #943)."""
+        where = str(self._active_dir())
+        turn = partial(
+            self.engine.deliver_issue, task=task, attempt=attempt, budget=f"{budget}s", workspace=where
         )
-        with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as fetch:
-            fetch.write(source)
-        return fetch.name
-
-    def _check_delivery_messages(self, branch: str) -> None:
-        """Run the whole message table over the delivery commits (GIT-R3).
-
-        Every commit in the delivery range is judged against every row of
-        the machine-checked message table that applies. A row that fails is
-        printed to stderr, one line per fault, and the delivery refuses here
-        (before anything is pushed) so the engine or the next attempt reads
-        the faults and rewrites the message. A clean range is silent.
-        """
-        faults = self._delivery_message_faults(branch)
-        if not faults:
-            return
-        for fault in faults:
-            print(fault, file=sys.stderr)  # noqa: T201
-        detail = f"the delivery's commit messages fail the message table ({len(faults)} fault(s))"
-        raise DeliveryError(detail)
-
-    def _delivery_message_faults(self, branch: str) -> list[str]:
-        """Each message-table fault on the delivery commits, one line per fault."""
-        base = "origin/main" if self._git("remote").strip() else "main"
-        shas = self._git("log", "--format=%H", f"{base}..{branch}").splitlines()
-        faults: list[str] = []
-        for sha in shas:
-            message = self._git("log", "-1", "--format=%B", sha)
-            numstat = self._git("show", "--numstat", "--format=", sha)
-            changed_lines, names = _numstat(numstat)
-            # The one changelog revert dev-org itself made (t-GH-868 AC2) is not
-            # a hand edit: it restores the changelog to main and says why, so the
-            # changelog check holds no fault for that single commit.
-            judged_names: tuple[str, ...] = tuple(names)
-            if _is_changelog_expunge(message):
-                judged_names = tuple(
-                    name for name in names if not _CHANGELOG_RE.match(pathlib.PurePosixPath(name).name)
-                )
-            faults.extend(
-                f"{sha[:8]}: {fault}"
-                for fault in message_faults(message, changed_lines=changed_lines, file_names=judged_names)
-            )
-        return faults
-
-    def _mend_delivery_messages(self, branch: str, *, task: Task, attempt: Attempt, budget: int) -> None:
-        """Give the engine one turn to rewrite the commit messages the table refused (issue #943).
-
-        The engine wrote the messages and knows what each change is for, so it
-        rewrites them; dev-org only names the faults. A turn that fails is not
-        a new stop: the message check that follows decides.
-        """
-        faults = self._delivery_message_faults(branch)
-        if not faults:
-            self._check_delivery_messages(branch)
-            return
-        mandate = (
-            "The commit messages on this branch fail dev-org's message table. "
-            "Rewrite only the messages (git rebase with reword, or git commit "
-            "--amend for the last one); change no file. Keep every subject at "
-            f"most {_SUBJECT_LIMIT} characters. The faults:\n" + "\n".join(faults)
-        )
-        self._emit(
-            {
-                "event_type": "commit_messages.handed_back",
-                "task_id": task.id,
-                "attempt_id": attempt.id,
-                "external_id": task.external_id,
-                "source": "dev-org",
-                "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {"faults": faults},
-            }
-        )
-        with suppress(EngineError):
-            self.engine.deliver_issue(
-                task=task,
-                attempt=attempt,
-                mandate=mandate,
-                budget=f"{budget}s",
-                workspace=str(self._active_dir()),
-            )
-        self._ensure_delivery_trailers(branch)
-        self._check_delivery_messages(branch)
+        retrail = partial(self._retrail, branch)
+        return msg.Mending(task, attempt, engine_turn=lambda mandate: turn(mandate=mandate), retrail=retrail)
 
     def _keep_partial_tag(self, *, branch: str, external_id: str) -> str:
         """Tag the branch's committed work under ``partial/`` before its tree goes (issue #943).
@@ -2792,11 +2594,6 @@ def _worktree_entries(listed: str) -> list[dict[str, object]]:
 
 #: A branch slug's limit, from the message table (a body-triggering change is 30 too).
 _SLUG_LIMIT = SLUG_LIMIT
-#: Folders a tool writes while it runs; dev-org takes them out of every delivery commit (issue #943).
-NEVER_STAGED = (".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__")
-_CACHE_FILTER = "git rm -r -q --cached --ignore-unmatch -- " + " ".join(
-    f"'*{name}/*'" for name in NEVER_STAGED
-)
 
 
 def _usage_part(usage: object, name: str) -> int | None:

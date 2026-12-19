@@ -38,7 +38,7 @@ class _TrailerRunner(DeliveryRunner):
         self.event_sink = events.append
         self._attempt = cast("Attempt", SimpleNamespace(id="att-1", task_id="t-GH-77"))
         self._issue_number = "77"
-        self._ensure_delivery_trailers(branch)
+        self._retrail(branch)
 
 
 def _runner(where: pathlib.Path) -> _TrailerRunner:
