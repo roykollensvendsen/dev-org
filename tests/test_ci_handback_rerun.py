@@ -13,10 +13,12 @@ from dev_org.core.ci_handback import (
     RERUN_EVENT,
     CiHandback,
     RedRun,
+    failed_tests_in,
     failing_tests,
+    main_failures_from,
 )
 from dev_org.gateway.github_ci import GitHubCiMixin
-from dev_org.gateway.github_ci_handback import main_failures_on, rerun_on
+from dev_org.gateway.github_ci_handback import main_logs_on, rerun_on
 
 HEAD = "abc123def4567890"
 LOG = "collected 9 items\n\x1b[31mFAILED tests/test_x.py::test_y - AssertionError\x1b[0m\n"
@@ -109,6 +111,11 @@ def test_failing_tests_are_read_from_the_log_each_once() -> None:
     assert failing_tests(log) == ("tests/test_x.py::test_y", "tests/test_z.py::test_w")
 
 
+def test_the_core_reads_the_test_names_from_each_log_in_turn() -> None:
+    other = "FAILED tests/test_z.py::test_w - boom\n"
+    assert failed_tests_in([LOG, "", other]) == ["tests/test_x.py::test_y", "tests/test_z.py::test_w"]
+
+
 def test_a_test_that_also_failed_on_main_is_named_main_s_failure_and_not_handed_back() -> None:
     pr = Pr()
     events: Events = []
@@ -170,8 +177,9 @@ class MainOnGitHub(GitHubCiMixin):
 
 def test_main_s_failed_tests_and_the_rerun_go_through_github() -> None:
     github = MainOnGitHub()
-    assert main_failures_on(lambda: github)() == ["tests/test_x.py::test_y"]
-    assert MainOnGitHub("success").main_failed_tests() == []
+    assert main_failures_from(main_logs_on(lambda: github))() == ["tests/test_x.py::test_y"]
+    assert main_logs_on(lambda: github)() == [LOG]
+    assert MainOnGitHub("success").main_failed_logs() == []
     red = RedRun(pr="1366", check="tests", run_id="77", head_sha=HEAD, log=LOG)
     rerun_on(lambda: github)(red)
     assert github.reruns == ["77"]

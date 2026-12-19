@@ -83,6 +83,16 @@ def failing_tests(log: str) -> tuple[str, ...]:
     return tuple(names)
 
 
+def failed_tests_in(logs: Iterable[str]) -> list[str]:
+    """The failed test ids named across several job logs, log by log (issue #1895)."""
+    return [name for log in logs for name in failing_tests(log)]
+
+
+def main_failures_from(logs: Callable[[], Iterable[str]]) -> Callable[[], list[str]]:
+    """The tests main's latest run failed, read from the logs a gateway hands back (issue #1895)."""
+    return lambda: failed_tests_in(logs())
+
+
 def log_tail(log: str, lines: int = TAIL_LINES) -> str:
     """The last ``lines`` lines of a job log, with terminal colour codes removed."""
     return "\n".join(_COLOUR.sub("", log).splitlines()[-lines:])

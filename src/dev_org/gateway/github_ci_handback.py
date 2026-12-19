@@ -52,14 +52,18 @@ class CiReader(Protocol):
 
 
 class CiRerun(Protocol):
-    """What the step needs before a hand-back: a rerun and main's failures (issue #1383)."""
+    """What the step needs before a hand-back: a rerun (issue #1383)."""
 
     def rerun_failed_jobs(self, *, run_id: str) -> None:
         """Run a workflow run's failed jobs once more."""
         ...
 
-    def main_failed_tests(self) -> list[str]:
-        """The tests main's latest finished run failed."""
+
+class MainLogs(Protocol):
+    """Main's latest failed job logs, whose test names the core reads (issue #1895)."""
+
+    def main_failed_logs(self) -> list[str]:
+        """The log tails of the failed jobs in main's latest finished run."""
         ...
 
 
@@ -73,14 +77,17 @@ def rerun_on(gateway: Callable[[], CiRerun]) -> Callable[[RedRun], None]:
     return rerun
 
 
-def main_failures_on(gateway: Callable[[], CiRerun]) -> Callable[[], list[str]]:
-    """The tests main's latest run failed, read when a red run is weighed."""
+def main_logs_on(gateway: Callable[[], MainLogs]) -> Callable[[], list[str]]:
+    """Main's latest failed job logs, read when a red run is weighed.
+
+    The core reads the failed tests' names from them (``ci_handback.main_failures_from``).
+    """
     reader = _opener(gateway)
 
-    def main_failures() -> list[str]:
-        return reader().main_failed_tests()
+    def main_logs() -> list[str]:
+        return reader().main_failed_logs()
 
-    return main_failures
+    return main_logs
 
 
 def _opener[G](gateway: Callable[[], G]) -> Callable[[], G]:
