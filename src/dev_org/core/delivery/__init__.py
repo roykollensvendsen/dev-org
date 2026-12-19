@@ -57,10 +57,9 @@ from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.comments import render_done_comment
 from dev_org.core.conflict_end import end_on_conflict
+from dev_org.core.delivery import endings, git_auth
 from dev_org.core.delivery import evidence as evidence_reading
-from dev_org.core.delivery import git_auth
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
 from dev_org.core.delivery.errors import DeliveryError
@@ -94,7 +93,6 @@ from dev_org.core.engine_error import engine_error_record as error_record
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.labels import READY_LABEL as LABEL_READY
 from dev_org.core.lifecycle import (
     OUTCOME_PARTIAL,
     AttemptOutcome,
@@ -105,7 +103,6 @@ from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
 from dev_org.core.refactor_evidence import only_moves
-from dev_org.core.verdicts import tick_criteria_in_body
 from dev_org.core.workspace_prepare import clear_leftover
 from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
@@ -428,27 +425,7 @@ VERIFY_BUDGET_S = 30 * 60
 #: beat instead of a magic literal.
 _LEGACY_VERIFY_BOUND_S = 600
 
-#: The state field value that closes an issue on the board (GIT-R24 step 1).
-#: Provider-neutral: the adapter maps it to the board's own "closed" word.
-ISSUE_CLOSED_STATE = "closed"
-
-#: How many attempts the partial release makes against the gateway before it
-#: reports ``delivery.partial_release_failed`` (t-GH-606). A draft PR makes the
-#: issue unpickable until it is released, so a single transient gateway/network
-#: slip must not strand it (the 2026-12-10 incident: a flaky ``gh`` JSON answer
-#: logged a failed release and no partial tag, though the work was preserved on
-#: the branch). The gateway adapter may itself retry a transient answer, so
-#: these attempts are the core's own last line before it reports: each one calls
-#: the ``release_partial_pr`` contract, and the adapter only closes the draft
-#: after the work is preserved, so an exhausted retry leaves the draft open and
-#: the head on its branch.
-PARTIAL_RELEASE_ATTEMPTS = 3
-
-#: How long the core sleeps between partial-release attempts (t-GH-606). A short
-#: bounded pause lets a flaky network or API answer clear before the next try,
-#: while the small bound keeps a persistent outage from holding the delivery
-#: open for long: three attempts at one second each.
-PARTIAL_RELEASE_BACKOFF_S = 1
+# The partial release's bounds and the closed state now stand in endings.py.
 
 #: How long an issue whose attempt ended by starting again from main is held
 #: before the loop may pick it (t-GH-799 AC3). One hour: a re-pick sooner
@@ -819,46 +796,14 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         draft: bool = False,
         partial: bool = False,
     ) -> None:
-        """Write the one ``delivery.ended`` event of an attempt, best-effort.
-
-        Every way a delivery can end — a PR opened, a draft released or kept,
-        a failure before any PR, a crash — reaches this once (t-GH-851). The
-        event names the step it stopped at, the reason in plain words, the
-        attempt's number and identity, the issue, and the pull request number
-        or ``None`` when none was opened. A draft that this attempt closed
-        (released, its work tagged) or kept open says so in the same event.
-        Like every delivery event the write is best-effort: it never changes
-        the delivery.
-        """
-        payload: dict[str, object] = {
-            "issue": external_id,
-            "attempt": self._attempt_number,
-            "attempt_id": attempt.id,
-            "step": step or self._step,
-            "reason": reason,
-            "pr": pr,
-            "pr_opened": pr is not None,
-            "draft": draft,
-            "partial": partial,
-        }
-        if draft:  # a draft also names its failing tests and unchecked criteria (issue #1117)
-            payload["draft_released"] = bool(self._draft_released)
-            payload["draft_kept"] = bool(self._draft_kept)
-            payload |= self._ended_facts
-        if (folder := self._attempt_ledger()) is not None:  # a ready PR resets the attempt ledger (#1139)
-            failed = ci_budget.failed(reason, pr=pr, draft=draft, facts=self._ended_facts)  # issue #1308
-            attempt_count.record_end(folder, external_id, failed=failed)
-        self._emit(
-            {
-                "event_type": "delivery.ended",
-                "task_id": attempt.task_id,
-                "attempt_id": attempt.id,
-                "external_id": external_id,
-                "source": "dev-org",
-                "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": payload,
-            }
+        """Write the one ``delivery.ended`` event of an attempt (:func:`endings.emit_delivery_ended`)."""
+        run = endings.Run(external_id, attempt.task_id, attempt.id, self._emit)
+        ledger = self._attempt_ledger()
+        state = endings.AttemptState(
+            self._attempt_number, self._draft_released, self._draft_kept, self._ended_facts, ledger
         )
+        ending = endings.Ending(reason, step or self._step, pr, draft, partial)
+        endings.emit_delivery_ended(run, ending, state)
 
     def _count_prior_attempts(self, external_id: str, *, branch: str) -> int:
         """The attempt's number: every failed attempt on the issue since its last success, plus one.
@@ -1402,145 +1347,19 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         task: Task,
         attempt: Attempt,
     ) -> str:
-        """Preserve a partial delivery and close its draft when the gateway can.
-
-        A draft PR makes ``has_open_pr`` true, so the issue is never re-picked
-        until the draft is released (t-GH-488, BH3). When the gateway supports
-        it, this tags the pushed head on origin, closes the draft, and removes
-        the branch claim, then journals a ``delivery.partial_released`` event
-        carrying the tag and the closure so the report can name them (BL5).
-        Without the operation the partial is left for the merge gate, which is
-        the release backstop; a failed release is reported, never silent.
-        Returns the tag name, or "" when nothing was released.
-
-        The release is retried a bounded number of times with a short backoff
-        (t-GH-606): a single transient gateway or network slip must not strand
-        the issue, so ``delivery.partial_release_failed`` is only reported once
-        ``PARTIAL_RELEASE_ATTEMPTS`` attempts have all failed. The event then
-        names the branch as the fallback retrieval point, because the
-        ``release_partial_pr`` contract closes the draft only after the work is
-        preserved -- by the tag, or by the branch that still holds the head -- so
-        an exhausted retry leaves the draft open and the head reachable on its
-        branch, the durable fallback the morning report can point at.
-        """
-        if not isinstance(self.gateway, PartialReleaseGateway):
-            self._draft_kept = True
-            self._emit(
-                {
-                    "event_type": "delivery.partial_not_released",
-                    "task_id": task.id,
-                    "attempt_id": attempt.id,
-                    "external_id": external_id,
-                    "source": "dev-org",
-                    "occurred_at": datetime.now(UTC).isoformat(),
-                    "payload": {"branch": branch, "pr": pr, "reason": "gateway cannot release"},
-                }
-            )
-            return ""
-        # The tag holds the work; the branch is the fallback that must never be
-        # prematurely dropped. The attempt carries unchanged facts -- the branch
-        # and the pushed head -- so the failure event can name the fallback.
-        release = self.gateway.release_partial_pr
-        tag = ""
-        error_message = ""
-        attempts = 0
-        for _ in range(PARTIAL_RELEASE_ATTEMPTS):
-            attempts += 1
-            try:
-                tag = str(release(pr=pr, branch=branch, head_sha=head_sha, issue=external_id) or "")
-            except Exception as error:  # noqa: BLE001 - a failed release is recorded, the delivery still returned
-                error_message = str(error)
-                if attempts < PARTIAL_RELEASE_ATTEMPTS:
-                    time.sleep(PARTIAL_RELEASE_BACKOFF_S)
-                continue
-            break
+        """Keep a partial delivery's work and close its draft (:func:`endings.release_partial`)."""
+        run = endings.Run(external_id, task.id, attempt.id, self._emit)
+        tag = endings.release_partial(run, self.gateway, endings.Draft(pr, branch, head_sha))
         if tag:
             self._draft_released = True
-            self._emit(
-                {
-                    "event_type": "delivery.partial_released",
-                    "task_id": task.id,
-                    "attempt_id": attempt.id,
-                    "external_id": external_id,
-                    "source": "dev-org",
-                    "occurred_at": datetime.now(UTC).isoformat(),
-                    "payload": {
-                        "branch": branch,
-                        "pr": pr,
-                        "issue": external_id,
-                        "tag": tag,
-                        "closure": "closed",
-                    },
-                }
-            )
-            return tag
-        # The release never produced a tag, so the work is preserved only by the
-        # branch: ``release_partial_pr`` closes the draft only after the work is
-        # preserved, so an exhausted retry leaves the draft open and the head
-        # commit reachable on origin under ``branch``. Name that branch as the
-        # fallback retrieval point (t-GH-606): it is where a person -- or the
-        # morning report -- finds the work without the tag.
-        self._draft_kept = True
-        self._emit(
-            {
-                "event_type": "delivery.partial_release_failed",
-                "task_id": task.id,
-                "attempt_id": attempt.id,
-                "external_id": external_id,
-                "source": "dev-org",
-                "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {
-                    "branch": branch,
-                    "pr": pr,
-                    "error": error_message,
-                    "attempts": attempts,
-                    "head_sha": head_sha,
-                    "fallback": {"kind": "branch", "ref": branch, "commit": head_sha},
-                    "draft_closed": False,
-                },
-            }
-        )
-        return ""
+        else:
+            self._draft_kept = True
+        return tag
 
     def _mark_waiting_for_split(self, *, external_id: str, task: Task, attempt: Attempt) -> None:
-        """Mark a timed-out issue ``needs:split`` so the loop never re-picks it.
-
-        A partial (timeout) delivery keeps ``ready`` on the issue and only the
-        closed draft PR carries ``needs:split``, so without this the next fetch
-        re-picks the issue and the half-done work runs out of time again
-        (13 December: issue #754 was re-picked within thirteen minutes). Tagging the issue itself hands the
-        selector its existing BOARD-R9 gate: an issue marked ``needs:split`` is
-        never picked until ``dev-org approve`` carries the split out. Best-effort
-        and anonymous, like ``released_split.mark`` (issue #1274).
-        """
-        if not isinstance(self.gateway, IssueLabelGateway):
-            return
-        try:
-            self.gateway.add_issue_label(external_id, LABEL_NEEDS_SPLIT)
-        except Exception as error:  # noqa: BLE001 - a failed issue label must not fail the delivery
-            self._emit(
-                {
-                    "event_type": "delivery.split_wait_mark_failed",
-                    "task_id": task.id,
-                    "attempt_id": attempt.id,
-                    "external_id": external_id,
-                    "source": "dev-org",
-                    "occurred_at": datetime.now(UTC).isoformat(),
-                    "payload": {"error": str(error)},
-                }
-            )
-            return
-        self._emit(
-            {
-                "event_type": "delivery.split_wait_marked",
-                "task_id": task.id,
-                "attempt_id": attempt.id,
-                "external_id": external_id,
-                "source": "dev-org",
-                "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {"label": LABEL_NEEDS_SPLIT},
-            }
-        )
+        """Mark a timed-out issue ``needs:split`` (:func:`endings.mark_waiting_for_split`)."""
+        run = endings.Run(external_id, task.id, attempt.id, self._emit)
+        endings.mark_waiting_for_split(run, self.gateway)
 
     def promote_if_green(self, *, pr: str, outcome: AttemptOutcome, checks_passed: bool) -> bool:
         """Take dev-org's draft PR out of draft when every check passes (GIT-R20).
@@ -1572,102 +1391,18 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         emit: Callable[..., None] | None = None,
         merged_at: datetime | None = None,
     ) -> dict[str, object]:
-        """Close out a PR that has merged, in GIT-R23 to R25's order.
-
-        Called once dev-org's own record opened (GIT-R22) and the merge has
-        happened. It writes the one ``pr.merged`` event and the one done-kind
-        merged comment, each naming who merged, the rule and who approved
-        (including ``status_only``), then closes the issue, ticks each
-        checked criterion, moves the board and cleans the branch up. Only a
-        record that calls the delivery complete may be finished; a record
-        that is not complete -- or a branch a person opened -- changes
-        nothing and raises.
-        """
-        if not outcome.complete:
-            message = "a pull request is only finished when its record is complete"
-            raise DeliveryError(message)
-        if not str(branch).startswith("devorg"):
-            message = "never finish a pull request dev-org's own record did not open"
-            raise DeliveryError(message)
-        if not isinstance(self.gateway, MergedGateway):
-            message = "the gateway cannot finish a merged pull request"
-            raise DeliveryError(message)
-        when = merged_at or datetime.now(UTC)
-        approved = _approval_names(approved_by, status_only=status_only)
-        payload = pr_merged_event(
-            pr=pr,
-            merged_by=merged_by,
-            rule=rule,
-            approved_by=approved_by,
-            status_only=status_only,
+        """Close out a PR that has merged, in GIT-R23 to R25's order (:func:`endings.finish_merged`)."""
+        event = pr_merged_event(
+            pr=pr, merged_by=merged_by, rule=rule, approved_by=approved_by, status_only=status_only
         )
-        if emit is not None:
-            emit("pr.merged", payload)
-        verdicts = evidence_reading.verdicts_from_outcome(outcome)
-        # Close the issue, tick the checked criteria, move the board, write
-        # the one done-kind merged comment, then clean the branch up.
-        self.gateway.update_issue(external_id, {"state": "closed"})
-        body = str(self.gateway.read_issue(external_id).get("body") or "")
-        ticked = tick_criteria_in_body(body, verdicts)
-        if ticked != body:
-            self.gateway.update_issue(external_id, {"body": ticked})
-        self.gateway.move_card(external_id, "Done")
-        summary = []
-        if rule:
-            summary.append(f"Merged by {merged_by} under the rule: {rule}.")
-        summary.append(f"Approvals: {approved}." if approved else "Approvals: none.")
-        comment = render_done_comment(pr=pr, merged_at=when, verdicts=verdicts, summary_lines=summary)
-        self.gateway.add_issue_comment(external_id, comment)
-        self._remove_worktree(branch)  # worktree gone (or already gone) after the merge
-        self.gateway.delete_remote_branch(branch)
-        return {
-            "pr": pr,
-            "external_id": external_id,
-            "branch": branch,
-            "outcome": outcome.kind,
-            "merged_by": merged_by,
-            "rule": rule,
-            "approved_by": approved,
-            "event": "pr.merged",
-            "comment": "done",
-            "cleaned_up": True,
-        }
+        merge = endings.Merge(
+            external_id, pr, branch, outcome, merged_by, rule, approved_by, status_only, merged_at, event
+        )
+        return endings.finish_merged(self.gateway, merge, remove_worktree=self._remove_worktree, emit=emit)
 
     def finalize_merged(self, *, external_id: str, pr: str, outcome: AttemptOutcome) -> dict[str, object]:
-        """Finalize a delivery whose PR has merged (GIT-R24, GIT-R23, BOARD-R25).
-
-        After the merge dev-org must not leave the issue standing ``ready``
-        with its criteria unticked, or the loop delivers it again (the 5.12
-        run: #434 stayed ready after its merge and would have been re-picked).
-        This closes the issue when it is still open, drops the ``ready``
-        label so it is never re-picked even while it lingers on the open
-        board, and ticks each acceptance-criterion box the merged PR showed
-        as checked, matched by its number. When the issue's criteria changed
-        after dev-org wrote the body, nothing is ticked (GIT-R24 step 2); the
-        issue is still closed. Returns what this step changed.
-        """
-        if not isinstance(self.gateway, PrFinalizeGateway):
-            message = "the gateway cannot finalize a merged delivery"
-            raise DeliveryError(message)
-        issue = self.gateway.read_issue(external_id)
-        changed: dict[str, object] = {"pr": pr, "closed": False, "dropped_ready": False, "ticked": 0}
-        fields: dict[str, object] = {}
-        if str(issue.get("state") or "OPEN").upper() != "CLOSED":
-            fields["state"] = ISSUE_CLOSED_STATE
-            changed["closed"] = True
-        labels = _issue_labels(issue)
-        if LABEL_READY in labels:
-            fields["labels"] = tuple(label for label in labels if label != LABEL_READY)
-            changed["dropped_ready"] = True
-        body = str(issue.get("body") or "")
-        if outcome.evidence and evidence_reading.criteria_unchanged(body, outcome):
-            ticked = tick_criteria_in_body(body, evidence_reading.ticked_verdicts(outcome))
-            if ticked != body:
-                fields["body"] = ticked
-                changed["ticked"] = sum(1 for item in outcome.evidence if item.ticked)
-        if fields:
-            self.gateway.update_issue(external_id, fields)
-        return changed
+        """Finalize a delivery whose PR has merged (:func:`endings.finalize_merged`)."""
+        return endings.finalize_merged(self.gateway, external_id=external_id, pr=pr, outcome=outcome)
 
     # -- the mandate -------------------------------------------------------
 
@@ -3169,18 +2904,6 @@ def review_mandate_amendment(
     return "\n".join(line for line in lines if line)
 
 
-def _approval_names(approved_by: tuple[str, ...], *, status_only: bool) -> str:
-    """Whose approval the merged comment names, in one quotable phrase.
-
-    Approving logins are named as a comma-joined list; when the merge rested
-    on the checks alone (no required review) the approval was ``status_only``;
-    otherwise the change merged on a record with no approval to name.
-    """
-    if approved_by:
-        return ", ".join(str(name) for name in approved_by)
-    return "status_only" if status_only else "none"
-
-
 #: The trace event types that open and close a delivery session, for the night
 #: watch's stuck-kill decision (issue #529). A session is live between an
 #: *opening* marker (the engine session actually started, or the loop picked
@@ -3251,20 +2974,6 @@ def live_engine_session_from_trace(trace: pathlib.Path | str) -> dict[str, objec
         "started_epoch": marker["occurred_epoch"],
         "marker": marker["event_type"],
     }
-
-
-def _issue_labels(issue: dict[str, object]) -> list[str]:
-    """The issue's labels, whatever shape the board stores them in.
-
-    Used to decide the change's risk class (issue #262) from the issue's own
-    labels, alongside the branch's changed paths. A board that stores no
-    labels, or stores them as a set rather than a list, still yields a plain
-    list of names (empty when there are none).
-    """
-    labels = issue.get("labels")
-    if isinstance(labels, (list, tuple, set, frozenset)):
-        return [str(label) for label in labels]
-    return []
 
 
 def _why(issue: dict[str, object]) -> str:
