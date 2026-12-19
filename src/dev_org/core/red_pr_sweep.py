@@ -52,6 +52,8 @@ class RedPrSweep:
     clock: Callable[[], float] = time.monotonic
     #: Closes each red ``partial`` PR whose issue is ready, answering ``(issue, pr)`` (issue #1504).
     release: Callable[[], Iterable[tuple[str, str]]] | None = None
+    #: Told ``(issue, pr)``; answers True when it updated a PR red only from main (issue #1816).
+    from_main: Callable[[str, str], bool] | None = None
     _last: float | None = field(default=None, init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
@@ -68,7 +70,7 @@ class RedPrSweep:
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
             return []
         for issue, pr in red:
-            if str(issue) in held:
+            if str(issue) in held or self._updated_from_main(str(issue), str(pr)):
                 continue
             self.register.hold_for_handback(str(issue), str(pr))
             self.register.note_red(str(pr), WAITING_RERUN)
@@ -76,6 +78,16 @@ class RedPrSweep:
             held_now.append((str(issue), str(pr)))
         self._release_partials()
         return held_now
+
+    def _updated_from_main(self, issue: str, pr: str) -> bool:
+        """Whether the PR was red only from main's base commit and was updated instead (issue #1816)."""
+        if self.from_main is None:
+            return False
+        try:
+            return self.from_main(issue, pr)
+        except (RuntimeError, OSError) as error:  # an unread main falls back to the hand-back
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return False
 
     def _release_partials(self) -> None:
         """Close each red ``partial`` PR so its issue is free for a fresh pick (issue #1504)."""
