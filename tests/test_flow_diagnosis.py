@@ -264,6 +264,13 @@ def test_merge_pass_records_give_the_three_merge_side_kinds() -> None:
     assert found["merge-hold-put-back"].subjects == ("PR #1620",)  # type: ignore[attr-defined]
 
 
+def test_the_real_pass_wording_for_a_handed_back_pr_counts_as_a_conflict() -> None:
+    """Issue #1750: the live pass writes ``#1187 not updated, handed to its engine``."""
+    text = "no merge: #1187 not updated, handed to its engine; passed over #1597 (green, waits behind)"
+    found = _kinds(_passes(text, text))
+    assert found["merge-conflict-at-head"].subjects == ("PR #1187", "PR #1597")  # type: ignore[attr-defined]
+
+
 def test_red_under_the_limit_is_no_finding() -> None:
     found = _kinds(_passes("passed over #1610 (required checks failed)", "passed over #1610 (green)"))
     assert "merge-red-past-limit" not in found
