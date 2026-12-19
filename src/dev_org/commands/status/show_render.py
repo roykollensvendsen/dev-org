@@ -298,6 +298,11 @@ def _as_view(obj: dict[str, object]) -> dict[str, object]:
     return {"format": cli_view.VIEW_FORMAT, "view": "issue", **obj}
 
 
+def render_rows(issue: BoardIssue, facts: Facts, page: _Page, waits: Blocker | None = None) -> list[str]:
+    """The page's rows under its two header lines, drawn from gathered data alone."""
+    return _rows(issue, facts, page, waits)
+
+
 def _human_view(number: str, obj: dict[str, object]) -> str:
     """The issue's board-owned fields, one per line, for people (BOARD-R41)."""
     lines = [f"#{number} {obj.get('title') or ''}".rstrip()]
