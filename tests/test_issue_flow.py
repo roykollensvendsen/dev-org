@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from dev_org.core import issue_flow
 
-START = datetime(2026, 12, 18, 20, 0, tzinfo=timezone.utc)
+START = datetime(2026, 12, 18, 20, 0, tzinfo=UTC)
 
 
 def _event(minute: int, kind: str, issue: int | None = 1668, **payload: object) -> dict[str, object]:
@@ -22,7 +22,8 @@ def _shape_1668() -> list[dict[str, object]]:
     """The 19 Dec shape of issue #1668: nine tries, each ending back in the queue."""
     records = []
     for k in range(8):
-        records += [_event(k * 10, "loop.picked"), _event(k * 10 + 5, "delivery.ended", reason="kept as draft")]
+        ended = _event(k * 10 + 5, "delivery.ended", reason="kept as draft")
+        records += [_event(k * 10, "loop.picked"), ended]
     records += [
         _event(90, "loop.picked"),
         _event(95, "delivery.ended", pr=1700, reason="opened a pull request"),
