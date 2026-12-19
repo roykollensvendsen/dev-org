@@ -8,7 +8,15 @@ import sys
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import checkout_staleness, cli_shell, engine_choice, loop_control, service, settings
+from dev_org import (
+    checkout_staleness,
+    cli_shell,
+    engine_choice,
+    loop_control,
+    quality_refresh,
+    service,
+    settings,
+)
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
 from dev_org.core import (
@@ -28,7 +36,7 @@ from dev_org.core.ci_handback import (
     review_or_ci,
 )
 from dev_org.core.ci_unreachable import UnreachableReruns
-from dev_org.core.delivery import DeliveryError
+from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
@@ -300,8 +308,10 @@ def work(args: argparse.Namespace) -> int:
     graph_store = service._durable_store()
     # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
+    # After a merge, main's newest commit is measured once in the background (issue #1791).
+    refresher = quality_refresh.loop_refresher(default_workspace())
     merge_step = ready_on_ci_round.with_ready_on_ci(
-        service._loop_merge_pass(args.repo),
+        quality_refresh.after_each_merge(service._loop_merge_pass(args.repo), refresher),
         lambda: _pr_gateway(args.repo),
         on_event,
         # A red partial PR is closed so its ready issue is picked again (issue #1504).
