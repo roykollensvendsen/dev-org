@@ -18,7 +18,15 @@ from dev_org import (
     settings,
 )
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade, workspace_round
+from dev_org.commands import (
+    evidence_split,
+    flow_lessons,
+    loop_drain,
+    loop_stop_reason,
+    refill_wiring,
+    upgrade,
+    workspace_round,
+)
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.core import (
     flow_rate,
@@ -383,7 +391,8 @@ def work(args: argparse.Namespace) -> int:
             sys.stdout.write(f"dev-org work: loop {blocking} still picks work; no second loop starts\n")
             return 1
         try:
-            code = _run_loop_merging(args, loop, merge_timer)
+            # The watch reads the exit code before it starts the next loop (issue #1826).
+            code = loop_stop_reason.exit_noted(lambda: _run_loop_merging(args, loop, merge_timer))
         finally:
             on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
         hub.restart_on_new_code()
@@ -491,14 +500,16 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     (t-GH-441) turns a checkout behind ``origin/main`` into one clear line
     and a non-zero exit, so a stale checkout never starts a session.
     """
-    loop_control._install_loop_stop_signals(loop)
+    # Every end of the run writes ``loop.stopped`` with its reason (issue #1826).
+    reasons = loop_stop_reason.StopReasons(loop, loop.on_event)
+    reasons.install_signals()
     # The loop names the delivery version it starts with (t-GH-852, AC1): the
     # pinned known-good commit, or the running checkout's HEAD when unpinned,
     # so a human at the console can tell which dev-org code this loop runs.
     lanes = lanes_line(None if loop.places is None else loop.places(), loop.max_concurrent)
     print(f"dev-org work: loop starting on {checkout_staleness._pin_startup_line()}; {lanes}")  # noqa: T201
     try:
-        delivered = loop.run(max_cycles=args.max_cycles, interval_s=args.interval)
+        delivered = reasons.run(lambda: loop.run(max_cycles=args.max_cycles, interval_s=args.interval))
     except service.CheckoutStaleError as error:
         # A checkout behind origin/main never starts a session (t-GH-441).
         loop_control._consume_stop_marker()
