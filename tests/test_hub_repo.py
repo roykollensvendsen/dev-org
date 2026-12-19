@@ -16,6 +16,7 @@ import pytest
 
 from dev_org import service, settings
 from dev_org.cli import build_parser
+from dev_org.core import workspace
 from dev_org.hub_repo import DEFAULT_REPOSITORY, hub_repository
 from dev_org.state.forms import CONFIG_DIR_ENV
 
@@ -63,7 +64,7 @@ def _loop_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) 
     seen = _record_repositories(monkeypatch, tmp_path)
     # The two loop steps are private to the service; read them by name.
     vars(service)["_escalation_has_mergeable"]()
-    vars(service)["_branch_has_pr"]("devorg/912-hub-repo")
+    workspace.branch_has_pr("devorg/912-hub-repo")
     parser = build_parser()
     defaults = [parser.parse_args([name]).repo for name in LOOP_COMMANDS if _takes_repo(name)]
     assert defaults, "no live-loop command takes --repo"
