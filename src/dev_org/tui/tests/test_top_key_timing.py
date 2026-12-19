@@ -21,14 +21,14 @@ if TYPE_CHECKING:
 
     from dev_org.tui.top import DevOrgTop
 
-TABS = ("board", "flow", "history", "stats", "quality", "where", "settings", "now")
+TABS = ("board", "flow", "history", "stats", "quality", "upkeep", "where", "settings", "now")
 
 
 def _shown(app: DevOrgTop) -> list[tuple[str, int, tuple[str, ...], tuple[int, ...]]]:
     """Each table's id, refill count, row keys and cursor on the shown screen."""
     out = []
     for t in app.screen.query(DataTable):
-        if t.id == "quality_t":
+        if t.id in ("quality_t", "upkeep_t"):
             # Its rows arrive from its own reader on the first visit, not from a refresh
             # (issue #1668); test_tui_quality times its keys and counts its reads.
             continue
