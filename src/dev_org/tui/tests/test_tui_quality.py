@@ -1,0 +1,330 @@
+"""The project's Quality tab: grades per system, layer and module (issue #1668)."""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from rich.style import Style
+from textual.widgets import DataTable, TabbedContent
+from textual.widgets import _data_table as data_table_module
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import quality as core_quality
+from dev_org.tui import quality as quality_tab
+from dev_org.tui import quality_rows, screens
+from dev_org.tui.quality import Explain, QualityTab
+from dev_org.tui.quality_table import QualityTable
+from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
+
+PACKAGE = Path(__file__).resolve().parents[2]
+
+
+@functools.cache
+def _measured() -> str:
+    return json.dumps(core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter()))
+
+
+def _doc() -> dict[str, Any]:
+    """The same measure ``dev-org quality --json`` runs on a few real modules, measured once."""
+    return dict(json.loads(_measured()))
+
+
+def _names(table: DataTable[Any]) -> list[str]:
+    return [str(table.get_row_at(i)[0]) for i in range(table.row_count)]
+
+
+def _every_module_has_its_row(tab: QualityTab, table: DataTable[Any], doc: dict[str, Any]) -> None:
+    assert len(_names(table)) == 1 + len(doc["layers"]) + len(doc["modules"])
+    for mod in doc["modules"]:
+        assert f"{mod['layer']}/{mod['module']}" in tab.keys
+    first = doc["modules"][0]
+    cells = [str(c) for c in table.get_row_at(tab.keys.index(f"{first['layer']}/{first['module']}"))]
+    assert first["module"] in cells[0]
+    assert f"{first['over_10']} CC>10, max {first['cc_max']}" in cells[2]
+    assert f"{first['upward_imports']} up" in cells[3]
+    assert "lines" in cells[5]
+
+
+def test_the_quality_tab_summary_draws_system_and_layers() -> None:
+    doc = _doc()
+    asked: list[int] = []
+
+    async def reader() -> dict[str, Any]:
+        asked.append(1)
+        return doc
+
+    async def press(pilot: Any, key: str) -> None:
+        await pilot.press(key)
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            tabs = view.screen.query_one("#tabs", TabbedContent)
+            for _ in range(5):
+                await press(pilot, "tab")
+            assert tabs.active == "quality"
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            tab = view.screen.query_one(QualityTab)
+            table = tab.query_one("#quality_t", DataTable)
+            assert view.focused is table
+            names = _names(table)
+            # The whole system first, then one row per layer, worst first.
+            assert names[0] == "● whole system"
+            assert len(names) == 1 + len(doc["layers"])
+            layers = [row["layer"] for row in quality_rows.worst_first(doc)]
+            # A layer's name may hold a space ("level 0"): drop the two-word branch before it.
+            assert [n.split(" ", 2)[-1] for n in names[1:]] == layers
+            grades = {str(table.get_row_at(i)[1]).strip() for i in range(table.row_count)}
+            assert grades <= set("ABCDE")
+            # Enter folds each layer's modules out, so every module has its row.
+            for layer in layers:
+                table.move_cursor(row=tab.keys.index(layer))
+                await press(pilot, "enter")
+                assert tab.keys[table.cursor_row] == layer
+            _every_module_has_its_row(tab, table, doc)
+            why = str(tab.query_one("#quality_why").render())
+            assert f"System {doc['system']['grade']}" in why
+            assert "bottleneck" in why
+            for _ in range(3):
+                await press(pilot, "down")
+            await press(pilot, "question_mark")
+            assert isinstance(view.screen, Explain)
+            await press(pilot, "escape")
+            await press(pilot, "shift+tab")
+            await press(pilot, "tab")
+            assert tabs.active == "quality"
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            assert asked == [1]  # read once, not on every key or visit
+
+    asyncio.run(go())
+
+
+def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second() -> None:
+    # A larger real document: the commands, some 70 modules, every layer folded out.
+    doc = core_quality.measure(PACKAGE / "commands", adapter=PythonAdapter())
+    # From the last layer up, Enter folds each layer out and Up reaches the one above it.
+    keys = (
+        ["tab"] * 5
+        + ["end"]
+        + ["enter", "up"] * len(doc["layers"])
+        + ["down"] * 20
+        + ["pagedown", "end", "home"]
+    )
+    keys += ["question_mark", "escape", "shift+tab", "tab"]
+    # Where the document's arrival is timed, as a step of its own after the key that showed the tab.
+    arrive = 5
+    steps = [*keys[:arrive], "rows arrive", *keys[arrive:]]
+
+    async def run() -> list[float]:
+        took: list[float] = []
+        # Reading takes a process or a file read, never no time at all: the document arrives
+        # once the key that showed the tab is timed, so each is timed on its own.
+        ready = asyncio.Event()
+
+        async def reader() -> dict[str, Any]:
+            await ready.wait()
+            return doc
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for i, key in enumerate(keys):
+                if i == arrive:
+                    cpu = time.process_time()
+                    ready.set()
+                    await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+                    took.append(time.process_time() - cpu)
+                cpu = time.process_time()
+                await pilot.press(key)
+                await pilot.pause()
+                took.append(time.process_time() - cpu)
+            assert len(view.screen.query_one(QualityTab).keys) == 1 + len(doc["layers"]) + len(doc["modules"])
+        return took
+
+    # Processor time, best of five rounds per key, as test_top_key_speed measures (issue #1624).
+    best: list[float] = []
+    for _ in range(ROUNDS):
+        took = asyncio.run(run())
+        best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
+        if all(t < LIMIT for t, step in zip(best, steps, strict=True) if step != "shift+tab"):
+            break
+    # Shift+Tab leaves for Stats and pays for drawing Stats, which test_top_key_timing
+    # times; it is pressed so the Tab after it times coming back to this tab.
+    slow = {
+        f"{i}:{steps[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT and steps[i] != "shift+tab"
+    }
+    assert not slow, f"keys over {LIMIT} s: {slow}"
+
+
+def test_coming_back_to_the_quality_tab_draws_no_row_again(monkeypatch: Any) -> None:
+    doc = _doc()
+    drawn: list[int] = []
+    # Counts each cell Textual's own table draws, under the cells the Quality table keeps.
+    textual_draw = vars(DataTable)["_render_cell"]
+
+    def counting(self: DataTable[Any], row_index: int, *rest: Any, **more: Any) -> Any:
+        drawn.append(row_index)
+        return textual_draw(self, row_index, *rest, **more)
+
+    monkeypatch.setattr(DataTable, "_render_cell", counting)
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await pilot.press("shift+tab", "tab")
+            await pilot.pause()
+            drawn.clear()
+            # Leaving the tab and coming back changes the table's focus twice, and nothing else.
+            await pilot.press("shift+tab", "tab")
+            await pilot.pause()
+            assert view.screen.query_one("#tabs", TabbedContent).active == "quality"
+
+    asyncio.run(go())
+    assert drawn, "the header is drawn again"
+    assert all(row < 0 for row in drawn), "a row was drawn again although nothing in it changed"
+
+
+def _chars(lines: list[list[Any]]) -> list[tuple[str, Any]]:
+    """Each character of a drawn cell with the style it is shown in."""
+    return [(char, seg.style or Style.null()) for line in lines for seg in line for char in seg.text]
+
+
+def test_the_quality_table_draws_each_cell_as_textual_would() -> None:
+    doc = _doc()
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            tab = view.screen.query_one(QualityTab)
+            tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])  # module rows too
+            tab.draw()
+            await pilot.pause()
+            table = view.screen.query_one(QualityTable)
+            assert table.row_count == 1 + len(doc["layers"]) + len(doc["modules"])
+            textual_draw = vars(DataTable)["_render_cell"]
+            style = table.rich_style
+            for row in range(table.row_count):
+                for col, column in enumerate(table.ordered_columns):
+                    width = column.get_render_width(table)
+                    for cursor in (False, True):
+                        pre, post = table.cell_styles(row, col, style, cursor=cursor, hover=False)
+                        ours = table.draw_line(table.get_row_at(row)[col], width, pre, post)
+                        theirs = textual_draw(table, row, col, style, width, cursor=cursor, hover=False)
+                        assert _chars([ours]) == _chars(theirs), (row, col, cursor)
+
+    asyncio.run(go())
+
+
+def test_folding_out_every_layer_measures_no_cell_and_keeps_the_set_widths(monkeypatch: Any) -> None:
+    doc = _doc()
+    measured: list[object] = []
+    textual_measure = vars(data_table_module)["measure"]  # the table's own import of Rich's measure
+
+    def counting(*args: Any, **kwargs: Any) -> int:
+        measured.append(args[1])
+        return int(textual_measure(*args, **kwargs))
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            monkeypatch.setattr(data_table_module, "measure", counting)
+            tab = view.screen.query_one(QualityTab)
+            tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])
+            tab.draw()
+            await pilot.pause()
+            table = view.screen.query_one(QualityTable)
+            assert table.row_count == 1 + len(doc["layers"]) + len(doc["modules"])
+            # Each column keeps the width it was given, and the table is exactly that wide.
+            widths = [column.get_render_width(table) for column in table.ordered_columns]
+            pad = 2 * table.cell_padding
+            assert widths == [width + pad for _, width in quality_rows.COLUMNS]
+            assert table.virtual_size.width == sum(widths)
+
+    asyncio.run(go())
+    assert not measured, f"{len(measured)} cells were measured for widths no column uses"
+
+
+def test_the_tree_draws_the_system_layers_and_open_modules() -> None:
+    doc = _doc()
+    rows = quality_rows.tree(doc)
+    assert next(key for key, _ in rows) == "system"
+    assert len(rows) == 1 + len(doc["layers"])
+    assert all(len(cells) == len(quality_rows.COLUMNS) for _, cells in rows)
+    layer = doc["layers"][0]["layer"]
+    opened = quality_rows.tree(doc, frozenset({layer}))
+    inside = [m for m in doc["modules"] if m["layer"] == layer]
+    assert len(opened) == len(rows) + len(inside)
+    assert quality_rows.tree({}) == []
+
+
+def test_the_bottleneck_names_the_worst_dimension() -> None:
+    doc = {
+        "system": {
+            "grade": "C",
+            "grades": {"complexity": "B", "coupling": "E", "coverage": None, "size": "E"},
+            "upward_imports": 7,
+            "files_over_800": 3,
+        }
+    }
+    line = quality_rows.bottleneck(doc)
+    assert "System C" in line
+    assert "coupling E" in line  # coupling wins the tie with size
+    assert "7 imports point up the layers" in line
+    assert quality_rows.bottleneck({}) == ""
+
+
+def test_the_tab_reads_the_kept_document_and_never_measures(tmp_path: Path, monkeypatch: Any) -> None:
+    measured: list[int] = []
+    monkeypatch.setattr(core_quality, "measure", lambda *_a, **_k: measured.append(1))
+    monkeypatch.setattr(core_quality, "documents_folder", lambda: tmp_path)
+    monkeypatch.setattr(core_quality, "head_commit", lambda _root: "abc123")
+    monkeypatch.setattr(quality_tab, "checkout", lambda: tmp_path)
+    assert asyncio.run(quality_tab.read_quality()) == {}
+    doc = {"schema": core_quality.SCHEMA, "commit": "abc123", "system": {"grade": "B"}}
+    core_quality.keep_document(tmp_path, doc)
+    assert asyncio.run(quality_tab.read_quality()) == doc
+    assert not measured
