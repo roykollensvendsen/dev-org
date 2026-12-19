@@ -28,7 +28,8 @@ from contextlib import asynccontextmanager, suppress
 
 import pytest  # noqa: TC002 - only the test annotations use pytest here
 
-from dev_org.agents.acp.adapter import AcpAdapter, _end_process_group
+from dev_org.agents.acp.adapter import AcpAdapter
+from dev_org.agents.acp.process import adopt_engine_group, end_process_group
 from dev_org.commands.doctor import checks as doctor_module
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.processes import ProcessInfo
@@ -141,7 +142,7 @@ def test_a_child_the_engine_started_does_not_outlive_the_session(
         assert _gone_within(child_pid)
     finally:
         # Never leave a stand-in engine running if the session's reap failed.
-        _end_process_group(engine_pid)
+        end_process_group(engine_pid)
         with suppress(OSError, ValueError):
             os.waitpid(engine_pid, os.WNOHANG)
 
@@ -150,11 +151,11 @@ def test_the_adapter_adopts_the_engine_into_its_own_process_group() -> None:
     """AC1: the engine is moved to a process group of its own, keyed by its pid."""
     probe = sp.Popen(["sleep", "300"], start_new_session=True)
     try:
-        adopted = AcpAdapter._adopt_engine_group(probe.pid)  # noqa: SLF001 - the seam under test
+        adopted = adopt_engine_group(probe.pid)
         assert adopted == probe.pid
         assert os.getpgid(probe.pid) == probe.pid
     finally:
-        _end_process_group(probe.pid)
+        end_process_group(probe.pid)
         probe.wait()
 
 

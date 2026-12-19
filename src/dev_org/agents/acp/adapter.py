@@ -15,10 +15,8 @@ mirror those operations.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import shutil
-import signal
 import subprocess as sp
 import time
 import uuid
@@ -33,7 +31,7 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.acp import directive, environment, finish, subjects, trace
+from dev_org.agents.acp import directive, environment, finish, process, subjects, trace
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import decided_first
 from dev_org.agents.protocol import (
@@ -72,21 +70,6 @@ _MODEL_UNKNOWN_MARKERS = (
 def _report_written(workspace: str) -> bool:
     """Whether the engine left its report where the delivery reads it (t-GH-951)."""
     return (Path(workspace) / ".devorg" / "report.json").is_file()
-
-
-def _end_process_group(pgid: int) -> None:
-    """Kill every process left in an engine session's group; gone is fine.
-
-    The session ends when its connection closes, whatever ended it (the
-    engine finished, its time ran out, or it crashed); everything the engine
-    started in its own group dies with it, so no child outlives the session
-    (t-GH-879). ``OSError`` covers a group already gone or one a test may not
-    touch, and either way yields the same clean result.
-    """
-    try:
-        os.killpg(pgid, signal.SIGKILL)
-    except OSError:
-        return
 
 
 class AcpAdapter:
@@ -212,21 +195,6 @@ class AcpAdapter:
             scratch=self._scratch,
         )
 
-    _adopt_engine_group = staticmethod(environment.adopt_engine_group)
-    _scratch_name = staticmethod(environment.scratch_name)
-
-    def _make_scratch(self, task: Task) -> Path | None:
-        """Create this attempt's scratch folder under the work folder, or None."""
-        self._scratch = environment.make_scratch(self.scratch_root, task.id)
-        return self._scratch
-
-    def _remove_scratch(self) -> None:
-        """Remove this attempt's scratch folder, whatever the attempt did."""
-        try:
-            environment.remove_scratch(self._scratch)
-        finally:
-            self._scratch = None
-
     def delivery_directive(self) -> str:
         """The commit convention this adapter adds to every delivery mandate."""
         return directive.delivery_directive()
@@ -282,15 +250,15 @@ class AcpAdapter:
                 cwd=str(cwd) if cwd is not None else None,
             ) as (
                 conn,
-                process,
+                engine_process,
             ):
-                engine_pid = getattr(process, "pid", None)
-                engine_pgid = self._adopt_engine_group(engine_pid) if isinstance(engine_pid, int) else None
+                engine_pid = getattr(engine_process, "pid", None)
+                engine_pgid = process.adopt_engine_group(engine_pid) if isinstance(engine_pid, int) else None
                 await conn.initialize(protocol_version=1)
                 yield conn
         finally:
             if engine_pgid is not None:
-                _end_process_group(engine_pgid)
+                process.end_process_group(engine_pgid)
 
     async def _prompt(self, session_id: str, text: str) -> None:
         """Send one user prompt to an ACP session."""
@@ -394,7 +362,7 @@ class AcpAdapter:
 
         async def _start() -> None:
             self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
-            self._scratch = self._make_scratch(task)
+            self._scratch = process.make_scratch(self.scratch_root, task.id)
             # The attempt's own run identity, so every event this session journals is
             # attributed to it (issue #193) and the engine carries its mark (issue #1252).
             self._current_attempt_id = attempt.id
@@ -426,7 +394,8 @@ class AcpAdapter:
                         session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
                     )
             finally:
-                self._remove_scratch()
+                process.remove_scratch(self._scratch)
+                self._scratch = None
 
         asyncio.run(_start())
 
@@ -449,7 +418,7 @@ class AcpAdapter:
 
         async def _deliver() -> str:
             self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
-            self._scratch = self._make_scratch(task)
+            self._scratch = process.make_scratch(self.scratch_root, task.id)
             # The attempt's own run identity: every event journaled by this delivery is
             # attributed to it (issue #193) and the engine carries its mark (issue #1252).
             self._current_attempt_id = attempt.id
@@ -512,7 +481,8 @@ class AcpAdapter:
                     # which pushes and opens the PR (issue #227).
                     return subjects.normalize_engine_subjects(workspace, self._git_runner(workspace))
             finally:
-                self._remove_scratch()
+                process.remove_scratch(self._scratch)
+                self._scratch = None
 
         return asyncio.run(_deliver())
 
