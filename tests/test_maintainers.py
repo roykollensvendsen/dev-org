@@ -179,7 +179,7 @@ def _mandate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str]) 
     def reached(_branch: str) -> None:
         raise _ReachedError
 
-    monkeypatch.setattr(runner, "_ensure_delivery_trailers", reached)
+    monkeypatch.setattr(runner, "_retrail", reached)
     task = Task(id="t-GH-7", organization_id="o", project_id="p", external_id="GH-7", title="t")
     run_attempt = vars(DeliveryRunner)["_run_attempt"]
     with pytest.raises(_ReachedError):

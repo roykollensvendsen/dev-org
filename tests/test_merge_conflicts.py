@@ -28,12 +28,9 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.delivery import (
-    _CHANGELOG_EXPUNGE_SUBJECT,
-    DeliveryRunner,
-    _is_changelog_expunge,
-    message_faults,
-)
+from dev_org.core.delivery import DeliveryRunner, message_faults
+from dev_org.core.delivery import messages as msg
+from dev_org.core.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
 from dev_org.core.merge import (
     GENERATED_FILES,
     ConflictResolutionGateway,
@@ -248,7 +245,7 @@ def test_expunge_changelog_edits_restores_main_and_adds_the_why_commit() -> None
     runner, main_content, branch = _runner_with_a_hand_changelog_edit()
     active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
     _git(active, "checkout", branch)
-    runner._expunge_changelog_edits(branch)  # noqa: SLF001 - the test targets the guard itself
+    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
     # The change no longer edits the changelog relative to main, and the work
     # was rewritten so no commit on the branch carries the hand edit.
     assert (active / "CHANGELOG.md").read_text() == main_content
@@ -281,7 +278,7 @@ def test_expunge_makes_no_commit_when_the_delivery_leaves_the_changelog_alone() 
         engine=_empty_gateway(),
         engine_budget_s=30,
     )
-    runner._expunge_changelog_edits(branch)  # noqa: SLF001 - the test targets the guard itself
+    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
     subjects = _git_out(tmp, "log", "--format=%s", f"main..{branch}").splitlines()
     assert _CHANGELOG_EXPUNGE_SUBJECT not in subjects
 
