@@ -30,6 +30,7 @@ from dev_org.commands import commands as _commands
 from dev_org.commands import compare as _compare
 from dev_org.commands import completion as _completion
 from dev_org.commands import cooperate as _cooperate
+from dev_org.commands import dataset as _dataset
 from dev_org.commands import deliver as _deliver
 from dev_org.commands import deploy as _deploy
 from dev_org.commands import diagnose as _diagnose
@@ -128,6 +129,7 @@ COMMANDS: tuple[str, ...] = (
     "node",
     "places",
     "quality",
+    "dataset",
     "stats",
     "reconstruct",
     "ready-check",
@@ -193,6 +195,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "node": _node.node,
     "places": _places.places,
     "quality": _quality.quality_command,
+    "dataset": _dataset.dataset,
     "stats": _stats.stats,
     "reconstruct": _reconstruct.reconstruct,
     "ready-check": _ready_check.ready_check,
@@ -401,6 +404,15 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "who": (
         "target",
         {"nargs": "?", "default": ".", "help": "a path, or an issue whose expected files to look up"},
+    ),
+    "dataset": (
+        "action",
+        {
+            "nargs": "?",
+            "choices": ("export",),
+            "default": "export",
+            "help": "export: write the trace as a dataset",
+        },
     ),
     "knowledge": (
         "action",

@@ -85,6 +85,7 @@ COMMAND_HELP: dict[str, str] = {
     "modules": "the module graph: each module, the contracts it provides, each use",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "places": "where work runs: each place, lanes busy, spend against the cap",
+    "dataset": "export the trace as a dataset without private data",
     "quality": "code quality per module, layer and system, graded A to E",
     "stats": "how development goes over time: merges per hour over a window",
     "top": "follow dev-org in a terminal view: overview, board, issue, session",
@@ -461,6 +462,11 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print the modules as one dev-org.who.v1 document", action="store_true"),
     ),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
+    "dataset": (
+        Option(("--since",), "keep events at or after this date or time"),
+        Option(("--out",), "the folder to write the dataset into"),
+        Option(("--trace",), "the trace to read (default the follow.jsonl in the config folder)"),
+    ),
     "quality": (
         Option(("--json",), "print the measures as one dev-org.quality.v1 document", action="store_true"),
         Option(("--record",), "append this commit's record to the history, once", action="store_true"),
