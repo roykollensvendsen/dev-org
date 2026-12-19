@@ -10,6 +10,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from dev_org.commands import modules
+
 ROOT = pathlib.Path(__file__).parent.parent
 ACP = ROOT / "src" / "dev_org" / "agents" / "acp"
 FORBIDDEN = ("dev_org.agents.acp.adapter", "dev_org.agents.acp.variants")
@@ -47,3 +49,21 @@ def test_the_guard_catches_an_adapter_import_in_any_form() -> None:
     assert forbidden_in("from .adapter import AcpAdapter\n")
     assert forbidden_in("import dev_org.agents.acp.variants\n")
     assert not forbidden_in("from dev_org.agents.retry_count import RetryCounting\n")
+
+
+def test_the_acp_folder_declares_itself_as_a_module() -> None:
+    """Issue #1834 AC3: the module map reads the folder's declaration."""
+    found = {module.name: module for module in modules.read_modules(ROOT / "src")}
+    assert found["dev_org.agents.acp"].folder == ACP
+
+
+def test_the_acp_folder_reaches_only_the_agents_folder_and_state() -> None:
+    """Issue #1834 AC3: until its uses are checked, no ACP file imports beyond agents and state."""
+    allowed = ("dev_org.agents", "dev_org.state")
+    reached = {
+        name
+        for path in ACP.glob("*.py")
+        for name in client_imports(path.read_text())
+        if name.startswith("dev_org.")
+    }
+    assert {name for name in reached if not name.startswith(allowed)} == set()
