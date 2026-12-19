@@ -56,7 +56,8 @@ def test_every_check_returns_a_result_without_printing(name: str, capsys: pytest
 def test_the_report_renders_rows_it_is_given_without_checking_anything() -> None:
     rows = [checks.Row(name=name, state="ok", found="fine") for name in checks.CHECK_NAMES]
     rows[8] = checks.Row("model", "MISSING", "no model", fix="name one")
-    lines = report.render(rows, [checks.Row("kept", "note", "one folder")], datetime(2026, 12, 19, tzinfo=UTC))
+    kept = checks.Row("kept", "note", "one folder")
+    lines = report.render(rows, [kept], datetime(2026, 12, 19, tzinfo=UTC))
     assert lines[0] == "1 of 14 missing: model, 2 notes"
     assert lines[1].startswith(f"{checks.REPO}, checked ")
     names = [line.split()[0] for line in lines[3:] if line.startswith("  ") and not line.startswith("   ")]
