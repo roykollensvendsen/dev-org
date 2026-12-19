@@ -121,6 +121,7 @@ from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.log import LoopLog
 
 #: How long to wait between iterations when the board is fetched again.
@@ -262,6 +263,7 @@ class BoardLoop:
 
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
+    already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -899,22 +901,20 @@ class BoardLoop:
         if lane is not None:
             payload["lane"] = lane
         self._emit("loop.failed", payload)
+        stop = self.already_on_main
+        if stop and stop.consider(chosen.external_id, str(error), str(error), declared_files(chosen)):
+            self._started.add(chosen.external_id)
+            return
         reason = failure_reason(error)
         count = failures_after(self._failed_attempts.get(chosen.external_id, 0), reason)
         self._failed_attempts[chosen.external_id] = count
         if reason is not None:
             self._failure_reasons.setdefault(chosen.external_id, []).append(reason)
         if reason in DETERMINISTIC_FAILURE_REASONS:
-            # A failure a retry would only repeat — a commit message the
-            # message rules refuse, a result that cannot be verified, an issue
-            # another worker already started — parks the issue for the run at
-            # once: each try spends the attempt and fails the same way, so its
-            # fix is a corrected issue or a rule change, not another retry.
-            # The issue stays in ``_started``, so it is never picked again.
+            # A retry would only repeat it: park at once, kept in ``_started``.
             self._park(chosen, count, lane)
         elif reason in TRANSIENT_FAILURE_REASONS and count < PARK_AFTER_ATTEMPTS:
-            # The one retry: release the issue and hold it a few looks; the log
-            # says which attempt follows and how many of three failed (DEL-R14).
+            # The one retry: release and hold it a few looks (DEL-R14).
             self._emit("loop.retry", {"external_id": chosen.external_id, "line": follow_line(count)})
             self._started.discard(chosen.external_id)
             self._retry_at[chosen.external_id] = self._round + RETRY_HOLD_LOOKS
