@@ -19,7 +19,8 @@ import pytest
 from dev_org import service
 from dev_org.agents.protocol import DeliveryPartialError, ModelUnknownError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.service import _journal_delivery_ended, _log_record_for, _read_trace_records
+from dev_org.service import _journal_delivery_ended, _read_trace_records
+from dev_org.sinks.records import log_record_for as _log_record_for
 
 
 def _git(where: pathlib.Path, *args: str) -> None:
