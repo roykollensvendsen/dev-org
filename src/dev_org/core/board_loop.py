@@ -101,7 +101,6 @@ from typing import TYPE_CHECKING
 from dev_org.core import maintainers
 from dev_org.core.already_on_main import ON_MAIN, on_main_reason
 from dev_org.core.attempt_count import failures_after, follow_line
-from dev_org.core.backlog_groom import Propose, groom_idle_lane
 from dev_org.core.board import (
     AttemptText,
     BoardIssue,
@@ -114,6 +113,7 @@ from dev_org.core.board import (
 )
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
 from dev_org.core.review_retry import ReviewRetry, reopened, skipped_payload
@@ -1269,7 +1269,7 @@ class BoardLoop:
         if chosen is None:
             self._write_idle(candidates)
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
-            groom_idle_lane(candidates, self.idle_groom, self._emit, lane_free=self._can_fill_lane())
+            groom_after_empty_look(candidates, self.idle_groom, self._emit, lane_free=self._can_fill_lane())
             return 0
         places = None if self.places is None else self.places()  # measured before each pick (issue #352)
         named = {"external_id": chosen.external_id, "title": chosen.title}

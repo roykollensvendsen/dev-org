@@ -210,6 +210,15 @@ def groom_idle_lane(
         return None
     if any(not slice_reasons(issue, issues) for issue in issues):
         return None
+    return serve_groom_needs(issues, propose, emit)
+
+
+def serve_groom_needs(issues: Sequence[BoardIssue], propose: Propose, emit: Emit) -> GroomNeed | None:
+    """Walk the groom needs in order and propose the first one not yet proposed.
+
+    The caller has already decided the lane may groom (issue #1836): the walk
+    itself never asks again whether an issue is eligible.
+    """
     skipped = held_back_candidates(issues)
     for need in groom_needs(issues):
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
