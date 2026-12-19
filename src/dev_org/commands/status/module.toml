@@ -1,0 +1,23 @@
+# What the status overview may import (issue #1786).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+# The module map names service, views, board, log and state; the shared view
+# words, the shell's output, the hub's name, the loop's stop marker, the flow
+# rate, the loop handover and the health view's refusal reader are the moved
+# code's own further needs, kept as they were before the split.
+
+[module]
+name = "dev_org.commands.status"
+uses = [
+    "dev_org.cli_shell",
+    "dev_org.cli_view",
+    "dev_org.commands.health",
+    "dev_org.core.board",
+    "dev_org.core.flow_rate",
+    "dev_org.core.loop_handover",
+    "dev_org.core.views",
+    "dev_org.hub_repo",
+    "dev_org.loop_control",
+    "dev_org.service",
+    "dev_org.state",
+]
