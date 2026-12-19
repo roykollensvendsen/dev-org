@@ -1,0 +1,31 @@
+MERGE SILENT:
+roykollensvendsen/dev-org, read 13:00 CET
+loop running; board ok
+
+sessions  1 live, 1 stale-live, 2 attention, 0 done
+* #10 Ready work 6m ago
+x #13 Has a branch 1h ago
+= #11 Held by a pull request 3h ago
+    stale view, live process
+
+next   #10 (prio 9) in flight (live session)
+
+holds  1 open claim(s) with no live process
+  branch #13 holds: src/b.py
+
+chain  no open priority:1 chain
+
+merge  last pass 10 Dec 2026
+       no pass in >15m 00s with open PRs; longest call gh pr list (40s)
+
+last   every session's newest real event:
+  #10 6m ago
+  #13 1h ago
+  #11 3h ago
+
+refused  #13: refused
+   why:  a file is held
+   next: wait
+
+models  failed and retried model calls in the last 12h:
+  engy/x: 1 failed, 2 retried
