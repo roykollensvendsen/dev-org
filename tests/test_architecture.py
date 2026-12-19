@@ -580,7 +580,7 @@ OWN_REPOSITORY = "roykollensvendsen/dev-org"
 OWN_REPOSITORY_ALLOWED: dict[str, str] = {
     "service.py": "the log store's project label (OD-LOG-6); the file may not grow (MOD-R5)",
     "commands/audit.py": "read-only board audit; not yet moved to the hub's setting",
-    "commands/doctor.py": "names the repository it checks; not yet moved to the hub's setting",
+    "commands/doctor/checks.py": "names the repository it checks; not yet moved to the hub's setting",
     "commands/flow.py": "the project label of the flow report; not yet moved to the hub's setting",
     "commands/flow_hourly.py": "the project label of the hourly flow; not yet moved to the hub's setting",
     "commands/health.py": "read-only health view; not yet moved to the hub's setting",

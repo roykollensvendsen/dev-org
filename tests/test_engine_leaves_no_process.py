@@ -29,7 +29,7 @@ from contextlib import asynccontextmanager, suppress
 import pytest  # noqa: TC002 - only the test annotations use pytest here
 
 from dev_org.agents.acp.adapter import AcpAdapter, _end_process_group
-from dev_org.commands import doctor as doctor_module
+from dev_org.commands.doctor import checks as doctor_module
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.processes import ProcessInfo
 

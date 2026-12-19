@@ -1,19 +1,10 @@
-"""The ``doctor`` command: is everything this program needs in place? (CLI-R24).
+"""The checks of ``doctor``: what each one looks at, and what it found (DEL-R32).
 
-``doctor`` makes the checks DEL-R32 names, one row each: name, state and
-what was found. The state is ``ok``, ``note`` or ``MISSING``, in a column
-as wide as the widest state shown plus two. Rows come in the order of
-DEL-E2, then the notes, then what is missing with the way to fix it; the
-two generation lines of GEN-R38 follow after a blank line, read from
-what is installed side by side under the state folder (GEN-R32).
-
-The first line is ``all 14 in place`` or ``1 of 14 missing: model``, then
-``, 1 note`` when there are notes. The exit code is 1 when a delivery
-needs what is missing — all checks except ``log``, ``tmux`` and
-``leftovers`` are required for a delivery — or when the current
-generation is missing or broken (GEN-R38). A source that is down is a
-finding here, so ``doctor`` never exits 3. A credential's place is named,
-never its value.
+Each check returns a plain row (name, state, what was found, and the way
+to fix it) and prints nothing; the report renders the rows. Every check
+except ``log``, ``tmux`` and ``leftovers`` is required for a delivery. A
+source that is down is a finding here, never an error. A credential's
+place is named, never its value.
 """
 
 from __future__ import annotations
@@ -24,19 +15,13 @@ import os
 import pathlib
 import shutil
 import subprocess
-from datetime import datetime
-from typing import TYPE_CHECKING
 
-from dev_org import checkout_staleness, cli_shell, cli_view, hub_facts, loop_control, profile, service
+from dev_org import checkout_staleness, hub_facts, loop_control, profile, service
 from dev_org.core import delivery as delivery_core
-from dev_org.core import hub_checks, keep, record
+from dev_org.core import hub_checks, keep
 from dev_org.core import processes as proc
 from dev_org.core import tmux_sessions as tmux_core
 from dev_org.state import forms, generations
-
-if TYPE_CHECKING:
-    import argparse
-    from pathlib import Path
 
 #: The repository doctor checks, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
@@ -71,12 +56,6 @@ NOT_REQUIRED = frozenset({"log", "tmux", "leftovers"})
 #: How many stray branches the leftovers row names before the ellipsis.
 MAX_STRAY_SHOWN = 5
 
-#: The state column: two spaces past the widest state shown (CLI-R24).
-STATE_PAD = 2
-
-#: The name column's width: the widest check name plus its pad.
-NAME_WIDTH = 12
-
 #: The accepted risk doctor prints on every call until a container exists
 #: (DEL-R31): the engine runs as the operator's user, with no isolation.
 ISOLATION_NOTE = (
@@ -91,14 +70,9 @@ Row = hub_checks.Check
 
 
 # --------------------------------------------------------------------------
-# The seams: the checks, the version, the loop, the clock. A test replaces
-# each, so the view reads them the same way in production and in a test.
+# The seams: the checks, the version, the loop. A test replaces each, so
+# the report reads them the same way in production and in a test.
 # --------------------------------------------------------------------------
-
-
-def _now() -> datetime:
-    """The moment the hub is checked, in local time."""
-    return datetime.now().astimezone()
 
 
 def _rows() -> list[Row]:
@@ -527,201 +501,3 @@ def _human_bytes(size: int) -> str:
             return f"{int(value) if suffix == 'B' else round(value, 1)} {suffix}"
         value /= _KIB
     return f"{size} B"
-
-
-# --------------------------------------------------------------------------
-# The view: the rows in the page's columns, the generations after them
-# --------------------------------------------------------------------------
-
-
-def _row_lines(row: Row, width: int, state_width: int) -> list[str]:
-    """One row: its name and state in the page's columns, its text under them."""
-    prefix = f"  {row.name:<{NAME_WIDTH}}{row.state:<{state_width}}"
-    indent = len(prefix)
-    room = max(width - indent, 1)
-    lines: list[str] = []
-    for chunk in row.found.split("\n"):
-        wrapped = cli_view.wrap(chunk, room) if chunk else [""]
-        if not lines:
-            lines.append(prefix + wrapped[0])
-        else:
-            lines.append(" " * indent + wrapped[0])
-        lines.extend(" " * indent + line for line in wrapped[1:])
-    if row.fix:
-        lines.extend(" " * indent + line for line in cli_view.wrap(row.fix, room))
-    if row.command:
-        lines.append(f"  {row.command}")
-    return lines
-
-
-def _first_line(rows: list[Row], note_count: int) -> str:
-    """Line 1: all in place, or what is missing and by how many."""
-    missing = [row for row in rows if row.state == "MISSING"]
-    if not missing:
-        first = f"all {len(CHECK_NAMES)} in place"
-    else:
-        names = ", ".join(row.name for row in missing)
-        first = f"{len(missing)} of {len(CHECK_NAMES)} missing: {names}"
-    if note_count:
-        first += f", {note_count} note{'s' if note_count != 1 else ''}"
-    return first
-
-
-def doctor(args: argparse.Namespace) -> int:
-    """The hub's health: one row per check DEL-R32 names (CLI-R24).
-
-    ``dev-org doctor`` makes the checks DEL-E2 shows, one row each: name,
-    state and what was found, in the page's order, with the notes and
-    then what is missing. The exit code is 1 when a delivery needs what
-    is missing; a source that is down is a finding, never exit 3. It
-    changes nothing.
-    """
-    del args
-    now = _now()
-    rows = _rows()
-    missing = [row for row in rows if row.state == "MISSING"]
-    required_missing = [row for row in missing if row.name not in NOT_REQUIRED]
-
-    note_rows = [row for row in rows if row.state == "note"]
-    # t-GH-823 AC3: the disk warning is a note an operator should see, not a
-    # MISSING check — a full work folder or /tmp may pause the loop, but it is
-    # not a missing delivery prerequisite in doctor's required set.
-    disk_row = _check_scratch_disk()
-    # the folders dev-org keeps aside are a note an operator should see and
-    # reclaim, never something deleted unseen (t-GH-873).
-    kept = _kept_note()
-    # engine processes left running in an ended delivery's folder are a note
-    # an operator should see and end, never dev-org deleting live work
-    # (t-GH-879 AC3).
-    stale = _leftover_process_note()
-    note_count = (
-        len(note_rows)
-        + 1
-        + (1 if disk_row is not None else 0)
-        + (1 if kept is not None else 0)
-        + (1 if stale is not None else 0)
-    )
-
-    ordered = [row for row in rows if row.state != "MISSING"]
-    ordered.append(Row(*ISOLATION_NOTE))
-    if disk_row is not None:
-        ordered.append(disk_row)
-    if kept is not None:
-        ordered.append(kept)
-    if stale is not None:
-        ordered.append(stale)
-    ordered.extend(missing)
-    state_width = max(len(row.state) for row in ordered) + STATE_PAD
-
-    zone = cli_view.zone_name(now)
-    lines = [
-        _first_line(rows, note_count),
-        f"{REPO}, checked {cli_view.clock(now)} {zone}".rstrip(),
-        "",
-    ]
-    for row in ordered:
-        lines.extend(_row_lines(row, cli_view.view_width(), state_width))
-    gen_lines, gen_code = generation_report()
-    lines.append("")
-    lines.extend(gen_lines)
-    if not _loop_running():
-        lines.append("")
-        lines.append("start the loop with:")
-        lines.append("  dev-org start")
-
-    for line in lines:
-        cli_shell.result(line)
-    if required_missing or gen_code:
-        return int(cli_shell.Exit.FAILED)
-    return int(cli_shell.Exit.OK)
-
-
-# --------------------------------------------------------------------------
-# The generation lines: what is installed side by side, and which is current
-# (the rules GEN-R32, GEN-R38 and GEN-E9 set)
-# --------------------------------------------------------------------------
-
-#: The label field the two generation lines share, as GEN-E9 sets it.
-_LABEL_WIDTH = 13
-
-#: The verdicts a current record may hold and still count as in place (GEN-R38).
-_IN_PLACE_VERDICTS = ("baseline", "qualified")
-
-
-def generation_report(root: Path | None = None) -> tuple[list[str], int]:
-    """The two lines of GEN-E9 and the exit code, read from what is installed.
-
-    Nothing installed is a true "there is nothing": the program runs from a
-    development checkout, and that is where dev-org runs today (GEN-R32), so
-    the answer is given and the code stays 0. Exit 1 is for an installation
-    that is missing or broken: ``current`` absent while generations are
-    installed, ``current`` pointing at nothing, or a current record whose
-    verdict is not ``baseline`` or ``qualified``.
-    """
-    state = generations.inspect(root)
-    nothing_installed = not state.installed and state.current is None and not state.current_broken
-    if nothing_installed:
-        return (
-            [
-                _line("generation", "none"),
-                _line("installed", "none: this program runs from a development checkout"),
-            ],
-            int(cli_shell.Exit.OK),
-        )
-
-    code = int(cli_shell.Exit.OK)
-    if state.current is None or state.current_broken:
-        # An installation exists but names no current generation: missing or broken.
-        code = int(cli_shell.Exit.FAILED)
-        first = _line("generation", "none")
-    else:
-        first = _line("generation", _current_description(state, state.current))
-        gen_record = state.records.get(state.current)
-        if gen_record is not None and gen_record.get("verdict") not in _IN_PLACE_VERDICTS:
-            code = int(cli_shell.Exit.FAILED)
-
-    return [first, _line("installed", _installed_list(state))], code
-
-
-def _current_description(state: generations.InstallState, current: int) -> str:
-    """What the current generation is: its number, its program, and what it was built from."""
-    twin = state.records.get(current)
-    version = generations.program_version()
-    if twin is not None:
-        program = record.as_dict(twin.get("program"))
-        if program.get("version"):
-            version = str(program["version"])
-        built_from = record.as_dict(twin.get("built_from"))
-        if built_from.get("specification"):
-            commit = str(built_from.get("commit") or "")[:7]
-            source = f"specification {built_from['specification']}"
-            if commit:
-                source = f"{source} at {commit}"
-            return f"{current} (program {version}), from {source}"
-    return f"{current} (program {version}), from no frozen specification"
-
-
-def _installed_list(state: generations.InstallState) -> str:
-    """Each installed generation with its mark: (current), (fallback) or its record's verdict."""
-    current_record = state.records.get(state.current) if state.current is not None else None
-    parent = current_record.get("written_by_generation") if current_record else None
-    marks = []
-    for number in state.installed:
-        if state.current == number and not state.current_broken:
-            mark = "current"
-        elif parent == number:
-            mark = "fallback"
-        elif number in state.records:
-            mark = str(state.records[number].get("verdict"))
-        else:
-            mark = "no record"
-        marks.append(f"{number} ({mark})")
-    return ", ".join(marks)
-
-
-def _line(label: str, value: str) -> str:
-    """One of the two lines: the label in its field, the value after it (GEN-E9)."""
-    return (label.ljust(_LABEL_WIDTH) + value).rstrip()
-
-
-__all__ = ["Row", "doctor", "generation_report"]
