@@ -58,6 +58,7 @@ _CLEAN_MEMBERS = {
         "generation_lock",
         "main_runs",
         "delivery_error",
+        "sent_back",
     )
 }
 _CLEAN_RANKS = {
