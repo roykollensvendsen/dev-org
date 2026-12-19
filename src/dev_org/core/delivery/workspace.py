@@ -3,6 +3,9 @@
 On 19 December the work folder held 318 delivery worktrees (27 GB), 313 of
 them for closed issues. The prune of issue #1225 was written but never called
 from the loop, and it kept every workspace without a merged pull request.
+One example is ``1011-any-open-pr-holds-issue``: issue #1011 closed on
+15 December when PR #1012 merged, its worktree was clean with nothing
+unpushed, and it still held 45 MB on 19 December.
 
 :class:`WorkspaceSweep` removes the worktree of a closed issue that no running
 delivery holds. Loose work (an uncommitted change or a commit no remote
