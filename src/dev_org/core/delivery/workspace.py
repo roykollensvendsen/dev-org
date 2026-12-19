@@ -42,6 +42,8 @@ if TYPE_CHECKING:
 SWEPT_EVENT: Final = "work.swept"
 #: The trace event one removed worktree writes.
 REMOVED_EVENT: Final = "workspace.removed"
+#: The trace event a worktree writes when its loose work could not be kept.
+KEEP_FAILED_EVENT: Final = "work.keep_failed"
 
 _IDENTITY: Final = ("-c", "user.name=dev-org", "-c", "user.email=dev-org@localhost")
 
@@ -52,20 +54,42 @@ def issue_of(folder: pathlib.Path) -> str | None:
     return head if head.isdigit() else None
 
 
+class KeepFailedError(RuntimeError):
+    """The loose work of a workspace could not be committed or tagged."""
+
+    def __init__(self, step: str, folder: pathlib.Path) -> None:
+        """Name the git step that failed and the folder it ran in."""
+        super().__init__(f"git {step} failed in {folder}")
+
+
 def keep_loose_work(git: Git, folder: pathlib.Path, issue: str, now: datetime) -> str | None:
-    """Tag the workspace's loose work as ``partial/GH-N/<time>``; return the tag, or None."""
-    code, status = git(folder, ("status", "--porcelain"))
-    dirty = code != 0 or bool(status.strip())
+    """Tag the workspace's loose work as ``partial/GH-N/<time>``; return the tag.
+
+    None means there was nothing to keep. A commit or tag that fails raises
+    :class:`KeepFailedError`, so the caller never removes work it did not keep.
+    """
+    dirty = bool(_must(git, folder, ("status", "--porcelain")).strip())
     if dirty:
-        git(folder, ("add", "-A"))
-        git(folder, (*_IDENTITY, "commit", "-q", "--no-verify", "-m", f"wip: loose work of issue #{issue}"))
+        _must(git, folder, ("add", "-A"))
+        _must(
+            git,
+            folder,
+            (*_IDENTITY, "commit", "-q", "--no-verify", "-m", f"wip: loose work of issue #{issue}"),
+        )
     code, ahead = git(folder, ("rev-list", "--count", "HEAD", "--not", "--remotes"))
     if not dirty and code == 0 and ahead.strip() == "0":
         return None
     tag = f"partial/GH-{issue}/{now.strftime('%Y%m%dT%H%M%SZ')}"
-    if git(folder, ("tag", tag, "HEAD"))[0] != 0:
-        return None
+    _must(git, folder, ("tag", tag, "HEAD"))
     return tag
+
+
+def _must(git: Git, folder: pathlib.Path, args: tuple[str, ...]) -> str:
+    """Run one git step of keeping; raise :class:`KeepFailedError` when it fails."""
+    code, out = git(folder, args)
+    if code != 0:
+        raise KeepFailedError(" ".join(a for a in args if not a.startswith(("-", "user."))), folder)
+    return out
 
 
 @dataclass(frozen=True)
@@ -100,7 +124,11 @@ class WorkspaceSweep:
         """Remove one worktree after keeping its loose work; return the bytes freed."""
         if self._running(issue):
             return None
-        tag = keep_loose_work(self._git, folder, issue, self._now())
+        try:
+            tag = keep_loose_work(self._git, folder, issue, self._now())
+        except KeepFailedError as error:
+            self._emit(KEEP_FAILED_EVENT, {"issue": issue, "workspace": str(folder), "reason": str(error)})
+            return None
         freed = forms.dir_size(folder)
         if self._git(folder, ("worktree", "remove", "--force", str(folder)))[0] != 0:
             return None
@@ -212,9 +240,11 @@ def sweep_attempt_tmp(
 
 
 __all__ = [
+    "KEEP_FAILED_EVENT",
     "REMOVED_EVENT",
     "SWEPT_EVENT",
     "TMP_SWEPT_EVENT",
+    "KeepFailedError",
     "SweepPorts",
     "WorkspaceSweep",
     "attempt_tmp",

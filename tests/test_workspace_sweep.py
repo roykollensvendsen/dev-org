@@ -6,7 +6,13 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.workspace import REMOVED_EVENT, SWEPT_EVENT, SweepPorts, WorkspaceSweep
+from dev_org.core.delivery.workspace import (
+    KEEP_FAILED_EVENT,
+    REMOVED_EVENT,
+    SWEPT_EVENT,
+    SweepPorts,
+    WorkspaceSweep,
+)
 
 if TYPE_CHECKING:
     import pathlib
@@ -106,6 +112,29 @@ def test_the_night_sweep_removes_closed_issues_and_reports_the_space(tmp_path: p
     assert still_open.exists()
     assert held.exists()
     assert events[-1] == (SWEPT_EVENT, {"removed": 1, "freed_bytes": freed, "work_root": str(work)})
+
+
+def test_a_worktree_whose_loose_work_cannot_be_kept_stays(tmp_path: pathlib.Path) -> None:
+    main, work = _repo(tmp_path)
+    folder = _workspace(main, work, "1788-sweep")
+    (folder / "c.txt").write_text("uncommitted\n")
+    events: Events = []
+
+    def refusing_tag(where: pathlib.Path, args: tuple[str, ...]) -> tuple[int, str]:
+        return (1, "") if args[0] == "tag" else _run_git(where, args)
+
+    ports = SweepPorts(
+        git=refusing_tag,
+        closed={"1788"}.__contains__,
+        running=set[str]().__contains__,
+        emit=lambda kind, payload: events.append((kind, payload)),
+        now=lambda: NOW,
+    )
+
+    assert WorkspaceSweep(work, ports).remove_issue("1788") == 0
+
+    assert folder.exists()
+    assert [kind for kind, _ in events] == [KEEP_FAILED_EVENT]
 
 
 def test_a_running_delivery_s_worktree_is_never_removed(tmp_path: pathlib.Path) -> None:
