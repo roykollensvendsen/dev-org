@@ -21,6 +21,10 @@ closed and whether a delivery runs for it; the caller wires them (ADR-DEV-012).
 
 from __future__ import annotations
 
+import contextlib
+import functools
+import os
+import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -28,7 +32,7 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from datetime import datetime
 
     #: Runs one git command in a folder; returns its exit code and stdout.
@@ -128,4 +132,95 @@ class WorkspaceSweep:
         return count, freed
 
 
-__all__ = ["REMOVED_EVENT", "SWEPT_EVENT", "SweepPorts", "WorkspaceSweep", "issue_of", "keep_loose_work"]
+#: The trace event the sweep of attempts' ``TMPDIR`` folders writes (issue #1803).
+TMP_SWEPT_EVENT: Final = "tmp.swept"
+_TMP_OWNER: Final = ".owner"
+#: The ``tmp/<attempt>`` folders of attempts running in this process.
+_LIVE_TMP: set[str] = set()
+
+
+def attempt_tmp_path(attempt: str, root: pathlib.Path | None = None) -> pathlib.Path:
+    """The ``TMPDIR`` folder of one attempt, under the state folder's ``tmp/``."""
+    base = root if root is not None else forms.attempt_tmp_dir()
+    return base / attempt
+
+
+@contextlib.contextmanager
+def attempt_tmp(attempt: str, root: pathlib.Path | None = None) -> Iterator[pathlib.Path]:
+    """Make the attempt's ``tmp/<attempt>`` folder, and remove it however the attempt ends."""
+    folder = attempt_tmp_path(attempt, root)
+    folder.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        (folder / _TMP_OWNER).write_text(str(os.getpid()), encoding="utf-8")
+    _LIVE_TMP.add(str(folder))
+    try:
+        yield folder
+    finally:
+        _LIVE_TMP.discard(str(folder))
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def with_attempt_tmp[**P, R](run: Callable[P, R]) -> Callable[P, R]:
+    """Run a delivery entry inside its attempt's ``tmp/<external_id>`` folder."""
+
+    @functools.wraps(run)
+    def wrapped(*args: P.args, **kwargs: P.kwargs) -> R:
+        with attempt_tmp(str(kwargs.get("external_id") or "attempt")):
+            return run(*args, **kwargs)
+
+    return wrapped
+
+
+def _tmp_running(folder: pathlib.Path) -> bool:
+    """Whether the attempt that owns ``folder`` still runs; unsure counts as running."""
+    if str(folder) in _LIVE_TMP:
+        return True
+    try:
+        owner = int((folder / _TMP_OWNER).read_text(encoding="utf-8").strip())
+    except OSError, ValueError:
+        return False
+    if owner == os.getpid():
+        return False
+    try:
+        os.kill(owner, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def sweep_attempt_tmp(
+    emit: Callable[[str, dict[str, object]], None], root: pathlib.Path | None = None
+) -> tuple[int, int]:
+    """Remove ``tmp/<attempt>`` folders of attempts no longer running; emit ``tmp.swept``.
+
+    Only the state folder's ``tmp/`` is walked, so nothing in ``/tmp`` is ever touched.
+    """
+    base = root if root is not None else forms.attempt_tmp_dir()
+    count = freed = 0
+    folders = sorted(base.iterdir()) if base.is_dir() else []
+    for folder in folders:
+        if not folder.is_dir() or _tmp_running(folder):
+            continue
+        size = forms.dir_size(folder)
+        shutil.rmtree(folder, ignore_errors=True)
+        count += 1
+        freed += size
+    emit(TMP_SWEPT_EVENT, {"removed": count, "freed_bytes": freed, "tmp_root": str(base)})
+    return count, freed
+
+
+__all__ = [
+    "REMOVED_EVENT",
+    "SWEPT_EVENT",
+    "TMP_SWEPT_EVENT",
+    "SweepPorts",
+    "WorkspaceSweep",
+    "attempt_tmp",
+    "attempt_tmp_path",
+    "issue_of",
+    "keep_loose_work",
+    "sweep_attempt_tmp",
+    "with_attempt_tmp",
+]
