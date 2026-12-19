@@ -19,9 +19,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org import service
 from dev_org.agents.acp import OWNER_ENV, AcpAdapter
 from dev_org.agents.acp import adapter as acp_adapter
+from dev_org.core.workspace import leftovers
 from dev_org.reconcilers import EngineWithoutOwnerReconciler
 
 OPERATORS_OWN = "101"
@@ -65,9 +65,9 @@ def machine(tmp_path, monkeypatch):
     class Listed:
         stdout = listing + "\n"
 
-    monkeypatch.setattr(service, "_PROC", tmp_path)
-    monkeypatch.setattr(service.shutil, "which", lambda _name: "/usr/bin/ps")
-    monkeypatch.setattr(service.subprocess, "run", lambda *_args, **_kwargs: Listed())
+    monkeypatch.setattr(leftovers, "PROC", tmp_path)
+    monkeypatch.setattr(leftovers.shutil, "which", lambda _name: "/usr/bin/ps")
+    monkeypatch.setattr(leftovers.subprocess, "run", lambda *_args, **_kwargs: Listed())
 
 
 @pytest.mark.usefixtures("machine")
@@ -75,7 +75,7 @@ def test_the_clean_up_stops_only_an_engine_this_program_started():
     """Of four engines, only the one we started and then lost is stopped."""
     stopped: list[str] = []
     clean_up = EngineWithoutOwnerReconciler(
-        processes=service._engine_processes,  # noqa: SLF001 - the real listing is what is on trial
+        processes=lambda: leftovers.engine_processes(OWNER_ENV),
         kill=stopped.append,
     )
 
@@ -88,7 +88,7 @@ def test_the_clean_up_stops_only_an_engine_this_program_started():
 @pytest.mark.usefixtures("machine")
 def test_an_engine_without_the_owner_mark_is_never_listed():
     """The operator's own engine, and one whose environment is closed to us, stay unseen."""
-    listed = [process_id for process_id, _owner in service._engine_processes()]  # noqa: SLF001
+    listed = [process_id for process_id, _owner in leftovers.engine_processes(OWNER_ENV)]
 
     assert OPERATORS_OWN not in listed
     assert UNREADABLE not in listed
@@ -97,7 +97,7 @@ def test_an_engine_without_the_owner_mark_is_never_listed():
 @pytest.mark.usefixtures("machine")
 def test_an_engine_is_listed_with_its_starter_while_the_starter_lives():
     """A live starter is the owner; a starter that is gone leaves the owner empty."""
-    assert service._engine_processes() == [  # noqa: SLF001
+    assert leftovers.engine_processes(OWNER_ENV) == [
         (OURS_AND_IN_USE, LIVE_STARTER),
         (OURS_AND_LEFT_BEHIND, ""),
     ]
@@ -142,12 +142,12 @@ def test_every_engine_this_program_starts_carries_the_owner_mark(monkeypatch):
 def test_a_test_that_reaches_a_destructive_helper_fails_instead_of_doing_it(the_machine_is_left_alone):
     """The guard in conftest.py: a test may not stop a process, remove a working copy or delete a branch."""
     for reach in (
-        lambda: service._kill_process(str(os.getpid())),  # noqa: SLF001
-        lambda: service._remove_worktree(".", "/nowhere"),  # noqa: SLF001
-        lambda: service._discard_branch(".", "no-such-branch"),  # noqa: SLF001
+        lambda: leftovers.kill_process(str(os.getpid())),
+        lambda: leftovers.remove_worktree(".", "/nowhere"),
+        lambda: leftovers.discard_branch(".", "no-such-branch"),
     ):
         with pytest.raises(pytest.fail.Exception, match="changes the machine for real"):
             reach()
 
-    assert the_machine_is_left_alone == ["_kill_process", "_remove_worktree", "_discard_branch"]
+    assert the_machine_is_left_alone == ["kill_process", "remove_worktree", "discard_branch"]
     the_machine_is_left_alone.clear()  # reaching them was the point of this test
