@@ -429,6 +429,20 @@ def needs_split(durations_s: Sequence[int], budget_s: int) -> bool:
     return keeps_running_to_time(durations_s[:-1], budget_s) and keeps_running_to_time(durations_s, budget_s)
 
 
+def time_verdict(limits: Limits, durations_s: Sequence[int], *, judged_s: int = 0) -> str:
+    """What the loop does about an issue's time: ``"set"``, ``"more"`` or ``"split"``.
+
+    One answer for both remedies of issue #1769: an issue that keeps running to
+    its time gets more, and one that ran out again with more is split instead.
+    """
+    mark = min(limits.attempt_time_s, judged_s) if judged_s > 0 else limits.attempt_time_s
+    if needs_split(durations_s, mark):
+        return "split"
+    if attempt_time_for(limits, durations_s, judged_s=judged_s) > limits.attempt_time_s:
+        return "more"
+    return "set"
+
+
 def lanes_line(places: Places | None, running_at_once: int) -> str:
     """Name the lane count and what set it, for the loop's start line and ``dev-org flow``."""
     lanes = lanes_for(places, running_at_once)
