@@ -26,6 +26,7 @@ import pytest
 
 from dev_org import cli, cli_view
 from dev_org.commands import doctor as doctor_module
+from dev_org.commands import lessons as lessons_module
 from dev_org.commands import show as show_module
 from dev_org.commands import transcript as transcript_module
 from dev_org.commands.status import show_gather, show_render
@@ -259,6 +260,8 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor_module, "_loop_running", lambda: False)
     # Engine processes left on this machine are not part of the story.
     monkeypatch.setattr(doctor_module, "_leftover_process_note", lambda: None)
+    # Lesson issues closed on the real GitHub are not part of the story either.
+    monkeypatch.setattr(lessons_module, "doctor_note", lambda _repo, _run: None)
     monkeypatch.setattr(
         doctor_module,
         "generation_report",
