@@ -16,6 +16,7 @@ modules, so the story is the reference story of the command-line page:
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -456,3 +457,22 @@ def test_next_is_a_command_of_the_parser(capsys: pytest.CaptureFixture[str]) -> 
     assert "next" in cli.COMMANDS
     assert cli.main(["next"]) == 0
     capsys.readouterr()
+
+
+# --------------------------------------------------------------------------
+# Issue #1764: splitting the command into gather and render changed nothing
+# --------------------------------------------------------------------------
+
+#: The digests of both forms on the story, taken from the command before the split.
+TEXT_BEFORE_SPLIT = "ce1513fc97c8ed8006219ecf7b1d5232c989126aa9c35c981028be99bf0e3257"
+JSON_BEFORE_SPLIT = "26a4dc58199682d47ba7ff8f9e4d0b57abb92a3a4e1e0982ea0a4239e6190519"
+
+
+def test_both_forms_print_what_they_printed_before_the_split(capsys: pytest.CaptureFixture[str]) -> None:
+    """``status`` and ``status --json`` print, byte for byte, what the single module printed."""
+    assert cli.main(["status"]) == 0
+    text = capsys.readouterr().out
+    assert cli.main(["status", "--json"]) == 0
+    document = capsys.readouterr().out
+    assert hashlib.sha256(text.encode()).hexdigest() == TEXT_BEFORE_SPLIT, text
+    assert hashlib.sha256(document.encode()).hexdigest() == JSON_BEFORE_SPLIT, document
