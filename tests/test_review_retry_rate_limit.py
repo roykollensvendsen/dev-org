@@ -68,11 +68,12 @@ def test_a_secondary_limit_403_waits_and_does_not_park() -> None:
     assert events.count(LIMITED_EVENT) == 1 + UNREADABLE_LOOKS * 2
     assert "1668" not in retry.unreadable
 
-    plain, held, events, _clock, _reads = _loop([_forbidden()])
+    plain, held, events, plain_clock, _reads = _loop([_forbidden()])
     for _ in range(UNREADABLE_LOOKS):
-        _look(plain, events)  # a 403 without the signs is a real loss of access
-    assert held == ["1668"]
-    assert events == [UNREADABLE_EVENT]
+        _look(plain, events)  # a 403 without the signs waits too (issue #1822)
+        plain_clock.now += 1000
+    assert held == []
+    assert events == [LIMITED_EVENT] * UNREADABLE_LOOKS + [UNREADABLE_EVENT]
 
 
 def test_the_burst_signs_are_read_from_headers_body_and_the_gateways_message() -> None:

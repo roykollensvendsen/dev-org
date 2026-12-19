@@ -162,6 +162,19 @@ def asking_on(gateway: Callable[[], _Asker]) -> Callable[[str, str], None]:
     return ask
 
 
+class _Releaser(Protocol):
+    def remove_issue_label(self, external_id: str, label: str) -> None: ...
+
+
+def unasking_on(gateway: Callable[[], _Releaser]) -> Callable[[str], None]:
+    """Take ``needs:human`` off an issue the loop itself put in Needs you (issue #1822)."""
+
+    def unask(issue: str) -> None:
+        gateway().remove_issue_label(issue, NEEDS_HUMAN_LABEL)
+
+    return unask
+
+
 def _sent_back(reader: PullRequestReader, pr: dict[str, object]) -> SentBack | None:
     number = str(pr.get("number") or "")
     head = str(pr.get("head_sha") or "")
