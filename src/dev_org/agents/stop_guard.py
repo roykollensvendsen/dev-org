@@ -10,7 +10,9 @@ seconds after it starts has made none yet (issue #1488); a second such stop
 may end, so a stuck engine is never held in a loop. While less than half
 the engine's time is used, such a stop is sent on up to three times, since
 an attempt that found its work already done ended as a draft at 8 of 22
-minutes (issue #1639).
+minutes (issue #1639). A turn whose mandate lists no criteria, such as the
+rebase hand-back, is sent on once when it stops early with no commit, since
+one ended after 111 of 1320 seconds with nothing done (issue #1782).
 """
 
 from __future__ import annotations
@@ -127,9 +129,11 @@ class StopGuard:
         """Why the stop is blocked, or None when the session may end."""
         head, previous = self._head(), self.last_head
         self.last_head = head
-        if not self.criteria or self.deadline is None:
+        if self.deadline is None:
             return None
         left = self.deadline - time.monotonic()
+        if not self.criteria:
+            return self._uncounted_reason(head, previous, left)
         stalled = head == previous and self.blocked_at == head
         if stalled and not (self._early(left) and self.repeats < EARLY_REPEATS):
             return None  # told already and nothing moved: let it end
@@ -152,6 +156,22 @@ class StopGuard:
             "The whole issue is the goal of this session: take the next open "
             "criterion, commit each small step, and update the report as each "
             "criterion is proven."
+        )
+
+    def _uncounted_reason(self, head: str, previous: str, left: float) -> str | None:
+        """Why a turn with no numbered criteria may not end yet, or None (issue #1782).
+
+        A turn such as the rebase hand-back lists no criteria, so nothing in the
+        report can show it done. Once, while it has used less than half its
+        time and added no commit, it is told to check its work and continue.
+        """
+        if head != previous or self.blocked_at is not None or not self._early(left):
+            return None
+        self.blocked_at = head
+        return (
+            f"You stopped with no new commit and about {int(left // 60)} minutes left, "
+            "well over half your time. Check the task again: if work remains, do it "
+            "and commit it; if nothing is needed, say exactly why and stop."
         )
 
     async def on_stop(
