@@ -26,8 +26,8 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, gh_auth, service, settings
-from dev_org.commands import status as _status
 from dev_org.commands.ready_check import _read_one_issue
+from dev_org.commands.status import gather as _status
 from dev_org.core import board as board_core
 from dev_org.core import delivery as delivery_core
 from dev_org.core import log as log_core

@@ -176,10 +176,10 @@ def test_places_names_the_hub_and_a_machine_elsewhere_with_lanes_and_spend(
     monkeypatch.setattr(places_module, "hub_spend", _spend_at_story_time(places_module.hub_spend))
     # #13 runs on a rented machine at the place "targon"; a second running
     # issue, #17, runs on the hub.
-    monkeypatch.setattr(status_module, "_attempt_of", _with_running_17)
+    monkeypatch.setattr(status_module.gather, "_attempt_of", _with_running_17)
     nodes = {"13": "targon›tdx-1", "17": None}
     monkeypatch.setattr(
-        status_module,
+        status_module.gather,
         "_lane_facts",
         lambda _store, attempt: (True, "lane-1", "claude-code", nodes[attempt.issue], None, None),
     )
