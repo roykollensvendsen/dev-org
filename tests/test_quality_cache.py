@@ -5,15 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import threading
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from dev_org.commands import quality as command
+from dev_org.commands import quality_after_merge
+from dev_org.commands.quality_after_merge import MeasureAfterMerge
 from dev_org.core import quality
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -73,3 +76,38 @@ def test_latest_falls_back_to_the_newest_kept_commit(tmp_path: Path) -> None:
     own = quality.latest(repo, folder)
     assert own is not None
     assert own["commit"] == head
+
+
+def test_the_merge_step_measures_main_in_the_background_one_at_a_time(tmp_path: Path) -> None:
+
+    release, started, events = threading.Event(), threading.Event(), []
+
+    def slow(_repo: Path) -> str:
+        started.set()
+        release.wait(5)
+        return "abc"
+
+    step = MeasureAfterMerge(lambda: "merged", tmp_path, lambda k, p: events.append((k, p)), measure=slow)
+    assert step() == "merged"
+    first = step.thread
+    assert started.wait(5)
+    assert step() == "merged"
+    assert step.thread is first
+    release.set()
+    assert first is not None
+    first.join(5)
+    assert events == [("quality.kept", {"commit": "abc"})]
+
+
+def test_main_is_measured_once_in_its_own_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+
+    origin = _checkout(tmp_path)
+    _git(origin, "branch", "-M", "main")
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    commit = quality_after_merge.measure_main(clone)
+    assert commit == _git(origin, "rev-parse", "HEAD")
+    assert quality.kept_document(command.documents_path(), commit) is not None
+    monkeypatch.setattr(command, "document", lambda _c: pytest.fail("measured again"))
+    assert quality_after_merge.measure_main(clone) == commit
