@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
-from dev_org.core.branches import is_delivery_branch
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
 from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
 from dev_org.gateway.github.conflicts import GitHubConflictsMixin
@@ -256,33 +255,6 @@ class GitHubAdapter(
             if "404" in str(error) and "Label does not exist" in str(error):
                 return
             raise
-
-    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
-        """The open delivery PR of an issue, shaped for the split check.
-
-        A delivery branch names its issue -- ``devorg/<n>-<slug>`` in the
-        board grammar -- so an open PR's branch is matched on that shape,
-        with the number and the trailing dash keeping #1 from matching #16's
-        branch. dev-org never recognizes the generation-1
-        ``devorg-t-GH-<n>-fix`` form as its own, so it is never matched and
-        never touched (GIT-R2).
-        """
-        number = external_id.removeprefix("GH-")
-        for pr in self.list_open_prs():
-            branch = str(pr.get("branch") or "")
-            if is_delivery_branch(branch) and branch.startswith(f"devorg/{number}-"):
-                return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
-        return None
-
-    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
-        """Remove the named labels from a pull request, one call each (GIT-R20).
-
-        A pull request is an issue on GitHub, so the issues labels endpoint
-        carries the removal; the labels come off together in this one step,
-        and each name is deleted alone, never the whole set.
-        """
-        for label in labels:
-            self.remove_issue_label(pr, label)
 
     # -- ProjectBoard contract (BOARD-R2, BOARD-R17-R22) ---------------------
 

@@ -30,6 +30,11 @@ _FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_re
 class GitHubPullsMixin(GitHubClient):
     """The pull request half of the ``GitPrAdapter`` contract, mixed into ``GitHubAdapter``."""
 
+    if TYPE_CHECKING:
+
+        def remove_issue_label(self, external_id: str, label: str) -> None:
+            """Remove one label from an issue or pull request; the adapter's board half carries it."""
+
     # -- GitPrAdapter contract (section 4) -----------------------------------
 
     def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
@@ -172,6 +177,33 @@ class GitHubPullsMixin(GitHubClient):
                 }
             )
         return shaped
+
+    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
+        """The open delivery PR of an issue, shaped for the split check.
+
+        A delivery branch names its issue -- ``devorg/<n>-<slug>`` in the
+        board grammar -- so an open PR's branch is matched on that shape,
+        with the number and the trailing dash keeping #1 from matching #16's
+        branch. dev-org never recognizes the generation-1
+        ``devorg-t-GH-<n>-fix`` form as its own, so it is never matched and
+        never touched (GIT-R2).
+        """
+        number = external_id.removeprefix("GH-")
+        for pr in self.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            if is_delivery_branch(branch) and branch.startswith(f"devorg/{number}-"):
+                return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
+        return None
+
+    def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        """Remove the named labels from a pull request, one call each (GIT-R20).
+
+        A pull request is an issue on GitHub, so the issues labels endpoint
+        carries the removal; the labels come off together in this one step,
+        and each name is deleted alone, never the whole set.
+        """
+        for label in labels:
+            self.remove_issue_label(pr, label)
 
     def request_reviewers(self, *, pr: str, reviewers: list[str]) -> None:
         """Ask reviewers to review the PR again (issue #1333)."""
