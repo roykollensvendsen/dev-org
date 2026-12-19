@@ -2209,9 +2209,10 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             # An earlier attempt left a branch of the same name that this
             # attempt did not grow from, so a plain push is refused and the
             # delivery ended with nothing to show (14 December). dev-org owns
-            # the branch: it keeps the old tip under a tag, then replaces it.
+            # the branch: it keeps the old tip under a tag, then replaces it. The
+            # tip's id in the name keeps two replacements in one second apart.
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-            self._git("push", "origin", f"{old}:refs/tags/replaced/{branch}/{stamp}")
+            self._git("push", "origin", f"{old}:refs/tags/replaced/{branch}/{stamp}-{old[:8]}")
         self._git("push", "-u", f"--force-with-lease=refs/heads/{branch}:{old}", "origin", branch)
 
     def _head(self, *, branch: str) -> str:
