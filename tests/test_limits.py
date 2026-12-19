@@ -19,6 +19,7 @@ delivery wires ``attempt_time`` into the attempt's engine budget.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import threading
 from typing import TYPE_CHECKING
@@ -745,3 +746,31 @@ def test_the_loop_gives_issue_1822_more_time_then_a_split_by_default(tmp_path: p
     lines += _attempt_events(1822, second, "2026-12-19T16:00:00+00:00", "2026-12-19T16:40:00+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert evidence_split.time_split_issues(default, ["1822"], trace) == ("1822",)
+
+
+# -- issue #1920: three attempts of issue #1833 ran to the engine's time ------
+
+
+def test_the_loop_split_step_asks_to_split_issue_1833_after_three_late_runs(tmp_path: pathlib.Path) -> None:
+    """Issue #1833 ran 1237 s, 1572 s and 1627 s against 1320 s, so the loop asks for a split."""
+    trace = tmp_path / "follow.jsonl"
+    first, second, third = "a-t-GH-1833-ff5ab705bc87", "a-t-GH-1833-8d44010feda8", "a-t-GH-1833-bda0f55d65cf"
+    lines = [
+        *_attempt_events(1833, first, "2026-12-19T10:00:00+00:00", "2026-12-19T10:20:37+00:00", pr=False),
+        *_attempt_events(1833, second, "2026-12-19T11:00:00+00:00", "2026-12-19T11:26:12+00:00", pr=True),
+        *_attempt_events(1833, third, "2026-12-19T12:00:00+00:00", "2026-12-19T12:27:07+00:00", pr=False),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    durations = flow_diagnosis.issue_durations(read_trace(trace), 1833)
+    assert durations == [1237, 1572, 1627]
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    # The second run went past its whole time, so the third got twice the time and ran late again.
+    assert limits.time_verdict(base, durations[:2], judged_s=1320) == "more"
+    assert limits.time_verdict(base, durations, judged_s=1320) == "split"
+    # Whatever order the three ran in, the loop reaches a split by the third.
+    for order in itertools.permutations(durations):
+        assert limits.time_verdict(base, list(order), judged_s=1320) == "split"
+    # The loop's split step reads the trace and asks for a split instead of a fourth long attempt.
+    late = evidence_split.time_split_issues(base, ["1833"], trace)
+    assert late == ("1833",)
+    assert split_evidence.split_unfinished_reasons(evidence_split.with_time_outs({}, late)["1833"])
