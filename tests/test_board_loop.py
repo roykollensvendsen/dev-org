@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import then, wait_for_lanes
 
-from dev_org import checkout_staleness, cli, loop_control, service
+from dev_org import checkout_staleness, cli, hub_facts, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -603,6 +603,8 @@ def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, cap
         return 0
 
     monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
+    # DEL-R34: the dry run makes the hub checks too; this hub holds everything.
+    monkeypatch.setattr(hub_facts, "refused_attempt", lambda *_a, **_k: None)
     args = argparse.Namespace(repo="owner/repo", loop=False, interval=60.0, max_cycles=None, dry_run=True)
 
     code = cli.work(args)
