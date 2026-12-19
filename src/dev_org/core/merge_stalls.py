@@ -1,0 +1,163 @@
+"""Merge-side stalls read from the merge pass's own records (issue #1750).
+
+Each ``loop.merge`` record carries the pass's message, which names every PR
+the pass looked at in queue order as ``#12 (why)``. Three stalls show in a
+run of those messages, and each finding names the pull requests it covers:
+
+- ``merge-conflict-at-head``: the first PR a pass names is in conflict while
+  PRs behind it are green, so the queue waits on the conflict;
+- ``merge-red-past-limit``: a ready PR named with failing checks on every
+  pass for longer than the limit;
+- ``merge-hold-put-back``: a PR held by the operator's hold label, then seen
+  without it (the owner took it off), then held again.
+
+The module only reads the records it is handed; it changes nothing.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+#: A PR the merge pass named, as its message writes it: ``#12 (why)``.
+_NAMED = re.compile(r"#(\d+) \(([^)]+)\)")
+
+#: How long a ready PR may stay red before it counts as a stall: 30 minutes.
+RED_LIMIT_S = 30 * 60
+
+_CONFLICT = re.compile(r"conflict|dirty", re.IGNORECASE)
+_RED = re.compile(r"\bred\b|fail|checks? (?:did not pass|refused)", re.IGNORECASE)
+_HOLD = re.compile(r"needs:human|holds? back|\bhold\b|\bheld\b", re.IGNORECASE)
+_NOT_READY = re.compile(r"\bdraft\b|partial", re.IGNORECASE)
+_PENDING = re.compile(r"running|pending|queued", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class MergeStall:
+    """One merge-side stall: its kind, a summary, the PRs, the minutes, and the evidence."""
+
+    kind: str
+    summary: str
+    subjects: tuple[str, ...]
+    minutes: int
+    evidence: Mapping[str, object]
+
+
+@dataclass(frozen=True)
+class _Pass:
+    at: datetime
+    named: tuple[tuple[str, str], ...]
+
+
+def _passes(
+    records: Iterable[Mapping[str, object]], moment: Callable[[Mapping[str, object]], datetime | None]
+) -> list[_Pass]:
+    found = []
+    for record in records:
+        payload = record.get("payload")
+        text = str(payload.get("pass") or "") if isinstance(payload, Mapping) else ""
+        at = moment(record)
+        if record.get("event_type") == "loop.merge" and at is not None:
+            found.append(_Pass(at, tuple((f"PR #{n}", why.strip()) for n, why in _NAMED.findall(text))))
+    return sorted(found, key=lambda one: one.at)
+
+
+def _green(why: str) -> bool:
+    return not any(rule.search(why) for rule in (_CONFLICT, _RED, _HOLD, _NOT_READY, _PENDING))
+
+
+def _minutes(start: datetime, end: datetime) -> int:
+    return max(int((end - start).total_seconds() // 60), 0)
+
+
+def _conflict_at_head(passes: list[_Pass], until: datetime) -> list[MergeStall]:
+    first: dict[str, datetime] = {}
+    behind: dict[str, set[str]] = defaultdict(set)
+    for one in passes:
+        if not one.named or not _CONFLICT.search(one.named[0][1]):
+            continue
+        head = one.named[0][0]
+        waiting = {pr for pr, why in one.named[1:] if _green(why)}
+        if waiting:
+            first.setdefault(head, one.at)
+            behind[head] |= waiting
+    return [
+        MergeStall(
+            "merge-conflict-at-head",
+            f"{head} in conflict at the head of the merge queue; "
+            f"green {', '.join(sorted(behind[head]))} waited behind it",
+            (head, *sorted(behind[head])),
+            _minutes(first[head], until),
+            {"head": head, "behind": sorted(behind[head]), "since": first[head].isoformat()},
+        )
+        for head in sorted(first)
+    ]
+
+
+def _red_past_limit(passes: list[_Pass], until: datetime, limit_s: int) -> list[MergeStall]:
+    red_since: dict[str, datetime] = {}
+    worst: dict[str, tuple[datetime, datetime, str]] = {}
+    for one in passes:
+        named = dict(one.named)
+        for pr in list(red_since):
+            if pr not in named or not _RED.search(named[pr]):
+                del red_since[pr]
+        for pr, why in one.named:
+            if _RED.search(why) and not _NOT_READY.search(why):
+                start = red_since.setdefault(pr, one.at)
+                worst[pr] = (start, one.at, why)
+    stalls = []
+    for pr, (start, last, why) in sorted(worst.items()):
+        end = until if pr in red_since else last
+        if (end - start).total_seconds() > limit_s:
+            summary = f"{pr} stayed red for {_minutes(start, end)} minutes while ready: {why}"
+            evidence = {"since": start.isoformat(), "reason": why, "limit_s": limit_s}
+            stalls.append(MergeStall("merge-red-past-limit", summary, (pr,), _minutes(start, end), evidence))
+    return stalls
+
+
+def _hold_put_back(passes: list[_Pass], until: datetime) -> list[MergeStall]:
+    state: dict[str, str] = {}
+    put_back: dict[str, datetime] = {}
+    for one in passes:
+        for pr, why in one.named:
+            held = bool(_HOLD.search(why))
+            before = state.get(pr)
+            if held and before == "freed":
+                put_back.setdefault(pr, one.at)
+            state[pr] = "held" if held else ("freed" if before in {"held", "freed"} else "seen")
+    return [
+        MergeStall(
+            "merge-hold-put-back",
+            f"{pr}'s hold label was put back after its owner removed it",
+            (pr,),
+            _minutes(at, until),
+            {"put_back_at": at.isoformat()},
+        )
+        for pr, at in sorted(put_back.items())
+    ]
+
+
+def merge_stalls(
+    records: Iterable[Mapping[str, object]],
+    *,
+    until: datetime,
+    moment: Callable[[Mapping[str, object]], datetime | None],
+    red_limit_s: int = RED_LIMIT_S,
+) -> list[MergeStall]:
+    """The merge-side stalls in the merge pass's records of one window."""
+    passes = _passes(records, moment)
+    return [
+        *_conflict_at_head(passes, until),
+        *_red_past_limit(passes, until, red_limit_s),
+        *_hold_put_back(passes, until),
+    ]
+
+
+__all__ = ["RED_LIMIT_S", "MergeStall", "merge_stalls"]
