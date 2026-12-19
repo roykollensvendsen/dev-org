@@ -583,7 +583,7 @@ OWN_REPOSITORY_ALLOWED: dict[str, str] = {
     "commands/doctor/checks.py": "names the repository it checks; not yet moved to the hub's setting",
     "commands/flow.py": "the project label of the flow report; not yet moved to the hub's setting",
     "commands/flow_hourly.py": "the project label of the hourly flow; not yet moved to the hub's setting",
-    "commands/health.py": "read-only health view; not yet moved to the hub's setting",
+    "commands/status/health_gather.py": "read-only health view; not yet moved to the hub's setting",
     "commands/issue_check.py": "read-only issue check; not yet moved to the hub's setting",
     "commands/log.py": "the project an empty log view names; not yet moved to the hub's setting",
     "commands/show.py": "read-only issue view; not yet moved to the hub's setting",
