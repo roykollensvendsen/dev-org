@@ -52,7 +52,7 @@ def _every_module_has_its_row(tab: QualityTab, table: DataTable[Any], doc: dict[
     assert "lines" in cells[5]
 
 
-def test_the_quality_tab_lists_system_layers_and_modules_with_grades() -> None:
+def test_the_quality_tab_summary_draws_system_and_layers() -> None:
     doc = _doc()
     asked: list[int] = []
 
@@ -105,7 +105,7 @@ def test_the_quality_tab_lists_system_layers_and_modules_with_grades() -> None:
             await press(pilot, "tab")
             assert tabs.active == "quality"
             await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
-            assert asked == [1]  # measured once, not on every key or visit
+            assert asked == [1]  # read once, not on every key or visit
 
     asyncio.run(go())
 
@@ -317,24 +317,14 @@ def test_the_bottleneck_names_the_worst_dimension() -> None:
     assert quality_rows.bottleneck({}) == ""
 
 
-def test_the_document_is_measured_once_per_commit(tmp_path: Path, monkeypatch: Any) -> None:
-    runs: list[Path] = []
-
-    async def measure(root: Path) -> bytes:
-        runs.append(root)
-        return json.dumps({"system": {"grade": "B"}}).encode()
-
-    monkeypatch.setattr(quality_tab, "_measure", measure)
-    monkeypatch.setattr(quality_tab, "_cache_file", lambda c: tmp_path / f"{c}.json")
+def test_the_tab_reads_the_kept_document_and_never_measures(tmp_path: Path, monkeypatch: Any) -> None:
+    measured: list[int] = []
+    monkeypatch.setattr(core_quality, "measure", lambda *_a, **_k: measured.append(1))
+    monkeypatch.setattr(core_quality, "documents_folder", lambda: tmp_path)
+    monkeypatch.setattr(core_quality, "head_commit", lambda _root: "abc123")
     monkeypatch.setattr(quality_tab, "checkout", lambda: tmp_path)
-    monkeypatch.setattr(quality_tab, "commit_of", lambda _root: "abc123")
-    monkeypatch.setattr(quality_tab, "_BY_COMMIT", {})
-    first = asyncio.run(quality_tab.read_quality())
-    second = asyncio.run(quality_tab.read_quality())
-    assert first == second == {"system": {"grade": "B"}}
-    assert len(runs) == 1
-    # A new view on the same commit reads the kept document, not a new measurement.
-    monkeypatch.setattr(quality_tab, "_BY_COMMIT", {})
-    assert asyncio.run(quality_tab.read_quality()) == first
-    assert len(runs) == 1
-    assert (tmp_path / "abc123.json").is_file()
+    assert asyncio.run(quality_tab.read_quality()) == {}
+    doc = {"schema": core_quality.SCHEMA, "commit": "abc123", "system": {"grade": "B"}}
+    core_quality.keep_document(tmp_path, doc)
+    assert asyncio.run(quality_tab.read_quality()) == doc
+    assert not measured
