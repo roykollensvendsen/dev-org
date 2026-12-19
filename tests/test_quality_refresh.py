@@ -1,0 +1,119 @@
+"""After each merge to main the newest commit is measured once, in the background (issue #1791)."""
+
+from __future__ import annotations
+
+import fcntl
+import subprocess
+from typing import TYPE_CHECKING
+
+from dev_org import quality_refresh
+from dev_org.core import quality
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _shared_checkout(tmp_path: Path) -> tuple[Path, str]:
+    """A bare origin with one commit on main, and a clone of it as the shared checkout."""
+    seed = tmp_path / "seed"
+    (seed / "src" / "dev_org").mkdir(parents=True)
+    (seed / "src" / "dev_org" / "a.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    _git(tmp_path, "init", "-q", "-b", "main", str(seed))
+    _git(seed, "add", ".")
+    _git(seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one")
+    _git(tmp_path, "clone", "-q", "--bare", str(seed), str(tmp_path / "origin.git"))
+    _git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(tmp_path / "shared"))
+    return tmp_path / "shared", _git(seed, "rev-parse", "HEAD")
+
+
+class _Child:
+    def __init__(self) -> None:
+        self.alive = True
+
+    def is_alive(self) -> bool:
+        return self.alive
+
+
+def test_the_merge_step_starts_one_measurement_when_main_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, _ = _shared_checkout(tmp_path)
+    main = ["aaa"]
+    started: list[_Child] = []
+
+    def spawn(_workspace: Path) -> _Child:
+        started.append(_Child())
+        return started[-1]
+
+    refresher = quality_refresh.Refresher(workspace, lambda: main[0], spawn)
+    step = quality_refresh.after_each_merge(lambda: "merged PR #1", refresher)
+    assert step() == "merged PR #1"
+    assert len(started) == 1
+    step()
+    assert len(started) == 1, "the same main is never measured twice"
+    main[0] = "bbb"
+    step()
+    assert len(started) == 1, "a second measurement never starts while the first runs"
+    started[0].alive = False
+    main[0] = "ccc"
+    step()
+    assert len(started) == 2
+    started[1].alive = False
+    quality.keep_document(quality.documents_folder(), {"schema": quality.SCHEMA, "commit": "ddd"})
+    main[0] = "ddd"
+    step()
+    assert len(started) == 2, "a commit already kept is not measured again"
+
+
+def test_a_failed_start_never_fails_the_merge_step(tmp_path: Path) -> None:
+    def broken(_workspace: Path) -> _Child:
+        raise OSError
+
+    (tmp_path / ".git").mkdir()
+    refresher = quality_refresh.Refresher(tmp_path, lambda: "aaa", broken)
+    assert quality_refresh.after_each_merge(lambda: "nothing to merge", refresher)() == "nothing to merge"
+
+
+def test_no_measurement_starts_without_a_shared_checkout(tmp_path: Path) -> None:
+    started: list[Path] = []
+
+    def spawn(workspace: Path) -> _Child:
+        started.append(workspace)
+        return _Child()
+
+    refresher = quality_refresh.Refresher(tmp_path / "absent", lambda: "aaa", spawn)
+    assert not refresher.maybe_start()
+    assert started == []
+
+
+def test_the_child_keeps_the_document_of_main_newest_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, sha = _shared_checkout(tmp_path)
+    assert quality_refresh.measure_main(workspace)
+    kept = quality.kept_document(quality.documents_folder(), sha)
+    assert kept is not None
+    assert kept["commit"] == sha
+    assert quality.latest(forms.quality_checkout_dir()) == kept
+    assert quality_refresh.measure_main(workspace), "a second run on a kept commit only reads it back"
+
+
+def test_only_one_child_measures_at_a_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, _ = _shared_checkout(tmp_path)
+    lock_path = forms.state_dir() / quality_refresh.LOCK_FILE
+    lock_path.parent.mkdir(parents=True)
+    with lock_path.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert not quality_refresh.measure_main(workspace)
