@@ -1,0 +1,15 @@
+# The code that builds the board loop (slice S11 of the module map, issue #1963).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+# So far it holds the escalation glue: the map's settings and github-gateway,
+# the escalation rules it wires, the trace it reads, and the hub's repository.
+
+[module]
+name = "dev_org.loop_wiring"
+uses = [
+    "dev_org.core.escalation",
+    "dev_org.follow.trace",
+    "dev_org.gateway.github",
+    "dev_org.hub_repo",
+    "dev_org.settings",
+]
