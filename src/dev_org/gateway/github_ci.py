@@ -149,6 +149,32 @@ class GitHubCiMixin(
                 tests.extend(failing_tests(self._job_log_tail(str(job.get("id") or ""))))
         return tests
 
+    def pr_base_commit(self, *, pr: str) -> str:
+        """The main commit a pull request's head was built on, its merge base with main (issue #1816)."""
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        head = data.get("head")
+        sha = str(head.get("sha") or "") if isinstance(head, dict) else ""
+        if not sha:
+            return ""
+        compare = self._api("GET", f"/repos/{self.repo}/compare/main...{sha}")
+        base = compare.get("merge_base_commit")
+        return str(base.get("sha") or "") if isinstance(base, dict) else ""
+
+    def main_failed_tests_on(self, sha: str) -> list[str]:
+        """The tests main's finished push run on one commit failed, empty when it passed (issue #1816)."""
+        data = self._api(
+            "GET", f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&head_sha={sha}"
+        )
+        tests: list[str] = []
+        for run in data.get("workflow_runs") or []:
+            if not isinstance(run, dict) or str(run.get("conclusion") or "") not in _FAILED:
+                continue
+            jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{run.get('id')}/jobs?per_page=100")
+            for job in jobs.get("jobs") or []:
+                if isinstance(job, dict) and str(job.get("conclusion") or "") in _FAILED:
+                    tests.extend(failing_tests(self._job_log_tail(str(job.get("id") or ""))))
+        return tests
+
     def _job_log_tail(self, job_id: str) -> str:
         """The end of one job's log, or empty when GitHub does not give it."""
         if not job_id:
