@@ -48,6 +48,28 @@ it and 20 replace its attributes with `monkeypatch.setattr(service, ...)`.
 Any change to almost anything passes through this one file, which is why
 deliveries collide.
 
+### Module cycles and their cleanup issues
+
+A module cycle is a set of modules that import each other, directly or
+through others, as `dev-org quality --json` lists them in
+`system.module_cycles`. Epic #1608 gives each cycle on main its own
+cleanup issue, broken the way the
+[cycle skill](../../skills/dev-org-break-import-cycle/SKILL.md) says.
+
+On 18 Dec the measure found 3 cycles on main. Each had its own issue,
+and all three are closed:
+
+| Cycle | Closing import | Issue |
+|---|---|---|
+| `core.report` <-> `core.report_text` | the printed page imported the report back; the shared shape moved down into `core.report.model` | issue #1672 |
+| `core.attempt_time` -> `service` | the attempt clock imported the service back | issue #1660 |
+| `gateway` <-> `gh_auth` | the gateway imported `run_gh` from `gh_auth`; it moved down into `gateway.gh_run` | issue #1659 (with issue #1679) |
+
+On 19 Dec at cc8bec3b, `module_cycles` on main is empty, so there is no
+cycle left to file (issue #1933). `tests/test_architecture.py` fails when
+the measure finds any module cycle again; the new cycle then gets its own
+cleanup issue before anything is built on it.
+
 The strongest couplings, counted as imported names per pair:
 
 | From | To | Names | What it is | How the map cuts it |
