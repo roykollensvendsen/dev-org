@@ -1,0 +1,79 @@
+"""The leftover-process cleanup never ends tmux or its own ancestors (issue #1987).
+
+On 15 December the ``devorg`` tmux server, which every dev-org window runs
+in, was started from an engine session inside a delivery folder. It carries
+the engine's owner mark and that folder as its working directory, so by
+every other sign it is a leftover the delivery's cleanup would SIGKILL.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import TYPE_CHECKING
+
+from dev_org.core import processes
+from dev_org.core.processes import ProcessInfo
+
+if TYPE_CHECKING:
+    import pathlib
+
+    import pytest
+
+
+def _proc(root: pathlib.Path, pid: int, *, parent: int, command: str) -> None:
+    """One made-up ``/proc/<pid>`` with a command line and a parent."""
+    folder = root / str(pid)
+    folder.mkdir()
+    (folder / "cmdline").write_bytes(command.replace(" ", "\0").encode() + b"\0")
+    (folder / "stat").write_text(f"{pid} ({command.split(maxsplit=1)[0]}) S {parent} 0 0")
+
+
+def _tree(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    """A tree: 10 is this test's parent, 20 a tmux server, 30 an engine leftover."""
+    root = tmp_path / "proc"
+    root.mkdir()
+    me = 40
+    _proc(root, 10, parent=1, command="bash -l")
+    _proc(root, me, parent=10, command="python -m pytest")
+    _proc(root, 20, parent=1, command="tmux new-session -d -s devorg -n status")
+    _proc(root, 30, parent=1, command="uv run dev-org check")
+    _proc(root, 21, parent=20, command="-bash")
+    monkeypatch.setattr(processes, "_PROBE_ROOT", root)
+    monkeypatch.setattr(os, "getpid", lambda: me)
+    return root
+
+
+def test_the_cleanup_spares_tmux_and_its_own_ancestors(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC1: neither the tmux server nor this process's parent is ended."""
+    _tree(tmp_path, monkeypatch)
+    marked = [ProcessInfo(pid=pid, command="", owner="") for pid in (10, 20, 30)]
+    monkeypatch.setattr(processes, "processes_with_cwd", lambda _folder: marked)
+    ended: list[int] = []
+    monkeypatch.setattr(os, "kill", lambda pid, _sig: ended.append(pid))
+
+    for info in processes.leftovers(tmp_path):
+        processes.kill(info.pid)
+    processes.kill(20)
+    processes.kill(21)
+    processes.kill(10)
+
+    assert processes.spared(20)
+    assert processes.spared(21)  # the shell in a tmux window
+    assert processes.spared(10)
+    assert ended == [30]
+
+
+def test_a_marked_engine_process_is_still_ended(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC3: an ordinary leftover with the owner mark is ended, as before."""
+    _tree(tmp_path, monkeypatch)
+    ended: list[int] = []
+    monkeypatch.setattr(os, "kill", lambda pid, _sig: ended.append(pid))
+
+    processes.kill(30)
+
+    assert not processes.spared(30)
+    assert ended == [30]
