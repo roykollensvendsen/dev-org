@@ -124,7 +124,13 @@ def _run(
     the whole group is killed before the test fails with the command named, so
     a stalled command turns this test red within `timeout` seconds instead of
     hanging the suite (issue #511).
+
+    The page shows what the operator sees, so the engine's attempt mark is
+    dropped: a suite run inside a delivery would otherwise have every
+    deciding command refused (DEL-R23) and print that refusal instead.
     """
+    env = dict(os.environ if env is None else env)
+    env.pop("DEVORG_ATTEMPT", None)
     with subprocess.Popen(  # noqa: S602 - the documented command under test
         command,
         shell=True,
