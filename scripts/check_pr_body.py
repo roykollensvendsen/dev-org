@@ -31,6 +31,7 @@ When the issue holds a ``## Decisions`` section, pass its body with
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import pathlib
 import re
@@ -40,7 +41,15 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import readable
 
-from dev_org.core.delivery.completion import deferred_wiring_faults
+# The hooks run this script with a bare Python, without the package installed,
+# so the one stdlib-only rule file is loaded by its path (issue #1738).
+_COMPLETION = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "core" / "delivery" / "completion.py"
+_spec = importlib.util.spec_from_file_location("_dev_org_completion", _COMPLETION)
+if _spec is None or _spec.loader is None:
+    raise ImportError(str(_COMPLETION))
+_completion = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_completion)
+deferred_wiring_faults = _completion.deferred_wiring_faults
 
 INTENT = "## Intent"
 REQUIRED = (
