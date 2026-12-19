@@ -24,6 +24,10 @@ import datetime as dt
 import pathlib
 from typing import TYPE_CHECKING
 
+from dev_org.core.main_runs import NO_VERDICT, MainRun, Merge
+
+__all__ = ["NO_VERDICT", "MainRun", "Merge"]
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -36,38 +40,6 @@ ISSUE_LABELS = ("prio:1", "type:delivery", "engine:claude-code", "ready")
 
 #: The marker the watch puts in its issue title, so it finds its own issue.
 TITLE_MARK = "Main is red"
-
-
-#: Run conclusions that say nothing about main's health (t-GH-1324): a run
-#: cancelled because the next merge arrived, or one that was skipped.
-NO_VERDICT = frozenset({"cancelled", "skipped", "neutral"})
-
-
-@dataclasses.dataclass(frozen=True)
-class MainRun:
-    """One finished check run on main: which commit, when, and what failed.
-
-    ``verdict`` is False for a run that neither passed nor failed (cancelled,
-    skipped, neutral): it neither starts nor ends a red stretch.
-    """
-
-    sha: str
-    finished: dt.datetime
-    green: bool
-    failing_tests: tuple[str, ...] = ()
-    verdict: bool = True
-    run_id: str = ""
-
-
-@dataclasses.dataclass(frozen=True)
-class Merge:
-    """One pull request merged into main, with the files it changed."""
-
-    number: int
-    sha: str
-    merged: dt.datetime
-    title: str
-    files: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)

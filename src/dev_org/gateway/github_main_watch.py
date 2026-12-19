@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.main_watch import NO_VERDICT, MainRun, Merge
+from dev_org.core.main_runs import NO_VERDICT, MainRun, Merge
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -56,6 +56,7 @@ _CLEAN_MEMBERS = {
         "dependency_graph",
         "junit_results",
         "generation_lock",
+        "main_runs",
     )
 }
 _CLEAN_RANKS = {

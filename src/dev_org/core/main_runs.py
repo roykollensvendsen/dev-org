@@ -1,0 +1,45 @@
+"""The plain records the main-branch watch reads (t-GH-1897).
+
+A check run on main and a merge into main are filled in by the GitHub
+adapter and judged by ``dev_org.core.main_watch``. They hold no decision,
+so they live here, below the gateway, and the adapter imports no policy.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import datetime as dt
+
+#: Run conclusions that say nothing about main's health (t-GH-1324): a run
+#: cancelled because the next merge arrived, or one that was skipped.
+NO_VERDICT = frozenset({"cancelled", "skipped", "neutral"})
+
+
+@dataclasses.dataclass(frozen=True)
+class MainRun:
+    """One finished check run on main: which commit, when, and what failed.
+
+    ``verdict`` is False for a run that neither passed nor failed (cancelled,
+    skipped, neutral): it neither starts nor ends a red stretch.
+    """
+
+    sha: str
+    finished: dt.datetime
+    green: bool
+    failing_tests: tuple[str, ...] = ()
+    verdict: bool = True
+    run_id: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class Merge:
+    """One pull request merged into main, with the files it changed."""
+
+    number: int
+    sha: str
+    merged: dt.datetime
+    title: str
+    files: tuple[str, ...] = ()
