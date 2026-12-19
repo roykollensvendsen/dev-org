@@ -2,7 +2,7 @@
  "read_at": "19.12 10.12",
  "jobs": [
   {
-   "job": "Backlog refill",
+   "job": "Write new issues",
    "trigger": "< 8 ready",
    "state": "ok",
    "did": "35 of 62 did something",
@@ -65,7 +65,7 @@
    ]
   },
   {
-   "job": "Backlog groom",
+   "job": "Prepare stuck issues",
    "trigger": "each round",
    "state": "unseen",
    "did": "not recorded",
@@ -77,7 +77,7 @@
    "recent": []
   },
   {
-   "job": "Split proposals",
+   "job": "Find too-big issues",
    "trigger": "each round",
    "state": "bad",
    "did": "9 wait for a split, 8 unseen",
@@ -163,7 +163,7 @@
    ]
   },
   {
-   "job": "Red-main watch",
+   "job": "Mend a red main",
    "trigger": "each round",
    "state": "bad",
    "did": "12 done, 3 failed",
@@ -240,7 +240,7 @@
    ]
   },
   {
-   "job": "Red PR sweep",
+   "job": "Send failed PRs back",
    "trigger": "PR red",
    "state": "bad",
    "did": "17 done, 1 failed",
@@ -333,7 +333,7 @@
    ]
   },
   {
-   "job": "Partial release",
+   "job": "Save timed-out work",
    "trigger": "out of time",
    "state": "ok",
    "did": "16 done",
@@ -426,7 +426,7 @@
    ]
   },
   {
-   "job": "Dead draft close",
+   "job": "Close orphan drafts",
    "trigger": "issue closed",
    "state": "ok",
    "did": "1 done",
@@ -503,7 +503,7 @@
    ]
   },
   {
-   "job": "Stall watch",
+   "job": "Spot stalled work",
    "trigger": "each round",
    "state": "unseen",
    "did": "not recorded",
@@ -515,7 +515,7 @@
    "recent": []
   },
   {
-   "job": "Merge-rate watch",
+   "job": "Watch the merge rate",
    "trigger": "merge",
    "state": "ok",
    "did": "6 done",
@@ -578,7 +578,7 @@
    ]
   },
   {
-   "job": "Review asked again",
+   "job": "Ask again for review",
    "trigger": "review retry",
    "state": "ok",
    "did": "6 done",
@@ -661,7 +661,7 @@
    ]
   },
   {
-   "job": "Quality after merge",
+   "job": "Measure quality",
    "trigger": "merge",
    "state": "ok",
    "did": "23 done",
@@ -724,7 +724,7 @@
    ]
   },
   {
-   "job": "Workspace prune",
+   "job": "Remove merged copies",
    "trigger": "merge",
    "state": "unseen",
    "did": "not recorded",
@@ -736,7 +736,7 @@
    "recent": []
   },
   {
-   "job": "Scratch sweep",
+   "job": "Clear temp files",
    "trigger": "each round",
    "state": "ok",
    "did": "1 done",
@@ -764,7 +764,7 @@
    ]
   },
   {
-   "job": "Quality cleanup issues",
+   "job": "File quality issues",
    "trigger": "measure",
    "state": "unseen",
    "did": "not recorded",
@@ -776,7 +776,7 @@
    "recent": []
   },
   {
-   "job": "Night watch",
+   "job": "Keep the loop alive",
    "trigger": "every 20 s",
    "state": "ok",
    "did": "rig advanced 15\u00d7, loop started 92\u00d7",
