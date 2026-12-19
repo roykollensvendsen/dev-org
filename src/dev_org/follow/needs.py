@@ -136,28 +136,25 @@ def read_held_prs(repo: str | None = None) -> list[dict[str, object]]:
 
     ``repo`` defaults to the hub's own repository, the one its loop works on.
     """
+    fields = "number,title,labels,createdAt"
+    return _pr_list(["--state", "open", "--label", NEEDS_HUMAN_LABEL, "--json", fields], repo)
+
+
+def read_merged_prs(repo: str | None = None) -> list[dict[str, object]]:
+    """The last hundred merged pull requests on ``repo``, with when; none when GitHub cannot say.
+
+    The trace misses a merge GitHub made on its own, so the Now tab reads them here (issue #1824).
+    """
+    return _pr_list(["--state", "merged", "--limit", "100", "--json", "number,mergedAt"], repo)
+
+
+def _pr_list(options: list[str], repo: str | None) -> list[dict[str, object]]:
     repo = repo or hub_repo.hub_repository()
     gh = shutil.which("gh")
     if not gh or repo.startswith("local:"):
         return []
     try:
-        probe = gh_auth.run_gh(
-            [
-                gh,
-                "pr",
-                "list",
-                "-R",
-                repo,
-                "--state",
-                "open",
-                "--label",
-                NEEDS_HUMAN_LABEL,
-                "--json",
-                "number,title,labels,createdAt",
-            ],
-            repo=repo,
-            timeout=10,
-        )
+        probe = gh_auth.run_gh([gh, "pr", "list", "-R", repo, *options], repo=repo, timeout=10)
     except OSError, subprocess.SubprocessError:
         return []
     if probe.returncode != 0:
