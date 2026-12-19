@@ -67,6 +67,7 @@ def _round(tmp_path: pathlib.Path, rig: pathlib.Path, extra: str = "") -> str:
         f'DEV_ORG_HOME="{rig}"\n'
         f'BLOCKED_FILE="{tmp_path}/BLOCKED.md"\n'
         f'STALE_SYNC_MARKER="{tmp_path}/stale-sync-blocked"\n'
+        f'STALE_SYNC_HOLD="{tmp_path}/stale-sync-hold"\n'
         f'LOOP_EVENTS="{tmp_path}/follow.jsonl"\n'
         f'PIN_FILE="{tmp_path}/no-pin"\n'
         "NIGHT_WATCH_NO_START=0\n"
