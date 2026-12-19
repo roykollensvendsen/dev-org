@@ -41,7 +41,16 @@ def _app(tmp_path: pathlib.Path) -> DevOrgTop:
     def world() -> World:
         return command.world_from(follow_document(tail, NOW), NOW)
 
-    return DevOrgTop(world(), refresh=world)
+    app = DevOrgTop(world(), refresh=world)
+
+    async def no_quality() -> dict[str, object]:
+        # The Quality tab would read the quality document kept on this machine, which
+        # differs from machine to machine (issue #1668). Its drawing is timed in
+        # test_tui_quality with a fixed document; here a Tab times only the tab itself.
+        return {}
+
+    app.quality_reader = no_quality  # type: ignore[attr-defined]
+    return app
 
 
 def _refills(app: DevOrgTop) -> int:
