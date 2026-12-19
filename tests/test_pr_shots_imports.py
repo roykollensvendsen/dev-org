@@ -25,6 +25,12 @@ def test_pr_shots_regenerate_main_with_state_imported() -> None:
     assert done.returncode == 0, done.stderr
 
 
+def test_pr_shots_install_every_optional_package(tmp_path: Path) -> None:
+    ran: list[list[str]] = []
+    pr_shots.take(tmp_path, tmp_path, lambda cmd, _cwd: ran.append(list(cmd)))
+    assert ran[0][:3] == ["uv", "run", "--all-extras"]
+
+
 def test_a_failed_picture_comment_names_the_missing_piece_first() -> None:
     reason = (
         "RuntimeError: the regenerating command failed: Traceback (most recent call last):\n"
