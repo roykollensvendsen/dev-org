@@ -23,3 +23,21 @@ def test_pr_shots_regenerate_main_with_state_imported() -> None:
     cmd = [*pr_shots.PYTHON, "-c", "import dev_org.state, dev_org.state.backup, dev_org.tui.shots"]
     done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=300, check=False)
     assert done.returncode == 0, done.stderr
+
+
+def test_a_failed_picture_comment_names_the_missing_piece_first() -> None:
+    reason = (
+        "RuntimeError: the regenerating command failed: Traceback (most recent call last):\n"
+        '  File "src/dev_org/state/backup.py", line 31, in <module>\n'
+        "    import psycopg\n"
+        "ModuleNotFoundError: No module named 'psycopg'"
+    )
+    body = pr_shots.missing_body("a" * 40, reason)
+    lines = [line for line in body.splitlines() if line]
+    assert lines[1] == "**Missing:** ModuleNotFoundError: No module named 'psycopg'"
+    assert body.index("**Missing:**") < body.index("Traceback")
+
+
+def test_a_one_line_failure_is_named_as_it_is() -> None:
+    assert pr_shots.missing_piece("OSError: no space left") == "OSError: no space left"
+    assert pr_shots.missing_piece("") == "an unknown failure"
