@@ -51,6 +51,7 @@ from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.red_from_main import RedFromMain
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
@@ -59,10 +60,12 @@ from dev_org.gateway.github_ci_handback import (
     holding_on,
     main_failures_on,
     open_prs_on,
+    red_evidence_on,
     red_partials_released_on,
     red_prs_on,
     red_run_source,
     rerun_on,
+    update_branch_on,
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source
 from dev_org.runtime.capacity import InFlight, machine_places
@@ -331,6 +334,12 @@ def work(args: argparse.Namespace) -> int:
             red_prs_on(lambda: _groom_board(args.repo)),
             on_event,
             release=red_partials_released_on(lambda: _groom_board(args.repo)),
+            # A PR red only from the main it ran on is updated, not handed back (issue #1816).
+            from_main=RedFromMain(
+                red_evidence_on(lambda: _groom_board(args.repo)),
+                update_branch_on(lambda: _groom_board(args.repo)),
+                on_event,
+            ),
         ),
     )
     # The running loop merges on its own two-minute timer, busy lanes or not (issue #1572).
