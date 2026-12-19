@@ -19,6 +19,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `claim.py`, `git_auth.py`, `publish_check.py`: the claim, Git sign-in and push check.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
   `errors.py`: reading what the engine reports and what it left out.
+- `workspace.py`: removing a closed issue's worktree, its loose work kept
+  under a `partial/GH-N/<time>` tag, and the nightly sweep (`work.swept`).
 
 ## What it may use
 
