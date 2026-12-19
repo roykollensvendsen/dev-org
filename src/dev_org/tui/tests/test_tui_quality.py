@@ -10,6 +10,7 @@ from typing import Any
 
 from rich.style import Style
 from textual.widgets import DataTable, TabbedContent
+from textual.widgets import _data_table as data_table_module
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality as core_quality
@@ -225,6 +226,45 @@ def test_the_quality_table_draws_each_cell_as_textual_would() -> None:
                         assert _chars([ours]) == _chars(theirs), (row, col, cursor)
 
     asyncio.run(go())
+
+
+def test_folding_out_every_layer_measures_no_cell_and_keeps_the_set_widths(monkeypatch: Any) -> None:
+    doc = _doc()
+    measured: list[object] = []
+    textual_measure = vars(data_table_module)["measure"]  # the table's own import of Rich's measure
+
+    def counting(*args: Any, **kwargs: Any) -> int:
+        measured.append(args[1])
+        return int(textual_measure(*args, **kwargs))
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def go() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            monkeypatch.setattr(data_table_module, "measure", counting)
+            tab = view.screen.query_one(QualityTab)
+            tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])
+            tab.draw()
+            await pilot.pause()
+            table = view.screen.query_one(QualityTable)
+            assert table.row_count == 1 + len(doc["layers"]) + len(doc["modules"])
+            # Each column keeps the width it was given, and the table is exactly that wide.
+            widths = [column.get_render_width(table) for column in table.ordered_columns]
+            pad = 2 * table.cell_padding
+            assert widths == [width + pad for _, width in quality_rows.COLUMNS]
+            assert table.virtual_size.width == sum(widths)
+
+    asyncio.run(go())
+    assert not measured, f"{len(measured)} cells were measured for widths no column uses"
 
 
 def test_the_tree_draws_the_system_layers_and_open_modules() -> None:

@@ -20,6 +20,10 @@ from textual.cache import LRUCache
 from dev_org.tui.widgets import Table
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from textual.widgets.data_table import RowKey
+
     from dev_org.tui.widgets import _TableArgs
 
 #: Enough drawn cells for every row of a large checkout, in both looks (focused or not).
@@ -35,6 +39,21 @@ class QualityTable(Table):
         """A table that also keeps drawn cells across focus changes."""
         super().__init__(**kwargs)
         self._kept: LRUCache[tuple[object, ...], tuple[object, list[list[Segment]]]] = LRUCache(KEPT_CELLS)
+
+    @override
+    def _update_dimensions(self, new_rows: Iterable[RowKey]) -> None:
+        """Skip measuring new cells when no column takes its width from them.
+
+        Every grade column has a set width, so the measured widths go unused;
+        measuring the 67 rows a layer folds out was a tenth of that Enter.
+        """
+        if not any(column.auto_width for column in self.columns.values()):
+            new_rows = [key for key in new_rows if self._needs_measure(key)]
+        super()._update_dimensions(new_rows)
+
+    def _needs_measure(self, key: RowKey) -> bool:
+        row = self.rows.get(key)
+        return row is not None and (row.auto_height or row.label is not None)
 
     @override
     def _render_cell(  # Textual's own signature
