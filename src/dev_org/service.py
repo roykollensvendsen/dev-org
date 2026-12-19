@@ -118,10 +118,11 @@ from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirEr
 
 # The loop's board reads live in their own module (slice S6, issue #1779); the
 # old names stay on the facade so commands and patches keep reaching them.
-from dev_org.gateway.board_read.reads import _branch_issue_number, _fetch_local_issues, _gh
+from dev_org.gateway.board_read.reads import BoardReadError, _branch_issue_number, _fetch_local_issues
 from dev_org.gateway.board_read.reads import _closed_dependency_states as _read_closed_dependencies
 from dev_org.gateway.board_read.reads import _ensure_loop_labels as _make_loop_labels
 from dev_org.gateway.board_read.reads import _fetch_open_issues as _read_open_issues
+from dev_org.gateway.board_read.reads import _gh as _find_gh
 from dev_org.gateway.board_read.reads import _open_prs as _read_open_prs
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine, ScriptError
@@ -188,8 +189,32 @@ def _run_gh_as_app(command: Sequence[str], *, repo: str) -> subprocess.Completed
 # The loop's board reads live in their own module (slice S6, issue #1779). The
 # facade keeps their old names, signing every gh call in as the app, so the
 # commands and the tests that patch these names keep reaching them unchanged.
-_fetch_open_issues = functools.partial(_read_open_issues, run=_run_gh_as_app)
-_ensure_loop_labels = functools.partial(_make_loop_labels, run=_run_gh_as_app)
+# A read that stops raises the gateway's BoardReadError; the facade raises it
+# again as the DeliveryError its callers have always caught.
+def _gh() -> str:
+    """The gh executable's absolute path; a missing gh stops the delivery."""
+    try:
+        return _find_gh()
+    except BoardReadError as error:
+        raise DeliveryError(str(error)) from None
+
+
+def _fetch_open_issues(repo: str) -> list[BoardIssue]:
+    """Open issues as the selector sees them, read as the app."""
+    try:
+        return _read_open_issues(repo, run=_run_gh_as_app)
+    except BoardReadError as error:
+        raise DeliveryError(str(error)) from None
+
+
+def _ensure_loop_labels(repo: str) -> tuple[str, ...]:
+    """Create the loop labels a start finds missing, as the app."""
+    try:
+        return _make_loop_labels(repo, run=_run_gh_as_app)
+    except BoardReadError as error:
+        raise DeliveryError(str(error)) from None
+
+
 _open_prs = functools.partial(_read_open_prs, run=_run_gh_as_app)
 _closed_dependency_states = functools.partial(_read_closed_dependencies, run=_run_gh_as_app)
 

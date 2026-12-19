@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
+
+from dev_org import service
 from dev_org.core.board import BoardIssue
+from dev_org.core.delivery import DeliveryError
 from dev_org.gateway.board_read import reads
 from dev_org.gateway.local import LocalBoard
 
@@ -58,3 +62,17 @@ def test_the_loop_labels_are_made_once(monkeypatch) -> None:
     assert first
     assert second == ()
     assert sorted(made) == sorted(set(made))
+
+
+def _refused(command, *, repo) -> subprocess.CompletedProcess[str]:
+    del command, repo
+    return _done(1, "")
+
+
+def test_an_unreadable_board_stops_the_delivery_through_the_service(monkeypatch) -> None:
+    monkeypatch.setattr(reads, "_gh", lambda: "gh")
+    monkeypatch.setattr(service, "_run_gh_as_app", _refused)
+    with pytest.raises(reads.BoardReadError):
+        vars(reads)["_fetch_open_issues"]("owner/repo", run=_refused)
+    with pytest.raises(DeliveryError, match="cannot read the board"):
+        vars(service)["_fetch_open_issues"]("owner/repo")
