@@ -622,3 +622,28 @@ def test_the_loop_split_step_asks_to_split_issue_1668_after_more_time_failed(tmp
     endings = evidence_split.with_time_outs({"1738": []}, late)
     assert split_evidence.split_unfinished_reasons(endings["1668"])
     assert not split_evidence.split_unfinished_reasons(endings["1738"])
+
+
+# -- issue #1810: two attempts of issue #1790 ran to the engine's time --------
+
+
+def test_the_delivery_start_gives_issue_1790_more_time_after_two_late_runs(tmp_path: pathlib.Path) -> None:
+    """Issue #1790 ran 1238 s and 1274 s of 1320 s; the loop sees it and doubles its next attempt's time."""
+    trace = tmp_path / "follow.jsonl"
+    first, second = "a-t-GH-1790-2e4dbbca6849", "a-t-GH-1790-a330dea408c1"
+    lines = [
+        *_attempt_events(1790, first, "2026-12-19T06:11:00+00:00", "2026-12-19T06:31:38+00:00", pr=True),
+        *_attempt_events(1790, second, "2026-12-19T06:40:00+00:00", "2026-12-19T07:01:14+00:00", pr=False),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1790) == [1238, 1274]
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    # One late attempt alone was chance, so the second attempt kept the set time.
+    assert attempt_time.for_issue(base, trace, "GH-1790") == 2 * 1320
+    assert limits.time_verdict(base, [1238], judged_s=1320) == "set"
+    assert limits.time_verdict(base, [1238, 1274], judged_s=1320) == "more"
+    # Under the default 30-minute time the diagnosis's 1320 s is what judges lateness.
+    default = limits.parse_limits("")
+    assert attempt_time.for_issue(default, trace, "GH-1790") == 2 * 1800
+    # The loop's split step lets issue #1790 have its more time before asking for a split.
+    assert evidence_split.time_split_issues(base, ["1790"], trace) == ()
