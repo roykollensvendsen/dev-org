@@ -774,3 +774,21 @@ def test_the_loop_split_step_asks_to_split_issue_1833_after_three_late_runs(tmp_
     late = evidence_split.time_split_issues(base, ["1833"], trace)
     assert late == ("1833",)
     assert split_evidence.split_unfinished_reasons(evidence_split.with_time_outs({}, late)["1833"])
+
+
+# -- issue #1965: one attempt of issue #1935 ran to the engine's time ---------
+
+
+def test_the_loop_gives_issue_1935_more_time_after_it_ran_2297_s(tmp_path: pathlib.Path) -> None:
+    """Issue #1935 ran 2297 s of 1320 s: the delivery start gives twice the time, a late rerun a split."""
+    trace = tmp_path / "follow.jsonl"
+    first, second = "a-t-GH-1935-2255d6f9025a", "a-t-GH-1935-0a1b2c3d4e5f"
+    lines = _attempt_events(1935, first, "2026-12-19T20:00:00+00:00", "2026-12-19T20:38:17+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1935) == [2297]
+    for base in (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits("")):
+        assert attempt_time.for_issue(base, trace, "GH-1935") == 2 * base.attempt_time_s
+        assert evidence_split.time_split_issues(base, ["1935"], trace) == ()
+    lines += _attempt_events(1935, second, "2026-12-20T08:00:00+00:00", "2026-12-20T08:40:00+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert evidence_split.time_split_issues(limits.parse_limits(""), ["1935"], trace) == ("1935",)
