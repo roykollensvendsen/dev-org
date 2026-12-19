@@ -205,7 +205,7 @@ table.
 | S3 | Loop run state, stop marker and restart | loop_control/, service.py, tests/conftest.py | S1 | #1040 (change) |
 | S4 | The follow command | follow/, service.py | S3 | #1039 (keep) |
 | S5 | Steer checks and session scope | steer/, service.py | S4 | new |
-| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | new |
+| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | #1779 |
 | S7 | Worktree and branch housekeeping of the service | core/workspace/, service.py | S6 | new |
 | S8 | Event sinks into journal records | sinks/, service.py | S7 | new |
 | S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | new |
