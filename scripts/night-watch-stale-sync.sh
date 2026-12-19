@@ -99,5 +99,29 @@ stale_sync_before_start() {
     fi
     log "rig sync skipped after stale_checkout refusal: $why; not restarting the loop"
     stale_sync_block "$refused" "$why"
+    stale_sync_hold_over && return 0
     return 1
+}
+
+#: How long a rig that cannot be synced holds the next start (issue #1790).
+STALE_SYNC_HOLD_S="${STALE_SYNC_HOLD_S:-600}"
+#: Holds the time the current hold began; removed when a start is let through.
+STALE_SYNC_HOLD="${STALE_SYNC_HOLD:-$HOME/.config/dev-org/stale-sync-hold}"
+
+#: 0 once a failed sync has held the start for STALE_SYNC_HOLD_S, so the loop
+#: is tried again at most every ten minutes and never in a tight cycle.
+stale_sync_hold_over() {
+    local began now
+    now=$(date +%s)
+    began=$(cat "$STALE_SYNC_HOLD" 2>/dev/null || true)
+    if [ -z "$began" ]; then
+        mkdir -p "$(dirname "$STALE_SYNC_HOLD")"
+        printf '%s\n' "$now" >"$STALE_SYNC_HOLD"
+        log "stale_checkout: holding the next loop start for ${STALE_SYNC_HOLD_S}s"
+        return 1
+    fi
+    [ $((now - began)) -ge "$STALE_SYNC_HOLD_S" ] || return 1
+    rm -f "$STALE_SYNC_HOLD"
+    log "stale_checkout: ${STALE_SYNC_HOLD_S}s hold over; trying the loop again"
+    return 0
 }
