@@ -1,0 +1,106 @@
+"""The quality history keeps every module, so trends go deep (issue #1718)."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+from dev_org.agents.protocol import FileFacts, FunctionFacts
+from dev_org.commands import quality as quality_cmd
+from dev_org.core import quality_history
+from dev_org.core.quality_profile import CLEAN
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
+
+NOW = datetime(2026, 12, 19, 12, tzinfo=UTC)
+
+
+def _row(module: str, lines: int) -> dict[str, Any]:
+    return {
+        "module": module,
+        "grade": "A",
+        "lines": lines,
+        "cc_max": 3,
+        "over_10": 0,
+        "functions_over_80": 0,
+        "coverage": None,
+    }
+
+
+def _doc(commit: str, when: datetime, modules: dict[str, int]) -> dict[str, Any]:
+    return {
+        "commit": commit,
+        "measured_at": when.isoformat(timespec="seconds"),
+        "profile": "clean",
+        "layers": [{"layer": "core", "lines": 1}],
+        "system": {"lines": sum(modules.values())},
+        "modules": [_row(m, n) for m, n in modules.items()],
+        "big_functions": [],
+    }
+
+
+def _add(path: Path, commit: str, when: datetime, modules: dict[str, int]) -> bool:
+    rec = quality_history.record(_doc(commit, when, modules), quality_history.read(path))
+    return quality_history.append(path, rec, now=NOW)
+
+
+def test_record_keeps_only_changed_modules_and_once_per_commit(tmp_path: Path) -> None:
+    path = tmp_path / "h.jsonl"
+    assert _add(path, "a" * 40, NOW, {"core.board": 10, "core.runner": 20})
+    assert _add(path, "b" * 40, NOW, {"core.board": 10, "core.runner": 25})
+    assert not _add(path, "b" * 40, NOW, {"core.board": 99, "core.runner": 25})
+    records = quality_history.read(path)
+    assert [r["commit"][0] for r in records] == ["a", "b"]
+    assert set(records[1]["modules"]) == {"core.runner"}
+    filled = quality_history.filled_modules(records)
+    assert filled["core.board"]["lines"] == 10
+    assert filled["core.runner"]["lines"] == 25
+
+
+def test_big_functions_name_module_complexity_size_and_arguments() -> None:
+    funcs = (
+        FunctionFacts("small", 5, 4, 2, 1, 0),
+        FunctionFacts("tangled", 30, 29, 14, 3, 1),
+        FunctionFacts("long", 120, 119, 4, 6, 0),
+    )
+    facts = [FileFacts(path="core/board.py", lines=200, functions=funcs, classes=(), imports=())]
+    big = quality_history.big_functions(facts, CLEAN)
+    assert [f["name"] for f in big] == ["long", "tangled"]
+    assert set(big[0]) == {"module", "name", "complexity", "body_lines", "arguments"}
+    assert big[0]["body_lines"] == 119
+    assert big[0]["arguments"] == 6
+
+
+def test_old_history_keeps_one_record_a_day(tmp_path: Path) -> None:
+    path = tmp_path / "h.jsonl"
+    old_day = NOW - timedelta(days=40)
+    _add(path, "1" * 40, old_day.replace(hour=8), {"core.board": 10})
+    _add(path, "2" * 40, old_day.replace(hour=9), {"core.board": 10, "core.new": 5})
+    _add(path, "3" * 40, old_day.replace(hour=17), {"core.board": 12, "core.new": 5})
+    recent = NOW - timedelta(days=2)
+    _add(path, "4" * 40, recent.replace(hour=8), {"core.board": 13, "core.new": 5})
+    _add(path, "5" * 40, recent.replace(hour=9), {"core.board": 14, "core.new": 5})
+    records = quality_history.read(path)
+    assert [r["commit"][0] for r in records] == ["3", "4", "5"]
+    assert quality_history.filled_modules(records[:1])["core.new"]["lines"] == 5
+
+
+def test_module_trend_leaves_out_records_before_the_module_existed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "h.jsonl"
+    _add(path, "a" * 40, NOW - timedelta(days=3), {"core.board": 10})
+    _add(path, "b" * 40, NOW - timedelta(days=2), {"core.board": 10, "core.new": 5})
+    _add(path, "c" * 40, NOW - timedelta(days=1), {"core.board": 11, "core.new": 7})
+    monkeypatch.setattr(quality_cmd, "history_path", lambda: path)
+    args = argparse.Namespace(json=False, record=False, history=True, module="core.new")
+    assert quality_cmd.quality_command(args) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 2
+    assert lines[0].startswith("2026-12-17  bbbbbbbb")
+    assert "lines 5" in lines[0]
+    assert "lines 7" in lines[1]

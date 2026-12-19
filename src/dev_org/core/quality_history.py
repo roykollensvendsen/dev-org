@@ -1,0 +1,134 @@
+"""The quality history down to each module, kept small (issue #1718).
+
+Each record keeps the layers and the system, the measures of every module that
+changed since the records before it, and the functions that are too big. A
+reader fills an unchanged module from earlier records. Records older than
+``THIN_DAYS`` are thinned to the last commit of each day, so the history grows
+by days, not by commits.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from dev_org.core.quality import module_of
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from dev_org.agents.protocol import FileFacts
+    from dev_org.core.quality_profile import Profile
+
+#: Records older than this many days keep only the last commit of each day.
+THIN_DAYS = 30
+#: The measures a module's trend line prints, in order.
+TREND_MEASURES = ("grade", "lines", "cc_max", "over_10", "functions_over_80", "coverage")
+
+
+def big_functions(facts: Iterable[FileFacts], profile: Profile) -> list[dict[str, Any]]:
+    """Every function over the profile's complexity or length limit, with its module."""
+    complex_limit = profile.limits["complex"]
+    long_limit = profile.limits["long_function"]
+    out = [
+        {
+            "module": module_of(Path(file.path), profile),
+            "name": func.name,
+            "complexity": func.complexity,
+            "body_lines": func.body_lines,
+            "arguments": func.arguments,
+        }
+        for file in facts
+        for func in file.functions or ()
+        if (func.complexity or 0) > complex_limit or func.lines > long_limit
+    ]
+    return sorted(out, key=lambda f: (f["module"], f["name"]))
+
+
+def filled_modules(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Each module's latest measures, filled from every record in order."""
+    known: dict[str, dict[str, Any]] = {}
+    for record in records:
+        known.update(record.get("modules", {}))
+    return known
+
+
+def record(doc: dict[str, Any], earlier: list[dict[str, Any]]) -> dict[str, Any]:
+    """The history line of ``doc``: layers, system, changed modules and big functions."""
+    known = filled_modules(earlier)
+    rows = {row["module"]: row for row in doc["modules"]}
+    return {
+        "commit": doc["commit"],
+        "measured_at": doc["measured_at"],
+        "profile": doc["profile"],
+        "layers": {row["layer"]: row for row in doc["layers"]},
+        "system": doc["system"],
+        "modules": {name: row for name, row in rows.items() if known.get(name) != row},
+        "big_functions": doc.get("big_functions", []),
+    }
+
+
+def _when(rec: dict[str, Any]) -> datetime:
+    return datetime.fromisoformat(rec["measured_at"])
+
+
+def thin(records: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Keep the last record of each day older than ``THIN_DAYS``; keep newer ones whole.
+
+    A dropped record's changed modules move into the record kept after it, so
+    a reader still fills every module.
+    """
+    cutoff = now - timedelta(days=THIN_DAYS)
+    kept: list[dict[str, Any]] = []
+    carried: dict[str, Any] = {}
+    for i, rec in enumerate(records):
+        nxt = records[i + 1] if i + 1 < len(records) else None
+        old = _when(rec) < cutoff
+        same_day_follows = nxt is not None and _when(nxt).date() == _when(rec).date()
+        if old and same_day_follows:
+            carried.update(rec.get("modules", {}))
+            continue
+        kept.append({**rec, "modules": carried | rec.get("modules", {})} if carried else rec)
+        carried = {}
+    return kept
+
+
+def append(path: Path, rec: dict[str, Any], now: datetime | None = None) -> bool:
+    """Append ``rec`` unless its commit is kept already, then thin; True when written."""
+    records = read(path)
+    if any(r.get("commit") == rec.get("commit") for r in records):
+        return False
+    records = thin([*records, rec], now or datetime.now(UTC))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(r, sort_keys=True) + "\n" for r in records)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+    return True
+
+
+def read(path: Path) -> list[dict[str, Any]]:
+    """Every kept record, oldest first; an absent file is an empty history."""
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def module_trend(records: Iterable[dict[str, Any]], module: str) -> list[str]:
+    """One line per kept record for ``module``: date, commit and each measure.
+
+    A record from before the module existed is left out, never shown as zero.
+    """
+    known: dict[str, dict[str, Any]] = {}
+    lines = []
+    for rec in records:
+        known.update(rec.get("modules", {}))
+        row = known.get(module)
+        if row is None:
+            continue
+        measures = "  ".join(f"{m} {'-' if row.get(m) is None else row[m]}" for m in TREND_MEASURES)
+        lines.append(f"{rec['measured_at'][:10]}  {rec['commit'][:8]}  {measures}")
+    return lines
