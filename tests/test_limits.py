@@ -27,8 +27,9 @@ import pytest
 from tests.test_board_loop import issue
 
 from dev_org import attempt_time, cli, service, settings
+from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
-from dev_org.core import flow_diagnosis, limits
+from dev_org.core import flow_diagnosis, limits, split_evidence
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -601,3 +602,23 @@ def test_issue_1668_that_ran_out_again_with_more_time_is_split() -> None:
     base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
     assert limits.time_verdict(base, [1359, 1337, 2216, 2566], judged_s=1320) == "split"
     assert limits.time_verdict(base, [2566], judged_s=1320) == "more"
+
+
+def test_the_loop_split_step_asks_to_split_issue_1668_after_more_time_failed(tmp_path: pathlib.Path) -> None:
+    """The loop's split step reads issue #1668's four late attempts and asks for a split, not a fifth try."""
+    trace = tmp_path / "follow.jsonl"
+    lines = [
+        *_attempt_events(1668, "a-1", "2026-12-18T01:00:00+00:00", "2026-12-18T01:22:39+00:00", pr=True),
+        *_attempt_events(1668, "a-2", "2026-12-18T02:00:00+00:00", "2026-12-18T02:22:17+00:00", pr=True),
+        *_attempt_events(1668, "a-3", "2026-12-18T03:00:00+00:00", "2026-12-18T03:36:56+00:00", pr=True),
+        *_attempt_events(1668, "a-4", "2026-12-19T03:00:00+00:00", "2026-12-19T03:42:46+00:00", pr=True),
+        *_attempt_events(1738, "b-1", "2026-12-19T03:00:00+00:00", "2026-12-19T03:26:42+00:00", pr=True),
+    ]
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = limits.parse_limits('[limits]\nattempt_time = "30m"\n')
+    late = evidence_split.time_split_issues(base, ["1668", "1738", "GH-x"], trace)
+    # Issue #1738 ran out once and gets more time; issue #1668 already had it and is split.
+    assert late == ("1668",)
+    endings = evidence_split.with_time_outs({"1738": []}, late)
+    assert split_evidence.split_unfinished_reasons(endings["1668"])
+    assert not split_evidence.split_unfinished_reasons(endings["1738"])
