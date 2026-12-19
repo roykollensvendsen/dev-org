@@ -80,7 +80,8 @@ plans its one owner, the engine registry.
 Each row is one module. "May use" names the modules it may import; the
 existing small modules it already uses are grouped as `core-common`
 (`labels`, `verdicts`, `slice_parser`, `lifecycle`, `keep`, `processes`,
-`board_states`) and `state` (`dev_org.state`). Layers keep their order:
+`board_states`, `actual_files`, `dependency_graph`, `junit_results`,
+`generation_lock`) and `state` (`dev_org.state`). Layers keep their order:
 state and policy at the bottom, then the core modules, then agents and
 gateway adapters, then the composition (attempts, loop wiring, service) and
 the commands at the top. No core module may use an adapter, settings, or
@@ -90,7 +91,7 @@ anything above it.
 |---|---|---|---|---|
 | state | src/dev_org/state/ | Keeps dev-org's stored records and folders. | none | test_two_folders.py, test_store*.py |
 | policy | src/dev_org/policy/ | Decides mandates without model calls. | state | test_policy*.py |
-| core-common | src/dev_org/core/ (small files) | Holds the shared labels, verdicts, slice grammar, lifecycle and branch names. | state, policy | test_labels*.py, test_slice_parser*.py |
+| core-common | src/dev_org/core/ (small files) | Holds the shared labels, verdicts, slice grammar, lifecycle and branch names, and the small helpers `actual_files`, `dependency_graph`, `junit_results` and `generation_lock`. | state, policy | test_labels*.py, test_slice_parser*.py |
 | log | src/dev_org/core/log/ | Defines, validates and stores the journal's records. | state, core-common | test_log.py, test_log_exporter.py, test_seams.py |
 | board | src/dev_org/core/board.py | Models the board and its columns. | state, core-common | test_board*.py |
 | workspace | src/dev_org/core/workspace/ | Creates, lists, preserves and removes delivery worktrees and branches. | state, core-common | test_delivery_entry.py, test_dead_attempts.py |
