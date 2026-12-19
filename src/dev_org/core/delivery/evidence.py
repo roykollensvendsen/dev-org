@@ -8,7 +8,9 @@ the outcome into the verdicts the merged issue is ticked with (GIT-R24).
 
 from __future__ import annotations
 
+import ast
 import json
+import re
 import xml.etree.ElementTree as ET
 from contextlib import suppress
 from dataclasses import dataclass
@@ -193,3 +195,55 @@ def criterion_evidence_lines(
         )
         evidence.append(with_doc_evidence(line, git=head.git, branch=head.name, passed=checks_passed))
     return tuple(evidence)
+
+
+def changed_line_ranges(diff: str) -> list[tuple[int, int]]:
+    """The new-file line ranges a ``--unified=0`` diff adds or changes."""
+    ranges: list[tuple[int, int]] = []
+    for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
+        start = int(match.group(1))
+        count = int(match.group(2)) if match.group(2) is not None else 1
+        if count:
+            ranges.append((start, start + count - 1))
+    return ranges
+
+
+def named_test_range(path: pathlib.Path, test_name: str) -> tuple[int, int] | None:
+    """The line range of one test function in ``path``, or None if absent.
+
+    For a Python file the range is the function's own lines, read with the
+    AST. For any other file it is the line that names the test and the
+    lines indented under it. A test the branch does not contain has no
+    range, and so cannot have been changed on the branch.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    if path.suffix == ".py":
+        try:
+            tree = ast.parse("\n".join(lines))
+        except SyntaxError:
+            tree = None
+        if tree is not None:
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == test_name:
+                    return (node.lineno, node.end_lineno or node.lineno)
+            return None
+    return _text_test_range(lines, test_name)
+
+
+def _text_test_range(lines: list[str], test_name: str) -> tuple[int, int] | None:
+    """The named test's lines in a non-Python file, by its indented block."""
+    for index, line in enumerate(lines):
+        if test_name not in line:
+            continue
+        indent = len(line) - len(line.lstrip())
+        end = index + 1
+        while end < len(lines):
+            following = lines[end]
+            if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                break
+            end += 1
+        return (index + 1, end)
+    return None
