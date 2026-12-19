@@ -19,7 +19,7 @@ from dev_org.commands import attach as _attach_cmd
 from dev_org.commands.tmux import _tmux_state
 from dev_org.core.log import make_record
 from dev_org.core.tmux_sessions import TmuxSessions
-from dev_org.core.views import windows
+from dev_org.core.views import overview, windows
 from dev_org.core.work_view import STALE_AFTER, WorkView
 from dev_org.follow import trace as follow_trace
 from dev_org.state.models import Attempt, Event, Task
@@ -1472,7 +1472,7 @@ def _overview_lines() -> list[str]:
 
 def _overview(lines: list[str] | None = None, height: int = 21, *, read_at=None) -> list[str]:
     """The overview window of the story lines at one pane height."""
-    return windows.render_overview(
+    return overview.render_overview(
         _overview_lines() if lines is None else lines, height=height, read_at=read_at
     )
 
@@ -1529,9 +1529,9 @@ def test_the_overview_pads_to_the_pane_height() -> None:
 
 def test_the_overview_names_the_seconds_in_the_read_line() -> None:
     """TMUX-R13: the read line carries seconds, so a stuck view shows itself."""
-    assert windows.overview_read_line("example/shop", READ_AT) == "example/shop, read 09:31:00 CET"
+    assert overview.overview_read_line("example/shop", READ_AT) == "example/shop, read 09:31:00 CET"
     without_seconds = [line.replace(", read 09:31:00 CET", ", read 09:31 CET") for line in _overview_lines()]
-    rows = windows.render_overview(without_seconds, height=30, read_at=READ_AT)
+    rows = overview.render_overview(without_seconds, height=30, read_at=READ_AT)
     assert rows[1] == "example/shop, read 09:31:00 CET"
 
 

@@ -9,5 +9,5 @@ uses = [
 ]
 # What the views offer others (MOD-R9); written down under contracts/.
 provides = [
-    { contract = "views", version = 1, form = "python", names = ["dev_org.core.views.log_view", "dev_org.core.views.issue_state", "dev_org.core.views.needs", "dev_org.core.views.text", "dev_org.core.views.windows"], file = "contracts/views.md" },
+    { contract = "views", version = 1, form = "python", names = ["dev_org.core.views.log_view", "dev_org.core.views.issue_state", "dev_org.core.views.needs", "dev_org.core.views.text", "dev_org.core.views.windows", "dev_org.core.views.overview"], file = "contracts/views.md" },
 ]

@@ -16,10 +16,11 @@ delivery's tmux window. It is carried by:
   the delivery window draws from a delivery's facts.
 - `dev_org.core.views.text`: `clean_text`, `moment_short` and `record_text`.
 - `dev_org.core.views.windows`: the delivery window (`render_delivery_window`,
-  `delivery_layout`, the seen and checked rows), the overview
-  (`render_overview`, `overview_read_line`), the status line (`status_line`,
-  `StatusWindow`, `doubled`), `opens_window`, `delivery_ended`, `ViewLoop`,
-  `in_place_frame` and `REDRAW_INTERVAL_S`.
+  `delivery_layout`, the seen and checked rows), the status line
+  (`status_line`, `StatusWindow`, `doubled`), `opens_window`,
+  `delivery_ended`, `ViewLoop`, `in_place_frame` and `REDRAW_INTERVAL_S`.
+- `dev_org.core.views.overview`: the overview (`render_overview`,
+  `overview_read_line`), moved out of `windows` by issue #1744.
 
 The old address `dev_org.core.log_view` re-exports its names. The old
 `dev_org.core.tmux_views` is gone: its callers import from
