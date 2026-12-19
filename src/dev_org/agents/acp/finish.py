@@ -124,11 +124,11 @@ def leftover_message(finish: Finish, *, files: list[str], budget_reason: str) ->
     """
     slug = branch_slug(finish.git)
     count = "1 file" if len(files) == 1 else f"{len(files)} files"
+    attempt_ref, issue = attempt_number(finish.attempt), issue_number(finish.task)
     lines = [
         f"chore: Keep unfinished work on {slug}",
         "",
-        f"Attempt {attempt_number(finish.attempt)} on issue #{issue_number(finish.task)} "
-        f"{budget_reason}, and the engine had",
+        f"Attempt {attempt_ref} on issue #{issue} {budget_reason}, and the engine had",
         f"not committed {count} it changed. dev-org kept them here as they",
         "were, so that the work is not lost.",
         "",
