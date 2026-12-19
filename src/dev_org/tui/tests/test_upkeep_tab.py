@@ -76,7 +76,8 @@ async def _open_tab(view: Any, pilot: Any) -> UpkeepTab:
         await pilot.press("tab")
     assert view.screen.query_one("#tabs", TabbedContent).active == "upkeep"
     await pilot.pause(upkeep.READ_AFTER_S + 0.3)
-    return view.screen.query_one(UpkeepTab)
+    tab: UpkeepTab = view.screen.query_one(UpkeepTab)
+    return tab
 
 
 async def _tab_table(width: int) -> tuple[list[tuple[str, int]], list[list[str]]]:
