@@ -136,6 +136,26 @@ def test_a_rebuilt_record_is_marked_and_the_trend_shows_it_like_a_live_one(tmp_p
     ]
 
 
+def test_a_day_rebuilt_between_kept_days_leaves_the_later_day_s_measures_alone(tmp_path: Path) -> None:
+    history = tmp_path / "h.jsonl"
+
+    def doc(commit: str, day: int, lines: int) -> dict[str, Any]:
+        modules = [{"module": "a", "lines": lines}]
+        when = f"2026-12-{day}T09:00:00+00:00"
+        return {"commit": commit, "measured_at": when, "profile": "p", "layers": [], "system": {}} | {
+            "modules": modules
+        }
+
+    quality_history.append(history, quality_history.record(doc("c1", 15, 1), []), now=NOW)
+    kept = quality_history.read(history)
+    quality_history.append(history, quality_history.record(doc("c3", 17, 1), kept), now=NOW)
+    quality_backfill.insert(history, doc("c2", 16, 9), NOW.isoformat())
+    trend = quality_history.module_trend(quality_history.read(history), "a")
+    assert [line.split()[1] for line in trend] == ["c1", "c2", "c3"]
+    assert "lines 9" in trend[1]
+    assert "lines 1" in trend[2]
+
+
 def test_the_command_rebuilds_with_the_real_measurement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

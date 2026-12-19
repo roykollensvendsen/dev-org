@@ -81,12 +81,23 @@ def measure_in_throwaway(repo: Path, sha: str, measure: Callable[[Path], dict[st
         shutil.rmtree(parent, ignore_errors=True)
 
 
+def _rediffed(
+    nxt: dict[str, Any], before_now: list[dict[str, Any]], before_then: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """``nxt`` with its changed modules taken against ``before_now``, so it still fills as it measured."""
+    measured = quality_history.filled_modules([*before_then, nxt])
+    known = quality_history.filled_modules(before_now)
+    return {**nxt, "modules": {name: row for name, row in measured.items() if known.get(name) != row}}
+
+
 def insert(path: Path, doc: dict[str, Any], rebuilt_at: str) -> None:
     """Put ``doc``'s record into the history at its own date, marked backfilled."""
     records = quality_history.read(path)
     earlier = [r for r in records if r["measured_at"] < doc["measured_at"]]
     later = [r for r in records if r["measured_at"] >= doc["measured_at"]]
     rec = {**quality_history.record(doc, earlier), "backfilled": True, "rebuilt_at": rebuilt_at}
+    if later:
+        later = [_rediffed(later[0], [*earlier, rec], earlier), *later[1:]]
     path.parent.mkdir(parents=True, exist_ok=True)
     text = "".join(json.dumps(r, sort_keys=True) + "\n" for r in [*earlier, rec, *later])
     tmp = path.with_suffix(path.suffix + ".tmp")
