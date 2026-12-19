@@ -18,7 +18,7 @@ from dev_org import (
     settings,
 )
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
-from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade
+from dev_org.commands import evidence_split, flow_lessons, loop_drain, refill_wiring, upgrade, workspace_round
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.core import (
     flow_rate,
@@ -311,8 +311,10 @@ def work(args: argparse.Namespace) -> int:
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
     # After a merge, main's newest commit is measured once in the background (issue #1791).
     refresher = quality_refresh.loop_refresher(default_workspace())
+    # After each merge pass, closed issues' worktrees go, loose work tagged first (issue #1788).
+    swept_merge = workspace_round.sweeping(service._loop_merge_pass(args.repo), args.repo, on_event)
     merge_step = ready_on_ci_round.with_ready_on_ci(
-        quality_refresh.after_each_merge(service._loop_merge_pass(args.repo), refresher),
+        quality_refresh.after_each_merge(swept_merge, refresher),
         lambda: _pr_gateway(args.repo),
         on_event,
         # A red partial PR is closed so its ready issue is picked again (issue #1504).
