@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
 from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
+from dev_org.core.red_runs import partial_release_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -88,16 +89,6 @@ class RedPrSweep:
             return
         for issue, pr in released:
             self.emit(PARTIAL_RELEASED_EVENT, {"issue": str(issue), "pr": str(pr)})
-
-
-def partial_release_comment(pr: str, checks: Iterable[str]) -> str:
-    """The comment a red ``partial`` PR, and its issue, get when the PR is closed (issue #1504)."""
-    named = ", ".join(f"`{check}`" for check in checks) or "a required check"
-    return (
-        f"PR #{pr} is `partial` and still red on its head ({named}), with nothing running. "
-        f"It is closed so its issue can be picked again; PR #{pr} is the earlier attempt, "
-        "and its work is kept under a `partial/` tag."
-    )
 
 
 def noting(

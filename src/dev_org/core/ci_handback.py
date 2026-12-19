@@ -30,7 +30,8 @@ from dev_org.core.ci_unreachable import (
     stuck_comment,
     unreachable,
 )
-from dev_org.core.review_retry import Review, SentBack
+from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, red_run
+from dev_org.core.sent_back import Review, SentBack
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -44,9 +45,6 @@ CI_HEADING = "## CI failure to fix"
 CI_EVENT = "ci.handback"
 GAVE_UP_EVENT = "ci.handback_gave_up"
 
-#: How many turns one pull request gets for its red runs.
-MAX_TURNS = 2
-
 #: How many lines of the failed job's log the engine reads.
 TAIL_LINES = 80
 
@@ -59,18 +57,6 @@ _FAILED_TEST = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+)")
 RERUN_EVENT = "ci.rerun"
 MAIN_FAILURE_EVENT = "ci.main_failure"
 FAILED_AGAIN_EVENT = "ci.failed_again"
-
-
-@dataclass(frozen=True)
-class RedRun:
-    """One failed required check on a pull request's current head."""
-
-    pr: str
-    check: str
-    run_id: str
-    head_sha: str
-    log: str = ""
-    attempt: str = ""
 
 
 def failing_tests(log: str) -> tuple[str, ...]:
@@ -96,29 +82,6 @@ def main_failures_from(logs: Callable[[], Iterable[str]]) -> Callable[[], list[s
 def log_tail(log: str, lines: int = TAIL_LINES) -> str:
     """The last ``lines`` lines of a job log, with terminal colour codes removed."""
     return "\n".join(_COLOUR.sub("", log).splitlines()[-lines:])
-
-
-def red_run(
-    *, pr: str, head_sha: str, jobs: Iterable[Mapping[str, object]], in_progress: bool
-) -> RedRun | None:
-    """The first failed job on the PR's current head, or None.
-
-    A run still in progress may yet turn green or be replaced, and a failed
-    job on an older commit was answered by the newer push, so both give None.
-    """
-    if in_progress or not head_sha:
-        return None
-    for job in jobs:
-        if str(job.get("head_sha") or "") == head_sha:
-            return RedRun(
-                pr=pr,
-                check=str(job.get("name") or ""),
-                run_id=str(job.get("run_id") or job.get("job_id") or ""),
-                head_sha=head_sha,
-                log=str(job.get("log") or ""),
-                attempt=str(job.get("run_attempt") or ""),
-            )
-    return None
 
 
 @dataclass
@@ -385,15 +348,6 @@ def stop_after_merge(
     raise error(message)
 
 
-def give_up_comment(red: RedRun) -> str:
-    """The comment a PR gets when its CI turns are spent."""
-    return (
-        f"The required check `{red.check}` still fails on {red.head_sha[:12]} after "
-        f"{MAX_TURNS} turns handed back to the engine. This pull request is now `partial`, "
-        "and its issue may be picked again."
-    )
-
-
 def _red_payload(red: RedRun) -> dict[str, object]:
     return {
         "pr": red.pr,
@@ -415,3 +369,36 @@ def _sent(red: RedRun, event: str, lead: str) -> SentBack:
         review_id=f"ci-{red.head_sha}-{red.run_id}",
     )
     return SentBack(pr=red.pr, review=review, event=event, heading=CI_HEADING, lead=lead)
+
+
+#: The names other modules take from here; the value types now live in the core's common layer.
+__all__ = [
+    "CI_EVENT",
+    "CI_HEADING",
+    "CONTINUATION_EVENTS",
+    "DONE_ELSEWHERE_EVENT",
+    "DROPPED_EVENT",
+    "FAILED_AGAIN_EVENT",
+    "FINISHED_EVENT",
+    "GAVE_UP_EVENT",
+    "MAIN_FAILURE_EVENT",
+    "MAX_TURNS",
+    "RERUN_EVENT",
+    "TAIL_LINES",
+    "CiHandback",
+    "Continuation",
+    "RedRun",
+    "dropping_closed_drafts",
+    "failed_tests_in",
+    "failing_tests",
+    "give_up_comment",
+    "holding_red_drafts",
+    "log_tail",
+    "main_failures_from",
+    "merged_pr",
+    "red_run",
+    "releasing",
+    "review_or_ci",
+    "running_continuation",
+    "stop_after_merge",
+]
