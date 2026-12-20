@@ -11,7 +11,7 @@ import pathlib
 import re
 
 from dev_org import service
-from dev_org.attempts import steps
+from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, _start_once_seamed
 from dev_org.service import _start_once_seamed as service_look
 
@@ -37,6 +37,19 @@ def test_no_test_patches_the_moved_steps_on_the_service() -> None:
         if path.name != here and _PATCHED_ON_SERVICE.search(path.read_text(encoding="utf-8"))
     ]
     assert found == []
+
+
+def test_the_engine_run_of_a_delivery_lives_in_the_attempts_module() -> None:
+    # Issue #2209: the service no longer defines the run, it binds itself in as the seams.
+    source = (TESTS.parent / "src" / "dev_org" / "service.py").read_text(encoding="utf-8")
+    assert "def _run_delivery" not in source
+    entries = (("_run_delivery", run.run_delivery), ("_run_delivery_followed", run.run_delivery_followed))
+    for name, moved in entries:
+        bound = getattr(service, name)
+        bound = getattr(bound, "__wrapped__", bound)  # the run's own temporary folder wraps it
+        assert bound.func is moved
+        assert bound.args == (service,)
+        assert moved.__module__ == "dev_org.attempts.run"
 
 
 def test_every_engine_step_kind_of_the_script_writes_the_log() -> None:
