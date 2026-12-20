@@ -256,6 +256,22 @@ def test_expunge_changelog_edits_restores_main_and_adds_the_why_commit() -> None
     assert _CHANGELOG_EXPUNGE_SUBJECT in subjects
 
 
+def test_expunge_removes_a_changelog_the_delivery_adds_that_main_lacks() -> None:
+    runner, _main_content, branch = _runner_with_a_hand_changelog_edit()
+    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+    _git(active, "checkout", branch)
+    (active / "docs" / "NEWS.md").write_text("A new changelog main never had.\n")
+    (active / "history.py").write_text("HISTORY = []\n")
+    _git(active, "add", "docs/NEWS.md", "history.py")
+    _git(active, "commit", "-m", "feat: Add a news file and a history module")
+    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    # The added changelog is gone from the delivery; the source file stays.
+    changed = _git_out(active, "diff", "--name-only", "main", branch).split()
+    assert "docs/NEWS.md" not in changed
+    assert "CHANGELOG.md" not in changed
+    assert "history.py" in changed
+
+
 def test_expunge_makes_no_commit_when_the_delivery_leaves_the_changelog_alone() -> None:
     tmp = pathlib.Path(__import__("tempfile").mkdtemp())
     _git(tmp, "init", "-b", "main")
@@ -294,7 +310,9 @@ def test_message_faults_still_refuses_a_hand_changelog_edit_in_an_engine_commit(
     assert any(fault.startswith("changelog_edited") for fault in faults)
 
 
-@pytest.mark.parametrize("name", ["CHANGELOG", "CHANGELOG.md", "CHANGES.rst", "HISTORY.txt", "NEWS", "news.md"])
+@pytest.mark.parametrize(
+    "name", ["CHANGELOG", "CHANGELOG.md", "CHANGES.rst", "HISTORY.txt", "NEWS", "news.md"]
+)
 def test_a_changelog_document_counts_as_a_changelog(name: str) -> None:
     faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(f"docs/{name}",))
     assert any(fault.startswith("changelog_edited") for fault in faults)
