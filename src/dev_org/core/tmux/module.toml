@@ -1,0 +1,14 @@
+# Tmux session control (issue #2142, ADR-DEV-036): starting, finding and
+# closing the tmux sessions and windows dev-org's deliveries are shown in.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed here; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.core.tmux"
+uses = [
+    "dev_org.core.log",
+    "dev_org.core.views",
+]
+
+[maintainers]
+module_expert = "AGENTS.md"

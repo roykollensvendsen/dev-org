@@ -319,7 +319,7 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 18
+MODULES 19
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   uses (not yet declared)
@@ -374,6 +374,9 @@ dev_org.core.stall
   -> dev_org.core.green_draft [module]
   -> dev_org.core.merge_pass [module]
   -> dev_org.state.forms [module]
+dev_org.core.tmux
+  -> dev_org.core.log [module]
+  -> dev_org.core.views [module]
 dev_org.core.views
   provides views@1 (python): dev_org.core.views.log_view, dev_org.core.views.issue_state, dev_org.core.views.needs, dev_org.core.views.text, dev_org.core.views.windows, dev_org.core.views.overview
   -> dev_org.core.log [module]
@@ -406,7 +409,7 @@ dev_org.loop_wiring
   -> dev_org.core.split [module]
   -> dev_org.core.stale_review [module]
   -> dev_org.core.stall [module]
-  -> dev_org.core.tmux_sessions [module]
+  -> dev_org.core.tmux [module]
   -> dev_org.core.workspace [module]
   -> dev_org.follow.trace [module]
   -> dev_org.gateway.github [module]

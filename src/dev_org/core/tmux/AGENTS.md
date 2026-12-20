@@ -1,0 +1,39 @@
+# The tmux folder
+
+Responsibility: starting, finding and closing the tmux sessions and windows
+dev-org's deliveries are shown in (spec/surfaces/tmux.md). Every tmux
+command dev-org makes runs through `TmuxSessions.run`, bound to dev-org's
+own server (`tmux -L devorg-tmux`), never the operator's.
+
+## The rule that comes first
+
+Never kill a tmux server, client or session by pattern. The operator's
+working sessions share a tmux server with dev-org, and one wrong kill takes
+every session on it (AGENTS.md at the root, issue #330, t-GH-688).
+
+- Never run `tmux kill-server`, and never `pkill` or `kill -9` anything that
+  could be a tmux server, client or one of their child processes.
+- Remove a session only when it carries dev-org's own mark
+  (`@devorg_owned`, or `@devorg` on the one `devorg` session), never because
+  its name starts with `devorg-` or matches any other pattern.
+- Close single windows dev-org marked; never close the `devorg` session or
+  the server as a side effect.
+- A session named `devorg` without the mark is the operator's: change,
+  move and close none of it (TMUX-R25).
+- A test that needs a real tmux server points `TMUX_TMPDIR` at throwaway
+  state, so it can never reach the operator's server.
+
+## The parts, one job each
+
+- `names.py` - the session, server and mark names every part shares.
+  Imports none of its siblings, so the folder has no import cycle.
+- `version.py` - whether the installed tmux is there and new enough.
+- `frame.py` - the one `devorg` session with its fixed and delivery windows.
+- `sessions.py` - `TmuxSessions`, the per-delivery sessions, and the runner.
+- `__init__.py` - re-exports every name callers used from the old module.
+
+## Rules
+
+- Keep every file here under 400 lines; put new work in a new small part.
+- A tmux failure is returned as a diagnostic, never raised.
+- Imports into other dev_org modules must be listed in `module.toml`.
