@@ -169,6 +169,61 @@ def test_two_names_that_share_a_colour_still_differ_in_one_chart() -> None:
     assert len(set(got)) == 4
 
 
+def _hex(rgb: tuple[int, int, int]) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
+
+
+#: The effectiveness charts by their place, whether ``v`` is on, and the fixed colours they must draw.
+EFFECT_COLOURS = {
+    (7, False): (stats_charts.CYAN, stats_charts.GREEN, stats_charts.ORANGE),
+    (7, True): (stats_charts.GREEN,),
+    (8, False): (stats_charts.RED,),
+    (9, False): (stats_charts.GREEN, stats_charts.YELLOW, stats_charts.RED),
+}
+
+
+def _effect_shots(doc: dict[str, Any]) -> dict[tuple[int, bool], str]:
+    async def reader(window: str) -> dict[str, object]:
+        del window
+        return doc
+
+    async def go() -> dict[tuple[int, bool], str]:
+        view: Any = DevOrgTop(World())
+        view.stats_reader = reader
+        shots: dict[tuple[int, bool], str] = {}
+        async with view.run_test(size=(120, 38)) as pilot:
+            view.speed = 0
+            view.animation_level = "none"
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            view.screen.query_one("#tabs", TabbedContent).active = "stats"
+            await pilot.pause(stats_tab.READ_AFTER_S + 0.3)
+            tab = view.screen.query_one(stats_tab.StatsTab)
+            for place, curve in EFFECT_COLOURS:
+                tab.action_chart(place)
+                if curve:
+                    await pilot.press("v")
+                await pilot.pause(0.2)
+                shots[place, curve] = view.export_screenshot()
+                if curve:
+                    await pilot.press("v")
+        return shots
+
+    return asyncio.run(go())
+
+
+def test_the_effectiveness_charts_draw_the_fixed_colours_in_the_picture(tmp_path: pathlib.Path) -> None:
+    doc = _doc(tmp_path)
+    doc["yield"] = {"block": 2, "started": [4] * 12, "merged": [2] * 12, "again": [1] * 12}
+    doc["red"] = {"minutes": [30.0] * 24}
+    doc["diagnosed"] = {"block": 2, "failures": [6] * 12, "pr": [2] * 12, "issue": [2] * 12, "none": [2] * 12}
+    shots = _effect_shots(doc)
+    for key, want in EFFECT_COLOURS.items():
+        svg = shots[key].lower()
+        missing = [_hex(rgb) for rgb in want if _hex(rgb) not in svg]
+        assert not missing, (key, missing)
+
+
 def test_the_tab_draws_all_four_charts_as_bars_and_curves(tmp_path: pathlib.Path) -> None:
     doc = _doc(tmp_path)
 
