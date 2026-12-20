@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import module_of
+from dev_org.core.quality.measure import module_of
 from dev_org.state import forms
 
 if TYPE_CHECKING:

@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.protocol import Unit
-from dev_org.core.quality import grade, module_of
-from dev_org.core.quality_profile import CLEAN, Profile
+from dev_org.core.quality.measure import grade, module_of
+from dev_org.core.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from dev_org.agents import quality_python
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
-from dev_org.core import quality
+from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
     import pytest

@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import module_of, target_module
-from dev_org.core.quality_profile import CLEAN
+from dev_org.core.quality.measure import module_of, target_module
+from dev_org.core.quality.profile import CLEAN
 from dev_org.gateway import ssh_host
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "dev_org"
