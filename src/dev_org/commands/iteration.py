@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, hub_repo, service, settings
+from dev_org import cli_shell, hub_repo, settings
 from dev_org.core.iteration_close import (
     SLICE_DONE,
     SLICE_MOVED_OUT,
@@ -22,6 +22,7 @@ from dev_org.core.iteration_close import (
 from dev_org.core.log import LogError
 from dev_org.core.report_text import render
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
@@ -110,4 +111,4 @@ def _milestone_issues(repo: str, title: str) -> list[dict[str, object]]:
 
 def _read_log() -> list[LogRecord]:
     """Every record of the durable log."""
-    return service.log_store().read_all()
+    return log_store().read_all()

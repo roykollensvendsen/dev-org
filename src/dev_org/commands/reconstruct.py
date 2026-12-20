@@ -9,6 +9,7 @@ from dev_org import hub_log, service
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
+from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
@@ -90,7 +91,7 @@ def reconstruct_from_copy() -> int:
     if copy is None:
         sys.stdout.write("dev-org reconstruct: no [log] copy folder is named in the hub's settings\n")
         return 1
-    store = service.log_store()
+    store = log_store()
     try:
         restored = restore_from_copy(store.store_path, copy)
     except CopyDivergedError as error:

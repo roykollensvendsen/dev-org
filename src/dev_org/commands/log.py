@@ -26,9 +26,10 @@ import time
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell
 from dev_org.core import log_view
 from dev_org.core.log import FileLogStore, LogError, LogRecord
+from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
@@ -107,7 +108,7 @@ def _log(args: argparse.Namespace) -> int:
             why="the window would be empty: --until ends before --since begins",
             next_step="dev-org log --help",
         )
-    store = service.log_store()
+    store = log_store()
     try:
         records = store.read_all()
     except LogError as error:

@@ -26,12 +26,13 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view
 from dev_org.commands import log as _log
 from dev_org.commands.help import old_name_warning
 from dev_org.core import log_view
 from dev_org.core.log import LogError
 from dev_org.follow import trace_tail
+from dev_org.sinks.records import log_store
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -154,7 +155,7 @@ def follow_until(
     issue = cli_shell.issue_arg(str(typed), command="follow")
     as_json = bool(getattr(args, "json", False))
     sleep = sleep or time.sleep
-    store = service.log_store()
+    store = log_store()
     try:
         records = store.read_all()
     except LogError as error:
