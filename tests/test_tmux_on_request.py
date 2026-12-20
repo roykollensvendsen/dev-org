@@ -23,10 +23,11 @@ import subprocess
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, settings
 from dev_org import service as _service
 from dev_org.commands import attach as _attach_cmd
 from dev_org.core.tmux_sessions import TmuxSessions
+from dev_org.loop_wiring import tmux as loop_tmux
 
 
 def _start() -> dict[str, object]:
@@ -110,8 +111,9 @@ def _bind_delivery(cli_, isolated_tmux, monkeypatch, tmp_path) -> None:
     del cli_  # the helpers under test resolve their names from service, not the cli re-export
     bound = _bound(isolated_tmux)
     monkeypatch.setattr(_service, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(_service, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
-    monkeypatch.setattr(_service, "_tmux_view_command", lambda _row: "sleep 30")
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(loop_tmux, "TmuxSessions", lambda **kw: TmuxSessions(run=bound, **kw))
+    monkeypatch.setattr(loop_tmux, "_tmux_view_command", lambda _row: "sleep 30")
 
 
 def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, monkeypatch) -> None:
@@ -124,7 +126,7 @@ def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, m
     _bind_delivery(cli, isolated_tmux, monkeypatch, tmp_path)
 
     # A delivery starting, with no devorg session open: tmux is not laid out.
-    assert cli._apply_tmux_view(start=_start()) == []  # noqa: SLF001 - direct helper test
+    assert loop_tmux._apply_tmux_view(start=_start()) == []  # noqa: SLF001 - direct helper test
     assert _session_names(isolated_tmux) == {"probe"}  # nothing dev-org made
 
     # The operator asks: dev-org attach lays the one devorg session.
@@ -132,7 +134,7 @@ def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, m
     assert "devorg" in _session_names(isolated_tmux)
 
     # The same delivery now gets its window, as before.
-    assert cli._apply_tmux_view(start=_start()) == ["devorg-t-GH-95"]  # noqa: SLF001
+    assert loop_tmux._apply_tmux_view(start=_start()) == ["devorg-t-GH-95"]  # noqa: SLF001
     assert "devorg-t-GH-95" in _session_names(isolated_tmux)
 
 
@@ -144,20 +146,20 @@ def test_loop_tick_opens_nothing_until_asked_and_reopens(isolated_tmux, tmp_path
     is open, and (after the operator closes ``devorg``) lays nothing again.
     """
     _bind_delivery(cli, isolated_tmux, monkeypatch, tmp_path)
-    monkeypatch.setattr(_service, "_tmux_server_up", lambda: True)  # the private server is up
-    monkeypatch.setattr(_service, "_tmux_tick_issues", lambda: [95])  # #95 would carry a window
+    monkeypatch.setattr(loop_tmux, "_tmux_server_up", lambda: True)  # the private server is up
+    monkeypatch.setattr(loop_tmux, "_tmux_tick_issues", lambda: [95])  # #95 would carry a window
 
-    cli._tmux_tick()  # noqa: SLF001 - direct helper test
+    loop_tmux._tmux_tick()  # noqa: SLF001 - direct helper test
     assert _session_names(isolated_tmux) == {"probe"}  # the loop opened nothing
 
     _run_attach(isolated_tmux, monkeypatch)
-    cli._tmux_tick()  # noqa: SLF001 - asked now: the frame and #95's window are laid
+    loop_tmux._tmux_tick()  # noqa: SLF001 - asked now: the frame and #95's window are laid
     assert "devorg" in _session_names(isolated_tmux)
     assert _issue_window_present(isolated_tmux, 95)
 
     # The operator closes the devorg session: the tick opens nothing again.
     _close_devorg(isolated_tmux)
-    cli._tmux_tick()  # noqa: SLF001
+    loop_tmux._tmux_tick()  # noqa: SLF001
     assert "devorg" not in _session_names(isolated_tmux)
     assert not _issue_window_present(isolated_tmux, 95)
 
