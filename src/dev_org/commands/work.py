@@ -53,6 +53,7 @@ from dev_org.core.ci_handback import (
 )
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
+from dev_org.core.delivery.claim import delivery_running
 from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.flow import rate as flow_rate
@@ -73,7 +74,9 @@ from dev_org.gateway.github_ci_handback import (
     rerun_on,
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
+from dev_org.gateway.service import GatewayService
 from dev_org.loop_wiring import escalation as loop_escalation
+from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.runtime.disk_guard import disk_guard
@@ -319,7 +322,7 @@ def work(args: argparse.Namespace) -> int:
 
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
-        service._loop_event_sink(),
+        loop_merge_pass.loop_event_sink(),
         ClaudeCodeDiagnosis(checkout=default_workspace()),
         service.CONFIG_DIR / "follow.jsonl",
     )
@@ -352,7 +355,10 @@ def work(args: argparse.Namespace) -> int:
     # After a merge, main's newest commit is measured once in the background (issue #1791).
     refresher = quality_refresh.loop_refresher(default_workspace())
     # After each merge pass, closed issues' worktrees go, loose work tagged first (issue #1788).
-    swept_merge = workspace_round.sweeping(service._loop_merge_pass(args.repo), args.repo, on_event)
+    merge_pass = loop_merge_pass.loop_merge_pass(
+        args.repo, gateway_type=GatewayService, delivery_running=delivery_running
+    )
+    swept_merge = workspace_round.sweeping(merge_pass, args.repo, on_event)
     merge_step = ready_on_ci_round.with_ready_on_ci(
         quality_refresh.after_each_merge(swept_merge, refresher),
         lambda: _pr_gateway(args.repo),
@@ -394,7 +400,7 @@ def work(args: argparse.Namespace) -> int:
         select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
         on_event=on_event,
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
-        reconcile=service._reconcile_hook(args.repo),
+        reconcile=loop_merge_pass.reconcile_hook(args.repo, service._durable_store(read_only=True)),
         check_checkout=checkout_staleness.checkout_staleness,
         max_concurrent=effective_concurrent,
         measure_delivery=service._delivery_work_measure(args.repo),
@@ -404,7 +410,7 @@ def work(args: argparse.Namespace) -> int:
         # The flow watch runs beside the blockage check each cycle and reports a
         # falling merge rate on the trace (t-GH-1147).
         blockage_check=flow_rate.watched(
-            service._loop_blockage_check(args.repo),
+            loop_merge_pass.loop_blockage_check(args.repo),
             flow_rate.FlowWatch(
                 read=lambda: flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl"),
                 # A fall files its own lesson issues (issue #1149).
@@ -412,9 +418,10 @@ def work(args: argparse.Namespace) -> int:
             ),
         ),
         propose_splits=evidence_split.both_split_steps(
-            service._loop_propose_splits(args.repo), evidence_split.loop_flag_unfinished(args.repo)
+            loop_merge_pass.loop_propose_splits(args.repo, service._fetch_open_issues),
+            evidence_split.loop_flag_unfinished(args.repo),
         ),
-        escalate=loop_escalation.loop_escalate(args.repo, service._loop_merge_snapshots),
+        escalate=loop_escalation.loop_escalate(args.repo, loop_merge_pass.loop_merge_snapshots),
         writing_code=_loop_writing_code,
         held_issues=restart_handoff.held,
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),

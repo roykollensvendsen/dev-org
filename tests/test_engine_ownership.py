@@ -19,11 +19,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org import service
 from dev_org.agents.acp import OWNER_ENV, AcpAdapter
 from dev_org.agents.acp import adapter as acp_adapter
 from dev_org.core import workspace
 from dev_org.core.workspace import housekeeping
+from dev_org.loop_wiring import merge_pass
 from dev_org.reconcilers import EngineWithoutOwnerReconciler
 
 OPERATORS_OWN = "101"
@@ -156,11 +156,10 @@ def test_a_test_that_reaches_a_destructive_helper_fails_instead_of_doing_it(the_
 
 
 def test_the_loops_clean_up_reaches_the_refused_helpers_at_their_new_place(
-    the_machine_is_left_alone, monkeypatch
+    the_machine_is_left_alone,
 ):
-    """The start-up clean-up the service wires calls the workspace helpers, so the guard still holds there."""
-    monkeypatch.setattr(service, "_durable_store", lambda **_: None)
-    reconcilers = vars(service)["_compose_reconcilers"](".")
+    """The loop wiring's start-up clean-up calls the workspace helpers, so the guard still holds there."""
+    reconcilers = merge_pass.compose_reconcilers(".", None)
     engines = next(r for r in reconcilers if isinstance(r, EngineWithoutOwnerReconciler))
 
     with pytest.raises(pytest.fail.Exception, match="changes the machine for real"):

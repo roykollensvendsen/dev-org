@@ -6,10 +6,10 @@ import importlib.util
 import pathlib
 from typing import Any
 
-from dev_org import service
 from dev_org.core import spec_label
+from dev_org.loop_wiring import merge_pass
 
-loop_snapshots = vars(service)["_loop_merge_snapshots"]
+loop_snapshots = merge_pass.loop_merge_snapshots
 
 
 class FakeGateway:
@@ -44,7 +44,7 @@ class FakeGateway:
 
 
 def test_merge_pass_labels_only_the_pull_requests_that_touch_the_specification(monkeypatch: Any) -> None:
-    monkeypatch.setattr(service.ci_hold, "hold", lambda snapshot, _adapter: snapshot)
+    monkeypatch.setattr(merge_pass.ci_hold, "hold", lambda snapshot, _adapter: snapshot)
     gateway = FakeGateway(
         {
             "1": (["dev-org-specification.md", "src/dev_org/x.py"], []),

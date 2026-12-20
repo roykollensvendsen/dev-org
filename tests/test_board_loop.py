@@ -48,6 +48,7 @@ from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.core.merge import MergePolicy, MergeService
 from dev_org.gateway.local import LocalBoard
+from dev_org.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -539,9 +540,9 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
     # GitHub credentials are present. On the operator's machine they are, so
     # those passes used up the two made-up boards and the test failed there
     # while it passed in CI. They are not what this test is about.
-    monkeypatch.setattr(service, "_loop_merge_pass", lambda _repo: lambda: "")
-    monkeypatch.setattr(service, "_loop_blockage_check", lambda _repo: lambda: False)
-    monkeypatch.setattr(service, "_loop_propose_splits", lambda _repo: lambda: "")
+    monkeypatch.setattr(merge_pass, "loop_merge_pass", lambda _repo, **_: lambda: "")
+    monkeypatch.setattr(merge_pass, "loop_blockage_check", lambda _repo: lambda: False)
+    monkeypatch.setattr(merge_pass, "loop_propose_splits", lambda _repo, _fetch: lambda: "")
 
     args = argparse.Namespace(
         repo="owner/repo",

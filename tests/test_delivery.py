@@ -23,10 +23,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, settings
 from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
-from dev_org.cli import _loop_event_sink
 from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
 from dev_org.core import checks_handback, lifecycle
@@ -51,6 +50,7 @@ from dev_org.core.delivery import (
 from dev_org.core.delivery import pr_body as pr_body_module
 from dev_org.core.delivery.issue_text import issue_why as _why
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import _read_trace_records
 from dev_org.state.models import Task
 
@@ -3414,6 +3414,7 @@ def test_a_refused_delivery_journals_the_three_fields_to_the_trace(
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     monkeypatch.setattr(cli, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(settings, "CONFIG_DIR", config_dir)  # the loop sink reads the settings folder
     trace = config_dir / "follow.jsonl"
 
     def refused_deliver(_chosen: BoardIssue) -> object:

@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import json
 
-from dev_org import cli
-from dev_org.cli import _loop_event_sink
+from dev_org import cli, settings
+from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import _read_trace_records
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
     """The sink's task id matches the delivery runner's (t-GH-<number>)."""
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
     trace = tmp_path / "follow.jsonl"
 
     sink = _loop_event_sink()
@@ -29,6 +30,7 @@ def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None
 def test_a_sink_event_without_an_external_id_is_harmless(tmp_path, monkeypatch) -> None:
     """A payload with no external id writes an empty task id, not a crash."""
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
     trace = tmp_path / "follow.jsonl"
 
     sink = _loop_event_sink()
