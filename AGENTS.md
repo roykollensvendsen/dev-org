@@ -73,6 +73,12 @@ violation is a red test, not a review comment.
   (GEN-R37): take a folder from `forms.state_dir()`/`forms.config_dir()`
   rather than working it out from `Path.home()` or an `XDG_*` folder.
   `tests/test_architecture_folders.py` fails a module that builds one itself.
+- **A changed `module.toml` rewrites the printed module list** (issue #2129):
+  the design note `docs/design/module-map.md` copies what `dev-org modules`
+  prints, so after adding, removing or renaming a module, a contract or a
+  `uses` line, run `uv run python scripts/sync_documented_output.py` and
+  commit the rewritten note with the change. `dev-org check` refuses a
+  stale copy and names that command.
 
 Ask these questions before every change, and stop if any answer is unclear:
 
