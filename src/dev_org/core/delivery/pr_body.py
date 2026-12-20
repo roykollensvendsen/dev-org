@@ -179,7 +179,8 @@ class PrBodyMixin:
         The engine's own words are what a script cannot vouch for, so a body
         the pr-body check refused is rebuilt without them: the issue title,
         the commits and the checks. A body that passes is returned as it
-        is; a rebuilt body that still fails refuses the delivery.
+        is; a rebuilt body that still fails opens as a draft with the faults
+        listed under its details, so the work is never lost (issue #2263).
         """
         self._path_faults = ()
         faults = self._pr_body_faults(body)
@@ -212,12 +213,11 @@ class PrBodyMixin:
         faults = self._pr_body_faults(rebuilt)
         if faults:
             self._emit_pr_body_refused(where, faults=faults, text="rebuilt")
-        if faults and all(_PATH_FAULT in line for line in faults):
-            # Only a path in the intent is left: the work is kept as a draft
-            # with the faults listed, never left on a branch (issue #1426).
+        if faults:
+            # dev-org's own text still fails: the work is kept as a draft with
+            # the faults listed, never left on a branch (issues #1426, #2263).
             self._path_faults = tuple(faults)
             return _with_faults(rebuilt, faults)
-        self._refuse_pr_body(faults=faults)
         return rebuilt
 
     def _opens_as_draft(self, *, draft: bool) -> bool:
@@ -430,10 +430,6 @@ class PrBodyMixin:
             return [line.strip() for line in log.splitlines() if line.strip()]
         except DeliveryError:
             return []  # a test worktree may not resolve the range; stay honest
-
-
-#: The words of the pr-body check's fault for a path in the intent.
-_PATH_FAULT = "the intent holds a path"
 
 
 def _with_faults(body: str, faults: list[str]) -> str:
