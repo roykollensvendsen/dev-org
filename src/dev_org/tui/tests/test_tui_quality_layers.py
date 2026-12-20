@@ -152,8 +152,8 @@ def test_the_layer_grid_numbers_layers_and_skips_rule_rows() -> None:
             assert view.screen.view == LAYERS
             await pilot.press("escape")
             await pilot.pause()
-            # Right wraps back to Summary, with its usual padding.
-            await pilot.press("right")
+            # Right moves on to Responsibility, then wraps back to Summary, with its usual padding.
+            await pilot.press("right", "right")
             await pilot.pause()
             assert tab.view == "Summary"
             assert table.cell_padding == 1

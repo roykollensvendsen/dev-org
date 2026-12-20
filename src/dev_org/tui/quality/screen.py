@@ -25,6 +25,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
 from dev_org.tui import quality_head
+from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality import rows as quality_rows
@@ -117,7 +118,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("S", "sort(-1)", "sort ←"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
-    BUILT = ("Summary", "Modules", LAYERS)
+    BUILT = ("Summary", "Modules", LAYERS, quality_jobs.VIEW)
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -125,6 +126,7 @@ class QualityTab(Vertical, can_focus=True):
         self.reader = reader or read_quality
         self.doc: dict[str, Any] = {}
         self.open_layers: frozenset[str] = frozenset()
+        self.open_mods: frozenset[str] = frozenset()  # modules folded out in Responsibility
         self.keys: list[str] = []
         self.reading = False
         self.why = ""
@@ -170,7 +172,11 @@ class QualityTab(Vertical, can_focus=True):
 
     def draw_head(self) -> None:
         """The line of views with the chosen one marked, and the chosen view's title."""
-        titles = {"Modules": quality_modules.title(self.doc), LAYERS: quality_layers.TITLE}
+        titles = {
+            "Modules": quality_modules.title(self.doc),
+            LAYERS: quality_layers.TITLE,
+            quality_jobs.VIEW: quality_jobs.title(self.doc),
+        }
         text = titles.get(self.view, quality_head.TITLE)
         self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
 
@@ -204,6 +210,8 @@ class QualityTab(Vertical, can_focus=True):
                 (quality_modules.header(i, self.sort_on), w)
                 for i, (_, w, _) in enumerate(quality_modules.COLUMNS)
             ]
+        if self.view == quality_jobs.VIEW:
+            return list(quality_jobs.columns())
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
@@ -212,6 +220,8 @@ class QualityTab(Vertical, can_focus=True):
         """The chosen view's rows: the modules sorted, the layer grid, or the tree of layers."""
         if self.view == "Modules":
             return list(quality_modules.rows(self.doc, self.sort_on))
+        if self.view == quality_jobs.VIEW:
+            return list(quality_jobs.rows(self.doc, self.open_mods))
         if self.view == LAYERS:
             return self.layer_grid().rows
         return list(quality_rows.tree(self.doc, self.open_layers))
@@ -278,8 +288,16 @@ class QualityTab(Vertical, can_focus=True):
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:
-        """Enter on a layer folds its modules out or in; nothing on this tab opens a screen."""
+        """Enter on a layer or a module folds it out or in; nothing on this tab opens a screen."""
         event.stop()
+        if self.view == quality_jobs.VIEW:
+            key = str(event.row_key.value or "")
+            self.open_mods = quality_jobs.fold(self.open_mods, key)
+            self.keys[event.cursor_row] = key.split("/", maxsplit=1)[
+                0
+            ]  # the cursor stays on the module it folded
+            self.draw()
+            return
         if self.view != "Summary":
             return
         layer = str(event.row_key.value or "").split("/")[0]
