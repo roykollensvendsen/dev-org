@@ -220,8 +220,8 @@ def _started_facts(events: list[Event]) -> tuple[str | None, str | None, str | N
     return engine, model, node
 
 
-def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | None]:
-    """How an attempt ended and what the engine reported it used."""
+def _end_events(events: list[Event]) -> tuple[str | None, list[dict[str, object]]]:
+    """The ended words the end events name, and every usage report they carry."""
     ended: str | None = None
     reports: list[dict[str, object]] = []
     for event in events:
@@ -234,6 +234,12 @@ def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | 
             used = payload.get("used")
             if isinstance(used, dict):
                 reports.append(used)
+    return ended, reports
+
+
+def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | None]:
+    """How an attempt ended and what the engine reported it used."""
+    ended, reports = _end_events(events)
     if ended is None:
         ended = _ended_from_status(newest)
     used_text: str | None = None
@@ -626,13 +632,8 @@ def _from_seam(record: Mapping[str, object], *, issue: int, branch: str, pr_numb
     """
     from dev_org.core.pull_request import merge_object, pull_request_object  # noqa: PLC0415 - the object builder
 
-    state = str((record or {}).get("state") or "")
-    merged = state == "MERGED"
-    raw_labels = (record or {}).get("labels")
-    if isinstance(raw_labels, list):
-        labels = [str(label.get("name") or label) for label in raw_labels if isinstance(label, Mapping)]
-    else:
-        labels = None
+    record = record or {}
+    merged = str(record.get("state") or "") == "MERGED"
     return pull_request_object(
         number=pr_number,
         issue=issue,
@@ -641,12 +642,12 @@ def _from_seam(record: Mapping[str, object], *, issue: int, branch: str, pr_numb
         maker="dev-org",
         author=None,
         opened_at=None,
-        title=str((record or {}).get("title") or ""),
+        title=str(record.get("title") or ""),
         branch=branch,
         protected=None,
         outcome="complete",
-        draft=bool((record or {}).get("isDraft") or False),
-        labels=labels,
+        draft=bool(record.get("isDraft") or False),
+        labels=_seam_labels(record),
         last_line=None,
         needs_you=None,
         criteria=None,
@@ -662,6 +663,14 @@ def _from_seam(record: Mapping[str, object], *, issue: int, branch: str, pr_numb
         ),
         commits=None,
     )
+
+
+def _seam_labels(record: Mapping[str, object]) -> list[str] | None:
+    """The pull request's label names as the seam holds them, or None when it holds none."""
+    raw_labels = record.get("labels")
+    if not isinstance(raw_labels, list):
+        return None
+    return [str(label.get("name") or label) for label in raw_labels if isinstance(label, Mapping)]
 
 
 def _local_board(directory: str) -> LocalBoardAdapter:
