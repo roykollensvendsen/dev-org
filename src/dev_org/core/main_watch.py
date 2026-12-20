@@ -105,10 +105,15 @@ def _stem_of_tested_module(test_file: str) -> str:
 
 def points_to(merge: Merge, failing_tests: Sequence[str]) -> bool:
     """Whether a merge changed a failing test's file or the module it names."""
+    return files_point_to(merge.files, failing_tests)
+
+
+def files_point_to(files: Sequence[str], failing_tests: Sequence[str]) -> bool:
+    """Whether changed files hold a failing test's file or the module it names."""
     for test in failing_tests:
         test_file = _test_file(test)
         module = _stem_of_tested_module(test_file)
-        for changed in merge.files:
+        for changed in files:
             if changed == test_file:
                 return True
             if module and pathlib.PurePosixPath(changed).stem == module:
