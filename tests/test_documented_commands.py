@@ -440,7 +440,20 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             f"`audit` must name each consistency class or the lost board:\n{got}"
         )
         return
-    assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+    assert got == expected.strip(), _mismatch(page, command, expected, got)
+
+
+#: The one command that rewrites a block the page copies from real output (issue #2129).
+REWRITES = {"dev-org modules": "uv run python scripts/sync_documented_output.py"}
+
+
+def _mismatch(page: str, command: str, expected: str, got: str) -> str:
+    """Say what differs, and name the rewrite when the block has one."""
+    said = f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+    rewrite = REWRITES.get(command)
+    if rewrite:
+        said += f"\nrewrite the block with `{rewrite}`"
+    return said
 
 
 def test_no_block_of_commands_escapes_by_choosing_another_fence():
