@@ -9,8 +9,14 @@ attempt leaves GitHub in exactly one of the states of GIT-R19.
 
 from __future__ import annotations
 
+import pathlib
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any, cast
+
 import pytest
 
+from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.lifecycle import (
     LABEL_NEEDS_HUMAN,
     LABEL_NEEDS_SPLIT,
@@ -23,6 +29,7 @@ from dev_org.core.lifecycle import (
 )
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 NAMED = "tests/test_cart.py::test_cart_total_includes_shipping"
 
 
@@ -273,3 +280,112 @@ def test_after_a_merge_dev_org_ticks_the_checked_criteria_and_no_other():
 
     assert "- [x] One is met" in ticked
     assert "- [ ] Two is not" in ticked
+
+
+class _TitleWriter(PrBodyMixin):
+    """The body writer alone, run in this repository so its own pr-body check is the real one."""
+
+    engine_budget_s = 600
+    engine_name = "claude"
+    model = "opus"
+    session_id = "s-2263"
+
+    def __init__(self, forced: tuple[str, ...] = ()) -> None:
+        """Start with no trace records; ``forced`` faults replace the real check's."""
+        self.events: list[dict[str, object]] = []
+        self.forced = forced
+
+    def _now(self) -> datetime:
+        return datetime(2026, 12, 20, 3, 10, tzinfo=UTC)
+
+    def _emit(self, record: dict[str, object]) -> None:
+        self.events.append(record)
+
+    def _active_dir(self) -> pathlib.Path:
+        return ROOT
+
+    def _git(self, *args: str) -> str:
+        del args
+        return ""
+
+    def _changed_paths(self, branch: str) -> list[str]:
+        del branch
+        return ["src/dev_org/history.py"]
+
+    def _commit_subjects(self, branch: str) -> list[str]:
+        del branch
+        return ["fix: Keep the history of a run when it ends early"]
+
+    def _pr_body_faults(self, body: str) -> list[str]:
+        """The real check's faults, or the ones a test forces on every text."""
+        return list(self.forced) if self.forced else super()._pr_body_faults(body)
+
+    def no_report_body(self, title: str) -> str:
+        """The body dev-org writes itself when the engine left no report."""
+        return self._pr_body(
+            external_id="GH-2235",
+            branch="deliver/GH-2235",
+            title=title,
+            report=None,
+            verification=CHECKS_PASSED,
+            verified_head="abc1234",
+            outcome=attempt_outcome(),
+            budget_s=600,
+        )
+
+    def faults(self, body: str) -> list[str]:
+        """The pr-body check's fault lines for ``body``."""
+        return self._pr_body_faults(body)
+
+    def mend(self, body: str) -> tuple[str, bool]:
+        """Mend ``body`` as the runner does; the text and whether it opens as a draft."""
+        mended = self._mended_pr_body(
+            body,
+            external_id="GH-2235",
+            branch="deliver/GH-2235",
+            title="Improve the docs",
+            verification=CHECKS_PASSED,
+            verified_head="abc1234",
+            outcome=attempt_outcome(),
+            task=cast("Any", SimpleNamespace(id="task-1")),
+            attempt=cast("Any", SimpleNamespace(id="attempt-1")),
+        )
+        return mended, self._opens_as_draft(draft=False)
+
+
+CHECKS_PASSED: dict[str, object] = {
+    "ran_any": True,
+    "results": [{"command": "dev-org check", "passed": True, "tail": []}],
+}
+PATH_TITLE = "Keep the run's history when history.py stops early"
+
+
+def test_a_title_holding_a_path_is_quoted_under_the_details_and_passes_the_check() -> None:
+    """Criterion 1: dev-org's own text for a title holding history.py passes its own check."""
+    writer = _TitleWriter()
+
+    body = writer.no_report_body(PATH_TITLE)
+
+    intent = body.split("## Intent", 1)[1].split("## ", 1)[0]
+    details = body.split("## The details", 1)[1]
+    assert "history.py" not in intent
+    assert f'"{PATH_TITLE}"' in details
+    assert writer.faults(body) == []
+
+
+def test_a_plain_title_still_stands_in_the_intent() -> None:
+    """A title with no path or code keeps its place in the intent, as before."""
+    body = _TitleWriter().no_report_body("Improve the docs")
+
+    assert 'The engine left no report. The issue says: "Improve the docs".' in body
+    assert "The issue's title:" not in body
+
+
+def test_a_rebuilt_text_that_still_fails_opens_as_a_draft_with_its_faults() -> None:
+    """Criterion 2: dev-org's own text that fails its check opens as a draft, the faults listed."""
+    writer = _TitleWriter(forced=("BLOCK: no Made by: line",))
+
+    body, draft = writer.mend("## Why\nNo layout.\n")
+
+    assert draft
+    assert "so it opens as a draft: BLOCK: no Made by: line" in body
