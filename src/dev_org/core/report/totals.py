@@ -8,7 +8,7 @@ numbers land in the report model of :mod:`dev_org.core.report.model`.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.report.model import Count, Deliveries, StoppedMost, _int
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from dev_org.core.log import LogRecord
 
@@ -67,7 +67,31 @@ class DeliveryTotals:
     stopped_most: StoppedMost
 
 
-def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C901, PLR0912, PLR0915 - one pass, one branch per log event
+@dataclass
+class _Fold:
+    """What the pass over the log has counted so far."""
+
+    attempts: dict[tuple[int | None, int | None], _Attempt] = field(default_factory=dict)
+    opened: dict[int, datetime] = field(default_factory=dict)
+    merged: dict[int, datetime] = field(default_factory=dict)
+    failed_prs: set[int] = field(default_factory=set)
+    closed_without_merge: int = 0
+    step_ins: int = 0
+    money: list[Decimal] = field(default_factory=list)
+    money_missing: bool = False
+    last_time: datetime | None = None
+
+
+@dataclass(frozen=True)
+class _Seen:
+    """One record as a counting step gets it: its time and its attempt, if known."""
+
+    record: LogRecord
+    when: datetime | None
+    attempt: _Attempt | None
+
+
+def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:
     """Fold one iteration's log records into the deliveries block.
 
     Counts only what the log proves: an attempt starts at ``started`` and
@@ -75,121 +99,214 @@ def delivery_totals(records: Iterable[LogRecord]) -> DeliveryTotals:  # noqa: C9
     once; a delivery landed with no repair when nothing after its pull
     request opened changed it (a commit, a step-in, a failed check or
     used-up time, GEN-R25). What the log does not hold is ``unknown``.
+    Each event is counted by its own step in ``_COUNTERS``.
     """
-    ordered = sorted(records, key=_order)
-    attempts: dict[tuple[int | None, int | None], _Attempt] = {}
-    opened: dict[int, datetime] = {}
-    merged: dict[int, datetime] = {}
-    failed_prs: set[int] = set()
-    closed_without_merge = 0
-    step_ins = 0
-    money: list[Decimal] = []
-    money_missing = False
-    last_time: datetime | None = None
-
-    for record in ordered:
+    fold = _Fold()
+    for record in sorted(records, key=_order):
         when = _time(record.occurred_at)
-        key = (record.issue, record.attempt)
-        attempt = attempts.get(key)
-        if record.event_type == "delivery.started":
-            attempt = attempts.setdefault(key, _Attempt(issue=record.issue, number=record.attempt))
-            attempt.started_at = attempt.started_at or when
-        elif record.event_type == "work.committed":
-            for other in _in_flight(attempts, record.issue, when):
-                if other.opened_pr_at is not None and when is not None and when > other.opened_pr_at:
-                    other.repaired = True
-        elif record.event_type in {"operator.answered", "operator.said"}:
-            in_flight = _in_flight(attempts, record.issue, when)
-            if in_flight:
-                step_ins += 1
-                for other in in_flight:
-                    other.repaired = True
-        elif record.event_type == "issue.edited":
-            if record.payload.get("by") == "operator" and _in_flight(attempts, record.issue, when):
-                step_ins += 1
-        elif record.event_type == "pr.opened":
-            pr = _int(record.payload.get("pr"))
-            if pr is not None:
-                if when is not None:
-                    opened[pr] = when
-                if attempt is not None and when is not None:
-                    attempt.pr = pr
-                    attempt.opened_pr_at = when
-        elif record.event_type == "pr.checks":
-            if record.payload.get("outcome") == "failed":
-                pr = _int(record.payload.get("pr"))
-                if pr is not None:
-                    failed_prs.add(pr)
-                if attempt is not None:
-                    attempt.failed_check = True
-        elif record.event_type == "checks.local":
-            if record.payload.get("outcome") == "failed" and attempt is not None:
-                attempt.failed_check = True
-        elif record.event_type == "session.ended":
-            if record.payload.get("stop_reason") == "out_of_time" and attempt is not None:
-                attempt.out_of_time = True
-            reported, amount = _money_of(record)
-            if reported and amount is not None:
-                money.append(amount)
-            else:
-                money_missing = True
-        elif record.event_type == "delivery.finished":
-            if attempt is not None:
-                reason = record.payload.get("reason")
-                attempt.ended = reason if isinstance(reason, str) else None
-                attempt.ended_at = when or attempt.ended_at
-                if reason == "out_of_time":
-                    attempt.out_of_time = True
-                if reason in {"pr_checks_failed", "local_checks_failed"}:
-                    attempt.failed_check = True
-                if reason == "pr_closed":
-                    closed_without_merge += 1
-        elif record.event_type == "pr.merged":
-            pr = _int(record.payload.get("pr"))
-            if pr is not None and when is not None:
-                merged[pr] = when
-            if attempt is not None:
-                attempt.merged = True
-                attempt.ended_at = when or attempt.ended_at
-        elif record.event_type == "issue.closed" and attempt is not None:
-            attempt.merged = True
-            attempt.ended_at = when or attempt.ended_at
+        count = _COUNTERS.get(record.event_type)
+        if count is not None:
+            attempt = fold.attempts.get((record.issue, record.attempt))
+            count(fold, _Seen(record=record, when=when, attempt=attempt))
         if when is not None:
-            last_time = when if last_time is None else max(last_time, when)
+            fold.last_time = when if fold.last_time is None else max(fold.last_time, when)
+    return _totals(fold)
 
-    started = [attempt for attempt in attempts.values() if attempt.started_at is not None]
-    for attempt in started:
-        if attempt.pr is not None and attempt.pr in failed_prs:
-            attempt.failed_check = True
-        if attempt.merged and (attempt.repaired or attempt.failed_check or attempt.out_of_time):
-            attempt.repaired = True
-    merged_count = len(merged)
-    opened_count = len(opened)
-    durations = sorted(
-        int((merged[pr] - opened[pr]).total_seconds())
-        for pr in merged
-        if pr in opened and merged[pr] >= opened[pr]
-    )
+
+# -- one counting step per log event --------------------------------------
+
+
+def _count_started(fold: _Fold, seen: _Seen) -> None:
+    """``delivery.started``: an attempt begins, once."""
+    record = seen.record
+    key = (record.issue, record.attempt)
+    attempt = fold.attempts.setdefault(key, _Attempt(issue=record.issue, number=record.attempt))
+    attempt.started_at = attempt.started_at or seen.when
+
+
+def _count_committed(fold: _Fold, seen: _Seen) -> None:
+    """``work.committed``: a commit after a pull request opened is a repair."""
+    when = seen.when
+    if when is None:
+        return
+    for other in _in_flight(fold.attempts, seen.record.issue, when):
+        if other.opened_pr_at is not None and when > other.opened_pr_at:
+            other.repaired = True
+
+
+def _count_operator_spoke(fold: _Fold, seen: _Seen) -> None:
+    """``operator.answered`` or ``operator.said``: a step-in that repairs."""
+    in_flight = _in_flight(fold.attempts, seen.record.issue, seen.when)
+    if not in_flight:
+        return
+    fold.step_ins += 1
+    for other in in_flight:
+        other.repaired = True
+
+
+def _count_issue_edited(fold: _Fold, seen: _Seen) -> None:
+    """``issue.edited``: the operator editing a running issue is a step-in."""
+    if seen.record.payload.get("by") != "operator":
+        return
+    if _in_flight(fold.attempts, seen.record.issue, seen.when):
+        fold.step_ins += 1
+
+
+def _count_pr_opened(fold: _Fold, seen: _Seen) -> None:
+    """``pr.opened``: a pull request opens, and its attempt learns when."""
+    pr = _int(seen.record.payload.get("pr"))
+    if pr is None or seen.when is None:
+        return
+    fold.opened[pr] = seen.when
+    if seen.attempt is not None:
+        seen.attempt.pr = pr
+        seen.attempt.opened_pr_at = seen.when
+
+
+def _count_pr_checks(fold: _Fold, seen: _Seen) -> None:
+    """``pr.checks``: a failed run marks the pull request and its attempt."""
+    if seen.record.payload.get("outcome") != "failed":
+        return
+    pr = _int(seen.record.payload.get("pr"))
+    if pr is not None:
+        fold.failed_prs.add(pr)
+    if seen.attempt is not None:
+        seen.attempt.failed_check = True
+
+
+def _count_local_checks(_fold: _Fold, seen: _Seen) -> None:
+    """``checks.local``: a failed local run marks its attempt."""
+    if seen.record.payload.get("outcome") == "failed" and seen.attempt is not None:
+        seen.attempt.failed_check = True
+
+
+def _count_session_ended(fold: _Fold, seen: _Seen) -> None:
+    """``session.ended``: a turn's used-up time and the money it reported."""
+    if seen.record.payload.get("stop_reason") == "out_of_time" and seen.attempt is not None:
+        seen.attempt.out_of_time = True
+    reported, amount = _money_of(seen.record)
+    if reported and amount is not None:
+        fold.money.append(amount)
+    else:
+        fold.money_missing = True
+
+
+def _count_finished(fold: _Fold, seen: _Seen) -> None:
+    """``delivery.finished``: an attempt ends, with the reason it gives."""
+    attempt = seen.attempt
+    if attempt is None:
+        return
+    reason = seen.record.payload.get("reason")
+    attempt.ended = reason if isinstance(reason, str) else None
+    attempt.ended_at = seen.when or attempt.ended_at
+    if reason == "out_of_time":
+        attempt.out_of_time = True
+    if reason in {"pr_checks_failed", "local_checks_failed"}:
+        attempt.failed_check = True
+    if reason == "pr_closed":
+        fold.closed_without_merge += 1
+
+
+def _count_pr_merged(fold: _Fold, seen: _Seen) -> None:
+    """``pr.merged``: a pull request merges, and its attempt lands."""
+    pr = _int(seen.record.payload.get("pr"))
+    if pr is not None and seen.when is not None:
+        fold.merged[pr] = seen.when
+    _land(seen)
+
+
+def _count_issue_closed(_fold: _Fold, seen: _Seen) -> None:
+    """``issue.closed``: the issue's running attempt lands."""
+    _land(seen)
+
+
+def _land(seen: _Seen) -> None:
+    """Mark the record's attempt, if any, as merged at the record's time."""
+    if seen.attempt is not None:
+        seen.attempt.merged = True
+        seen.attempt.ended_at = seen.when or seen.attempt.ended_at
+
+
+#: Each log event the totals count, with the step that counts it.
+_COUNTERS: Mapping[str, Callable[[_Fold, _Seen], None]] = {
+    "delivery.started": _count_started,
+    "work.committed": _count_committed,
+    "operator.answered": _count_operator_spoke,
+    "operator.said": _count_operator_spoke,
+    "issue.edited": _count_issue_edited,
+    "pr.opened": _count_pr_opened,
+    "pr.checks": _count_pr_checks,
+    "checks.local": _count_local_checks,
+    "session.ended": _count_session_ended,
+    "delivery.finished": _count_finished,
+    "pr.merged": _count_pr_merged,
+    "issue.closed": _count_issue_closed,
+}
+
+
+# -- the counts turned into the deliveries block --------------------------
+
+
+def _totals(fold: _Fold) -> DeliveryTotals:
+    """The deliveries block and the main stop cause, from a finished pass."""
+    started = _settled(fold)
+    opened_count = len(fold.opened)
+    merged_count = len(fold.merged)
     return DeliveryTotals(
         deliveries=Deliveries(
             pull_requests_opened=Count(value=opened_count),
             merged=Count(value=merged_count),
-            closed_without_merge=Count(value=closed_without_merge),
-            still_open=Count(value=max(opened_count - merged_count - closed_without_merge, 0)),
-            opening_to_merge_median_s=Count(value=_median(durations)),
-            landed_with_no_repair=Count(
-                value=sum(1 for attempt in started if attempt.merged and not attempt.repaired)
-            ),
-            ran_out_of_time=Count(value=sum(1 for attempt in started if attempt.out_of_time)),
-            checks_failed_on_pr=Count(value=len(failed_prs)),
+            closed_without_merge=Count(value=fold.closed_without_merge),
+            still_open=Count(value=max(opened_count - merged_count - fold.closed_without_merge, 0)),
+            opening_to_merge_median_s=Count(value=_median(_durations(fold))),
+            landed_with_no_repair=Count(value=_count(started, _landed_clean)),
+            ran_out_of_time=Count(value=_count(started, lambda attempt: attempt.out_of_time)),
+            checks_failed_on_pr=Count(value=len(fold.failed_prs)),
             attempts=Count(value=len(started)),
-            most_at_once=Count(value=_most_at_once(started, fallback=last_time)),
-            operator_step_ins=Count(value=step_ins),
+            most_at_once=Count(value=_most_at_once(started, fallback=fold.last_time)),
+            operator_step_ins=Count(value=fold.step_ins),
             reviews_asking_changes=Count(),
-            cost=_sum_money(money) if money and not money_missing else None,
+            cost=_cost(fold),
         ),
         stopped_most=_stopped_most(started),
     )
+
+
+def _settled(fold: _Fold) -> list[_Attempt]:
+    """The attempts that started, with failed checks and repairs carried over."""
+    started = [attempt for attempt in fold.attempts.values() if attempt.started_at is not None]
+    for attempt in started:
+        if attempt.pr is not None and attempt.pr in fold.failed_prs:
+            attempt.failed_check = True
+        if attempt.merged and (attempt.failed_check or attempt.out_of_time):
+            attempt.repaired = True
+    return started
+
+
+def _durations(fold: _Fold) -> list[int]:
+    """Whole seconds from opening to merge, per pull request, sorted."""
+    return sorted(
+        int((fold.merged[pr] - fold.opened[pr]).total_seconds())
+        for pr in fold.merged
+        if pr in fold.opened and fold.merged[pr] >= fold.opened[pr]
+    )
+
+
+def _landed_clean(attempt: _Attempt) -> bool:
+    """Whether an attempt merged with nothing repairing it on the way."""
+    return attempt.merged and not attempt.repaired
+
+
+def _count(attempts: list[_Attempt], test: Callable[[_Attempt], bool]) -> int:
+    """How many of ``attempts`` pass ``test``."""
+    return sum(1 for attempt in attempts if test(attempt))
+
+
+def _cost(fold: _Fold) -> str | None:
+    """The summed money, or ``None`` when any turn left it unreported."""
+    if not fold.money or fold.money_missing:
+        return None
+    return _sum_money(fold.money)
 
 
 def _order(record: LogRecord) -> tuple[str, int]:
