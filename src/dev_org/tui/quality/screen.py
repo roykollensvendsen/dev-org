@@ -33,6 +33,7 @@ from dev_org.tui.quality.table import QualityTable
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+    from types import ModuleType
 
     from textual.app import ComposeResult
 
@@ -43,7 +44,7 @@ LAYERS = "Layers & cycles"
 #: The view of the worst functions (issue #1699).
 COMPLEXITY = "Complexity"
 #: The views that sort, each with its module of columns, rows and headers (TUI-13).
-SORTED: dict[str, Any] = {"Modules": quality_modules, COMPLEXITY: quality_complexity}
+SORTED: dict[str, ModuleType] = {"Modules": quality_modules, COMPLEXITY: quality_complexity}
 
 
 def checkout() -> Path | None:
@@ -259,7 +260,7 @@ class QualityTab(Vertical, can_focus=True):
             self.rested = first
             table.move_cursor(row=first)
 
-    def sorted_rows(self, view: Any) -> list[tuple[str, list[Any]]]:
+    def sorted_rows(self, view: ModuleType) -> list[tuple[str, list[Any]]]:
         """A sorted view's rows, built once per document and column.
 
         The same cells come back on a return to the view, so the table reuses
