@@ -20,8 +20,7 @@ import re
 import pytest
 
 from dev_org.core import generation_switch as switch
-from dev_org.core import record
-from dev_org.state import generations
+from dev_org.state import generations, record
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
 

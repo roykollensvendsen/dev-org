@@ -28,7 +28,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from dev_org.core import record as record_core
+from dev_org.state import record as record_core
 
 #: The four lines of GEN-R35 / GEN-E14, and their two moving parts.
 CD_LINE = "cd ~/.local/state/dev-org/generations"
