@@ -130,6 +130,7 @@ def test_switching_to_the_trend_views_and_moving_a_row_stays_inside_a_tenth_of_a
         best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
         if all(t < LIMIT for t in best):
             break
-    print({f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best)})
+    timings = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best)}
+    assert len(timings) == len(keys)
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"

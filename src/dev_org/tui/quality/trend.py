@@ -10,6 +10,7 @@ changed.
 
 from __future__ import annotations
 
+import itertools
 from typing import Any
 
 from rich.text import Text
@@ -34,17 +35,26 @@ TREND_COLUMNS = (
 NONE = "\N{EN DASH}"
 #: The bar of a module's coverage, in characters.
 BAR = 40
+#: Coverage at or above this is green, at or above WARN yellow, below it red.
+GOOD = 80
+WARN = 70
+#: The first columns hold words and sit left; the rest hold numbers.
+WORD_COLUMNS = 2
+#: The fewest days that make a trend.
+MIN_DAYS = 2
 
 
-def columns(spec: tuple[tuple[str, int], ...]) -> list[tuple[Text, int]]:
+def columns(spec: tuple[tuple[str, int], ...]) -> list[tuple[Text | str, int]]:
     """Headers and widths, the numbers right-aligned."""
-    return [(Text(label, justify="left" if i < 2 else "right"), w) for i, (label, w) in enumerate(spec)]
+    return [
+        (Text(label, justify="left" if i < WORD_COLUMNS else "right"), w) for i, (label, w) in enumerate(spec)
+    ]
 
 
 def _colour(share: float) -> str:
-    if share >= 80:
+    if share >= GOOD:
         return "green"
-    return "yellow" if share >= 70 else "red"
+    return "yellow" if share >= WARN else "red"
 
 
 def _bar(share: float) -> Text:
@@ -128,16 +138,20 @@ def _day_cells(rec: dict[str, Any], was: dict[str, Any] | None) -> list[Text]:
 def trend_rows(records: list[dict[str, Any]]) -> list[tuple[str, list[Text]]]:
     """One row per day on main, the newest first; a day the profile changed is marked ◆."""
     days = per_day(records)
-    out = [(str(rec.get("commit", i)), _day_cells(rec, days[i - 1] if i else None)) for i, rec in enumerate(days)]
+    befores: list[dict[str, Any] | None] = [None, *days[:-1]]
+    out = [
+        (str(rec.get("commit", i)), _day_cells(rec, was))
+        for i, (rec, was) in enumerate(zip(days, befores, strict=True))
+    ]
     return out[::-1]
 
 
 def trend_title(records: list[dict[str, Any]]) -> str:
     """The trend's title: how many days, and whether the ratchet held over them."""
     days = per_day(records)
-    if len(days) < 2:
+    if len(days) < MIN_DAYS:
         return "Ratchet & trend: only one day is measured; there is no history yet."
     noqa = [(r.get("system") or {}).get("noqa") for r in days]
-    rose = any(b > a for a, b in zip(noqa, noqa[1:], strict=False) if a is not None and b is not None)
+    rose = any(b > a for a, b in itertools.pairwise(noqa) if a is not None and b is not None)
     state = "broken: switched-off rules rose" if rose else "held: switched-off rules never rose"
     return f"Ratchet & trend over {len(days)} days on main: the ratchet {state}"
