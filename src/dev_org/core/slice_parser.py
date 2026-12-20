@@ -408,6 +408,22 @@ def _quoted(line: str) -> str:
     return text if len(text) <= _QUOTE_MAX else f"{text[: _QUOTE_MAX - 3]}..."
 
 
+def _take_criterion_line(criteria: list[Criterion], line: str) -> bool:
+    """Add one ``- [ ]`` item, or join a continuation to the last; False otherwise."""
+    match = CRITERION_ITEM.match(line)
+    if match:
+        ticked = match.group(1) in {"x", "X"}
+        criteria.append(Criterion(n=len(criteria) + 1, ticked=ticked, text=match.group(2).strip()))
+        return True
+    continuation = _CONTINUATION.match(line)
+    if not (continuation and criteria):
+        return False
+    last = criteria[-1]
+    joined = f"{last.text} {continuation.group(1).strip()}"
+    criteria[-1] = Criterion(n=last.n, ticked=last.ticked, text=joined)
+    return True
+
+
 def _read_criteria(lines: list[str] | None) -> tuple[tuple[Criterion, ...], str | None]:
     """One criteria section: the items, and the fault's words, or None when clean.
 
@@ -422,31 +438,24 @@ def _read_criteria(lines: list[str] | None) -> tuple[tuple[Criterion, ...], str 
     unreadable: str | None = None
     first_note: str | None = None
     for line in lines:
-        match = CRITERION_ITEM.match(line)
-        if match:
-            criteria.append(
-                Criterion(
-                    n=len(criteria) + 1,
-                    ticked=match.group(1) in {"x", "X"},
-                    text=match.group(2).strip(),
-                )
-            )
-            continue
-        continuation = _CONTINUATION.match(line)
-        if continuation and criteria:
-            last = criteria[-1]
-            joined = f"{last.text} {continuation.group(1).strip()}"
-            criteria[-1] = Criterion(n=last.n, ticked=last.ticked, text=joined)
+        if _take_criterion_line(criteria, line):
             continue
         if _LIST_LIKE.match(line.strip()):
             unreadable = unreadable or line
         else:
             first_note = first_note or line
+    return tuple(criteria), _criteria_fault(criteria, unreadable, first_note)
+
+
+def _criteria_fault(criteria: list[Criterion], unreadable: str | None, first_note: str | None) -> str | None:
+    """The fault's words for a read criteria section, quoting the line it stopped on."""
     if unreadable is not None:
-        return tuple(criteria), f'{FAULT_WORDS["no_criteria"]}: cannot read "{_quoted(unreadable)}"'
-    if not criteria and first_note is not None:
-        return (), f'{FAULT_WORDS["no_criteria"]}: no "- [ ]" item, only "{_quoted(first_note)}"'
-    return tuple(criteria), None if criteria else FAULT_WORDS["no_criteria"]
+        return f'{FAULT_WORDS["no_criteria"]}: cannot read "{_quoted(unreadable)}"'
+    if criteria:
+        return None
+    if first_note is not None:
+        return f'{FAULT_WORDS["no_criteria"]}: no "- [ ]" item, only "{_quoted(first_note)}"'
+    return FAULT_WORDS["no_criteria"]
 
 
 def _read_files(lines: list[str] | None) -> tuple[tuple[str, ...], bool]:
