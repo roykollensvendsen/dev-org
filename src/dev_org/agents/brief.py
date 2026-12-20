@@ -28,6 +28,20 @@ GROWTH_RULE: Final = (
     f"and calls. Run `{RATCHET_TEST}` before you finish."
 )
 
+#: The check that refuses a module whose upward imports, cycles or complex
+#: functions rose from the main it started from (acceptance A87).
+QUALITY_RATCHET_TEST: Final = "tests/test_quality_ratchet.py"
+
+#: On 20 December PR #2104 (issue #2097) put a new module in the agents layer
+#: that imported the core, and only CI ran the quality ratchet that refuses it.
+LAYER_RULE: Final = (
+    "A module may not import a module of a higher layer (the order is in "
+    "`src/dev_org/core/quality_profile.py`; the agents may read core-common but "
+    "never the rest of the core): put a rule the agents need in the core's "
+    f"common part, or let the caller pass it in. Run `{QUALITY_RATCHET_TEST}` "
+    "before you finish."
+)
+
 #: On 16 December a delivery for issue #697 edited a source file with a shell
 #: script whose text named the GitHub App key file; the credential guard refused it
 #: twice and the delivery was lost (t-GH-1144).
@@ -93,6 +107,8 @@ MECHANICAL_FAULTS_RULE: Final = (
     + ", ".join(f"`{name}`" for name in NEVER_STAGED)
     + ". "
     + GROWTH_RULE
+    + " "
+    + LAYER_RULE
     + " "
     + EDITING_RULE
     + " "

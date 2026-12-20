@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pathlib
+
 from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.brief import GROWTH_RULE, MECHANICAL_FAULTS_RULE, RATCHET_TEST
+from dev_org.agents.brief import GROWTH_RULE, LAYER_RULE, MECHANICAL_FAULTS_RULE, RATCHET_TEST
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 
 
@@ -23,3 +25,21 @@ def test_both_engines_carry_the_rule() -> None:
     assert GROWTH_RULE in claude
     acp = AcpAdapter(command="fake-acp", version="test").delivery_directive()
     assert GROWTH_RULE in acp
+
+
+def test_the_brief_names_every_ratchet_test_in_the_repository() -> None:
+    """On 20 December PR #2104 (issue #2097) went red on the quality ratchet the brief never named.
+
+    The engine ran the one ratchet its brief told it to and pushed four new
+    upward imports; only CI ran ``tests/test_quality_ratchet.py``.
+    """
+    tests = pathlib.Path(__file__).parent
+    ratchets = sorted(f"tests/{path.name}" for path in tests.glob("test_*ratchet*.py"))
+    assert ratchets, "no ratchet test found next to this test"
+    missing = [name for name in ratchets if name not in MECHANICAL_FAULTS_RULE]
+    assert not missing, f"the engine brief never names {missing}"
+
+
+def test_the_rule_says_a_lower_layer_may_not_import_a_higher_one() -> None:
+    assert "higher layer" in LAYER_RULE
+    assert LAYER_RULE in MECHANICAL_FAULTS_RULE
