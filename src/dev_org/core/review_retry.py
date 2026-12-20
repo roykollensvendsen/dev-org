@@ -25,6 +25,7 @@ from dev_org.core.burst_limit import MIN_WAIT, burst_wait, refusal, refused
 from dev_org.core.ready_pr_guard import conflict_already_tried, holds_ready_pr, ready_withheld
 from dev_org.core.sent_back import (
     CONFLICT_EVENT,
+    LIKENESS_EVENT,
     REVIEW_EVENT,
     REVIEW_HEADING,
     Review,
@@ -42,7 +43,10 @@ if TYPE_CHECKING:
 #: and a conflict with main the merge pass handed to the engine (issue #1673): the
 #: delivery gives the conflict to the engine instead of stopping on the ready PR, so
 #: the pick no longer ends at once as issue #1550's did with PR #1633 (issue #1648).
-READY_RELEASES = frozenset({REVIEW_EVENT, CONFLICT_EVENT, "ci.handback", "ci.handback_gave_up"})
+#: A person's ``likeness:no`` on a held view PR goes back the same way (issue #2191).
+READY_RELEASES = frozenset(
+    {REVIEW_EVENT, CONFLICT_EVENT, LIKENESS_EVENT, "ci.handback", "ci.handback_gave_up"}
+)
 #: The event written once when an issue's open pull request stays unreadable (issue #1593).
 UNREADABLE_EVENT = "delivery.pr_unreadable"
 #: How many looks in a row a pull request may be unreadable before a person is told.

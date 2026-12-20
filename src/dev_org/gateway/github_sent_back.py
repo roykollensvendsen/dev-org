@@ -15,7 +15,15 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.sent_back import CONFLICT_EVENT, Review, SentBack, changes_requested
+from dev_org.core.sent_back import (
+    CONFLICT_EVENT,
+    LIKENESS_EVENT,
+    LIKENESS_HEADING,
+    LIKENESS_MARK,
+    Review,
+    SentBack,
+    changes_requested,
+)
 from dev_org.gateway.conflict_hunks import trial_rebase_hunks
 
 if TYPE_CHECKING:
@@ -202,7 +210,17 @@ def _conflict_sent_back(reader: PullRequestReader, number: str, head: str) -> Se
     bodies = [str(body) for body in comments(number)]
     unanswered = [body for body in bodies if f"{CONFLICT_MARK}{head} -->" in body]
     if not unanswered:
-        return None
+        return _likeness_sent_back(bodies, number, head)
     review = Review(state="CONFLICT", submitted_at=head, body=unanswered[-1], review_id=f"conflict-{head}")
     lead = f"PR #{number} conflicts with main and was sent back:"
     return SentBack(pr=number, review=review, event=CONFLICT_EVENT, heading=CONFLICT_HEADING, lead=lead)
+
+
+def _likeness_sent_back(bodies: Sequence[str], number: str, head: str) -> SentBack | None:
+    """The ``likeness:no`` send-back on the current head, with the person's comment (issue #2191)."""
+    unanswered = [body for body in bodies if f"{LIKENESS_MARK}{head} -->" in body]
+    if not unanswered:
+        return None
+    review = Review(state="LIKENESS_NO", submitted_at=head, body=unanswered[-1], review_id=f"likeness-{head}")
+    lead = f"PR #{number} does not look like the demo and was sent back:"
+    return SentBack(pr=number, review=review, event=LIKENESS_EVENT, heading=LIKENESS_HEADING, lead=lead)
