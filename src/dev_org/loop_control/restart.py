@@ -15,7 +15,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, settings
+from dev_org import cli_errors, settings
 from dev_org.loop_control import start_loop, stop_loop
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ def update_engine(args: argparse.Namespace, *, live_count: Callable[[], int]) ->
     live = live_count()
     if live > 0:
         message = f"stop first: {live} session(s) running"
-        raise cli_shell.wrong_state(
+        raise cli_errors.wrong_state(
             message,
             why="an upgrade cannot land under a live delivery engine",
             next_step="dev-org stop && dev-org update",
@@ -85,7 +85,7 @@ def update_engine(args: argparse.Namespace, *, live_count: Callable[[], int]) ->
     engine = shutil.which("opencode")
     if engine is None:
         message = "opencode is not installed (nothing to upgrade)"
-        raise cli_shell.failed(
+        raise cli_errors.failed(
             message,
             next_step="install the opencode engine, then dev-org update",
         )
@@ -100,15 +100,15 @@ def update_engine(args: argparse.Namespace, *, live_count: Callable[[], int]) ->
         )
     except OSError as error:
         message = f"opencode upgrade could not run: {error}"
-        raise cli_shell.failed(message) from None
+        raise cli_errors.failed(message) from None
     except subprocess.TimeoutExpired as error:
         message = f"opencode upgrade ran past its bound: {error}"
-        raise cli_shell.failed(message) from None
+        raise cli_errors.failed(message) from None
     journal_restart_step("update", f"upgraded opencode to {target}")
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip().splitlines()
         message = f"opencode upgrade failed (exit {done.returncode})"
-        raise cli_shell.failed(
+        raise cli_errors.failed(
             message,
             why=detail[-1] if detail else "the upgrade returned a non-zero exit",
             next_step="dev-org doctor",
