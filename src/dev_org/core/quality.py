@@ -159,6 +159,8 @@ class _Tally:
     branches_cov: int = 0
     cov_files: int = 0
     unmeasured: set[str] = field(default_factory=set)
+    #: ``path:function`` and complexity of each function over the complexity limit.
+    complex: list[tuple[str, int]] = field(default_factory=list)
 
     def add(self, other: _Tally) -> None:
         for name in ("files", "lines", "big_files", "big_lines", "long", "stmts", "covered", "branches"):
@@ -183,11 +185,17 @@ class _Tally:
         if facts.functions is None or any(f.complexity is None for f in facts.functions):
             self.unmeasured.add("functions")
         else:
-            for func in facts.functions:
-                self.cc.append(func.complexity or 0)
-                self.long += func.lines > self.limits["long_function"]
+            self._read_functions(facts)
         if facts.imports is None:
             self.unmeasured.add("imports")
+
+    def _read_functions(self, facts: FileFacts) -> None:
+        for func in facts.functions or ():
+            cc = func.complexity or 0
+            self.cc.append(cc)
+            self.long += func.lines > self.limits["long_function"]
+            if cc > self.limits["complex"]:
+                self.complex.append((f"{facts.path}:{func.name}", cc))
 
 
 def _coverage_of(path: Path, cov: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -241,6 +249,17 @@ def _grades(
     letters = ["ABCDE".index(v) for k, v in grades.items() if v and k in profile.overall]
     overall = "ABCDE"[min(4, int(statistics.mean(letters) + 0.5))] if letters else None
     return grades, overall
+
+
+def _complex(tally: _Tally) -> dict[str, list[dict[str, Any]]]:
+    """The functions behind ``over_10`` and ``over_20``, so a refusal can name them (issue #2045)."""
+    if "functions" in tally.unmeasured:
+        return {}
+    limit = tally.limits["complex"]
+    return {
+        name: [{"function": f, "complexity": c} for f, c in tally.complex if c > bound]
+        for name, bound in (("over_10", limit), ("over_20", 2 * limit))
+    }
 
 
 def _record(tally: _Tally, coupling: int | None, extra: dict[str, Any], profile: Profile) -> dict[str, Any]:
@@ -353,6 +372,7 @@ def _document(
             "upward_imports": None if blind else upward[name],
             "in_cycle": name in in_cycle,
             **held[name].record(),
+            "complex": _complex(tally),
         }
         coupling = None if blind else upward[name] + (name in in_cycle) + held[name].weight()
         modules.append(_record(tally, coupling, extra, profile))
@@ -504,6 +524,56 @@ def _fold(old: dict[str, Any], bar: dict[str, Any]) -> None:
         if old[name] is not None and bar[name] is not None:
             join = max if name == "in_cycle" else operator.add
             bar[name] = join(int(bar[name]), int(old[name]))
+
+
+def causes(
+    base: dict[str, Any], head: dict[str, Any], mod: str, name: str, moved: dict[str, str] | None = None
+) -> list[str]:
+    """The functions of ``head``'s ``mod`` that made ``name`` rise: new ones, or with a changed complexity.
+
+    A function counts as held from ``base`` when a function of the same name
+    and complexity was over the bar in ``mod`` or in a module that moved into
+    it, so a moved file names none of its functions (issue #2045).
+    """
+    held = {_key(e) for e in _functions(base, _sources(head, mod, moved or {}), name)}
+    return [
+        f"{e['function']} ({e['complexity']})" for e in _functions(head, {mod}, name) if _key(e) not in held
+    ]
+
+
+def _sources(head: dict[str, Any], mod: str, moved: dict[str, str]) -> set[str]:
+    """``mod`` and the modules gone from ``head`` whose files moved into it."""
+    present = {m["module"] for m in head["modules"]}
+    return {mod} | {g for g, into in moved.items() if into == mod and g not in present}
+
+
+def _functions(doc: dict[str, Any], modules: set[str], name: str) -> list[dict[str, Any]]:
+    """The functions behind ``name`` in ``modules`` of ``doc``."""
+    return [e for m in doc["modules"] if m["module"] in modules for e in _entries(m, name)]
+
+
+def _entries(module: dict[str, Any], name: str) -> list[dict[str, Any]]:
+    """A module record's functions behind ``name``; a document from before issue #2045 has none."""
+    return list(module.get("complex", {}).get(name, []))
+
+
+def _key(entry: dict[str, Any]) -> tuple[str, int]:
+    return _bare(entry["function"]), int(entry["complexity"])
+
+
+def _bare(label: str) -> str:
+    """The function's name from a ``path:function`` label, so a moved file keeps its functions."""
+    return label.rsplit(":", 1)[-1]
+
+
+def describe(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> str:
+    """One line per worsening: the module, the measure, the old and new value, and the functions behind it."""
+    lines = []
+    for mod, name, old, new in worsenings(base, head, moved):
+        line = f"module {mod}: {name} rose from {old} to {new}"
+        named = causes(base, head, mod, name, moved)
+        lines.append(line + (f" (split: {', '.join(named)})" if named else ""))
+    return "\n".join(lines)
 
 
 def read_history(path: Path) -> list[dict[str, Any]]:
