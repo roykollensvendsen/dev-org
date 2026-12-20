@@ -156,3 +156,28 @@ def test_the_loop_notices_each_issue_of_lesson_2171_and_splits_a_late_rerun(tmp_
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert flow_diagnosis.issue_durations(read_trace(trace), 1699) == [1243, 1230, 3508]
     assert evidence_split.time_split_issues(base, ["1699"], trace) == ("1699",)
+
+
+def test_the_loop_gives_issue_2181_more_time_after_it_ran_1635_s(tmp_path: pathlib.Path) -> None:
+    """Issue #2181 ran 1311 s, then 1635 s of 1320 s (lesson issue #2206): more time next, then a split."""
+    trace = tmp_path / "follow.jsonl"
+    first, second = "a-t-GH-2181-802700ef52e6", "a-t-GH-2181-f08a3d305087"
+    budget = flow_diagnosis.DEFAULT_BUDGET_S
+    bases = (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits(""))
+    lines = _attempt_events(2181, first, "2026-12-20T15:00:00+00:00", "2026-12-20T15:21:51+00:00", pr=False)
+    lines += _attempt_events(2181, second, "2026-12-20T16:00:00+00:00", "2026-12-20T16:27:15+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    durations = flow_diagnosis.issue_durations(read_trace(trace), 2181)
+    assert durations == [1311, 1635]
+    # The second run went past its whole time: the loop notices and doubles the next attempt's time.
+    assert limits.keeps_running_to_time(durations, budget)
+    for base in bases:
+        assert attempt_time.for_issue(base, trace, "GH-2181") == 2 * base.attempt_time_s
+        assert limits.time_verdict(base, durations, judged_s=budget) == "more"
+        assert evidence_split.time_split_issues(base, ["2181"], trace) == ()
+    # A third late run, with twice the time, asks the split step for a split.
+    lines += _attempt_events(
+        2181, "a-t-GH-2181-4e5f60718293", "2026-12-20T18:00:00+00:00", "2026-12-20T18:45:00+00:00", pr=False
+    )
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert evidence_split.time_split_issues(limits.parse_limits(""), ["2181"], trace) == ("2181",)
