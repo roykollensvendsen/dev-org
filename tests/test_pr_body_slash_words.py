@@ -21,8 +21,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 import check_pr_body
 from test_pr_body_refused import OUTCOMES, VERIFICATION, _Writer
 
-from dev_org.core.delivery import DeliveryError
-
 BODY = """## Intent
 
 {intent}
@@ -119,9 +117,11 @@ def test_a_rebuilt_body_failing_only_on_a_path_opens_as_a_draft() -> None:
     assert body.rstrip().endswith("Closes #1416")
 
 
-def test_a_rebuilt_body_with_another_fault_still_opens_nothing() -> None:
-    """AC2: any fault besides a path in the intent still refuses the delivery."""
+def test_a_rebuilt_body_with_another_fault_also_opens_as_a_draft() -> None:
+    """Any fault left in dev-org's own text opens a draft with it listed (issue #2263)."""
     writer = _PathWriter(["fault: the intent holds a path ('x/y')", "fault: no 'Made by' line"])
 
-    with pytest.raises(DeliveryError, match="pr-body check"):
-        _mend(writer)
+    body, draft = _mend(writer)
+
+    assert draft
+    assert "fault: no 'Made by' line" in body
