@@ -142,6 +142,46 @@ def rank(
     )
 
 
+def finding_count(row: Mapping[str, Any]) -> int:
+    """The findings a module holds: functions too complex, big files, extra jobs, upward imports, a cycle."""
+    jobs = row.get("jobs") if isinstance(row.get("jobs"), dict) else {}
+    counted = ("over_10", "files_over_800", "upward_imports")
+    return (
+        sum(int(row.get(name) or 0) for name in counted)
+        + int((jobs or {}).get("extra_jobs") or 0)
+        + int(bool(row.get("in_cycle")))
+    )
+
+
+def hotspot_scores(doc: Mapping[str, Any], changes: Mapping[str, int]) -> dict[str, int]:
+    """Each module's findings times its changes on main, a quiet module counted as one change."""
+    rows = (row for row in doc.get("modules", []) if finding_count(row))
+    return {row["module"]: finding_count(row) * max(changes.get(row["module"], 0), 1) for row in rows}
+
+
+def hotspots(
+    doc: Mapping[str, Any],
+    changes: Mapping[str, int],
+    deliveries: Mapping[str, Mapping[str, int]],
+) -> list[dict[str, Any]]:
+    """The one ranking (Tornhill): bad code that keeps changing first, bad code nobody touches last."""
+    scores = hotspot_scores(doc, changes)
+    lines = {row["module"]: row.get("lines", 0) for row in doc.get("modules", [])}
+    found = {row["module"]: finding_count(row) for row in doc.get("modules", [])}
+    out = [
+        {
+            "module": mod,
+            "findings": found[mod],
+            "changes": changes.get(mod, 0),
+            "score": score,
+            "lines": lines.get(mod, 0),
+            **dict(deliveries.get(mod, {})),
+        }
+        for mod, score in scores.items()
+    ]
+    return sorted(out, key=lambda r: (-r["score"], -r["findings"], r["module"]))
+
+
 def issue_text(finding: Finding) -> tuple[str, str]:
     """The cleanup issue's title and body, in the slice template's sections."""
     title = f"Clean up {finding.measure} in {finding.module}"[:60]
@@ -192,7 +232,7 @@ def file_worst(
     if measure is None:
         return None
     taken = set(open_titles)
-    for finding in rank(findings(doc, measure), changes, failures):
+    for finding in rank(findings(doc, measure), hotspot_scores(doc, changes), failures):
         title, body = issue_text(finding)
         if title in taken:
             continue
@@ -284,7 +324,7 @@ def groom(
     if measure is None:
         return Groomed(filed, closed)
     prio = priority(doc)
-    for finding in rank(findings(doc, measure), changes, failures):
+    for finding in rank(findings(doc, measure), hotspot_scores(doc, changes), failures):
         if len(still) >= board.limit:
             break
         if finding.key in still:
