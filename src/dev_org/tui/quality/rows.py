@@ -224,6 +224,17 @@ def _pct(value: object) -> str:
     return "not measured" if value is None else f"{float(str(value)):.0f}%"
 
 
+def coupling_words(s: dict[str, Any]) -> str:
+    """What the coupling grade counts, in the words of the demo's bottleneck line (issue #2085)."""
+    pain = s.get("zone_of_pain")
+    pain_count = len(pain) if isinstance(pain, list) else int(s.get("in_pain") or 0)
+    return (
+        f"{s.get('upward_imports', 0)} imports up the layers, "
+        f"{s.get('modules_in_cycles', 0)} modules in cycles, "
+        f"{pain_count} in the zone of pain, {s.get('sdp_clear', 0)} leaning on a less stable module"
+    )
+
+
 def bottleneck(doc: dict[str, Any]) -> str:
     """The one line under the table: the system's grade and its worst dimension, in Rich markup."""
     s = doc.get("system")
@@ -238,7 +249,7 @@ def bottleneck(doc: dict[str, Any]) -> str:
         return f" [b]System {s.get('grade', '?')}[/b]  ·  [dim]? explains[/dim]"
     worst = dims[0]
     why = {
-        "coupling": f"{s.get('upward_imports', 0)} imports point up the layers",
+        "coupling": coupling_words(s),
         "complexity": f"{s.get('over_10', 0)} functions with CC > 10",
         "size": f"{s.get('files_over_800', 0)} files over 800 lines",
         "coverage": f"the tests run {_pct(s.get('coverage'))}",

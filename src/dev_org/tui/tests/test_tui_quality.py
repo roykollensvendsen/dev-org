@@ -325,7 +325,7 @@ def test_the_bottleneck_names_the_worst_dimension() -> None:
     line = quality_rows.bottleneck(doc)
     assert "System C" in line
     assert "coupling E" in line  # coupling wins the tie with size
-    assert "7 imports point up the layers" in line
+    assert "7 imports up the layers, 0 modules in cycles, 0 in the zone of pain" in line
     assert quality_rows.bottleneck({}) == ""
 
 
