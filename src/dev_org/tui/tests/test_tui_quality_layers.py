@@ -53,10 +53,10 @@ def test_the_grid_numbers_each_layer_by_level_and_colours_its_counts() -> None:
     assert _plain(rows["state"])[:2] == [" level 0", "  1 state"]
     assert _plain(rows["support"])[:2] == ["", "  2 support"]
     assert _plain(rows["voice"])[1] == " 13 voice"
-    # Columns carry the same numbers, one column per level with a bar before each but the first.
+    # Columns carry the same numbers in one column, with a bar between levels.
     heads = [label for label, _ in grid.columns[2:]]
-    assert len(heads) == 6
-    assert sum(label.startswith(quality_layers.BAR) for label in heads) == 5
+    assert len(heads) == 1
+    assert heads[0].count(quality_layers.BAR) == 5
     assert [p.plain.strip() for p in _layers(grid.columns)] == [str(n) for n in range(1, 14)]
     # Lines cross in ┼; counts down are green, up red; a layer's own cell is a dot.
     assert any("┼" in c for c in _plain(rows["rule 1"]))
@@ -69,14 +69,17 @@ def test_the_grid_numbers_each_layer_by_level_and_colours_its_counts() -> None:
 
 
 def _layers(row: list[Any]) -> list[Text]:
-    """A grid row's pieces, one per layer column: each level's cell cut at its bar and widths."""
+    """A grid row's pieces, one per layer column: the counts' cell cut at its bars and widths."""
+    cell = row[2]
+    text = Text(cell[0]) if isinstance(cell, tuple) else cell
     out: list[Text] = []
-    for cell in row[2:]:
-        text = Text(cell[0]) if isinstance(cell, tuple) else cell
-        start = len(quality_layers.BAR) if text.plain.startswith(quality_layers.BAR) else 0
-        out += [
-            text[i : i + quality_layers.CELL_W] for i in range(start, len(text.plain), quality_layers.CELL_W)
-        ]
+    i, bar, width = 0, len(quality_layers.BAR), quality_layers.CELL_W
+    while i < len(text.plain):
+        if text.plain.startswith(quality_layers.BAR, i):
+            i += bar
+            continue
+        out.append(text[i : i + width])
+        i += width
     return out
 
 
