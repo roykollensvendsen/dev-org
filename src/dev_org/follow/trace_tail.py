@@ -39,10 +39,14 @@ def record_issue(record: Record) -> int | None:
     looked at the payload alone never saw the delivery end (issue #1600).
     """
     payload = record.get("payload")
-    number = issue_number(payload.get("external_id") if isinstance(payload, dict) else None)
+    external_id = payload.get("external_id") if isinstance(payload, dict) else None
+    number = issue_number(external_id) if external_id else None
     if number is not None:
         return number
-    found = re.fullmatch(r"t-GH-(\d+)", str(record.get("task_id") or ""))
+    task_id = record.get("task_id")
+    if not task_id:
+        return None
+    found = re.fullmatch(r"t-GH-(\d+)", str(task_id))
     return int(found.group(1)) if found else None
 
 
