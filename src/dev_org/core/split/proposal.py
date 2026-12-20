@@ -21,9 +21,11 @@ from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from dev_org.core.spec_surface import SpecSurface
+
+    _ProposalRule = Callable[["SplitProposal", "_Check"], list[str]]
 
 #: A part keeps two or three criteria (BOARD-R5).
 MIN_CRITERIA = 2
@@ -44,7 +46,18 @@ _JSON_FENCE = re.compile(r"```json\n(.*?)```", re.DOTALL)
 
 
 class SplitError(RuntimeError):
-    """A split proposal cannot be carried out; the message says why."""
+    """A split proposal cannot be carried out; the message says why.
+
+    ``step`` names the step of carrying out a split that refused, and
+    ``rules`` the proposal rules that failed, so a failure points at the
+    one named piece that stopped it.
+    """
+
+    def __init__(self, message: str, *, step: str | None = None, rules: tuple[str, ...] = ()) -> None:
+        """Keep the message, the refusing step and the failed rule names."""
+        super().__init__(message)
+        self.step = step
+        self.rules = rules
 
 
 @dataclass(frozen=True)
@@ -266,7 +279,196 @@ def _has_cycle(parts: Sequence[SplitPart]) -> bool:
     return graph.find_circle() is not None
 
 
-def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and field against BOARD-R29; one reader for review
+@dataclass(frozen=True)
+class _Check:
+    """What every proposal rule reads besides the proposal itself."""
+
+    issue: int
+    total_criteria: int
+    target_rules: tuple[str, ...]
+    min_parts: int
+    max_parts: int
+
+
+def _kept_part(proposal: SplitProposal, issue: int) -> int | None:
+    """The number of the part that keeps the issue, or None."""
+    return next((p.part for p in proposal.parts if p.issue == issue), None)
+
+
+def _rule_known_kind(proposal: SplitProposal, _check: _Check) -> list[str]:
+    if proposal.kind in {"split", "finish"}:
+        return []
+    return [f"the proposal kind {proposal.kind!r} is neither split nor finish"]
+
+
+def _rule_finish_keeps_issue(proposal: SplitProposal, _check: _Check) -> list[str]:
+    if proposal.kind != "finish" or all(part.issue is not None for part in proposal.parts):
+        return []
+    return ["a finish proposal creates no new slice, so every part keeps the issue"]
+
+
+def _rule_part_count(proposal: SplitProposal, check: _Check) -> list[str]:
+    if check.min_parts <= len(proposal.parts) <= check.max_parts:
+        return []
+    count = len(proposal.parts)
+    return [f"the proposal has {count} parts, not between {check.min_parts} and {check.max_parts}"]
+
+
+def _rule_part_numbers(proposal: SplitProposal, _check: _Check) -> list[str]:
+    numbers = sorted(part.part for part in proposal.parts)
+    return [] if numbers == list(range(1, len(numbers) + 1)) else ["the part numbers are not 1..N in order"]
+
+
+def _rule_criteria_per_part(proposal: SplitProposal, _check: _Check) -> list[str]:
+    return [
+        f"part {part.part} keeps {len(part.criteria)} criteria, not 2 or 3"
+        for part in proposal.parts
+        if not MIN_CRITERIA <= len(part.criteria) <= MAX_CRITERIA
+    ]
+
+
+def _rule_own_issue(proposal: SplitProposal, check: _Check) -> list[str]:
+    return [
+        f"part {part.part} names issue #{part.issue}, not #{check.issue} or a new slice"
+        for part in proposal.parts
+        if part.issue not in {None, check.issue}
+    ]
+
+
+def _rule_new_slice_title(proposal: SplitProposal, _check: _Check) -> list[str]:
+    return [
+        f"part {part.part} is a new slice with no title"
+        for part in proposal.parts
+        if part.issue is None and not (part.title or "").strip()
+    ]
+
+
+def _rule_title_length(proposal: SplitProposal, _check: _Check) -> list[str]:
+    return [
+        f"part {part.part} has a title over 60 characters ({len(part.title)})"
+        for part in proposal.parts
+        if part.title is not None and len(part.title) > MAX_TITLE_CHARS
+    ]
+
+
+def _rule_expected_files(proposal: SplitProposal, _check: _Check) -> list[str]:
+    return [
+        f"part {part.part} lists {len(part.expected_files)} expected files, at most 8"
+        for part in proposal.parts
+        if len(part.expected_files) > MAX_EXPECTED_FILES
+    ]
+
+
+def _rule_builds_on_issue(proposal: SplitProposal, check: _Check) -> list[str]:
+    """Building on the part that keeps the issue means depending on the issue.
+
+    The slice must say so, or the dependency is lost when the part numbers
+    are resolved to issue numbers at carry-out (BOARD-R29).
+    """
+    kept = _kept_part(proposal, check.issue)
+    if kept is None:
+        return []
+    return [
+        f"part {part.part} builds on #{check.issue} but does not depend on it"
+        for part in proposal.parts
+        if part.part != kept and kept in part.depends_on_parts and check.issue not in part.depends_on
+    ]
+
+
+def _rule_kept_not_dependent(proposal: SplitProposal, check: _Check) -> list[str]:
+    return [
+        f"part {part.part} keeps #{check.issue} and also depends on it"
+        for part in proposal.parts
+        if part.issue == check.issue and check.issue in part.depends_on
+    ]
+
+
+def _rule_dependencies_exist(proposal: SplitProposal, _check: _Check) -> list[str]:
+    numbers = {part.part for part in proposal.parts}
+    errors: list[str] = []
+    for part in proposal.parts:
+        for dependency in part.depends_on_parts:
+            if dependency == part.part:
+                errors.append(f"part {part.part} depends on itself")
+            elif dependency not in numbers:
+                errors.append(f"part {part.part} depends on part {dependency}, which is not there")
+    return errors
+
+
+def _rule_first_part_whole(proposal: SplitProposal, _check: _Check) -> list[str]:
+    first = next((part for part in proposal.parts if part.part == 1), None)
+    if first is None or not first.depends_on_parts:
+        return []
+    return ["part 1 builds on another part; the first part is the thinnest whole"]
+
+
+def _rule_one_kept_part(proposal: SplitProposal, check: _Check) -> list[str]:
+    if sum(1 for part in proposal.parts if part.issue == check.issue) <= 1:
+        return []
+    return [f"more than one part keeps #{check.issue}"]
+
+
+def _rule_no_circle(proposal: SplitProposal, _check: _Check) -> list[str]:
+    return ["the parts depend on each other in a circle"] if _has_cycle(proposal.parts) else []
+
+
+def _rule_criteria_covered(proposal: SplitProposal, check: _Check) -> list[str]:
+    placed = (n for part in proposal.parts for n in part.criteria)
+    return _coverage_errors(placed, range(1, check.total_criteria + 1), what="criterion")
+
+
+def _rule_target_rules_covered(proposal: SplitProposal, check: _Check) -> list[str]:
+    if not check.target_rules:
+        return []
+    return _coverage_errors(_claimed_rules(proposal), check.target_rules, what="rule")
+
+
+def _rule_only_target_rules(proposal: SplitProposal, check: _Check) -> list[str]:
+    foreign = set(_claimed_rules(proposal)) - set(check.target_rules)
+    return [f"rule {rule} is not a target rule of the surface" for rule in sorted(foreign)]
+
+
+def _claimed_rules(proposal: SplitProposal) -> list[str]:
+    """Every target rule the parts claim, once per claim."""
+    return [rule for part in proposal.parts for rule in part.rules]
+
+
+#: Rules every proposal meets, by name: the name is what a refusal shows.
+_ANY_KIND_RULES: tuple[tuple[str, _ProposalRule], ...] = (
+    ("known-kind", _rule_known_kind),
+    ("finish-keeps-issue", _rule_finish_keeps_issue),
+)
+
+#: Rules a ``split`` proposal meets on top (BOARD-R29, BOARD-R5, BOARD-R27).
+_SPLIT_RULES: tuple[tuple[str, _ProposalRule], ...] = (
+    ("part-count", _rule_part_count),
+    ("part-numbers", _rule_part_numbers),
+    ("criteria-per-part", _rule_criteria_per_part),
+    ("own-issue", _rule_own_issue),
+    ("new-slice-title", _rule_new_slice_title),
+    ("title-length", _rule_title_length),
+    ("expected-files", _rule_expected_files),
+    ("builds-on-issue", _rule_builds_on_issue),
+    ("kept-not-dependent", _rule_kept_not_dependent),
+    ("dependencies-exist", _rule_dependencies_exist),
+    ("first-part-whole", _rule_first_part_whole),
+    ("one-kept-part", _rule_one_kept_part),
+    ("no-circle", _rule_no_circle),
+    ("criteria-covered", _rule_criteria_covered),
+    ("target-rules-covered", _rule_target_rules_covered),
+    ("only-target-rules", _rule_only_target_rules),
+)
+
+#: The name of every proposal rule, in the order they are checked.
+PROPOSAL_RULES: tuple[str, ...] = tuple(name for name, _ in (*_ANY_KIND_RULES, *_SPLIT_RULES))
+
+
+def _rules_for(kind: str) -> tuple[tuple[str, _ProposalRule], ...]:
+    """The named rules a proposal of this kind must meet."""
+    return (*_ANY_KIND_RULES, *_SPLIT_RULES) if kind == "split" else _ANY_KIND_RULES
+
+
+def validate_proposal(  # noqa: PLR0913 - the BOARD-R29 inputs; keyword-only callers
     proposal: SplitProposal,
     *,
     issue: int,
@@ -287,74 +489,28 @@ def validate_proposal(  # noqa: C901, PLR0912, PLR0913 - walks every part and fi
     in a circle. The first part builds on no other part: it is the thinnest
     whole that works end to end (BOARD-R27), in the order the session
     numbered them.
+
+    Each rule is its own small function, named in :data:`PROPOSAL_RULES`;
+    every fault in the message carries the name of the rule it broke, and
+    the raised error lists the failed rule names in ``rules``.
     """
+    check = _Check(
+        issue=issue,
+        total_criteria=total_criteria,
+        target_rules=tuple(target_rules),
+        min_parts=min_parts,
+        max_parts=max_parts,
+    )
     errors: list[str] = []
-    if proposal.kind not in {"split", "finish"}:
-        errors.append(f"the proposal kind {proposal.kind!r} is neither split nor finish")
-    if proposal.kind == "finish" and any(part.issue is None for part in proposal.parts):
-        errors.append("a finish proposal creates no new slice, so every part keeps the issue")
-    if proposal.kind == "split":
-        if not min_parts <= len(proposal.parts) <= max_parts:
-            errors.append(
-                f"the proposal has {len(proposal.parts)} parts, not between {min_parts} and {max_parts}"
-            )
-        numbers = [part.part for part in proposal.parts]
-        if sorted(numbers) != list(range(1, len(numbers) + 1)):
-            errors.append("the part numbers are not 1..N in order")
-        kept_part_no = next((p.part for p in proposal.parts if p.issue == issue), None)
-        for part in proposal.parts:
-            if not MIN_CRITERIA <= len(part.criteria) <= MAX_CRITERIA:
-                errors.append(f"part {part.part} keeps {len(part.criteria)} criteria, not 2 or 3")
-            if part.issue is not None and part.issue != issue:
-                errors.append(f"part {part.part} names issue #{part.issue}, not #{issue} or a new slice")
-            if part.issue is None and not (part.title or "").strip():
-                errors.append(f"part {part.part} is a new slice with no title")
-            if part.title is not None and len(part.title) > MAX_TITLE_CHARS:
-                errors.append(f"part {part.part} has a title over 60 characters ({len(part.title)})")
-            if len(part.expected_files) > MAX_EXPECTED_FILES:
-                errors.append(f"part {part.part} lists {len(part.expected_files)} expected files, at most 8")
-            if (
-                kept_part_no is not None
-                and part.part != kept_part_no
-                and kept_part_no in part.depends_on_parts
-                and issue not in part.depends_on
-            ):
-                # Building on the part that keeps the issue means building
-                # on the issue itself: the slice must say so, or the
-                # dependency is lost when the part numbers are resolved
-                # to issue numbers at carry-out (BOARD-R29).
-                errors.append(f"part {part.part} builds on #{issue} but does not depend on it")
-            if part.issue == issue and issue in part.depends_on:
-                errors.append(f"part {part.part} keeps #{issue} and also depends on it")
-            for dependency in part.depends_on_parts:
-                if dependency == part.part:
-                    errors.append(f"part {part.part} depends on itself")
-                elif dependency not in numbers:
-                    errors.append(f"part {part.part} depends on part {dependency}, which is not there")
-        if 1 in numbers:
-            first = next(part for part in proposal.parts if part.part == 1)
-            if first.depends_on_parts:
-                errors.append("part 1 builds on another part; the first part is the thinnest whole")
-        if sum(1 for part in proposal.parts if part.issue == issue) > 1:
-            errors.append(f"more than one part keeps #{issue}")
-        if _has_cycle(proposal.parts):
-            errors.append("the parts depend on each other in a circle")
-        errors.extend(
-            _coverage_errors(
-                (n for part in proposal.parts for n in part.criteria),
-                range(1, total_criteria + 1),
-                what="criterion",
-            )
-        )
-        rules = [rule for part in proposal.parts for rule in part.rules]
-        errors.extend(_coverage_errors(rules, target_rules, what="rule") if target_rules else [])
-        errors.extend(
-            f"rule {rule} is not a target rule of the surface"
-            for rule in sorted(set(rules) - set(target_rules))
-        )
+    failed: list[str] = []
+    for name, rule in _rules_for(proposal.kind):
+        faults = rule(proposal, check)
+        if faults:
+            failed.append(name)
+            errors.extend(f"{fault} [rule: {name}]" for fault in faults)
     if errors:
         msg = "the split proposal does not cover the issue: " + "; ".join(errors)
-        raise SplitError(msg)
+        raise SplitError(msg, step="check the proposal", rules=tuple(failed))
 
 
 def build_surface_proposal(  # noqa: PLR0913 - the surface-grouping inputs; keyword-only callers
