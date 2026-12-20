@@ -2,7 +2,8 @@
 
 Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality`,
 and reads line and branch coverage from ``coverage.json`` when the checkout has
-one. ``--json`` prints the whole ``dev-org.quality.v1`` document. ``--record``
+one. ``--json`` prints the whole ``dev-org.quality.v1`` document, and
+``--hotspots`` the Hotspots ranking the Quality tab shows (issue #2214). ``--record``
 appends the system's record for the checked-out commit to the history file in
 the state folder, once per commit; ``--history`` prints that file.
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -18,7 +20,14 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality, quality_history, quality_jobs, quality_profile
+from dev_org.core import (
+    quality,
+    quality_deliveries,
+    quality_groom,
+    quality_history,
+    quality_jobs,
+    quality_profile,
+)
 from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:
@@ -30,6 +39,8 @@ HISTORY_FILE = quality.HISTORY_FILE
 DOCUMENTS_DIR = quality.DOCUMENTS_DIR
 #: The coverage.py JSON report read when the checkout has one.
 COVERAGE_FILE = "coverage.json"
+#: The schema of the document ``--hotspots --json`` prints (issue #2214).
+HOTSPOTS_SCHEMA = "dev-org.quality-hotspots.v1"
 
 
 def history_path() -> Path:
@@ -100,6 +111,19 @@ def _sources(names: list[str]) -> set[str]:
     return {f.removeprefix(prefix) for f in names if f.startswith(prefix) and f.endswith(".py")}
 
 
+def module_changes(commits: list[set[str]], profile: quality_profile.Profile) -> dict[str, int]:
+    """Per module, the commits on main in the last 30 days that changed one of its files."""
+    counts: Counter[str] = Counter()
+    for files in commits:
+        counts.update({quality.module_of(Path(f), profile) for f in files})
+    return dict(counts)
+
+
+def _attach_changes(doc: dict[str, Any], changes: dict[str, int]) -> None:
+    for row in doc.get("modules", []):
+        row["changes"] = changes.get(str(row["module"]), 0)
+
+
 def _job_inputs(checkout: Path, root: Path, profile: quality_profile.Profile) -> quality_jobs.JobInputs:
     adapter = PythonAdapter()
     paths = adapter.files(root)
@@ -128,6 +152,7 @@ def document(checkout: Path) -> dict[str, Any]:
     inputs = _job_inputs(checkout, root, profile)
     quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
+    _attach_changes(doc, module_changes(inputs.commits, profile))
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -158,16 +183,20 @@ def _line(name: str, row: dict[str, Any]) -> str:
 def quality_command(args: argparse.Namespace) -> int:
     """Code quality of this checkout: each module, each layer and the system, graded A to E.
 
-    ``--json`` prints the whole document; ``--record`` appends this commit's
-    record to the history once; ``--history`` prints the history.
+    ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
+    ranking, worst first; ``--record`` appends this commit's record to the
+    history once; ``--history`` prints the history.
     """
     if getattr(args, "history", False):
         _print_history(getattr(args, "module", None))
         return 0
     if getattr(args, "backfill", False):
         return _backfill(getattr(args, "days", None))
+    if getattr(args, "hotspots", False):
+        _print_hotspots(args)
+        return 0
     if getattr(args, "json", False):
-        cli_shell.result(json.dumps(kept_or_measured(Path.cwd()), indent=2))
+        cli_shell.result(json.dumps(as_the_tab_sees_it(Path.cwd()), indent=2))
         return 0
     doc = document(Path.cwd())
     if getattr(args, "record", False):
@@ -208,6 +237,72 @@ def kept_or_measured(checkout: Path) -> dict[str, Any]:
     if doc["commit"]:
         quality.keep_document(documents_path(), doc)
     return doc
+
+
+def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
+    """The kept or measured document with each module's changes and the recent delivery counts.
+
+    A document kept before the changes were measured gets them from main now;
+    the delivery counts come from dev-org's trace, as the Quality tab reads them.
+    """
+    doc = kept_or_measured(checkout)
+    if any("changes" not in row for row in doc.get("modules", [])):
+        _attach_changes(doc, module_changes(main_commits(checkout), quality_profile.load(checkout)))
+    doc["deliveries"] = quality_deliveries.recent()
+    return doc
+
+
+#: The findings each hotspot row lists, by the module row's key and a short label.
+FINDINGS = (
+    ("over_10", "cc>10"),
+    ("noqa", "noqa"),
+    ("functions_over_80", "fn>80"),
+    ("files_over_800", "file>800"),
+    ("upward_imports", "up"),
+    ("extra_jobs", "jobs"),
+)
+
+
+def _found(row: dict[str, Any]) -> dict[str, int]:
+    jobs = row.get("jobs") or {}
+    found = {key: int(row.get(key) or 0) for key, _ in FINDINGS[:-1]}
+    found["extra_jobs"] = int(jobs.get("extra_jobs") or 0)
+    return found
+
+
+def hotspot_rows(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Hotspots ranking, worst first, with each module's grades and findings beside it."""
+    rows = {str(m["module"]): m for m in doc.get("modules", [])}
+    changes = {name: int(row.get("changes") or 0) for name, row in rows.items()}
+    ranked = quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
+    return [
+        {
+            **h,
+            "grade": rows[h["module"]].get("grade"),
+            "grades": rows[h["module"]].get("grades") or {},
+            "found": _found(rows[h["module"]]),
+        }
+        for h in ranked
+    ]
+
+
+def hotspot_line(i: int, row: dict[str, Any]) -> str:
+    """One hotspot as a line: rank, module, score, changes, grades and findings."""
+    grades = " ".join(f"{k} {v or '-'}" for k, v in row["grades"].items())
+    found = " ".join(f"{label} {row['found'][key]}" for key, label in FINDINGS)
+    head = f"{i:>3}  {row['module']:<28} score {row['score']:>5}  chg {row['changes']:>3}"
+    return f"{head}  find {row['findings']:>3}  [{found}]  {grades}"
+
+
+def _print_hotspots(args: argparse.Namespace) -> None:
+    doc = as_the_tab_sees_it(Path.cwd())
+    rows = hotspot_rows(doc)
+    if getattr(args, "json", False):
+        out = {"schema": HOTSPOTS_SCHEMA, "commit": doc.get("commit", ""), "hotspots": rows}
+        cli_shell.result(json.dumps(out, indent=2))
+        return
+    for i, row in enumerate(rows, 1):
+        cli_shell.result(hotspot_line(i, row))
 
 
 def _print_lines(doc: dict[str, Any]) -> None:
