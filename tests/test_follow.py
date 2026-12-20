@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from dev_org import cli, service
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.sinks.records import log_store
 
 
 def _picked(issue: int, title: str) -> dict[str, object]:
@@ -76,7 +77,7 @@ def test_the_log_shows_start_and_end_lines_with_the_reason_and_no_progress(
     sink("loop.failed", {"external_id": "1", "reason": "engine_died", "error": "engine died"})
     sink("loop.failed", {"external_id": "2", "reason": "no_change", "error": "the engine changed nothing"})
 
-    records = service.log_store().read_all()
+    records = log_store().read_all()
     # Only the translated lifecycle reaches the log: no task.progress row.
     assert [record.event_type for record in records] == [
         "delivery.picked",
@@ -145,7 +146,7 @@ def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> Non
         },
     )
 
-    records = service.log_store().read_all()
+    records = log_store().read_all()
     assert [record.event_type for record in records] == ["pr.merged"]
     assert records[0].payload["pr"] == 733
     assert records[0].payload["merge_commit"] == "abcdef0123456789abcdef0123456789abcdef01"

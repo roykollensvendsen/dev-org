@@ -13,9 +13,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli
 from dev_org.core.log import LOG_DIR_ENV, STORE_FILENAME, make_record
 from dev_org.core.log_copy import CopiedLogStore
+from dev_org.sinks.records import log_store
 from dev_org.state.forms import CONFIG_DIR_ENV
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ def hub(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[pathli
 def test_every_append_reaches_the_copy_in_order(hub: tuple[pathlib.Path, pathlib.Path]) -> None:
     """AC1: after each append the copy holds exactly the store's lines, in order."""
     log, copy = hub
-    store = service.log_store()
+    store = log_store()
     assert isinstance(store, CopiedLogStore)
     for issue in (1, 2, 3):
         store.append(_picked(issue))
@@ -72,7 +73,7 @@ def test_an_unwritable_copy_warns_once_and_catches_up(
 ) -> None:
     """AC1: the store write succeeds with one warning; missed lines arrive next time."""
     log, copy = hub
-    store = service.log_store()
+    store = log_store()
     store.append(_picked(1))
     capsys.readouterr()
     blocker = copy.parent
@@ -101,7 +102,7 @@ def test_no_copy_setting_keeps_the_plain_store(
     """Without ``[log] copy`` the hub writes the one store file, as before."""
     monkeypatch.setenv(CONFIG_DIR_ENV, str(tmp_path / "config"))
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
-    assert not isinstance(service.log_store(), CopiedLogStore)
+    assert not isinstance(log_store(), CopiedLogStore)
 
 
 # -- criterion 2: the store is rebuilt from the copy --------------------------
@@ -112,7 +113,7 @@ def test_reconstruct_from_copy_writes_a_lost_store_back(
 ) -> None:
     """AC2: a removed store comes back from the copy, the log reads the same, twice is once."""
     log, _copy = hub
-    store = service.log_store()
+    store = log_store()
     for issue in (1, 2, 3):
         store.append(_picked(issue))
     before = (log / STORE_FILENAME).read_bytes()
@@ -137,7 +138,7 @@ def test_reconstruct_from_copy_refuses_a_store_the_copy_lacks(
 ) -> None:
     """AC2: a store holding a record the copy lacks is left alone, said, and exit 1."""
     log, copy = hub
-    store = service.log_store()
+    store = log_store()
     store.append(_picked(1))
     store.append(_picked(2))
     first = (copy / STORE_FILENAME).read_text(encoding="utf-8").splitlines(keepends=True)[0]

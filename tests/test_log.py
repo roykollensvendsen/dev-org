@@ -27,7 +27,7 @@ from decimal import Decimal
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli
 from dev_org.commands import log as log_cmd
 from dev_org.core import log as log_core
 from dev_org.core import log_view
@@ -54,6 +54,7 @@ from dev_org.core.log import (
     word_for,
 )
 from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.sinks.records import log_store
 
 ROOT = pathlib.Path(__file__).parent.parent
 
@@ -532,10 +533,10 @@ def test_no_refusal_prints_the_store_address(tmp_path) -> None:
 def test_the_service_factory_reads_the_one_setting(tmp_path, monkeypatch) -> None:
     """The composition root chooses the store from the one setting (ADR-DEV-013)."""
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "service-log"))
-    store = service.log_store()
+    store = log_store()
     assert store.place == tmp_path / "service-log"
     assert store.append(_picked()).seq == 1
-    assert service.log_store(tmp_path / "elsewhere").place == tmp_path / "elsewhere"
+    assert log_store(tmp_path / "elsewhere").place == tmp_path / "elsewhere"
 
 
 # -- the log survives a torn write: atomic append, a torn tail is skipped (LOG-R32)
