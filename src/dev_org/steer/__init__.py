@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from dev_org import cli_shell, issued_tokens
+from dev_org import cli_errors, issued_tokens
 from dev_org.follow.watch import _durable_events
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.profile import hub_credentialed, require_hub_dsn
@@ -222,7 +222,7 @@ def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext:
         return verify_identity(claims)
     except IdentityDeniedError as error:
         message = f"you may not use {verb} here"
-        raise cli_shell.not_allowed(
+        raise cli_errors.not_allowed(
             message,
             why=str(error),
             next_step="on the hub, run this as the operator",

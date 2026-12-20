@@ -8,7 +8,7 @@
 [module]
 name = "dev_org.steer"
 uses = [
-    "dev_org.cli_shell",
+    "dev_org.cli_errors",
     "dev_org.follow.watch",
     "dev_org.identity",
     "dev_org.issued_tokens",
