@@ -15,15 +15,17 @@ gives back.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.conflict_give_up import RETURN_LIMIT, count_return, give_up_if_returned
 from dev_org.core.conflict_release import release_if_blocking
 from dev_org.core.conflict_resolve import ENGINE_STEP, NO_STEP, hand_on_any
 from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.core.conflict_release import Wanting
     from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
@@ -43,6 +45,8 @@ class ArmEvery:
     """
 
     ready_wanting: Wanting | None = None
+    #: When an issue's delivery last started, or None; set by the caller that knows the lanes (issue #2088).
+    last_delivered: Callable[[str], datetime | None] | None = None
 
     if TYPE_CHECKING:
         state: MergeState
@@ -158,11 +162,22 @@ class ArmEvery:
             return f"no step after {RETURN_LIMIT} returns, so closed as {given_up}"
         step = hand_on_any(self.gateway, pr.number, self._record)
         if step == ENGINE_STEP:
-            count_return(returns, pr)
+            count_return(returns, pr, self._now(), self._delivered(pr))
         if step != NO_STEP:
             return step
         tag = release_if_blocking(self.gateway, pr, self.ready_wanting, self._record)
         return f"no step, so released as {tag}" if tag else step
+
+    def _now(self) -> datetime:
+        """The moment a return is counted at; a test replaces it with its own clock."""
+        return datetime.now(UTC)
+
+    def _delivered(self, pr: PullRequest) -> datetime | None:
+        """When ``pr``'s issue was last delivered, or None when no caller says."""
+        issue = issue_number_from_branch(pr.branch)
+        if self.last_delivered is None or issue is None:
+            return None
+        return self.last_delivered(issue)
 
     def _arm_one(self, pr: PullRequest, decision: MergeDecision) -> None:
         """Arm one PR under the service identity and write its ``merge.armed``."""
