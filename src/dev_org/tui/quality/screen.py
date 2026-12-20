@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from textual.app import ComposeResult
+    from textual.widget import Widget
 
 #: Reading the kept document waits until the key that showed the tab is drawn (TUI-9).
 READ_AFTER_S = 0.05
@@ -187,7 +188,11 @@ class QualityTab(Vertical, can_focus=True):
         # Hidden until its rows arrive: an empty table still draws every line of its height,
         # which kept the key that shows the tab near 0.2 s on a loaded machine.
         table.display = False
-        self.query_one("#quality_chart", Static).display = False
+        chart = self.query_one("#quality_chart", Static)
+        chart.display = False
+        # The chart holds the focus on the trend: focusing the tab instead restyles every widget in it,
+        # which put the keys onto and off the trend over a tenth of a second.
+        chart.can_focus = True
 
     def draw_chart(self) -> bool:
         """On the trend, hide the table and draw the chart with its small table; False on any other view."""
@@ -338,20 +343,28 @@ class QualityTab(Vertical, can_focus=True):
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
         self.place_cursor(table, here)
-        if self.draw_chart():
-            if table.has_focus:
-                self.focus()
-        elif rows and not table.display:
-            # An empty document has no rows: showing the table would only lay out
-            # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
-            table.display = True
-            if self.has_focus:
-                table.focus()
+        self.hand_focus(table, rows)
         why = self.why_line()
         if why != self.why:
             # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
             self.why = why
             self.query_one("#quality_why", Static).update(why)
+
+    def hand_focus(self, table: DataTable[Any], rows: list[Any]) -> None:
+        """Show the chart or the table, and move the focus to the one shown."""
+        chart = self.query_one("#quality_chart", Static)
+        if self.draw_chart():
+            if table.has_focus:
+                chart.focus()
+            return
+        had = self.has_focus or chart.has_focus
+        if rows and not table.display:
+            # An empty document has no rows: showing the table would only lay out
+            # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
+            table.display = True
+        if had:
+            target: Widget = table if table.display else self
+            target.focus()
 
     def why_line(self) -> str | Text:
         """The line under the view: the ratchet's state, or the system's bottleneck."""
