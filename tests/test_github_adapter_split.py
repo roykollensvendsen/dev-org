@@ -14,7 +14,7 @@ import pathlib
 
 import pytest
 
-from dev_org.core import quality_profile
+from dev_org.core.quality import profile as quality_profile
 from dev_org.gateway.github import GitHubAdapter
 
 FOLDER = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "gateway" / "github"

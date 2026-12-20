@@ -12,7 +12,7 @@ from typing import Any
 
 from rich.text import Text
 
-from dev_org.core import quality_groom
+from dev_org.core.quality import groom as quality_groom
 
 VIEW = "Hotspots"
 TITLE = "Where bad code meets busy code: findings times changes in 30 days, worst first"

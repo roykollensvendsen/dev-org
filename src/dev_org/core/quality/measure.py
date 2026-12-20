@@ -27,8 +27,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import quality_stability as stability
-from dev_org.core.quality_profile import CLEAN, Profile
+from dev_org.core.quality import stability
+from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 

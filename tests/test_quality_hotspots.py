@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core import quality_deliveries, quality_groom
+from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import groom as quality_groom
 from dev_org.tui.quality import hotspots
 
 if TYPE_CHECKING:

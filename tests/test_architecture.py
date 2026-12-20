@@ -40,7 +40,9 @@ import re
 from dev_org.agents import CodexAdapter
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import modules as module_map
-from dev_org.core import ExtensionLifecycle, quality, quality_profile
+from dev_org.core import ExtensionLifecycle
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.gateway import A2AAdapter, GitHubAdapter, RedmineAdapter
 
 ROOT = pathlib.Path(__file__).parent.parent
