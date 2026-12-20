@@ -122,7 +122,8 @@ class QualityTab(Vertical, can_focus=True):
         """A title, the tree, and the line naming the bottleneck."""
         yield Static(quality_head.head({}), id="quality_head")
         yield QualityTable(id="quality_t", cursor_type="row", zebra_stripes=True)
-        funcs: DataTable[Any] = DataTable(id="quality_c", cursor_type="row", zebra_stripes=True)
+        # The grade table's own drawing: it keeps drawn cells across the focus change of 'c'.
+        funcs = QualityTable(id="quality_c", cursor_type="row", zebra_stripes=True)
         funcs.display = False
         yield funcs
         foot = Static("", id="quality_cfoot")
@@ -208,15 +209,21 @@ class QualityTab(Vertical, can_focus=True):
         self.keys[table.cursor_row] = layer  # the cursor stays on the layer it folded
         self.draw()
 
+    @on(DataTable.RowSelected, "#quality_c")
+    def _stay(self, event: DataTable.RowSelected) -> None:
+        """Enter on a function opens nothing yet."""
+        event.stop()
+
     def action_complexity(self) -> None:
         """'c' switches between Summary and Complexity, the worst functions (issue #1699)."""
         tree = self.query_one("#quality_t", DataTable)
         funcs = self.query_one("#quality_c", DataTable)
         foot = self.query_one("#quality_cfoot", Static)
         showing = not funcs.display
-        tree.display = not showing and bool(self.keys)
-        funcs.display = foot.display = showing
-        (funcs if showing else tree).focus()
+        with self.app.batch_update():
+            tree.display = not showing and bool(self.keys)
+            funcs.display = foot.display = showing
+            (funcs if showing else tree).focus()
 
     def action_explain(self) -> None:
         """'?' explains the columns, left to right, and where the system stands."""
