@@ -26,7 +26,6 @@ import subprocess
 import uuid
 from typing import TYPE_CHECKING
 
-from dev_org.core.runner import _git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -38,6 +37,21 @@ SESSION_TIMEOUT_S = 1800
 
 #: The branch the session's worktree is made from.
 BASE = "origin/main"
+
+
+def _git(repo: Path, *args: str) -> str:
+    """One Git command in ``repo``; its stdout, or it raises.
+
+    Kept here rather than borrowed from ``dev_org.core.runner``: an agents
+    adapter may not import the core layer above it (ADR-DEV-012).
+    """
+    done = subprocess.run(  # noqa: S603 - git with our own arguments
+        ["git", "-C", str(repo), *args],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout
 
 
 class ClaudeCodeDiagnosis:
