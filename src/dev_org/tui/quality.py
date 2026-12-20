@@ -24,7 +24,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
-from dev_org.tui import quality_head, quality_rows
+from dev_org.tui import quality_head, quality_modules, quality_rows, quality_views
 from dev_org.tui.quality_table import QualityTable
 
 if TYPE_CHECKING:
@@ -100,7 +100,14 @@ class QualityTab(Vertical, can_focus=True):
     QualityTab #quality_t { height: 1fr; }
     QualityTab #quality_why { height: auto; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("question_mark", "explain", "explain")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("question_mark", "explain", "explain"),
+        # The table moves its cursor sideways on the arrows; here they step between views.
+        Binding("left", "view_step(-1)", "previous view", priority=True, show=False),
+        Binding("right", "view_step(1)", "next view", priority=True, show=False),
+        Binding("s", "sort(1)", "sort", show=False),
+        Binding("S", "sort(-1)", "sort back", show=False),
+    ]
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -111,6 +118,8 @@ class QualityTab(Vertical, can_focus=True):
         self.keys: list[str] = []
         self.reading = False
         self.why = ""
+        self.view = "Summary"
+        self.sort_on = quality_modules.FIRST_SORT
 
     def compose(self) -> ComposeResult:
         """A title, the tree, and the line naming the bottleneck."""
@@ -121,8 +130,7 @@ class QualityTab(Vertical, can_focus=True):
     def on_mount(self) -> None:
         """The columns, before any document arrives."""
         table = self.query_one("#quality_t", DataTable)
-        for label, width in quality_rows.COLUMNS:
-            table.add_column(label, width=width)
+        quality_views.columns(table, self.view, self.sort_on)
         # Hidden until its rows arrive: an empty table still draws every line of its height,
         # which kept the key that shows the tab near 0.2 s on a loaded machine.
         table.display = False
@@ -143,20 +151,22 @@ class QualityTab(Vertical, can_focus=True):
         doc = await self.reader()
         self.reading = False
         self.doc = doc
-        self.query_one("#quality_head", Static).update(quality_head.head(doc))
+        self.query_one("#quality_head", Static).update(quality_views.head(doc, self.view))
         self.draw()
 
     def draw(self) -> None:
-        """Draw the tree of the document, keeping the cursor on the row it was on."""
+        """Draw the chosen view of the document, keeping the cursor on the row it was on."""
         table = self.query_one("#quality_t", DataTable)
         here = self.keys[table.cursor_row] if 0 <= table.cursor_row < len(self.keys) else "system"
-        rows = quality_rows.tree(self.doc, self.open_layers)
+        rows = quality_views.rows(self.doc, self.view, self.open_layers, self.sort_on)
         table.clear()
         for key, cells in rows:
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
         if here in self.keys:
             table.move_cursor(row=self.keys.index(here))
+        elif self.keys:
+            table.move_cursor(row=0)
         if rows and not table.display:
             # An empty document has no rows: showing the table would only lay out
             # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
@@ -177,11 +187,27 @@ class QualityTab(Vertical, can_focus=True):
         """Enter on a layer folds its modules out or in; nothing on this tab opens a screen."""
         event.stop()
         layer = str(event.row_key.value or "").split("/")[0]
-        if not layer or layer == "system":
+        if self.view != "Summary" or not layer or layer == "system":
             return
         self.open_layers = self.open_layers ^ {layer}
         table = self.query_one("#quality_t", DataTable)
         self.keys[table.cursor_row] = layer  # the cursor stays on the layer it folded
+        self.draw()
+
+    def action_view_step(self, step: int) -> None:
+        """Left and right step to the previous or next view this tab has built."""
+        built = quality_views.BUILT
+        self.view = built[(built.index(self.view) + step) % len(built)]
+        self.query_one("#quality_head", Static).update(quality_views.head(self.doc, self.view))
+        quality_views.columns(self.query_one("#quality_t", DataTable), self.view, self.sort_on)
+        self.draw()
+
+    def action_sort(self, step: int) -> None:
+        """'s' sorts a sortable view on the next column, 'S' on the previous one."""
+        if self.view not in quality_views.SORTABLE:
+            return
+        self.sort_on = (self.sort_on + step) % len(quality_modules.COLUMNS)
+        quality_views.columns(self.query_one("#quality_t", DataTable), self.view, self.sort_on)
         self.draw()
 
     def action_explain(self) -> None:
