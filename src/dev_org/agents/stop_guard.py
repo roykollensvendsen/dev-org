@@ -13,6 +13,9 @@ an attempt that found its work already done ended as a draft at 8 of 22
 minutes (issue #1639). A turn whose mandate lists no criteria, such as the
 rebase hand-back, is sent on once when it stops early with no commit, since
 one ended after 111 of 1320 seconds with nothing done (issue #1782).
+A criterion counts as proven only when its ``path::test`` names a test that
+exists, since one attempt reported tests it never wrote and stopped at 280 of
+1320 seconds (issue #2082).
 """
 
 from __future__ import annotations
@@ -67,7 +70,27 @@ def open_criteria(workspace: str, numbers: list[str]) -> list[str]:
     criteria = report.get("criteria") if isinstance(report, dict) else None
     if not isinstance(criteria, dict):
         return list(numbers)
-    return [n for n in numbers if not (isinstance(criteria.get(n), str) and criteria[n].strip())]
+    return [n for n in numbers if not _proves(workspace, criteria.get(n))]
+
+
+def _proves(workspace: str, evidence: object) -> bool:
+    """Whether one criterion's evidence names a test that exists (issue #2082).
+
+    An attempt wrote a report naming tests it had not written and stopped at
+    280 of 1320 seconds, so its delivery became a draft. Evidence in the
+    ``path::test`` form counts only when that file holds that test.
+    """
+    if not isinstance(evidence, str) or not evidence.strip():
+        return False
+    path, sep, rest = evidence.strip().partition("::")
+    if not sep:
+        return True  # free-form evidence: nothing to check it against
+    name = rest.rsplit("::", 1)[-1].split("[", 1)[0].strip()
+    try:
+        text = (pathlib.Path(workspace) / path.strip()).read_text(encoding="utf-8")
+    except OSError, ValueError:
+        return False
+    return bool(name) and re.search(rf"\bdef {re.escape(name)}\b", text) is not None
 
 
 class StopGuard:
@@ -153,6 +176,7 @@ class StopGuard:
         return (
             f"Acceptance criteria {', '.join(missing)} still have no evidence in "
             f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
+            "Evidence is a `path::test` that exists in the workspace. "
             "The whole issue is the goal of this session: take the next open "
             "criterion, commit each small step, and update the report as each "
             "criterion is proven."
