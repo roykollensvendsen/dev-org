@@ -59,7 +59,7 @@ from dev_org.core.board_loop.policy import (
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
-from dev_org.core.limits import Places, lane_refusal, lanes_for
+from dev_org.core.limits import lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
 
 if TYPE_CHECKING:
@@ -68,6 +68,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.log import LoopLog
+    from dev_org.core.places import Places
     from dev_org.core.review_retry import ReviewRetry
 
 #: How long to wait between iterations when the board is fetched again.

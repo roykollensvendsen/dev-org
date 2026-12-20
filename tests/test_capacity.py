@@ -16,9 +16,10 @@ import pytest
 from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import LimitsError, Places, lane_refusal, lanes_for, lanes_line, parse_limits
+from dev_org.core.limits import LimitsError, lane_refusal, lanes_for, lanes_line, parse_limits
+from dev_org.core.places import Places
 from dev_org.runtime import capacity
-from dev_org.runtime.capacity import Machine, count_places
+from dev_org.runtime.capacity import Machine, count_places, default_minimums, minimums_from
 
 _GIB = 1024**3
 SMALL = Machine(cores=1, free_memory=64 * _GIB, free_disk={"scratch": 1 * _GIB})
@@ -166,3 +167,9 @@ def test_the_loop_hook_reads_limits_and_in_flight(tmp_path: Path):
     """AC1/AC2: the measuring hook takes the operator's limits and the in-flight count."""
     hook = capacity.machine_places(tmp_path, parse_limits(""), lambda: 1)
     assert isinstance(hook(), Places)
+
+
+def test_default_minimums_match_the_default_limits(tmp_path: Path) -> None:
+    """Without handed-in limits the counter uses the same figures as an empty ``[limits]`` (issue #2229)."""
+    temp = tmp_path / "temp"
+    assert default_minimums(tmp_path, temp) == minimums_from(parse_limits(""), tmp_path, temp)
