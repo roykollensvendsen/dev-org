@@ -17,16 +17,16 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.conflict_give_up import RETURN_LIMIT, count_return, give_up_if_returned
-from dev_org.core.conflict_release import release_if_blocking
-from dev_org.core.conflict_resolve import ENGINE_STEP, NO_STEP, hand_on_any
+from dev_org.core.merge.conflict_give_up import RETURN_LIMIT, count_return, give_up_if_returned
+from dev_org.core.merge.conflict_release import release_if_blocking
+from dev_org.core.merge.conflict_resolve import ENGINE_STEP, NO_STEP, hand_on_any
 from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from dev_org.core.conflict_release import Wanting
     from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
+    from dev_org.core.merge.conflict_release import Wanting
 
     #: What tending the armed PRs found: an armed PR still in flight (or
     #: None), the PRs disarmed as stuck, and whether a PR merged since.

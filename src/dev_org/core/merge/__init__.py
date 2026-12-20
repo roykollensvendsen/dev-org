@@ -36,7 +36,9 @@ gateway layer (ADR-DEV-011/012).
 
 The folder holds three parts: ``model`` (status, pull request, policy, state
 and its store), ``conflicts`` (how a conflicted PR is repaired) and
-``service`` (the merge service). Callers import from this package.
+``service`` (the merge service). Beside them, ``arm_every`` arms every gated
+PR in one pass, and the ``conflict_*`` modules end, hand on, release or give
+up a PR that conflicts with main. Callers import from this package.
 """
 
 from __future__ import annotations

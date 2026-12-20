@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue
-from dev_org.core.conflict_release import ready_wanting
 from dev_org.core.merge import MergeDecision, MergeState, PullRequest
-from dev_org.core.merge_service import ArmEvery
+from dev_org.core.merge.arm_every import ArmEvery
+from dev_org.core.merge.conflict_release import ready_wanting
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

@@ -17,6 +17,7 @@ from dev_org.core.branches import issue_number_from_branch as _issue_number_from
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.merge import orphaned
+from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.conflicts import (
     _CONFLICT_ACTIONS,
     ConflictResolutionGateway,
@@ -41,7 +42,6 @@ from dev_org.core.merge.model import (
     default_merge_policy,
 )
 from dev_org.core.merge_pass import StallWatch, retry_superseded
-from dev_org.core.merge_service import ArmEvery, no_candidate_reason
 from dev_org.core.red_pr_sweep import left_reason
 from dev_org.core.stale_review import STALE_REASON
 

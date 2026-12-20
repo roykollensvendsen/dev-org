@@ -18,6 +18,17 @@ this folder (slice M1, issue #1637).
 - `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, how a
   conflicted pull request is sorted and repaired.
 - `service.py`: the service that runs the gates and arms a merge.
+- `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
+  request in one pass. It moved here from the top of `core/` with the conflict
+  files below, because it calls them and the merge service calls it.
+- `conflict_end.py`: how a rebase that conflicts ends its attempt: the rebase
+  is undone, the attempt fails `conflict`, and the conflicting files are named.
+- `conflict_give_up.py`: counting how often the merge pass sends a pull
+  request back for the same conflict, and closing it after `RETURN_LIMIT`.
+- `conflict_release.py`: releasing a conflicted pull request that holds files
+  a ready issue needs.
+- `conflict_resolve.py`: handing a pull request the merge pass cannot update
+  on to the conflict step, or back to its engine with the hunks.
 
 ## What it may use
 
