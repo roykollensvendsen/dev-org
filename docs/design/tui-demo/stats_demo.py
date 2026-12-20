@@ -37,6 +37,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from rich.console import Group
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -374,33 +376,38 @@ def failures(rec: Record, start: datetime, end: datetime) -> int:
     return n
 
 
-def _vs(now: float, before: float, fmt: str, better_low: bool = False) -> str:
+@dataclass
+class Figure:
+    """One figure of the box: its name, this window's value, and the span before it."""
+
+    label: str
+    value: str
+    before: str = ""
+    better: bool | None = None  # True green, False red, None plain
+
+
+def _vs(label: str, now: float, before: float, fmt: str, better_low: bool = False, note: str = "") -> Figure:
     """A figure beside the one before it, green when it went the right way."""
-    if now == before:
-        colour = "dim"
-    else:
-        colour = "green" if (now < before) == better_low else "red"
-    return f"[b]{fmt.format(now)}[/b] [{colour}]({fmt.format(before)})[/{colour}]"
+    better = None if now == before else (now < before) == better_low
+    return Figure(label, fmt.format(now) + note, fmt.format(before), better)
 
 
-def effect_line(rec: Record, hours: Hours) -> str:
+def effect_figures(rec: Record, hours: Hours) -> list[Figure]:
     """This window's three effectiveness figures beside the same span just before it."""
     end = hours.start + timedelta(hours=hours.count)
     span = timedelta(hours=hours.count)
     now_s, now_m, now_again = starts_and_merges(rec, hours.start, end)
     was_s, was_m, was_again = starts_and_merges(rec, hours.start - span, hours.start)
     red_now, times_now = red_minutes(rec, hours.start, end)
-    red_was, times_was = red_minutes(rec, hours.start - span, hours.start)
+    red_was, _ = red_minutes(rec, hours.start - span, hours.start)
     fix, iss, none = diagnoses(rec, hours.start, end)
-    fix_was, iss_was, none_was = diagnoses(rec, hours.start - span, hours.start)
-    cells = [
-        f"{_vs(now_m / max(now_s, 1), was_m / max(was_s, 1), '{:.2f}')} merged per start",
-        f"{_vs(now_again, was_again, '{:.0f}', better_low=True)} started again",
-        f"main red {_vs(red_now, red_was, '{:.0f} min', better_low=True)}, {times_now}×",
-        f"{_vs(fix + iss, fix_was + iss_was, '{:.0f}')} diagnosed, {fix} fixed"
-        + (f", [red]{none} no cause[/red]" if none else ""),
+    fix_was, iss_was, _ = diagnoses(rec, hours.start - span, hours.start)
+    return [
+        _vs("Merged/start", now_m / max(now_s, 1), was_m / max(was_s, 1), "{:.2f}"),
+        _vs("Started again", now_again, was_again, "{:.0f}", better_low=True),
+        _vs("Main red", red_now, red_was, "{:.0f} min", better_low=True, note=f" ({times_now}×)" if times_now else ""),
+        _vs("Diagnosed", fix + iss, fix_was + iss_was, "{:.0f}", note=f" ({fix} fixed)"),
     ]
-    return "  [dim]·[/dim]  ".join(cells)
 
 
 @dataclass
@@ -482,7 +489,7 @@ def _fmt_h(h: float) -> str:
     return f"{h * 60:.0f} min" if h < 1 else f"{h:.1f} h"
 
 
-def bottleneck(rec: Record, hours: Hours) -> list[tuple[str, str]]:
+def bottleneck(rec: Record, hours: Hours) -> Box:
     since = hours.start
     window_h = hours.count
     merged = [m for m in merges(rec) if m >= since]
@@ -505,12 +512,14 @@ def bottleneck(rec: Record, hours: Hours) -> list[tuple[str, str]]:
     wait = statistics.median([p.wait_h for p in pas]) if pas else None
     rate = len(merged) / window_h
 
-    span = f"last {window_h} h" if window_h < 168 else "last 7 days"
-    rows = [
-        (span.capitalize(), f"[b]{len(merged)}[/b] merged ({rate:.1f}/h)  [dim]·[/dim]  lanes busy [b]{use:.0%}[/b] of {capacity}"
-         f"  [dim]·[/dim]  [b]{failed:.0%}[/b] failed"
-         + (f"  [dim]·[/dim]  engine {_fmt_h(eng)}, opened→merged {_fmt_h(wait)}" if eng is not None else "")),
-        ("Vs before", effect_line(rec, hours)),
+    figures = [
+        Figure("Merged", f"{len(merged)}"),
+        Figure("Per hour", f"{rate:.1f}"),
+        Figure("Lanes busy", f"{use:.0%} of {capacity}"),
+        Figure("Failed", f"{failed:.0%}"),
+        Figure("Engine", _fmt_h(eng) if eng is not None else "–"),
+        Figure("To merge", _fmt_h(wait) if wait is not None else "–"),
+        *effect_figures(rec, hours),
     ]
     findings: list[tuple[float, str]] = []
     if use < 0.6:
@@ -539,28 +548,53 @@ def bottleneck(rec: Record, hours: Hours) -> list[tuple[str, str]]:
     if merge_passes and stalled / len(merge_passes) > 0.8 and len(merged) == 0:
         findings.append((1.0, "[red]Nothing merged in this window.[/red] Look in Flow (merge pass)."))
     findings.sort(reverse=True)
-    if findings:
-        rows.append(("Bottleneck", _finding(findings[0][1])))
-        rows.extend(("Also", _finding(text)) for _, text in findings[1:3])
-    else:
-        rows.append(("Bottleneck", "[green]none stands out[/green]"))
-    return rows
+    return Box(window_h, figures, [text for _, text in findings[:3]])
 
 
-def _finding(text: str) -> str:
-    """A finding with its pointer to the right tab set apart: what, then where to look."""
-    what, _, where = text.partition(" Look in ")
-    return what + (f"  [dim]→ {where.rstrip('.')}[/dim]" if where else "")
+@dataclass
+class Box:
+    """What the box under the chart shows: the figures, then what holds the flow back."""
+
+    hours: int
+    figures: list[Figure]
+    findings: list[str]
 
 
-def panel(rows: list[tuple[str, str]]) -> Table:
-    """The box under the chart: a label column and one line each, wrapped under its own text."""
-    grid = Table.grid(padding=(0, 2))
-    grid.add_column(style="bold", no_wrap=True, width=10)
-    grid.add_column(ratio=1)
-    for label, text in rows:
-        grid.add_row(label, Text.from_markup(text))
-    return grid
+#: The first six figures describe the window; the rest compare it with the span before.
+_OWN = 6
+
+
+def panel(box: Box) -> Group:
+    """The figures as a table, one column each, then the findings, one line each."""
+    span = f"{box.hours} h" if box.hours < 168 else "7 days"
+    table = Table(box=None, show_edge=False, pad_edge=False, padding=(0, 1), header_style="dim", expand=False)
+    table.add_column("", no_wrap=True, min_width=6)
+    for i, f in enumerate(box.figures):
+        if i == _OWN:
+            table.add_column("│", style="dim", no_wrap=True, width=1)
+        table.add_column(f.label, no_wrap=True)
+    values, befores = [f"[dim]{span}[/dim]"], ["[dim]before[/dim]"]
+    for i, f in enumerate(box.figures):
+        if i == _OWN:
+            values.append("│")
+            befores.append("│")
+        values.append(f"[b]{f.value}[/b]")
+        colour = {True: "green", False: "red", None: "dim"}[f.better]
+        befores.append(f"[{colour}]{f.before}[/{colour}]" if f.before else "")
+    table.add_row(*values)
+    table.add_row(*befores)
+
+    found = Table.grid(padding=(0, 2))
+    found.add_column(no_wrap=True, width=10)
+    found.add_column(ratio=1)
+    found.add_column(no_wrap=True, style="dim")
+    if not box.findings:
+        found.add_row("[b]Bottleneck[/b]", "[green]none stands out[/green]", "")
+    for i, text in enumerate(box.findings):
+        what, _, where = text.partition(" Look in ")
+        found.add_row("[b]Bottleneck[/b]" if i == 0 else "[dim]Also[/dim]", Text.from_markup(what),
+                      f"→ {where.rstrip('.')}" if where else "")
+    return Group(table, Rule(style="dim"), found)
 
 
 # --------------------------------------------------------------------------- view
@@ -600,7 +634,7 @@ class StatsDemo(App):
     def __init__(self) -> None:
         super().__init__()
         self.rec: Record | None = None
-        self._why: dict[int, Table] = {}
+        self._why: dict[int, Group] = {}
         self.chart = 0
         self.curve = False
         self.window = 0
@@ -644,7 +678,7 @@ class StatsDemo(App):
         why = {0: panel(bottleneck(rec, Hours.ending(rec.now, WINDOWS[0])))}
         self.call_from_thread(self._loaded, rec, why)
 
-    def _loaded(self, rec: Record, why: dict[int, Table]) -> None:
+    def _loaded(self, rec: Record, why: dict[int, Group]) -> None:
         self.rec, self._why = rec, why
         self.query_one("#history-text", Static).update(self.history_text())
         self.draw()
