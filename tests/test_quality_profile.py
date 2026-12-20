@@ -158,6 +158,15 @@ def test_the_shared_helpers_are_core_common_so_their_users_import_nothing_upward
     }
 
 
+def test_the_four_once_real_upward_imports_are_gone() -> None:
+    """The store, the runtime, the service and loop control import nothing above them (issue #2229)."""
+    doc = quality.measure(SOURCE, adapter=PythonAdapter())
+    upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
+    names = ("state", "runtime", "service", "loop_control", "cli_errors")
+    assert {name: upward[name] for name in names} == dict.fromkeys(names, 0)
+    assert quality_profile.CLEAN.layer_of("cli_errors") == "service"
+
+
 def _upward_from_core_common(root: Path) -> list[str]:
     """Each import from a core-common module of ``root`` into a layer ranked above core-common."""
     profile = quality_profile.CLEAN
