@@ -38,7 +38,6 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core import (
-    aborted_work,
     attempt_count,
     ci_budget,
     draft_body,
@@ -1601,50 +1600,33 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
         ):
             self._active_worktree = None
 
+    def _keeping(self) -> preserve.Keeping:
+        """The runner's bindings for keeping or restoring a tree's work."""
+
+        def activate(tree: pathlib.Path | None) -> None:
+            self._active_worktree = tree
+
+        return preserve.Keeping(
+            self._git, self._git_at, self.workspace, self._emit, activate, self._remove_worktree
+        )
+
     def _preserve_aborted_worktree(
         self, *, branch: str, task: Task, attempt: Attempt, external_id: str
     ) -> str:
-        """Keep an aborted attempt's uncommitted work as a stash and remove its tree (t-GH-459).
-
-        Runs only when this attempt ended without a PR, in worktree mode;
-        the steps live in :mod:`dev_org.core.workspace.preserve`.
-        """
+        """Keep an aborted attempt's uncommitted work as a stash and remove its tree (t-GH-459)."""
         if self.worktrees_root is None or self._active_worktree is None:
             return ""
-        worktree = self.worktrees_root / branch
-        if not preserve.worktree_listed(self._git_at, workspace=self.workspace, worktree=worktree):
-            self._active_worktree = None
-            return ""
-        self._active_worktree = worktree
-        note = preserve.preserve_dirty_tree(
-            self._git, workspace=self.workspace, branch=branch, external_id=external_id
-        )
-        if note:
-            run = preserve.Run(task, attempt, external_id, branch)
-            self._emit(preserve.run_event("attempt.preserved", run, label=note))
-        self._remove_worktree(branch)
-        return note
+        run = preserve.Run(task, attempt, external_id, branch)
+        return preserve.preserve_aborted_worktree(self._keeping(), self.worktrees_root, run)
 
     def _reapply_preserved_work(self, *, branch: str, task: Task, attempt: Attempt, external_id: str) -> None:
         """Bring an earlier aborted attempt's preserved work into this tree, once (t-GH-524)."""
-        stash = preserve.reapply_preserved_work(self._git, branch=branch, external_id=external_id)
-        if stash is not None:
-            run = preserve.Run(task, attempt, external_id, branch)
-            self._emit(preserve.run_event("attempt.reused", run, label=stash))
+        preserve.reapply_and_report(self._git, self._emit, preserve.Run(task, attempt, external_id, branch))
 
     def _check_no_aborted_work(self, branch: str) -> None:
-        """Keep an aborted delivery's uncommitted work in a stash, clean the tree, go on.
-
-        A refusal here repeated on every attempt (issue #1103), so the work is
-        stashed under the issue and time and the trace names how to restore it.
-        """
+        """Keep an aborted delivery's uncommitted work in a stash, clean the tree, go on (issue #1103)."""
         attempt: Attempt | None = getattr(self, "_attempt", None)
-        task_id, attempt_id = (attempt.task_id, attempt.id) if attempt else ("", "")
-        issue = self._guard_claim(task_id.removeprefix("t-") or branch, attempt_id)  # issue #1178
-        where = {"branch": branch, "issue": issue}
-        kept = aborted_work.keep(self._git, workspace=self.workspace, error=DeliveryError, **where)
-        if kept is not None:
-            self._emit(aborted_work.kept_event(kept, task_id=task_id, attempt_id=attempt_id, **where))
+        preserve.keep_unfinished_work(self._keeping(), branch, attempt=attempt, claim=self._guard_claim)
 
     def _rebase_onto_main(
         self, *, branch: str, task: Task | None = None, attempt: Attempt | None = None, budget: int = 0
