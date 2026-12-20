@@ -21,20 +21,20 @@ DIMENSIONS = ("coupling", "complexity", "size", "coverage")
 #: The columns, left to right, with their widths, as in the demo's Summary; with a cell's
 #: padding, the tab's margin and the scroll bar they fill 120 columns exactly, so none is cut.
 COLUMNS = (
-    ("system / layer / module", 23),
+    ("system/layer/module", 21),
     ("", 1),
     ("complexity", 21),
     ("coupling", 14),
     ("coverage", 8),
     ("size", 19),
-    ("responsibility", 14),
+    ("responsibility", 16),  # room for "E 177 extra jobs"
 )
 #: The longest module name the tree shows after its branch, so the first column is never cut.
-NAME_ROOM = 17
+NAME_ROOM = 15
 #: What each column means, by its header; '?' lists them left to right.
 COLUMN_HELP = (
     (
-        "system / layer / module",
+        "system/layer/module",
         "the whole system at the top, its layers under it; Enter on a layer folds its modules out",
     ),
     ("grade", "the mean of the column grades, A best and E worst"),
@@ -97,9 +97,13 @@ def extra_jobs(record: dict[str, Any]) -> int:
     return int(jobs.get("extra_jobs", 0)) if isinstance(jobs, dict) else 0
 
 
-def _jobs_total(doc: dict[str, Any], layer: str | None = None) -> Text:
+def _jobs_total(doc: dict[str, Any], record: dict[str, Any], layer: str | None = None) -> Text:
+    """The responsibility grade and the extra jobs inside, as the demo's "E 53 extra jobs"."""
     total = sum(extra_jobs(m) for m in doc.get("modules", []) if layer is None or m.get("layer") == layer)
-    return Text.assemble((str(total), "red" if total else "dim"), " extra jobs")
+    letter = record.get("grades", {}).get("responsibility")
+    return Text.assemble(
+        grade(letter) if letter else "", (str(total), "red" if total else "dim"), " extra jobs"
+    )
 
 
 def _graded(name: Text, record: dict[str, Any], cycles: int, jobs: Text) -> list[Text]:
@@ -172,7 +176,10 @@ def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list
         (
             "system",
             _graded(
-                Text("● whole system", style="bold"), s, int(s.get("modules_in_cycles", 0)), _jobs_total(doc)
+                Text("● whole system", style="bold"),
+                s,
+                int(s.get("modules_in_cycles", 0)),
+                _jobs_total(doc, s),
             ),
         )
     ]
@@ -188,7 +195,7 @@ def tree(doc: dict[str, Any], open_layers: frozenset[str] = frozenset()) -> list
                     Text.assemble((branch, "dim"), name),
                     layer,
                     int(layer.get("modules_in_cycles", 0)),
-                    _jobs_total(doc, name),
+                    _jobs_total(doc, layer, name),
                 ),
             )
         )

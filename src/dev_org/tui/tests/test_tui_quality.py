@@ -16,6 +16,7 @@ from textual.widgets import _data_table as data_table_module
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality as core_quality
+from dev_org.core import quality_jobs
 from dev_org.tui import quality as quality_tab
 from dev_org.tui import quality_head, quality_rows, screens
 from dev_org.tui.quality import Explain, QualityTab
@@ -347,9 +348,8 @@ def _graded_doc() -> dict[str, Any]:
     for record in [doc["system"], *doc["layers"], *doc["modules"]]:
         record["coverage"] = 85.0
         record["grades"]["coverage"] = "B"
-    for i, mod in enumerate(doc["modules"]):
-        mod["jobs"] = {"extra_jobs": i % 2}
-    return doc
+    jobs = {mod["module"]: {"extra_jobs": i % 2} for i, mod in enumerate(doc["modules"])}
+    return quality_jobs.attach(doc, jobs)  # as dev-org quality grades responsibility
 
 
 def _open_every_layer(view: Any, doc: dict[str, Any]) -> tuple[QualityTab, QualityTable]:
@@ -391,7 +391,7 @@ def test_the_quality_summary_has_the_demos_columns() -> None:
         assert "measured 18.12 14.05 at abcdef01" in head  # 13.05 UTC is 14.05 in Oslo
         labels = [str(column.label) for column in table.ordered_columns]
         assert labels == [
-            "system / layer / module",
+            "system/layer/module",
             "",
             "complexity",
             "coupling",
@@ -402,10 +402,14 @@ def test_the_quality_summary_has_the_demos_columns() -> None:
         system = [str(c) for c in table.get_row_at(0)]
         assert system[4] == "B 85%"  # the coverage, not a dash
         jobs = sum(m["jobs"]["extra_jobs"] for m in doc["modules"])
-        assert system[6] == f"{jobs} extra jobs"
+        # the demo's "E 53 extra jobs": the grade's letter, then the count with its space
+        assert system[6] == f"{doc['system']['grades']['responsibility']} {jobs} extra jobs"
         layer = doc["layers"][0]["layer"]
         inside = sum(m["jobs"]["extra_jobs"] for m in doc["modules"] if m["layer"] == layer)
-        assert str(table.get_row_at(tab.keys.index(layer))[6]) == f"{inside} extra jobs"
+        letter = doc["layers"][0]["grades"]["responsibility"]
+        cell = table.get_row_at(tab.keys.index(layer))[6]
+        assert str(cell) == f"{letter} {inside} extra jobs"
+        assert cell.spans[0].style == f"bold {quality_rows.GRADE_COLOUR[letter]}"
         odd = doc["modules"][1]
         cells = [str(c) for c in table.get_row_at(tab.keys.index(f"{odd['layer']}/{odd['module']}"))]
         assert cells[4].strip() == "85%"
