@@ -54,6 +54,8 @@ _CLEAN_MEMBERS = {
         "labels",
         "branches",
         "board",
+        # The board's file rules, moved out of the board (issue #2143).
+        "board_files",
         "board_states",
         "lifecycle",
         "slice_parser",
