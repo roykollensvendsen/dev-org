@@ -183,11 +183,11 @@ class EntryService:
     """
 
     def __init__(self, *, store: Store, policy: PolicyEngine, source: str) -> None:
-        """Bind the service to the store, the policy engine, and its entry."""
+        """Bind the service to the store, the policy, its entry, and the program's one clock (GEN-R44)."""
         self.store = store
         self.policy = policy
         self.source = source
-        self._insight = QueueInsight(store=store)
+        self._insight = QueueInsight(store=store, clock=Clock().now)
 
     def queue_delay(self, *, principal: PrincipalContext, task_id: str) -> dict[str, Any]:
         """The reason for a queue delay, within the client's project scope.
