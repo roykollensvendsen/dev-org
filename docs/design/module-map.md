@@ -361,7 +361,11 @@ dev_org.core.views
   -> dev_org.core.log [module]
 dev_org.core.workspace
   -> dev_org.core.branches [module]
+  -> dev_org.core.delivery_error [module]
+  -> dev_org.core.draft_retry [module]
+  -> dev_org.core.fetch_retry [module]
   -> dev_org.core.keep [module]
+  -> dev_org.core.workspace_prepare [module]
   -> dev_org.state [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol
