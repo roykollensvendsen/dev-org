@@ -16,10 +16,10 @@ import urllib.request
 from typing import TYPE_CHECKING, Any
 
 from dev_org.gateway import pr_ready
-from dev_org.gateway.github_ci_checks import GitHubCiChecksMixin
-from dev_org.gateway.github_main_watch import GitHubMainWatchMixin
-from dev_org.gateway.github_milestone import GitHubMilestoneMixin
-from dev_org.gateway.github_pr_diff import GitHubPrDiffMixin
+from dev_org.gateway.github.ci_checks import GitHubCiChecksMixin
+from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
+from dev_org.gateway.github.milestone import GitHubMilestoneMixin
+from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
 from dev_org.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:

@@ -9,7 +9,7 @@ import pytest
 from dev_org.core import main_watch
 from dev_org.core.main_watch import MainRun
 from dev_org.core.main_watch_step import MainWatchStep
-from dev_org.gateway.github_main_watch import GitHubMainWatchMixin
+from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
 
 T0 = dt.datetime(2026, 12, 17, 5, 51, tzinfo=dt.UTC)
 

@@ -17,7 +17,7 @@ from dev_org.core.ci_handback import (
     failing_tests,
     main_failures_from,
 )
-from dev_org.gateway.github_ci import GitHubCiMixin
+from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github_ci_handback import main_logs_on, rerun_on
 
 HEAD = "abc123def4567890"

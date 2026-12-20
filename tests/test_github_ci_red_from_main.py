@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 from dev_org.commands.work import branch_update_on, red_from_main_on
 from dev_org.core.ready_on_ci_round import WaitingDrafts
 from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
-from dev_org.gateway.github_ci import GitHubCiMixin, failed_test_names, failures_were_mains
+from dev_org.gateway.github.ci import GitHubCiMixin, failed_test_names, failures_were_mains
 
 if TYPE_CHECKING:
     from dev_org.gateway.github import GitHubAdapter
@@ -85,7 +85,7 @@ def test_the_reading_passes_plain_strings_and_sets() -> None:
 
 
 def test_the_ci_reading_imports_nothing_from_the_core() -> None:
-    tree = ast.parse((ROOT / "src/dev_org/gateway/github_ci.py").read_text())
+    tree = ast.parse((ROOT / "src/dev_org/gateway/github/ci.py").read_text())
     imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)] + [
         alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     ]
