@@ -24,6 +24,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.merge.model import pull_request_from_mapping
 from dev_org.core.repeat_guard import Attempt, attempt_from_record
 
 if TYPE_CHECKING:
@@ -34,6 +35,12 @@ DIAGNOSED = "failure.diagnosed"
 
 #: The trace event that records a diagnosis left out for the day's cap.
 CAPPED = "failure.diagnosis_capped"
+
+#: The trace event that records a fix on a branch the merge pass passes over.
+UNMERGEABLE = "diagnosis.pr_unmergeable"
+
+#: The branch a diagnosis pushes its fix to, so the merge pass takes it (issue #2084).
+BRANCH = "devorg/diagnosis-<issue>-<short cause>"
 
 #: Diagnosis sessions allowed per day unless the caller sets another number.
 DAILY_LIMIT = 10
@@ -101,10 +108,32 @@ def prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]]) -> str:
             "- open a pull request that fixes the cause, with a test that failed before; or",
             "- file an issue that states the cause, its evidence and acceptance criteria.",
             "",
+            f"Push a fix to the branch `{BRANCH}`, with the number of the issue it",
+            "fixes and a few words for the cause, such as `devorg/diagnosis-2051-tag-collision`.",
+            "Do not use any other branch: dev-org merges only branches that start with `devorg`.",
+            "",
             "Finish with one line, and nothing after it:",
-            'DIAGNOSIS: {"result": "pr" or "issue", "ref": "<number>", "cause": "<one sentence>"}',
+            'DIAGNOSIS: {"result": "pr" or "issue", "ref": "<number>", "branch": "<branch of the pr>",'
+            ' "cause": "<one sentence>"}',
         ]
     )
+
+
+def read_branch(text: str) -> str:
+    """The branch the session says its pull request is on; empty if it names none."""
+    found = RESULT.findall(text)
+    if not found:
+        return ""
+    try:
+        data = json.loads(found[-1])
+    except json.JSONDecodeError:
+        return ""
+    return str(data.get("branch", "")) if isinstance(data, dict) else ""
+
+
+def mergeable_branch(branch: str) -> bool:
+    """Whether the merge pass would take a pull request on this branch as dev-org's own (GIT-R22)."""
+    return pull_request_from_mapping({"branch": branch}).is_own
 
 
 def read_result(text: str) -> tuple[str, str, str]:
@@ -176,6 +205,10 @@ class FailureDiagnosis:
         result, ref, cause = read_result(text)
         diagnosed = Diagnosed(*key, result=result, ref=ref, cause=cause)
         self.on_event(DIAGNOSED, dataclasses.asdict(diagnosed))
+        branch = read_branch(text)
+        if result == "pr" and not mergeable_branch(branch):
+            # A fix the merge pass would pass over every round shows in the trace (issue #2084).
+            self.on_event(UNMERGEABLE, {"pr": ref, "branch": branch, "step": attempt.step})
         return diagnosed
 
     def watching(
@@ -191,7 +224,7 @@ class FailureDiagnosis:
         def sink(name: str, payload: dict[str, object]) -> None:
             forward(name, payload)
             record = {"event_type": name, "occurred_at": today(), "payload": payload}
-            if name not in {DIAGNOSED, CAPPED}:
+            if name not in {DIAGNOSED, CAPPED, UNMERGEABLE}:
                 self.consider(record, trace)
             trace.append(record)
             del trace[:-CONTEXT]

@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from dev_org.core.failure_diagnosis import DIAGNOSED, FailureDiagnosis, passing, read_result
+from dev_org.core.failure_diagnosis import (
+    BRANCH,
+    DIAGNOSED,
+    UNMERGEABLE,
+    FailureDiagnosis,
+    mergeable_branch,
+    passing,
+    read_result,
+)
+from dev_org.core.merge.model import pull_request_from_mapping
 
 
 def _record(error: str, *, day: str = "2026-12-19", pr: str = "1633") -> dict[str, object]:
@@ -23,7 +32,10 @@ class _Engine:
         return self.answer
 
 
-_FIX = 'Hypotheses...\nDIAGNOSIS: {"result": "pr", "ref": "2001", "cause": "the hunk folder is reused"}'
+_FIX = (
+    'Hypotheses...\nDIAGNOSIS: {"result": "pr", "ref": "2001", '
+    '"branch": "devorg/diagnosis-1633-hunk-folder", "cause": "the hunk folder is reused"}'
+)
 
 
 _Events = list[tuple[str, dict[str, object]]]
@@ -123,3 +135,35 @@ def test_the_loop_sink_passes_events_on_and_diagnoses_a_failure_once() -> None:
     assert len(engine.prompts) == 1
     assert "loop.picked" in engine.prompts[0]
     assert [name for name, _ in events] == [DIAGNOSED]
+
+
+def test_the_instruction_names_the_branch_dev_org_merges() -> None:
+    guard, engine, _ = _guard()
+    guard.consider(_record("Directory not empty"))
+    text = engine.prompts[0]
+    assert "devorg/diagnosis-<issue>-<short cause>" in text
+    assert "Do not use any other branch" in text
+
+
+def test_a_pr_on_the_named_branch_passes_the_merge_own_branch_rule() -> None:
+    branch = BRANCH.replace("<issue>", "2084").replace("<short cause>", "tag-collision")
+    assert pull_request_from_mapping({"number": "2100", "headRefName": branch}).is_own
+    assert mergeable_branch(branch)
+    assert not mergeable_branch("fix/keep-tag-collision")
+
+
+def test_a_fix_on_a_branch_dev_org_would_not_merge_is_journaled() -> None:
+    answer = 'DIAGNOSIS: {"result": "pr", "ref": "2051", "branch": "fix/keep-tag-collision", "cause": "c"}'
+    guard, _, events = _guard(answer)
+    guard.consider(_record("Directory not empty"))
+    assert [name for name, _ in events] == [DIAGNOSED, UNMERGEABLE]
+    assert events[1][1] == {"pr": "2051", "branch": "fix/keep-tag-collision", "step": "loop.merge_failed"}
+
+
+def test_a_fix_on_the_named_branch_and_an_issue_journal_nothing_more() -> None:
+    guard, _, events = _guard()
+    guard.consider(_record("Directory not empty"))
+    issue, _, issue_events = _guard('DIAGNOSIS: {"result": "issue", "ref": "7", "cause": "c"}')
+    issue.consider(_record("Directory not empty"))
+    assert [name for name, _ in events] == [DIAGNOSED]
+    assert [name for name, _ in issue_events] == [DIAGNOSED]
