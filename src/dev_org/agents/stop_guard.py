@@ -16,6 +16,10 @@ one ended after 111 of 1320 seconds with nothing done (issue #1782).
 A criterion counts as proven only when its ``path::test`` names a test that
 exists, since one attempt reported tests it never wrote and stopped at 280 of
 1320 seconds (issue #2082).
+A stop whose report proves every criterion is still sent on, while less than
+half the time is used, when the engine's own last words admit something is
+not proven: three attempts said so and ended as drafts at 178 to 509 of 1320
+seconds (issue #2203).
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ import json
 import pathlib
 import re
 import time
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from claude_agent_sdk import HookMatcher
 
@@ -48,6 +52,22 @@ _CRITERION = re.compile(r"^\s*[-*]\s*\[[ xX]\]\s*(\d+)\.", re.MULTILINE)
 
 #: The engine budget as the delivery writes it: ``1289s``.
 _BUDGET = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*s\s*$")
+
+
+#: Words in which an engine admits its work is not proven or not finished:
+#: ``I have not proven that ...`` (issue #2203).
+_ADMITS_UNFINISHED = re.compile(
+    r"\b(?:have|has|did|could)\s*(?:not|n't)\s+(?:yet\s+)?"
+    r"(?:proven|proved|prove|verified|verify|confirmed|confirm|finished|finish|tested|test)\b"
+    r"|\bnot\s+yet\s+(?:proven|proved|verified|confirmed|finished|done|tested)\b",
+    re.IGNORECASE,
+)
+
+
+def admitted_gap(last_words: str) -> str | None:
+    """The phrase in which the engine's last message admits unproven work, or None."""
+    match = _ADMITS_UNFINISHED.search(last_words)
+    return match.group(0) if match else None
 
 
 def criteria_numbers(mandate: str) -> list[str]:
@@ -148,8 +168,12 @@ class StopGuard:
         """Whether the attempt has used less than half its engine time."""
         return self.budget_s is not None and left > self.budget_s / 2
 
-    def block_reason(self) -> str | None:
-        """Why the stop is blocked, or None when the session may end."""
+    def block_reason(self, last_words: str = "") -> str | None:
+        """Why the stop is blocked, or None when the session may end.
+
+        ``last_words`` is the engine's final message before the stop; when it
+        admits unproven work early on, a fully proven report does not end it.
+        """
         head, previous = self._head(), self.last_head
         self.last_head = head
         if self.deadline is None:
@@ -161,26 +185,14 @@ class StopGuard:
         if stalled and not (self._early(left) and self.repeats < EARLY_REPEATS):
             return None  # told already and nothing moved: let it end
         missing = open_criteria(self.workspace, self.criteria)
-        if not missing or left <= MIN_LEFT_S:
+        admitted = None if missing or not self._early(left) else admitted_gap(last_words)
+        if not (missing or admitted) or left <= MIN_LEFT_S:
             return None
         self.repeats = self.repeats + 1 if stalled else 0
         self.blocked_at = head
-        if stalled:
-            return (
-                f"You stopped again with no new commit, but criteria {', '.join(missing)} "
-                f"have no evidence in `.devorg/report.json` and about {int(left // 60)} "
-                "minutes are left, well over half your time. If the change is already "
-                "on the branch, prove each criterion with a test, commit it, and write "
-                "the report; otherwise take the next open criterion."
-            )
-        return (
-            f"Acceptance criteria {', '.join(missing)} still have no evidence in "
-            f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
-            "Evidence is a `path::test` that exists in the workspace. "
-            "The whole issue is the goal of this session: take the next open "
-            "criterion, commit each small step, and update the report as each "
-            "criterion is proven."
-        )
+        if admitted:
+            return _admitted_reason(admitted, left)
+        return _open_reason(missing, left, stalled=stalled)
 
     def _uncounted_reason(self, head: str, previous: str, left: float) -> str | None:
         """Why a turn with no numbered criteria may not end yet, or None (issue #1782).
@@ -199,12 +211,44 @@ class StopGuard:
         )
 
     async def on_stop(
-        self, _input: HookInput, _tool_use_id: str | None, _context: HookContext
+        self, hook_input: HookInput, _tool_use_id: str | None, _context: HookContext
     ) -> HookJSONOutput:
         """The ``Stop`` hook: block with the reason, or let the session end."""
-        reason = self.block_reason()
+        last_words = cast("dict[str, object]", hook_input).get("last_assistant_message")
+        reason = self.block_reason(last_words if isinstance(last_words, str) else "")
         return {} if reason is None else {"decision": "block", "reason": reason}
 
     def hooks(self) -> dict[HookEvent, list[HookMatcher]]:
         """The SDK hook table that runs this guard on every stop."""
         return {"Stop": [HookMatcher(hooks=[self.on_stop])]}
+
+
+def _admitted_reason(phrase: str, left: float) -> str:
+    """The message for an engine whose own words admit unproven work (issue #2203)."""
+    return (
+        f'Your last message says "{phrase}", so the work is not finished, and about '
+        f"{int(left // 60)} minutes are left, well over half your time. Prove that "
+        "point now: run or write the test that shows it, commit it, and update "
+        "`.devorg/report.json`. Stop only when nothing you would call unproven "
+        "remains, or say exactly why it cannot be proven here."
+    )
+
+
+def _open_reason(missing: list[str], left: float, *, stalled: bool) -> str:
+    """The message for a stop while criteria still have no evidence."""
+    if stalled:
+        return (
+            f"You stopped again with no new commit, but criteria {', '.join(missing)} "
+            f"have no evidence in `.devorg/report.json` and about {int(left // 60)} "
+            "minutes are left, well over half your time. If the change is already "
+            "on the branch, prove each criterion with a test, commit it, and write "
+            "the report; otherwise take the next open criterion."
+        )
+    return (
+        f"Acceptance criteria {', '.join(missing)} still have no evidence in "
+        f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
+        "Evidence is a `path::test` that exists in the workspace. "
+        "The whole issue is the goal of this session: take the next open "
+        "criterion, commit each small step, and update the report as each "
+        "criterion is proven."
+    )
