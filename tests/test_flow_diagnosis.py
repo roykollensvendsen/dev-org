@@ -330,3 +330,17 @@ def test_a_window_with_no_merge_record_has_no_merge_finding() -> None:
     assert not [f for f in result.findings if f.kind.startswith("merge-")]
     assert {f.kind for f in result.findings} >= {"engine-stops-early"}
     assert {step.number: step.state for step in result.steps}[8] == "missing"
+
+
+def _no_pr_after_101_seconds(reason: str) -> list[dict[str, object]]:
+    """The 19 December end of issue #1720: no pull request, 101 of 1320 seconds."""
+    ended = {"step": "deliver", "reason": reason, "pr_opened": False}
+    return _attempt(1720, SINCE + timedelta(minutes=10), 101 / 60, **ended)
+
+
+def test_a_disk_error_end_is_no_early_stop_lesson() -> None:
+    """Issue #2015: a full disk stopped the delivery, not the engine; the same end without it still counts."""
+    plain = "the delivery ended without a completed PR"
+    disk = _no_pr_after_101_seconds(f"{plain}: [Errno 122] Disk quota exceeded")
+    assert "engine-stops-early" not in _kinds(disk, budget_s=1320)
+    assert "engine-stops-early" in _kinds(_no_pr_after_101_seconds(plain), budget_s=1320)

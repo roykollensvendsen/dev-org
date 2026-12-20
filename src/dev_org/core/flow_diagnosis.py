@@ -53,6 +53,11 @@ _TEST_NAME = re.compile(r"(tests/[\w/.-]+\.py::[\w\[\]\-.]+)")
 #: How a guard refusal reads in a delivery's end.
 _REFUSED = re.compile(r"\brefused\b", re.IGNORECASE)
 
+#: An operating-system error in a delivery's end, as Python prints it:
+#: ``[Errno 122] Disk quota exceeded``. The machine stopped that attempt,
+#: not the engine, so it is no early-stop lesson (issue #2015).
+_OS_ERROR = re.compile(r"\[Errno \d+\]")
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -248,7 +253,7 @@ def _step_durations(
     ]
     late = [e for e in unfinished if e.attempt in durations and durations[e.attempt] >= budget_s * LATE_SHARE]
     findings = _refused_on_criteria([e for e in early if e.verdict])
-    stopped = [e for e in early if not e.verdict]
+    stopped = [e for e in early if not e.verdict and not _OS_ERROR.search(e.reason)]
     if stopped:
         words = {e.attempt: w for e in stopped if (w := _words(e, last_words))}
         evidence = {
