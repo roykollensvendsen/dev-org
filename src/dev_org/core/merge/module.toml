@@ -1,6 +1,8 @@
 # The merge step (MOD-R2, issue #1637, docs/design/module-map.md): the
 # status, pull request, policy, state and store it decides about, how a
 # conflicted pull request is repaired, and the service that arms merges.
+# partial_release.py releases a stale partial draft for the service; it uses
+# dev_org.core.green_draft and dev_org.core.red_pr_sweep (issue #2079).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
