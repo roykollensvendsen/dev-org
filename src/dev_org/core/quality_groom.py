@@ -87,7 +87,9 @@ def _num(value: float) -> str:
 
 def bottleneck(doc: Mapping[str, Any]) -> str | None:
     """The system's worst graded measure; ties go to the first in the profile's order."""
-    grades: dict[str, str] = {str(k): str(v) for k, v in doc["system"]["grades"].items() if v}
+    # only the measures a cleanup issue can name a module for; responsibility has no module finding yet
+    graded = doc["system"]["grades"].items()
+    grades: dict[str, str] = {str(k): str(v) for k, v in graded if v and k in _FIELDS}
     if not grades:
         return None
     worst = max(grades.values())
