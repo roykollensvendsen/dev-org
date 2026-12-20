@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
+from dev_org.core.delivery.title_words import fits_intent, title_in_details
 from dev_org.core.delivery.unwired import (
     file_unwired_followup,
     unimported_modules,
@@ -327,6 +328,7 @@ class PrBodyMixin:
         # The details end on a blank line; the files the change and the issue's
         # expected list disagree on are named just before it (issue #668).
         details[-1:-1] = drift_lines(issue_expected_files(issue_body), self._changed_paths(branch))
+        details[-1:-1] = title_in_details(title, report)  # kept out of the intent (issue #2263)
         parts.extend(details)
         if unwired:
             # New code nothing calls never closes its issue (issue #1738).
@@ -595,6 +597,9 @@ def _intent_fallback(title: str) -> str:
     line fits a phone, and the part says plainly that the engine left no
     report rather than inventing an intent.
     """
+    if not fits_intent(title):
+        # A path or code in the title would fail dev-org's own check (issue #2263).
+        return "The engine left no report. The issue's title is quoted under the details."
     limit = 74  # the title length that still fits the 80-column line, leaving room for the sentence
     shown = title if len(title) <= limit else f"{title[: limit - 1]}…"
     return f'The engine left no report. The issue says: "{shown}".'
