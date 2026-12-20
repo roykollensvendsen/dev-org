@@ -477,6 +477,19 @@ FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: The plain value modules the core may read from a package it may not otherwise
+#: import: the places and the limits parser hold no machine or file access, and
+#: live below the core so the runtime can read them too (issue #2239).
+ALLOWED_VALUE_MODULES: tuple[str, ...] = ("dev_org.runtime.places",)
+
+
+def _is_forbidden(target: str, forbidden: tuple[str, ...]) -> bool:
+    """Whether ``target`` falls in a ``forbidden`` package and is not an allowed value module."""
+    if any(_within(target, allowed) for allowed in ALLOWED_VALUE_MODULES):
+        return False
+    return any(_within(target, package) for package in forbidden)
+
+
 def forbidden_imports(folder: pathlib.Path, forbidden: tuple[str, ...]) -> list[str]:
     """Each import from code under ``folder`` into one of the ``forbidden`` packages."""
     return [
@@ -484,7 +497,7 @@ def forbidden_imports(folder: pathlib.Path, forbidden: tuple[str, ...]) -> list[
         for path in sorted(folder.rglob("*.py"))
         if "__pycache__" not in path.parts
         for target in sorted(_dev_org_targets(path))
-        if any(_within(target, package) for package in forbidden)
+        if _is_forbidden(target, forbidden)
     ]
 
 
@@ -492,6 +505,23 @@ def test_the_core_never_imports_providers_or_runtime() -> None:
     """Choosing a rented machine or a container runtime is the caller's job."""
     offenders = forbidden_imports(CORE, FORBIDDEN_IMPORTS["core"])
     assert not offenders, "core/ must not import providers/ or runtime/: " + ", ".join(offenders)
+
+
+def test_the_runtime_reads_its_places_without_importing_the_core() -> None:
+    """The runtime counts places with types from below the core (issue #2239, epic #1608)."""
+    offenders = forbidden_imports(SRC / "runtime", ("dev_org.core",))
+    assert not offenders, "runtime/ must not import core/: " + ", ".join(offenders)
+    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
+    up = [edge for edge in doc["upward"] if edge["from"] == "runtime"]
+    assert not up, f"the runtime imports upward again: {up}"
+
+
+def test_the_core_may_read_only_the_runtimes_value_module() -> None:
+    """The allowance for the places module lets no other runtime import through."""
+    forbidden = FORBIDDEN_IMPORTS["core"]
+    assert not _is_forbidden("dev_org.runtime.places.Places", forbidden)
+    assert _is_forbidden("dev_org.runtime.capacity.count_places", forbidden)
+    assert _is_forbidden("dev_org.runtime.placesmore", forbidden)
 
 
 def test_provider_adapters_never_import_agents_or_gateway() -> None:
