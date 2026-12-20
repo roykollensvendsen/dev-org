@@ -81,6 +81,7 @@ from dev_org.gateway.service import GatewayService
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.runtime.disk_guard import disk_guard
 from dev_org.state import forms
@@ -566,7 +567,7 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
 
     def propose(need: GroomNeed) -> bool:
         if not proposer:
-            proposer.append(GroomProposer(_groom_board(repo), claude_print))
+            proposer.append(GroomProposer(_groom_board(repo), claude_print, split=SPLIT_STEPS))
         return proposer[0](need)
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]

@@ -28,6 +28,7 @@ from dev_org.core.delivery import DeliveryRunner
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 from dev_org.core.split.proposal import parse_proposal_comment
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 if TYPE_CHECKING:
     import pathlib
@@ -216,7 +217,9 @@ def test_idle_lane_split_of_a_released_issue_carries_the_tag_into_every_slice() 
             {"part": 2, "criteria": [3, 4], "title": "Fail on a fake key", "why": "The hard one."},
         ],
     }
-    assert GroomProposer(github, lambda _prompt: f"```json\n{json.dumps(answer)}\n```")(needs[0])
+    assert GroomProposer(github, lambda _prompt: f"```json\n{json.dumps(answer)}\n```", split=SPLIT_STEPS)(
+        needs[0]
+    )
 
     proposal = parse_proposal_comment(github.comments["274"][-1])
     assert proposal is not None

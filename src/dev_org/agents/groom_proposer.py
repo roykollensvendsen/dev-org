@@ -6,10 +6,11 @@ adapter is the ``propose`` callable it is handed: it asks an engine for the
 text, and writes it as a comment on the issue.
 
 - A ``split`` need gets a ``devorg:split`` comment whose JSON block is the
-  engine's proposal, read and rendered by the same code ``dev-org approve``
-  reads it with, so an unreadable proposal is never posted. A part of one
-  criterion is joined with a neighbour, and a proposal ``approve`` would
-  still refuse is not posted (issue #2097).
+  engine's proposal, read and rendered by the split steps the caller hands
+  in (issue #2161), the same code ``dev-org approve`` reads it with, so an
+  unreadable proposal is never posted. A part of one criterion is joined
+  with a neighbour, and a proposal ``approve`` would still refuse is not
+  posted (issue #2097).
 - A ``groom`` need gets the engine's proposed sections, closed by the
   ``devorg:groom`` marker.
 - A split need whose issue was released as partial (issue #1274) names the
@@ -28,22 +29,17 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.agents.groom_rules import SKILL_PATH, with_rules
 from dev_org.core.backlog_groom import GROOM_MARKER, check_issue_text
-from dev_org.core.released_split import saved_tag, with_saved_tag
-from dev_org.core.split.fit import fit_engine_split
-from dev_org.core.split.proposal import SplitError, newest_proposal
-from dev_org.core.split.render import render_proposal_comment
+from dev_org.core.released_split import saved_tag
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from dev_org.core.backlog_groom import GroomNeed
-    from dev_org.core.split.proposal import SplitProposal
 
 #: How long one engine answer may take before the lane gives up on it.
 ASK_TIMEOUT_S = 600
@@ -85,17 +81,36 @@ class CommentBoard(Protocol):
         ...
 
 
+class SplitSteps(Protocol):
+    """What a split is and how it reads, handed in by the caller (issue #2161).
+
+    The core owns these rules; the caller that builds the proposer passes
+    them in, so this adapter never imports the split core (ADR-DEV-012).
+    """
+
+    def comment(self, data: dict[str, object], *, issue: int | None, body: str, tag: str) -> str:
+        """The ``devorg:split`` comment for the engine's parsed proposal; ValueError when unfit."""
+        ...
+
+    def proposes_parts(self, comments: Sequence[str]) -> bool:
+        """Whether the issue's newest split comment proposes at least one part."""
+        ...
+
+
 class GroomProposer:
     """Write an engine's split or groom proposal on an issue, once."""
 
-    def __init__(self, board: CommentBoard, ask: Callable[[str], str], *, skill: Path = SKILL_PATH) -> None:
-        """Bind the proposer to the board, the engine, and the skill whose rules it follows.
+    def __init__(
+        self, board: CommentBoard, ask: Callable[[str], str], *, split: SplitSteps, skill: Path = SKILL_PATH
+    ) -> None:
+        """Bind the proposer to the board, the engine, the split steps, and the skill whose rules it follows.
 
         ``skill`` is read on every proposal, so an edit to the skill in the
         checkout reaches the engine without a code change (issue #1315).
         """
         self.board = board
         self.ask = ask
+        self.split = split
         self.skill = skill
 
     def _ask(self, brief: str) -> str:
@@ -107,7 +122,7 @@ class GroomProposer:
         issue = need.issue
         comments = self.board.issue_comments(issue.external_id)
         if need.kind == "split":
-            already = proposes_parts(comments)
+            already = self.split.proposes_parts(comments)
         else:
             already = any(GROOM_MARKER in comment for comment in comments)
         if already and not need.renew:
@@ -115,8 +130,8 @@ class GroomProposer:
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
             answer = self._ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
-            proposal = split_proposal(answer, issue=int(number), body=issue.body)
-            body = render_split(proposal, tag=saved_tag(comments))
+            data = split_data(answer)
+            body = self.split.comment(data, issue=int(number), body=issue.body, tag=saved_tag(comments))
         else:
             sections = ", ".join(need.sections)
             answer = self._ask(
@@ -128,34 +143,19 @@ class GroomProposer:
         return True
 
 
-def proposes_parts(comments: Sequence[str]) -> bool:
-    """Whether the issue's newest split comment proposes at least one part.
-
-    A split note that says ``No split is proposed.`` carries no parts, so it
-    does not stand in the way of a new proposal (issue #1325). A marked
-    comment too malformed to read still counts, so the lane does not pile
-    new proposals on a comment a person has to fix first.
-    """
-    try:
-        newest = newest_proposal(comments)
-    except SplitError:
-        return True
-    return newest is not None and bool(newest[0].parts)
-
-
-def split_comment(answer: str, *, tag: str = "") -> str:
+def split_comment(answer: str, split: SplitSteps, *, tag: str = "") -> str:
     """The ``devorg:split`` comment for an engine's answer; ValueError when unreadable.
 
     ``tag`` names a released partial's saved work, added to every slice's why.
     """
-    return render_split(split_proposal(answer), tag=tag)
+    return split.comment(split_data(answer), issue=None, body="", tag=tag)
 
 
-def split_proposal(answer: str, *, issue: int | None = None, body: str = "") -> SplitProposal:
-    """The engine's proposal, its thin parts joined (issue #2097); ValueError when unreadable.
+def split_data(answer: str) -> dict[str, object]:
+    """The JSON object of the engine's split answer; ValueError when it is not JSON.
 
-    Given the ``issue`` and its ``body``, the proposal is also checked as
-    ``dev-org approve`` checks it, and refused when it would not pass.
+    Anything but an object reads as a proposal without parts, which the
+    split steps refuse.
     """
     match = _JSON_BLOCK.search(answer)
     text = match.group(1) if match else answer
@@ -164,16 +164,7 @@ def split_proposal(answer: str, *, issue: int | None = None, body: str = "") -> 
     except json.JSONDecodeError as error:
         msg = f"the engine's split proposal is not JSON: {error}"
         raise ValueError(msg) from error
-    # Anything but an object reads as a proposal without parts, refused below.
-    return fit_engine_split(data if isinstance(data, dict) else {}, issue=issue, body=body)
-
-
-def render_split(proposal: SplitProposal, *, tag: str = "") -> str:
-    """The ``devorg:split`` comment for a proposal, with a released partial's ``tag`` in every why."""
-    parts = tuple(replace(part, why=with_saved_tag(part.why, tag)) for part in proposal.parts)
-    proposal = replace(proposal, parts=parts)
-    first = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."
-    return render_proposal_comment(proposal, first_paragraph=first)
+    return data if isinstance(data, dict) else {}
 
 
 def groom_comment(answer: str, sections: tuple[str, ...]) -> str:

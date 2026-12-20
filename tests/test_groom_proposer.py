@@ -8,8 +8,10 @@ and journals ``split.proposal_refused`` instead of posting one it would refuse.
 
 from __future__ import annotations
 
+import ast
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from tests.test_approve import FakeBoard
@@ -20,6 +22,9 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.split import carry_out_split
 from dev_org.core.split.fit import join_thin_parts
 from dev_org.core.split.proposal import SplitPart, SplitProposal, newest_proposal
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
+
+PROPOSER = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "agents" / "groom_proposer.py"
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
@@ -87,7 +92,7 @@ def run_idle_lane(
     board: FakeBoard, issue: BoardIssue, engine_answer: str
 ) -> list[tuple[str, dict[str, object]]]:
     events: list[tuple[str, dict[str, object]]] = []
-    proposer = GroomProposer(board, lambda _prompt: engine_answer)
+    proposer = GroomProposer(board, lambda _prompt: engine_answer, split=SPLIT_STEPS)
     groom_idle_lane([issue], proposer, lambda kind, data: events.append((kind, data)), lane_free=True)
     return events
 
@@ -143,7 +148,17 @@ def test_a_thin_first_part_joins_the_part_after_it():
 
 def test_a_proposal_approve_refuses_is_not_posted_even_on_a_direct_call():
     board, issue = seeded(CRITERIA_1824)
-    proposer = GroomProposer(board, lambda _prompt: answer(ANSWER_1824))
+    proposer = GroomProposer(board, lambda _prompt: answer(ANSWER_1824), split=SPLIT_STEPS)
     with pytest.raises(SplitProposalRefusedError, match="not between 2 and 6"):
         proposer(GroomNeed(issue, "split"))
     assert board.comments[1824] == []
+
+
+def test_the_proposer_does_not_import_the_split_core():
+    """Issue #2161: the caller hands the proposer its split steps (ADR-DEV-012)."""
+    tree = ast.parse(PROPOSER.read_text(encoding="utf-8"))
+    imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    imported += [
+        alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
+    ]
+    assert [name for name in imported if name.startswith("dev_org.core.split")] == []
