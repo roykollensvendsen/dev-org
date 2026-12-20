@@ -20,6 +20,7 @@ from tests.test_delivery import FakeBoard, FakeGateway, FakeGit
 
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.rebase_handback import files_with_markers, handback_mandate
+from dev_org.core.workspace import rebase
 
 BRANCH = "devorg/1075-handback"
 
@@ -89,9 +90,8 @@ def test_a_resolved_conflict_continues_to_the_checks(tmp_path: pathlib.Path) -> 
     work = _conflicted(tmp_path)
     engine = StandInEngine(resolve=True)
     task, attempt = _identity()
-    methodcaller("_rebase_onto_main", branch=BRANCH, task=task, attempt=attempt, budget=30)(
-        _runner(work, engine)
-    )
+    host = methodcaller("_rebase_host")(_runner(work, engine))
+    rebase.rebase_onto_main(host, branch=BRANCH, task=task, attempt=attempt, budget=30)
     assert len(engine.mandates) == 1
     assert "service.py" in engine.mandates[0]
     assert "intent of both sides" in engine.mandates[0]
@@ -106,7 +106,9 @@ def test_an_unresolved_conflict_stops_with_the_work_tagged(tmp_path: pathlib.Pat
     runner = _runner(work, StandInEngine(resolve=False))
     task, attempt = _identity()
     with pytest.raises(DeliveryError, match="conflicted"):
-        methodcaller("_rebase_onto_main", branch=BRANCH, task=task, attempt=attempt, budget=30)(runner)
+        rebase.rebase_onto_main(
+            methodcaller("_rebase_host")(runner), branch=BRANCH, task=task, attempt=attempt, budget=30
+        )
     assert not (work / ".git" / "rebase-merge").exists()
     assert _git(work, "rev-parse", "HEAD").strip() == before
     note = methodcaller("_keep_partial_tag", branch=BRANCH, external_id="GH-1075")(runner)
