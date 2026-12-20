@@ -21,6 +21,9 @@ this folder (slice M1, issue #1637).
 - `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
   request in one pass. It moved here from the top of `core/` with the conflict
   files below, because it calls them and the merge service calls it.
+- `partial_release.py`: `PartialRelease`, the service's step that releases a
+  stale partial draft (a draft dev-org opened but did not finish): it tags the
+  work, closes the draft and lets the issue be picked again (issue #2079).
 - `conflict_end.py`: how a rebase that conflicts ends its attempt: the rebase
   is undone, the attempt fails `conflict`, and the conflicting files are named.
 - `conflict_give_up.py`: counting how often the merge pass sends a pull
