@@ -646,3 +646,132 @@ def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> Non
     (tmp_path / "commands" / "clean.py").write_text('repo = "other/project"\n')
     (tmp_path / "service.py").write_text(f'URL = "https://github.com/{OWN_REPOSITORY}/pull"\n')
     assert own_repository_holders(tmp_path) == ["commands/pick.py"]
+
+
+#: Core modules nothing running reaches yet, each with the open issue that wires it in.
+#: An entry leaves this list when its issue closes; the list is empty once all have.
+UNWIRED_CORE: dict[str, str] = {
+    "dev_org.core.repeat_guard": "the loop runs it before each step: issue #2027",
+    "dev_org.core.retry_gate": "the loop asks it before it picks an issue: issue #2029",
+    **{
+        f"dev_org.core.{name}": "wired in or removed: issue #2036"
+        for name in [
+            "blind_judge",
+            "blind_questions",
+            "blind_test",
+            "board_review",
+            "budget",
+            "build",
+            "builder_test",
+            "contract_talk",
+            "delivery.issue_text",
+            "delivery.quality_proof",
+            "failure_diagnosis",
+            "generation_lock",
+            "held_out",
+            "iteration",
+            "iteration_report",
+            "left_out",
+            "module_experts",
+            "module_learning",
+            "partial_end",
+            "quality_groom",
+            "scorecard",
+            "slice_merge",
+            "slicing",
+            "task_set",
+            "tolerance",
+            "version",
+            "workspace_prune",
+        ]
+    },
+}
+
+
+def _module_files(src: pathlib.Path) -> dict[str, pathlib.Path]:
+    """Every module of the package under ``src`` by dotted name, test files left out."""
+    files: dict[str, pathlib.Path] = {}
+    for path in src.rglob("*.py"):
+        parts = path.relative_to(src.parent).with_suffix("").parts
+        if "tests" in parts or "__pycache__" in parts or parts[-1].startswith("test_"):
+            continue
+        files[".".join(parts[:-1] if parts[-1] == "__init__" else parts)] = path
+    return files
+
+
+def _base(node: ast.ImportFrom, name: str, path: pathlib.Path) -> str:
+    """The absolute module a ``from ... import`` names, relative imports resolved."""
+    if not node.level:
+        return node.module or ""
+    package = name.split(".") if path.name == "__init__.py" else name.split(".")[:-1]
+    package = package[: len(package) - node.level + 1]
+    return ".".join([*package, *([node.module] if node.module else [])])
+
+
+def _uses(name: str, path: pathlib.Path, known: set[str]) -> set[str]:
+    """The known modules one module loads: imports, relative ones, and module names as strings."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = _base(node, name, path)
+            found.add(base)
+            found.update(f"{base}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.add(node.value)
+    # Loading a.b.c runs a and a.b too, so each package on the way is used.
+    return {".".join(m.split(".")[:i]) for m in found for i in range(1, m.count(".") + 2)} & known
+
+
+def unreached_core(src: pathlib.Path, scripts: pathlib.Path | None = None) -> list[str]:
+    """Core modules the running program never loads, from the CLI, every command and CI's scripts."""
+    files = _module_files(src)
+    package = src.name
+    todo = [m for m in files if m == f"{package}.cli" or _within(m, f"{package}.commands")]
+    for script in sorted(scripts.glob("*.py")) if scripts else []:
+        files[f"script:{script.stem}"] = script
+        todo.append(f"script:{script.stem}")
+    reached: set[str] = set()
+    while todo:
+        name = todo.pop()
+        if name not in reached:
+            reached.add(name)
+            todo.extend(_uses(name, files[name], set(files)) - reached)
+    return sorted(m for m in files if _within(m, f"{package}.core") and m not in reached)
+
+
+def test_every_core_module_is_reached_by_the_running_program() -> None:
+    """A core policy nothing running imports is not delivered (issue #2028).
+
+    Issues #1957, #1982 and #1984 each added a core module whose own tests
+    passed while no command loaded it. The reach starts at ``dev_org.cli``,
+    every module under ``dev_org/commands/`` and the ``scripts/`` CI runs;
+    tests do not count.
+    """
+    unreached = unreached_core(SRC, ROOT / "scripts")
+    unexplained = [m for m in unreached if m not in UNWIRED_CORE]
+    assert not unexplained, f"core modules only tests reach; wire them in or list them: {unexplained}"
+    stale = sorted(set(UNWIRED_CORE) - set(unreached))
+    assert not stale, f"listed as unwired but now reached; drop them from the list: {stale}"
+    assert all(re.search(r"issue #\d+", why) for why in UNWIRED_CORE.values())
+
+
+def test_the_reach_rule_catches_a_core_module_only_tests_or_dead_code_import(tmp_path: pathlib.Path) -> None:
+    pkg = tmp_path / "pkg"
+    for folder in ("commands", "core", "core/tests"):
+        (pkg / folder).mkdir(parents=True)
+        (pkg / folder / "__init__.py").write_text("")
+    (pkg / "__init__.py").write_text("")
+    (pkg / "cli.py").write_text("from pkg.commands import run\n")
+    (pkg / "commands" / "run.py").write_text(
+        "from ..core import used\nimport importlib\nimportlib.import_module('pkg.core.lazy')\n"
+    )
+    (pkg / "core" / "used.py").write_text("from . import helper\n")
+    (pkg / "core" / "helper.py").write_text("")
+    (pkg / "core" / "lazy.py").write_text("")
+    (pkg / "core" / "orphan.py").write_text("from pkg.core import dead_end\n")
+    (pkg / "core" / "dead_end.py").write_text("")
+    (pkg / "core" / "only_tested.py").write_text("")
+    (pkg / "core" / "tests" / "test_only.py").write_text("from pkg.core import only_tested\n")
+    assert unreached_core(pkg) == ["pkg.core.dead_end", "pkg.core.only_tested", "pkg.core.orphan"]
