@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 from tests.test_night_watch_restart_period import _Rig
@@ -40,6 +41,23 @@ def _git(root: pathlib.Path, *args: str) -> str:
         text=True,
     )
     return done.stdout.strip()
+
+
+def _loop_starts(owners: pathlib.Path, deadline_s: float = 15.0) -> list[str]:
+    """The loop starts the fake ``uv`` recorded, once at least one has landed.
+
+    The watch starts the loop in the background and returns at once, so the
+    fake ``uv`` writes its line some time after the round ends. On a loaded CI
+    runner that was after the test read the file, and the test saw no start
+    (PR #2073, 20 Dec). Wait for the line instead of reading once.
+    """
+    end = time.monotonic() + deadline_s
+    while True:
+        lines = owners.read_text().splitlines() if owners.exists() else []
+        starts = [line for line in lines if "work --loop" in line]
+        if starts or time.monotonic() > end:
+            return starts
+        time.sleep(0.05)
 
 
 def _checkout(tmp_path: pathlib.Path) -> pathlib.Path:
@@ -79,8 +97,7 @@ def test_two_code_moves_within_30_minutes_under_the_watch_restart_the_loop_once(
     rig.advance_and_settle(600)
 
     assert rig.requests() == [60]
-    owners = pathlib.Path(f"{rig.calls}.owners").read_text().splitlines()
-    starts = [line for line in owners if "work --loop" in line]
+    starts = _loop_starts(pathlib.Path(f"{rig.calls}.owners"))
     assert starts
     assert all(line.startswith(f"owner={NIGHT_WATCH_OWNER} ") for line in starts)
 
