@@ -365,6 +365,7 @@ dev_org.attempts
   -> dev_org.gh_auth [module]
   -> dev_org.hub_facts [module]
   -> dev_org.settings [module]
+  -> dev_org.sinks.loop_journal [module]
   -> dev_org.sinks.records [module]
   -> dev_org.core.delivery_hooks [module]
   -> dev_org.core.limits [module]

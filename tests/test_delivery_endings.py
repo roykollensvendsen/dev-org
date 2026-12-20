@@ -19,7 +19,8 @@ import pytest
 from dev_org import service
 from dev_org.agents.protocol import DeliveryPartialError, ModelUnknownError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.service import _journal_delivery_ended, _read_trace_records
+from dev_org.service import _read_trace_records
+from dev_org.sinks.loop_journal import journal_delivery_ended
 from dev_org.sinks.records import log_record_for as _log_record_for
 
 
@@ -384,11 +385,11 @@ def test_a_retry_counts_up_and_names_how_the_last_attempt_ended(
 def test_a_delivery_that_ends_before_the_runner_still_writes_the_event() -> None:
     """AC1: a pre-run ending (a lease refused, a lost checkout) is journaled.
 
-    The entry's own ``_journal_delivery_ended`` writes the same
+    The entry's own ``journal_delivery_ended`` writes the same
     ``delivery.ended`` shape for an ending before the engine starts, so a job
     that gives up without reaching the runner is never silent either.
     """
-    _journal_delivery_ended("GH-99", "the shared checkout is gone")
+    journal_delivery_ended("GH-99", "the shared checkout is gone")
 
     trace = service.CONFIG_DIR / "follow.jsonl"  # the patched config dir a test writes to
     records = _read_trace_records(trace) if trace.exists() else []

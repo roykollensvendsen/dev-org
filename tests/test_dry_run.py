@@ -9,6 +9,7 @@ import pytest
 from dev_org import cli, hub_facts, service
 from dev_org.core import hub_checks
 from dev_org.core.board import BoardIssue
+from dev_org.sinks import loop_journal
 
 if TYPE_CHECKING:
     import pathlib
@@ -68,7 +69,7 @@ def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> dict[str, li
 
     monkeypatch.setattr(service, "_fetch_open_issues", fetch)
     monkeypatch.setattr(service, "_ensure_loop_labels", labels)
-    monkeypatch.setattr(service, "_journal_trace_record", seen["journal"].append)
+    monkeypatch.setattr(loop_journal, "journal_trace_record", seen["journal"].append)
     monkeypatch.setattr(hub_facts, "read", _facts)
     return seen
 

@@ -15,6 +15,7 @@ uses = [
     "dev_org.gh_auth",
     "dev_org.hub_facts",
     "dev_org.settings",
+    "dev_org.sinks.loop_journal",
     "dev_org.sinks.records",
     "dev_org.core.delivery_hooks",
     "dev_org.core.limits",
