@@ -21,7 +21,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
-from dev_org.tui import stats_bottleneck
+from dev_org.tui import stats_box
 from dev_org.tui.stats_charts import DRAWERS
 
 if TYPE_CHECKING:
@@ -221,14 +221,14 @@ class StatsTab(Vertical, can_focus=True):
             )
         elif self.chart == 0:
             self._draw_merges(plot, doc)
-            note.update(stats_bottleneck.panel(doc))
+            note.update(stats_box.panel(doc))
         elif draw is not None:
             draw(plot, doc, curve=self.curve)
             hours = int(str(doc.get("hours", 24)))
             xs_t, labels = ticks(_when(doc.get("start")) or datetime.now(UTC), hours)
             plt.xticks(xs_t, labels)
             plt.xlim(0, hours)
-            note.update(stats_bottleneck.panel(doc))
+            note.update(stats_box.panel(doc))
         plot.refresh()
 
     def _draw_merges(self, plot: PlotextPlot, doc: dict[str, object]) -> None:
