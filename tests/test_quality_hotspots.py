@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, Any
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
-from dev_org.core import quality_deliveries, quality_groom
+from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import groom as quality_groom
 from dev_org.tui import screens
 from dev_org.tui.quality import hotspots
 from dev_org.tui.quality import rows as quality_rows

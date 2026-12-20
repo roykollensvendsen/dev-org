@@ -18,7 +18,10 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality, quality_history, quality_jobs, quality_profile
+from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import jobs as quality_jobs
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:

@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from rich.text import Text
 
-from dev_org.core import quality_groom
+from dev_org.core.quality import groom as quality_groom
 
 VIEW = "Hotspots"
 #: The history column's header when no history is kept yet.
