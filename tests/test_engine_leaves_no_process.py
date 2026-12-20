@@ -79,14 +79,24 @@ def _spawn_real_engine(command: str, pid_file: pathlib.Path):
                 del protocol_version
                 # Keep the session open until the long child has started, so
                 # the reap below has a real child it could outlive.
-                for _ in range(200):
-                    if pid_file.exists():  # noqa: ASYNC240 - a short poll; the only wait available
+                # The shell creates the file before it writes the pid, so wait
+                # for the pid itself, never only for the file.
+                for _ in range(1000):
+                    if _pid_written(pid_file):
                         return
                     await asyncio.sleep(0.01)
 
         yield FakeConn(), process
 
     return captured, fake_spawn
+
+
+def _pid_written(pid_file: pathlib.Path) -> bool:
+    """Whether the child's pid is in the file yet, not just the empty file."""
+    try:
+        return pid_file.read_text().strip().isdigit()
+    except OSError:
+        return False
 
 
 def _gone_within(pid: int, *, limit_s: float = 5.0) -> bool:
