@@ -35,7 +35,7 @@ COVERAGE_FILE = "coverage.json"
 
 def history_path() -> Path:
     """Where the quality history is kept."""
-    return forms.state_dir() / HISTORY_FILE
+    return forms.quality_history_file()
 
 
 def documents_path() -> Path:

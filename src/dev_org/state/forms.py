@@ -246,6 +246,11 @@ def quality_checkout_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "quality-checkout"
 
 
+def quality_history_file(root: Path | str | None = None) -> Path:
+    """The quality history: one JSON line per measured main commit (issues #1609, #1702)."""
+    return _root(root) / "quality-history.jsonl"
+
+
 def quality_lock_file(root: Path | str | None = None) -> Path:
     """The lock a quality measurement holds, so two never run at once (issues #1791, #1720)."""
     return _root(root) / "quality-refresh.lock"
