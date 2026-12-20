@@ -932,9 +932,8 @@ class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin):
                 budget=f"{engine_budget}s",
                 workspace=str(self._active_dir()),
             )
-        except DeliveryPartialError as partial:
-            commit = partial.commit
-            partial_reason = partial.reason
+        except DeliveryPartialError as cut_short:  # not ``partial``: functools.partial is used below
+            commit, partial_reason = cut_short.commit, cut_short.reason
         except ModelUnknownError as error:
             # The one cause the operator can act on by naming another model: it is reported as
             # such, and the delivery ends here, never retrying the engine's default (DEL-R41).
@@ -958,28 +957,29 @@ class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin):
         self._step = "work"
         report = self._read_engine_report()
         self._note_report_unread(report, task=task, attempt=attempt, external_id=external_id)
-        # Main may have moved: dev-org rebases, a conflict goes back to the engine once (issue
-        # #1075), and the PR records the rebased head, not the engine's sha (issue #168).
-        rebase.rebase_onto_main(
-            self._rebase_host(), branch=branch, task=task, attempt=attempt, budget=engine_budget
+        host = self._rebase_host()  # main may have moved: rebase now and after a hand-back fix (#2152, #1075)
+        catch_up = partial(
+            rebase.rebase_onto_main, host, branch=branch, task=task, attempt=attempt, budget=engine_budget
         )
+        catch_up()
         # Changelog edits out (t-GH-868), strays refused (#1029), trailers on (GIT-R7, GIT-R3).
         msg.expunge_changelog_edits(self._history(), branch)
         refuse_strays(issue, self._changed_paths(branch), error=DeliveryError)
-        rewrite_generated(self._active_dir(), self._git)  # stale generated blocks (issue #2164)
+        workspace = self._active_dir()
+        (regenerate := partial(rewrite_generated, workspace, self._git))()  # stale generated blocks (#2164)
         self._retrail(branch)
         # A message fault goes back to the engine once (issue #943); only one that survives stops here.
         mending = self._mending(task=task, attempt=attempt, budget=engine_budget, branch=branch)
         msg.mend_delivery_messages(self._history(), branch, mending)
         self._push(branch=branch)
-        workspace = self._active_dir()
+        republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         verification = hand_back_red_checks(  # a red check with time left goes back once (t-GH-1330)
             self._verify(branch=branch, external_id=external_id),
             budget=(engine_budget, time.monotonic() - engine_started),
             engine_turn=lambda prompt, left: self.engine.deliver_issue(
                 task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
             ),
-            republish=(lambda: self._retrail(branch), lambda: self._push(branch=branch)),
+            republish=republish,
             reverify=lambda: self._verify(branch=branch, external_id=external_id),
         )
         verified_head = self._head(branch=branch)
