@@ -27,7 +27,6 @@ _CLEAN_MEMBERS = {
     "providers": "machines",
     "runtime": "machines",
     "core": "core",
-    # Composes the loop's services; its reach up to the shell helper is real.
     "service": "service",
     # The seamed attempts are composition, beside the service they left
     # (docs/design/module-map.md, slice S9, issue #2014).
@@ -38,9 +37,10 @@ _CLEAN_MEMBERS = {
     "loop_wiring": "service",
     "settings": "service",
     "follow": "service",
-    # Starts, stops and watches the loop; its reach up to the shell helper is real.
     "loop_control": "service",
     "reconcilers": "service",
+    # The commands' exit codes and error, which the services raise too (issue #2229).
+    "cli_errors": "service",
     # Top-level modules placed by their job (issue #2219); left unnamed, each
     # fell to the bottom layer and its wiring imports counted as upward.
     # Builds a delivery's next attempt time from the flow and its limits.

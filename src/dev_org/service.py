@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import cli_shell, gh_auth, settings, workspace_wiring
+from dev_org import cli_errors, gh_auth, settings, workspace_wiring
 from dev_org.agents import engine_settings
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -516,7 +516,7 @@ def _gate_privileged(command: str) -> None:
         return  # unverifiable: no explicit node/session mandate to gate on
     if allowed(profile, command):
         return
-    raise cli_shell.not_allowed(
+    raise cli_errors.not_allowed(
         mandate_reason(profile, command),
         next_step="dev-org --help",
     )
@@ -538,13 +538,13 @@ def _resolved_context() -> str:
     return f"{profile}"
 
 
-def _log_unreadable() -> cli_shell.CliError:
+def _log_unreadable() -> cli_errors.CliError:
     """The one answer when the durable log cannot be read (CLI-R18, exit 3).
 
     Every command that needs the log says the same three lines, so "could not
     be read" never looks like "there is nothing" (CLI-R8).
     """
-    return cli_shell.unreachable(
+    return cli_errors.unreachable(
         "the log cannot be read",
         why="the durable log store is unreachable",
         next_step="dev-org doctor",
