@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents import diagnosis_engine
 from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
-from dev_org.commands import diagnosis_wiring, work
-from dev_org.core.failure_diagnosis import DIAGNOSED, DiagnosisEngine
+from dev_org.commands import diagnosis_wiring, ready_check, work
+from dev_org.core.board import BoardIssue
+from dev_org.core.failure_diagnosis import DIAGNOSED, NOT_READY, DiagnosisEngine
 
 if TYPE_CHECKING:
     import pytest
@@ -38,8 +39,7 @@ def _sink(
     events: _Events = []
     engine = _Engine()
     sink = diagnosis_wiring.diagnosing_sink(
-        lambda name, payload: events.append((name, payload)),
-        engine,
+        diagnosis_wiring.diagnosis_for(lambda name, payload: events.append((name, payload)), engine),
         path,
         run=lambda job: job(),
         today=lambda: "2026-12-20T10:00:00+00:00",
@@ -112,6 +112,37 @@ def test_the_work_loop_sink_carries_the_claude_code_engine() -> None:
     assert "ClaudeCodeDiagnosis(" in text
     engine: DiagnosisEngine = ClaudeCodeDiagnosis()
     assert callable(engine.diagnose)
+
+
+def test_the_loop_journals_a_filed_issue_the_ready_check_refuses(tmp_path: Path) -> None:
+    events: _Events = []
+    diagnosis = diagnosis_wiring.diagnosis_for(
+        lambda name, payload: events.append((name, payload)),
+        _Engine(),
+        readiness=lambda number: [f"#{number} has no `ready` label"],
+    )
+    sink = diagnosis_wiring.diagnosing_sink(
+        diagnosis, tmp_path / "follow.jsonl", run=lambda job: job(), today=lambda: "2026-12-20T10:00:00+00:00"
+    )
+    sink("loop.refused", {"issue": "7", "reason": "the report names no test", "head": "abc"})
+    found = [payload for name, payload in events if name == NOT_READY]
+    assert found == [{"issue": "2100", "reasons": ["#2100 has no `ready` label"], "step": "loop.refused"}]
+
+
+def test_the_work_loop_asks_the_ready_check_of_a_filed_issue() -> None:
+    text = (Path(work.__file__)).read_text(encoding="utf-8")
+    assert "readiness=lambda number: ready_check.issue_reasons(args.repo, number)" in text
+
+
+def test_the_ready_check_reasons_name_a_missing_ready_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    issue = BoardIssue(
+        external_id="2129", title="t", labels=frozenset({"type:delivery", "prio:1"}), body="## Why\n\nx\n"
+    )
+    monkeypatch.setattr(ready_check, "_read_one_issue", lambda _repo, _number: issue)
+    monkeypatch.setattr(ready_check, "_read_peers", lambda _repo, _number: [])
+    assert any("ready" in reason for reason in ready_check.issue_reasons("o/r", "2129"))
+    monkeypatch.setattr(ready_check, "_read_one_issue", lambda _repo, _number: None)
+    assert ready_check.issue_reasons("o/r", "2129") == ["no such issue"]
 
 
 def test_the_claude_code_session_gives_nothing_when_it_times_out(monkeypatch: pytest.MonkeyPatch) -> None:

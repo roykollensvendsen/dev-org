@@ -5,6 +5,7 @@ from __future__ import annotations
 from dev_org.core.failure_diagnosis import (
     BRANCH,
     DIAGNOSED,
+    NOT_READY,
     UNMERGEABLE,
     FailureDiagnosis,
     mergeable_branch,
@@ -167,6 +168,36 @@ def test_a_fix_on_a_branch_dev_org_would_not_merge_is_journaled() -> None:
     guard.consider(_record("Directory not empty"))
     assert [name for name, _ in events] == [DIAGNOSED, UNMERGEABLE]
     assert events[1][1] == {"pr": "2051", "branch": "fix/keep-tag-collision", "step": "loop.merge_failed"}
+
+
+_ISSUE = 'DIAGNOSIS: {"result": "issue", "ref": "2129", "cause": "c"}'
+
+
+def _readiness_guard(reasons: list[str]) -> tuple[FailureDiagnosis, _Events, list[str]]:
+    events: _Events = []
+    asked: list[str] = []
+
+    def readiness(number: str) -> list[str]:
+        asked.append(number)
+        return reasons
+
+    guard = FailureDiagnosis(_Engine(_ISSUE), lambda n, p: events.append((n, p)), readiness=readiness)
+    return guard, events, asked
+
+
+def test_a_filed_issue_the_ready_check_refuses_is_journaled_with_its_reasons() -> None:
+    guard, events, asked = _readiness_guard(["no `ready` label"])
+    guard.consider(_record("Directory not empty"))
+    assert asked == ["2129"]
+    assert [name for name, _ in events] == [DIAGNOSED, NOT_READY]
+    assert events[1][1] == {"issue": "2129", "reasons": ["no `ready` label"], "step": "loop.merge_failed"}
+
+
+def test_a_filed_issue_that_is_ready_journals_nothing_more() -> None:
+    guard, events, asked = _readiness_guard([])
+    guard.consider(_record("Directory not empty"))
+    assert asked == ["2129"]
+    assert [name for name, _ in events] == [DIAGNOSED]
 
 
 def test_a_fix_on_the_named_branch_and_an_issue_journal_nothing_more() -> None:

@@ -123,6 +123,32 @@ def _closed_issue_states(
 read_one_issue = _read_one_issue
 
 
+def _reasons(repo: str, issue: BoardIssue) -> list[str]:
+    """Every gate the issue fails, with the loop's own verdict; empty when it is ready."""
+    peers = _read_peers(repo, issue.external_id)
+    missing = slice_reasons(issue, peers) + decisions_reasons(issue.body, peers)
+    # An issue whose split proposal waits for the owner (BOARD-R9, BOARD-R28)
+    # is reported with the command that answers it, so the operator knows what
+    # to do from the reason alone (t-GH-790). Every other gate keeps its words.
+    if NEEDS_SPLIT_LABEL in issue.labels:
+        missing = [
+            _split.waiting_for_split_reason(issue.external_id) if "split" in reason else reason
+            for reason in missing
+        ]
+    return missing
+
+
+def issue_reasons(repo: str, number: str) -> list[str]:
+    """Why ``dev-org ready-check <number>`` would refuse the issue; empty when it is ready.
+
+    The failure diagnosis asks this of every issue it files (issue #2133).
+    """
+    issue = _read_one_issue(repo, number)
+    if issue is None:
+        return ["no such issue"]
+    return _reasons(repo, issue)
+
+
 def ready_check(args: argparse.Namespace) -> int:
     """Report why one issue is not ready, or confirm it is (t-GH-259, #335-AC3).
 
@@ -159,16 +185,7 @@ def ready_check(args: argparse.Namespace) -> int:
             why="GitHub knows no issue with that number",
             next_step="dev-org status",
         )
-    peers = _read_peers(repo, number)
-    missing = slice_reasons(issue, peers) + decisions_reasons(issue.body, peers)
-    # An issue whose split proposal waits for the owner (BOARD-R9, BOARD-R28)
-    # is reported with the command that answers it, so the operator knows what
-    # to do from the reason alone (t-GH-790). Every other gate keeps its words.
-    if NEEDS_SPLIT_LABEL in issue.labels:
-        missing = [
-            _split.waiting_for_split_reason(issue.external_id) if "split" in reason else reason
-            for reason in missing
-        ]
+    missing = _reasons(repo, issue)
     ready = not missing
     report = {
         "external_id": issue.external_id,

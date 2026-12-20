@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.failure_diagnosis import FailureDiagnosis
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
 
     from dev_org.core.failure_diagnosis import DiagnosisEngine
@@ -75,9 +75,20 @@ class InOrder:
             self._jobs.get()()
 
 
-def diagnosing_sink(
+def diagnosis_for(
     on_event: Sink,
     engine: DiagnosisEngine,
+    readiness: Callable[[str], Sequence[str]] | None = None,
+) -> FailureDiagnosis:
+    """The policy with the engine the caller chose, journaling to the loop's sink.
+
+    ``readiness`` gives the reasons an issue the session filed is not ready (issue #2133).
+    """
+    return FailureDiagnosis(engine, on_event, readiness=readiness)
+
+
+def diagnosing_sink(
+    diagnosis: FailureDiagnosis,
     trace: Path,
     *,
     run: Run | None = None,
@@ -85,10 +96,11 @@ def diagnosing_sink(
 ) -> Sink:
     """The loop's sink, which also hands each journaled event to the diagnosis.
 
-    ``run`` takes each diagnosis step; by default one worker thread, so the
-    loop does not wait for a session. A test passes a function that runs it now.
+    The sink journals through the diagnosis's own ``on_event``. ``run`` takes
+    each diagnosis step; by default one worker thread, so the loop does not
+    wait for a session. A test passes a function that runs it now.
     """
-    diagnosis = FailureDiagnosis(engine, on_event)
+    on_event = diagnosis.on_event
     diagnosis.remember(trace_records(trace))
     watch = diagnosis.watching(lambda _name, _payload: None, today)
     runner: Run = InOrder() if run is None else run

@@ -27,6 +27,7 @@ from dev_org.commands import (
     loop_drain,
     loop_stop_reason,
     node_work,
+    ready_check,
     refill_wiring,
     repeat_wiring,
     retry_wiring,
@@ -322,9 +323,13 @@ def work(args: argparse.Namespace) -> int:
 
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
-        (journal := loop_merge_pass.loop_event_sink()),
-        # A worktree the session adds and leaves is removed and journaled (issue #2123).
-        ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
+        diagnosis_wiring.diagnosis_for(
+            (journal := loop_merge_pass.loop_event_sink()),
+            # A worktree the session adds and leaves is removed and journaled (issue #2123).
+            ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
+            # A filed issue the loop would never pick is journaled with the reasons (issue #2133).
+            readiness=lambda number: ready_check.issue_reasons(args.repo, number),
+        ),
         service.CONFIG_DIR / "follow.jsonl",
     )
     # A step that ends the same way three times is stopped and gets its issue (issue #2027).
