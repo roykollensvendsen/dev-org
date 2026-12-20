@@ -196,9 +196,12 @@ class QualityTab(Vertical, can_focus=True):
         if not chart.display:
             return False
         self.query_one("#quality_t", DataTable).display = False
-        width, height = max(self.size.width - 2, 40), max(self.size.height - 12, 10)
-        chart.update(quality_trend.body(self.doc, width, height))
+        chart.update(quality_trend.body(self.doc, *self.chart_size()))
         return True
+
+    def chart_size(self) -> tuple[int, int]:
+        """The trend chart's width and height in this tab."""
+        return max(self.size.width - 2, 40), max(self.size.height - 12, 10)
 
     def shown(self) -> None:
         """The tab came into view: focus the tree, and read the document once, in the background."""
@@ -220,6 +223,8 @@ class QualityTab(Vertical, can_focus=True):
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
         self.reading = False
         self.doc = doc
+        # Drawn now, so the key that moves onto the trend reuses it instead of waiting on plotext.
+        quality_trend.chart(doc, *self.chart_size())
         self.draw_head()
         self.draw()
 
