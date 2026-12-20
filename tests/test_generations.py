@@ -119,8 +119,8 @@ def test_a_version_that_is_not_one_is_refused():
 
 
 def test_generations_install_side_by_side_with_one_record_each(root, candidate_twin, baseline_twin):
-    generations.install_generation(root, 1, baseline_twin)
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 1, baseline_twin, record.render(baseline_twin))
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     assert sorted(p.name for p in root.iterdir()) == ["1", "2"]
     for number, twin in ((1, baseline_twin), (2, candidate_twin)):
         directory = root / str(number)
@@ -132,7 +132,7 @@ def test_generations_install_side_by_side_with_one_record_each(root, candidate_t
 
 
 def test_the_current_link_names_the_generation_the_plain_command_runs(root, candidate_twin):
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     (root / "current").symlink_to("2")
     assert generations.read_current(root) == 2
     state = generations.inspect(root)
@@ -142,7 +142,7 @@ def test_the_current_link_names_the_generation_the_plain_command_runs(root, cand
 
 def test_install_does_not_move_the_link(root, candidate_twin):
     """The switch is the owner's; a slice here installs and names, nothing switches."""
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     assert generations.read_current(root) is None
 
 
@@ -154,8 +154,8 @@ def test_install_does_not_move_the_link(root, candidate_twin):
 def test_doctor_names_the_installed_generations(root, candidate_twin, baseline_twin, monkeypatch):
     """GEN-E9: generation 2 current, generation 1 the fallback that built it."""
     monkeypatch.setattr(generations, "program_version", lambda: "1.0.0")
-    generations.install_generation(root, 1, baseline_twin)
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 1, baseline_twin, record.render(baseline_twin))
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     (root / "current").symlink_to("2")
     lines, code = doctor.generation_report(root)
     assert code == 0
@@ -177,13 +177,13 @@ def test_doctor_says_none_on_a_development_checkout(root, monkeypatch):
 
 
 def test_doctor_fails_when_current_is_missing(root, candidate_twin):
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     _, code = doctor.generation_report(root)
     assert code == 1
 
 
 def test_doctor_fails_when_current_is_broken(root, candidate_twin):
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     (root / "current").symlink_to("3")
     state = generations.inspect(root)
     assert state.current_broken
@@ -194,8 +194,8 @@ def test_doctor_fails_when_current_is_broken(root, candidate_twin):
 def test_doctor_fails_when_the_current_record_is_not_in_place(root, candidate_twin, baseline_twin):
     """A current record that is not baseline or qualified is missing (GEN-R38)."""
     refused = dict(candidate_twin, verdict="refused")
-    generations.install_generation(root, 1, baseline_twin)
-    generations.install_generation(root, 2, refused)
+    generations.install_generation(root, 1, baseline_twin, record.render(baseline_twin))
+    generations.install_generation(root, 2, refused, record.render(refused))
     (root / "current").symlink_to("2")
     lines, code = doctor.generation_report(root)
     assert code == 1
@@ -216,7 +216,7 @@ def test_generation_1_before_its_record_counts_as_in_place(root, monkeypatch):
 
 
 def test_a_generation_without_a_record_is_named_so(root, baseline_twin):
-    generations.install_generation(root, 1, baseline_twin)
+    generations.install_generation(root, 1, baseline_twin, record.render(baseline_twin))
     (root / "2").mkdir()
     (root / "current").symlink_to("1")
     lines, code = doctor.generation_report(root)
@@ -243,7 +243,7 @@ def test_the_command_prints_the_two_lines(tmp_path, monkeypatch, capsys, candida
     monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)  # no live checkout (DEL-R38)
     _settings_in_place(monkeypatch, tmp_path)  # no engine-key row (t-GH-436)
     root = generations.generations_root()
-    generations.install_generation(root, 2, candidate_twin)
+    generations.install_generation(root, 2, candidate_twin, record.render(candidate_twin))
     (root / "current").symlink_to("2")
     _all_checks_ok(monkeypatch)
     assert cli.main(["doctor"]) == 0
