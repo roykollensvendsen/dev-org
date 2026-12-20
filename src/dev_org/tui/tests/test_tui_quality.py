@@ -17,6 +17,7 @@ from textual.widgets import _data_table as data_table_module
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality as core_quality
 from dev_org.core import quality_jobs
+from dev_org.state import forms
 from dev_org.tui import quality_head, screens
 from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
@@ -335,10 +336,14 @@ def test_the_tab_reads_the_kept_document_and_never_measures(tmp_path: Path, monk
     monkeypatch.setattr(core_quality, "documents_folder", lambda: tmp_path)
     monkeypatch.setattr(core_quality, "head_commit", lambda _root: "abc123")
     monkeypatch.setattr(quality_tab, "checkout", lambda: tmp_path)
+    kept = tmp_path / "history.jsonl"
+    monkeypatch.setattr(forms, "quality_history_file", lambda: kept)
     assert asyncio.run(quality_tab.read_quality()) == {}
     doc = {"schema": core_quality.SCHEMA, "commit": "abc123", "system": {"grade": "B"}}
     core_quality.keep_document(tmp_path, doc)
-    assert asyncio.run(quality_tab.read_quality()) == doc
+    assert asyncio.run(quality_tab.read_quality()) == {**doc, "history": []}
+    core_quality.append_history(kept, {"commit": "abc123"})
+    assert asyncio.run(quality_tab.read_quality())["history"] == [{"commit": "abc123"}]
     assert not measured
 
 
