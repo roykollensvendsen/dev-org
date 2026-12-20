@@ -17,10 +17,11 @@ from textual.widgets import _data_table as data_table_module
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality as core_quality
 from dev_org.core import quality_jobs
-from dev_org.tui import quality as quality_tab
-from dev_org.tui import quality_head, quality_rows, screens
-from dev_org.tui.quality import Explain, QualityTab
-from dev_org.tui.quality_table import QualityTable
+from dev_org.tui import quality_head, screens
+from dev_org.tui.quality import rows as quality_rows
+from dev_org.tui.quality import screen as quality_tab
+from dev_org.tui.quality.screen import Explain, QualityTab
+from dev_org.tui.quality.table import QualityTable
 from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World

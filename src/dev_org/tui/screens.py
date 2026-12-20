@@ -11,7 +11,7 @@ from textual.widgets import DataTable, Static, TabbedContent, TabPane
 from dev_org.tui import board_order
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
-from dev_org.tui.quality import QualityTab
+from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.sections import NO_PLACES, FollowScreen, MachinesScreen, PlacesScreen
 from dev_org.tui.stats import StatsTab
 from dev_org.tui.upkeep import UpkeepTab
