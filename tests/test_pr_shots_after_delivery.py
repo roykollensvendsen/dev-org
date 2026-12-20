@@ -132,6 +132,7 @@ def test_the_core_reaches_the_pictures_only_through_its_own_protocol() -> None:
         alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     ]
     assert not [m for m in imported if m.startswith(("dev_org.gateway", "dev_org.agents"))]
-    assert "delivery_hooks.deliver_then(" in (SRC / "service.py").read_text()
-    assert '"after_delivery"' in (SRC / "service.py").read_text()
+    run = (SRC / "attempts" / "run.py").read_text()  # the engine run of a delivery (issue #2209)
+    assert "delivery_hooks.deliver_then(" in run
+    assert '"after_delivery"' in run
     assert callable(GitHubAdapter.after_delivery)
