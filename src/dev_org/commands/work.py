@@ -17,8 +17,10 @@ from dev_org import (
     service,
     settings,
 )
+from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import (
+    diagnosis_wiring,
     dry_run,
     evidence_split,
     flow_lessons,
@@ -302,7 +304,12 @@ def work(args: argparse.Namespace) -> int:
     def deliver_once(issue: service.BoardIssue) -> object:
         return deliver_on_chosen_engine(args, issue, on_event=on_event)
 
-    on_event = service._loop_event_sink()
+    # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
+    on_event = diagnosis_wiring.diagnosing_sink(
+        service._loop_event_sink(),
+        ClaudeCodeDiagnosis(cwd=default_workspace()),
+        service.CONFIG_DIR / "follow.jsonl",
+    )
     # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
     deliver = flow_lessons.diagnosing_deliver(
         deliver_once,
