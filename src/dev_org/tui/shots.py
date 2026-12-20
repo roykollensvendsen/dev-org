@@ -6,7 +6,8 @@ that runs this module, at one fixed size and on one fixed demo trace, so
 that the only difference between the two sets is the change itself.
 
 Run as ``python -m dev_org.tui.shots <folder>``: one SVG per screen lands in
-the folder, named after the screen.
+the folder, named after the screen, and one per project tab of
+:mod:`dev_org.tui.shots_tabs` (Quality, Stats, Upkeep), named ``tab-<name>``.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import re
 import sys
 from pathlib import Path
 
+from dev_org.tui import shots_tabs
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
@@ -48,9 +50,27 @@ async def _take(world: World, size: tuple[int, int] = SIZE) -> dict[str, str]:
     return pictures
 
 
+async def _take_tabs(world: World) -> dict[str, str]:
+    app = DevOrgTop(world)
+    shots_tabs.fix_readers(app)
+    async with app.run_test(size=SIZE) as pilot:
+        app.speed = 0
+        app.animation_level = "none"
+        app.timer.pause()
+        await pilot.pause()
+        return await shots_tabs.take(app, pilot)
+
+
+def take_tabs(world: World | None = None) -> dict[str, str]:
+    """An SVG picture of each project tab, keyed ``tab-<name>``, drawn from the fixed trace."""
+    return asyncio.run(_take_tabs(world if world is not None else World(seed=SEED)))
+
+
 def take(world: World | None = None) -> dict[str, str]:
-    """An SVG picture of each screen, by name, drawn from the fixed trace."""
-    return asyncio.run(_take(world if world is not None else World(seed=SEED)))
+    """An SVG picture of each screen and of each project tab, by name, drawn from the fixed trace."""
+    pictures = asyncio.run(_take(world if world is not None else World(seed=SEED)))
+    pictures.update(take_tabs(world))
+    return pictures
 
 
 def write(folder: Path, world: World | None = None) -> list[Path]:
