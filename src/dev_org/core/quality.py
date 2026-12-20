@@ -27,6 +27,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core import quality_functions
 from dev_org.core.quality_profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
@@ -321,6 +322,7 @@ def measure(
                 if target and target != mod:
                     graph.edges[(mod, target)] += 1
     doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile)
+    doc |= quality_functions.worst(f for items in read.values() for f in items)
     return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
 
 
