@@ -157,6 +157,18 @@ class QualityTab(Vertical, can_focus=True):
         self.doc = doc
         self.query_one("#quality_head", Static).update(quality_head.head(doc))
         self.draw()
+        self._fill_complexity()
+
+    def _fill_complexity(self) -> None:
+        # Filled while hidden, when the document arrives: 'c' then only switches tables.
+        funcs = self.query_one("#quality_c", DataTable)
+        if not funcs.columns:
+            for label, width in quality_complexity.COLUMNS:
+                funcs.add_column(label, width=width)
+        funcs.clear()
+        for key, cells in quality_complexity.rows(self.doc):
+            funcs.add_row(*cells, key=key)
+        self.query_one("#quality_cfoot", Static).update(quality_complexity.footer(self.doc))
 
     def draw(self) -> None:
         """Draw the tree of the document, keeping the cursor on the row it was on."""
@@ -202,14 +214,6 @@ class QualityTab(Vertical, can_focus=True):
         funcs = self.query_one("#quality_c", DataTable)
         foot = self.query_one("#quality_cfoot", Static)
         showing = not funcs.display
-        if showing and not funcs.columns:
-            for label, width in quality_complexity.COLUMNS:
-                funcs.add_column(label, width=width)
-        if showing:
-            funcs.clear()
-            for key, cells in quality_complexity.rows(self.doc):
-                funcs.add_row(*cells, key=key)
-            foot.update(quality_complexity.footer(self.doc))
         tree.display = not showing and bool(self.keys)
         funcs.display = foot.display = showing
         (funcs if showing else tree).focus()
