@@ -460,6 +460,30 @@ SKIP_IGNORED = ("epic", "already deli", "not a delivery", "closed", "not labelle
                 "already has an open pr", "is running in this loop", "draft waits on ci", "live session holds")
 
 
+#: One colour per series name, so two lines in a chart never share a colour, and a
+#: name keeps its colour from window to window. Plotext's own cycle repeats after
+#: four colours, which put "issue not ready" and "too big" in the same red.
+BLUE, GREEN, YELLOW, RED = (90, 140, 255), (120, 210, 80), (235, 200, 60), (235, 70, 70)
+CYAN, ORANGE, PURPLE, PINK, GREY = (80, 210, 220), (250, 150, 40), (170, 120, 255), (240, 110, 200), (150, 150, 150)
+SERIES_COLOURS = {
+    # PRs by state
+    "open": BLUE, "waiting on CI": YELLOW, "in conflict": RED, "held for you": PINK,
+    # How deliveries end
+    "PR opened": GREEN, "draft or partial": YELLOW, "failed": RED,
+    # Why not picked
+    "lanes full": BLUE, "files held by an open PR": ORANGE, "waits for another issue": PURPLE,
+    "waits for you": PINK, "too big, must be split": RED, "issue not ready": YELLOW, "other": GREY,
+}
+_SPARE = (CYAN, GREEN, ORANGE, PURPLE, PINK, BLUE, YELLOW, RED, GREY)
+
+
+def colours(names: list[str]) -> list[tuple[int, int, int]]:
+    """A colour for each name, its own if it has one, else a spare no other line here uses."""
+    out = [SERIES_COLOURS.get(n) for n in names]
+    spare = [c for c in _SPARE if c not in out]
+    return [c if c else spare.pop(0) for c in out]
+
+
 @functools.cache
 def skip_kind(reason: str) -> str | None:
     low = reason.lower()
@@ -746,25 +770,26 @@ class StatsDemo(App):
         times = merges(self.rec)
         if self.curve:
             xs, ys = rate_curve(times, hours)
-            plt.plot(xs, ys, marker="braille", label="merges per hour, estimated now")
+            plt.plot(xs, ys, marker="braille", label="merges per hour, estimated now", color=GREEN)
             avg = sum(per_hour(times, hours)) / hours.count
             plt.hline(avg, "gray")
             plt.ylim(0, max(ys + [avg, 1]) * 1.1)
             plt.ylabel("per hour (line: average)")
         else:
             ys = per_hour(times, hours)
-            plt.bar([i + 0.5 for i in range(hours.count)], ys, label="merged in the hour", width=0.8)
+            plt.bar([i + 0.5 for i in range(hours.count)], ys, label="merged in the hour", width=0.8, color=GREEN)
             plt.ylabel("merged")
 
     def _draw_states(self, plt, hours: Hours) -> None:
         xs = [i + 0.5 for i in range(hours.count)]
-        for name, ys in pr_states(self.rec, hours).items():
-            plt.plot(xs, ys, marker="braille", label=name)
+        data = pr_states(self.rec, hours)
+        for (name, ys), colour in zip(data.items(), colours(list(data))):
+            plt.plot(xs, ys, marker="braille", label=name, color=colour)
         plt.ylabel("PRs")
 
     def _draw_lanes(self, plt, hours: Hours) -> None:
         xs, ys, capacity = lanes(self.rec, hours)
-        plt.plot(xs, ys, marker="braille", label="lanes working")
+        plt.plot(xs, ys, marker="braille", label="lanes working", color=BLUE)
         plt.hline(capacity, "red")
         plt.ylim(0, capacity + 1)
         plt.ylabel(f"of {capacity}")
@@ -773,10 +798,10 @@ class StatsDemo(App):
         data = outcomes(self.rec, hours)
         xs = [i + 0.5 for i in range(hours.count)]
         if self.curve:
-            for name, ys in data.items():
-                plt.plot(xs, ys, marker="braille", label=name)
+            for (name, ys), colour in zip(data.items(), colours(list(data))):
+                plt.plot(xs, ys, marker="braille", label=name, color=colour)
         else:
-            plt.stacked_bar(xs, list(data.values()), labels=list(data.keys()), width=0.8, color=["green", "yellow", "red"])
+            plt.stacked_bar(xs, list(data.values()), labels=list(data.keys()), width=0.8, color=colours(list(data)))
         plt.ylabel("deliveries")
 
     def _draw_stages(self, plt, hours: Hours) -> None:
@@ -858,10 +883,11 @@ class StatsDemo(App):
         ordered = sorted(data.items(), key=lambda kv: -sum(kv[1]))[:5]
         xs = [i + 0.5 for i in range(hours.count)]
         if self.curve:
-            for name, ys in ordered:
-                plt.plot(xs, ys, marker="braille", label=name)
+            for (name, ys), colour in zip(ordered, colours([k for k, _ in ordered])):
+                plt.plot(xs, ys, marker="braille", label=name, color=colour)
         else:
-            plt.stacked_bar(xs, [v for _, v in ordered], labels=[k for k, _ in ordered], width=0.8)
+            plt.stacked_bar(xs, [v for _, v in ordered], labels=[k for k, _ in ordered], width=0.8,
+                            color=colours([k for k, _ in ordered]))
         plt.ylabel("issues not picked")
 
 
