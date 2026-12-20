@@ -1,0 +1,21 @@
+# The stall watch (epic #1605, issue #2021, ADR-DEV-036): the rules that name
+# a stuck pull request or issue, the relief that passes over a blocker, the
+# lesson issue for a stall that stayed broken, and the reading of merge-side
+# stalls from a trace. watch.py takes the unchanged green draft rule from
+# dev_org.core.green_draft, and the likeness hold and waiting text from
+# dev_org.core.merge_pass and dev_org.core.ci_hold; watch.py and lesson.py take their folders from
+# dev_org.state.forms (issue #2141).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.stall"
+uses = [
+    "dev_org.core.ci_hold",
+    "dev_org.core.green_draft",
+    "dev_org.core.merge_pass",
+    "dev_org.state.forms",
+]
+
+[maintainers]
+module_expert = "AGENTS.md"
