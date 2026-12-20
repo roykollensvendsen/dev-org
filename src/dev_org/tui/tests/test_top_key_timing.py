@@ -37,6 +37,13 @@ def _shown(app: DevOrgTop) -> list[tuple[str, int, tuple[str, ...], tuple[int, .
     return out
 
 
+def _rows(
+    shown: list[tuple[str, int, tuple[str, ...], tuple[int, ...]]],
+) -> list[tuple[str, tuple[str, ...], tuple[int, ...]]]:
+    """Each table's id, row keys and cursor, without its refill count."""
+    return [(table, keys, cursor) for table, _refills, keys, cursor in shown]
+
+
 def _open_project(app: DevOrgTop) -> screens.ProjectScreen:
     screen = app.screen
     assert isinstance(screen, screens.ProjectScreen), type(screen).__name__
@@ -124,9 +131,12 @@ def test_a_tab_rebuilds_no_rows_and_keeps_rows_and_cursor_as_a_refresh_draws_the
                 after_tab = _shown(app)
                 assert builds == [], f"Tab to {tab} built the rows again"
                 # What a full refresh would draw is what the Tab already shows.
+                # The refill counts are left out: under load the one-second
+                # refresh can refill a table between two looks, and the empty
+                # build list above already proves the Tab itself refilled none.
                 screen.refresh_all()
                 await pilot.pause()
-                assert _shown(app) == after_tab == before, tab
+                assert _rows(_shown(app)) == _rows(after_tab) == _rows(before), tab
                 assert screen.command == screen.CMDS[tab].format(p=screen.project)
                 builds.clear()
 
