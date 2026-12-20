@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import signal
 import subprocess
 from pathlib import Path
@@ -18,7 +17,7 @@ from dev_org.core.board_loop import BoardLoop
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
 
-WATCH = Path(__file__).parent.parent / "scripts" / "night-watch.sh"
+WATCH_LOOP_PID = Path(__file__).parent.parent / "scripts" / "night-watch-loop-pid.sh"
 
 
 class _Drain:
@@ -94,19 +93,23 @@ def test_a_clean_end_writes_its_exit_code(tmp_path: Path) -> None:
 
 
 def test_the_watch_logs_the_old_loops_exit_code_and_reason(tmp_path: Path) -> None:
-    script = WATCH.read_text(encoding="utf-8")
-    match = re.search(r"^log_old_loop_end\(\) \{.*?^\}", script, re.MULTILINE | re.DOTALL)
-    assert match is not None
     events = tmp_path / "follow.jsonl"
-    events.write_text(json.dumps({"event": "loop.stopped", "payload": {"reason": "signal SIGHUP"}}) + "\n")
+    stopped = {
+        "event": "loop.stopped",
+        "occurred_at": "2026-12-20T21:10:00+00:00",
+        "payload": {"reason": "signal SIGHUP"},
+    }
+    events.write_text(json.dumps(stopped) + "\n")
     (tmp_path / "loop-exit").write_text("code=0\npid=1\n")
+    (tmp_path / "loop-pid").write_text("pid=1\nstarted=1797800000\n")  # 2026-12-20 20.53 UTC
     log = tmp_path / "watch.log"
-    shell = f'log() {{ printf "%s\\n" "$*" >>"$LOG"; }}\n{match.group(0)}\nlog_old_loop_end\n'
+    shell = f'log() {{ printf "%s\\n" "$*" >>"$LOG"; }}\n. "{WATCH_LOOP_PID}"\nlog_old_loop_end\n'
     env = {
         "PATH": os.environ["PATH"],
         "LOG": str(log),
         "LOOP_EVENTS": str(events),
         "LOOP_EXIT": str(tmp_path / "loop-exit"),
+        "LOOP_PID_FILE": str(tmp_path / "loop-pid"),
     }
     subprocess.run(["bash", "-c", shell], env=env, check=True)
     assert log.read_text() == "old loop ended: exit code 0; reason: signal SIGHUP\n"
