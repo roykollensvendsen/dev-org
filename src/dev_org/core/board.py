@@ -45,6 +45,11 @@ from dev_org.core.slice_parser import ParsedSlice, parse_issue, parse_slice
 if TYPE_CHECKING:
     import collections.abc
 
+    #: One rule of the waiting report: the reason the issue waits, or None.
+    _Gate = collections.abc.Callable[["BoardIssue"], str | None]
+    #: Told each issue the walk passes by, with the reason.
+    _OnSkip = collections.abc.Callable[["BoardIssue", str], None]
+
 # READY_LABEL re-exported: the label that marks an issue as ready for the
 # loop to pick. The name stands in dev_org.core.labels; the alias stays
 # here because callers already import it from the selector. The file rules
@@ -263,40 +268,83 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
     list means the issue is clear to start. ``eligible`` is this list's
     first element, so the selection and the report cannot drift apart.
     """
-    missing = ready_reasons(issue)
-    # DEL-R39: the text reaches the engine only when the go came from the
-    # operator (or dev-org for an approved split) and nobody else edited the
-    # body since. The selection's pick already holds this gate through
-    # ``slice_reasons``; the report forms (``eligible``, the deliver guard,
-    # ready-check, status) must not disagree, so the same two reasons stand
-    # here, next to the ``ready`` label they qualify. When provenance is
-    # populated (who set ``ready``, who edited the body), a ``ready`` by
-    # anyone else, or a body edited by anyone else since, refuses the
-    # delivery as ``untrusted_text`` (DEL-R39, DEL-R33).
-    if READY_LABEL in issue.labels and not issue.ready_by_operator:
-        missing.append("ready set by someone else")
-    if issue.edited_by_other:
-        missing.append("edited by someone else")
-    if TYPE_EPIC_LABEL in issue.labels:
-        missing.insert(0, "it is an epic, not a delivery")
-    if NEEDS_SPLIT_LABEL in issue.labels:
-        # A delivery that ran out of time waits for the operator's yes to
-        # its split proposal; no further attempt starts before it
-        # (BOARD-R9, BOARD-R28).
-        missing.insert(0, "it must be split before more work runs")
-    if NEEDS_HUMAN_LABEL in issue.labels:
-        missing.insert(0, "it needs a human decision")
-    if any(kind in issue.labels for kind in ("area:policy", "area:mandate", "policy", "mandate")):
-        missing.insert(0, "it changes policy or mandate, which needs a human decision")
-    if issue.has_open_pr:
-        missing.append("it already has an open PR")
-    if issue.has_branch:
-        missing.append("a branch already exists for it")
-    overlapping = overlap_partners(issue, peers)
-    if overlapping:
-        joined = ", ".join(f"#{number}" for number in overlapping)
-        missing.append(f"its expected files overlap the open issues {joined}")
+    missing = _failing(_CATEGORICAL_GATES, issue)
+    missing.extend(ready_reasons(issue))
+    missing.extend(_failing(_TRUST_AND_WORK_GATES, issue))
+    overlapping = _overlap_reason(issue, peers)
+    if overlapping is not None:
+        missing.append(overlapping)
     return missing
+
+
+def _failing(gates: collections.abc.Iterable[_Gate], issue: BoardIssue) -> list[str]:
+    """The reason of every gate that holds the issue, in the gates' order."""
+    return [reason for gate in gates if (reason := gate(issue)) is not None]
+
+
+def _changes_policy(issue: BoardIssue) -> str | None:
+    """A policy or mandate change waits for a human decision."""
+    if _POLICY_LABELS.isdisjoint(issue.labels):
+        return None
+    return "it changes policy or mandate, which needs a human decision"
+
+
+def _needs_human(issue: BoardIssue) -> str | None:
+    """An issue marked for a human decision waits for it."""
+    return "it needs a human decision" if NEEDS_HUMAN_LABEL in issue.labels else None
+
+
+def _needs_split(issue: BoardIssue) -> str | None:
+    """A delivery that ran out of time waits for its split (BOARD-R9, BOARD-R28)."""
+    return "it must be split before more work runs" if NEEDS_SPLIT_LABEL in issue.labels else None
+
+
+def _is_epic(issue: BoardIssue) -> str | None:
+    """An epic is a plan of slices, never a delivery itself."""
+    return "it is an epic, not a delivery" if TYPE_EPIC_LABEL in issue.labels else None
+
+
+def _ready_by_other(issue: BoardIssue) -> str | None:
+    """A ``ready`` set by anyone but the operator is untrusted text (DEL-R39).
+
+    The selection's pick holds this gate through ``slice_reasons``; the
+    report forms (``eligible``, the deliver guard, ready-check, status) must
+    not disagree, so the same reason stands here (DEL-R39, DEL-R33).
+    """
+    if READY_LABEL not in issue.labels or issue.ready_by_operator:
+        return None
+    return "ready set by someone else"
+
+
+def _edited_by_other(issue: BoardIssue) -> str | None:
+    """A body edited by anyone else since ``ready`` is untrusted text (DEL-R39)."""
+    return "edited by someone else" if issue.edited_by_other else None
+
+
+def _has_open_pr(issue: BoardIssue) -> str | None:
+    """An issue whose PR is open is already being delivered."""
+    return "it already has an open PR" if issue.has_open_pr else None
+
+
+def _has_branch(issue: BoardIssue) -> str | None:
+    """An issue with a branch is already being worked on."""
+    return "a branch already exists for it" if issue.has_branch else None
+
+
+def _overlap_reason(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> str | None:
+    """Name the open issues that hold a file this one expects to change."""
+    overlapping = overlap_partners(issue, peers)
+    if not overlapping:
+        return None
+    joined = ", ".join(f"#{number}" for number in overlapping)
+    return f"its expected files overlap the open issues {joined}"
+
+
+_POLICY_LABELS = frozenset({"area:policy", "area:mandate", "policy", "mandate"})
+#: The gates that apply to every issue, reported before the readiness gates.
+_CATEGORICAL_GATES = (_changes_policy, _needs_human, _needs_split, _is_epic)
+#: The trust gates that qualify ``ready``, then the work already under way.
+_TRUST_AND_WORK_GATES = (_ready_by_other, _edited_by_other, _has_open_pr, _has_branch)
 
 
 def held_reason(issue: BoardIssue, sessions: collections.abc.Mapping[str, str]) -> str | None:
@@ -382,18 +430,9 @@ def select(
     highest-priority work waits on is not starved behind other work (issue
     #335 AC6, ADR-DEV-023: priority inheritance).
     """
-    occupied = [frozenset(files) for files in running_files if files]
-
-    def overlaps_running(issue: BoardIssue) -> bool:
-        mine = lane_files(issue)
-        return any(mine & occupied_set for occupied_set in occupied)
-
-    candidates = [issue for issue in issues if eligible(issue) is None]
-    if occupied and on_skip is not None:
-        for issue in candidates:
-            if overlaps_running(issue):
-                on_skip(issue, "its expected files overlap a delivery in flight")
-    candidates = [issue for issue in candidates if not overlaps_running(issue)]
+    occupied = _occupied(running_files)
+    eligible_now = [issue for issue in issues if eligible(issue) is None]
+    candidates = [issue for issue in eligible_now if not _lane_in_flight(issue, occupied, on_skip)]
     if not candidates:
         return None
     # Inheritance must consider the blocked issues too: they are precisely
@@ -563,33 +602,76 @@ def pick(
     behaviour.
     """
     del age  # BOARD-R15: priority then number, never aging
-    occupied = [frozenset(files) for files in running_files if files]
-    peers = list(issues) if peers is None else list(peers)
+    occupied = _occupied(running_files)
+    board = list(issues) if peers is None else list(peers)
     candidates = [issue for issue in issues if not slice_reasons(issue, issues)]
-    ordered = sorted(candidates, key=_pick_key)
-    for issue in ordered:
-        mine = declared_files(issue)
-        if any(files_overlap(mine, other) for other in occupied):
-            if on_skip is not None:
-                on_skip(issue, "its expected files overlap a delivery in flight")
+    for issue in sorted(candidates, key=_pick_key):
+        if _declared_in_flight(issue, occupied, on_skip):
             continue
-        # The one-way gate against the open board (t-GH-574): a candidate
-        # whose files another issue's open PR or branch holds is not started.
-        holding = overlap_partners(issue, peers)
-        if not holding:
-            return issue
-        holder = _advanceable_holder(peers, holding)
-        if holder is not None:
-            if on_skip is not None:
-                on_skip(
-                    issue,
-                    f"its expected files are held by #{holder.external_id}'s open PR; advancing that holder",
-                )
-            return holder
-        if on_skip is not None:
-            joined = ", ".join(f"#{number}" for number in holding)
-            on_skip(issue, f"its expected files are held by {joined}, with no live path to advance")
-        continue
+        chosen = _route_past_holders(issue, board, on_skip)
+        if chosen is not None:
+            return chosen
+    return None
+
+
+#: The skip reason for a candidate that shares a file with a running delivery.
+_IN_FLIGHT = "its expected files overlap a delivery in flight"
+
+
+def _report(on_skip: _OnSkip | None, issue: BoardIssue, reason: str) -> None:
+    """Tell the caller why the walk passed an issue by, when it listens."""
+    if on_skip is not None:
+        on_skip(issue, reason)
+
+
+def _occupied(running_files: collections.abc.Iterable[frozenset[str]]) -> list[frozenset[str]]:
+    """The non-empty file sets of the deliveries already in flight."""
+    return [frozenset(files) for files in running_files if files]
+
+
+def _lane_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
+    """Whether the issue's lane files meet a running delivery's, reporting it (issue #335)."""
+    mine = lane_files(issue)
+    if not any(mine & files for files in occupied):
+        return False
+    _report(on_skip, issue, _IN_FLIGHT)
+    return True
+
+
+def _declared_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
+    """Whether the issue shares a declared file with a running delivery (BOARD-R16)."""
+    mine = declared_files(issue)
+    if not any(files_overlap(mine, other) for other in occupied):
+        return False
+    _report(on_skip, issue, _IN_FLIGHT)
+    return True
+
+
+def _route_past_holders(
+    issue: BoardIssue,
+    board: list[BoardIssue],
+    on_skip: _OnSkip | None,
+) -> BoardIssue | None:
+    """The issue itself when nothing holds its files, else its advanceable holder.
+
+    The one-way gate against the open board (t-GH-574): a candidate whose
+    files another issue's open PR or branch holds is not started. The work
+    goes to a holder whose draft can be continued, or to nobody (None) when
+    the holder has no live path, so the walk goes on.
+    """
+    holding = overlap_partners(issue, board)
+    if not holding:
+        return issue
+    holder = _advanceable_holder(board, holding)
+    if holder is not None:
+        _report(
+            on_skip,
+            issue,
+            f"its expected files are held by #{holder.external_id}'s open PR; advancing that holder",
+        )
+        return holder
+    joined = ", ".join(f"#{number}" for number in holding)
+    _report(on_skip, issue, f"its expected files are held by {joined}, with no live path to advance")
     return None
 
 
