@@ -30,9 +30,10 @@ from tests.test_board_loop import issue
 from dev_org import attempt_time, cli, service, settings
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
-from dev_org.core import flow_diagnosis, limits, split_evidence
+from dev_org.core import limits, split_evidence
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.flow import diagnosis as flow_diagnosis
 from dev_org.gateway.service import OperationJournal
 from dev_org.runtime.capacity import Machine, count_places, minimums_from
 from dev_org.sinks import records as sinks_records

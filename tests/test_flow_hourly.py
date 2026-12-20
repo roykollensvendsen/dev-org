@@ -13,8 +13,8 @@ import pytest
 from dev_org import cli_shell, service
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
-from dev_org.core import flow_hourly
-from dev_org.core.flow_hourly import Mark
+from dev_org.core.flow import hourly as flow_hourly
+from dev_org.core.flow.hourly import Mark
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from dev_org import attempt_time
 from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
-from dev_org.core.flow_diagnosis import diagnose
+from dev_org.core.flow.diagnosis import diagnose
 from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
 

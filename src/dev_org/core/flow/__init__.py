@@ -1,0 +1,15 @@
+"""Flow: how fast work merges, and why it stalls when it does (epic #1146).
+
+The folder keeps the parts apart (ADR-DEV-036, issue #2022): the
+measures read from the durable event log stand in :mod:`.events`, the
+falling-rate watch in :mod:`.rate`, the per-hour count in
+:mod:`.hourly`, the cause-finding replay of the trace in
+:mod:`.diagnosis`, and the lesson issues it files in :mod:`.response`.
+The event-log names stay importable from ``dev_org.core.flow`` as before.
+"""
+
+from __future__ import annotations
+
+from dev_org.core.flow.events import CheckTime, FlowView, check_time, flow_report
+
+__all__ = ["CheckTime", "FlowView", "check_time", "flow_report"]

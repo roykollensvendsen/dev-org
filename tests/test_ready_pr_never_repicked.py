@@ -22,7 +22,7 @@ from tests.test_delivery import (
 
 from dev_org.core.board import BoardIssue, pick, pr_claims
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow_diagnosis import diagnose
+from dev_org.core.flow.diagnosis import diagnose
 from dev_org.core.ready_pr_guard import (
     holds_ready_pr,
     ready_pr_at,

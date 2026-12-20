@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core import retry_failures
-from dev_org.core.flow_diagnosis import diagnose
+from dev_org.core.flow.diagnosis import diagnose
 from dev_org.core.junit_results import junit_result_for, results_by_name
 from dev_org.core.lifecycle import attempt_outcome, criterion_evidence
 

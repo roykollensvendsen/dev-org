@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core import flow_response
-from dev_org.core.flow_diagnosis import Diagnosis, Finding
-from dev_org.core.flow_rate import DROPPED
-from dev_org.core.flow_response import (
+from dev_org.core.flow import response as flow_response
+from dev_org.core.flow.diagnosis import Diagnosis, Finding
+from dev_org.core.flow.rate import DROPPED
+from dev_org.core.flow.response import (
     LESSON_LABELS,
     FlowResponse,
     already_met,

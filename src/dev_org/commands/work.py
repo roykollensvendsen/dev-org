@@ -32,7 +32,6 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.core import (
-    flow_rate,
     loop_handover,
     ready_on_ci_round,
     ready_pr_guard,
@@ -51,6 +50,7 @@ from dev_org.core.ci_handback import (
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.dependency_graph import GraphKeeper
+from dev_org.core.flow import rate as flow_rate
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer

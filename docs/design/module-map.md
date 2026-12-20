@@ -418,7 +418,7 @@ dev_org.tui
   -> dev_org.commands.stats [module]
   -> dev_org.commands.status [module]
   -> dev_org.commands.upkeep [module]
-  -> dev_org.core.flow_hourly [module]
+  -> dev_org.core.flow.hourly [module]
   -> dev_org.core.quality [module]
   -> dev_org.follow.needs [module]
   -> dev_org.follow.trace_tail [module]
