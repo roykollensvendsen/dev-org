@@ -143,3 +143,23 @@ their arrival as a step of its own:
 
 Before the hidden table, the Tab onto the tab took 0.18 to 0.21 seconds,
 because the grades arrived and were drawn inside that same key.
+
+## How fast the Complexity view's keys are (issue #1699)
+
+Measured on 20.12 with the key list of
+`test_switching_to_complexity_and_moving_a_row_stays_inside_a_tenth_of_a_second`:
+processor time per key, the pilot's own time included, best of five rounds,
+at 140 x 40, on the tui package, at a load average near 21.
+
+| Key | Seconds |
+| --- | --- |
+| The first `c`, onto Complexity | 0.154 |
+| Down, Down | 0.035 to 0.036 |
+| End, Home | 0.054 to 0.060 |
+| `c` back to Summary | 0.083 |
+| `c` onto Complexity again | 0.110 |
+
+Moving a row is well inside TUI-17's 0.1 seconds; the switch itself is
+not yet. A profile of the first `c` shows most of its time is Textual drawing
+the table's rows for the first time, and the focus change restyling the tab.
+The test stays marked as an expected failure until the switch is faster.
