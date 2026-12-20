@@ -81,11 +81,11 @@ def cells(m: dict[str, Any]) -> list[Text]:
         _ratio(m.get("instability")),
         _ratio(abstract, "" if abstract else "dim"),
         _ratio(m.get("distance"), "red" if m.get("in_pain") else "dim"),
-        _count(m.get("sdp_breaks", 0), "yellow"),
+        _count(m.get("sdp_breaks"), "yellow"),
         _count(m.get("upward_imports", 0), "red"),
         Text("●", style="red", justify="right") if m.get("in_cycle") else _num(NONE, "dim"),
         _coverage(m.get("coverage")),
-        _count(m.get("noqa", 0), ""),
+        _count(m.get("noqa"), ""),
     ]
 
 

@@ -134,6 +134,13 @@ def test_the_modules_table_shows_the_new_measures(tmp_path: Path) -> None:
     assert base["noqa"].plain == "0"
 
 
+def test_a_module_row_without_sdp_or_noqa_shows_a_dash_not_zero() -> None:
+    labels = [label for label, _, _ in quality_modules.COLUMNS]
+    row = dict(zip(labels, quality_modules.cells({"module": "bare", "layer": "core"}), strict=True))
+    assert row["SDP"].plain == quality_modules.NONE
+    assert row["noqa"].plain == quality_modules.NONE
+
+
 #: The terminal width the demo's Modules picture is drawn at.
 SCREEN_WIDTH = 150
 
