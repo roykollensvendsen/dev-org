@@ -54,6 +54,7 @@ from dev_org.core.ci_handback import (
 )
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
+from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
@@ -84,7 +85,7 @@ if TYPE_CHECKING:
     from dev_org.core.limits import Limits
 
 
-def _disk_has_room() -> bool:
+def disk_has_room() -> bool:
     """Clean dead attempts' scratch, and say whether the loop may start.
 
     At start the loop removes scratch a dead attempt left behind, and pauses
@@ -93,6 +94,10 @@ def _disk_has_room() -> bool:
     work folder, so a full mount must stop work before it spends a budget.
     """
     service._loop_startup_cleanup()
+    # Test runs older than a day leave the temporary disk too (issue #1882).
+    runs, freed = sweep_old_pytest_runs()
+    if runs:
+        sys.stdout.write(f"dev-org work: removed {runs} old test runs, {freed // 1024**2} MB\n")
     pause = service._loop_disk_pause_reason()
     if pause is not None:
         print(f"dev-org work: {pause}")  # noqa: T201
@@ -106,7 +111,7 @@ def _ready_limits() -> Limits | None:
     A disk too full to start on (t-GH-823) and a bad settings file (DEL-R11,
     AC2) both stop the loop before the first look, each with its reason.
     """
-    if not _disk_has_room():
+    if not disk_has_room():
         return None
     try:
         return settings.load_limits()
