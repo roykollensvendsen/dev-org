@@ -22,6 +22,15 @@ from dev_org.tui.world import World
 DOC: dict[str, Any] = json.loads(Path(screens.__file__).with_name("shots_quality.json").read_text())
 #: TUI-17: switching to the view or moving a row costs at most this much of the view's own time.
 LIMIT = 0.1
+#: As many big functions as main kept on 20 Dec 2026 (260), in main's own shape, for the timing.
+MAIN_SIZED: dict[str, Any] = {
+    **{k: v for k, v in DOC.items() if k not in ("worst_functions", "longest_functions", "most_args")},
+    "big_functions": [
+        {"module": f"m{i % 40}", "name": f"f{i}", "complexity": 11 + i % 50, "body_lines": i % 90}
+        | {"arguments": i % 8}
+        for i in range(260)
+    ],
+}
 
 
 async def _open_complexity(pilot: Any, view: Any) -> None:
@@ -87,6 +96,26 @@ def test_a_function_is_coloured_against_the_ideal_and_the_graded_limit() -> None
     assert "No functions measured" in complexity.spread({}).plain
 
 
+def test_the_complexity_view_draws_the_big_functions_main_keeps() -> None:
+    # Main's kept document lists big functions by module, without line or flags.
+    big = [
+        {"module": "tui", "name": "draw", "complexity": 12, "body_lines": 30, "arguments": 2},
+        {"module": "tui", "name": "draw", "complexity": 25, "body_lines": 90, "arguments": 6},
+        {"module": "core", "name": "long", "complexity": 4, "body_lines": 85, "arguments": 1},
+    ]
+    system = {"functions": 100, "over_10": 2, "over_20": 1, "cc_mean": 3.1, "cc_max": 25}
+    doc = {"big_functions": big, "system": system}
+    listed = complexity.rows(doc)
+    assert [key for key, _ in listed] == ["tui.draw#0", "tui.draw#1", "core.long#2"]
+    first = [c.plain for c in listed[0][1]]
+    assert first == ["25", "90", "6", "\u2013", "draw", "tui"]
+    assert [str(c.style) for c in listed[0][1][:4]] == ["red", "red", "red", "dim"]
+    text = complexity.spread(doc).plain
+    assert "Mean 3.1, max 25." in text  # main keeps no median, so none is drawn
+    assert "flags are not measured yet" in text
+    assert "3 functions listed with CC over 10" in text
+
+
 def test_switching_to_the_complexity_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
     keys = ["right", "right", "down", "down", "end", "home", "down", "right", "left"]
 
@@ -94,7 +123,7 @@ def test_switching_to_the_complexity_view_and_moving_its_rows_stays_inside_a_ten
         took: list[float] = []
 
         async def reader() -> dict[str, Any]:
-            return DOC
+            return MAIN_SIZED
 
         view: Any = DevOrgTop(World())
         view.quality_reader = reader
