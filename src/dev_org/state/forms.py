@@ -251,6 +251,16 @@ def quality_lock_file(root: Path | str | None = None) -> Path:
     return _root(root) / "quality-refresh.lock"
 
 
+def diagnosis_lock_file(root: Path | str | None = None) -> Path:
+    """The lock a failure diagnosis session holds, so one runs on the machine at a time (issue #2055)."""
+    return _root(root) / "failure-diagnosis.lock"
+
+
+def diagnosis_work_dir(root: Path | str | None = None) -> Path:
+    """The folder under the work folder where each diagnosis session gets its own worktree (issue #2055)."""
+    return work_dir(root) / "diagnosis"
+
+
 def scratch_dir(root: Path | str | None = None) -> Path:
     """The one work folder each delivery attempt keeps its scratch in (t-GH-823).
 
