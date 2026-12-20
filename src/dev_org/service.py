@@ -65,17 +65,16 @@ from dev_org.core.board import (
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
+from dev_org.core.branches import branch_for_pick, delivery_branch
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRefusedError,
     DeliveryRunner,
     EngineAdapter,
-    branch_for_pick,
     clean_scratch,
     default_workspace,
     default_worktrees_root,
-    delivery_branch,
     delivery_identity,
     ensure_delivery_workspace,
     last_check_time_from,

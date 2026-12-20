@@ -26,8 +26,8 @@ from dev_org import cli_shell, cli_view, gh_auth, service, settings
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
 from dev_org.core import board as board_core
-from dev_org.core import delivery as delivery_core
 from dev_org.core import log as log_core
+from dev_org.core.branches import delivery_branch
 from dev_org.core.show import show_object
 
 if TYPE_CHECKING:
@@ -425,7 +425,7 @@ def _facts(store: Store | None, number: str) -> Facts:
         # only the newest attempt's end, so failed sessions still count
         # (LOG-R34).
         cost=_issue_cost_line(store.events_for_task(task.id)),
-        branch=delivery_core.delivery_branch(task.id),
+        branch=delivery_branch(task.id),
         commits=None,
         checks=None,
         pr=None,
