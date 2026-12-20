@@ -344,3 +344,42 @@ def test_a_disk_error_end_is_no_early_stop_lesson() -> None:
     disk = _no_pr_after_101_seconds(f"{plain}: [Errno 122] Disk quota exceeded")
     assert "engine-stops-early" not in _kinds(disk, budget_s=1320)
     assert "engine-stops-early" in _kinds(_no_pr_after_101_seconds(plain), budget_s=1320)
+
+
+TWENTIETH = datetime(2026, 12, 20, 14, 0, tzinfo=UTC)
+CHANGELOG_STOP = (
+    "could not take the changelog edit out of the delivery: "
+    "fatal: pathspec 'docs/CHANGELOG-*.md' did not match any file(s) known to git"
+)
+
+
+def _twentieth() -> list[dict[str, object]]:
+    """Issue #2020 on 20 December: seven short ends, each on the changelog step."""
+    records: list[dict[str, object]] = []
+    for n in range(7):
+        start = TWENTIETH + timedelta(minutes=12 * n)
+        records += _attempt(2020, start, 6, step="started", reason=CHANGELOG_STOP)
+    return records
+
+
+def test_the_twentieth_streak_is_a_step_that_fails_not_an_early_stop() -> None:
+    """Issue #2236: a reason naming a dev-org step is "step-fails", carrying the step and reason."""
+    found = diagnose(_twentieth(), since=TWENTIETH, until=TWENTIETH + timedelta(hours=2))
+    kinds = [finding.kind for finding in found.findings]
+    assert kinds == ["step-fails"]
+    finding = found.findings[0]
+    assert finding.evidence["step"] == "take the changelog edit out of the delivery"
+    assert finding.evidence["reason"] == CHANGELOG_STOP
+    assert finding.evidence["count"] == 7
+    assert finding.evidence["repeated"] is True
+    assert "did not match" in finding.summary
+
+
+def test_a_runner_delivery_error_is_a_step_that_fails() -> None:
+    """Issue #2236: a reason naming the runner's DeliveryError is a step failure, not an early stop."""
+    reason = "the delivery ended without a completed PR: DeliveryError: the push to the remote failed"
+    records = _attempt(2021, TWENTIETH, 5, step="work", reason=reason)
+    found = diagnose(records, since=TWENTIETH, until=TWENTIETH + timedelta(hours=1))
+    assert [(f.kind, f.evidence["step"], f.evidence["repeated"]) for f in found.findings] == [
+        ("step-fails", "runner", False)
+    ]
