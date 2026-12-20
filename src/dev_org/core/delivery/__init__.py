@@ -95,7 +95,7 @@ from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
 from dev_org.core.refactor_evidence import only_moves
-from dev_org.core.workspace import worktrees
+from dev_org.core.workspace import preserve, worktrees
 from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
@@ -1602,212 +1602,35 @@ class DeliveryRunner(AttemptClaimMixin, PrBodyMixin):
             self._active_worktree = None
 
     def _preserve_aborted_worktree(
-        self,
-        *,
-        branch: str,
-        task: Task,
-        attempt: Attempt,
-        external_id: str,
+        self, *, branch: str, task: Task, attempt: Attempt, external_id: str
     ) -> str:
-        """Preserve an aborted attempt's uncommitted work and remove its worktree.
+        """Keep an aborted attempt's uncommitted work as a stash and remove its tree (t-GH-459).
 
-        Called only when the current attempt has ended without opening a PR
-        (the engine/budget failure path, or a later rebase/push/verify/gateway
-        error that stopped before ``open_pr``). In worktree mode the runner
-        owns the worktree it created, so it can heal its own abort: any
-        uncommitted work is stashed into the shared repository under a stable
-        label naming the issue and the interruption time (t-GH-459, DEL-R8) —
-        never overwritten, never silently discarded — the worktree is removed,
-        and a plain note naming how to recover the stash is returned so the
-        caller can log it. Leaving the tree would make the blockage script
-        count this branch as an aborted delivery and stop the whole loop until
-        a person stashes and removes it by hand (the Dec 2026 nights); healing
-        here keeps the night moving while the work stays recoverable.
-
-        A never-started attempt (no worktree, or the legacy single-workspace
-        mode) changes nothing and returns empty: the shared tree is never ours
-        to remove, and an in-flight session is never touched because this runs
-        only at the moment this attempt itself exits. A worktree whose branch
-        now carries uncommitted work that cannot be stashed refuses rather than
-        discards it. Best-effort and idempotent.
+        Runs only when this attempt ended without a PR, in worktree mode;
+        the steps live in :mod:`dev_org.core.workspace.preserve`.
         """
         if self.worktrees_root is None or self._active_worktree is None:
             return ""
         worktree = self.worktrees_root / branch
-        listed = self._git_at(self.workspace, "worktree", "list", "--porcelain")
-        if f"worktree {worktree}" not in listed:
+        if not preserve.worktree_listed(self._git_at, workspace=self.workspace, worktree=worktree):
             self._active_worktree = None
             return ""
         self._active_worktree = worktree
-        status = self._git("status", "--porcelain").strip()
-        note = ""
-        if status:
-            note = self._stash_uncommitted_work(branch=branch, external_id=external_id)
-            self._emit(
-                {
-                    "event_type": "attempt.preserved",
-                    "task_id": task.id,
-                    "attempt_id": attempt.id,
-                    "external_id": external_id,
-                    "source": "dev-org",
-                    "occurred_at": datetime.now(UTC).isoformat(),
-                    "payload": {
-                        "branch": branch,
-                        "issue": external_id,
-                        "label": note,
-                    },
-                }
-            )
-        # The tree is clean now (nothing to preserve, or the stash succeeded),
-        # so removal proceeds: it refuses only on leftover dirt, a last line of
-        # defence rather than a routine blocker on the abort path.
+        note = preserve.preserve_dirty_tree(
+            self._git, workspace=self.workspace, branch=branch, external_id=external_id
+        )
+        if note:
+            run = preserve.Run(task, attempt, external_id, branch)
+            self._emit(preserve.run_event("attempt.preserved", run, label=note))
         self._remove_worktree(branch)
         return note
 
-    def _stash_uncommitted_work(self, *, branch: str, external_id: str) -> str:
-        """Stash the worktree's uncommitted work into the shared repo; return a note.
-
-        ``git stash push --include-untracked`` records the working tree into
-        the shared repository's stash (worktrees share one object store), with
-        a stable label naming the issue and the interruption time (t-GH-459,
-        DEL-R8) so it is findable and never mistaken for engine history. The
-        note the caller logs names the shared workspace and the stash message,
-        so a person (or the morning report) can recover the work with
-        ``git -C <workspace> stash list`` / ``stash apply``. A work tree that
-        still differs after the push (the stash failed) refuses rather than
-        drop the work, matching the unfinished-work guard (issue #176).
-        """
-        message = self._abort_stash_message(branch=branch, external_id=external_id)
-        self._git("stash", "push", "--include-untracked", "-m", message)
-        status = self._git("status", "--porcelain").strip()
-        if status:
-            message = (
-                f"aborted delivery for {external_id} left uncommitted work that "
-                "could not be stashed; refusing to discard it. Recover by hand, "
-                "then retry."
-            )
-            raise DeliveryError(message)
-        return (
-            f'aborted work preserved as stash "{message}" in {self.workspace} '
-            f"(recover: git -C {self.workspace} stash list)"
-        )
-
-    @staticmethod
-    def _abort_stash_message(*, branch: str, external_id: str) -> str:
-        """The stable label naming an aborted delivery's preserved work (t-GH-459, DEL-R8).
-
-        The message names the issue and the interruption time so a human can
-        tell one aborted delivery from another in ``git stash list``, and the
-        time makes the label stable and unique: repeated aborts of the same
-        issue each get their own stash entry, never overwriting an earlier one.
-        The reader of ``dev-org preserved ... on ... at ...`` knows which issue
-        and which interruption the stash preserves, and the message reads as a
-        recovery pointer rather than a commit.
-        """
-        moment = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        return f"dev-org preserved {external_id} on {branch} at {moment}"
-
-    def _reapply_preserved_work(
-        self,
-        *,
-        branch: str,
-        task: Task,
-        attempt: Attempt,
-        external_id: str,
-    ) -> None:
-        """Reapply a previous aborted attempt's preserved work into this attempt's tree.
-
-        When an earlier attempt of the same issue aborted, its uncommitted work
-        was stashed under a stable ``dev-org preserved`` label in the shared
-        repository (t-GH-524, t-GH-459). The fresh worktree this attempt now
-        runs in must start from that work, never from origin/main: the session
-        builds on what the previous one already did (the progress requirements).
-        The newest preserved stash for this issue is applied into the active
-        worktree and then dropped, so a restart applies it exactly once
-        (idempotent) and the stash itself is never committed — it is the
-        ordinary working-tree work the engine builds on and commits as its own.
-
-        A preserved stash is a stash entry, not uncommitted working-tree dirt:
-        it never triggers ``_check_no_aborted_work`` (which refuses only live
-        work a person or a live session left in a tree), and applying it here,
-        after the guard has passed on the clean tree, never erases a live
-        session's work. A stash that no longer applies (main moved under it)
-        is a documented blockage, never a force-resolved overwrite: it is left
-        in place for a person to recover, and this attempt's failure to reuse
-        it surfaces as a refusal rather than losing the work.
-        """
-        stash = self._preserved_stash_for(branch=branch, external_id=external_id)
-        if stash is None:
-            return
-        applied = subprocess.run(  # noqa: S603 - git with our own arguments
-            [self._git_bin(), "stash", "apply", stash],
-            cwd=self._active_dir(),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-        if applied.returncode == 0:
-            # A clean apply consumed the stash once; drop it so a restart never
-            # re-applies the same preserved work again (idempotent).
-            self._git("stash", "drop", stash)
-            self._emit(
-                {
-                    "event_type": "attempt.reused",
-                    "task_id": task.id,
-                    "attempt_id": attempt.id,
-                    "external_id": external_id,
-                    "source": "dev-org",
-                    "occurred_at": datetime.now(UTC).isoformat(),
-                    "payload": {
-                        "branch": branch,
-                        "issue": external_id,
-                        "label": stash,
-                    },
-                }
-            )
-            return
-        # A conflicted apply (return code non-zero) left partial content in the
-        # tree and the stash intact. The worktree was fresh and clean before the
-        # apply, so restore it, keep the work in the stash, and surface a
-        # documented blockage naming how to recover it rather than
-        # force-resolving over it.
-        self._git("reset", "--hard", "HEAD")
-        self._git("clean", "-fd")
-        message = (
-            f"could not reapply the preserved work of an aborted delivery for "
-            f"{external_id} (stash {stash}) onto {branch}; the preserved work is "
-            "kept in the stash, recoverable by hand, and not overwritten. "
-            "Resume it by hand, then retry."
-        )
-        raise DeliveryError(message)
-
-    def _preserved_stash_for(self, *, branch: str, external_id: str) -> str | None:
-        """The reflog name of the newest preserved stash for this delivery, or None.
-
-        Scans the shared repository's stash list for entries whose label names
-        this delivery's own ``dev-org preserved <issue> on <branch>`` marker
-        (the label the abort path writes), so it finds exactly the work an
-        earlier aborted attempt of the same issue preserved. ``git stash list``
-        prints newest first, so the first match is the freshest preserved stash.
-        Returns its ``stash@{N}`` reflog name, which ``git stash apply``/``drop``
-        accept; the preserved work lives in the stash only (never a delivery
-        commit), and a restart consumes it once.
-        """
-        try:
-            stash_list = self._git("stash", "list", "--format=%gd%x09%gs").strip()
-        except DeliveryError:
-            return None  # no stash list in this repository
-        prefix = f"dev-org preserved {external_id} on {branch}"
-        for line in stash_list.splitlines():
-            ref, _, subject = line.partition("\t")
-            subject = subject.strip()
-            # ``git stash list`` presents each label as ``On <branch>: <label>``,
-            # so the preserved label sits after that prefix; matching it anywhere
-            # in the reflog subject finds exactly this delivery's preserved work.
-            if prefix in subject:
-                return ref.strip()
-        return None
+    def _reapply_preserved_work(self, *, branch: str, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Bring an earlier aborted attempt's preserved work into this tree, once (t-GH-524)."""
+        stash = preserve.reapply_preserved_work(self._git, branch=branch, external_id=external_id)
+        if stash is not None:
+            run = preserve.Run(task, attempt, external_id, branch)
+            self._emit(preserve.run_event("attempt.reused", run, label=stash))
 
     def _check_no_aborted_work(self, branch: str) -> None:
         """Keep an aborted delivery's uncommitted work in a stash, clean the tree, go on.
