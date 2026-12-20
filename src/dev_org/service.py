@@ -48,6 +48,7 @@ from dev_org.attempts.records import (
     _CreatedStore,
     _duration_s,
     _git_bin,
+    _issue_records,
     _load_attempts,
     _save_attempts,
     _seam_state_dir,
@@ -98,7 +99,6 @@ from dev_org.core.limits import LimitsError
 from dev_org.core.log import (
     DeliveryWork,
     FileLogStore,
-    LogRecord,
     make_record,
     measure_delivery_work,
 )
@@ -2178,17 +2178,6 @@ def _run_delivery_followed(args: argparse.Namespace, *, external_id: str) -> int
             seen.add(record.seq)
             cli_shell.result(str(record))
     return ran[0]
-
-
-def _issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
-    """An issue's log records, newest last, with no store when no issue is named."""
-    if number is None:
-        return []
-    try:
-        records = store.read_all()
-    except Exception:  # noqa: BLE001 - a log that cannot be read is no follow
-        return []
-    return [record for record in records if record.issue == number]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,

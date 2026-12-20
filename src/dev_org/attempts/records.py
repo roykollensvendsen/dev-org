@@ -10,6 +10,7 @@ engine, the GitHub folder and the clock (CLI-R39, BOARD-R27).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import shutil
@@ -25,6 +26,7 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     import pathlib
 
+    from dev_org.core.log import FileLogStore, LogRecord
     from dev_org.gateway.protocol import BoardAdapter
 
 
@@ -43,6 +45,19 @@ class _PrFinder(Protocol):
 def _seam_state_dir() -> pathlib.Path:
     """The state folder of DEL-R28 (``forms.state_dir``, the one form)."""
     return forms.state_dir()
+
+
+def _issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
+    """An issue's log records, newest last, with no store when no issue is named.
+
+    A log that cannot be read is no follow, so any failure reads as no records.
+    """
+    if number is None:
+        return []
+    records: list[LogRecord] = []
+    with contextlib.suppress(Exception):
+        records = store.read_all()
+    return [record for record in records if record.issue == number]
 
 
 def _utc_ts(moment: datetime) -> str:
