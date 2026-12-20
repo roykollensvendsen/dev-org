@@ -1,0 +1,19 @@
+# The engine adapter over the agent client protocol (MOD-R2, issue #1834,
+# docs/design/module-map.md): the protocol client, the OpenCode and Hermes
+# variants and the adapter that drives them. It may use the agents contract,
+# the state layer and the small agents helpers it already imports;
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.agents.acp"
+uses = [
+    "dev_org.agents.brief",
+    "dev_org.agents.protocol",
+    "dev_org.agents.python_env",
+    "dev_org.agents.report_shape",
+    "dev_org.agents.retry_count",
+    "dev_org.agents.session_steer",
+    "dev_org.agents.test_scope",
+    "dev_org.state",
+]

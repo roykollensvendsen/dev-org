@@ -124,7 +124,8 @@ anything above it.
 | views | src/dev_org/core/views/ | Renders the log and the tmux windows as text. | log, board, core-common | test_tmux_views.py, test_tmux.py |
 | board-loop | src/dev_org/core/board_loop/ | Picks the next issue, runs lanes and accounts failures. | board, delivery, log, core-common | test_board_loop.py, test_loop_restart_adopts.py |
 | agents-contract | src/dev_org/agents/protocol.py | States what an engine adapter must offer. | state | test_agent_adapter_contract.py |
-| acp | src/dev_org/agents/acp/ | Drives an engine over the agent client protocol. | agents-contract, state | test_acp_adapter.py, test_acp_report_reminder.py |
+| agents-common | src/dev_org/agents/ (small files) | Holds the engine helpers the adapters share: `brief`, `python_env`, `report_shape`, `retry_count`, `session_steer` and `test_scope`. | none | test_brief_growth_rule.py, test_engine_python_env.py, test_retry_count.py, test_session_steer.py |
+| acp | src/dev_org/agents/acp/ | Drives an engine over the agent client protocol. | agents-contract, agents-common, state | test_acp_adapter.py, test_acp_report_reminder.py |
 | settings | src/dev_org/settings/ | Reads the operator's settings, keys, pin and limits. | state | test_delivery_pin.py, conftest.py fixtures |
 | engine-registry | src/dev_org/agents/registry.py | Lists the engines and how each is built, capped and named. | agents-contract, acp, settings | test_engine_registry.py |
 | github-gateway | src/dev_org/gateway/github/ | Performs board, pull request and branch actions on GitHub. | board, core-common, state | test_board_portability.py, test_board_repair.py, test_nothing_lost.py |
@@ -318,10 +319,19 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 16
+MODULES 17
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   uses (not yet declared)
+dev_org.agents.acp
+  -> dev_org.agents.brief [module]
+  -> dev_org.agents.protocol [module]
+  -> dev_org.agents.python_env [module]
+  -> dev_org.agents.report_shape [module]
+  -> dev_org.agents.retry_count [module]
+  -> dev_org.agents.session_steer [module]
+  -> dev_org.agents.test_scope [module]
+  -> dev_org.state [module]
 dev_org.attempts
   -> dev_org.core.board [module]
   -> dev_org.core.board_loop [module]
@@ -421,8 +431,13 @@ dev_org.voice
 ```
 
 The example above is the command's output on main of 18 Dec 2026, with the
-`attempts` folder that issue #2011 added on 20 Dec; the quality command adds
+`attempts` folder that issue #2011 added on 20 Dec and the `agents.acp`
+folder that issue #1834 declared the same day; the quality command adds
 no `module.toml`, so the graph above is unchanged by it.
+
+A folder inside a module that provides contracts counts as part of that
+module: `agents.acp` may use the small helpers of `dev_org.agents`, which
+any other module reaches only through the `engine` contract (issue #1834).
 
 ## Code quality per module, layer and system
 
