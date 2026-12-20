@@ -363,7 +363,22 @@ def _document(
         "layers": _layers(tallies, links, place, profile),
         "system": _system(tallies, links, module_cycles, profile),
         "sdp": stability.breaks(held),
+        **_layer_imports(graph, place),
     }
+
+
+def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str, Any]]]:
+    """Imports between layers, and the module pairs that import up the layers (issue #1700)."""
+    by_layer: dict[tuple[str, str], int] = defaultdict(int)
+    upward = []
+    rank = place.rank()
+    for (a, b), n in sorted(graph.edges.items()):
+        if place.layer[a] != place.layer[b]:
+            by_layer[(place.layer[a], place.layer[b])] += n
+        if rank[b] > rank[a]:
+            upward.append({"from": a, "to": b, "imports": n})
+    edges = [{"from": a, "to": b, "imports": n} for (a, b), n in sorted(by_layer.items())]
+    return {"layer_edges": edges, "upward": upward}
 
 
 def _stability(
