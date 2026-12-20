@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 from typing import TYPE_CHECKING, Any
@@ -9,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
+from dev_org.commands import quality as quality_command
 from dev_org.core import quality_deliveries, quality_groom
 from dev_org.tui import screens
 from dev_org.tui.quality import hotspots
@@ -19,6 +21,8 @@ from dev_org.tui.world import World
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 DOC = {
     "modules": [
@@ -176,3 +180,68 @@ def test_the_hotspots_tab_shows_the_history_column_and_the_system_line() -> None
     assert why.startswith(" System D")
     assert "bottleneck complexity E: 13 functions with CC > 10" in why
     assert "Top" not in why
+
+
+def _graded_doc() -> dict[str, Any]:
+    modules = [
+        {**row, "grade": "C", "grades": {"complexity": "D", "coverage": None}, "noqa": 2}
+        for row in DOC["modules"]
+    ]
+    return {"commit": "abc", "modules": modules, "deliveries": {"core": {"attempts": 3, "merged": 1}}}
+
+
+def test_the_command_ranks_the_rows_the_tab_shows_in_the_same_order() -> None:
+    doc = _graded_doc()
+    tab = hotspots.ranked(doc)
+    printed = quality_command.hotspot_rows(doc)
+    assert [{k: row[k] for k in want} for row, want in zip(printed, tab, strict=True)] == tab
+    assert [row["module"] for row in printed] == [key for key, _ in hotspots.rows(doc)]
+    assert printed[0]["found"] == {
+        "over_10": 4,
+        "noqa": 2,
+        "functions_over_80": 0,
+        "files_over_800": 0,
+        "upward_imports": 0,
+        "extra_jobs": 1,
+    }
+
+
+def test_module_changes_count_each_commit_once_per_module() -> None:
+    commits = [{"tui/app.py", "tui/world.py", "state/store.py"}, {"tui/app.py"}]
+    assert quality_command.module_changes(commits, quality_command.quality_profile.Profile()) == {
+        "tui": 2,
+        "state": 1,
+    }
+
+
+def test_hotspots_prints_lines_and_json(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(quality_command, "as_the_tab_sees_it", lambda _checkout: _graded_doc())
+    assert quality_command.quality_command(argparse.Namespace(hotspots=True, json=False)) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[1] for line in lines] == ["core", "tui"]
+    assert "score    50" in lines[0]
+    assert "cc>10 4" in lines[0]
+    assert "complexity D" in lines[0]
+    assert quality_command.quality_command(argparse.Namespace(hotspots=True, json=True)) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["schema"] == quality_command.HOTSPOTS_SCHEMA
+    assert out["hotspots"] == quality_command.hotspot_rows(_graded_doc())
+
+
+def test_the_json_document_carries_changes_and_deliveries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kept = {"commit": "abc", "modules": [{"module": "tui", "lines": 10}, {"module": "state", "lines": 5}]}
+    monkeypatch.setattr(quality_command, "kept_or_measured", lambda _checkout: kept)
+    monkeypatch.setattr(quality_command, "main_commits", lambda _checkout: [{"tui/app.py"}, {"tui/x.py"}])
+    monkeypatch.setattr(
+        quality_command.quality_profile, "load", lambda _c: quality_command.quality_profile.Profile()
+    )
+    monkeypatch.setattr(quality_deliveries, "recent", lambda: {"tui": {"attempts": 1}})
+    monkeypatch.chdir(tmp_path)
+    assert quality_command.quality_command(argparse.Namespace(json=True)) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [row["changes"] for row in out["modules"]] == [2, 0]
+    assert out["deliveries"] == {"tui": {"attempts": 1}}
