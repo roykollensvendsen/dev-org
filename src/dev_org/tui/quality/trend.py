@@ -18,17 +18,19 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
+from dev_org.tui.stats_charts import CYAN, PURPLE, RED
+
 VIEW = "Ratchet & trend"
 TITLE = "Each measure per day on main; the ratchet holds switched-off rules down"
 NONE = "\N{EN DASH}"
 #: The fewest days that make a trend.
 TREND_DAYS = 2
-#: The chart's lines, as the demo draws them: measure, label and colour. The colour is the
-#: terminal's own number (3 yellow, 1 red, 6 cyan): plotext's 'clear' theme drops 'yellow' by name.
+#: The chart's lines, as the demo shows them: measure, label and colour. The colours are RGB,
+#: as in the Stats tab (issue #2166): the app theme remaps named and numbered colours.
 LINES = (
-    ("over_10", "functions with CC > 10", 3),
-    ("noqa", "switched-off complexity rules", 1),
-    ("functions_over_80", "functions over 80 lines", 6),
+    ("over_10", "functions with CC > 10", PURPLE),
+    ("noqa", "switched-off complexity rules", RED),
+    ("functions_over_80", "functions over 80 lines", CYAN),
 )
 #: The small table's rows under the chart: label, measure and format.
 MEASURES = (
@@ -41,7 +43,7 @@ MEASURES = (
 #: What '?' says about the view.
 EXPLAIN = (
     "Ratchet & trend: the last days on main, one commit per day (its last).\n"
-    "The chart: functions with complexity over 10 (yellow), complexity rules switched off by hand (red),\n"
+    "The chart: functions with complexity over 10 (purple), complexity rules switched off by hand (red),\n"
     "and functions over 80 lines (cyan).\n"
     "now: today's value.  last day: ↓ fell, ↑ rose, = unchanged since the day before.\n"
     "The last column: the value on the first day of the history.\n"
@@ -99,6 +101,8 @@ def chart(doc: dict[str, Any], width: int, height: int) -> Text:
     xs = list(range(len(points)))
     plotext.clear_figure()
     plotext.theme("clear")
+    # plotext caps a chart at the size of the terminal it runs in; the view's own width counts here.
+    plotext.limit_size(width=False, height=False)
     plotext.plotsize(width, height)
     top = 1
     for key, label, colour in LINES:

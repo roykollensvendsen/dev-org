@@ -82,7 +82,8 @@ def test_the_trend_draws_the_demos_chart_and_small_table() -> None:
     for _, label, _ in quality_trend.LINES:
         assert label in text
     colours = {str(span.style) for span in chart.spans}
-    assert {"color(3)", "color(1)", "color(6)"} <= colours  # yellow, red and cyan, as the demo
+    # Purple, red and cyan in RGB, as the demo shows them: the app theme remaps named colours.
+    assert {"#aa78ff", "#eb4646", "#50d2dc"} <= colours
     table = _plain(quality_trend.table(doc))
     head = table.splitlines()[0]
     assert "now" in head
@@ -95,6 +96,26 @@ def test_the_trend_draws_the_demos_chart_and_small_table() -> None:
     # One day only: no small table yet, and the chart still draws.
     one = {"history": doc["history"][:1]}
     assert "no history yet" in _plain(quality_trend.table(one))
+
+
+#: What may stand inside the plot: blank, braille dots of the three lines, and the legend.
+PLOT_CELLS = {" "} | {chr(c) for c in range(0x2800, 0x2900)}
+
+
+def _inside(line: str) -> str:
+    """A plot row without its axis on the left and its frame on the right."""
+    return line.split("│", 1)[-1].split("┤", 1)[-1].rstrip("│")
+
+
+def test_the_trend_chart_fills_the_view_width_with_nothing_but_its_lines() -> None:
+    doc = {"history": [_day(f"2026-12-{d:02d}", 40 - d) for d in range(1, 9)]}
+    width = 148  # the view's width at 150 x 42, the size the demo is compared at
+    rows = quality_trend.chart(doc, width, 22).plain.splitlines()
+    assert max(len(row) for row in rows) == width  # not capped at the terminal the tests run in
+    body = [_inside(row) for row in rows if row[4:5] in {"│", "┤"}]
+    legend = {label for _, label, _ in quality_trend.LINES}
+    strays = [row for row in body if not any(label in row for label in legend) and set(row) - PLOT_CELLS]
+    assert not strays
 
 
 def test_the_coverage_view_lists_the_least_covered_layers_first() -> None:
