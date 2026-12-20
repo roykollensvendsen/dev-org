@@ -160,7 +160,7 @@ def _header_line(doc: dict[str, Any], *keys: str) -> str:
             for _ in range(5):
                 await pilot.press("tab")
             await pilot.pause(0.4)
-            await pilot.press("right", *keys)
+            await pilot.press("right", "right", *keys)
             await pilot.pause()
             assert view.screen.query_one(QualityTab).view == "Modules"
             table = view.screen.query_one("#quality_t", DataTable)
