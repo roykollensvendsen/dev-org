@@ -25,7 +25,6 @@ import subprocess
 import time
 import uuid
 from collections.abc import Mapping
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -34,7 +33,6 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core import (
-    aborted_work,
     attempt_count,
     ci_budget,
     draft_body,
@@ -44,13 +42,11 @@ from dev_org.core import (
     released_split,
     retry_failures,
 )
-from dev_org.core import fetch_retry as fr
-from dev_org.core import processes as proc
 from dev_org.core.actual_files import record as record_actual_files
-from dev_org.core.branches import _branch_slug, _issue_number, delivery_branch, is_delivery_branch, issue_slug
+from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
 from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import endings, git_auth
+from dev_org.core.delivery import endings
 from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery import messages as msg
 from dev_org.core.delivery.checks import ChecksMixin
@@ -80,7 +76,6 @@ from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.delivery.pricing import ModelPrice as ModelPrice
 from dev_org.core.delivery.pricing import model_price as model_price
 from dev_org.core.delivery.pricing import provider_of as provider_of
-from dev_org.core.delivery.publish_check import authorize_push
 from dev_org.core.delivery.scratch import SCRATCH_MIN_FREE_BYTES as SCRATCH_MIN_FREE_BYTES
 from dev_org.core.delivery.scratch import SCRATCH_OWNER_FILE as SCRATCH_OWNER_FILE
 from dev_org.core.delivery.scratch import SCRATCH_WARN_FRACTION as SCRATCH_WARN_FRACTION
@@ -89,6 +84,8 @@ from dev_org.core.delivery.scratch import directory_usage as directory_usage
 from dev_org.core.delivery.scratch import scratch_pause_reason as scratch_pause_reason
 from dev_org.core.delivery.scratch import scratch_warning as scratch_warning
 from dev_org.core.delivery.session_model import read_session_usage, session_model
+from dev_org.core.delivery.workspace import DEV_ORG_ACTOR as DEV_ORG_ACTOR
+from dev_org.core.delivery.workspace import WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
@@ -101,7 +98,7 @@ from dev_org.core.lifecycle import (
 )
 from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.refactor_evidence import only_moves
-from dev_org.core.workspace import preserve, rebase, worktrees
+from dev_org.core.workspace import rebase, worktrees
 from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
@@ -200,13 +197,6 @@ def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:
         message = f"the shared delivery checkout cannot be cloned from {remote}: {done.stderr.strip()[-200:]}"
         raise DeliveryError(message)
     return True
-
-
-#: dev-org's own identity, the actor under which dev-org opens every pull
-#: request it makes (GIT-R10). The GitHub App's bot account is the author on
-#: the platform; this is the identity dev-org records and the title and body
-#: never name a maker's mark on top of it.
-DEV_ORG_ACTOR = "dev-org"
 
 
 #: How long the engine may work before the runner gives up. Measured
@@ -309,7 +299,7 @@ class DeliveryRefusedError(DeliveryError):
         super().__init__(error)
 
 
-class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin):
+class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMixin):
     """Run one issue through a real engine to a real PR."""
 
     def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root, the event sink and the delivery identity
@@ -1086,394 +1076,9 @@ class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin):
             for range_start, range_end in evidence_reading.changed_line_ranges(diff)
         )
 
-    def _ensure_clean_workspace(
-        self,
-        branch: str,
-        *,
-        task: Task | None = None,
-        attempt: Attempt | None = None,
-        external_id: str | None = None,
-    ) -> None:
-        """Prepare the working tree a delivery runs in for ``branch``.
-
-        When the runner has a ``worktrees_root`` (ADR-DEV-020) it ensures a
-        dedicated git worktree ``<worktrees_root>/<branch>`` exists on that
-        branch and routes this delivery's git and engine operations into it.
-        Otherwise it keeps the legacy single-workspace mode and checks the
-        shared ``workspace`` out onto the branch.
-
-        Either way the delivery base is the exact ``origin/main`` revision
-        that will be rebased onto (issue #173): a stale local main would let
-        the engine build against old code and then conflict on rebase. The
-        unfinished-work guard runs *before* any checkout or reset, so a
-        tracked edit on an existing delivery branch is never erased (issue
-        #176): aborted work is reported, not silently discarded. A new
-        branch is created directly from the fetched ``origin/main`` rather
-        than by resetting local main, which would destroy uncommitted
-        changes.
-
-        An issue whose earlier attempt ended by starting again from main is
-        held for an hour (t-GH-799 AC3): the hold runs before the worktree
-        is created, so a re-pick within the hour refuses without touching
-        any checkout, and nothing lingers behind.
-
-        In worktree mode, after the fresh tree exists and the guard has
-        passed, any work a previous aborted attempt of the same issue
-        preserved is reapplied back into the tree (t-GH-459): the new
-        session builds on what the earlier one already did instead of
-        starting from origin/main. The reapply is skipped when this
-        delivery's catch-up just started the branch again from main (the
-        earlier branch did not apply): that line of work is kept on its kept
-        branch, never carried onto main. ``task``, ``attempt`` and
-        ``external_id`` give that event its run identity. The order itself
-        lives in :func:`dev_org.core.workspace.worktrees.ensure_clean_workspace`.
-        """
-        worktree_mode = self.worktrees_root is not None
-        reapply = None
-        if worktree_mode and task is not None and attempt is not None and external_id is not None:
-            reapply = partial(
-                self._reapply_preserved_work,
-                branch=branch,
-                task=task,
-                attempt=attempt,
-                external_id=external_id,
-            )
-        steps = worktrees.PrepareSteps(
-            hold=partial(
-                rebase.refuse_while_held, self._rebase_host(), branch=branch, external_id=external_id
-            ),
-            checkout=partial(
-                self._ensure_worktree if worktree_mode else self._ensure_shared_workspace, branch
-            ),
-            catch_up=partial(
-                rebase.catch_up_with_main,
-                self._rebase_host(),
-                branch=branch,
-                task=task,
-                attempt=attempt,
-                external_id=external_id,
-            ),
-            identity=self._apply_delivery_identity,
-            started_fresh=lambda: self._started_fresh_after_conflict,
-            reapply=reapply,
-        )
-        worktrees.ensure_clean_workspace(steps)
-
-    def _checkout(self) -> worktrees.Checkout:
-        """The shared checkout and this runner's git binding, for the workspace functions."""
-        return worktrees.Checkout(self.workspace, self._git_at, self._emit)
-
-    def _worktree_setup(self, root: pathlib.Path) -> worktrees.WorktreeSetup:
-        def activate(tree: pathlib.Path) -> None:
-            self._active_worktree = tree
-
-        owner = getattr(self, "_attempt", None)
-        return worktrees.WorktreeSetup(root, self._check_no_aborted_work, activate, self._claims_dir, owner)
-
-    def _ensure_shared_workspace(self, branch: str) -> None:
-        """Legacy single-workspace prep: check ``workspace`` out onto ``branch``."""
-        worktrees.ensure_shared_workspace(
-            self._checkout(), branch, git=self._git, guard=self._check_no_aborted_work
-        )
-
-    def _ensure_worktree(self, branch: str) -> None:
-        """Create or reuse the delivery's own git worktree for ``branch`` (ADR-DEV-020)."""
-        if self.worktrees_root is None:  # unreachable from the caller; mypy narrowing
-            return
-        worktrees.ensure_worktree(self._checkout(), self._worktree_setup(self.worktrees_root), branch)
-
-    def _clear_stale_branch_holder(self, *, branch: str, target: pathlib.Path, listed: str) -> None:
-        """Remove a worktree that checks out ``branch`` elsewhere, when it is safe (issue #726)."""
-        worktrees.clear_stale_branch_holder(self._checkout(), branch=branch, target=target, listed=listed)
-
-    def _release_or_refuse_held_branch(self, *, holder: pathlib.Path, branch: str, locked: bool) -> None:
-        """Release a stale branch-holder worktree, or refuse when it is in use."""
-        worktrees.release_or_refuse_held_branch(self._checkout(), holder=holder, branch=branch, locked=locked)
-
-    @staticmethod
-    def _refuse_held_branch(holder: pathlib.Path, branch: str, *, why: str) -> None:
-        """Refuse a delivery whose branch a live working folder holds."""
-        worktrees.refuse_held_branch(holder, branch, why=why)
-
     def _apply_delivery_identity(self) -> None:
         """Configure this tree's git identity to dev-org's (GIT-R9)."""
         worktrees.apply_delivery_identity(self._git, delivery_identity())
-
-    def _remove_worktree(self, branch: str) -> None:
-        """Remove the delivery's worktree after its PR merges or the issue is abandoned.
-
-        The folder is moved aside under ``keep/``, never destroyed, and a
-        worktree with uncommitted work is refused (t-GH-873). Idempotent.
-        """
-        if self.worktrees_root is None:
-            return
-        if worktrees.remove_worktree(
-            self._checkout(), self._worktree_setup(self.worktrees_root), branch, git=self._git
-        ):
-            self._active_worktree = None
-
-    def _preserve_aborted_worktree(
-        self, *, branch: str, task: Task, attempt: Attempt, external_id: str
-    ) -> str:
-        """Keep an aborted attempt's uncommitted work as a stash and remove its tree (t-GH-459).
-
-        Runs only when this attempt ended without a PR, in worktree mode;
-        the steps live in :mod:`dev_org.core.workspace.preserve`.
-        """
-        if self.worktrees_root is None or self._active_worktree is None:
-            return ""
-        worktree = self.worktrees_root / branch
-        if not preserve.worktree_listed(self._git_at, workspace=self.workspace, worktree=worktree):
-            self._active_worktree = None
-            return ""
-        self._active_worktree = worktree
-        note = preserve.preserve_dirty_tree(
-            self._git, workspace=self.workspace, branch=branch, external_id=external_id
-        )
-        if note:
-            run = preserve.Run(task, attempt, external_id, branch)
-            self._emit(preserve.run_event("attempt.preserved", run, label=note))
-        self._remove_worktree(branch)
-        return note
-
-    def _reapply_preserved_work(self, *, branch: str, task: Task, attempt: Attempt, external_id: str) -> None:
-        """Bring an earlier aborted attempt's preserved work into this tree, once (t-GH-524)."""
-        stash = preserve.reapply_preserved_work(self._git, branch=branch, external_id=external_id)
-        if stash is not None:
-            run = preserve.Run(task, attempt, external_id, branch)
-            self._emit(preserve.run_event("attempt.reused", run, label=stash))
-
-    def _check_no_aborted_work(self, branch: str) -> None:
-        """Keep an aborted delivery's uncommitted work in a stash, clean the tree, go on.
-
-        A refusal here repeated on every attempt (issue #1103), so the work is
-        stashed under the issue and time and the trace names how to restore it.
-        """
-        attempt: Attempt | None = getattr(self, "_attempt", None)
-        task_id, attempt_id = (attempt.task_id, attempt.id) if attempt else ("", "")
-        issue = self._guard_claim(task_id.removeprefix("t-") or branch, attempt_id)  # issue #1178
-        where = {"branch": branch, "issue": issue}
-        kept = aborted_work.keep(self._git, workspace=self.workspace, error=DeliveryError, **where)
-        if kept is not None:
-            self._emit(aborted_work.kept_event(kept, task_id=task_id, attempt_id=attempt_id, **where))
-
-    def _rebase_host(self) -> rebase.RebaseHost:
-        """The git, journal and clock the rebase steps of ``workspace.rebase`` use (issue #2115)."""
-        return rebase.RebaseHost(
-            workspace=self.workspace,
-            gateway=self.gateway,
-            engine=self.engine,
-            engine_budget_s=self.engine_budget_s,
-            git=self._git,
-            emit=self._emit,
-            now=self._now,
-            git_bin=self._git_bin,
-            active_dir=self._active_dir,
-            mark_fresh=self._mark_started_fresh,
-        )
-
-    def _mark_started_fresh(self) -> None:
-        """Record that the branch did not catch up and starts again from main (t-GH-799)."""
-        self._started_fresh_after_conflict = True
-
-    def _push(self, *, branch: str) -> None:
-        """Push the branch to origin so the PR has a head.
-
-        A local working copy with no remote (a test) skips the push: the
-        git double records the PR by branch alone. dev-org pushes only a
-        branch it would have named itself (GIT-R2): a branch that does not
-        match GIT-E8 is someone else's and is never pushed; the policy decides too (#272).
-        """
-        if not is_delivery_branch(branch):
-            message = (
-                f"refusing to push {branch!r}: it is not a delivery branch of "
-                "the pattern dev-org names its own deliveries with (GIT-E8)"
-            )
-            raise DeliveryError(message)
-        if not self._git("remote").strip():
-            return
-        authorize_push(self.gateway, actor=DEV_ORG_ACTOR, branch=branch)
-        listed = self._git("ls-remote", "origin", f"refs/heads/{branch}").split()
-        if not listed:
-            self._git("push", "-u", "origin", branch)
-            return
-        old = listed[0]
-        local = self._git("rev-parse", branch).strip()
-        fr.git_fetch(self._git, self._emit, "-q", "origin", f"refs/heads/{branch}", lock=self.workspace)
-        ancestor = subprocess.run(  # noqa: S603 - git with our own arguments
-            [self._git_bin(), "merge-base", "--is-ancestor", old, local],
-            cwd=self._active_dir(),
-            capture_output=True,
-            check=False,
-        )
-        if ancestor.returncode != 0:
-            # An earlier attempt left a branch of the same name that this
-            # attempt did not grow from, so a plain push is refused and the
-            # delivery ended with nothing to show (14 December). dev-org owns
-            # the branch: it keeps the old tip under a tag, then replaces it. The
-            # tip's id in the name keeps two replacements in one second apart.
-            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-            self._git("push", "origin", f"{old}:refs/tags/replaced/{branch}/{stamp}-{old[:8]}")
-        self._git("push", "-u", f"--force-with-lease=refs/heads/{branch}:{old}", "origin", branch)
-
-    def _head(self, *, branch: str) -> str:
-        """The branch's head commit after the rebase and push (issue #168).
-
-        This is the verified, published head that the PR must record: the
-        engine's reported commit may have been rewritten by the rebase onto
-        main, so the evidence against the PR is the branch's actual HEAD, in
-        the workspace that has the branch checked out.
-        """
-        return self._git("rev-parse", branch).strip()
-
-    def _history(self) -> msg.HistoryTools:
-        """The runner's git, working tree and trace, for the history rewrites (issue #1977)."""
-        return msg.HistoryTools(git=self._git, git_bin=self._git_bin, cwd=self._active_dir, emit=self._emit)
-
-    def _retrail(self, branch: str) -> None:
-        """Write the delivery trailers (GIT-R7) from the runner's own record onto the branch."""
-        trailers = delivery_trailers(
-            issue=self._issue_number,
-            attempt=self._attempt.id,
-            engine=self.engine_name,
-            model=self.model,
-            session=self.session_id,
-        )
-        ids = {"task_id": self._attempt.task_id, "attempt_id": self._attempt.id}
-        msg.ensure_delivery_trailers(self._history(), branch, trailers=trailers, ids=ids)
-
-    def _mending(self, *, task: Task, attempt: Attempt, budget: int, branch: str) -> msg.Mending:
-        """One engine turn to rewrite refused messages, then the trailers again (issue #943)."""
-        where = str(self._active_dir())
-        turn = partial(
-            self.engine.deliver_issue, task=task, attempt=attempt, budget=f"{budget}s", workspace=where
-        )
-        retrail = partial(self._retrail, branch)
-        return msg.Mending(task, attempt, engine_turn=lambda mandate: turn(mandate=mandate), retrail=retrail)
-
-    def _keep_partial_tag(self, *, branch: str, external_id: str) -> str:
-        """Tag the branch's committed work under ``partial/`` before its tree goes (issue #943).
-
-        Every stop removes the delivery's working copy; a commit only the
-        removed tree pointed at would be lost but for a person's hand. The
-        tag lives in the shared repository and, best-effort, on origin. A
-        branch with no commits of its own needs no tag; returns a note, or "".
-        """
-        try:
-            base = "origin/main" if self._git_at(self.workspace, "remote").strip() else "main"
-            ahead = self._git_at(self.workspace, "rev-list", "--count", f"{base}..{branch}").strip()
-            if not ahead or int(ahead) == 0:
-                return ""
-            moment = self._now().astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
-            tag = f"partial/{external_id}/{moment}"
-            self._git_at(self.workspace, "tag", tag, branch)
-        except DeliveryError, ValueError:
-            return ""
-        with suppress(DeliveryError):
-            if self._git_at(self.workspace, "remote").strip():
-                self._git_at(self.workspace, "push", "origin", f"refs/tags/{tag}")
-        return f"committed work kept as tag {tag}."
-
-    def _end_leftover_processes_in_folder(self, external_id: str) -> None:
-        """End engine processes left running in the delivery's folder (t-GH-879).
-
-        On 14 December an engine left its ``uv run dev-org check`` running in
-        a delivery folder after the delivery's session ended; it then ran on
-        its own for 25 minutes, halving both that run and the delivery's own
-        check and writing the same result file. Before dev-org runs its own
-        check here, it ends any engine-started process still in the delivery
-        folder, so a leftover can no longer outlast its session or double up
-        with the real check. Only a process that carries the engine's owner
-        mark is ended: a process a person started by hand has no mark and is
-        never dev-org's to stop. One trace event names each process ended, so
-        the follow stream shows the clean-up as it happened; best-effort like
-        every runner event.
-        """
-        leftovers = proc.leftovers(self._active_dir())
-        if not leftovers:
-            return
-        for info in leftovers:
-            proc.kill(info.pid)
-        self._emit(
-            {
-                "event_type": "delivery.reaped_processes",
-                "task_id": f"t-{external_id}",
-                "external_id": external_id,
-                "source": "dev-org",
-                "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {
-                    "folder": str(self._active_dir()),
-                    "processes": [{"pid": info.pid, "command": info.command} for info in leftovers],
-                },
-            }
-        )
-
-    def _changed_paths(self, branch: str) -> list[str]:
-        """The files this delivery actually changed on its branch.
-
-        The set of paths the branch adds over its merge-base with main, so
-        the PR's details name the real files, not a guess. Falls back to
-        empty when the range cannot be resolved (a local test worktree), so a
-        delivery still opens rather than failing.
-        """
-        base = "origin/main" if self._git("remote").strip() else "main"
-        try:
-            out = self._git("diff", "--name-only", f"{base}...{branch}").strip()
-            return [line.strip() for line in out.splitlines() if line.strip()]
-        except DeliveryError:
-            return []
-
-    def _git(self, *args: str) -> str:
-        """Run git in the active working tree; stdout, or an error on failure.
-
-        In worktree mode the active tree is the delivery's own worktree
-        (ADR-DEV-020); otherwise it is the shared ``workspace``. Git's common
-        object store and refs are shared across worktrees, so every operation
-        the delivery needs (fetch, rebase, push, rev-parse, log) works from
-        the worktree exactly as it does from the shared workspace.
-        """
-        return self._git_at(self._active_dir(), *args)
-
-    def _git_at(self, cwd: pathlib.Path, *args: str) -> str:
-        """Run git in a working tree, never on a prompt, as the app on a remote call (issue #1359)."""
-        git_bin, env = self._git_bin(), git_auth.git_env(args, self.gateway)
-        done = subprocess.run(  # noqa: S603 - git with our own arguments
-            [git_bin, *args], cwd=cwd, capture_output=True, text=True, timeout=60, check=False, env=env
-        )
-        if done.returncode != 0:
-            raise git_auth.failure(args, fr.failure_detail(done.stderr))
-        return done.stdout
-
-    def _active_dir(self) -> pathlib.Path:
-        """The working tree a delivery's git and engine operations run in.
-
-        In worktree mode that is the delivery's own worktree (the one
-        ``_ensure_clean_workspace`` created); in the legacy single-workspace
-        mode it is the shared ``workspace`` itself.
-        """
-        return self._active_worktree or self.workspace
-
-    @staticmethod
-    def _git_bin() -> str:
-        """The git executable's absolute path (S607: no partial path)."""
-        found = shutil.which("git")
-        if not found:
-            message = "git is not installed"
-            raise DeliveryError(message)
-        return found
-
-    @staticmethod
-    def _branch_for(task: Task, issue: dict[str, object]) -> str:
-        """One branch per delivery, fixed for every attempt of the issue.
-
-        The branch is ``devorg/<issue>-<slug>``, built from the issue's own
-        short-name line (GIT-R1), or its title when there is none, so the
-        branch names the issue it carries and reads as the work, not a
-        meaningless suffix. The name is deterministic: every attempt of the
-        same issue builds the identical branch (GIT-R2), so one issue has one
-        branch and one pull request.
-        """
-        return delivery_branch(task.external_id or task.id, slug=_branch_slug(issue))
 
 
 def make_policy() -> PolicyEngine:
