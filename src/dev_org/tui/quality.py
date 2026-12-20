@@ -24,7 +24,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
-from dev_org.tui import quality_head, quality_rows
+from dev_org.tui import quality_complexity, quality_head, quality_rows
 from dev_org.tui.quality_table import QualityTable
 
 if TYPE_CHECKING:
@@ -99,8 +99,13 @@ class QualityTab(Vertical, can_focus=True):
     QualityTab #quality_head { height: auto; }
     QualityTab #quality_t { height: 1fr; }
     QualityTab #quality_why { height: auto; }
+    QualityTab #quality_c { height: 1fr; }
+    QualityTab #quality_cfoot { height: auto; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("question_mark", "explain", "explain")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("question_mark", "explain", "explain"),
+        Binding("c", "complexity", "complexity"),
+    ]
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -116,6 +121,12 @@ class QualityTab(Vertical, can_focus=True):
         """A title, the tree, and the line naming the bottleneck."""
         yield Static(quality_head.head({}), id="quality_head")
         yield QualityTable(id="quality_t", cursor_type="row", zebra_stripes=True)
+        funcs: DataTable[Any] = DataTable(id="quality_c", cursor_type="row", zebra_stripes=True)
+        funcs.display = False
+        yield funcs
+        foot = Static("", id="quality_cfoot")
+        foot.display = False
+        yield foot
         yield Static("Measuring the code...", id="quality_why")
 
     def on_mount(self) -> None:
@@ -183,6 +194,24 @@ class QualityTab(Vertical, can_focus=True):
         table = self.query_one("#quality_t", DataTable)
         self.keys[table.cursor_row] = layer  # the cursor stays on the layer it folded
         self.draw()
+
+    def action_complexity(self) -> None:
+        """'c' switches between Summary and Complexity, the worst functions (issue #1699)."""
+        tree = self.query_one("#quality_t", DataTable)
+        funcs = self.query_one("#quality_c", DataTable)
+        foot = self.query_one("#quality_cfoot", Static)
+        showing = not funcs.display
+        if showing and not funcs.columns:
+            for label, width in quality_complexity.COLUMNS:
+                funcs.add_column(label, width=width)
+        if showing:
+            funcs.clear()
+            for key, cells in quality_complexity.rows(self.doc):
+                funcs.add_row(*cells, key=key)
+            foot.update(quality_complexity.footer(self.doc))
+        tree.display = not showing and bool(self.keys)
+        funcs.display = foot.display = showing
+        (funcs if showing else tree).focus()
 
     def action_explain(self) -> None:
         """'?' explains the columns, left to right, and where the system stands."""
