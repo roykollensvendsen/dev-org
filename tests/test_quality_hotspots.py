@@ -117,7 +117,7 @@ def test_history_column_gives_the_first_day_and_the_way_it_went() -> None:
         },
         {"measured_at": "2026-12-05T06:00:00+00:00", "modules": {}},
     ]
-    doc = {**DOC, "modules": [*DOC["modules"], {"module": "new", "lines": 100, "over_10": 1}]}
+    doc: dict[str, Any] = {**DOC, "modules": [*DOC["modules"], {"module": "new", "lines": 100, "over_10": 1}]}
     doc["history_first"] = hotspots.first_day(records)
     labels = [label.plain for label, _ in hotspots.columns(doc)]
     assert labels[3:5] == ["/kloc", "04.12"]
