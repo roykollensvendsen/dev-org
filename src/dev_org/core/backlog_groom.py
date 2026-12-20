@@ -12,23 +12,29 @@ section: an engine proposes the missing section as a comment marked
 The core only decides *which* issue and *what* is missing. Writing the
 comment is the caller's ``propose`` callable (ADR-DEV-012): it receives a
 :class:`GroomNeed`, returns True when it wrote a proposal and False when the
-issue already carries one, so the walk moves to the next issue. Grooming
-never edits an issue body, never adds ``ready``, and never touches an issue
-labelled ``needs:human`` or an epic.
+issue already carries one. On a later idle pass the caller's ``apply``
+callable carries a standing proposal out (issue #2147): a split ``dev-org
+approve`` would accept is carried out (``split.carried_out``), a split it
+would refuse is proposed anew, and a proposed section whose issue then passes
+``dev-org ready-check`` is written into the body with ``ready``
+(``backlog.groom_applied``). Grooming never touches an issue labelled
+``needs:human`` or ``needs:decision``, or an epic.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
+from dev_org.core.labels import READY_LABEL
 
 GROOM_MARKER = "<!-- devorg:groom -->"
 SPLIT_REASON = "it must be split first"
 HUMAN_LABEL = "needs:human"
+DECISION_LABEL = "needs:decision"
 
 #: The parser's fault code for each section grooming may propose.
 GROOMABLE_SECTIONS: dict[str, str] = {
@@ -48,6 +54,8 @@ class GroomNeed:
     sections: tuple[str, ...] = ()
     #: What a review of a ``ready`` issue found against the readiness rules (issue #1444).
     findings: tuple[str, ...] = ()
+    #: True when a standing split proposal would be refused, so a new one is written (issue #2147).
+    renew: bool = False
 
 
 def readiness_findings(issue: BoardIssue) -> list[str]:
@@ -65,6 +73,8 @@ def missing_sections(findings: Sequence[str]) -> tuple[str, ...]:
 
 
 Propose = Callable[[GroomNeed], bool]
+#: Carries a standing proposal out; False when it may not be carried out yet (issue #2147).
+Apply = Callable[[GroomNeed], bool]
 Emit = Callable[[str, dict[str, object]], None]
 
 #: The longest title the split pass lets through (skills/dev-org-backlog, issue #1315).
@@ -147,6 +157,8 @@ def _held_back(issue: BoardIssue) -> str:
     """Why grooming leaves an issue to a person; empty when it may groom it."""
     if HUMAN_LABEL in issue.labels:
         return "it needs a person"
+    if DECISION_LABEL in issue.labels:
+        return "it waits on a decision"
     if "type:epic" in issue.labels:
         return "it is an epic"
     return ""
@@ -218,7 +230,9 @@ def groom_idle_lane(
     return serve_groom_needs(issues, propose, emit)
 
 
-def serve_groom_needs(issues: Sequence[BoardIssue], propose: Propose, emit: Emit) -> GroomNeed | None:
+def serve_groom_needs(
+    issues: Sequence[BoardIssue], propose: Propose, emit: Emit, apply: Apply | None = None
+) -> GroomNeed | None:
     """Walk the groom needs in order and propose the first one not yet proposed.
 
     The caller has already decided the lane may groom (issue #1836): the walk
@@ -238,6 +252,8 @@ def serve_groom_needs(issues: Sequence[BoardIssue], propose: Propose, emit: Emit
         except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
             emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
             return None
+        if not wrote and _carried(need, propose, apply, emit):
+            return need
         if not wrote:
             skipped.append(_skipped(need.issue, f"it already carries a {need.kind} proposal"))
             continue
@@ -249,3 +265,65 @@ def serve_groom_needs(issues: Sequence[BoardIssue], propose: Propose, emit: Emit
     if skipped:
         emit("backlog.groom_skipped", {"candidates": skipped})
     return None
+
+
+def _carried(need: GroomNeed, propose: Propose, apply: Apply | None, emit: Emit) -> bool:
+    return apply is not None and apply_standing(need, propose, apply, emit)
+
+
+def apply_standing(need: GroomNeed, propose: Propose, apply: Apply, emit: Emit) -> bool:
+    """Carry out a proposal already standing on an issue; True when the lane did something.
+
+    A split ``dev-org approve`` would refuse (:class:`SplitProposalRefusedError`)
+    is proposed anew rather than left for the owner (issue #2147).
+    """
+    named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
+    try:
+        done = apply(need)
+    except SplitProposalRefusedError as refused:
+        emit("split.proposal_renewed", {**named, "reasons": list(refused.reasons)})
+        return _renew(replace(need, renew=True), propose, emit, named)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed carry-out must not stop the loop
+        emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
+        return False
+    if done:
+        event = "split.carried_out" if need.kind == "split" else "backlog.groom_applied"
+        emit(event, {**named, "sections": list(need.sections)} if need.kind == "groom" else named)
+    return done
+
+
+def _renew(need: GroomNeed, propose: Propose, emit: Emit, named: dict[str, object]) -> bool:
+    try:
+        wrote = propose(need)
+    except (RuntimeError, OSError, ValueError) as error:
+        emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
+        return False
+    if wrote:
+        emit("backlog.split_proposed", named)
+    return wrote
+
+
+def proposed_sections(comments: Sequence[str]) -> str:
+    """The section text of the newest ``devorg:groom`` comment; empty when there is none."""
+    for comment in reversed(comments):
+        if GROOM_MARKER in comment:
+            text = comment.replace(GROOM_MARKER, "").strip()
+            first, _, rest = text.partition("\n\n")
+            return rest.strip() if first.startswith("An idle lane proposes") else text
+    return ""
+
+
+def groomed_issue(
+    issue: BoardIssue, comments: Sequence[str], issues: Sequence[BoardIssue]
+) -> BoardIssue | None:
+    """The issue with its proposed sections written in and ``ready`` added, or None.
+
+    None when no section is proposed, or when the issue so written would still
+    fail ``dev-org ready-check`` (issue #2147): then nothing is written.
+    """
+    text = proposed_sections(comments)
+    if not text or _held_back(issue):
+        return None
+    groomed = replace(issue, body=f"{issue.body.rstrip()}\n\n{text}\n", labels=issue.labels | {READY_LABEL})
+    board = [groomed if other.external_id == issue.external_id else other for other in issues]
+    return None if slice_reasons(groomed, board) else groomed

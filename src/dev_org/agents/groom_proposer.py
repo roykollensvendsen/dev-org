@@ -110,7 +110,7 @@ class GroomProposer:
             already = proposes_parts(comments)
         else:
             already = any(GROOM_MARKER in comment for comment in comments)
-        if already:
+        if already and not need.renew:
             return False
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":

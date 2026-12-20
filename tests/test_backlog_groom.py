@@ -1,0 +1,72 @@
+"""The idle lane carries out its own standing proposals (issue #2147)."""
+
+from __future__ import annotations
+
+from dev_org.core.backlog_groom import (
+    GROOM_MARKER,
+    GroomNeed,
+    SplitProposalRefusedError,
+    apply_standing,
+    groomed_issue,
+)
+from dev_org.core.board import BoardIssue
+
+FULL = (
+    "## Why\n\nBecause.\n\n## Acceptance criteria\n\n- [ ] 1. It works.\n\n"
+    "## Expected files\n\n- src/dev_org/x.py\n"
+)
+
+
+def _issue(body: str = FULL, labels: frozenset[str] = frozenset()) -> BoardIssue:
+    labels = labels | {"type:delivery", "prio:2"}
+    return BoardIssue(external_id="12", title="Do one thing", body=body, labels=labels)
+
+
+def _recorder() -> tuple[list[tuple[str, dict[str, object]]], object]:
+    events: list[tuple[str, dict[str, object]]] = []
+    return events, lambda name, data: events.append((name, data))
+
+
+def test_an_acceptable_split_is_carried_out_and_journaled() -> None:
+    events, emit = _recorder()
+    need = GroomNeed(_issue(), "split")
+    assert apply_standing(need, lambda _n: False, lambda _n: True, emit)  # type: ignore[arg-type]
+    assert [name for name, _ in events] == ["split.carried_out"]
+
+
+def test_a_split_approve_would_refuse_is_proposed_anew() -> None:
+    events, emit = _recorder()
+    asked: list[GroomNeed] = []
+
+    def refuse(_need: GroomNeed) -> bool:
+        raise SplitProposalRefusedError(["part 2 names no files"])
+
+    def propose(need: GroomNeed) -> bool:
+        asked.append(need)
+        return True
+
+    assert apply_standing(GroomNeed(_issue(), "split"), propose, refuse, emit)  # type: ignore[arg-type]
+    assert [need.renew for need in asked] == [True]
+    assert [name for name, _ in events] == ["split.proposal_renewed", "backlog.split_proposed"]
+
+
+def test_a_proposed_section_that_passes_is_applied_with_ready() -> None:
+    comment = f"An idle lane proposes.\n\n## Depends on\n\n- nothing\n\n{GROOM_MARKER}\n"
+    issue = _issue()
+    groomed = groomed_issue(issue, [comment], [issue])
+    assert groomed is not None
+    assert "## Depends on" in groomed.body
+    assert "ready" in groomed.labels
+    events, emit = _recorder()
+    need = GroomNeed(issue, "groom", ("Depends on",))
+    assert apply_standing(need, lambda _n: False, lambda _n: True, emit)  # type: ignore[arg-type]
+    assert events[0][0] == "backlog.groom_applied"
+
+
+def test_a_section_that_still_fails_or_a_held_issue_is_left_alone() -> None:
+    comment = f"An idle lane proposes.\n\n## Notes\n\nnothing\n\n{GROOM_MARKER}\n"
+    assert groomed_issue(_issue(), [comment], [_issue()]) is None
+    good = f"An idle lane proposes.\n\n## Depends on\n\n- nothing\n\n{GROOM_MARKER}\n"
+    for label in ("needs:human", "needs:decision", "type:epic"):
+        held = _issue(labels=frozenset({label}))
+        assert groomed_issue(held, [good], [held]) is None
