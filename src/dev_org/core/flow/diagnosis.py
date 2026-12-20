@@ -7,7 +7,7 @@ check, and it turns nothing into a fix. Each step either finds causes, finds
 the window clear, or says its data is missing, and never guesses.
 
 A finding names its kind (``same-test-fails``, ``engine-stops-early``,
-``ran-out-of-time``, ``repicked-with-ready-pr``, ``guard-ended-delivery``,
+``step-fails`` (issue #2236), ``ran-out-of-time``, ``repicked-with-ready-pr``, ``guard-ended-delivery``,
 ``lanes-idle``, or ``criteria-<verdict>`` for an attempt its criteria's
 verdict refused), the issues and attempts it covers, and its evidence. The
 merge side has its own kinds (issue #1623): ``merge-<rule>`` for each rule
@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from dev_org.core.flow.merge_findings import merge_findings
+from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import ready_pr_at
 from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
 
@@ -237,7 +238,8 @@ def _step_durations(
     last_words: Mapping[str, str],
 ) -> tuple[list[Step], list[Finding]]:
     """Steps 2 and 4: whether the engine ran out of time or stopped by itself."""
-    unfinished = [end for end in ends if end.outcome in {"draft", "no-pr"}]
+    # A dev-org step that failed after the engine is its own finding (issue #2236).
+    unfinished = [end for end in ends if end.outcome in {"draft", "no-pr"} and not step_of(end.reason)]
     durations = _durations(records, unfinished)
     if not durations:
         why = (
@@ -296,6 +298,26 @@ def _refused_on_criteria(refused: list[_End]) -> list[Finding]:
             },
         )
         for kind, ends in sorted(by_kind.items())
+    ]
+
+
+def _step_failures(ends: list[_End]) -> list[Finding]:
+    """Unfinished ends whose reason names a dev-org step: one finding per step and reason (issue #2236)."""
+    by_cause: dict[tuple[str, str], list[_End]] = defaultdict(list)
+    causes: list[tuple[str, str]] = []
+    for end in sorted(ends, key=lambda e: e.at):
+        step = step_of(end.reason) if end.outcome in {"draft", "no-pr"} else None
+        if step is not None:
+            causes.append((step, same_cause(end.reason)))
+            by_cause[causes[-1]].append(end)
+    return [
+        _finding(
+            STEP_FAILS,
+            f'the dev-org step "{step}" failed {len(hit)} times after the engine: "{hit[-1].reason[:200]}"',
+            hit,
+            {"step": step, "reason": hit[-1].reason, "count": len(hit), "repeated": repeated(causes)},
+        )
+        for (step, _cause), hit in sorted(by_cause.items())
     ]
 
 
@@ -520,6 +542,7 @@ def diagnose(
     guard, guard_findings = _step_guard(ends)
     lanes, lane_findings = _step_lanes(window)
     merge, merge_findings = _step_merge(every, window, until)
+    timed_findings += _step_failures(ends)
     delivery = [*test_findings, *timed_findings, *repick_findings, *guard_findings, *lane_findings]
     durations = _durations(every, ends)
     findings = [*(_lost(finding, durations) for finding in delivery), *merge_findings]
