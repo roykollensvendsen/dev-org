@@ -13,6 +13,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 ## What is here
 
 - `__init__.py`: the runner itself, still large; it only shrinks.
+- `runner.py`: one attempt, from a clean workspace to a pull request
+  (`_deliver_claimed`, `_run_attempt`), mixed into `DeliveryRunner`.
 - `messages.py`: the commit message rules: the trailers (GIT-R7), the
   message faults (GIT-R3) and the changelog expunge (GIT-R25).
 - `pr_body.py`, `pr_review.py`, `open_pr.py`: the pull request's body and opening.
