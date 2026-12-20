@@ -145,6 +145,15 @@ def test_the_instruction_names_the_branch_dev_org_merges() -> None:
     assert "Do not use any other branch" in text
 
 
+def test_the_instruction_names_the_labels_and_the_ready_check_for_an_issue() -> None:
+    guard, engine, _ = _guard()
+    guard.consider(_record("Directory not empty"))
+    text = engine.prompts[0]
+    for label in ("`type:delivery`", "`prio:N`", "`ready`"):
+        assert label in text
+    assert "dev-org ready-check" in text
+
+
 def test_a_pr_on_the_named_branch_passes_the_merge_own_branch_rule() -> None:
     branch = BRANCH.replace("<issue>", "2084").replace("<short cause>", "tag-collision")
     assert pull_request_from_mapping({"number": "2100", "headRefName": branch}).is_own
