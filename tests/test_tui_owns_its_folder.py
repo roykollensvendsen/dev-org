@@ -75,9 +75,24 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
     cpu = _children_cpu() - cpu_before
     assert done.returncode == 0, done.stdout[-2000:]
     assert " passed" in done.stdout
-    assert cpu < 180, f"the view's tests used {cpu:.1f} s of processor time"
+    bound = 180 * _overload()
+    assert cpu < bound, f"the view's tests used {cpu:.1f} s of processor time (bound {bound:.0f} s)"
     if "PYTEST_XDIST_WORKER" not in os.environ:
-        assert elapsed < 60, f"the view's tests took {elapsed:.1f} s"
+        assert elapsed < 60 * _overload(), f"the view's tests took {elapsed:.1f} s"
+
+
+def _overload() -> float:
+    """How far the machine's load is over its processors, at least 1.
+
+    The screens poll while they settle, so an overloaded machine costs them
+    processor time: 186 s and 216 s at a load of 18 on 12 processors (issue
+    #2082's branch, which changed nothing in the view).
+    """
+    try:
+        load = os.getloadavg()[0]
+    except OSError:
+        return 1.0
+    return max(1.0, load / (os.cpu_count() or 1))
 
 
 def _children_cpu() -> float:
