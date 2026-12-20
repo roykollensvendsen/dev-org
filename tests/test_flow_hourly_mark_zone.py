@@ -13,7 +13,7 @@ import pytest
 from dev_org import service
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
-from dev_org.core import flow_hourly
+from dev_org.core.flow import hourly as flow_hourly
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

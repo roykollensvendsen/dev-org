@@ -23,8 +23,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow_diagnosis import Diagnosis, _end, _issue, diagnose
-from dev_org.core.flow_response import LESSON_LABELS, LessonBoard, _evidence, lesson_body, open_lessons
+from dev_org.core.flow.diagnosis import Diagnosis, _end, _issue, diagnose
+from dev_org.core.flow.response import LESSON_LABELS, LessonBoard, _evidence, lesson_body, open_lessons
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 
 if TYPE_CHECKING:

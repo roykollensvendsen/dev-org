@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, issue_durations
+from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import Limits, attempt_time_for
 from dev_org.follow.trace import read_trace
 

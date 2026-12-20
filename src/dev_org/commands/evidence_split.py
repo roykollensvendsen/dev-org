@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service, settings
 from dev_org.core import split_evidence
-from dev_org.core.flow_diagnosis import DEFAULT_BUDGET_S, issue_durations
+from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import split_for_time
 from dev_org.follow import trace as follow_trace
 from dev_org.follow.trace import read_trace

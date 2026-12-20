@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands.diagnose import last_words
-from dev_org.core.flow_diagnosis import diagnose
+from dev_org.core.flow.diagnosis import diagnose
 from dev_org.core.issue_diagnosis import DIAGNOSED, IssueDiagnosis
 
 if TYPE_CHECKING:

@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING
 from dev_org import attempt_time
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
-from dev_org.core import flow_diagnosis, limits, split_evidence
+from dev_org.core import limits, split_evidence
+from dev_org.core.flow import diagnosis as flow_diagnosis
 
 if TYPE_CHECKING:
     import pathlib
