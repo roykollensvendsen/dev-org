@@ -19,7 +19,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service, steer
-from dev_org.commands import show as _show
+from dev_org.commands.status import show_gather as _show
+from dev_org.commands.status import show_render
 
 if TYPE_CHECKING:
     import argparse
@@ -146,11 +147,11 @@ def _entry_lines(entry: Entry, width: int) -> list[str]:
     return lines
 
 
-def _header_lines(issue: BoardIssue, attempts: list[Attempt], number: int, page: _show._Page) -> list[str]:
+def _header_lines(issue: BoardIssue, attempts: list[Attempt], number: int, page: _show.Page) -> list[str]:
     """The issue, the read line, and the header that says whose account it is."""
     facts = _show.Facts(attempts=tuple(attempts))
     state = _show._state_of(issue, facts, page)
-    lines = _show._title_lines(issue, state, page)
+    lines = show_render._title_lines(issue, state, page)
     lines.extend(cli_view.wrap(cli_view.read_line(REPO, page.now), page.width))
     lines.append(f"attempt {number}, as the engine tells it")
     return lines
@@ -209,7 +210,7 @@ def transcript(args: argparse.Namespace) -> int:
         cli_shell.result(f"no transcript for #{number}: the attempt's session holds no entries")
         return 0
 
-    page = _show._Page(
+    page = _show.Page(
         now=_now(),
         width=cli_view.view_width(narrow=bool(getattr(args, "narrow", False))),
         ascii_marks=cli_view.ascii_marks(),
