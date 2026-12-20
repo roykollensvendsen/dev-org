@@ -24,11 +24,11 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
-from dev_org.tui import quality_head, quality_rows
+from dev_org.tui import quality_head, quality_layers, quality_rows
 from dev_org.tui.quality_table import QualityTable
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Iterable
 
     from textual.app import ComposeResult
 
@@ -70,16 +70,17 @@ class Explain(ModalScreen[None]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape,question_mark,q", "close", "close")]
 
-    def __init__(self, doc: dict[str, Any]) -> None:
-        """Keep the document the dialog explains."""
+    def __init__(self, doc: dict[str, Any], body: Text | None = None) -> None:
+        """Keep the document the dialog explains, or the view's own explanation."""
         super().__init__()
         self.doc = doc
+        self.body = body
 
     def compose(self) -> ComposeResult:
         """The explanation, and how to close it."""
         with VerticalScroll(id="explain"):
             yield Static(Text("Quality: what you see", style="bold"))
-            yield Static(quality_rows.explain(self.doc))
+            yield Static(self.body if self.body is not None else quality_rows.explain(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
 
     def on_mount(self) -> None:
@@ -100,7 +101,13 @@ class QualityTab(Vertical, can_focus=True):
     QualityTab #quality_t { height: 1fr; }
     QualityTab #quality_why { height: auto; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("question_mark", "explain", "explain")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("question_mark", "explain", "explain"),
+        Binding("left", "view_step(-1)", "previous view", priority=True),
+        Binding("right", "view_step(1)", "next view", priority=True),
+    ]
+    #: The views left to right; ← → move between them (TUI-15).
+    VIEWS = ("summary", "layers")
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -111,6 +118,10 @@ class QualityTab(Vertical, can_focus=True):
         self.keys: list[str] = []
         self.reading = False
         self.why = ""
+        self.view = "summary"
+        self.row = 0
+        self.grid_of: dict[str, Any] | None = None
+        self.layer_grid: tuple[quality_layers.Columns, quality_layers.Rows] = ([], [])
 
     def compose(self) -> ComposeResult:
         """A title, the tree, and the line naming the bottleneck."""
@@ -121,8 +132,7 @@ class QualityTab(Vertical, can_focus=True):
     def on_mount(self) -> None:
         """The columns, before any document arrives."""
         table = self.query_one("#quality_t", DataTable)
-        for label, width in quality_rows.COLUMNS:
-            table.add_column(label, width=width)
+        self._columns(quality_rows.COLUMNS)
         # Hidden until its rows arrive: an empty table still draws every line of its height,
         # which kept the key that shows the tab near 0.2 s on a loaded machine.
         table.display = False
@@ -145,18 +155,54 @@ class QualityTab(Vertical, can_focus=True):
         self.doc = doc
         self.query_one("#quality_head", Static).update(quality_head.head(doc))
         self.draw()
+        self._grid()  # built as the document arrives, so → onto the grid only draws it
+
+    def _grid(self) -> tuple[quality_layers.Columns, quality_layers.Rows]:
+        """The grid of the current document, built once: the cells' identity keeps their drawing."""
+        if self.grid_of is not self.doc:
+            self.grid_of, self.layer_grid = self.doc, quality_layers.grid(self.doc)
+        return self.layer_grid
+
+    def _columns(self, columns: Iterable[tuple[str, int]]) -> None:
+        table = self.query_one("#quality_t", DataTable)
+        for label, width in columns:
+            table.add_column(label, width=width)
+
+    def action_view_step(self, step: int) -> None:
+        """← → move to the view left or right of this one, wrapping round."""
+        self.view = self.VIEWS[(self.VIEWS.index(self.view) + step) % len(self.VIEWS)]
+        table = self.query_one("#quality_t", DataTable)
+        table.clear(columns=True)
+        self.keys = []
+        if self.view == "layers":
+            columns, _ = self._grid()
+            self._columns(columns)
+        else:
+            self._columns(quality_rows.COLUMNS)
+        self.draw()
+
+    def _rows(self) -> list[tuple[str, list[Text]]]:
+        if self.view == "layers":
+            return self._grid()[1]
+        return list(quality_rows.tree(self.doc, self.open_layers))
 
     def draw(self) -> None:
-        """Draw the tree of the document, keeping the cursor on the row it was on."""
+        """Draw the current view of the document, keeping the cursor on the row it was on."""
         table = self.query_one("#quality_t", DataTable)
         here = self.keys[table.cursor_row] if 0 <= table.cursor_row < len(self.keys) else "system"
-        rows = quality_rows.tree(self.doc, self.open_layers)
+        rows = self._rows()
+        if self.view == "layers" and not table.columns:
+            self._columns(self._grid()[0])
         table.clear()
         for key, cells in rows:
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
         if here in self.keys:
             table.move_cursor(row=self.keys.index(here))
+        else:
+            first = next((i for i, k in enumerate(self.keys) if quality_layers.selectable(k)), 0)
+            table.move_cursor(row=first)
+        self.row = table.cursor_row
         if rows and not table.display:
             # An empty document has no rows: showing the table would only lay out
             # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
@@ -177,7 +223,7 @@ class QualityTab(Vertical, can_focus=True):
         """Enter on a layer folds its modules out or in; nothing on this tab opens a screen."""
         event.stop()
         layer = str(event.row_key.value or "").split("/")[0]
-        if not layer or layer == "system":
+        if self.view != "summary" or not layer or layer == "system":
             return
         self.open_layers = self.open_layers ^ {layer}
         table = self.query_one("#quality_t", DataTable)
@@ -186,4 +232,28 @@ class QualityTab(Vertical, can_focus=True):
 
     def action_explain(self) -> None:
         """'?' explains the columns, left to right, and where the system stands."""
-        self.app.push_screen(Explain(self.doc))
+        body = quality_layers.explain(self.doc) if self.view == "layers" else None
+        self.app.push_screen(Explain(self.doc, body))
+
+    @on(DataTable.RowHighlighted, "#quality_t")
+    def _skip_lines(self, event: DataTable.RowHighlighted) -> None:
+        """The cursor steps over the lines between levels and the levels row, in the way it moved."""
+        table = self.query_one("#quality_t", DataTable)
+        here = event.cursor_row
+        if 0 <= here < len(self.keys) and not quality_layers.selectable(self.keys[here]):
+            step = 1 if here >= self.row else -1
+            target = self._next_selectable(here, step)
+            if target is None:
+                target = self._next_selectable(here, -step)
+            if target is not None:
+                table.move_cursor(row=target)
+                here = target
+        self.row = here
+
+    def _next_selectable(self, start: int, step: int) -> int | None:
+        i = start + step
+        while 0 <= i < len(self.keys):
+            if quality_layers.selectable(self.keys[i]):
+                return i
+            i += step
+        return None
