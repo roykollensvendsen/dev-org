@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     import argparse
 
 #: The history file's name in the state folder: one JSON line per main commit.
-HISTORY_FILE = "quality-history.jsonl"
+HISTORY_FILE = quality.HISTORY_FILE
 #: The folder in the state folder that keeps one whole document per commit (issue #1791).
 DOCUMENTS_DIR = quality.DOCUMENTS_DIR
 #: The coverage.py JSON report read when the checkout has one.

@@ -23,7 +23,6 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.commands.quality import history_path
 from dev_org.core import quality, quality_deliveries, quality_history
 from dev_org.tui import quality_head
 from dev_org.tui.quality import hotspots as quality_hotspots
@@ -71,7 +70,7 @@ async def read_quality() -> dict[str, Any]:
 def read_first_day() -> dict[str, Any]:
     """The first day of the kept quality history, for the Hotspots view's history column."""
     try:
-        return quality_hotspots.first_day(quality_history.read(history_path()))
+        return quality_hotspots.first_day(quality_history.read(quality.history_file()))
     except OSError, ValueError:
         return {}
 
