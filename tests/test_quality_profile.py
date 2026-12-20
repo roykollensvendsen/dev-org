@@ -209,9 +209,26 @@ def test_the_composition_modules_share_the_service_layer() -> None:
 
 MODULE_MAP = SOURCE.parents[1] / "docs" / "design" / "module-map.md"
 
-# Cut out of the service before issue #2058, still in the bottom layer, and
-# left for their own issue: reclassifying them is outside issue #2058.
-LEFT_IN_THE_BOTTOM_LAYER = frozenset({"sinks", "steer"})
+# The top-level modules issue #2219 placed by their job.
+PLACED_BY_JOB = frozenset(
+    {
+        "quality_refresh",
+        "quality_backfill",
+        "attempt_time",
+        "checkout_staleness",
+        "hub_facts",
+        "hub_log",
+        "sinks",
+        "steer",
+        "gh_auth",
+        "workspace_wiring",
+        "engine_choice",
+        "loop_control",
+        "service",
+        "runtime",
+        "state",
+    }
+)
 
 
 def _folders_cut_out_of_the_service() -> set[str]:
@@ -235,4 +252,20 @@ def test_no_module_cut_out_of_the_service_falls_to_the_bottom_layer() -> None:
     assert {"attempts", "loop_wiring"} <= folders
     profile = quality_profile.CLEAN
     fallen = {f for f in folders if profile.layer_of(f) == profile.default_layer}
-    assert fallen <= LEFT_IN_THE_BOTTOM_LAYER
+    assert not fallen
+
+
+def test_every_module_of_issue_2219_is_named_with_a_reason() -> None:
+    """Each module sits in a named layer, and its entry is preceded by a reason (issue #2219)."""
+    profile = quality_profile.CLEAN
+    lines = (SOURCE / "core" / "quality_profile.py").read_text().splitlines()
+    for name in PLACED_BY_JOB:
+        assert name in profile.members, name
+        at = next(i for i, line in enumerate(lines) if line.strip().startswith(f'"{name}":'))
+        assert lines[at - 1].strip().startswith("#"), name
+
+
+def test_the_system_has_fewer_than_ten_upward_imports() -> None:
+    """Placed by their job, the modules leave fewer than ten imports up the layers (issue #2219)."""
+    doc = quality.measure(SOURCE, adapter=PythonAdapter())
+    assert sum(entry["imports"] for entry in doc["upward"]) < 10

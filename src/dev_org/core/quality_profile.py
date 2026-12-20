@@ -20,13 +20,16 @@ if TYPE_CHECKING:
 SETTINGS_FILE = ".devorg/quality.toml"
 
 _CLEAN_MEMBERS = {
+    # The store of records; its one reach up to the core's record type is real.
     "state": "state",
     "policy": "policy",
     "agents": "agents",
     "gateway": "gateway",
     "providers": "machines",
+    # Runs work on a node; its reach up to the core's limits is real.
     "runtime": "machines",
     "core": "core",
+    # Composes the loop's services; its reach up to the shell helper is real.
     "service": "service",
     # The seamed attempts are composition, beside the service they left
     # (docs/design/module-map.md, slice S9, issue #2014).
@@ -37,8 +40,33 @@ _CLEAN_MEMBERS = {
     "loop_wiring": "service",
     "settings": "service",
     "follow": "service",
+    # Starts, stops and watches the loop; its reach up to the shell helper is real.
     "loop_control": "service",
     "reconcilers": "service",
+    # Top-level modules placed by their job (issue #2219); left unnamed, each
+    # fell to the bottom layer and its wiring imports counted as upward.
+    # Builds a delivery's next attempt time from the flow and its limits.
+    "attempt_time": "service",
+    # Tells the loop and the doctor whether the running checkout is behind main.
+    "checkout_staleness": "service",
+    # Chooses the engine a loop delivery runs on, from labels and past attempts.
+    "engine_choice": "service",
+    # Runs the loop's own gh calls as the GitHub App, handing the gateway its key.
+    "gh_auth": "service",
+    # Reads a hub's facts from its settings for the core's hub checks.
+    "hub_facts": "service",
+    # Picks the log store a hub writes from its settings: plain or copied.
+    "hub_log": "service",
+    # Rebuilds the quality history from main's past commits, for the quality command.
+    "quality_backfill": "service",
+    # Measures main again after each merge, in the background of the work command.
+    "quality_refresh": "commands",
+    # Turns loop, delivery and merge events into journal records.
+    "sinks": "service",
+    # Decides who may steer a running session and records the steer's evidence.
+    "steer": "service",
+    # Hands the core's housekeeping the hub and engine pieces it needs.
+    "workspace_wiring": "service",
     "commands": "commands",
     "cli": "commands",
     "cli_shell": "commands",
