@@ -385,6 +385,20 @@ def test_an_import_outside_the_declared_list_is_refused_and_listed_ones_pass(tmp
     ]
 
 
+def test_the_stall_watch_keeps_to_its_uses_and_an_unlisted_import_is_refused(tmp_path: pathlib.Path) -> None:
+    # The stall watch's real list, checked like the merge step's folder (issue #2141).
+    stall = SRC / "core" / "stall"
+    assert undeclared_imports(stall) == []
+    sample = tmp_path / "stall"
+    sample.mkdir()
+    (sample / DECLARED_USES).write_text((stall / DECLARED_USES).read_text())
+    (sample / "fine.py").write_text("from dev_org.core import merge_pass\nfrom dev_org.state import forms\n")
+    (sample / "bad.py").write_text("from dev_org.core.merge import service\n")
+    assert undeclared_imports(sample, []) == [
+        "dev_org.core.stall (bad.py) imports dev_org.core.merge.service, which it does not declare",
+    ]
+
+
 #: One provided contract, as a module.toml lists it, for the samples below.
 ENGINE_ENTRY = (
     '{ contract = "engine", version = 1, form = "protocol", '
