@@ -10,12 +10,17 @@ imports that stay inside the measured package. Type-only imports are left out.
 from __future__ import annotations
 
 import ast
+import re
 from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import ClassFacts, FileFacts, FunctionFacts
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+#: The rule codes that limit complexity; a noqa naming one of them switches a limit off.
+COMPLEXITY_CODES = frozenset({"C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917"})
+_NOQA = re.compile(r"# noqa:?\s*([^#\n]*)")
 
 _BRANCHES = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.IfExp, ast.Assert, ast.ExceptHandler)
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -127,9 +132,21 @@ def imports(tree: ast.AST, rel: Path, package: str) -> list[str]:
     return [name.removeprefix(package + ".") for name in found]
 
 
-def facts(tree: ast.AST, rel: Path, package: str, lines: int) -> FileFacts:
+def noqa_count(text: str) -> int:
+    """The complexity rules a file switches off by hand, counted as the approved demo counts them."""
+    count = 0
+    for line in text.splitlines():
+        found = _NOQA.search(line)
+        if found:
+            codes = re.split(r"[, ]+", found.group(1).split("-", 1)[0])
+            count += sum(code.strip() in COMPLEXITY_CODES for code in codes)
+    return count
+
+
+def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None = None) -> FileFacts:
     """The neutral facts of one parsed file."""
     return FileFacts(
+        noqa=noqa,
         path=rel.as_posix(),
         lines=lines,
         functions=tuple(_function(n) for n in ast.walk(tree) if isinstance(n, _FUNCS)),
@@ -156,4 +173,5 @@ class PythonAdapter:
     def read(self, root: Path, path: Path) -> FileFacts:
         """The facts of one Python file under ``root``."""
         text = path.read_text(encoding="utf-8")
-        return facts(ast.parse(text), path.relative_to(root), root.name, text.count("\n"))
+        rel = path.relative_to(root)
+        return facts(ast.parse(text), rel, root.name, text.count("\n"), noqa_count(text))
