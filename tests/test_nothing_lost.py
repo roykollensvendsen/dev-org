@@ -225,7 +225,7 @@ _GUARDED_FILES = frozenset(
         "gateway/github/pulls.py",
         "gateway/github/conflicts.py",
         "gateway/github_dir.py",
-        "core/delivery/__init__.py",
+        "core/delivery/git_steps.py",
         "gateway/scenario_board.py",
     }
 )
@@ -276,7 +276,7 @@ def test_the_guard_files_are_really_guarded():
     """
     github = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "gateway" / "github" / "pulls.py"
     _dir = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "gateway" / "github_dir.py"
-    delivery = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "core" / "delivery" / "__init__.py"
+    delivery = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "core" / "delivery" / "git_steps.py"
     assert "replaced" in github.read_text(encoding="utf-8")
     assert "partial" in github.read_text(encoding="utf-8")
     assert "replaced" in _dir.read_text(encoding="utf-8")
