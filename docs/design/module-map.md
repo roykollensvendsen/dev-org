@@ -241,7 +241,7 @@ table.
 | L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | new |
 | L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | new |
 | M1 | Merge model and conflicts into a folder | core/merge/, core/__init__.py | S0, L1 | new |
-| M2 | Merge service split into gates and conflict pass | core/merge/service.py | M1 | new |
+| M2 | Merge service split into gates and conflict pass | core/merge/service.py, core/merge/gates.py, core/merge/conflict_pass.py | M1 | #2185 (done) |
 | B1 | Board loop selection | core/board_loop/ | D5 | new |
 | B2 | Board loop accounting, lanes and restart | core/board_loop/ | B1 | new |
 | P1 | Split proposal and rendering | core/split/ | none | new |
