@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
 from dev_org.core import ci_hold
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.pr_risk import decided_risk
 from dev_org.gateway.service import GatewayService
+from dev_org.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 WORKFLOW = ".github/workflows/checks.yml"
 
 #: The loop's own snapshot builder, the seam this issue changes.
-loop_snapshots = vars(service)["_loop_merge_snapshots"]
+loop_snapshots = merge_pass.loop_merge_snapshots
 
 
 class FakeAdapter:
