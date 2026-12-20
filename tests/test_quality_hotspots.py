@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+
+from rich.text import Text
+from textual.widgets import DataTable, Static
 
 from dev_org.core import quality_deliveries, quality_groom
+from dev_org.tui import screens
 from dev_org.tui.quality import hotspots
+from dev_org.tui.quality import rows as quality_rows
+from dev_org.tui.quality.screen import QualityTab
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -124,3 +133,46 @@ def test_history_column_rises_red_and_waits_without_history() -> None:
     assert (cells[4].plain, cells[4].style) == ("1.0\N{UPWARDS ARROW}", "red")
     assert hotspots.first_day([]) == {}
     assert [label.plain for label, _ in hotspots.columns({})][4] == hotspots.THEN
+
+
+#: The terminal width the Hotspots picture is drawn at, beside the demo's.
+WIDTH = 120
+
+
+def _hotspots_tab(doc: dict[str, Any]) -> tuple[str, str]:
+    """The real Quality tab on its Hotspots view at 120 columns: the header line and the line under it."""
+
+    async def run() -> tuple[str, str]:
+        async def reader() -> dict[str, Any]:
+            return doc
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(WIDTH, 40)) as pilot:
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(0.4)
+            await pilot.press("right")
+            await pilot.pause()
+            tab = view.screen.query_one(QualityTab)
+            assert tab.view == hotspots.VIEW
+            table = view.screen.query_one("#quality_t", DataTable)
+            assert table.region.right <= WIDTH
+            header = "".join(segment.text for segment in table.render_line(0))
+            return header, str(view.screen.query_one("#quality_why", Static).render())
+
+    return asyncio.run(run())
+
+
+def test_the_hotspots_tab_shows_the_history_column_and_the_system_line() -> None:
+    system = {"grade": "D", "grades": {"complexity": "E", "size": "B"}, "over_10": 13}
+    doc = {**DOC, "system": system, "history_first": {"day": "2026-12-04", "modules": {}}}
+    header, why = _hotspots_tab(doc)
+    assert "04.12" in header
+    assert header.index("/kloc") < header.index("04.12") < header.index("chg")
+    assert why == Text.from_markup(quality_rows.bottleneck(doc)).plain
+    assert why.startswith(" System D")
+    assert "bottleneck complexity E: 13 functions with CC > 10" in why
+    assert "Top" not in why
