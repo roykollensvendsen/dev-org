@@ -23,8 +23,9 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.core import quality
+from dev_org.core import quality, quality_deliveries
 from dev_org.tui import quality_head
+from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality import modules as quality_modules
@@ -88,6 +89,8 @@ class Explain(ModalScreen[None]):
             yield Static(Text("Quality: what you see", style="bold"))
             if self.view == LAYERS:
                 yield Static(quality_layers.notes(self.doc))
+            elif self.view == quality_hotspots.VIEW:
+                yield Static(quality_hotspots.EXPLAIN)
             else:
                 yield Static(quality_rows.explain(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
@@ -118,7 +121,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("S", "sort(-1)", "sort ←"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
-    BUILT = ("Summary", "Modules", LAYERS, quality_jobs.VIEW)
+    BUILT = ("Summary", quality_hotspots.VIEW, "Modules", LAYERS, quality_jobs.VIEW)
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -165,6 +168,8 @@ class QualityTab(Vertical, can_focus=True):
 
     async def _load(self) -> None:
         doc = await self.reader()
+        if doc and self.reader is read_quality:
+            doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
         self.reading = False
         self.doc = doc
         self.draw_head()
@@ -175,6 +180,7 @@ class QualityTab(Vertical, can_focus=True):
         titles = {
             "Modules": quality_modules.title(self.doc),
             LAYERS: quality_layers.TITLE,
+            quality_hotspots.VIEW: quality_hotspots.TITLE,
             quality_jobs.VIEW: quality_jobs.title(self.doc),
         }
         text = titles.get(self.view, quality_head.TITLE)
@@ -212,6 +218,8 @@ class QualityTab(Vertical, can_focus=True):
             ]
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
+        if self.view == quality_hotspots.VIEW:
+            return list(quality_hotspots.columns())
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
@@ -222,6 +230,8 @@ class QualityTab(Vertical, can_focus=True):
             return list(quality_modules.rows(self.doc, self.sort_on))
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.rows(self.doc, self.open_mods))
+        if self.view == quality_hotspots.VIEW:
+            return quality_hotspots.rows(self.doc)
         if self.view == LAYERS:
             return self.layer_grid().rows
         return list(quality_rows.tree(self.doc, self.open_layers))
@@ -277,14 +287,20 @@ class QualityTab(Vertical, can_focus=True):
             table.display = True
             if self.has_focus:
                 table.focus()
-        why = (
-            quality_rows.bottleneck(self.doc)
-            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
-        )
+        why = self.why_line()
         if why != self.why:
             # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
             self.why = why
             self.query_one("#quality_why", Static).update(why)
+
+    def why_line(self) -> str:
+        """The line under the view: the hotspots' note, or the system's bottleneck."""
+        if self.view == quality_hotspots.VIEW and self.doc:
+            return quality_hotspots.note(self.doc)
+        return (
+            quality_rows.bottleneck(self.doc)
+            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
+        )
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:

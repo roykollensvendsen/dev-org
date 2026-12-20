@@ -1,0 +1,101 @@
+"""The Hotspots ranking, the per-module delivery counts, and the view (issue #1731)."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+from dev_org.core import quality_deliveries, quality_groom
+from dev_org.tui.quality import hotspots
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+DOC = {
+    "modules": [
+        {"module": "core", "lines": 2000, "over_10": 4, "changes": 10, "jobs": {"extra_jobs": 1}},
+        {"module": "tui", "lines": 1000, "over_10": 9, "changes": 1},
+        {"module": "state", "lines": 500, "changes": 40},
+    ],
+}
+
+
+def _module(path: str) -> str | None:
+    if not path.startswith("src/dev_org/") or "/tests/" in path:
+        return None
+    return path.removeprefix("src/dev_org/").split("/")[0].removesuffix(".py")
+
+
+def test_hotspots_rank_findings_times_changes() -> None:
+    changes = {"core": 10, "tui": 1, "state": 40}
+    spots = quality_groom.hotspots(DOC, changes, {"core": {"failed": 2}})
+    assert [h["module"] for h in spots] == ["core", "tui"]
+    assert spots[0]["score"] == 50
+    assert spots[0]["failed"] == 2
+
+
+def test_groomer_ranks_by_the_same_score() -> None:
+    scores = quality_groom.hotspot_scores(DOC, {"core": 10, "tui": 1})
+    assert scores == {"core": 50, "tui": 9}
+
+
+def _trace(tmp_path: Path) -> Path:
+    when = "2026-12-19T10:00:00+00:00"
+    old = "2026-01-01T10:00:00+00:00"
+    events = [
+        {
+            "occurred_at": when,
+            "task_id": "t-GH-1",
+            "event_type": "task.progress",
+            "payload": {"files": ["src/dev_org/core/a.py", "tests/test_a.py"]},
+        },
+        {
+            "occurred_at": when,
+            "task_id": "t-GH-1",
+            "event_type": "delivery.ended",
+            "payload": {"pr_opened": False},
+        },
+        {
+            "occurred_at": when,
+            "task_id": "t-GH-1",
+            "event_type": "delivery.ended",
+            "payload": {"pr": 7, "pr_opened": True},
+        },
+        {"occurred_at": when, "event_type": "pr.merged", "payload": {"pr": 7}},
+        {
+            "occurred_at": when,
+            "event_type": "merge.conflict_returned",
+            "payload": {"hunks": ["src/dev_org/tui/x.py"]},
+        },
+        {
+            "occurred_at": old,
+            "task_id": "t-GH-2",
+            "event_type": "task.progress",
+            "payload": {"files": ["src/dev_org/tui/x.py"]},
+        },
+    ]
+    trace = tmp_path / "trace.jsonl"
+    trace.write_text("\n".join(json.dumps(e) for e in events) + "\nnot json\n")
+    return trace
+
+
+def test_delivery_counts_on_a_small_fixed_trace(tmp_path: Path) -> None:
+    events = quality_deliveries.read_trace(_trace(tmp_path))
+    since = 1_766_000_000.0  # mid December 2025, before the recent events and after the old one
+    counts = quality_deliveries.delivery_counts(events, _module, since + 31_000_000)
+    assert counts["core"] == {"issues": 1, "attempts": 2, "merged": 1, "failed": 1, "conflicts": 0}
+    assert counts["tui"]["conflicts"] == 1
+    assert counts["tui"]["issues"] == 0
+
+
+def test_view_rows_follow_the_ranking() -> None:
+    doc = {**DOC, "deliveries": {"core": {"attempts": 8, "merged": 1, "failed": 12}}}
+    rows = hotspots.rows(doc)
+    assert [key for key, _ in rows] == ["core", "tui"]
+    cells = rows[0][1]
+    assert [c.plain for c in cells[:5]] == ["1", "core", "5", "2.5", "10"]
+    assert cells[6].plain == "8/1"
+    assert cells[6].style == "red"
+    assert cells[7].style == "red"
+    assert "Top: core" in hotspots.note(doc)
+    assert [label.plain for label, _ in hotspots.columns()][-1] == "cleanup"
