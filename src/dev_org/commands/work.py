@@ -27,6 +27,7 @@ from dev_org.commands import (
     loop_drain,
     loop_stop_reason,
     refill_wiring,
+    repeat_wiring,
     upgrade,
     workspace_round,
 )
@@ -258,7 +259,7 @@ def work(args: argparse.Namespace) -> int:
     a one-pass run. ``--interval 0`` is allowed for tests and scheduled runs.
     """
     if args.dry_run:
-        return dry_run.work(args.repo)
+        return _dry_run(args.repo)
     # The loop knows exactly the labels of BOARD-R9 and creates a missing one
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
@@ -310,6 +311,9 @@ def work(args: argparse.Namespace) -> int:
         ClaudeCodeDiagnosis(cwd=default_workspace()),
         service.CONFIG_DIR / "follow.jsonl",
     )
+    # A step that ends the same way three times is stopped and gets its issue (issue #2027).
+    repeats = repeat_wiring.for_loop(on_event, lambda: _groom_board(args.repo))
+    on_event = repeats.sink(on_event)
     # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
     deliver = flow_lessons.diagnosing_deliver(
         deliver_once,
@@ -394,6 +398,7 @@ def work(args: argparse.Namespace) -> int:
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
     wire_steps(loop, args.repo)
+    repeat_wiring.guard_loop(loop, repeats)
     if getattr(args, "loop", False):
         # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
         blocking = loop_handover.claim()
@@ -416,6 +421,14 @@ def work(args: argparse.Namespace) -> int:
             print(f"  {reason}")  # noqa: T201
         return 1
     return 0
+
+
+def _dry_run(repo: str) -> int:
+    """The loop's dry run, then the steps the repeat guard would refuse (issue #2027)."""
+    code = dry_run.work(repo)
+    for line in repeat_wiring.dry_run_lines(service.CONFIG_DIR / "follow.jsonl"):
+        sys.stdout.write(line + "\n")
+    return code
 
 
 def wire_steps(loop: service.BoardLoop, repo: str) -> None:
