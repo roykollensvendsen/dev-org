@@ -12,6 +12,8 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.delivery_error import DeliveryError
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -65,6 +67,103 @@ def issue_number_from_branch(branch: str) -> str | None:
     return number or None
 
 
+def delivery_branch(external_id: str, slug: str | None = None) -> str:
+    """One branch per delivery: ``devorg/<issue>-<slug>`` (GIT-R1, GIT-E8).
+
+    Shared by the runner (which creates the branch), the delivery entry
+    (which names the branch in its durable lease) and the branch guard
+    (which recognizes dev-org's own branches for push and delete), so the
+    three never diverge (issue #168). The number is read from the external
+    id, whatever prefix it carries; ``slug`` is the issue's short name or
+    title (any ``None`` or empty slug becomes ``issue``, GIT-R1's empty
+    result). The result always matches the pattern of GIT-E8.
+    """
+    number = _issue_number(external_id)
+    return f"devorg/{number}-{issue_slug(slug or '')}"
+
+
+def branch_for_pick(issue: object) -> str:
+    """The one branch a picked issue's delivery lands on (GIT-R2, t-GH-501).
+
+    The measure of a delivered PR needs the delivery's branch to find the PR
+    on the gateway; naming that branch is shared with the runner so the two
+    never diverge. Accepts any issue carrying ``external_id``, ``body`` and
+    ``title`` in the shape the loop picks (a ``BoardIssue``); the slug is the
+    same ``Short name:`` line or title the runner reads, and the number is the
+    trailing number of the external id, so the branch matches the one the
+    runner created however the id is written.
+    """
+    return delivery_branch(
+        str(getattr(issue, "external_id", "") or ""),
+        slug=_branch_slug(
+            {
+                "body": str(getattr(issue, "body", "") or ""),
+                "title": str(getattr(issue, "title", "") or ""),
+            }
+        ),
+    )
+
+
+def _issue_number(external_id: str) -> str:
+    """The issue's bare number, read from an id string of any prefix form.
+
+    Accepts ``77``, ``GH-77`` and ``t-GH-77`` alike: the number is the only
+    part programs read (GIT-R2), so the branch name is stable whichever of
+    those forms the caller has in hand.
+    """
+    match = re.search(r"(\d+)\s*$", external_id)
+    if match is None:
+        message = f"no issue number in {external_id!r}; cannot name a delivery branch"
+        raise DeliveryError(message)
+    return match.group(1)
+
+
+def _branch_slug(issue: Mapping[str, object]) -> str:
+    """The slug the branch is made from: the issue's short-name line or title.
+
+    GIT-R1: the slug comes from the issue's ``Short name: <words>`` line, or
+    from its title when it has none. The parser is deliberately lenient for
+    the slice; it reads a ``Short name:`` line wherever it stands and falls
+    back to the title, so a body without the line still names its branch.
+    """
+    body = str(issue.get("body") or "")
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("short name:"):
+            return stripped.split(":", 1)[1].strip()
+    return str(issue.get("title") or "")
+
+
+def issue_slug(raw: str) -> str:
+    """The ``<slug>`` of a delivery branch, from the issue's short name or title.
+
+    GIT-R1: lower-case the text, turn every run of characters outside a-z and
+    0-9 into one hyphen, drop hyphens at both ends, keep the longest run of
+    whole words that fits in 30 characters (a first word longer than that is
+    cut at 30), and an empty result is ``issue``.
+    """
+    lowered = raw.lower()
+    dashed = re.sub(r"[^a-z0-9]+", "-", lowered).strip("-")
+    if not dashed:
+        return "issue"
+    if len(dashed) <= SLUG_LIMIT:
+        return dashed
+    first = dashed.split("-", 1)[0]
+    if len(first) > SLUG_LIMIT:
+        return first[:SLUG_LIMIT]
+    # Keep the longest run of whole words that fits in 30 characters.
+    words = dashed.split("-")
+    kept: list[str] = []
+    length = 0
+    for word in words:
+        extra = len(word) + (1 if kept else 0)
+        if length + extra > SLUG_LIMIT:
+            break
+        kept.append(word)
+        length += extra
+    return "-".join(kept)
+
+
 #: The tag family beneath which a branch head is preserved before it is
 #: overwritten or deleted. ``partial`` names a released partial/draft delivery,
 #: ``replaced`` a head a force-push overwrites. Both are worker tags that callers
@@ -93,7 +192,10 @@ __all__ = [
     "PARTIAL_PREFIX",
     "REPLACED_PREFIX",
     "SLUG_LIMIT",
+    "branch_for_pick",
+    "delivery_branch",
     "is_delivery_branch",
     "issue_number_from_branch",
+    "issue_slug",
     "keep_tag",
 ]

@@ -666,7 +666,8 @@ def _is_own_delivery_branch(branch: str) -> bool:
     """Whether a branch is one dev-org's own delivery opens (GIT-R22).
 
     A delivery branch names its issue with the ``devorg-`` prefix — the
-    pattern ``delivery_branch`` and the board grammar agree on. Any other
+    pattern :func:`dev_org.core.branches.delivery_branch` and the board
+    grammar agree on, read here without importing the delivery runner. Any other
     branch is a person's work, so a pull request on it must never be merged
     under dev-org's identity.
     """
