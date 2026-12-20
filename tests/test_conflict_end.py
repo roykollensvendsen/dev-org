@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dev_org.core.carry_over import LeftBehind, brief_section
-from dev_org.core.conflict_end import MERGE_BLOCKED, end_on_conflict
+from dev_org.core.merge.conflict_end import MERGE_BLOCKED, end_on_conflict
 
 
 class _Git:
