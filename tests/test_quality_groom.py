@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.core import quality_groom
+from dev_org.core.quality import groom as quality_groom
 
 
 def _module(name: str, **over: Any) -> dict[str, Any]:

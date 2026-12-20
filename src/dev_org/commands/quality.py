@@ -1,6 +1,6 @@
 """``dev-org quality``: the checkout's code quality per module, layer and system (issue #1609).
 
-Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality`,
+Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality.measure`,
 and reads line and branch coverage from ``coverage.json`` when the checkout has
 one. ``--json`` prints the whole ``dev-org.quality.v1`` document. ``--record``
 appends the system's record for the checked-out commit to the history file in
@@ -18,7 +18,10 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality, quality_history, quality_jobs, quality_profile
+from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import jobs as quality_jobs
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:
