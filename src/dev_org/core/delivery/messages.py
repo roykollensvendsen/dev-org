@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -448,10 +449,12 @@ def rewrite_changelog_to_main(tools: HistoryTools, *, base: str, branch: str, ch
     runs once per commit against that commit's working tree; checking out
     the changelog paths from ``base`` makes every commit in the delivery
     carry exactly the operator's changelog content, so the hand edit is gone
-    from history. The ``git checkout`` restores each path (a path main no
-    longer has is removed), matching main.
+    from history. A changelog main does not have at all is removed instead,
+    since checking it out from main would fail (t-GH-2235).
     """
-    tree_filter = "git checkout " + base + " -- " + " ".join(repr(path) for path in changelogs)
+    on_main = [path for path in changelogs if _main_has(tools, base, path)]
+    missing = [path for path in changelogs if path not in on_main]
+    tree_filter = _restore_to_main_script(base, on_main, missing)
     argv = [tools.git_bin(), "filter-branch", "-f", "--tree-filter", tree_filter, "--", f"{base}..{branch}"]
     quiet = {"env": quiet_filter_branch_env(), "capture_output": True, "text": True, "check": False}
     done = partial(subprocess.run, argv, cwd=tools.cwd(), timeout=120, **quiet)()
@@ -459,6 +462,25 @@ def rewrite_changelog_to_main(tools: HistoryTools, *, base: str, branch: str, ch
         detail = done.stderr.strip()[-200:]
         message = f"could not take the changelog edit out of the delivery: {detail}"
         raise DeliveryError(message)
+
+
+def _restore_to_main_script(base: str, on_main: list[str], missing: list[str]) -> str:
+    """The shell step that puts every changelog path back to main's state."""
+    steps = []
+    if on_main:
+        steps.append(f"git checkout {shlex.quote(base)} -- " + " ".join(map(shlex.quote, on_main)))
+    if missing:
+        steps.append("rm -f -- " + " ".join(map(shlex.quote, missing)))
+    return " && ".join(steps)
+
+
+def _main_has(tools: HistoryTools, base: str, path: str) -> bool:
+    """Whether main (``base``) holds a file at ``path``."""
+    try:
+        tools.git("cat-file", "-e", f"{base}:{path}")
+    except DeliveryError:
+        return False
+    return True
 
 
 def ensure_delivery_trailers(tools: HistoryTools, branch: str, *, trailers: str, ids: dict[str, str]) -> None:
