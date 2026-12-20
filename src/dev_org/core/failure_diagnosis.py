@@ -113,8 +113,10 @@ def prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]]) -> str:
             "Do not use any other branch: dev-org merges only branches that start with `devorg`.",
             "",
             "Finish with one line, and nothing after it:",
-            'DIAGNOSIS: {"result": "pr" or "issue", "ref": "<number>", "branch": "<branch of the pr>",'
-            ' "cause": "<one sentence>"}',
+            (
+                'DIAGNOSIS: {"result": "pr" or "issue", "ref": "<number>", "branch": "<branch of the pr>",'
+                ' "cause": "<one sentence>"}'
+            ),
         ]
     )
 
