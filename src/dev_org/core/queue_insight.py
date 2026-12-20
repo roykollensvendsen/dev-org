@@ -16,23 +16,51 @@ as unknown rather than fabricated.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.work_view import STALE_AFTER, WorkView
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from collections.abc import Callable
 
     from dev_org.state.store import Store
+
+#: A clock the caller hands in: called with nothing, it returns the current time.
+type Now = Callable[[], datetime]
+
+
+def _wall_clock() -> datetime:
+    """The real time, the default when the caller gives no clock."""
+    return datetime.now(UTC)
 
 
 class QueueInsight:
     """One read of the store: explain the delay for a task, without a dashboard."""
 
-    def __init__(self, *, store: Store, now: datetime | None = None) -> None:
-        """Bind the insight to the authoritative store and a clock (injectable)."""
+    def __init__(
+        self,
+        *,
+        store: Store,
+        now: datetime | None = None,
+        clock: Now | None = None,
+    ) -> None:
+        """Bind the insight to the authoritative store and a clock (injectable).
+
+        ``now`` pins one instant; ``clock`` is read afresh on every call, so a
+        long-lived service never answers from the time it was built. With
+        neither, the wall clock is read at each call (issue #2234).
+        """
         self.store = store
-        self._view = WorkView(store=store, now=now)
+        self._clock: Now = clock or _wall_clock
+        if now is not None:
+            pinned = now
+            self._clock = lambda: pinned
+
+    @property
+    def _view(self) -> WorkView:
+        """The shared work view, read at the clock's current time."""
+        return WorkView(store=self.store, now=self._clock())
 
     def delay_reason(self, task_id: str) -> dict[str, Any]:
         """The reason this task has not advanced, with its evidence.
@@ -122,4 +150,4 @@ class QueueInsight:
         }
 
 
-__all__ = ["QueueInsight"]
+__all__ = ["Now", "QueueInsight"]
