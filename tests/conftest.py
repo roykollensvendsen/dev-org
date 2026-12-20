@@ -34,6 +34,7 @@ import _tree_guard
 import pytest
 
 from dev_org import loop_control, service, settings
+from dev_org.agents import diagnosis_engine
 from dev_org.core import tmux_ending, workspace
 from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.core.merge import model as merge_model
@@ -160,6 +161,12 @@ def the_machine_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def the_operators_views_are_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     """A delivery a test runs never removes a real view session at its end (issue #1302)."""
     monkeypatch.setattr(tmux_ending, "real_remover", lambda: lambda _name: None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_diagnosis_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure a test journals never starts a real Claude Code diagnosis (issue #2026)."""
+    monkeypatch.setattr(diagnosis_engine.ClaudeCodeDiagnosis, "diagnose", lambda _self, _prompt: "")
 
 
 #: The operator's own dev-org folders, fixed before any test can move them:
