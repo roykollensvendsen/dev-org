@@ -26,6 +26,7 @@ import pytest
 
 from dev_org import cli, cli_view
 from dev_org.commands import doctor as doctor_module
+from dev_org.commands import lessons as lessons_module
 from dev_org.commands import show as show_module
 from dev_org.commands import transcript as transcript_module
 from dev_org.core.board import BoardIssue
@@ -238,9 +239,27 @@ def _story_entries(_session_id: str) -> list:
     return entries
 
 
+def hold_machine_notes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The four notes doctor reads from the machine itself, held at "nothing found".
+
+    The scratch disk, what dev-org keeps aside, engine processes left in an
+    ended delivery and unwritten lessons come from this machine, not from
+    the story; read for real, a full disk or a stray process adds a note and
+    the story's "1 note" fails on one machine while CI passes (t-GH-1991).
+    """
+    for reader in ("_check_scratch_disk", "_kept_note", "_leftover_process_note"):
+        monkeypatch.setattr(doctor_module, reader, lambda: None)
+    monkeypatch.setattr(lessons_module, "doctor_note", lambda _repo, _run: None)
+
+
 @pytest.fixture(autouse=True)
 def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """The story at a fixed moment: board, log, engine, hub and clock held."""
+    hold_story(monkeypatch)
+
+
+def hold_story(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hold the story's board, log, engine, hub, clock and machine notes."""
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     monkeypatch.delenv("COLUMNS", raising=False)
     for module in (show_module, transcript_module, doctor_module):
@@ -256,8 +275,7 @@ def story_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor_module, "_rows", _story_rows)
     monkeypatch.setattr(doctor_module, "_version", lambda: "1.0.0")
     monkeypatch.setattr(doctor_module, "_loop_running", lambda: False)
-    # Engine processes left on this machine are not part of the story.
-    monkeypatch.setattr(doctor_module, "_leftover_process_note", lambda: None)
+    hold_machine_notes(monkeypatch)
     monkeypatch.setattr(
         doctor_module,
         "generation_report",
