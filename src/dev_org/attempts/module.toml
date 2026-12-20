@@ -11,6 +11,14 @@
 [module]
 name = "dev_org.attempts"
 uses = [
+    "dev_org.attempt_time",
+    "dev_org.gh_auth",
+    "dev_org.hub_facts",
+    "dev_org.settings",
+    "dev_org.sinks.records",
+    "dev_org.core.delivery_hooks",
+    "dev_org.core.limits",
+    "dev_org.core.tmux_ending",
     "dev_org.core.board",
     "dev_org.core.board_loop",
     "dev_org.core.delivery_error",

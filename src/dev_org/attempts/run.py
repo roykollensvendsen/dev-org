@@ -1,0 +1,400 @@
+# ruff: noqa: SLF001, ANN401 - the service hands itself in; its adapters reach the steps untyped through it
+"""The engine run of one delivery, moved out of the service (slice S10, issue #2209).
+
+``run_delivery`` is the shared delivery setup and run that ``dev-org deliver``
+and the board loop start for every attempt; ``run_delivery_followed`` runs it
+while printing the issue's events. The service hands itself in as ``seams``:
+the service-owned helpers (the privilege gate, the journal lines, the durable
+lease, the adapters a test replaces) are read through it at call time, so
+this module never imports the service and a test that replaces one of them on
+the service still replaces it here. Each step below either hands its result
+on or ends the run with :class:`_Stop` carrying the exit code.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import pathlib
+import threading
+import time
+import uuid
+from typing import TYPE_CHECKING, Any
+
+from dev_org import attempt_time, gh_auth, hub_facts, settings
+from dev_org.attempts.records import _issue_records
+from dev_org.core import delivery_hooks, tmux_ending
+from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.limits import LimitsError
+from dev_org.settings import claude_code_budget as _claude_code_budget
+from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
+from dev_org.sinks import records as _sinks
+from dev_org.sinks.records import log_store
+
+if TYPE_CHECKING:
+    import argparse
+    import types
+    from collections.abc import Callable
+
+
+class _Stop(Exception):  # noqa: N818 - a step's early end, not an error
+    """A step ended the run before the engine started; ``code`` is the exit code."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclasses.dataclass
+class _Run:
+    """What the steps of one delivery share once the engine is chosen."""
+
+    seams: types.ModuleType
+    args: argparse.Namespace
+    external_id: str
+    delivered: Callable[[dict[str, object]], None] | None
+    workspace: pathlib.Path
+    node_id: str | None = None
+    engine_choice: str = ""
+    engine_spec: Any = None
+    model: str | None = ""
+    claude_budget: float | None = None
+    journal: Any = None
+    claim_key: str = ""
+    run_token: str = ""
+
+
+def _fail(seams: types.ModuleType, args: argparse.Namespace, external_id: str, reason: object) -> _Stop:
+    """Journal and print why the delivery ended before it started; the stop to raise."""
+    seams._journal_delivery_ended(external_id, str(reason))
+    print(f"dev-org {seams._verb(args)}: {reason}")  # noqa: T201
+    return _Stop(1)
+
+
+def _checkout(seams: types.ModuleType, args: argparse.Namespace, external_id: str) -> pathlib.Path:
+    """The shared checkout the delivery's worktrees are made from, cloned again if broken.
+
+    It is the state folder's clone of the repository (DEL-R28), never /tmp.
+    When the caller named no --workspace, a missing or broken checkout is
+    cloned again before anything else runs, and the trace says so (t-GH-848).
+    A named --workspace is the caller's own and is never touched.
+    """
+    if getattr(args, "workspace", None):
+        return pathlib.Path(args.workspace)
+    workspace = pathlib.Path(seams.default_workspace())
+    try:
+        recreated = seams.ensure_delivery_workspace(workspace, remote=seams._delivery_clone_remote(args.repo))
+    except DeliveryError as error:
+        raise _fail(seams, args, external_id, error) from error
+    if recreated:
+        seams._journal_checkout_recreated(external_id, workspace, repo=args.repo)
+    return workspace
+
+
+def _key_refusal(run: _Run, engine_key: Any) -> Any:
+    """The refusal for a model that names no platform, or whose key is unusable (t-GH-615)."""
+    keys = settings.KEYS_FILE
+    if engine_key is None:
+        return run.seams.DeliveryRefusedError(
+            error=f"{run.external_id} was not delivered: the model names no engine platform",
+            why=f"{run.model!r} has no provider, so dev-org cannot name an engine key",
+            next=f"use a provider/model model, or add a key line to {keys}",
+            external_id=run.external_id,
+        )
+    prefix = engine_key.name.removesuffix("_API_KEY").lower()
+    return run.seams.DeliveryRefusedError(
+        error=f"{run.external_id} was not delivered: no engine key is set",
+        why=engine_key.reason or f"{engine_key.name} is not a usable key in {keys}",
+        next=f"add {engine_key.name}=<sk-{prefix}-...> to {keys}, or run dev-org doctor",
+        external_id=run.external_id,
+    )
+
+
+def _gate_model(run: _Run) -> None:
+    """Choose the model and refuse a run that has none, or no usable key (DEL-R41, ADR-DEV-039).
+
+    The model is --model for this run, else the settings' ``[project]`` model;
+    the engine's own default never runs a delivery. The key is the settings'
+    own, never the ambient environment's, and nothing starts until dev-org can
+    name it.
+    """
+    seams = run.seams
+    run.model = getattr(run.args, "model", None) or seams._engine_model()
+    try:
+        seams._validate_dispatch(run.node_id or "local", run.model)
+    except DeliveryError as error:
+        raise _fail(seams, run.args, run.external_id, error) from error
+    if not run.model:
+        number = run.external_id.removeprefix("GH-")
+        refusal = seams.DeliveryRefusedError(
+            error=f"{run.external_id} was not delivered: no model is named",
+            why=f"[project] model is missing from {settings.PROJECT_SETTINGS_FILE}",
+            next=f"add it there, or run dev-org deliver {number} --model <model>",
+            external_id=run.external_id,
+        )
+        raise _Stop(seams._refuse_delivery(("error", "why", "next"), refusal))
+    engine_key = seams._resolve_engine_key(run.model)
+    if engine_key is None or engine_key.value is None:
+        raise _Stop(seams._refuse_delivery(("error", "why", "next"), _key_refusal(run, engine_key)))
+
+
+def _choose_engine(run: _Run) -> None:
+    """Choose the engine, then gate its model; an unknown engine or node is refused (t-GH-284, issue #208)."""
+    seams = run.seams
+    run.node_id = getattr(run.args, "node", None)
+    run.engine_choice = seams.engine_settings.engine_setting(run.args)
+    run.engine_spec = seams.engine_registry.lookup(run.engine_choice)
+    if run.engine_spec is None:
+        names = ", ".join(seams.engine_registry.names())
+        raise _fail(
+            seams, run.args, run.external_id, f"unknown engine {run.engine_choice!r}; expected one of {names}"
+        )
+    if not run.engine_spec.own_login:
+        _gate_model(run)
+        return
+    # Claude Code delivers through the operator's own login (A51), on the local
+    # node only; the settings' window budget caps its spend (t-GH-284, AC2).
+    if run.node_id and run.node_id != "local":
+        reason = (
+            f"engine {run.engine_choice!r} runs on the local node only; "
+            f"node {run.node_id!r} is not supported for it"
+        )
+        raise _fail(seams, run.args, run.external_id, reason)
+    run.model = ""
+    run.claude_budget = _claude_code_budget()
+
+
+def _check_hub(run: _Run) -> None:
+    """The hub checks doctor makes, made again before the attempt (DEL-R33)."""
+    seams = run.seams
+    hub_refusal = hub_facts.refused_attempt(run.external_id, seams._journal_trace_record, needs_model=False)
+    if hub_refusal is not None:
+        print(f"dev-org {seams._verb(run.args)}: {hub_refusal.refusal.why}; {hub_refusal.refusal.next}")  # noqa: T201
+        raise _Stop(1)
+
+
+def _claim(run: _Run) -> None:
+    """Take the issue's durable lease, so no second delivery of it starts (issue #168)."""
+    seams = run.seams
+    run.journal = seams._durable_operation_journal()
+    run.run_token = uuid.uuid4().hex[:12]
+    run.claim_key, claim = seams._delivery_lease(external_id=run.external_id, run_token=run.run_token)
+    if not run.journal.claim(claim):
+        reason = (
+            f"{run.external_id} is already started by another worker or by an "
+            "in-flight delivery; not starting a second one."
+        )
+        seams._journal_delivery_ended(run.external_id, reason)
+        print(f"dev-org deliver: {reason}")  # noqa: T201
+        raise _Stop(1)
+
+
+def _build_engine(run: _Run, durable_sink: Any) -> Any:
+    """The engine from its registry entry, sent to a named remote node (t-GH-1020, issue #201).
+
+    The session authenticates with the settings' platform key, never an
+    ambient credential (ADR-DEV-039). A node that cannot be dispatched
+    releases the lease and ends the run, never runs locally instead.
+    """
+    seams = run.seams
+    own_login = run.engine_spec.own_login
+    engine = run.engine_spec.build(
+        seams.engine_registry.EngineBuild(
+            trace_path=seams.CONFIG_DIR / "follow.jsonl",
+            model=run.model,
+            event_sink=durable_sink,
+            engine_env={}
+            if own_login
+            else seams.engine_settings.engine_env(seams._resolve_engine_key(run.model)),
+            scratch_root=seams.attempt_tmp_path(run.external_id),
+            budget_per_window=run.claude_budget,
+            spend_ledger=_claude_spend_ledger() if own_login else None,
+            default_adapter=seams.engine_registry.opencode_adapter(),
+        )
+    )
+    if not run.node_id or run.node_id == "local":
+        return engine
+    dispatched = seams._dispatched_engine(run.args, delegate=engine, node_id=run.node_id)
+    if dispatched is None:
+        run.journal.release(run.claim_key)
+        seams._journal_delivery_ended(
+            run.external_id, f"the delivery could not be dispatched to node {run.node_id}"
+        )
+        raise _Stop(1)
+    return dispatched
+
+
+def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
+    """The delivery runner, with its times from the settings' ``[limits]`` (DEL-R11)."""
+    seams = run.seams
+    trace = seams.CONFIG_DIR / "follow.jsonl"
+    try:
+        limits = seams._load_limits()
+    except LimitsError as error:
+        raise _fail(seams, run.args, run.external_id, error) from error
+    return seams.DeliveryRunner(
+        workspace=run.workspace,
+        gateway=gateway,
+        engine=engine,
+        engine_name=run.engine_choice,
+        model=run.model,
+        engine_budget_s=attempt_time.for_issue(limits, trace, run.external_id),
+        verify_budget_s=limits.local_checks_time_s,
+        # The checks' last measured time is withheld from the engine (t-GH-931).
+        last_check_time_s=seams._last_check_time(trace),
+        verify_commands=(seams.DELIVERY_VERIFY_COMMAND,),
+        worktrees_root=seams.default_worktrees_root(),
+        event_sink=_sinks.delivery_event_sink(durable=durable_sink, trace=trace),
+        # The checks write TMPDIR in this attempt's tmp/<attempt>, never /tmp (issue #1803).
+        scratch_root=seams.attempt_tmp_path(run.external_id),
+        # A request-for-changes review by the repository's owner amends the next attempt (GIT-R28).
+        operator_login=run.args.repo.split("/")[0],
+    )
+
+
+def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
+    """Record the session start and show its tmux view; the task id (issue #193)."""
+    seams = run.seams
+    task_id = f"t-{run.external_id}"
+    start = {
+        "task_id": task_id,
+        "external_id": run.external_id,
+        "title": run.external_id,
+        "engine": run.engine_spec.traced_as(engine),
+        # The model that actually runs, never a word like "default" (DEL-R41, LOG-R6).
+        "model": run.model,
+        # The run token that fences the lease is the attempt's own id.
+        "attempt_id": f"a-{task_id}-{run.run_token}",
+        "node": run.node_id or "local",
+    }
+    if durable_sink is not None:
+        seams._record_session_start(start, durable=durable_sink)
+    else:
+        seams._record_session_start(start)
+    seams._apply_tmux_view(start=start)
+    return task_id
+
+
+def _report_failure(run: _Run, error: DeliveryError) -> None:
+    """Print why the delivery failed, with the model step for an unknown model (CLI-R7)."""
+    cause = str(error)
+    if not cause.lower().startswith("model unknown"):
+        print(f"dev-org deliver: {error}")  # noqa: T201
+        return
+    number = run.external_id.removeprefix("GH-")
+    print(f"error: {run.external_id} was not delivered")  # noqa: T201
+    print(f"  why:  {cause}")  # noqa: T201
+    print(f"  next: dev-org deliver {number} --model <a model the provider knows>")  # noqa: T201
+
+
+def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
+    """Run the delivery; the lease goes back on any failure (issue #190) and on a draft (t-GH-950)."""
+    seams = run.seams
+    attempt_id = f"a-{task_id}-{run.run_token}"
+    try:
+        result = delivery_hooks.deliver_then(
+            runner, after, external_id=run.external_id, attempt_id=attempt_id
+        )
+    except DeliveryError as error:
+        run.journal.release(run.claim_key)
+        # A failed push goes back to the loop (issue #1359).
+        if run.delivered is not None and error.reason == seams.PUSH_FAILED:
+            raise
+        _report_failure(run, error)
+        return 1
+    except Exception as error:  # noqa: BLE001 - any failure must give the lease back
+        run.journal.release(run.claim_key)
+        print(f"dev-org deliver: {error}")  # noqa: T201
+        return 1
+    finally:  # The view goes with its delivery, whatever the loop is doing (issue #1302).
+        tmux_ending.remove_ended_view(
+            task_id, remove=tmux_ending.real_remover(), journal=seams._journal_trace_record
+        )
+    print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
+    if result.get("draft"):
+        run.journal.release(run.claim_key)
+    if run.delivered is not None:
+        run.delivered(result)
+    return 0
+
+
+def _run_claimed(run: _Run) -> int:
+    """Build the gateway, engine and runner under the held lease, then deliver."""
+    seams = run.seams
+    app_id = settings.read_key("GITHUB_APP_ID") or "0"
+    adapter = seams.GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=run.args.repo)
+    _claim(run)
+    journal, claim_key, run_token = run.journal, run.claim_key, run.run_token
+    gateway = seams.GatewayService(
+        board=adapter,
+        git=adapter,
+        policy=seams.make_policy(),
+        journal=journal,
+        # Ownership is the durable lease: external actions only while this run holds its claim.
+        ownership=lambda: journal.holds(claim_key, run_token),
+        git_token=lambda: gh_auth.git_token(run.args.repo),  # the push carries the app's token (issue #1359)
+    )
+    # One durable appender for the whole delivery (t-GH-619); None when the store is unreachable.
+    durable_sink = _sinks.durable_event_sink()
+    engine = _build_engine(run, durable_sink)
+    runner = _runner(run, gateway, engine, durable_sink)
+    task_id = _record_start(run, engine, durable_sink)
+    # A stand-in forge may post no pictures (issue #1428).
+    sink = _sinks.delivery_event_sink(durable=durable_sink, trace=seams.CONFIG_DIR / "follow.jsonl")
+    after = getattr(adapter, "after_delivery", delivery_hooks.no_step)(run.workspace, sink)
+    return _deliver(run, runner, after, task_id)
+
+
+def run_delivery(
+    seams: types.ModuleType,
+    args: argparse.Namespace,
+    *,
+    external_id: str,
+    _delivered: Callable[[dict[str, object]], None] | None = None,
+) -> int:
+    """Shared delivery setup and run; the exit code."""
+    # The delivery surface is the operator's hub mandate (issue #211): refused before any writing.
+    seams._gate_privileged("deliver")
+    try:
+        run = _Run(seams, args, external_id, _delivered, _checkout(seams, args, external_id))
+        _choose_engine(run)
+        _check_hub(run)
+        return _run_claimed(run)
+    except _Stop as stop:
+        return stop.code
+
+
+def run_delivery_followed(seams: types.ModuleType, args: argparse.Namespace, *, external_id: str) -> int:
+    """``dev-org deliver <issue> --wait``: the delivery, followed to its end.
+
+    The delivery runs as :func:`run_delivery` does; while it runs this
+    prints what ``dev-org log <issue> --follow`` prints — every new event for
+    the issue as it reaches the log store — until the attempt ends. When the
+    delivery cannot run on the hub (no model, no engine, an unreachable
+    board) it is refused before anything starts, and nothing is followed.
+    """
+    number = external_id.removeprefix("GH-")
+    the_number = int(number) if number.isdigit() else None
+    store = log_store()
+    seen = {record.seq for record in _issue_records(store, the_number)}
+    ran: list[int] = [0]
+
+    def deliver() -> None:
+        try:
+            ran[0] = seams._run_delivery(args, external_id=external_id)
+        except seams.DeliveryRefusedError as refusal:
+            ran[0] = seams._refused_exit(refusal)
+
+    def show_new() -> None:
+        for record in _issue_records(store, the_number):
+            if record.seq is not None and record.seq not in seen:
+                seen.add(record.seq)
+                seams.cli_shell.result(str(record))
+
+    worker = threading.Thread(target=deliver, name=f"deliver-follow-{external_id}", daemon=True)
+    worker.start()
+    while worker.is_alive():
+        show_new()
+        time.sleep(0.5)
+    worker.join()
+    show_new()
+    return ran[0]
