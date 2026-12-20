@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.protocol import Unit
-from dev_org.core.quality import module_of
+from dev_org.core.quality import grade, module_of
 from dev_org.core.quality_profile import CLEAN, Profile
 
 if TYPE_CHECKING:
@@ -169,8 +169,32 @@ def module_jobs(inputs: JobInputs, profile: Profile = CLEAN) -> dict[str, dict[s
     return out
 
 
-def attach(doc: dict[str, Any], jobs: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """``doc``'s module rows with their job measures added under ``jobs``."""
+def attach(doc: dict[str, Any], jobs: dict[str, dict[str, Any]], profile: Profile = CLEAN) -> dict[str, Any]:
+    """``doc``'s module rows with their job measures added, and the system and layers graded on them."""
     for row in doc["modules"]:
         row["jobs"] = jobs.get(row["module"])
+    _grade_responsibility(doc, profile)
     return doc
+
+
+def _row_extra(row: dict[str, Any]) -> int:
+    measured = row.get("jobs")
+    return int(measured.get("extra_jobs", 0)) if isinstance(measured, dict) else 0
+
+
+def _grade_responsibility(doc: dict[str, Any], profile: Profile) -> None:
+    """The ``responsibility`` grade of the system and each layer, from the extra jobs of their modules."""
+    cuts = profile.cuts.get("responsibility", RESPONSIBILITY_CUTS)
+    rows = doc["modules"]
+    records = [(doc.get("system"), rows)]
+    layers = doc.get("layers", [])
+    records += [(x, [r for r in rows if r.get("layer") == x.get("layer")]) for x in layers]
+    for record, members in records:
+        if isinstance(record, dict):
+            total = sum(_row_extra(r) for r in members)
+            record["extra_jobs"] = total
+            record.setdefault("grades", {})["responsibility"] = grade(total, cuts)
+
+
+#: The responsibility bands of the approved Quality demo: A none, B up to 2, C up to 5, D up to 10, E more.
+RESPONSIBILITY_CUTS = (0.0, 2.0, 5.0, 10.0)

@@ -81,3 +81,20 @@ def test_methods_sharing_a_field_are_one_group() -> None:
     )
     groups = quality_jobs.variable_groups(quality_python_jobs.units(ast.parse(code)))
     assert groups == [["C.a", "C.b"]]
+
+
+def test_the_system_and_each_layer_get_a_responsibility_grade_from_extra_jobs() -> None:
+    doc = {
+        "system": {"grades": {"size": "A"}},
+        "layers": [{"layer": "core", "grades": {}}, {"layer": "tui", "grades": {}}],
+        "modules": [
+            {"module": "a", "layer": "core"},
+            {"module": "b", "layer": "core"},
+            {"module": "c", "layer": "tui"},
+        ],
+    }
+    jobs = {"a": {"extra_jobs": 4}, "b": {"extra_jobs": 3}, "c": {"extra_jobs": 0}}
+    quality_jobs.attach(doc, jobs)
+    assert doc["system"]["grades"] == {"size": "A", "responsibility": "D"}
+    assert doc["system"]["extra_jobs"] == 7
+    assert [layer["grades"]["responsibility"] for layer in doc["layers"]] == ["D", "A"]

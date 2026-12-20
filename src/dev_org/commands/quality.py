@@ -127,7 +127,7 @@ def document(checkout: Path) -> dict[str, Any]:
     adapter = PythonAdapter()
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
     inputs = _job_inputs(checkout, root, profile)
-    quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile))
+    quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
     return {
         "commit": commit_of(checkout),
