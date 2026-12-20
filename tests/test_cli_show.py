@@ -28,7 +28,7 @@ from dev_org import cli, cli_view
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands import lessons as lessons_module
 from dev_org.commands import transcript as transcript_module
-from dev_org.commands.status import show_gather
+from dev_org.commands.status import show_gather, show_render
 from dev_org.core.board import BoardIssue
 from dev_org.follow import steps as follow_steps
 from dev_org.follow import watch as follow_watch
@@ -492,6 +492,43 @@ def test_show_is_a_command_of_the_parser(capsys: pytest.CaptureFixture[str]) -> 
     """``dev-org show`` is reached through the one table, like every command."""
     assert "show" in cli.COMMANDS
     _run(["show", "13"], capsys)
+
+
+def _no_read(*_args: object, **_kwargs: object) -> None:
+    message = "rendering read the board, the log or the clock"
+    raise AssertionError(message)
+
+
+def test_show_renders_gathered_data_without_reading_github(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The renderer writes the page from plain data alone, the same as the command.
+
+    The waiting issue of CLI-E4 is gathered by hand, its blocker included,
+    and every reader is set to fail: the page must still come out, line
+    for line what ``dev-org show 14`` prints.
+    """
+    printed = _run(["show", "14"], capsys)
+    page = show_gather.Page(now=NOW, width=cli_view.view_width(narrow=False), ascii_marks=False)
+    shown = show_gather.Shown(
+        issue=ISSUES["14"],
+        facts=show_gather.Facts(),
+        state="waiting",
+        page=page,
+        blocker=show_gather.Blocker(number="12", issue=ISSUES["12"], facts=FACTS_12, state="checking"),
+    )
+    for reader in ("_issue", "_read_one_issue", "_issue_is_known", "_store", "_facts", "_now"):
+        monkeypatch.setattr(show_gather, reader, _no_read)
+    assert show_render.render(shown) == printed
+    # A blocker the board does not know is named by its number alone.
+    lost = show_gather.Shown(
+        issue=ISSUES["14"],
+        facts=show_gather.Facts(),
+        state="waiting",
+        page=page,
+        blocker=show_gather.Blocker("12"),
+    )
+    assert "waits    #12" in show_render.render(lost)
 
 
 # --------------------------------------------------------------------------
