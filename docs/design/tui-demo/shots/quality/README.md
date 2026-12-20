@@ -118,3 +118,21 @@ their arrival as a step of its own:
 
 Before the hidden table, the Tab onto the tab took 0.18 to 0.21 seconds,
 because the grades arrived and were drawn inside that same key.
+
+## Modules (issue #1698)
+
+`modules/demo-modules.svg` is the frozen demo (`devorg/quality-tab-demo` at
+fffa1800); `modules/real-modules.svg` and `modules/real-modules-sorted.svg`
+are the view on main's real data, opened and after `s`. The differences:
+
+1. The demo opens sorted on lines; the real view opens on `CC>10 ▼`, the
+   column that names the worst modules first.
+2. The demo counts 247 modules; main's real measure counts 297.
+3. Main's quality document does not yet carry abstractness, distance, SDP
+   breaks or coverage per module, so A, D, SDP and cov% show a dash where
+   the demo shows invented numbers. The zone-of-pain red shows only when
+   the document says so.
+4. The real table sits in the tab's frame, with the line of views that main
+   already draws (it names Hotspots, which the demo lacks).
+5. The demo's trend sparks after noqa are drawn only where the real
+   document has a trend.
