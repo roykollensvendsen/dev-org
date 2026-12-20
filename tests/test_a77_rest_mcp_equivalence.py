@@ -20,13 +20,14 @@ from __future__ import annotations
 
 import pathlib
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import _pg
 import psycopg
 import pytest
 
 from dev_org.core.session_registry import SessionRegistry
+from dev_org.gateway.clock import CLOCK_ENV
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.identity import IdentityDeniedError, verify_identity
 from dev_org.mcp import McpServer, McpService
@@ -98,6 +99,10 @@ def make_store() -> InMemoryStore:
     return store
 
 
+#: How long after the last progress the shared clock stands (issue #2234).
+IN_STATE = timedelta(hours=3, seconds=7)
+
+
 def make_pair() -> tuple[RestService, McpService]:
     """One store and policy wired into the REST service and the MCP service."""
     store = make_store()
@@ -113,13 +118,16 @@ def worker() -> dict[str, object]:
 # 1. The same use case through REST and MCP with the same identity ----------
 
 
-def test_the_queue_delay_use_case_is_identical_through_rest_and_mcp():
+def test_the_queue_delay_use_case_is_identical_through_rest_and_mcp(monkeypatch):
+    # One fixed clock for both services, so a second boundary cannot split them.
+    monkeypatch.setenv(CLOCK_ENV, (_stamp() + IN_STATE).isoformat())
     rest, mcp = make_pair()
     via_rest = rest.queue_delay(claims=HUMAN, task_id="t-1")
     via_mcp = mcp.queue_delay(principal=verify_identity(HUMAN), task_id="t-1")
     assert via_rest == via_mcp
     assert via_rest["found"] is True
     assert "status is running" in via_rest["reason"]
+    assert via_rest["in_state_seconds"] == int(IN_STATE.total_seconds())
 
 
 def test_the_write_action_use_case_is_identical_through_rest_and_mcp():
