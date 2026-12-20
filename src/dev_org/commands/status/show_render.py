@@ -24,6 +24,9 @@ from dev_org.commands.status.render import _has_priority
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
+
     from dev_org.commands.status.show_gather import Blocker, Facts, Page, Shown
     from dev_org.core.board import BoardIssue
 
@@ -43,34 +46,69 @@ _NEEDS_YOU_INTRO = {
 # --------------------------------------------------------------------------
 
 
+def _seconds_since(moment: datetime, page: Page) -> float:
+    """How long ago a moment was, seen from the page's own moment."""
+    return (page.now - cli_view.local(moment)).total_seconds()
+
+
+def _ran_for(facts: Facts, page: Page) -> str:
+    """How long the newest attempt has run, and the budget it runs against."""
+    budget = cli_view.limit(ATTEMPT_BUDGET.total_seconds())
+    elapsed = cli_view.duration(_seconds_since(facts.attempts[-1].started_at, page)) if facts.attempts else ""
+    return f"{elapsed} of {budget}"
+
+
+def _ended_at(facts: Facts) -> datetime | None:
+    """When the newest attempt ended, or None while none has ended."""
+    return facts.attempts[-1].ended_at if facts.attempts else None
+
+
+def _running_line(facts: Facts, page: Page) -> str:
+    """Line two of a running issue: how long it ran, and its last sign."""
+    seen = ""
+    if facts.last_sign is not None:
+        seen = f", seen {cli_view.age(_seconds_since(facts.last_sign, page))}"
+    return f"running {_ran_for(facts, page)}{seen}"
+
+
+def _quiet_line(facts: Facts, page: Page) -> str:
+    """Line two of a quiet issue: how long it has been quiet, then how long it ran."""
+    quiet = ""
+    if facts.last_sign is not None:
+        quiet = cli_view.duration(_seconds_since(facts.last_sign, page))
+    return f"quiet{(' ' + quiet) if quiet else ''}, running {_ran_for(facts, page)}"
+
+
+def _checking_line(facts: Facts, page: Page) -> str:
+    """Line two of an issue whose pull request is being checked."""
+    ended_at = _ended_at(facts)
+    waited = cli_view.duration(_seconds_since(ended_at, page)) if ended_at is not None else ""
+    return f"checking{(' ' + waited) if waited else ''}: {facts.pr_ref or 'pull request open'}"
+
+
+def _failed_line(facts: Facts, _page: Page) -> str:
+    """Line two of a failed issue: how its newest attempt ended."""
+    return f"failed{(': ' + facts.ended) if facts.ended else ''}"
+
+
+def _done_line(facts: Facts, _page: Page) -> str:
+    """Line two of a done issue: when its newest attempt ended."""
+    ended_at = _ended_at(facts)
+    return f"done{f': {cli_view.clock(ended_at)}' if ended_at is not None else ''}"
+
+
+#: Line two of an issue the log knows, per state word; any other word reads as done.
+_IN_FLIGHT_LINES: dict[str, Callable[[Facts, Page], str]] = {
+    "running": _running_line,
+    "quiet": _quiet_line,
+    "checking": _checking_line,
+    "failed": _failed_line,
+}
+
+
 def _in_flight_line(state: str, facts: Facts, page: Page) -> str:
     """Line two of an issue the log knows: running, quiet, checking, failed, done."""
-    attempt = facts.attempts[-1] if facts.attempts else None
-    budget = cli_view.limit(ATTEMPT_BUDGET.total_seconds())
-    elapsed = ""
-    if attempt is not None:
-        elapsed = cli_view.duration((page.now - cli_view.local(attempt.started_at)).total_seconds())
-    if state == "running":
-        seen = ""
-        if facts.last_sign is not None:
-            seen = f", seen {cli_view.age((page.now - cli_view.local(facts.last_sign)).total_seconds())}"
-        return f"running {elapsed} of {budget}{seen}"
-    if state == "quiet":
-        quiet = ""
-        if facts.last_sign is not None:
-            quiet = cli_view.duration((page.now - cli_view.local(facts.last_sign)).total_seconds())
-        return f"quiet{(' ' + quiet) if quiet else ''}, running {elapsed} of {budget}"
-    if state == "checking":
-        waited = ""
-        if attempt is not None and attempt.ended_at is not None:
-            waited = cli_view.duration((page.now - cli_view.local(attempt.ended_at)).total_seconds())
-        return f"checking{(' ' + waited) if waited else ''}: {facts.pr_ref or 'pull request open'}"
-    if state == "failed":
-        return f"failed{(': ' + facts.ended) if facts.ended else ''}"
-    when = ""
-    if attempt is not None and attempt.ended_at is not None:
-        when = f": {cli_view.clock(attempt.ended_at)}"
-    return f"done{when}"
+    return _IN_FLIGHT_LINES.get(state, _done_line)(facts, page)
 
 
 def _needs_you_line(issue: BoardIssue, facts: Facts, page: Page) -> str:
@@ -230,23 +268,31 @@ def _you_rows(issue: BoardIssue, facts: Facts, state: str, page: Page) -> list[s
     return lines
 
 
+def _attempt_rows(issue: BoardIssue, facts: Facts, width: int) -> list[str]:
+    """The attempt's own rows, from the first attempt on, each with its no-answer words."""
+    pr = facts.pr or ("none yet" if not issue.has_open_pr else "unknown")
+    rows = (
+        ("attempt", _attempt_line(facts)),
+        ("used", _used_line(facts)),
+        ("cost", _cost_line(facts)),
+        ("branch", facts.branch or "unknown"),
+        ("commits", facts.commits or "none yet"),
+        ("checks", facts.checks or "not run yet"),
+        ("PR", pr),
+    )
+    return [line for label, text in rows for line in _row(label, text, width)]
+
+
 def _rows(shown: Shown) -> list[str]:
     """Every row in the order the page fixes, each in the page's words."""
     issue, facts, state, page = shown.issue, shown.facts, shown.state, shown.page
     lines = _row("state", _state_line(issue, facts, state, page), page.width)
     if shown.blocker is not None:
         lines.extend(_waits_rows(shown.blocker, page))
-    if not facts.attempts:
-        lines.extend(_row("ready", _ready_line(issue), page.width))
     if facts.attempts:
-        lines.extend(_row("attempt", _attempt_line(facts), page.width))
-        lines.extend(_row("used", _used_line(facts), page.width))
-        lines.extend(_row("cost", _cost_line(facts), page.width))
-        lines.extend(_row("branch", facts.branch or "unknown", page.width))
-        lines.extend(_row("commits", facts.commits or "none yet", page.width))
-        lines.extend(_row("checks", facts.checks or "not run yet", page.width))
-        pr = facts.pr or ("none yet" if not issue.has_open_pr else "unknown")
-        lines.extend(_row("PR", pr, page.width))
+        lines.extend(_attempt_rows(issue, facts, page.width))
+    else:
+        lines.extend(_row("ready", _ready_line(issue), page.width))
     if state in ("running", "quiet"):
         lines.extend(_row("latest", facts.latest or "unknown", page.width))
     lines.extend(_you_rows(issue, facts, state, page))
