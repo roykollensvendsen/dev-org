@@ -8,6 +8,7 @@ from tests.test_conflict_given_up import _Gateway, _Pass
 
 from dev_org.core.conflict_give_up import DELIVERY_LIMIT, count_return, returns_on_head
 from dev_org.core.merge import MergeState, PullRequest
+from dev_org.core.ready_pr_guard import conflict_already_tried
 
 AT = datetime(2026, 12, 20, 7, 9, tzinfo=UTC)  # 08.09 Oslo time
 PR = PullRequest(number="2080", branch="devorg/1698-quality-tab", head_sha="d9f27893")
@@ -39,6 +40,14 @@ def test_a_return_counts_again_after_a_new_delivery() -> None:
     assert not count_return(returns, PR, AT + timedelta(minutes=3), delivered=AT - timedelta(minutes=1))
     assert count_return(returns, PR, AT + timedelta(minutes=4), delivered=AT + timedelta(minutes=1))
     assert returns_on_head(returns, PR) == 2
+
+
+def test_a_returned_pr_s_issue_may_be_picked_again_after_the_limit() -> None:
+    tried: set[tuple[str, str, str]] = set()
+    ask = {"issue": "1698", "pr": "2080", "head": "conflict-d9f27893"}
+    assert not conflict_already_tried(tried, **ask, now=AT)  # first release: the loop picks #1698
+    assert conflict_already_tried(tried, **ask, now=AT + timedelta(minutes=5))  # held while it runs
+    assert not conflict_already_tried(tried, **ask, now=AT + DELIVERY_LIMIT)  # picked again
 
 
 def test_an_entry_written_before_the_clock_still_counts() -> None:
