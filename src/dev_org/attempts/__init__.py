@@ -1,1 +1,1 @@
-"""The seamed delivery attempts: records, branch names, start and advance (slice S9)."""
+"""The seamed delivery attempts: records, branch names, start, advance and finish (slice S9)."""
