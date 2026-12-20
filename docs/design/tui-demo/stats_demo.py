@@ -484,6 +484,29 @@ def colours(names: list[str]) -> list[tuple[int, int, int]]:
     return [c if c else spare.pop(0) for c in out]
 
 
+def elapsed(now: datetime, start: datetime, length_h: float) -> float:
+    """How much of a bucket has passed, from just above 0 to 1."""
+    return min(max((now - start).total_seconds() / 3600 / length_h, 1 / 60), 1.0)
+
+
+def forecast(so_far: float, before: list[float], part: float, cap: float | None = None) -> float:
+    """The whole bucket's figure, from what it holds so far and the buckets just before it.
+
+    Early in the bucket the figure leans on the three buckets before; late in it,
+    on its own pace. The rest of the bucket is filled at
+    ``part × (own pace) + (1 − part) × (earlier mean)``.
+    """
+    earlier = statistics.mean(before[-3:]) if before else so_far / part
+    pace = part * (so_far / part) + (1 - part) * earlier
+    est = so_far + (1 - part) * pace
+    return min(est, cap) if cap is not None else est
+
+
+#: Shown on the last bar of each count chart: the bucket is not over yet.
+FORECAST_LABEL = "estimate for the whole period"
+FORECAST_COLOUR = (110, 110, 110)
+
+
 @functools.cache
 def skip_kind(reason: str) -> str | None:
     low = reason.lower()
@@ -766,6 +789,15 @@ class StatsDemo(App):
             self._why[self.window] = panel(bottleneck(self.rec, hours))
         self.query_one("#why", Static).update(self._why[self.window])
 
+    def _last_bar(self, plt, x: float, width: float, so_far: list[float], colours_: list, est: float) -> None:
+        """The unfinished bucket: what it holds so far, and beside it the estimate for all of it."""
+        half = width / 2
+        if len(so_far) == 1:
+            plt.bar([x - half / 2], so_far, width=half * 0.9, color=colours_[0])
+        else:
+            plt.stacked_bar([x - half / 2], [[v] for v in so_far], width=half * 0.9, color=colours_)
+        plt.bar([x + half / 2], [est], width=half * 0.9, color=FORECAST_COLOUR, label=FORECAST_LABEL)
+
     def _draw_merges(self, plt, hours: Hours) -> None:
         times = merges(self.rec)
         if self.curve:
@@ -777,7 +809,10 @@ class StatsDemo(App):
             plt.ylabel("per hour (line: average)")
         else:
             ys = per_hour(times, hours)
-            plt.bar([i + 0.5 for i in range(hours.count)], ys, label="merged in the hour", width=0.8, color=GREEN)
+            n = hours.count - 1
+            plt.bar([i + 0.5 for i in range(n)], ys[:n], label="merged in the hour", width=0.8, color=GREEN)
+            part = elapsed(self.rec.now, hours.at(n), 1)
+            self._last_bar(plt, n + 0.5, 0.8, [ys[n]], [GREEN], forecast(ys[n], ys[:n], part))
             plt.ylabel("merged")
 
     def _draw_states(self, plt, hours: Hours) -> None:
@@ -801,7 +836,12 @@ class StatsDemo(App):
             for (name, ys), colour in zip(data.items(), colours(list(data))):
                 plt.plot(xs, ys, marker="braille", label=name, color=colour)
         else:
-            plt.stacked_bar(xs, list(data.values()), labels=list(data.keys()), width=0.8, color=colours(list(data)))
+            n, cols = hours.count - 1, colours(list(data))
+            plt.stacked_bar(xs[:n], [v[:n] for v in data.values()], labels=list(data.keys()), width=0.8, color=cols)
+            totals = [sum(v[i] for v in data.values()) for i in range(n)]
+            part = elapsed(self.rec.now, hours.at(n), 1)
+            self._last_bar(plt, xs[n], 0.8, [v[n] for v in data.values()], cols,
+                           forecast(sum(v[n] for v in data.values()), totals, part))
         plt.ylabel("deliveries")
 
     def _draw_stages(self, plt, hours: Hours) -> None:
@@ -850,15 +890,28 @@ class StatsDemo(App):
             plt.ylim(0, max(ratio + [1.2]))
             plt.ylabel(f"merged per start, per {block} h (line: 1)")
         else:
-            plt.multiple_bar(xs, [started, merged, again], labels=["started", "merged", "issue started again"],
+            n = len(xs) - 1
+            part = elapsed(self.rec.now, blocks[n][1], block)
+            plt.multiple_bar(xs[:n], [started[:n], merged[:n], again[:n]],
+                             labels=["started", "merged", "issue started again"],
                              width=block * 0.7, color=["cyan", "green", "orange"])
+            # The unfinished block: its three counts so far, then the three estimates in grey.
+            w = block * 0.7 / 6
+            for k, (ys, colour) in enumerate(zip((started, merged, again), ("cyan", "green", "orange"))):
+                x0 = xs[n] - block * 0.35 + w * (k + 0.5)
+                plt.bar([x0], [ys[n]], width=w * 0.9, color=colour)
+                plt.bar([x0 + 3 * w], [forecast(ys[n], ys[:n], part)], width=w * 0.9, color=FORECAST_COLOUR,
+                        label=FORECAST_LABEL if k == 0 else None)
             plt.ylabel(f"per {block} h")
 
     def _draw_red(self, plt, hours: Hours) -> None:
         """Minutes main stood red in each hour."""
         xs = [i + 0.5 for i in range(hours.count)]
         ys = [red_minutes(self.rec, hours.at(i), hours.at(i + 1))[0] for i in range(hours.count)]
-        plt.bar(xs, ys, label="minutes main was red", width=0.8, color="red")
+        n = hours.count - 1
+        plt.bar(xs[:n], ys[:n], label="minutes main was red", width=0.8, color="red")
+        part = elapsed(self.rec.now, hours.at(n), 1)
+        self._last_bar(plt, xs[n], 0.8, [ys[n]], ["red"], forecast(ys[n], ys[:n], part, cap=60))
         plt.ylim(0, 60)
         plt.ylabel("minutes in the hour")
 
@@ -870,8 +923,12 @@ class StatsDemo(App):
             f, i, n = diagnoses(self.rec, a, b)
             xs.append(x); fixed.append(f); filed.append(i); none.append(n)
             failed.append(failures(self.rec, a, b))
-        plt.stacked_bar(xs, [fixed, filed, none], labels=["fixed in a PR", "cause in an issue", "no cause found"],
-                        width=block * 0.55, color=["green", "yellow", "red"])
+        n, cols = len(xs) - 1, ["green", "yellow", "red"]
+        plt.stacked_bar(xs[:n], [fixed[:n], filed[:n], none[:n]],
+                        labels=["fixed in a PR", "cause in an issue", "no cause found"], width=block * 0.55, color=cols)
+        totals = [a + b + c for a, b, c in zip(fixed, filed, none)]
+        part = elapsed(self.rec.now, blocks[n][1], block)
+        self._last_bar(plt, xs[n], block * 0.55, [fixed[n], filed[n], none[n]], cols, forecast(totals[n], totals[:n], part))
         plt.plot(xs, failed, marker="braille", label="failures", color="gray")
         plt.ylabel(f"per {block} h")
 
