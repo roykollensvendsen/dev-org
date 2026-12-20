@@ -393,7 +393,7 @@ dev_org.core.workspace
   -> dev_org.core.workspace_prepare [module]
   -> dev_org.state [module]
 dev_org.gateway
-  provides gateway@1 (protocol): dev_org.gateway.protocol
+  provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract
   uses (not yet declared)
 dev_org.gateway.board_read
   uses (not yet declared)

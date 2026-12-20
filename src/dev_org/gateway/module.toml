@@ -4,5 +4,5 @@
 [module]
 name = "dev_org.gateway"
 provides = [
-    { contract = "gateway", version = 1, form = "protocol", names = ["dev_org.gateway.protocol"], file = "contracts/gateway.md" },
+    { contract = "gateway", version = 1, form = "protocol", names = ["dev_org.gateway.protocol", "dev_org.gateway.scenario_contract"], file = "contracts/gateway.md" },
 ]

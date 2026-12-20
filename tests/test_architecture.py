@@ -60,7 +60,11 @@ CONCRETE_MODULES = (
     "dev_org.gateway.redmine",
 )
 #: The adapter protocol modules the core may import (rule 2).
-PROTOCOL_MODULES = ("dev_org.agents.protocol", "dev_org.gateway.protocol")
+PROTOCOL_MODULES = (
+    "dev_org.agents.protocol",
+    "dev_org.gateway.protocol",
+    "dev_org.gateway.scenario_contract",
+)
 
 
 def _imports(path: pathlib.Path) -> list[str]:

@@ -36,7 +36,8 @@ def test_the_plain_graph_names_each_module_its_contracts_and_labelled_uses(
     lines = capsys.readouterr().out.splitlines()
     assert "dev_org.tui" in lines
     assert "  provides engine@1 (protocol): dev_org.agents.protocol" in lines
-    assert "  provides gateway@1 (protocol): dev_org.gateway.protocol" in lines
+    gateway = "  provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract"
+    assert gateway in lines
     assert "  -> dev_org.cli_view [module]" in lines
 
 

@@ -11,28 +11,28 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.scenario import reset
+from dev_org.gateway.scenario_contract import PENDING, CaseObservation, CaseWatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.scenario import Scenario, ScenarioBoard
 
-#: The actual outcome a case has while it has not reached an end.
-PENDING = "pending"
+__all__ = [
+    "PENDING",
+    "TIMED_OUT",
+    "CaseObservation",
+    "CaseRow",
+    "CaseWatch",
+    "ScenarioLoop",
+    "deadline",
+    "report_json",
+    "report_text",
+    "run",
+]
 
 #: The actual outcome a case has when the time limit passed first.
 TIMED_OUT = "timed-out"
-
-
-@dataclass(frozen=True)
-class CaseObservation:
-    """What one issue went through, with the time of each step in seconds."""
-
-    outcome: str = PENDING
-    picked: float | None = None
-    pr_opened: float | None = None
-    ci_green: float | None = None
-    merged: float | None = None
 
 
 class ScenarioLoop(Protocol):
@@ -44,14 +44,6 @@ class ScenarioLoop(Protocol):
 
     def stop(self) -> None:
         """Stop the loop."""
-        ...
-
-
-class CaseWatch(Protocol):
-    """Where a run reads what happened to one issue."""
-
-    def observe(self, number: str) -> CaseObservation:
-        """The issue's outcome so far and the times of its steps."""
         ...
 
 
