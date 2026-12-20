@@ -13,6 +13,8 @@ import pathlib
 import subprocess
 import sys
 
+from _nested_run import plain_env
+
 from dev_org import cli
 from dev_org.cli_shell import CliError
 from dev_org.commands.check import _JUNIT_XML
@@ -101,6 +103,7 @@ def _run_worker_proof(tmp_path: pathlib.Path) -> subprocess.CompletedProcess[str
                 str(child),
             ],
             cwd=_REPO_ROOT,
+            env=plain_env(),
             capture_output=True,
             text=True,
             check=False,

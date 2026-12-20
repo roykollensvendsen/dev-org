@@ -13,6 +13,8 @@ import sys
 import time
 from pathlib import Path
 
+from _nested_run import plain_env
+
 ROOT = Path(__file__).resolve().parent.parent
 TUI = ROOT / "src" / "dev_org" / "tui"
 
@@ -64,6 +66,7 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-n", "4", *plugins, str(TUI)],
         cwd=ROOT,
+        env=plain_env(),
         capture_output=True,
         text=True,
         check=False,
