@@ -23,7 +23,9 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.core import quality, quality_deliveries, quality_history
+from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import measure as quality
 from dev_org.tui import quality_head
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import hotspots as quality_hotspots

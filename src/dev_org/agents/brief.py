@@ -36,7 +36,7 @@ QUALITY_RATCHET_TEST: Final = "tests/test_quality_ratchet.py"
 #: that imported the core, and only CI ran the quality ratchet that refuses it.
 LAYER_RULE: Final = (
     "A module may not import a module of a higher layer (the order is in "
-    "`src/dev_org/core/quality_profile.py`; the agents may read core-common but "
+    "`src/dev_org/core/quality/profile.py`; the agents may read core-common but "
     "never the rest of the core): put a rule the agents need in the core's "
     f"common part, or let the caller pass it in. Run `{QUALITY_RATCHET_TEST}` "
     "before you finish."
