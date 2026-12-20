@@ -32,15 +32,10 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.agents.groom_rules import SKILL_PATH, with_rules
-from dev_org.agents.split_fit import check_fits, join_thin_parts
-from dev_org.core.backlog_groom import (
-    GROOM_MARKER,
-    GroomRefusedError,
-    check_issue_text,
-    title_faults,
-)
+from dev_org.core.backlog_groom import GROOM_MARKER, check_issue_text
 from dev_org.core.released_split import saved_tag, with_saved_tag
-from dev_org.core.split.proposal import SplitError, newest_proposal, proposal_from_dict
+from dev_org.core.split.fit import fit_engine_split
+from dev_org.core.split.proposal import SplitError, newest_proposal
 from dev_org.core.split.render import render_proposal_comment
 
 if TYPE_CHECKING:
@@ -120,8 +115,7 @@ class GroomProposer:
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
             answer = self._ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
-            proposal = split_proposal(answer)
-            check_fits(proposal, issue=int(number), body=issue.body)
+            proposal = split_proposal(answer, issue=int(number), body=issue.body)
             body = render_split(proposal, tag=saved_tag(comments))
         else:
             sections = ", ".join(need.sections)
@@ -157,8 +151,12 @@ def split_comment(answer: str, *, tag: str = "") -> str:
     return render_split(split_proposal(answer), tag=tag)
 
 
-def split_proposal(answer: str) -> SplitProposal:
-    """The engine's proposal, its thin parts joined (issue #2097); ValueError when unreadable."""
+def split_proposal(answer: str, *, issue: int | None = None, body: str = "") -> SplitProposal:
+    """The engine's proposal, its thin parts joined (issue #2097); ValueError when unreadable.
+
+    Given the ``issue`` and its ``body``, the proposal is also checked as
+    ``dev-org approve`` checks it, and refused when it would not pass.
+    """
     match = _JSON_BLOCK.search(answer)
     text = match.group(1) if match else answer
     try:
@@ -167,16 +165,7 @@ def split_proposal(answer: str) -> SplitProposal:
         msg = f"the engine's split proposal is not JSON: {error}"
         raise ValueError(msg) from error
     # Anything but an object reads as a proposal without parts, refused below.
-    proposal = proposal_from_dict({**(data if isinstance(data, dict) else {}), "kind": "split"})
-    if not proposal.parts:
-        msg = "the engine's split proposal has no parts"
-        raise ValueError(msg)
-    faults = [
-        f"part {part.part}: {fault}" for part in proposal.parts for fault in title_faults(part.title or "")
-    ]
-    if faults:
-        raise GroomRefusedError(faults)
-    return join_thin_parts(proposal)
+    return fit_engine_split(data if isinstance(data, dict) else {}, issue=issue, body=body)
 
 
 def render_split(proposal: SplitProposal, *, tag: str = "") -> str:

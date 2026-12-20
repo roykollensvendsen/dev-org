@@ -15,10 +15,10 @@ import pytest
 from tests.test_approve import FakeBoard
 
 from dev_org.agents.groom_proposer import GroomProposer
-from dev_org.agents.split_fit import join_thin_parts
 from dev_org.core.backlog_groom import GroomNeed, SplitProposalRefusedError, groom_idle_lane
 from dev_org.core.board import BoardIssue
 from dev_org.core.split import carry_out_split
+from dev_org.core.split.fit import join_thin_parts
 from dev_org.core.split.proposal import SplitPart, SplitProposal, newest_proposal
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
