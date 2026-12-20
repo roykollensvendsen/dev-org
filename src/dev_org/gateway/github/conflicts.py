@@ -15,16 +15,13 @@ from typing import TYPE_CHECKING
 from dev_org.core.branches import GENERATED_FILES
 from dev_org.gateway.github.client import JSON, rebase_taking_main
 from dev_org.gateway.github.pulls import GitHubPullsMixin
+from dev_org.gateway.github.shapes import base_ref, compared_files, head_sha, is_dirty, merge_base, tree_files
 
 #: The subject of the commit a conflict repair pushes after regenerating the
 #: machine-written files from main (t-GH-868 AC1). The commit keeps the type
 #: and a distinct, imperative subject so the branch's own message table and
 #: `dev-org check` accept it; the body states why, for whoever reads the log.
 _REGENERATE_COMMIT = "fix: Rewrite the script-generated files from main after a conflict"
-
-#: GitHub lists at most this many files in one comparison; a longer one is
-#: treated as unreadable, so no path is dropped from a conflict by mistake.
-_COMPARE_FILE_CAP = 300
 
 
 class GitHubConflictsMixin(GitHubPullsMixin):
@@ -49,25 +46,11 @@ class GitHubConflictsMixin(GitHubPullsMixin):
         """
         pr_num = str(pr)
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr_num}")
-        if (
-            data.get("mergeable") is not False
-            or "dirty" not in str(data.get("mergeable_state") or "").lower()
-        ):
+        if not is_dirty(data):
             return None
-        try:
-            paths = self.pr_files(pr=pr_num)
-        except Exception:  # noqa: BLE001 - an unreadable diff is no conflicted paths
-            return None
+        paths = self._conflict_candidates(data, pr_num)
         if not paths:
             return None
-        # A conflict can arise only in a file both sides changed since they
-        # parted; narrowing to those keeps a code PR whose one clash is in a
-        # generated file repairable. An unreadable comparison keeps every path.
-        both = self._changed_on_main_since(data, paths)
-        if both is not None:
-            paths = [path for path in paths if path in both]
-            if not paths:
-                return None
         main_files = self._main_file_names()
         removed = tuple(path for path in paths if path not in main_files)
         generated = tuple(path for path in paths if path in self._generated_files())
@@ -77,34 +60,42 @@ class GitHubConflictsMixin(GitHubPullsMixin):
             "removed": removed,
         }
 
-    def _changed_on_main_since(self, data: JSON, paths: list[str]) -> frozenset[str] | None:
-        """The PR's paths main changed since the PR's branch parted from it.
+    def _conflict_candidates(self, data: JSON, pr: str) -> list[str]:
+        """The PR's paths where a conflict can arise; empty when the diff cannot be read.
+
+        A conflict can arise only in a file both sides changed since they
+        parted; narrowing to those keeps a code PR whose one clash is in a
+        generated file repairable. An unreadable comparison keeps every path.
+        """
+        try:
+            paths = self.pr_files(pr=pr)
+        except Exception:  # noqa: BLE001 - an unreadable diff is no conflicted paths
+            return []
+        both = self._changed_on_main_since(data) if paths else None
+        if both is None:
+            return paths
+        return [path for path in paths if path in both]
+
+    def _changed_on_main_since(self, data: JSON) -> frozenset[str] | None:
+        """The paths main changed since the PR's branch parted from it.
 
         Read from GitHub's compare view (merge base to main), so no clone is
         needed per pass. None when the comparison cannot be read or is too
         large to list in full, and the caller then keeps every path.
         """
-        head = str((data.get("head") or {}).get("sha") or "")
-        base_ref = str((data.get("base") or {}).get("ref") or "main")
+        head = head_sha(data)
+        base = base_ref(data)
         if not head:
             return None
         try:
-            parted = self._api("GET", f"/repos/{self.repo}/compare/{base_ref}...{head}")
-            merge_base = str((parted.get("merge_base_commit") or {}).get("sha") or "")
-            if not merge_base:
+            parted = self._api("GET", f"/repos/{self.repo}/compare/{base}...{head}")
+            parted_at = merge_base(parted)
+            if not parted_at:
                 return None
-            moved = self._api("GET", f"/repos/{self.repo}/compare/{merge_base}...{base_ref}")
+            moved = self._api("GET", f"/repos/{self.repo}/compare/{parted_at}...{base}")
         except Exception:  # noqa: BLE001 - an unreadable comparison keeps every path
             return None
-        files = moved.get("files")
-        if not isinstance(files, list) or len(files) >= _COMPARE_FILE_CAP:
-            return None
-        changed: set[str] = set()
-        for item in files:
-            if isinstance(item, dict):
-                changed.add(str(item.get("filename") or ""))
-                changed.add(str(item.get("previous_filename") or ""))
-        return frozenset(path for path in paths if path in changed)
+        return compared_files(moved)
 
     def _generated_files(self) -> frozenset[str]:
         """The scene's generated-file registry, so the gateway is not its own judge.
@@ -128,16 +119,11 @@ class GitHubConflictsMixin(GitHubPullsMixin):
             base = self._base_sha("main")
         except Exception:  # noqa: BLE001 - an unreadable main means no file facts
             return frozenset()
-        collected: set[str] = set()
         try:
             tree = self._api("GET", f"/repos/{self.repo}/git/trees/{base}?recursive=1")
-            for entry in tree.get("tree") or []:
-                path = entry.get("path") if isinstance(entry, dict) else None
-                if path and entry.get("type") == "blob":
-                    collected.add(str(path))
         except Exception:  # noqa: BLE001 - an unreadable tree means no file facts
             return frozenset()
-        return frozenset(collected)
+        return tree_files(tree)
 
     def close_removed_code_pr(
         self, *, pr: str, branch: str, head_sha: str, issue: str, removed: tuple[str, ...]

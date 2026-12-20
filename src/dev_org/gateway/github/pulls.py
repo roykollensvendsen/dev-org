@@ -16,15 +16,21 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.branches import is_delivery_branch
-from dev_org.gateway.github.client import JSON, GitHubClient
+from dev_org.gateway.github.client import GitHubClient
+from dev_org.gateway.github.shapes import (
+    failed_checks,
+    head_sha,
+    required_check_names,
+    shape_open_pr,
+    shape_pull_request_v1,
+    shape_review,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 #: GitHub's words when a branch update has nothing to do, lower case.
 _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base branch")
-#: Check-run conclusions that mean the run failed and the PR cannot merge on it.
-_FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_required", "startup_failure"})
 
 
 class GitHubPullsMixin(GitHubClient):
@@ -113,70 +119,15 @@ class GitHubPullsMixin(GitHubClient):
             head = raw.get("head") or {}
             if str(head.get("ref") or "") not in branches:
                 continue
-            return self._shape_pull_request_v1(raw)
+            return shape_pull_request_v1(raw)
         return None
-
-    def _shape_pull_request_v1(self, raw: JSON) -> dict[str, object]:
-        """Shape one pull request API row into the show's pull_request object.
-
-        Every field is read with a fallback, so a value GitHub does not give
-        -- a missing login, a merge without a time -- is null in the object,
-        never invented. ``state`` reports ``merged`` when the PR has a merge
-        time, and ``unknown`` when neither a state nor a merge time is
-        readable.
-        """
-        head = raw.get("head") or {}
-        user = raw.get("user") or {}
-        merged_by = raw.get("merged_by") or {}
-        state = str(raw.get("state") or "")
-        if not state and not raw.get("merged_at"):
-            reported: object = "unknown"
-        elif raw.get("merged_at"):
-            reported = "merged"
-        else:
-            reported = state
-        return {
-            "schema": "dev-org.pull-request.v1",
-            "number": raw.get("number") or None,
-            "title": raw.get("title") or None,
-            "branch": head.get("ref") or None,
-            "author": user.get("login") or None,
-            "state": reported,
-            "draft": raw.get("draft") if raw.get("draft") is not None else None,
-            "head_sha": head.get("sha") or None,
-            "merged_at": raw.get("merged_at") or None,
-            "merged_by": merged_by.get("login") or None,
-        }
 
     # -- MergeAdapter contract (t-GH-266) ------------------------------------
 
     def list_open_prs(self) -> list[dict[str, object]]:
         """Open PRs shaped for the merge decision; reviews and files are read separately."""
         prs = self._api_list("GET", f"/repos/{self.repo}/pulls?state=open&per_page=100")
-        shaped: list[dict[str, object]] = []
-        for pr in prs:
-            head = pr.get("head")
-            user = pr.get("user")
-            shaped.append(
-                {
-                    "number": str(pr.get("number") or ""),
-                    "title": str(pr.get("title") or ""),
-                    "body": str(pr.get("body") or ""),
-                    "branch": str(head.get("ref") or "") if isinstance(head, dict) else "",
-                    "author": str(user.get("login") or "") if isinstance(user, dict) else "",
-                    "draft": bool(pr.get("draft")),
-                    "labels": [
-                        str(label.get("name") or "")
-                        for label in (pr.get("labels") or [])
-                        if isinstance(label, dict)
-                    ],
-                    "auto_merge_armed": pr.get("auto_merge") is not None,
-                    "head_sha": str(head.get("sha") or "") if isinstance(head, dict) else "",
-                    "updated_at": str(pr.get("updated_at") or ""),
-                    "merged": False,
-                }
-            )
-        return shaped
+        return [shape_open_pr(pr) for pr in prs]
 
     def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
         """The open delivery PR of an issue, shaped for the split check.
@@ -227,31 +178,7 @@ class GitHubPullsMixin(GitHubClient):
         """
         reviews = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/reviews?per_page=100")
         comments = self._api_list("GET", f"/repos/{self.repo}/pulls/{pr}/comments?per_page=100")
-        shaped: list[dict[str, object]] = []
-        for review in reviews:
-            state = str(review.get("state") or "").upper()
-            author = (review.get("user") or {}).get("login")
-            shaped.append(
-                {
-                    "user": str(author) if author is not None else None,
-                    "state": state,
-                    "body": str(review.get("body") or ""),
-                    "submitted_at": review.get("submitted_at") or None,
-                    "commit_id": str(review.get("commit_id") or ""),
-                    "blocking": state == "CHANGES_REQUESTED" or bool(review.get("blocking")),
-                    "status_only": state in {"COMMENTED", "PENDING", ""},
-                    "line_comments": [
-                        {
-                            "path": str(comment.get("path") or ""),
-                            "line": comment.get("line") or comment.get("original_line"),
-                            "body": str(comment.get("body") or ""),
-                        }
-                        for comment in comments
-                        if (comment.get("user") or {}).get("login") == author
-                    ],
-                }
-            )
-        return shaped
+        return [shape_review(review, comments) for review in reviews]
 
     def approving_reviews(self, *, pr: str) -> tuple[str, ...]:
         """The logins whose review approved the PR, newest first (GIT-R23).
@@ -349,26 +276,11 @@ class GitHubPullsMixin(GitHubClient):
         """
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         state = str(data.get("mergeable_state") or "unknown").lower()
-        head = data.get("head")
-        sha = str(head.get("sha") or "") if isinstance(head, dict) else ""
-        failed: list[str] = []
-        if sha:
-            runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
-            required = self._required_check_names()
-            latest: dict[str, dict[str, object]] = {}
-            for run in runs.get("check_runs") or []:
-                if not isinstance(run, dict):
-                    continue
-                name = str(run.get("name") or "")
-                seen = latest.get(name)
-                if seen is None or str(run.get("started_at") or "") > str(seen.get("started_at") or ""):
-                    latest[name] = run
-            for name, run in sorted(latest.items()):
-                if required and name not in required:
-                    continue
-                if str(run.get("conclusion") or "") in _FAILED_CONCLUSIONS:
-                    failed.append(name)
-        return {"state": state, "failed_checks": failed}
+        sha = head_sha(data)
+        if not sha:
+            return {"state": state, "failed_checks": []}
+        runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
+        return {"state": state, "failed_checks": failed_checks(runs, self._required_check_names())}
 
     def _required_check_names(self) -> frozenset[str]:
         """The required check names on the base branch; empty when unreadable."""
@@ -376,14 +288,7 @@ class GitHubPullsMixin(GitHubClient):
             data = self._api("GET", f"/repos/{self.repo}/branches/main/protection")
         except RuntimeError:
             return frozenset()
-        checks = data.get("required_status_checks")
-        if not isinstance(checks, dict):
-            return frozenset()
-        names = {str(name) for name in checks.get("contexts") or []}
-        names |= {
-            str(item.get("context") or "") for item in checks.get("checks") or [] if isinstance(item, dict)
-        }
-        return frozenset(name for name in names if name)
+        return required_check_names(data)
 
     def pr_work(self, *, pr: str) -> dict[str, object]:
         """The measured work of one pull request: commits and the diff size.
