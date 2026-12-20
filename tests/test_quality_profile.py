@@ -259,7 +259,7 @@ def test_no_module_cut_out_of_the_service_falls_to_the_bottom_layer() -> None:
 def test_every_module_of_issue_2219_is_named_with_a_reason() -> None:
     """Each module sits in a named layer, and its entry is preceded by a reason (issue #2219)."""
     profile = quality_profile.CLEAN
-    lines = (SOURCE / "core" / "quality_profile.py").read_text().splitlines()
+    lines = (SOURCE / "core" / "quality" / "profile.py").read_text().splitlines()
     for name in PLACED_BY_JOB:
         assert name in profile.members, name
         at = next(i for i, line in enumerate(lines) if line.strip().startswith(f'"{name}":'))
