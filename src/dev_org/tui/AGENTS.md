@@ -25,18 +25,17 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.commands.status` and `dev_org.commands.places`, only to read the
   documents their `--json` prints.
 - `dev_org.commands.quality`, only `commit_of`, to keep its document per commit.
-- `dev_org.core.quality_history`, only `read`, so the Hotspots view's
-  history column shows the first day the kept history covers (issue #2181).
+- `dev_org.core.quality_history`, only `read`, for Hotspots' history (issue #2181).
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, so a hub's lanes are the loop's own
   `running_at_once` even when nothing is running.
 - `dev_org.core.flow.hourly`, only its pure counting, so "merged today"
   is counted exactly as `dev-org flow --hourly` counts it (issue #1239).
 
-Nothing else in dev-org may be imported here: [module.toml](module.toml) lists
-these, and `tests/test_architecture.py` refuses an import it does not name. Nothing outside this folder
-imports it, except `dev_org/commands/top.py`. A change to what the view reads
-is a change to the documents' contract, and belongs to another issue.
+Nothing else may be imported here: [module.toml](module.toml) lists these, and
+`tests/test_architecture.py` refuses others. Only `dev_org/commands/top.py`
+imports this folder. A change to what the view reads changes the documents'
+contract, and belongs to another issue.
 
 ## Skills
 
@@ -58,5 +57,4 @@ uv run ruff check src/dev_org/tui
 uv run mypy src/dev_org/tui
 ```
 
-They run in a few seconds. Set `UPDATE_SNAPSHOTS=1` to record the screens
-anew, then read the difference before you commit it.
+They take seconds. `UPDATE_SNAPSHOTS=1` records the screens; read the diff.
