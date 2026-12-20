@@ -44,6 +44,7 @@ JOBS: list[tuple[str, str, list[str], list[str], str]] = [
             "backlog.groom_refused",
             "backlog.groom_skipped",
             "backlog.split_proposed",
+            "split.proposal_refused",
         ],
         ["backlog.groom_failed"],
         "plain",
