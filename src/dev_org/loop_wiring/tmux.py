@@ -82,7 +82,7 @@ def _ensure_tmux_frame(start: dict[str, object] | None) -> list[str]:
         server=DEVORG_TMUX_SERVER,
     )
     diagnostics = service.ensure_devorg_frame()
-    external = str(start.get("external_id") or "")
+    external = _text(start, "external_id", "")
     number = "".join(char for char in external if char.isdigit())
     if number:
         issue = int(number)
@@ -213,6 +213,11 @@ def _tmux_tick_issues() -> list[int]:
     return sorted(issue for issue in started if issue not in cleaned)
 
 
+def _text(start: dict[str, object], key: str, default: str) -> str:
+    """The start's ``key`` as text, or ``default`` when it is missing or empty."""
+    return str(start.get(key) or default)
+
+
 def _rows_with_start(
     rows: list[dict[str, object]], start: dict[str, object] | None
 ) -> list[dict[str, object]]:
@@ -229,18 +234,18 @@ def _rows_with_start(
     for row in rows:
         if row["task_id"] == task_id:
             merged = dict(row)
-            merged.setdefault("model", start.get("model") or "unknown")
-            merged.setdefault("attempt_id", start.get("attempt_id") or f"a-{task_id}")
+            merged.setdefault("model", _text(start, "model", "unknown"))
+            merged.setdefault("attempt_id", _text(start, "attempt_id", f"a-{task_id}"))
             return [merged, *[r for r in rows if r["task_id"] != task_id]]
     seeded = {
         "task_id": task_id,
-        "external_id": str(start.get("external_id") or ""),
-        "title": str(start.get("title") or task_id),
+        "external_id": _text(start, "external_id", ""),
+        "title": _text(start, "title", task_id),
         "priority": "P2",
-        "status": str(start.get("status") or "running"),
-        "engine": str(start.get("engine") or "acp"),
-        "model": str(start.get("model") or "unknown"),
-        "attempt_id": str(start.get("attempt_id") or f"a-{task_id}"),
+        "status": _text(start, "status", "running"),
+        "engine": _text(start, "engine", "acp"),
+        "model": _text(start, "model", "unknown"),
+        "attempt_id": _text(start, "attempt_id", f"a-{task_id}"),
         "last_verified_progress": "starting session",
         "stale": False,
     }
@@ -388,26 +393,26 @@ def _record_session_start(
     """
     trace = _sinks.trace_path()
     durable = _sinks.durable_event_sink() if durable is None else durable
-    node_id = str(start.get("node") or "")
+    node_id = _text(start, "node", "")
     record: dict[str, object] = {
         "event_type": "session.started",
         "task_id": str(start["task_id"]),
-        "title": str(start.get("title") or start["task_id"]),
+        "title": _text(start, "title", str(start["task_id"])),
         "organization_id": "o-1",
         "project_id": "p-1",
-        "source": str(start.get("engine") or "acp"),
+        "source": _text(start, "engine", "acp"),
         # The attempt's own run identity at the top of the record too, so the
         # trace loaders and reconstruction can attribute this start to its
         # run rather than the whole task (issue #193).
-        "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
+        "attempt_id": _text(start, "attempt_id", "a-" + str(start["task_id"])),
         "occurred_at": datetime.now(UTC).isoformat(),
         "payload": {
             "session_started": True,
             "agent_reported": True,
             # A model nobody recorded is unknown, never a word like "default"
             # that reads as a real choice (LOG-R6, DEL-R41).
-            "model": str(start.get("model") or "unknown"),
-            "attempt_id": str(start.get("attempt_id") or "a-" + str(start["task_id"])),
+            "model": _text(start, "model", "unknown"),
+            "attempt_id": _text(start, "attempt_id", "a-" + str(start["task_id"])),
             **({"node": node_id} if node_id else {}),
         },
     }
