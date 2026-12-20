@@ -28,7 +28,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.delivery import DeliveryRunner, message_faults
+from dev_org.core.delivery import DeliveryError, DeliveryRunner, message_faults
 from dev_org.core.delivery import messages as msg
 from dev_org.core.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
 from dev_org.core.merge import (
@@ -256,20 +256,44 @@ def test_expunge_changelog_edits_restores_main_and_adds_the_why_commit() -> None
     assert _CHANGELOG_EXPUNGE_SUBJECT in subjects
 
 
-def test_expunge_removes_a_changelog_the_delivery_adds_that_main_lacks() -> None:
-    runner, _main_content, branch = _runner_with_a_hand_changelog_edit()
-    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
-    _git(active, "checkout", branch)
-    (active / "docs" / "NEWS.md").write_text("A new changelog main never had.\n")
-    (active / "history.py").write_text("HISTORY = []\n")
-    _git(active, "add", "docs/NEWS.md", "history.py")
-    _git(active, "commit", "-m", "feat: Add a news file and a history module")
-    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+def test_expunge_removes_a_changelog_the_delivery_adds_that_main_lacks(tmp_path: pathlib.Path) -> None:
+    repo = _repo_on_a_delivery_branch(tmp_path)
+    (repo / "CHANGELOG.md").write_text("## Unreleased\n\nA hand edit.\n")
+    (repo / "docs" / "NEWS.md").write_text("A new changelog main never had.\n")
+    (repo / "history.py").write_text("HISTORY = []\n")
+    _git(repo, "add", "CHANGELOG.md", "docs/NEWS.md", "history.py")
+    _git(repo, "commit", "-m", "feat: Add a news file and a history module")
+    msg.expunge_changelog_edits(_history_tools(repo), "work")
     # The added changelog is gone from the delivery; the source file stays.
-    changed = _git_out(active, "diff", "--name-only", "main", branch).split()
-    assert "docs/NEWS.md" not in changed
-    assert "CHANGELOG.md" not in changed
-    assert "history.py" in changed
+    changed = _git_out(repo, "diff", "--name-only", "main", "work").split()
+    assert changed == ["history.py"]
+    assert _CHANGELOG_EXPUNGE_SUBJECT in _git_out(repo, "log", "--format=%s", "main..work")
+
+
+def _repo_on_a_delivery_branch(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A git repository with a changelog on main, checked out on branch ``work``."""
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "test@dev-org.local")
+    _git(repo, "config", "user.name", "dev-org test")
+    (repo / "CHANGELOG.md").write_text("## Unreleased\n\nNothing.\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "init")
+    _git(repo, "checkout", "-b", "work")
+    return repo
+
+
+def _history_tools(repo: pathlib.Path) -> msg.HistoryTools:
+    """The git plumbing a history rewrite needs, bound to ``repo``."""
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            raise DeliveryError(done.stderr)
+        return done.stdout
+
+    return msg.HistoryTools(git=git, git_bin=lambda: "git", cwd=lambda: repo, emit=lambda _event: None)
 
 
 def test_expunge_makes_no_commit_when_the_delivery_leaves_the_changelog_alone() -> None:
