@@ -16,8 +16,9 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from dev_org import cli_view, settings
+from dev_org import settings
 from dev_org.core.work_view import WorkView
+from dev_org.follow import text_fit
 from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
 from dev_org.follow.trace import _load_trace, _parse_ts, _read_trace_records
 from dev_org.profile import hub_credentialed, require_hub_dsn
@@ -204,7 +205,7 @@ def _follow_recovery(trace: pathlib.Path, *, behind: bool) -> tuple[bool, None]:
     else:
         # Unreachable: announce it loudly. The banner names the failed
         # component, the cause and the check command (t-GH-614).
-        for line in cli_view.degraded_log_banner(
+        for line in text_fit.degraded_log_banner(
             note="showing the temporary trace: partial history, not the live event stream"
         ):
             print(line)  # noqa: T201
@@ -321,7 +322,7 @@ def follow_lookback(
     the work.
     """
     if store is None:
-        for line in cli_view.degraded_log_banner(
+        for line in text_fit.degraded_log_banner(
             note="a backward look needs the durable log; nothing to show"
         ):
             print(line)  # noqa: T201
