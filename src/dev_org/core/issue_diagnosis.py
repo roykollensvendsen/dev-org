@@ -19,12 +19,18 @@ changes a check. The caller supplies the board adapter (ADR-DEV-012).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow.diagnosis import Diagnosis, _end, _issue, diagnose
-from dev_org.core.flow.response import LESSON_LABELS, LessonBoard, _evidence, lesson_body, open_lessons
+from dev_org.core.flow.response import (
+    LESSON_LABELS,
+    LessonBoard,
+    _evidence,
+    lesson_body,
+    lesson_title,
+    open_lessons,
+)
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 
 if TYPE_CHECKING:
@@ -198,7 +204,9 @@ class IssueDiagnosis:
             for finding in diagnosis.findings:
                 if finding.kind in open_by_kind or finding.kind in filed:
                     continue
-                title = re.sub(r"\s+", " ", f"Lesson: {finding.summary}")[:120]
+                # The same 60-character title the flow diagnosis gives a lesson: a
+                # longer one waits for a person to split it (#2082, 20 Dec).
+                title = lesson_title(finding)
                 filed[finding.kind] = self._board.create_issue(
                     title=title, body=lesson_body(finding, diagnosis), labels=LESSON_LABELS, milestone=None
                 )
