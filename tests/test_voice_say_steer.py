@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from dev_org.voice.say import build_say
+from dev_org.voice.say.steer import REFUSAL_SAYS, STEP_ONE_SAYS
 
 READ_AT = "2026-12-20T12:00:00Z"
 ISSUE = {"issue": 12, "short_name": "voice steer", "state": "ready"}
@@ -366,6 +367,14 @@ EXPECTED: dict[str, str] = {
 def test_every_steer_sentence_is_said_as_before(name: str, answer: dict[str, Any]) -> None:
     """Every step and refusal kind says the sentence it said before the tables."""
     assert build_say(answer) == EXPECTED[name]
+
+
+def test_every_table_row_has_a_pinned_case() -> None:
+    """A new row in a steer table needs a pinned case here too."""
+    covered_reasons = {answer["reason"] for _name, answer in REFUSALS}
+    covered_actions = {answer["data"]["action"] for _name, answer in STEP_ONE}
+    assert set(REFUSAL_SAYS) <= covered_reasons
+    assert set(STEP_ONE_SAYS) <= covered_actions
 
 
 def test_an_unknown_refusal_kind_gets_one_plain_sentence() -> None:
