@@ -11,9 +11,9 @@ import json
 import pathlib
 import re
 
-from dev_org.core import record
 from dev_org.core.build import build_start
 from dev_org.core.generation_lock import SWITCH, granted_classes, lock_refusal, switch_text
+from dev_org.state import record
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
 
