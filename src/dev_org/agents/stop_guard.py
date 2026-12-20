@@ -12,7 +12,10 @@ the engine's time is used, such a stop is sent on up to three times, since
 an attempt that found its work already done ended as a draft at 8 of 22
 minutes (issue #1639). A turn whose mandate lists no criteria, such as the
 rebase hand-back, is sent on once when it stops early with no commit, since
-one ended after 111 of 1320 seconds with nothing done (issue #1782).
+one ended after 111 of 1320 seconds with nothing done (issue #1782). A
+criterion counts as proven only when its ``path::test`` names a test that is
+in the workspace, since one attempt wrote its report and ended at 280 of 1320
+seconds (issue #2082).
 """
 
 from __future__ import annotations
@@ -67,7 +70,27 @@ def open_criteria(workspace: str, numbers: list[str]) -> list[str]:
     criteria = report.get("criteria") if isinstance(report, dict) else None
     if not isinstance(criteria, dict):
         return list(numbers)
-    return [n for n in numbers if not (isinstance(criteria.get(n), str) and criteria[n].strip())]
+    return [n for n in numbers if not proven(workspace, criteria.get(n))]
+
+
+def proven(workspace: str, evidence: object) -> bool:
+    """Whether one criterion's evidence names a test that is really there (issue #2082).
+
+    An attempt ended at 280 of 1320 seconds once its report was written, so a
+    report alone no longer counts: evidence of the form ``path::test`` holds
+    only when that file is in the workspace and defines that test.
+    """
+    if not isinstance(evidence, str) or not evidence.strip():
+        return False
+    path, sep, rest = evidence.strip().partition("::")
+    if not sep:
+        return True  # not a test reference: the delivery's own check judges it
+    name = rest.rsplit("::", 1)[-1].split("[", 1)[0].strip()
+    try:
+        text = (pathlib.Path(workspace) / path.strip()).read_text(encoding="utf-8")
+    except OSError, ValueError:
+        return False
+    return bool(name) and re.search(rf"\bdef {re.escape(name)}\b", text) is not None
 
 
 class StopGuard:
@@ -152,7 +175,8 @@ class StopGuard:
             )
         return (
             f"Acceptance criteria {', '.join(missing)} still have no evidence in "
-            f"`.devorg/report.json`, and about {int(left // 60)} minutes are left. "
+            "`.devorg/report.json` that names a test present in the workspace, and "
+            f"about {int(left // 60)} minutes are left. "
             "The whole issue is the goal of this session: take the next open "
             "criterion, commit each small step, and update the report as each "
             "criterion is proven."

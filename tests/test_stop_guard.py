@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
 from dev_org.agents.brief import SESSION_GOAL_RULE
 from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.stop_guard import StopGuard, budget_seconds, criteria_numbers
+from dev_org.agents.stop_guard import StopGuard, budget_seconds, criteria_numbers, proven
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -24,6 +24,13 @@ MANDATE = """## Acceptance criteria
 - [ ] 2. The second.
 - [ ] 3. The third.
 """
+
+#: Evidence for every criterion of :data:`MANDATE`, as a delivery reports it.
+PROOF = {
+    "1": "tests/test_x.py::test_one",
+    "2": "tests/test_x.py::test_two",
+    "3": "tests/test_x.py::test_three",
+}
 
 
 class _Heads:
@@ -40,6 +47,18 @@ class _Heads:
 
 
 def _report(tmp_path: Path, criteria: dict[str, str]) -> None:
+    """Write a report whose ``path::test`` evidence is backed by real test files."""
+    for evidence in criteria.values():
+        path, _, name = evidence.partition("::")
+        test_file = tmp_path / path
+        test_file.parent.mkdir(parents=True, exist_ok=True)
+        old = test_file.read_text() if test_file.exists() else ""
+        test_file.write_text(f"{old}def {name}() -> None:\n    pass\n")
+    _claim(tmp_path, criteria)
+
+
+def _claim(tmp_path: Path, criteria: dict[str, str]) -> None:
+    """Write a report as given, whether or not the tests it names exist."""
     folder = tmp_path / ".devorg"
     folder.mkdir(exist_ok=True)
     (folder / "report.json").write_text(
@@ -169,11 +188,7 @@ class _StopsTwiceClient:
             if output.get("decision") != "block":
                 break
             if len(self.stops) == 2:  # sent on a second time: it proves the existing work
-                folder = pathlib.Path(self.workspace) / ".devorg"
-                folder.mkdir(exist_ok=True)
-                (folder / "report.json").write_text(
-                    json.dumps({"criteria": {"1": "a::t", "2": "b::t", "3": "c::t"}})
-                )
+                _report(pathlib.Path(self.workspace), PROOF)
         nothing: list[object] = []
         for message in nothing:
             yield message
@@ -220,11 +235,7 @@ class _EarlyStopClient:
             self.stops.append(output)
             if output.get("decision") != "block":
                 break
-            folder = pathlib.Path(self.workspace) / ".devorg"
-            folder.mkdir(exist_ok=True)
-            (folder / "report.json").write_text(
-                json.dumps({"criteria": {"1": "a::t", "2": "b::t", "3": "c::t"}})
-            )
+            _report(pathlib.Path(self.workspace), PROOF)
         nothing: list[object] = []
         for message in nothing:
             yield message
@@ -402,3 +413,69 @@ def test_an_early_stop_in_a_rebase_turn_continues_instead_of_ending_as_a_draft(t
     adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), REBASE_MANDATE, "1320s", str(tmp_path))
     assert [stop.get("decision") for stop in _StopsAtOnceClient.stops][:2] == ["block", None]
     assert (tmp_path / "resolved.txt").exists()  # the work was done after the early stop, not left
+
+
+def test_a_report_naming_tests_that_are_not_there_does_not_end_the_attempt(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = _guard(tmp_path, heads, left=18 * 60)
+    _claim(tmp_path, PROOF)  # the report is written, but no test file backs it
+    heads.commit()
+    output = _stop(guard)
+    assert output["decision"] == "block"
+    assert "criteria 1, 2, 3" in str(output["reason"])
+    assert "present in the workspace" in str(output["reason"])
+
+
+def test_evidence_counts_only_for_a_test_its_file_defines(tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text("def test_one() -> None:\n    pass\n")
+    assert proven(str(tmp_path), "tests/test_x.py::test_one")
+    assert proven(str(tmp_path), "tests/test_x.py::test_one[case]")
+    assert not proven(str(tmp_path), "tests/test_x.py::test_two")
+    assert not proven(str(tmp_path), "tests/test_y.py::test_one")
+    assert not proven(str(tmp_path), "  ")
+
+
+class _ClaimsAtOnceClient:
+    """A session that writes its report at once and ends, like the 280-second attempt."""
+
+    workspace: ClassVar[str] = ""
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    def __init__(self, options: object) -> None:
+        self.options = options
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+    async def query(self, prompt: str) -> None:
+        del prompt
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        _claim(pathlib.Path(self.workspace), PROOF)
+        while True:
+            output = dict(await stop({"hook_event_name": "Stop"}, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            _report(pathlib.Path(self.workspace), PROOF)  # sent on, it writes the tests
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_an_early_stop_with_an_unbacked_report_continues_instead_of_ending_as_a_draft(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    _ClaimsAtOnceClient.workspace = str(tmp_path)
+    _ClaimsAtOnceClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_ClaimsAtOnceClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _ClaimsAtOnceClient.stops] == ["block", None]
+    assert proven(str(tmp_path), PROOF["3"])  # the tests now exist: proven, not a draft
