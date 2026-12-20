@@ -20,8 +20,8 @@ import tarfile
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality
-from dev_org.core.quality_profile import CLEAN
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality.profile import CLEAN
 
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).parent.parent

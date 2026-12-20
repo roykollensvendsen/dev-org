@@ -14,13 +14,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import module_of
+from dev_org.core.quality.measure import module_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from dev_org.agents.protocol import FileFacts
-    from dev_org.core.quality_profile import Profile
+    from dev_org.core.quality.profile import Profile
 
 #: Records older than this many days keep only the last commit of each day.
 THIN_DAYS = 30

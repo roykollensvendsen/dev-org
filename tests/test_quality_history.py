@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.protocol import FileFacts, FunctionFacts
 from dev_org.commands import quality as quality_cmd
-from dev_org.core import quality_history
-from dev_org.core.quality_profile import CLEAN
+from dev_org.core.quality import history as quality_history
+from dev_org.core.quality.profile import CLEAN
 
 if TYPE_CHECKING:
     from pathlib import Path
