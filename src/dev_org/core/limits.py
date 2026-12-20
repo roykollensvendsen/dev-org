@@ -35,6 +35,8 @@ from typing import TYPE_CHECKING, final
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from dev_org.core.places import Places
+
 #: The keys of the ``[limits]`` table, in the order the delivery page
 #: lists them. The value each parses to is a duration (seconds) or a count.
 #: ``Defaults`` carries the DEL-R11 value for an absent line; the key names
@@ -335,21 +337,6 @@ __all__ = [
     "parse_duration",
     "parse_limits",
 ]
-
-
-@final
-@dataclass(frozen=True)
-class Places:
-    """How many deliveries the machine holds, as counted outside the core (issue #352).
-
-    ``count`` is the smallest of the per-resource counts; ``short`` names the
-    resource that set it and ``free`` says how much of that resource is free.
-    The core receives only these counts, never how they were measured.
-    """
-
-    count: int
-    short: str
-    free: str
 
 
 def lanes_for(places: Places | None, running_at_once: int) -> int:

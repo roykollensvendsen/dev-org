@@ -17,7 +17,7 @@ from tests.loop_lanes import wait_for_lanes
 
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import Places
+from dev_org.core.places import Places
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:

@@ -3,7 +3,7 @@
 Each delivery runs the test suite in parallel, keeps its own working copy
 and fills the temporary folder. This module measures the machine's cores,
 free memory and free disk against a named minimum per delivery, and hands
-the core only the resulting :class:`~dev_org.core.limits.Places`. How the
+the core only the resulting :class:`~dev_org.core.places.Places`. How the
 machine is read stays here, outside ``core/`` (ADR-DEV-012).
 """
 
@@ -15,14 +15,12 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.limits import Places, parse_limits
+from dev_org.core.places import Places
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-
-    from dev_org.core.limits import Limits
 
 #: Cores one delivery needs (the ``cores_per_delivery`` default). It was 4, which
 #: held a 12-core machine to 3 lanes while the engines mostly waited (issue #1479);
@@ -38,6 +36,34 @@ MIN_DISK_PER_DELIVERY = 1024**3
 MIN_TEMP_PER_DELIVERY = 2 * 1024**3
 
 _GIB = 1024**3
+
+
+class DeliveryRoom(Protocol):
+    """The room per delivery the operator's ``[limits]`` set; the core's ``Limits`` is one.
+
+    The caller hands it in, so this counter reads the figures without importing
+    the core's limits from a layer above it (ADR-DEV-012, issue #2229).
+    """
+
+    @property
+    def memory_per_delivery(self) -> int:
+        """Free memory one delivery needs, in bytes."""
+        ...
+
+    @property
+    def disk_per_delivery(self) -> int:
+        """Free disk one delivery needs under the working copies, in bytes."""
+        ...
+
+    @property
+    def temp_per_delivery(self) -> int:
+        """Free disk one delivery needs under the temporary folder, in bytes."""
+        ...
+
+    @property
+    def cores_per_delivery(self) -> int:
+        """Cores one delivery needs."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -67,7 +93,7 @@ class Minimums:
         return self.disk.get(folder, self.other_disk)
 
 
-def minimums_from(limits: Limits, work_folder: Path, temp_folder: Path) -> Minimums:
+def minimums_from(limits: DeliveryRoom, work_folder: Path, temp_folder: Path) -> Minimums:
     """The minimums the operator's ``[limits]`` set for the working-copy and temporary folders."""
     disk = {str(work_folder): limits.disk_per_delivery, str(temp_folder): limits.temp_per_delivery}
     return Minimums(
@@ -165,8 +191,14 @@ class InFlight:
         return counted
 
 
+def default_minimums(work_folder: Path, temp_folder: Path) -> Minimums:
+    """The minimums when no ``[limits]`` are handed in: the defaults the limits also use."""
+    disk = {str(work_folder): MIN_DISK_PER_DELIVERY, str(temp_folder): MIN_TEMP_PER_DELIVERY}
+    return Minimums(disk=disk)
+
+
 def machine_places(
-    work_folder: Path, limits: Limits | None = None, in_flight: Callable[[], int] = lambda: 0
+    work_folder: Path, limits: DeliveryRoom | None = None, in_flight: Callable[[], int] = lambda: 0
 ) -> Callable[[], Places]:
     """A measuring hook for the loop: count the places under the working-copy and temporary folders.
 
@@ -175,5 +207,9 @@ def machine_places(
     """
     temp_folder = Path(tempfile.gettempdir())
     folders = [work_folder, temp_folder]
-    minimums = minimums_from(limits or parse_limits(""), work_folder, temp_folder)
+    minimums = (
+        default_minimums(work_folder, temp_folder)
+        if limits is None
+        else minimums_from(limits, work_folder, temp_folder)
+    )
     return lambda: count_places(read_machine(folders), minimums, in_flight=in_flight())

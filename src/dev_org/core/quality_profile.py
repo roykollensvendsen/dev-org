@@ -26,7 +26,6 @@ _CLEAN_MEMBERS = {
     "agents": "agents",
     "gateway": "gateway",
     "providers": "machines",
-    # Runs work on a node; its reach up to the core's limits is real.
     "runtime": "machines",
     "core": "core",
     # Composes the loop's services; its reach up to the shell helper is real.
@@ -104,6 +103,9 @@ _CLEAN_MEMBERS = {
         # loop's red-CI and sent-back rules (issue #1975).
         "red_runs",
         "sent_back",
+        # The places a machine holds, which the machine counter hands the
+        # core's lane rules (issue #2229).
+        "places",
     )
 }
 _CLEAN_RANKS = {
