@@ -15,6 +15,7 @@ from tests.test_idle_lane_grooms import board_issue
 from dev_org.agents.groom_proposer import GroomProposer, split_comment
 from dev_org.core.backlog_groom import GroomNeed, groom_idle_lane
 from dev_org.core.split.proposal import newest_proposal
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
@@ -27,7 +28,7 @@ def idle_lane(issues: list[BoardIssue], board: Board) -> tuple[GroomNeed | None,
     events: Events = []
     served = groom_idle_lane(
         issues,
-        GroomProposer(board, Engine(ANSWER)),
+        GroomProposer(board, Engine(ANSWER), split=SPLIT_STEPS),
         lambda kind, payload: events.append((kind, payload)),
         lane_free=True,
     )
@@ -45,7 +46,7 @@ def test_an_issue_with_only_an_empty_split_comment_gets_a_proposal():
     board = Board({"9": [EMPTY_NOTE]})
     engine = Engine(ANSWER)
 
-    assert GroomProposer(board, engine)(GroomNeed(split_issue(), "split")) is True
+    assert GroomProposer(board, engine, split=SPLIT_STEPS)(GroomNeed(split_issue(), "split")) is True
 
     assert len(engine.briefs) == 1
     found = newest_proposal(board.comments["9"])
@@ -54,18 +55,18 @@ def test_an_issue_with_only_an_empty_split_comment_gets_a_proposal():
 
 
 def test_an_issue_with_a_real_split_proposal_is_still_passed_over():
-    board = Board({"9": [split_comment(ANSWER)]})
+    board = Board({"9": [split_comment(ANSWER, SPLIT_STEPS)]})
     engine = Engine(ANSWER)
 
-    assert GroomProposer(board, engine)(GroomNeed(split_issue(), "split")) is False
+    assert GroomProposer(board, engine, split=SPLIT_STEPS)(GroomNeed(split_issue(), "split")) is False
     assert engine.briefs == []
 
 
 def test_an_empty_note_after_a_real_proposal_supersedes_it():
-    board = Board({"9": [split_comment(ANSWER), EMPTY_NOTE]})
+    board = Board({"9": [split_comment(ANSWER, SPLIT_STEPS), EMPTY_NOTE]})
     engine = Engine(ANSWER)
 
-    assert GroomProposer(board, engine)(GroomNeed(split_issue(), "split")) is True
+    assert GroomProposer(board, engine, split=SPLIT_STEPS)(GroomNeed(split_issue(), "split")) is True
     assert len(engine.briefs) == 1
 
 
@@ -83,7 +84,7 @@ def test_the_idle_lane_proposes_a_split_past_an_empty_split_note():
 def test_an_idle_lane_that_writes_nothing_says_why_for_each_candidate():
     proposed = split_issue()
     human = board_issue("4", labels=("needs:split", "needs:human"))
-    board = Board({"9": [split_comment(ANSWER)]})
+    board = Board({"9": [split_comment(ANSWER, SPLIT_STEPS)]})
 
     served, events = idle_lane([proposed, human], board)
 
@@ -99,4 +100,4 @@ def test_an_idle_lane_that_writes_nothing_says_why_for_each_candidate():
             },
         )
     ]
-    assert board.comments["9"] == [split_comment(ANSWER)]
+    assert board.comments["9"] == [split_comment(ANSWER, SPLIT_STEPS)]

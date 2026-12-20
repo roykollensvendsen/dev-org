@@ -408,6 +408,7 @@ dev_org.loop_wiring
   -> dev_org.core.pr_risk [module]
   -> dev_org.core.protected_paths [module]
   -> dev_org.core.reconcile [module]
+  -> dev_org.core.released_split [module]
   -> dev_org.core.review_facts [module]
   -> dev_org.core.spec_label [module]
   -> dev_org.core.split [module]

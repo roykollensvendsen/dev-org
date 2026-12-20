@@ -24,6 +24,7 @@ from dev_org.core.backlog_groom import (
     issue_text_faults,
 )
 from dev_org.core.board import BoardIssue
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,7 +96,7 @@ def skill(tmp_path: Path) -> Path:
 
 def test_the_prompt_carries_the_skill_s_grooming_section_read_at_run_time(skill: Path):
     engine = Engine(split_answer("First half"))
-    proposer = GroomProposer(Board(), engine, skill=skill)
+    proposer = GroomProposer(Board(), engine, split=SPLIT_STEPS, skill=skill)
 
     proposer(GroomNeed(issue(), "split"))
     assert "## Grooming a stuck backlog" in engine.prompts[0]
@@ -105,7 +106,7 @@ def test_the_prompt_carries_the_skill_s_grooming_section_read_at_run_time(skill:
     assert "Issue #9: issue 9" in engine.prompts[0]
 
     skill.write_text(SKILL.replace(RULES, "A changed rule."), encoding="utf-8")
-    GroomProposer(Board(), engine, skill=skill)(GroomNeed(issue(), "split"))
+    GroomProposer(Board(), engine, split=SPLIT_STEPS, skill=skill)(GroomNeed(issue(), "split"))
     assert "A changed rule." in engine.prompts[1]
 
 
@@ -118,7 +119,9 @@ def test_a_checkout_without_the_section_gives_the_brief_alone(tmp_path: Path):
 def test_a_valid_split_proposal_is_posted(skill: Path):
     board = Board()
 
-    assert GroomProposer(board, Engine(split_answer("First half")), skill=skill)(GroomNeed(issue(), "split"))
+    assert GroomProposer(board, Engine(split_answer("First half")), split=SPLIT_STEPS, skill=skill)(
+        GroomNeed(issue(), "split")
+    )
     [comment] = board.comments["9"]
     assert "First half" in comment
 
@@ -126,7 +129,9 @@ def test_a_valid_split_proposal_is_posted(skill: Path):
 def test_a_valid_groom_proposal_is_posted(skill: Path):
     board = Board()
     body = BODY.replace("## Expected files\n\n- src/x.py\n\n", "")
-    proposer = GroomProposer(board, Engine("## Expected files\n\n- src/y.py\n"), skill=skill)
+    proposer = GroomProposer(
+        board, Engine("## Expected files\n\n- src/y.py\n"), split=SPLIT_STEPS, skill=skill
+    )
 
     assert proposer(GroomNeed(issue(body, labels=()), "groom", ("Expected files",))) is True
     [comment] = board.comments["9"]
@@ -136,7 +141,7 @@ def test_a_valid_groom_proposal_is_posted(skill: Path):
 def test_a_61_character_title_is_refused_and_nothing_is_posted(skill: Path):
     board = Board()
     title = "x" * 61
-    proposer = GroomProposer(board, Engine(split_answer(title)), skill=skill)
+    proposer = GroomProposer(board, Engine(split_answer(title)), split=SPLIT_STEPS, skill=skill)
     events: list[tuple[str, dict[str, object]]] = []
 
     served = groom_idle_lane(
@@ -152,7 +157,7 @@ def test_a_61_character_title_is_refused_and_nothing_is_posted(skill: Path):
 
 def test_a_60_character_title_passes():
     board = Board()
-    GroomProposer(board, Engine(split_answer("x" * 60)))(GroomNeed(issue(), "split"))
+    GroomProposer(board, Engine(split_answer("x" * 60)), split=SPLIT_STEPS)(GroomNeed(issue(), "split"))
     assert board.comments["9"]
 
 
@@ -160,7 +165,7 @@ def test_a_groom_answer_that_adds_a_fourth_criterion_is_refused(skill: Path):
     board = Board()
     body = BODY.replace("## Depends on\n\n- nothing\n", "")
     answer = "## Depends on\n\n- nothing\n\n- [ ] 3. Three.\n- [ ] 4. Four.\n"
-    proposer = GroomProposer(board, Engine(answer), skill=skill)
+    proposer = GroomProposer(board, Engine(answer), split=SPLIT_STEPS, skill=skill)
 
     with pytest.raises(GroomRefusedError, match="4 criteria, more than 3"):
         proposer(GroomNeed(issue(body, labels=()), "groom", ("Depends on",)))

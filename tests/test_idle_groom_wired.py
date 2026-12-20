@@ -23,6 +23,7 @@ from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
 from dev_org.core.split.proposal import SPLIT_MARKER, newest_proposal
 from dev_org.loop_wiring import merge_pass
+from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n\n"
@@ -127,13 +128,13 @@ def test_an_issue_that_already_has_a_proposal_is_passed_over():
     board = Board({"9": [f"older\n{SPLIT_MARKER}"]})
     engine = Engine(ANSWER)
 
-    assert GroomProposer(board, engine)(GroomNeed(split_issue(), "split")) is False
+    assert GroomProposer(board, engine, split=SPLIT_STEPS)(GroomNeed(split_issue(), "split")) is False
     assert engine.briefs == []
 
 
 def test_a_groom_need_gets_the_engine_s_sections_under_the_groom_marker():
     board = Board()
-    proposer = GroomProposer(board, Engine("## Expected files\n\n- src/y.py\n"))
+    proposer = GroomProposer(board, Engine("## Expected files\n\n- src/y.py\n"), split=SPLIT_STEPS)
 
     groom_issue = BoardIssue(external_id="9", title="issue 9", labels=split_issue().labels, body=BODY)
     assert proposer(GroomNeed(groom_issue, "groom", ("Expected files",))) is True
@@ -146,7 +147,7 @@ def test_an_unreadable_split_answer_is_refused_and_nothing_is_posted():
     board = Board()
 
     with pytest.raises(ValueError, match="not JSON"):
-        GroomProposer(board, Engine("no plan"))(GroomNeed(split_issue(), "split"))
+        GroomProposer(board, Engine("no plan"), split=SPLIT_STEPS)(GroomNeed(split_issue(), "split"))
     with pytest.raises(ValueError, match="no parts"):
-        split_comment("```json\n[]\n```")
+        split_comment("```json\n[]\n```", SPLIT_STEPS)
     assert board.comments == {}
