@@ -20,6 +20,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
   `errors.py`: reading what the engine reports and what it left out.
 - `checks.py`: running the project's local checks and the time kept for them.
+- `git_steps.py`: the runner's own git steps: pushing the branch, reading
+  its head, the `partial/` tag, the changed paths, and running `git`.
 - `scratch.py`: the scratch space alone: measuring its disk and /tmp, the
   doctor's warning, the loop's pause reason, and cleaning a dead attempt's
   scratch.
