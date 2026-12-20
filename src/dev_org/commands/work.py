@@ -322,8 +322,9 @@ def work(args: argparse.Namespace) -> int:
 
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
-        loop_merge_pass.loop_event_sink(),
-        ClaudeCodeDiagnosis(checkout=default_workspace()),
+        (journal := loop_merge_pass.loop_event_sink()),
+        # A worktree the session adds and leaves is removed and journaled (issue #2123).
+        ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
         service.CONFIG_DIR / "follow.jsonl",
     )
     # A step that ends the same way three times is stopped and gets its issue (issue #2027).
