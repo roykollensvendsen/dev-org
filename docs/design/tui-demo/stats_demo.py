@@ -24,6 +24,7 @@ This prototype is kept as written and is not held to the repository's lint.
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import os
@@ -36,6 +37,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from rich.table import Table
+from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -56,15 +59,33 @@ CHARTS = (
     ("red", "Main red"),
     ("diagnosed", "Failures diagnosed"),
 )
-WANTED = (
+WANTED = frozenset((
     b'"loop.picked"', b'"delivery.ended"', b'"pr.opened"', b'"pr.merged"', b'"loop.failed"',
     b'"delivery.waiting_on_ci"', b'"merge.rebase_blocked"', b'"loop.merge"', b'"loop.skipped"',
     b'"main.red"', b'"main.green"', b'"failure.diagnosed"', b'"delivery.ci_red"',
-)
+))
 
 
 def _when(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+SKIPPED = b'"loop.skipped"'
+
+
+def _field(line: bytes, key: bytes) -> str:
+    """One string field of a trace line, read without parsing the whole line."""
+    start = line.find(key)
+    if start < 0:
+        return ""
+    start += len(key)
+    end = start
+    while True:
+        end = line.index(b'"', end)
+        if line[end - 1 : end] != b"\\":
+            break
+        end += 1
+    return line[start:end].decode(errors="replace")
 
 
 # --------------------------------------------------------------------------- data
@@ -91,15 +112,38 @@ def read_record() -> Record:
     trace = config_dir() / "follow.jsonl"
     with trace.open("rb") as handle:
         for line in handle:
-            if not any(w in line[:60] for w in WANTED):
+            kind_at = line.find(b'"event_type": "', 0, 40)
+            if kind_at < 0:
                 continue
+            kind_end = line.find(b'"', kind_at + 15)
+            if line[kind_at + 14 : kind_end + 1] not in WANTED:
+                continue
+            head = line[: kind_end + 1]
             at = line.find(b'"occurred_at": "')
             if at < 0 or line[at + 16 : at + 35] < stamp:
                 continue
+            close = line.find(b'"', at + 16)
+            if close < 0:
+                continue  # a line cut short, as a crash can leave the last one
             try:
-                events.append(json.loads(line))
+                when = _when(line[at + 16 : close].decode())
             except ValueError:
                 continue
+            if SKIPPED in head:
+                # The loop writes one of these for every issue it passes over in
+                # every round: 95% of the record. Keep only what the skip chart
+                # needs, and drop a skip that is no bottleneck at once.
+                kind = skip_kind(_field(line, b'"reason": "'))
+                if kind is not None:
+                    events.append({"event_type": "loop.skipped", "at": when, "kind": kind,
+                                   "issue": _field(line, b'"external_id": "')})
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            event["at"] = when
+            events.append(event)
     prs: list[dict] = []
     cache = os.environ.get("DEVORG_STATS_PRS")
     try:
@@ -154,7 +198,7 @@ def merges(rec: Record) -> list[datetime]:
     got = [_when(p["mergedAt"]) for p in rec.prs if p.get("mergedAt")]
     if got:
         return sorted(got)
-    return sorted(_when(e["occurred_at"]) for e in rec.events if e["event_type"] == "pr.merged")
+    return sorted(e["at"] for e in rec.events if e["event_type"] == "pr.merged")
 
 
 def per_hour(times: list[datetime], hours: Hours) -> list[int]:
@@ -186,7 +230,7 @@ def rate_curve(times: list[datetime], hours: Hours, tau_h: float = 2.0) -> tuple
 def distinct_per_hour(rec: Record, hours: Hours, pick) -> list[int]:
     sets: list[set] = [set() for _ in range(hours.count)]
     for e in rec.events:
-        i = hours.index(_when(e["occurred_at"]))
+        i = hours.index(e["at"])
         if i is None:
             continue
         for key in pick(e):
@@ -220,8 +264,8 @@ def pr_states(rec: Record, hours: Hours) -> dict[str, list[float]]:
 def busy_intervals(rec: Record) -> list[tuple[datetime, datetime]]:
     started: dict[str, datetime] = {}
     spans = []
-    for e in sorted(rec.events, key=lambda e: e["occurred_at"]):
-        t = _when(e["occurred_at"])
+    for e in sorted(rec.events, key=lambda e: e["at"]):
+        t = e["at"]
         if e["event_type"] == "loop.picked":
             started[e["task_id"]] = t
         elif e["event_type"] in ("delivery.ended", "loop.failed") and e.get("task_id") in started:
@@ -258,7 +302,7 @@ def lanes(rec: Record, hours: Hours) -> tuple[list[float], list[float], int]:
 def outcomes(rec: Record, hours: Hours) -> dict[str, list[int]]:
     out = {"PR opened": [0] * hours.count, "draft or partial": [0] * hours.count, "failed": [0] * hours.count}
     for e in rec.events:
-        i = hours.index(_when(e["occurred_at"]))
+        i = hours.index(e["at"])
         if i is None:
             continue
         if e["event_type"] == "delivery.ended":
@@ -275,7 +319,7 @@ def outcomes(rec: Record, hours: Hours) -> dict[str, list[int]]:
 
 
 def _in(e: dict, start: datetime, end: datetime) -> bool:
-    return start <= _when(e["occurred_at"]) < end
+    return start <= e["at"] < end
 
 
 def starts_and_merges(rec: Record, start: datetime, end: datetime) -> tuple[int, int, int]:
@@ -288,11 +332,11 @@ def starts_and_merges(rec: Record, start: datetime, end: datetime) -> tuple[int,
 def red_spans(rec: Record) -> list[tuple[datetime, datetime]]:
     """Each stretch main stood red: from the first main.red to the next main.green (or now)."""
     spans, since = [], None
-    for e in sorted((e for e in rec.events if e["event_type"] in ("main.red", "main.green")), key=lambda e: e["occurred_at"]):
+    for e in sorted((e for e in rec.events if e["event_type"] in ("main.red", "main.green")), key=lambda e: e["at"]):
         if e["event_type"] == "main.red" and since is None:
-            since = _when(e["occurred_at"])
+            since = e["at"]
         elif e["event_type"] == "main.green" and since is not None:
-            spans.append((since, _when(e["occurred_at"])))
+            spans.append((since, e["at"]))
             since = None
     if since is not None:
         spans.append((since, rec.now))
@@ -336,7 +380,7 @@ def _vs(now: float, before: float, fmt: str, better_low: bool = False) -> str:
         colour = "dim"
     else:
         colour = "green" if (now < before) == better_low else "red"
-    return f"[b]{fmt.format(now)}[/b] [{colour}](before {fmt.format(before)})[/{colour}]"
+    return f"[b]{fmt.format(now)}[/b] [{colour}]({fmt.format(before)})[/{colour}]"
 
 
 def effect_line(rec: Record, hours: Hours) -> str:
@@ -349,13 +393,14 @@ def effect_line(rec: Record, hours: Hours) -> str:
     red_was, times_was = red_minutes(rec, hours.start - span, hours.start)
     fix, iss, none = diagnoses(rec, hours.start, end)
     fix_was, iss_was, none_was = diagnoses(rec, hours.start - span, hours.start)
-    return (
-        f"[b]Effect:[/b] merged per start {_vs(now_m / max(now_s, 1), was_m / max(was_s, 1), '{:.2f}')}"
-        f"   started again {_vs(now_again, was_again, '{:.0f}', better_low=True)}"
-        f"   main red {_vs(red_now, red_was, '{:.0f} min', better_low=True)} in {times_now} turns"
-        f"   diagnosed {_vs(fix + iss, fix_was + iss_was, '{:.0f}')}, fixed {fix}"
-        + (f", [red]{none} found no cause[/red]" if none else "")
-    )
+    cells = [
+        f"{_vs(now_m / max(now_s, 1), was_m / max(was_s, 1), '{:.2f}')} merged per start",
+        f"{_vs(now_again, was_again, '{:.0f}', better_low=True)} started again",
+        f"main red {_vs(red_now, red_was, '{:.0f} min', better_low=True)}, {times_now}×",
+        f"{_vs(fix + iss, fix_was + iss_was, '{:.0f}')} diagnosed, {fix} fixed"
+        + (f", [red]{none} no cause[/red]" if none else ""),
+    ]
+    return "  [dim]·[/dim]  ".join(cells)
 
 
 @dataclass
@@ -377,8 +422,8 @@ class Passage:
 def passages(rec: Record) -> list[Passage]:
     picked: dict[str, datetime] = {}
     opened: dict[str, tuple[str, datetime]] = {}
-    for e in sorted(rec.events, key=lambda e: e["occurred_at"]):
-        t = _when(e["occurred_at"])
+    for e in sorted(rec.events, key=lambda e: e["at"]):
+        t = e["at"]
         if e["event_type"] == "loop.picked":
             picked.setdefault(e["task_id"], t)
         elif e["event_type"] == "pr.opened" and e.get("task_id") in picked:
@@ -386,7 +431,7 @@ def passages(rec: Record) -> list[Passage]:
     merged_at = {str(p["number"]): _when(p["mergedAt"]) for p in rec.prs if p.get("mergedAt")}
     for e in rec.events:
         if e["event_type"] == "pr.merged":
-            merged_at.setdefault(str(e["payload"].get("pr")), _when(e["occurred_at"]))
+            merged_at.setdefault(str(e["payload"].get("pr")), e["at"])
     out = []
     for pr, (task, t_open) in opened.items():
         if pr in merged_at and merged_at[pr] >= t_open:
@@ -408,6 +453,7 @@ SKIP_IGNORED = ("epic", "already deli", "not a delivery", "closed", "not labelle
                 "already has an open pr", "is running in this loop", "draft waits on ci", "live session holds")
 
 
+@functools.cache
 def skip_kind(reason: str) -> str | None:
     low = reason.lower()
     if any(word in low for word in SKIP_IGNORED):
@@ -423,11 +469,9 @@ def skips(rec: Record, hours: Hours) -> dict[str, list[int]]:
     for e in rec.events:
         if e["event_type"] != "loop.skipped":
             continue
-        i = hours.index(_when(e["occurred_at"]))
-        kind = skip_kind(str(e["payload"].get("reason", "")))
-        if i is None or kind is None:
-            continue
-        sets[kind][i].add(e["payload"].get("external_id"))
+        i = hours.index(e["at"])
+        if i is not None:
+            sets[e["kind"]][i].add(e["issue"])
     return {k: [len(s) for s in v] for k, v in sets.items()}
 
 
@@ -438,7 +482,7 @@ def _fmt_h(h: float) -> str:
     return f"{h * 60:.0f} min" if h < 1 else f"{h:.1f} h"
 
 
-def bottleneck(rec: Record, hours: Hours) -> str:
+def bottleneck(rec: Record, hours: Hours) -> list[tuple[str, str]]:
     since = hours.start
     window_h = hours.count
     merged = [m for m in merges(rec) if m >= since]
@@ -450,7 +494,7 @@ def bottleneck(rec: Record, hours: Hours) -> str:
     failed = sum(ends["failed"]) / total_ends if total_ends else 0.0
     sk = skips(rec, hours)
     top_skip = max(sk.items(), key=lambda kv: sum(kv[1]), default=(None, []))
-    merge_passes = [e for e in rec.events if e["event_type"] == "loop.merge" and _when(e["occurred_at"]) >= since]
+    merge_passes = [e for e in rec.events if e["event_type"] == "loop.merge" and e["at"] >= since]
     stalled = sum(1 for e in merge_passes if str(e["payload"].get("pass", "")).startswith("no mergeable PR"))
     reasons = Counter()
     for e in merge_passes:
@@ -461,11 +505,12 @@ def bottleneck(rec: Record, hours: Hours) -> str:
     wait = statistics.median([p.wait_h for p in pas]) if pas else None
     rate = len(merged) / window_h
 
-    lines = [
-        effect_line(rec, hours),
-        f"[b]Last {window_h} h:[/b] {len(merged)} merged ({rate:.2f}/h)   lanes in use {use:.0%} of {capacity}"
-        f"   deliveries failed {failed:.0%}"
-        + (f"   median: engine {_fmt_h(eng)}, opened→merged {_fmt_h(wait)}" if eng is not None else ""),
+    span = f"last {window_h} h" if window_h < 168 else "last 7 days"
+    rows = [
+        (span.capitalize(), f"[b]{len(merged)}[/b] merged ({rate:.1f}/h)  [dim]·[/dim]  lanes busy [b]{use:.0%}[/b] of {capacity}"
+         f"  [dim]·[/dim]  [b]{failed:.0%}[/b] failed"
+         + (f"  [dim]·[/dim]  engine {_fmt_h(eng)}, opened→merged {_fmt_h(wait)}" if eng is not None else "")),
+        ("Vs before", effect_line(rec, hours)),
     ]
     findings: list[tuple[float, str]] = []
     if use < 0.6:
@@ -495,12 +540,27 @@ def bottleneck(rec: Record, hours: Hours) -> str:
         findings.append((1.0, "[red]Nothing merged in this window.[/red] Look in Flow (merge pass)."))
     findings.sort(reverse=True)
     if findings:
-        lines.append("[b]Bottleneck:[/b] " + findings[0][1])
-        for _, text in findings[1:3]:
-            lines.append("[dim]Also:[/dim] " + text)
+        rows.append(("Bottleneck", _finding(findings[0][1])))
+        rows.extend(("Also", _finding(text)) for _, text in findings[1:3])
     else:
-        lines.append("[green]No bottleneck stands out.[/green]")
-    return "\n".join(lines)
+        rows.append(("Bottleneck", "[green]none stands out[/green]"))
+    return rows
+
+
+def _finding(text: str) -> str:
+    """A finding with its pointer to the right tab set apart: what, then where to look."""
+    what, _, where = text.partition(" Look in ")
+    return what + (f"  [dim]→ {where.rstrip('.')}[/dim]" if where else "")
+
+
+def panel(rows: list[tuple[str, str]]) -> Table:
+    """The box under the chart: a label column and one line each, wrapped under its own text."""
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="bold", no_wrap=True, width=10)
+    grid.add_column(ratio=1)
+    for label, text in rows:
+        grid.add_row(label, Text.from_markup(text))
+    return grid
 
 
 # --------------------------------------------------------------------------- view
@@ -539,7 +599,8 @@ class StatsDemo(App):
 
     def __init__(self) -> None:
         super().__init__()
-        self.rec = read_record()
+        self.rec: Record | None = None
+        self._why: dict[int, Table] = {}
         self.chart = 0
         self.curve = False
         self.window = 0
@@ -550,7 +611,7 @@ class StatsDemo(App):
             for name in ("Now", "Board", "Flow", "History"):
                 with TabPane(name, id=name.lower()):
                     if name == "History":
-                        yield Static(self.history_text())
+                        yield Static("\n  Reading dev-org's record…", id="history-text")
                     else:
                         yield Static(f"\n  {name}: as in the main demo (docs/design/tui-demo/demo.py).")
             with TabPane("Stats", id="stats"):
@@ -571,7 +632,30 @@ class StatsDemo(App):
         pick = self.query_one("#pick", OptionList)
         pick.can_focus = False
         pick.highlighted = 0
+        self.load()
+
+    def load(self) -> None:
+        """Read the record off the screen's thread, so the window opens at once."""
+        self.query_one("#why", Static).update("[dim]Reading dev-org's record…[/dim]")
+        self.run_worker(self._read, thread=True, exclusive=True)
+
+    def _read(self) -> None:
+        rec = read_record()
+        why = {0: panel(bottleneck(rec, Hours.ending(rec.now, WINDOWS[0])))}
+        self.call_from_thread(self._loaded, rec, why)
+
+    def _loaded(self, rec: Record, why: dict[int, Table]) -> None:
+        self.rec, self._why = rec, why
+        self.query_one("#history-text", Static).update(self.history_text())
         self.draw()
+        self.run_worker(self._other_windows, thread=True, group="windows")
+
+    def _other_windows(self) -> None:
+        """Work out the box for the other windows too, so w answers at once."""
+        rec = self.rec
+        for w, hours in enumerate(WINDOWS):
+            if rec is self.rec and w not in self._why:
+                self._why[w] = panel(bottleneck(rec, Hours.ending(rec.now, hours)))
 
     def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
         self.chart = event.option_index
@@ -600,11 +684,12 @@ class StatsDemo(App):
         self.draw()
 
     def action_reload(self) -> None:
-        self.rec = read_record()
-        self.draw()
-        self.notify("Read the record again")
+        self.load()
+        self.notify("Reading the record again")
 
     def draw(self) -> None:
+        if self.rec is None:
+            return
         hours = Hours.ending(self.rec.now, WINDOWS[self.window])
         plot = self.query_one("#plot", PlotextPlot)
         plt = plot.plt
@@ -617,7 +702,9 @@ class StatsDemo(App):
         plt.xticks(xs, labels)
         plt.xlim(0, hours.count)
         plot.refresh()
-        self.query_one("#why", Static).update(bottleneck(self.rec, hours))
+        if self.window not in self._why:
+            self._why[self.window] = panel(bottleneck(self.rec, hours))
+        self.query_one("#why", Static).update(self._why[self.window])
 
     def _draw_merges(self, plt, hours: Hours) -> None:
         times = merges(self.rec)
