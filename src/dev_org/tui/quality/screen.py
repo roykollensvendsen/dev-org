@@ -24,11 +24,13 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
+from dev_org.state import forms
 from dev_org.tui import quality_head
 from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality import rows as quality_rows
+from dev_org.tui.quality import trend as quality_trend
 from dev_org.tui.quality.table import QualityTable
 
 if TYPE_CHECKING:
@@ -63,7 +65,13 @@ async def read_quality() -> dict[str, Any]:
         doc = await asyncio.to_thread(quality.latest, root)
     except OSError, ValueError:
         return {}
-    return doc if isinstance(doc, dict) else {}
+    if not isinstance(doc, dict):
+        return {}
+    try:
+        history = await asyncio.to_thread(quality.read_history, forms.quality_history_file())
+    except OSError, ValueError:
+        history = []
+    return {**doc, "history": history}
 
 
 class Explain(ModalScreen[None]):
@@ -118,7 +126,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("S", "sort(-1)", "sort ←"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
-    BUILT = ("Summary", "Modules", LAYERS, quality_jobs.VIEW)
+    BUILT = ("Summary", "Modules", LAYERS, quality_jobs.VIEW, quality_trend.COVERAGE, quality_trend.TREND)
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -176,6 +184,8 @@ class QualityTab(Vertical, can_focus=True):
             "Modules": quality_modules.title(self.doc),
             LAYERS: quality_layers.TITLE,
             quality_jobs.VIEW: quality_jobs.title(self.doc),
+            quality_trend.COVERAGE: quality_trend.coverage_title(self.doc),
+            quality_trend.TREND: quality_trend.trend_title(self.doc.get("history") or []),
         }
         text = titles.get(self.view, quality_head.TITLE)
         self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
@@ -212,6 +222,10 @@ class QualityTab(Vertical, can_focus=True):
             ]
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
+        if self.view == quality_trend.COVERAGE:
+            return quality_trend.columns(quality_trend.COVERAGE_COLUMNS)
+        if self.view == quality_trend.TREND:
+            return quality_trend.columns(quality_trend.TREND_COLUMNS)
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
@@ -222,6 +236,10 @@ class QualityTab(Vertical, can_focus=True):
             return list(quality_modules.rows(self.doc, self.sort_on))
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.rows(self.doc, self.open_mods))
+        if self.view == quality_trend.COVERAGE:
+            return list(quality_trend.least_covered(self.doc))
+        if self.view == quality_trend.TREND:
+            return list(quality_trend.trend_rows(self.doc.get("history") or []))
         if self.view == LAYERS:
             return self.layer_grid().rows
         return list(quality_rows.tree(self.doc, self.open_layers))
