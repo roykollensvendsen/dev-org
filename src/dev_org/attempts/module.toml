@@ -18,4 +18,6 @@ uses = [
     "dev_org.core.slice_parser",
     "dev_org.gateway:gateway@1",
     "dev_org.state.forms",
+    "dev_org.state.models",
+    "dev_org.state.store",
 ]

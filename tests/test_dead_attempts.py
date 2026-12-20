@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org import service
+from dev_org.attempts import settle
 from dev_org.commands import status as status_module
 from dev_org.core.board import BoardIssue
 from dev_org.state.models import Attempt, Event, Task
@@ -101,39 +102,39 @@ def _story() -> tuple[InMemoryStore, Attempt, Attempt, Attempt]:
 
 def test_a_live_attempt_counts_as_running() -> None:
     store, live, _within, _long_ago = _story()
-    answers = service.attempt_answers(store.events_for_attempt(live.id), NOW)
+    answers = settle.attempt_answers(store.events_for_attempt(live.id), NOW)
     assert answers
-    assert service.attempt_running(live, now=NOW, answers=answers)
-    assert service.settle_dead_attempt(store, live, now=NOW, answers=answers) is live
+    assert settle.attempt_running(live, now=NOW, answers=answers)
+    assert settle.settle_dead_attempt(store, live, now=NOW, answers=answers) is live
     assert _status(store, live.id) == "running"
 
 
 def test_an_attempt_that_died_within_its_claim_is_not_running_and_not_yet_ended() -> None:
     store, _live, within, _long_ago = _story()
-    answers = service.attempt_answers(store.events_for_attempt(within.id), NOW)
+    answers = settle.attempt_answers(store.events_for_attempt(within.id), NOW)
     assert not answers
-    assert not service.attempt_running(within, now=NOW, answers=answers)
+    assert not settle.attempt_running(within, now=NOW, answers=answers)
     # The claim still holds, so nothing is written yet.
-    service.settle_dead_attempt(store, within, now=NOW, answers=answers)
+    settle.settle_dead_attempt(store, within, now=NOW, answers=answers)
     assert _status(store, within.id) == "running"
 
 
 def test_an_attempt_that_died_long_ago_is_written_as_ended() -> None:
     store, _live, _within, long_ago = _story()
-    answers = service.attempt_answers(store.events_for_attempt(long_ago.id), NOW)
+    answers = settle.attempt_answers(store.events_for_attempt(long_ago.id), NOW)
     assert not answers
-    ended = service.settle_dead_attempt(store, long_ago, now=NOW, answers=answers)
+    ended = settle.settle_dead_attempt(store, long_ago, now=NOW, answers=answers)
     assert ended.status == "failed"
     assert ended.ended_at == NOW
     assert _status(store, long_ago.id) == "failed"
     died = [event for event in store.events_for_attempt(long_ago.id) if event.event_type == "attempt.died"]
-    assert [event.payload["reason"] for event in died] == [service.DIED_NO_ENDING]
+    assert [event.payload["reason"] for event in died] == [settle.DIED_NO_ENDING]
 
 
 def test_an_attempt_past_its_claim_whose_session_answers_is_left_alone() -> None:
     store = InMemoryStore()
     attempt = _running(store, "4", started=NOW - timedelta(hours=2), events=[])
-    assert service.settle_dead_attempt(store, attempt, now=NOW, answers=True) is attempt
+    assert settle.settle_dead_attempt(store, attempt, now=NOW, answers=True) is attempt
     assert _status(store, attempt.id) == "running"
 
 
@@ -152,3 +153,10 @@ def test_the_overview_counts_only_the_live_attempt_as_running() -> None:
     entry = next(entry for entry in blocks["next"] if entry[0].external_id == "3")
     view = status_module._View(now=NOW, width=80, ascii_marks=True, store=store)  # noqa: SLF001 - the overview's own classification
     assert status_module._state_line(entry[0], entry[1], "died", view) == "died, no ending recorded"  # noqa: SLF001 - the overview's own classification
+
+
+def test_the_four_settle_functions_live_in_the_attempts_module() -> None:
+    names = ("attempt_claim_live", "attempt_answers", "attempt_running", "settle_dead_attempt")
+    for name in names:
+        assert getattr(settle, name).__module__ == "dev_org.attempts.settle"
+        assert not hasattr(service, name)

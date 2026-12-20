@@ -11,10 +11,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view
+from dev_org.attempts.settle import DIED_NO_ENDING
 from dev_org.commands.status import health_gather as _health
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
 from dev_org.core import board as board_core
-from dev_org.service import DIED_NO_ENDING
 
 if TYPE_CHECKING:
     from datetime import datetime
