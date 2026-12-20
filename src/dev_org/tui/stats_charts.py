@@ -24,7 +24,41 @@ STAGE_PARTS = (
     ("ci_min", "CI on GitHub", "blue"),
     ("wait_min", WAIT, "orange"),
 )
-OUTCOME_COLOURS = ["green", "yellow", "red"]
+Rgb = tuple[int, int, int]
+BLUE, GREEN, YELLOW, RED = (90, 140, 255), (120, 210, 80), (235, 200, 60), (235, 70, 70)
+CYAN, ORANGE, PURPLE = (80, 210, 220), (250, 150, 40), (170, 120, 255)
+PINK, GREY = (240, 110, 200), (150, 150, 150)
+#: The colour of each line by its name, as in the demo, so a name keeps it in every window.
+SERIES_COLOURS: dict[str, Rgb] = {
+    # PRs by state
+    "open": BLUE,
+    "waiting on CI": YELLOW,
+    "in conflict": RED,
+    "held for you": PINK,
+    # How deliveries end
+    "PR opened": GREEN,
+    "draft or partial": YELLOW,
+    "failed": RED,
+    # Why not picked
+    "lanes full": BLUE,
+    "files held by an open PR": ORANGE,
+    "waits for another issue": PURPLE,
+    "waits for the owner": PINK,
+    "waits for you": PINK,
+    "too big": RED,
+    "too big, must be split": RED,
+    "issue not ready": YELLOW,
+    "other": GREY,
+}
+#: Colours handed in this order to a name without its own.
+SPARE_COLOURS: tuple[Rgb, ...] = (CYAN, GREEN, ORANGE, PURPLE, PINK, BLUE, YELLOW, RED, GREY)
+
+
+def colours(names: list[str]) -> list[Rgb]:
+    """A colour for each name: its own if it has one, else a spare no other line here uses."""
+    out = [SERIES_COLOURS.get(n) for n in names]
+    spare = [c for c in SPARE_COLOURS if c not in out]
+    return [c or spare.pop(0) for c in out]
 
 
 def _part(doc: dict[str, object], key: str) -> dict[str, Any]:
@@ -46,8 +80,9 @@ def draw_states(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     """PRs open, waiting on CI, in conflict and held for the owner, one line each per hour."""
     del curve  # always lines, as in the demo
     plt = plot.plt
-    for name, ys in _part(doc, "states").items():
-        plt.plot(_hour_xs(len(ys)), ys, marker="braille", label=name)
+    states = _part(doc, "states")
+    for (name, ys), colour in zip(states.items(), colours(list(states)), strict=True):
+        plt.plot(_hour_xs(len(ys)), ys, marker="braille", label=name, color=colour)
     plt.ylabel("PRs")
 
 
@@ -59,7 +94,8 @@ def draw_lanes(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
     in_use = [int(n) for n in lanes.get("in_use", [])]
     steps = int(lanes.get("per_hour_steps", 12)) or 12
     capacity = int(lanes.get("capacity", 1)) or 1
-    plt.plot([s / steps for s in range(len(in_use))], in_use, marker="braille", label="lanes working")
+    xs = [s / steps for s in range(len(in_use))]
+    plt.plot(xs, in_use, marker="braille", label="lanes working", color=BLUE)
     plt.hline(capacity, "red")
     plt.ylim(0, capacity + 1)
     plt.ylabel(f"of {capacity}")
@@ -72,11 +108,12 @@ def draw_outcomes(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> 
     if not data:
         return
     xs = _hour_xs(len(next(iter(data.values()))))
+    tints = colours(list(data))
     if curve:
-        for name, ys in data.items():
-            plt.plot(xs, ys, marker="braille", label=name)
+        for (name, ys), colour in zip(data.items(), tints, strict=True):
+            plt.plot(xs, ys, marker="braille", label=name, color=colour)
     else:
-        _stacked(plot)(xs, list(data.values()), labels=list(data), width=0.8, color=OUTCOME_COLOURS)
+        _stacked(plot)(xs, list(data.values()), labels=list(data), width=0.8, color=tints)
     plt.ylabel("deliveries")
 
 
@@ -93,12 +130,12 @@ def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     parts = [p if len(p) == n_blocks else [0.0] * n_blocks for p in parts]
     xs = [i * block + block / 2 for i in range(n_blocks)]
     labels = [label for _, label, _ in STAGE_PARTS]
-    colours = [colour for _, _, colour in STAGE_PARTS]
+    tints = [colour for _, _, colour in STAGE_PARTS]
     if curve:
-        for ys, label, colour in zip(parts, labels, colours, strict=True):
+        for ys, label, colour in zip(parts, labels, tints, strict=True):
             plt.plot(xs, ys, marker="braille", label=label, color=colour)
     else:
-        _stacked(plot)(xs, parts, labels=labels, width=block * 0.55, color=colours)
+        _stacked(plot)(xs, parts, labels=labels, width=block * 0.55, color=tints)
     top = max([sum(col) for col in zip(*parts, strict=True)] + [1])
     for x, n in zip(xs, counts, strict=False):
         if n:
@@ -117,11 +154,13 @@ def draw_skips(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
         return
     ordered = sorted(data.items(), key=lambda kv: -sum(kv[1]))[:5]
     xs = _hour_xs(len(ordered[0][1]))
+    names = [k for k, _ in ordered]
+    tints = colours(names)
     if curve:
-        for name, ys in ordered:
-            plt.plot(xs, ys, marker="braille", label=name)
+        for (name, ys), colour in zip(ordered, tints, strict=True):
+            plt.plot(xs, ys, marker="braille", label=name, color=colour)
     else:
-        _stacked(plot)(xs, [v for _, v in ordered], labels=[k for k, _ in ordered], width=0.8)
+        _stacked(plot)(xs, [v for _, v in ordered], labels=names, width=0.8, color=tints)
     plt.ylabel("issues not picked")
 
 
