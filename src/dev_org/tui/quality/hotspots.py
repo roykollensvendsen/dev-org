@@ -8,7 +8,7 @@ what dev-org cleans next and why.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from rich.text import Text
 
@@ -76,10 +76,11 @@ def _header(label: str, doc: dict[str, Any]) -> str:
 
 def columns(doc: dict[str, Any] | None = None) -> list[tuple[Text, int]]:
     """Every column's header and width; the numbers are right-aligned."""
-    return [
-        (Text(_header(label, doc or {}), justify="left" if label in ("module", "cleanup") else "right"), width)
-        for label, width in COLUMNS
-    ]
+    return [(Text(_header(label, doc or {}), justify=_justify(label)), width) for label, width in COLUMNS]
+
+
+def _justify(label: str) -> Literal["left", "right"]:
+    return "left" if label in ("module", "cleanup") else "right"
 
 
 def _then(module: str, dens: float, history: dict[str, Any]) -> Text:
