@@ -559,15 +559,6 @@ loop_restart_overdue() {
     return 0
 }
 
-#: Kill only the loop's own processes, never the watch's shell: pkill -f
-#: would match the watch command itself when the pattern overlaps. Shared by
-#: the stuck-loop kill and the refusing code-advance kill so both take the
-#: same process down (issue #597).
-kill_loop_processes() {
-    for p in $(pgrep -f "python.*dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
-    for p in $(pgrep -f "uv run dev-org work --loop"); do kill -9 "$p" 2>/dev/null; done
-}
-
 loop_running() {
     pgrep -f "$LOOP_PATTERN" >/dev/null 2>&1
 }
@@ -1200,22 +1191,8 @@ ensure_loop_healthy() {
     fi
 }
 
-#: Where the loop leaves its exit code when it ends (issue #1826).
-LOOP_EXIT="${LOOP_EXIT:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-exit}"
-
-#: Log how the old loop ended before a new one starts: its exit code from
-#: the file it left, and the reason of the newest `loop.stopped` on the
-#: trace. A loop killed outright leaves no file, so its code is unknown.
-log_old_loop_end() {
-    local code="unknown" reason
-    if [ -f "$LOOP_EXIT" ]; then
-        code=$(sed -n 's/^code=//p' "$LOOP_EXIT" | tail -1)
-        rm -f "$LOOP_EXIT"
-    fi
-    reason=$(grep '"loop.stopped"' "$LOOP_EVENTS" 2>/dev/null | tail -1 \
-        | sed -n 's/.*"reason": *"\(\([^"\\]\|\\.\)*\)".*/\1/p')
-    log "old loop ended: exit code ${code:-unknown}; reason: ${reason:-none on the trace}"
-}
+#: The loop's pid record, its kill and its end report (issue #2256).
+. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || true
 
 start_loop() {
     log_old_loop_end
@@ -1230,7 +1207,8 @@ start_loop() {
     # DEVORG_RESTART_OWNER tells the loop this watch alone restarts it on new
     # code, once per RESTART_MIN_PERIOD, so the loop's own code watch stays off
     # (issue #1662: two restarters restarted it three times in 30 minutes).
-    (cd "$DEV_ORG_HOME" && exec env -u OPENAI_API_KEY DEVORG_RESTART_OWNER=night-watch nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null &)
+    # The pid is recorded so a kill takes only this loop (issue #2256).
+    (cd "$DEV_ORG_HOME" || exit; exec env -u OPENAI_API_KEY DEVORG_RESTART_OWNER=night-watch nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null & record_loop_pid "$!")
     write_loop_code_state "started=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)"
     log "loop started"
 }

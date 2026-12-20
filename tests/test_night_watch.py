@@ -162,3 +162,70 @@ def test_an_unsyncable_rig_waits_ten_minutes_before_the_next_start(tmp_path: pat
     (tmp_path / "stale-sync-hold").write_text("1\n", encoding="utf-8")
     assert _run(tmp_path, _ROUND, rig=rig) == "started=1"
     assert "hold over; trying the loop again" in _log(tmp_path)
+
+
+def _own_loop(tmp_path: pathlib.Path, body: str) -> str:
+    """Source the watch's own-loop helpers in throwaway state and run ``body``."""
+    shell = (
+        f'LOG="{tmp_path}/night-watch.log"\nLOOP_EVENTS="{tmp_path}/follow.jsonl"\n'
+        f'LOOP_PID_FILE="{tmp_path}/loop-pid"\nLOOP_EXIT="{tmp_path}/loop-exit"\n'
+        'log() { printf "%s\\n" "$*" >>"$LOG"; }\n'
+        f'. "{ROOT}/scripts/night-watch-loop-pid.sh"\n{body}\n'
+    )
+    done = subprocess.run(["bash", "-c", shell], capture_output=True, text=True, timeout=30, check=False)
+    return done.stdout.strip()
+
+
+def _stopped(tmp_path: pathlib.Path, at: str, reason: str) -> None:
+    event = {"event": "loop.stopped", "occurred_at": at, "payload": {"reason": reason}}
+    (tmp_path / "follow.jsonl").write_text(json.dumps(event) + "\n", encoding="utf-8")
+
+
+def test_the_old_loop_end_names_a_reason_written_after_it_started(tmp_path: pathlib.Path) -> None:
+    """Issue #2256 AC1: a `loop.stopped` written after the loop started is its reason."""
+    (tmp_path / "loop-pid").write_text("pid=1\nstarted=1766264700\n", encoding="utf-8")
+    _stopped(tmp_path, "2025-12-20T21:10:00+00:00", "drain after a new rig")
+    _own_loop(tmp_path, "log_old_loop_end")
+    assert _log(tmp_path) == "old loop ended: exit code unknown; reason: drain after a new rig\n"
+
+
+def test_an_earlier_loops_reason_is_not_blamed_for_a_kill(tmp_path: pathlib.Path) -> None:
+    """Issue #2256 AC1: a `loop.stopped` from before the loop started says it was likely killed."""
+    (tmp_path / "loop-pid").write_text("pid=1\nstarted=1766264700\n", encoding="utf-8")
+    _stopped(tmp_path, "2025-12-20T21:04:00+00:00", "drain after a new rig")
+    _own_loop(tmp_path, "log_old_loop_end")
+    log = _log(tmp_path)
+    assert "drain after a new rig" not in log
+    assert log == "old loop ended: exit code unknown; reason: none written after it started, likely killed\n"
+
+
+def _fake_loop() -> subprocess.Popen[bytes]:
+    """A process whose command line reads like the loop's, without being it."""
+    cmd = ["bash", "-c", 'exec -a "python dev-org work --loop --interval 60" sleep 60']
+    return subprocess.Popen(cmd)
+
+
+def test_the_kill_takes_only_the_recorded_loop(tmp_path: pathlib.Path) -> None:
+    """Issue #2256 AC2: a second process with the same command line survives the kill."""
+    own, other = _fake_loop(), _fake_loop()
+    try:
+        _own_loop(tmp_path, f"sleep 0.3; record_loop_pid {own.pid}; kill_loop_processes")
+        assert own.wait(timeout=10) == -9
+        assert other.poll() is None
+        assert f"killed own loop (pid {own.pid})" in _log(tmp_path)
+    finally:
+        for proc in (own, other):
+            proc.kill()
+            proc.wait()
+
+
+def test_the_kill_without_a_recorded_loop_kills_nothing(tmp_path: pathlib.Path) -> None:
+    """Issue #2256 AC2: with no pid on record, no process is killed by its command line."""
+    other = _fake_loop()
+    try:
+        _own_loop(tmp_path, "sleep 0.3; kill_loop_processes")
+        assert other.poll() is None
+        assert "kill skipped: no live loop recorded by this watch" in _log(tmp_path)
+    finally:
+        other.kill()
+        other.wait()

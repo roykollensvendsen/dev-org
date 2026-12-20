@@ -1,0 +1,81 @@
+# shellcheck shell=bash
+# Sourced by scripts/night-watch.sh: the watch knows its own loop by the pid
+# it recorded when it started that loop, and nothing else (issue #2256).
+#
+# On 20 December the loop was killed outright twice while main stood still.
+# The watch used to kill every process on the machine matching the loop's
+# command line, so any copy of the watch (a test harness in a delivery's
+# checks) could take the real loop down. It also logged the newest
+# `loop.stopped` on the trace as the dead loop's reason, even when that event
+# was written by an earlier loop. Uses the watch's ``log`` and ``LOOP_EVENTS``.
+
+#: Where the watch records the pid and start time of the loop it started.
+LOOP_PID_FILE="${LOOP_PID_FILE:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-pid}"
+#: Where the loop leaves its exit code when it ends (issue #1826).
+LOOP_EXIT="${LOOP_EXIT:-${DEVORG_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/dev-org}/loop-exit}"
+
+#: Record the pid of the loop the watch just started, and when it started.
+record_loop_pid() {
+    mkdir -p "$(dirname "$LOOP_PID_FILE")"
+    printf 'pid=%s\nstarted=%s\n' "$1" "$(date +%s)" >"$LOOP_PID_FILE"
+}
+
+recorded_loop_field() {
+    sed -n "s/^$1=//p" "$LOOP_PID_FILE" 2>/dev/null | tail -1
+}
+
+#: Whether a pid is a live loop process (guards against a reused pid).
+is_loop_process() {
+    tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null | grep -q -- "dev-org work --loop"
+}
+
+#: The recorded pid and those of its descendants that run the loop command,
+#: children first. Engine sessions under the loop do not match and are spared.
+own_loop_pids() {
+    local pid="$1" child
+    for child in $(pgrep -P "$pid" 2>/dev/null); do own_loop_pids "$child"; done
+    is_loop_process "$pid" && echo "$pid"
+    return 0
+}
+
+#: Kill only the loop this watch started, found by its recorded pid. Never a
+#: pattern over every process on the machine: a second loop with the same
+#: command line (another rig, a test harness) is left alone.
+kill_loop_processes() {
+    local pid p
+    pid=$(recorded_loop_field pid)
+    if [ -z "$pid" ] || ! is_loop_process "$pid"; then
+        log "kill skipped: no live loop recorded by this watch (pid ${pid:-none})"
+        return 0
+    fi
+    for p in $(own_loop_pids "$pid"); do kill -9 "$p" 2>/dev/null; done
+    log "killed own loop (pid $pid)"
+}
+
+#: The reason of the newest `loop.stopped` written at or after ``$1`` (epoch
+#: seconds), or nothing when no such event is on the trace.
+stop_reason_since() {
+    local since="$1" line at
+    [ -n "$since" ] || return 0
+    while IFS= read -r line; do
+        at=$(printf '%s' "$line" | sed -n 's/.*"occurred_at": *"\([^"]*\)".*/\1/p')
+        at=$(date -d "$at" +%s 2>/dev/null || echo 0)
+        [ "$at" -ge "$since" ] || continue
+        printf '%s' "$line" | sed -n 's/.*"reason": *"\(\([^"\\]\|\\.\)*\)".*/\1/p'
+        return 0
+    done < <(grep '"loop.stopped"' "$LOOP_EVENTS" 2>/dev/null | tail -20 | tac)
+}
+
+#: Log how the old loop ended before a new one starts: its exit code from the
+#: file it left, and the reason of a `loop.stopped` written after it started.
+#: A loop killed outright leaves neither, so the log says it was likely killed
+#: rather than blaming an earlier loop's reason.
+log_old_loop_end() {
+    local code="unknown" reason
+    if [ -f "$LOOP_EXIT" ]; then
+        code=$(sed -n 's/^code=//p' "$LOOP_EXIT" | tail -1)
+        rm -f "$LOOP_EXIT"
+    fi
+    reason=$(stop_reason_since "$(recorded_loop_field started)")
+    log "old loop ended: exit code ${code:-unknown}; reason: ${reason:-none written after it started, likely killed}"
+}
