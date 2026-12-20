@@ -12,6 +12,11 @@ there broke every delivery. It gets its own worktree, made from
 a lock file while it runs, so one session runs on the machine at a time,
 across every loop.
 
+A session may still add a worktree of its own, to try a hypothesis in a
+clean checkout (issue #2123). Every worktree added while it ran that is not
+under the deliveries' work folder is removed and pruned when it ends, and
+``diagnosis.scratch_removed`` journals the paths.
+
 A session that is missing, fails or runs past its time gives an empty answer
 rather than raising: the policy then records the diagnosis as ``none``, and
 the loop that journaled the failure goes on.
@@ -24,19 +29,22 @@ import fcntl
 import shutil
 import subprocess
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from pathlib import Path
+    from collections.abc import Callable, Iterator
 
 #: The longest one diagnosis session may run before it is cut.
 SESSION_TIMEOUT_S = 1800
 
 #: The branch the session's worktree is made from.
 BASE = "origin/main"
+
+#: The trace event that names the worktrees a session added and left behind.
+SCRATCH_REMOVED = "diagnosis.scratch_removed"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -64,12 +72,14 @@ class ClaudeCodeDiagnosis:
         *,
         work: Path | None = None,
         lock: Path | None = None,
+        on_event: Callable[[str, dict[str, object]], None] | None = None,
     ) -> None:
-        """Hold the checkout to branch from, where the worktree goes, the lock and the time limit."""
+        """Hold the checkout, where the worktree goes, the lock, the time limit and the journal."""
         self.checkout = checkout
         self.timeout_s = timeout_s
         self.work = work
         self.lock = lock
+        self.on_event = on_event
 
     def diagnose(self, prompt: str) -> str:
         """The session's final text, or an empty string when it gave none."""
@@ -81,12 +91,21 @@ class ClaudeCodeDiagnosis:
             return run_session(prompt, None, self.timeout_s)
         lock = self.lock if self.lock is not None else forms.diagnosis_lock_file()
         work = self.work if self.work is not None else forms.diagnosis_work_dir()
+        deliveries = work.parent  # the deliveries' work folder, which holds the diagnosis folder
         with one_on_the_machine(lock):
+            before = worktrees(self.checkout)
             try:
                 with own_worktree(self.checkout, work) as tree:
                     return run_session(prompt, tree, self.timeout_s)
             except subprocess.SubprocessError, OSError:
                 return ""
+            finally:
+                self.journal(remove_scratch(self.checkout, before, deliveries))
+
+    def journal(self, removed: list[str]) -> None:
+        """Journal the worktrees a session left behind, when there were any."""
+        if removed and self.on_event is not None:
+            self.on_event(SCRATCH_REMOVED, {"paths": removed})
 
 
 @contextlib.contextmanager
@@ -116,6 +135,29 @@ def own_worktree(checkout: Path, work: Path) -> Iterator[Path]:
         shutil.rmtree(tree, ignore_errors=True)
         with contextlib.suppress(subprocess.SubprocessError, OSError):
             _git(checkout, "worktree", "prune")
+
+
+def worktrees(checkout: Path) -> set[Path]:
+    """The worktrees the shared repository lists; none when it cannot be read."""
+    try:
+        listing = _git(checkout, "worktree", "list", "--porcelain")
+    except subprocess.SubprocessError, OSError:
+        return set()
+    lines = listing.splitlines()
+    return {Path(line.removeprefix("worktree ")) for line in lines if line.startswith("worktree ")}
+
+
+def remove_scratch(checkout: Path, before: set[Path], deliveries: Path) -> list[str]:
+    """Remove and prune each worktree added since ``before`` that is not a delivery's; their paths."""
+    added = sorted(tree for tree in worktrees(checkout) - before if not tree.is_relative_to(deliveries))
+    for tree in added:
+        with contextlib.suppress(subprocess.SubprocessError, OSError):
+            _git(checkout, "worktree", "remove", "--force", str(tree))
+        shutil.rmtree(tree, ignore_errors=True)
+    if added:
+        with contextlib.suppress(subprocess.SubprocessError, OSError):
+            _git(checkout, "worktree", "prune")
+    return [str(tree) for tree in added]
 
 
 def run_session(prompt: str, cwd: Path | None, timeout_s: int) -> str:
