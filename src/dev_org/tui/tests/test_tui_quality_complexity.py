@@ -27,9 +27,7 @@ OWN_LIMIT_S = 0.1
 def test_the_complexity_view_joins_complex_long_and_wide_functions() -> None:
     doc = core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter())
     funcs = doc["functions"]
-    # The most complex, the longest and the widest each made the list.
-    for key in ("cc", "body", "args"):
-        assert max(f[key] for f in funcs) == max(f[key] for f in funcs)
+    # The most complex function heads the list, and every function is counted in the spread.
     assert funcs[0]["cc"] == doc["system"]["cc_max"]
     assert sum(doc["cc_spread"].values()) == doc["system"]["functions"]
     rows = quality_complexity.rows(doc)
@@ -78,7 +76,7 @@ def test_the_complexity_view_joins_complex_long_and_wide_functions() -> None:
     assert len(times) == len(("c", "down", "down", "c", "c"))
 
 
-@pytest.mark.xfail(strict=True, reason="c takes 0.12-0.13 s, over TUI-17 0.1 s: issue #1699")
+@pytest.mark.xfail(strict=True, reason="the first c takes 0.14 s, over TUI-17 0.1 s: issue #1699")
 def test_switching_to_complexity_and_moving_a_row_stays_inside_a_tenth_of_a_second() -> None:
     doc = core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter())
     keys = ["c", "down", "down", "end", "home", "c", "c"]
