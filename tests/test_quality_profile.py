@@ -205,3 +205,34 @@ def test_the_composition_modules_share_the_service_layer() -> None:
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
     assert upward["loop_wiring"] == 0
+
+
+MODULE_MAP = SOURCE.parents[1] / "docs" / "design" / "module-map.md"
+
+# Cut out of the service before issue #2058, still in the bottom layer, and
+# left for their own issue: reclassifying them is outside issue #2058.
+LEFT_IN_THE_BOTTOM_LAYER = frozenset({"sinks", "steer"})
+
+
+def _folders_cut_out_of_the_service() -> set[str]:
+    """The top folder each service slice (S1, S2, ...) of the module map moves code into."""
+    folders = set()
+    for line in MODULE_MAP.read_text().splitlines():
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) > 3 and cells[1][:1] == "S" and cells[1][1:].isdigit():
+            folders.add(cells[3].split(",")[0].split("/")[0])
+    return folders
+
+
+def test_no_module_cut_out_of_the_service_falls_to_the_bottom_layer() -> None:
+    """A slice that leaves the service is measured in a named layer (issue #2058).
+
+    In the default layer every import it keeps from the service counts as
+    upward, so moving code out of ``service.py`` would fail the quality
+    ratchet on that count alone, as it did for the loop wiring.
+    """
+    folders = _folders_cut_out_of_the_service()
+    assert {"attempts", "loop_wiring"} <= folders
+    profile = quality_profile.CLEAN
+    fallen = {f for f in folders if profile.layer_of(f) == profile.default_layer}
+    assert fallen <= LEFT_IN_THE_BOTTOM_LAYER
