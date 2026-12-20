@@ -12,6 +12,7 @@ import pytest
 from dev_org.commands import who
 from dev_org.core import maintainers
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.workspace import rebase
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -171,7 +172,8 @@ def _mandate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str]) 
     issue: dict[str, object] = {"title": "t", "body": body, "labels": ["ready"]}
     engine = _Engine(root)
     runner = DeliveryRunner(workspace=root, gateway=cast("Any", object()), engine=cast("Any", engine))
-    for name in ("_record_checks_time_reserve", "_record_session_usage", "_rebase_onto_main"):
+    monkeypatch.setattr(rebase, "rebase_onto_main", lambda *_, **__: None)
+    for name in ("_record_checks_time_reserve", "_record_session_usage"):
         monkeypatch.setattr(runner, name, lambda **_: None)
     monkeypatch.setattr(runner, "_engine_work_budget_s", lambda: 30)
     monkeypatch.setattr(runner, "_read_engine_report", lambda: None)
