@@ -17,7 +17,13 @@ this folder (slice M1, issue #1637).
 - `model.py`: the status, the pull request, the policy, the state and its store.
 - `conflicts.py`: `classify_conflict` and `ConflictResolutionGateway`, how a
   conflicted pull request is sorted and repaired.
-- `service.py`: the service that runs the gates and arms a merge.
+- `service.py`: `MergeService`, which wires the steps below together and
+  holds the gateway, the policy and the durable state.
+- `gates.py`: `Gates`, the checks that decide whether one pull request may
+  be armed; they only decide, never act (slice M2, issue #2185).
+- `conflict_pass.py`: `ConflictPass`, the step that repairs one conflicted
+  own pull request per pass, by regenerating machine-written files or
+  closing one whose conflict touches code main removed.
 - `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
   request in one pass. It moved here from the top of `core/` with the conflict
   files below, because it calls them and the merge service calls it.
