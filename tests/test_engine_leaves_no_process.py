@@ -217,7 +217,7 @@ def test_before_its_own_check_the_delivery_ends_leftover_engine_processes(
     person_process = ProcessInfo(pid=90002, command="vim docs", owner=None)
     live_sibling = ProcessInfo(pid=90003, command="uv run dev-org check", owner="12345")
     monkeypatch.setattr(
-        "dev_org.core.delivery.proc.processes_with_cwd",
+        "dev_org.core.delivery.git_steps.proc.processes_with_cwd",
         lambda _folder: [
             engine_leftover,
             person_process,
@@ -225,7 +225,7 @@ def test_before_its_own_check_the_delivery_ends_leftover_engine_processes(
             ProcessInfo(pid=90000, command="qwop", owner=""),
         ],
     )
-    monkeypatch.setattr("dev_org.core.delivery.proc.kill", killed.append)
+    monkeypatch.setattr("dev_org.core.delivery.git_steps.proc.kill", killed.append)
     runner._active_worktree = workspace  # noqa: SLF001 - the seam under test
 
     runner._end_leftover_processes_in_folder("GH-879")  # noqa: SLF001 - the seam under test
@@ -253,8 +253,8 @@ def test_no_leftover_processes_writes_no_event(
     workspace.mkdir(parents=True)
     events: list[dict[str, object]] = []
     runner = _make_runner(workspace, events)
-    monkeypatch.setattr("dev_org.core.delivery.proc.processes_with_cwd", lambda _folder: [])
-    monkeypatch.setattr("dev_org.core.delivery.proc.kill", lambda _pid: None)
+    monkeypatch.setattr("dev_org.core.delivery.git_steps.proc.processes_with_cwd", lambda _folder: [])
+    monkeypatch.setattr("dev_org.core.delivery.git_steps.proc.kill", lambda _pid: None)
     runner._active_worktree = workspace  # noqa: SLF001 - the seam under test
 
     runner._end_leftover_processes_in_folder("GH-879")  # noqa: SLF001 - the seam under test
