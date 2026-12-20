@@ -60,6 +60,7 @@ from dev_org.core.delivery.checks import last_check_time_from as last_check_time
 from dev_org.core.delivery.checks import run_check as run_check
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.generators import rewrite_generated
 from dev_org.core.delivery.messages import (
     TRAILER_KEYS,
     apply_delivery_trailers,
@@ -997,14 +998,13 @@ class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin):
         self._step = "work"
         report = self._read_engine_report()
         self._note_report_unread(report, task=task, attempt=attempt, external_id=external_id)
-        # Main may have moved while the engine worked; dev-org rebases its own branch, and a
-        # conflict goes back to the engine for one turn (issue #1075). The PR records the
-        # rebased head, not the pre-rebase sha the engine reported (issue #168).
+        # Main may have moved: dev-org rebases, a conflict goes back to the engine once (issue
+        # #1075), and the PR records the rebased head, not the engine's sha (issue #168).
         self._rebase_onto_main(branch=branch, task=task, attempt=attempt, budget=engine_budget)
-        # GIT-R7/GIT-R3: dev-org writes the delivery trailers onto every commit, then the message
-        # table runs; a changelog hand edit is taken out first (t-GH-868), strays refused (#1029).
+        # Changelog edits out (t-GH-868), strays refused (#1029), trailers on (GIT-R7, GIT-R3).
         msg.expunge_changelog_edits(self._history(), branch)
         refuse_strays(issue, self._changed_paths(branch), error=DeliveryError)
+        rewrite_generated(self._active_dir(), self._git)  # stale generated blocks (issue #2164)
         self._retrail(branch)
         # A message fault goes back to the engine once (issue #943); only one that survives stops here.
         mending = self._mending(task=task, attempt=attempt, budget=engine_budget, branch=branch)
