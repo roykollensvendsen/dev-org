@@ -15,7 +15,7 @@ import random
 from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
-from dev_org.core import flow_hourly
+from dev_org.core.flow import hourly as flow_hourly
 from dev_org.follow.trace_tail import ENDS, STARTS, issue_number, record_issue
 from dev_org.tui import board_order, real_events
 from dev_org.tui.world import Hub, Issue, Machine, Session, World

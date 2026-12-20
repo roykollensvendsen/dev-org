@@ -23,8 +23,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow_diagnosis import Diagnosis, Finding, diagnose
-from dev_org.core.flow_rate import DROPPED, RECENT, _moment
+from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.flow.rate import DROPPED, RECENT, _moment
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 if TYPE_CHECKING:

@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from dev_org import cli_view, hub_repo, loop_control, service
 from dev_org.core import board as board_core
-from dev_org.core import flow_rate, loop_handover
+from dev_org.core import loop_handover
+from dev_org.core.flow import rate as flow_rate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

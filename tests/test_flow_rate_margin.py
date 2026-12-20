@@ -9,8 +9,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import flow_rate
-from dev_org.core.flow_rate import FlowFigures
+from dev_org.core.flow import rate as flow_rate
+from dev_org.core.flow.rate import FlowFigures
 
 if TYPE_CHECKING:
     import pytest

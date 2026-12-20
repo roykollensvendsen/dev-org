@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING
 from dev_org import settings
 from dev_org.agents.session_history import claude_code_projects_path
 from dev_org.commands.diagnose import last_words, read_trace
-from dev_org.core.flow_rate import DROPPED
-from dev_org.core.flow_response import FlowResponse
+from dev_org.core.flow.rate import DROPPED
+from dev_org.core.flow.response import FlowResponse
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.state import forms

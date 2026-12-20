@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.commands import flow_lessons
-from dev_org.core.flow_rate import DROPPED, RECOVERED
-from dev_org.core.flow_response import LESSON_LABELS, FlowResponse, open_lessons
+from dev_org.core.flow.rate import DROPPED, RECOVERED
+from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, open_lessons
 
 if TYPE_CHECKING:
     from pathlib import Path

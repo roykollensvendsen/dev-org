@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import flow_rate
+from dev_org.core.flow import rate as flow_rate
 
 if TYPE_CHECKING:
     from pathlib import Path
