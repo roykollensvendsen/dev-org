@@ -9,10 +9,14 @@ delivery loop's own record (follow.jsonl) and the pull requests on GitHub,
 and draws the variables that tell how development is going over time: how
 fast work merges, where pull requests stand, how busy the lanes are, how
 deliveries end, how long work spends in each stage, and why issues are not
-picked. A panel under the chart names the bottleneck and where to look.
+picked. Three charts tell whether the work is effective, not only how much
+there is: how much of what starts ends on main, how long main stood red, and
+how many failures were diagnosed and fixed. A panel under the chart names the
+bottleneck and where to look, and sets this window's figures beside the same
+span just before it.
 
 Run:  uv run docs/design/tui-demo/stats_demo.py
-Keys: 1-6 or Up/Down chart, v bars or curve, w time window, r read again,
+Keys: 1-9 or Up/Down chart, v bars or curve, w time window, r read again,
 Tab/Shift+Tab project tabs (as in the main view), q quit.
 
 This prototype is kept as written and is not held to the repository's lint.
@@ -48,10 +52,14 @@ CHARTS = (
     ("outcomes", "How deliveries end"),
     ("stages", "Time in each stage"),
     ("skips", "Why not picked"),
+    ("yield", "Merged per start"),
+    ("red", "Main red"),
+    ("diagnosed", "Failures diagnosed"),
 )
 WANTED = (
     b'"loop.picked"', b'"delivery.ended"', b'"pr.opened"', b'"pr.merged"', b'"loop.failed"',
     b'"delivery.waiting_on_ci"', b'"merge.rebase_blocked"', b'"loop.merge"', b'"loop.skipped"',
+    b'"main.red"', b'"main.green"', b'"failure.diagnosed"', b'"delivery.ci_red"',
 )
 
 
@@ -77,7 +85,7 @@ def config_dir() -> Path:
 
 def read_record() -> Record:
     now = datetime.now(UTC)
-    since = now - timedelta(hours=max(WINDOWS) + 24)
+    since = now - timedelta(hours=2 * max(WINDOWS) + 24)  # the window and the span before it
     stamp = since.isoformat()[:19].encode()
     events = []
     trace = config_dir() / "follow.jsonl"
@@ -266,6 +274,90 @@ def outcomes(rec: Record, hours: Hours) -> dict[str, list[int]]:
     return out
 
 
+def _in(e: dict, start: datetime, end: datetime) -> bool:
+    return start <= _when(e["occurred_at"]) < end
+
+
+def starts_and_merges(rec: Record, start: datetime, end: datetime) -> tuple[int, int, int]:
+    """Deliveries started, PRs merged, and issues started more than once, in [start, end)."""
+    picks = Counter(e.get("task_id") for e in rec.events if e["event_type"] == "loop.picked" and _in(e, start, end))
+    merged = sum(1 for m in merges(rec) if start <= m < end)
+    return sum(picks.values()), merged, sum(1 for n in picks.values() if n > 1)
+
+
+def red_spans(rec: Record) -> list[tuple[datetime, datetime]]:
+    """Each stretch main stood red: from the first main.red to the next main.green (or now)."""
+    spans, since = [], None
+    for e in sorted((e for e in rec.events if e["event_type"] in ("main.red", "main.green")), key=lambda e: e["occurred_at"]):
+        if e["event_type"] == "main.red" and since is None:
+            since = _when(e["occurred_at"])
+        elif e["event_type"] == "main.green" and since is not None:
+            spans.append((since, _when(e["occurred_at"])))
+            since = None
+    if since is not None:
+        spans.append((since, rec.now))
+    return spans
+
+
+def red_minutes(rec: Record, start: datetime, end: datetime) -> tuple[float, int]:
+    """Minutes main stood red inside [start, end), and how many times it turned red there."""
+    total, times = 0.0, 0
+    for a, b in red_spans(rec):
+        lo, hi = max(a, start), min(b, end)
+        if hi > lo:
+            total += (hi - lo).total_seconds() / 60
+        if start <= a < end:
+            times += 1
+    return total, times
+
+
+def diagnoses(rec: Record, start: datetime, end: datetime) -> tuple[int, int, int]:
+    """Failures diagnosed in [start, end): with a fix PR, with an issue, with no cause found."""
+    got = [e["payload"].get("result") for e in rec.events if e["event_type"] == "failure.diagnosed" and _in(e, start, end)]
+    return got.count("pr"), got.count("issue"), sum(1 for r in got if r not in ("pr", "issue"))
+
+
+def failures(rec: Record, start: datetime, end: datetime) -> int:
+    """Failures the diagnosis is meant to read: deliveries that failed, and red CI on a PR."""
+    n = 0
+    for e in rec.events:
+        if not _in(e, start, end):
+            continue
+        if e["event_type"] == "delivery.ended" and not e["payload"].get("pr_opened"):
+            n += 1
+        elif e["event_type"] in ("delivery.ci_red", "loop.failed"):
+            n += 1
+    return n
+
+
+def _vs(now: float, before: float, fmt: str, better_low: bool = False) -> str:
+    """A figure beside the one before it, green when it went the right way."""
+    if now == before:
+        colour = "dim"
+    else:
+        colour = "green" if (now < before) == better_low else "red"
+    return f"[b]{fmt.format(now)}[/b] [{colour}](before {fmt.format(before)})[/{colour}]"
+
+
+def effect_line(rec: Record, hours: Hours) -> str:
+    """This window's three effectiveness figures beside the same span just before it."""
+    end = hours.start + timedelta(hours=hours.count)
+    span = timedelta(hours=hours.count)
+    now_s, now_m, now_again = starts_and_merges(rec, hours.start, end)
+    was_s, was_m, was_again = starts_and_merges(rec, hours.start - span, hours.start)
+    red_now, times_now = red_minutes(rec, hours.start, end)
+    red_was, times_was = red_minutes(rec, hours.start - span, hours.start)
+    fix, iss, none = diagnoses(rec, hours.start, end)
+    fix_was, iss_was, none_was = diagnoses(rec, hours.start - span, hours.start)
+    return (
+        f"[b]Effect:[/b] merged per start {_vs(now_m / max(now_s, 1), was_m / max(was_s, 1), '{:.2f}')}"
+        f"   started again {_vs(now_again, was_again, '{:.0f}', better_low=True)}"
+        f"   main red {_vs(red_now, red_was, '{:.0f} min', better_low=True)} in {times_now} turns"
+        f"   diagnosed {_vs(fix + iss, fix_was + iss_was, '{:.0f}')}, fixed {fix}"
+        + (f", [red]{none} found no cause[/red]" if none else "")
+    )
+
+
 @dataclass
 class Passage:
     pr: str
@@ -370,6 +462,7 @@ def bottleneck(rec: Record, hours: Hours) -> str:
     rate = len(merged) / window_h
 
     lines = [
+        effect_line(rec, hours),
         f"[b]Last {window_h} h:[/b] {len(merged)} merged ({rate:.2f}/h)   lanes in use {use:.0%} of {capacity}"
         f"   deliveries failed {failed:.0%}"
         + (f"   median: engine {_fmt_h(eng)}, opened→merged {_fmt_h(wait)}" if eng is not None else ""),
@@ -390,6 +483,14 @@ def bottleneck(rec: Record, hours: Hours) -> str:
                          f"Look in History for the slowest deliveries."))
     if failed > 0.3:
         findings.append((failed, f"[red]{failed:.0%} of deliveries fail.[/red] Look in History for the failed ones and why."))
+    red_min, red_times = red_minutes(rec, since, since + timedelta(hours=window_h))
+    if red_min > 0.1 * window_h * 60:
+        findings.append((red_min / (window_h * 60) + 0.3, f"[red]Main stood red {red_min:.0f} min ({red_times} turns).[/red] "
+                         "While main is red no new delivery starts and nothing merges. Look in Needs you."))
+    starts, done, _again = starts_and_merges(rec, since, since + timedelta(hours=window_h))
+    if starts >= 6 and done / starts < 0.35:
+        findings.append((1 - done / starts, f"[yellow]Only {done} of {starts} starts reached main.[/yellow] "
+                         "Look in How deliveries end for drafts and failures."))
     if merge_passes and stalled / len(merge_passes) > 0.8 and len(merged) == 0:
         findings.append((1.0, "[red]Nothing merged in this window.[/red] Look in Flow (merge pass)."))
     findings.sort(reverse=True)
@@ -410,7 +511,7 @@ class Stats(Vertical):
     Stats { height: 1fr; }
     #pick { width: 24; border: round $panel; }
     #plot { height: 1fr; }
-    #why { height: auto; min-height: 4; padding: 0 1; border: round $warning; }
+    #why { height: auto; min-height: 5; padding: 0 1; border: round $warning; }
     """
 
     def compose(self) -> ComposeResult:
@@ -444,7 +545,7 @@ class StatsDemo(App):
         self.window = 0
 
     def compose(self) -> ComposeResult:
-        yield Static(" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-6 ↑↓ chart · v bars/curve · w window · r read again[/dim]")
+        yield Static(" [b]dev-org[/b] ▸ project [b]dev-org[/b]   [dim]Tab tabs · 1-9 ↑↓ chart · v bars/curve · w window · r read again[/dim]")
         with TabbedContent(initial="stats"):
             for name in ("Now", "Board", "Flow", "History"):
                 with TabPane(name, id=name.lower()):
@@ -578,6 +679,53 @@ class StatsDemo(App):
                 plt.text(f"{n}", x, top * 1.05, alignment="center", color="gray")
         plt.ylim(0, top * 1.15)
         plt.ylabel(f"median minutes per {block} h (number: PRs merged)")
+
+    def _blocks(self, hours: Hours) -> tuple[int, list[tuple[float, datetime, datetime]]]:
+        block = 2 if hours.count <= 24 else 4 if hours.count <= 48 else 12
+        out = []
+        for start in range(0, hours.count, block):
+            a = hours.at(start)
+            out.append((start + block / 2, a, a + timedelta(hours=block)))
+        return block, out
+
+    def _draw_yield(self, plt, hours: Hours) -> None:
+        """Per time block: deliveries started, and how many PRs merged; the line is merged per start."""
+        block, blocks = self._blocks(hours)
+        xs, started, merged, again = [], [], [], []
+        for x, a, b in blocks:
+            s, m, r = starts_and_merges(self.rec, a, b)
+            xs.append(x); started.append(s); merged.append(m); again.append(r)
+        if self.curve:
+            ratio = [m / s if s else 0 for s, m in zip(started, merged)]
+            plt.plot(xs, ratio, marker="braille", label="merged per start", color="green")
+            plt.hline(1, "gray")
+            plt.ylim(0, max(ratio + [1.2]))
+            plt.ylabel(f"merged per start, per {block} h (line: 1)")
+        else:
+            plt.multiple_bar(xs, [started, merged, again], labels=["started", "merged", "issue started again"],
+                             width=block * 0.7, color=["cyan", "green", "orange"])
+            plt.ylabel(f"per {block} h")
+
+    def _draw_red(self, plt, hours: Hours) -> None:
+        """Minutes main stood red in each hour."""
+        xs = [i + 0.5 for i in range(hours.count)]
+        ys = [red_minutes(self.rec, hours.at(i), hours.at(i + 1))[0] for i in range(hours.count)]
+        plt.bar(xs, ys, label="minutes main was red", width=0.8, color="red")
+        plt.ylim(0, 60)
+        plt.ylabel("minutes in the hour")
+
+    def _draw_diagnosed(self, plt, hours: Hours) -> None:
+        """Per time block: failures, and how their diagnoses ended (fix PR, issue, no cause)."""
+        block, blocks = self._blocks(hours)
+        xs, fixed, filed, none, failed = [], [], [], [], []
+        for x, a, b in blocks:
+            f, i, n = diagnoses(self.rec, a, b)
+            xs.append(x); fixed.append(f); filed.append(i); none.append(n)
+            failed.append(failures(self.rec, a, b))
+        plt.stacked_bar(xs, [fixed, filed, none], labels=["fixed in a PR", "cause in an issue", "no cause found"],
+                        width=block * 0.55, color=["green", "yellow", "red"])
+        plt.plot(xs, failed, marker="braille", label="failures", color="gray")
+        plt.ylabel(f"per {block} h")
 
     def _draw_skips(self, plt, hours: Hours) -> None:
         data = skips(self.rec, hours)
