@@ -110,3 +110,16 @@ def test_no_more_sessions_than_the_daily_limit() -> None:
     assert len(engine.prompts) == 2
     assert events[-1][0] == "failure.diagnosis_capped"
     assert guard.consider(_record("boom", pr="3", day="2026-12-20")) is not None
+
+
+def test_the_loop_sink_passes_events_on_and_diagnoses_a_failure_once() -> None:
+    guard, engine, events = _guard()
+    passed: _Events = []
+    sink = guard.watching(lambda name, payload: passed.append((name, payload)), lambda: "2026-12-19")
+    sink("loop.picked", {"issue": "1633"})
+    sink("loop.merge_failed", {"pr": "1633", "error": "hunk folder reused", "head": "abc"})
+    sink("loop.merge_failed", {"pr": "1633", "error": "hunk folder reused", "head": "abc"})
+    assert [name for name, _ in passed] == ["loop.picked", "loop.merge_failed", "loop.merge_failed"]
+    assert len(engine.prompts) == 1
+    assert "loop.picked" in engine.prompts[0]
+    assert [name for name, _ in events] == [DIAGNOSED]
