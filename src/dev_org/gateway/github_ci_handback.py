@@ -171,12 +171,16 @@ class PartialReleaser(CiReader, Protocol):
         ...
 
 
-def red_partials_released_on(gateway: Callable[[], PartialReleaser]) -> Callable[[], list[tuple[str, str]]]:
+def red_partials_released_on(
+    gateway: Callable[[], PartialReleaser], running: Callable[[str], bool] | None = None
+) -> Callable[[], list[tuple[str, str]]]:
     """Close every ``partial`` delivery PR red on its head whose issue is ready, as ``(issue, pr)``.
 
     The red-PR sweep leaves a ``partial`` PR out, yet its open draft kept the
     picker off its issue, so the issue was never worked again (issue #1504).
-    A green ``partial`` PR, or one still running, stays open.
+    A green ``partial`` PR, or one still running, stays open. So does one whose
+    issue a live delivery holds, as ``running`` answers: on 20 December PR #2188
+    was closed under the delivery fixing it (issue #2196).
     """
 
     def release() -> list[tuple[str, str]]:
@@ -190,15 +194,10 @@ def red_partials_released_on(gateway: Callable[[], PartialReleaser]) -> Callable
             issue = branch.removeprefix("devorg/").split("-", 1)[0]
             number = str(pr.get("number") or "")
             head = str(pr.get("head_sha") or "")
-            if github.checks_in_progress(pr=number):
+            if (running is not None and running(issue)) or github.checks_in_progress(pr=number):
                 continue
-            checks = [
-                str(j.get("name") or "")
-                for j in github.failed_check_jobs(pr=number)
-                if j.get("head_sha") == head
-            ]
-            issue_labels = github.read_issue(issue).get("labels")
-            if not head or not checks or not (isinstance(issue_labels, list) and READY_LABEL in issue_labels):
+            checks = _red_checks(github, number, head)
+            if not checks or not _ready(github, issue):
                 continue
             comment = partial_release_comment(number, checks)
             github.add_issue_comment(number, comment)
@@ -208,6 +207,19 @@ def red_partials_released_on(gateway: Callable[[], PartialReleaser]) -> Callable
         return released
 
     return release
+
+
+def _red_checks(github: CiReader, pr: str, head: str) -> list[str]:
+    """The names of the checks that failed on ``head``; none when the head is unknown."""
+    if not head:
+        return []
+    return [str(j.get("name") or "") for j in github.failed_check_jobs(pr=pr) if j.get("head_sha") == head]
+
+
+def _ready(github: PartialReleaser, issue: str) -> bool:
+    """Whether ``issue`` carries the ready label, so releasing its draft lets it be picked."""
+    labels = github.read_issue(issue).get("labels")
+    return isinstance(labels, list) and READY_LABEL in labels
 
 
 def give_up_on(gateway: Callable[[], CiReader]) -> Callable[[RedRun], None]:

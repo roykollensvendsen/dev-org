@@ -51,12 +51,14 @@ class FakeGitHub:
         raise AssertionError((external_id, label))
 
 
-def _sweep(github: FakeGitHub, events: list[tuple[str, dict[str, object]]]) -> RedPrSweep:
+def _sweep(
+    github: FakeGitHub, events: list[tuple[str, dict[str, object]]], live: frozenset[str] = frozenset()
+) -> RedPrSweep:
     return RedPrSweep(
         source=list,
         emit=lambda event, payload: events.append((event, payload)),
         register=WaitingDrafts(),
-        release=red_partials_released_on(lambda: github),
+        release=red_partials_released_on(lambda: github, live.__contains__),
     )
 
 
@@ -81,6 +83,17 @@ def test_red_partial_pr_is_closed_and_its_issue_is_picked() -> None:
     assert all("`tests`" in body and "PR #1496 is the earlier attempt" in body for _, body in github.comments)
     assert (PARTIAL_RELEASED_EVENT, {"issue": "1440", "pr": "1496"}) in events
     assert eligible(_issue(github)) is None
+
+
+def test_red_partial_pr_a_delivery_continues_stays_open() -> None:
+    """On 20 December PR #2188 was closed under the delivery fixing it (issue #2196)."""
+    github = FakeGitHub(failed=True, running=False)
+    events: list[tuple[str, dict[str, object]]] = []
+    _sweep(github, events, live=frozenset({"1440"}))()
+    assert github.released == []
+    assert github.comments == []
+    assert events == []
+    assert eligible(_issue(github)) is not None
 
 
 def test_green_or_running_partial_pr_stays_open() -> None:

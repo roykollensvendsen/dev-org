@@ -376,7 +376,8 @@ def work(args: argparse.Namespace) -> int:
         sweep=RedPrSweep(
             red_prs_on(lambda: _groom_board(args.repo)),
             on_event,
-            release=red_partials_released_on(lambda: _groom_board(args.repo)),
+            # A draft whose issue a live delivery holds is left for it (issue #2196).
+            release=red_partials_released_on(lambda: _groom_board(args.repo), delivery_running),
             # A PR red only from main is brought up to date, not handed back (issue #2019).
             from_main=red_from_main_on(lambda: _groom_board(args.repo)),
             update=branch_update_on(lambda: _groom_board(args.repo)),
