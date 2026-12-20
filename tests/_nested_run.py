@@ -24,6 +24,9 @@ from dev_org.state import forms
 
 ROOT = pathlib.Path(__file__).parent.parent
 
+#: What a parent run hands down that would start workers or coverage in a child.
+PLUGIN_ENV_PREFIXES = ("PYTEST_ADDOPTS", "PYTEST_XDIST_", "COV_CORE_")
+
 
 def this_checkouts_command() -> str | None:
     """The `dev-org` installed next to the running Python, else the one on PATH."""
@@ -51,6 +54,11 @@ def child_pytest(
     so it never numbers or sweeps folders in the temp root the parent run uses.
     """
     own_temp = tmp_path / "child-temp"
+    # CI hands its own pytest options down (``-n auto --cov``). A child that
+    # took them would write and combine coverage files in the same folder as
+    # the parent run's workers, and on 20 December main went red when one
+    # read another's half-written file (INTERNALERROR in coverage's sqlite).
+    child_env = {k: v for k, v in env.items() if not k.startswith(PLUGIN_ENV_PREFIXES)}
     return subprocess.run(
         [
             sys.executable,
@@ -66,7 +74,7 @@ def child_pytest(
         capture_output=True,
         text=True,
         cwd=ROOT,
-        env=env,
+        env=child_env,
         check=False,
         timeout=timeout,
     )
