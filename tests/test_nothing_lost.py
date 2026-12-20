@@ -286,4 +286,4 @@ def test_the_guard_files_are_really_guarded():
     assert "replaced/" in delivery_text
     # the scenario reset keeps a devorg/ branch's head under a replaced/ tag first
     scenario_board = _dir.parent / "scenario_board.py"
-    assert "keep.REPLACED_PREFIX" in scenario_board.read_text(encoding="utf-8")
+    assert "branches.REPLACED_PREFIX" in scenario_board.read_text(encoding="utf-8")
