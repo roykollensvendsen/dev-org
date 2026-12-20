@@ -2,8 +2,15 @@
 
 The failure diagnosis policy (``dev_org.core.failure_diagnosis``) only knows
 the ``DiagnosisEngine`` contract: one ``diagnose(prompt) -> str``. This adapter
-fills it by running ``claude -p`` once in the dev-org checkout, so the session
-can read the code, run checks and open the pull request or issue it ends on.
+fills it by running ``claude -p`` once, so the session can read the code, run
+checks and open the pull request or issue it ends on.
+
+The session never runs in the shared checkout every delivery builds its
+worktree from (issue #2055): a session that switched branch or left files
+there broke every delivery. It gets its own worktree, made from
+``origin/main`` under the work folder and removed when it ends. And it holds
+a lock file while it runs, so one session runs on the machine at a time,
+across every loop.
 
 A session that is missing, fails or runs past its time gives an empty answer
 rather than raising: the policy then records the diagnosis as ``none``, and
@@ -12,28 +19,89 @@ the loop that journaled the failure goes on.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import shutil
 import subprocess
+import uuid
 from typing import TYPE_CHECKING
 
+from dev_org.core.runner import _git
+from dev_org.state import forms
+
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 #: The longest one diagnosis session may run before it is cut.
 SESSION_TIMEOUT_S = 1800
 
+#: The branch the session's worktree is made from.
+BASE = "origin/main"
+
 
 class ClaudeCodeDiagnosis:
-    """Run one Claude Code print-mode session per diagnosis."""
+    """Run one Claude Code print-mode session per diagnosis, in its own worktree."""
 
-    def __init__(self, cwd: Path | None = None, timeout_s: int = SESSION_TIMEOUT_S) -> None:
-        """Hold the folder the session works in and how long it may run."""
-        self.cwd = cwd
+    def __init__(
+        self,
+        checkout: Path | None = None,
+        timeout_s: int = SESSION_TIMEOUT_S,
+        *,
+        work: Path | None = None,
+        lock: Path | None = None,
+    ) -> None:
+        """Hold the checkout to branch from, where the worktree goes, the lock and the time limit."""
+        self.checkout = checkout
         self.timeout_s = timeout_s
+        self.work = work
+        self.lock = lock
 
     def diagnose(self, prompt: str) -> str:
         """The session's final text, or an empty string when it gave none."""
-        return run_session(prompt, self.cwd, self.timeout_s)
+        return self.session_apart(prompt)
+
+    def session_apart(self, prompt: str) -> str:
+        """Run the session in its own worktree, holding the machine's diagnosis lock."""
+        if self.checkout is None:
+            return run_session(prompt, None, self.timeout_s)
+        lock = self.lock if self.lock is not None else forms.diagnosis_lock_file()
+        work = self.work if self.work is not None else forms.diagnosis_work_dir()
+        with one_on_the_machine(lock):
+            try:
+                with own_worktree(self.checkout, work) as tree:
+                    return run_session(prompt, tree, self.timeout_s)
+            except subprocess.SubprocessError, OSError:
+                return ""
+
+
+@contextlib.contextmanager
+def one_on_the_machine(path: Path) -> Iterator[None]:
+    """Hold the diagnosis lock file; wait while another loop's session holds it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def own_worktree(checkout: Path, work: Path) -> Iterator[Path]:
+    """A detached worktree of ``origin/main`` under ``work``, removed when the block ends."""
+    work.mkdir(parents=True, exist_ok=True)
+    tree = work / f"session-{uuid.uuid4().hex[:12]}"
+    _git(checkout, "fetch", "--quiet", "origin", "main")
+    _git(checkout, "worktree", "add", "--quiet", "--detach", str(tree), BASE)
+    try:
+        yield tree
+    finally:
+        with contextlib.suppress(subprocess.SubprocessError, OSError):
+            _git(checkout, "worktree", "remove", "--force", str(tree))
+        shutil.rmtree(tree, ignore_errors=True)
+        with contextlib.suppress(subprocess.SubprocessError, OSError):
+            _git(checkout, "worktree", "prune")
 
 
 def run_session(prompt: str, cwd: Path | None, timeout_s: int) -> str:
