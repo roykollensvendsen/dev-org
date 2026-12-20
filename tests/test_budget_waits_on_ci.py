@@ -50,7 +50,7 @@ def _with_outcome(monkeypatch: pytest.MonkeyPatch, outcome: AttemptOutcome) -> N
         del fields
         return outcome
 
-    monkeypatch.setattr("dev_org.core.delivery.attempt_outcome", fixed)
+    monkeypatch.setattr("dev_org.core.delivery.runner.attempt_outcome", fixed)
 
 
 def _failures(work: pathlib.Path) -> int:
