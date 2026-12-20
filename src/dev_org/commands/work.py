@@ -30,6 +30,7 @@ from dev_org.commands import (
     refill_wiring,
     repeat_wiring,
     retry_wiring,
+    shared_failure_wiring,
     upgrade,
     workspace_round,
 )
@@ -316,6 +317,8 @@ def work(args: argparse.Namespace) -> int:
     # A step that ends the same way three times is stopped and gets its issue (issue #2027).
     repeats = repeat_wiring.for_loop(on_event, lambda: _groom_board(args.repo))
     on_event = repeats.sink(on_event)
+    # A test failing three unrelated deliveries in a row gets its own issue (issue #1893).
+    on_event = shared_failure_wiring.for_loop(on_event, lambda: _groom_board(args.repo), default_workspace())
     # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
     deliver = flow_lessons.diagnosing_deliver(
         deliver_once,
