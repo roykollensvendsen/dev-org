@@ -1,11 +1,12 @@
 """Fit an engine's split proposal to the rule ``dev-org approve`` applies (issue #2097).
 
 An engine tends to give every criterion its own part, and ``approve``
-refuses any part that keeps fewer than two criteria. Before the proposer
-posts a proposal, :func:`join_thin_parts` joins each such part with a
-neighbour, and :func:`check_fits` runs the very check ``approve`` runs
+refuses any part that keeps fewer than two criteria. Before a proposal is
+posted, :func:`join_thin_parts` joins each such part with a neighbour, and
+:func:`check_fits` runs the very check ``approve`` runs
 (:func:`~dev_org.core.split.proposal.validate_proposal`), so a proposal that
-can never be carried out is refused here instead of posted.
+can never be carried out is refused instead of posted. This is policy over
+the proposal alone: it knows nothing of the engine that wrote it.
 """
 
 from __future__ import annotations
@@ -13,11 +14,19 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import SplitProposalRefusedError
+from dev_org.core.backlog_groom import GroomRefusedError, SplitProposalRefusedError, title_faults
 from dev_org.core.slice_parser import parse_slice
-from dev_org.core.split.proposal import MAX_CRITERIA, MIN_CRITERIA, SplitError, validate_proposal
+from dev_org.core.split.proposal import (
+    MAX_CRITERIA,
+    MIN_CRITERIA,
+    SplitError,
+    proposal_from_dict,
+    validate_proposal,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from dev_org.core.split.proposal import SplitPart, SplitProposal
 
 
@@ -84,3 +93,27 @@ def check_fits(proposal: SplitProposal, *, issue: int, body: str) -> None:
         validate_proposal(proposal, issue=issue, total_criteria=total)
     except SplitError as error:
         raise SplitProposalRefusedError([str(error)]) from error
+
+
+def fit_engine_split(
+    data: Mapping[str, object], *, issue: int | None = None, body: str = ""
+) -> SplitProposal:
+    """An engine's proposal, its thin parts joined and, given ``issue``, checked as approve checks it.
+
+    A proposal without parts is a ValueError, a part with a title the
+    grooming rules refuse a :class:`GroomRefusedError`, and one ``approve``
+    would still refuse a :class:`SplitProposalRefusedError`.
+    """
+    proposal = proposal_from_dict({**data, "kind": "split"})
+    if not proposal.parts:
+        msg = "the engine's split proposal has no parts"
+        raise ValueError(msg)
+    faults = [
+        f"part {part.part}: {fault}" for part in proposal.parts for fault in title_faults(part.title or "")
+    ]
+    if faults:
+        raise GroomRefusedError(faults)
+    proposal = join_thin_parts(proposal)
+    if issue is not None:
+        check_fits(proposal, issue=issue, body=body)
+    return proposal
