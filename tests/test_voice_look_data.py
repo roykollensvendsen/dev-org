@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import pathlib
 from datetime import UTC, datetime
 from typing import Any
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import quality
 from dev_org.voice.look.data import _next_data, _status_data
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
@@ -110,6 +113,19 @@ def test_empty_board_next_answer_is_unchanged() -> None:
     assert (data["pick"], data["pick_issue"], data["why"], data["why_kind"]) == (None, None, None, None)
     assert data["when"] == "when the loop starts again"
     assert _digest(data) == EMPTY_NEXT
+
+
+def test_the_status_and_next_builders_stay_at_complexity_ten_or_lower() -> None:
+    """The two builders and every part split out of them stay under the quality limit."""
+    root = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
+    measured = quality.measure(root, adapter=PythonAdapter())
+    over = [
+        entry["function"]
+        for module in measured["modules"]
+        for entry in (module.get("complex") or {}).get("over_10", [])
+    ]
+    watched = ("voice/look/data.py:_status_data", "voice/look/data.py:_next_data", "voice/look/board.py:")
+    assert [name for name in over if name.startswith(watched)] == []
 
 
 #: The digests of the four answers, taken before the split.
