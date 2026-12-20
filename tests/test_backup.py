@@ -462,7 +462,10 @@ def test_backup_command_keeps_the_newest_seven_dumps(
     assert len(remaining) == 7
     # The oldest prior dump is gone, the freshly written one is present.
     assert "store-20261200-000000.dump" not in remaining
-    assert any(n.startswith("store-2026121") for n in remaining)
+    # The fresh dump is the one name that was not among the eight older ones;
+    # its date is today's, so the test never names a month or a day.
+    older = {f"store-2026120{day}-000000.dump" for day in range(8)}
+    assert len(set(remaining) - older) == 1
 
 
 def test_backup_command_journals_one_backed_up_event(backup_command_isolation: Path, tmp_path: Path) -> None:
