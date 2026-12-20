@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import statistics
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
@@ -270,10 +271,10 @@ def yield_(
     merges = merge_times(events, prs)
     started, merged, again = [], [], []
     for lo, hi in _blocks(start, hours):
-        tasks = [str(e.get("task_id")) for t, e in picks if lo <= t < hi]
-        started.append(len(tasks))
+        tasks = Counter(str(e.get("task_id")) for t, e in picks if lo <= t < hi)
+        started.append(tasks.total())
         merged.append(sum(1 for m in merges if lo <= m < hi))
-        again.append(sum(1 for task in set(tasks) if tasks.count(task) > 1))
+        again.append(sum(1 for n in tasks.values() if n > 1))
     return {"block": stage_block(hours), "started": started, "merged": merged, "again": again}
 
 

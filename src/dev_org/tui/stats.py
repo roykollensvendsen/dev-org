@@ -108,7 +108,7 @@ class StatsTab(Vertical, can_focus=True):
 
     DEFAULT_CSS = """
     StatsTab { height: 1fr; }
-    StatsTab #pick { width: 24; border: round $panel; }
+    StatsTab #pick { width: 25; border: round $panel; }
     StatsTab #plot { height: 1fr; }
     StatsTab #stats_note { height: auto; min-height: 4; padding: 0 1; border: round $warning; }
     """
