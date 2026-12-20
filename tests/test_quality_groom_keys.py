@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.core import quality_groom, quality_profile
-from dev_org.core.quality_groom import Board, OpenCleanup
+from dev_org.core.quality import groom as quality_groom
+from dev_org.core.quality import profile as quality_profile
+from dev_org.core.quality.groom import Board, OpenCleanup
 
 
 def _complex(name: str, n: int, letter: str, **over: Any) -> dict[str, Any]:

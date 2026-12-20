@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import module_of, target_module
-from dev_org.core.quality_profile import CLEAN
+from dev_org.core.quality.measure import module_of, target_module
+from dev_org.core.quality.profile import CLEAN
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
