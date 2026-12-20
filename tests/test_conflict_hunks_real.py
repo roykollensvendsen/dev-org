@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 from tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
-from dev_org.core.conflict_resolve import NO_STEP, hand_on
 from dev_org.core.merge import MergePolicy, MergeService
+from dev_org.core.merge.conflict_resolve import NO_STEP, hand_on
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 
 if TYPE_CHECKING:

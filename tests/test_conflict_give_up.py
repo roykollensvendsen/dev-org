@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 from tests.test_conflict_given_up import _Gateway, _Pass
 
-from dev_org.core.conflict_give_up import DELIVERY_LIMIT, count_return, returns_on_head
 from dev_org.core.merge import MergeState, PullRequest
+from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT, count_return, returns_on_head
 from dev_org.core.ready_pr_guard import conflict_already_tried
 
 AT = datetime(2026, 12, 20, 7, 9, tzinfo=UTC)  # 08.09 Oslo time

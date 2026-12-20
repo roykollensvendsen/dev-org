@@ -7,16 +7,17 @@
 [module]
 name = "dev_org.core.merge"
 uses = [
+    "dev_org.core.board",
     "dev_org.core.branches",
     "dev_org.core.ci_rerun",
     "dev_org.core.dead_draft",
     "dev_org.core.green_draft",
     "dev_org.core.labels",
     "dev_org.core.merge_pass",
-    "dev_org.core.merge_service",
     "dev_org.core.red_pr_sweep",
     "dev_org.core.review_facts",
     "dev_org.core.stale_review",
+    "dev_org.gateway:gateway@1",
     "dev_org.policy.engine",
     "dev_org.state",
 ]
