@@ -178,6 +178,26 @@ class FailureDiagnosis:
         self.on_event(DIAGNOSED, dataclasses.asdict(diagnosed))
         return diagnosed
 
+    def watching(
+        self, forward: Callable[[str, dict[str, object]], None], today: Callable[[], str]
+    ) -> Callable[[str, dict[str, object]], None]:
+        """An event sink that passes each event on, then diagnoses the failures among them.
+
+        The loop journals through one ``on_event`` sink; wrapping it here lets
+        every failure it journals reach the diagnosis with the events before it.
+        """
+        trace: list[Mapping[str, object]] = []
+
+        def sink(name: str, payload: dict[str, object]) -> None:
+            forward(name, payload)
+            record = {"event_type": name, "occurred_at": today(), "payload": payload}
+            if name not in {DIAGNOSED, CAPPED}:
+                self.consider(record, trace)
+            trace.append(record)
+            del trace[:-CONTEXT]
+
+        return sink
+
     def replay(self, records: Sequence[Mapping[str, object]]) -> list[Diagnosed]:
         """Feed trace records in order; the diagnoses started, in order."""
         self.remember(records)
