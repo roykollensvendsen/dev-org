@@ -655,6 +655,15 @@ def documents_folder() -> Path:
     return forms.state_dir() / DOCUMENTS_DIR
 
 
+#: The history file's name in the state folder: one JSON line per main commit.
+HISTORY_FILE = "quality-history.jsonl"
+
+
+def history_file() -> Path:
+    """Where the quality history is kept, for the command that writes it and the view that reads it."""
+    return forms.state_dir() / HISTORY_FILE
+
+
 def head_commit(checkout: Path) -> str:
     """The commit ``checkout`` stands on; empty when Git cannot tell."""
     try:
