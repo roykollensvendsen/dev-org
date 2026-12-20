@@ -54,7 +54,6 @@ from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import SLUG_LIMIT, is_delivery_branch
 from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery import endings, git_auth
 from dev_org.core.delivery import evidence as evidence_reading
 from dev_org.core.delivery import messages as msg
@@ -91,6 +90,7 @@ from dev_org.core.lifecycle import (
     CriterionEvidence,
     attempt_outcome,
 )
+from dev_org.core.merge.conflict_end import end_on_conflict
 from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
