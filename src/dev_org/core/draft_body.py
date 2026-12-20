@@ -107,4 +107,6 @@ def kept_facts(
     reason = ready_on_ci_round.draft_reason(
         outcome, criteria=criteria, failing_tests=named, changed=changed, where=where
     )
-    return facts | {"draft_reason": reason, ci_budget.COUNTED: ci_budget.counts(outcome)}  # issue #1308
+    # The changed files let the loop tell a test none of the deliveries touched (issue #1893).
+    counted = {ci_budget.COUNTED: ci_budget.counts(outcome), "changed_files": list(changed)}
+    return facts | {"draft_reason": reason} | counted  # issue #1308
