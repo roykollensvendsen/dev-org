@@ -18,6 +18,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org.follow import steps as follow_steps
+from dev_org.follow import text_fit
+from dev_org.follow.steps import _render_follow_lines as render_follow_lines
 from dev_org.state.models import Event
 
 
@@ -171,3 +173,51 @@ def test_non_identical_rows_are_never_collapsed() -> None:
     assert len(lines) == 3
     # No count anywhere: nothing repeated.
     assert all(" x" not in line for line in lines)
+
+
+def _event(event_type: str, at: datetime, payload: dict[str, object], *, tag: str = "") -> Event:
+    """One event of delivery t-9, attempt a-9, at a fixed moment."""
+    return Event(
+        id=f"{event_type}-{tag}",
+        event_type=event_type,
+        organization_id="o-1",
+        project_id="p-1",
+        task_id="t-9",
+        attempt_id="a-9",
+        source="acp",
+        occurred_at=at,
+        recorded_at=at,
+        payload=payload,
+    )
+
+
+def test_every_part_of_a_follow_row_keeps_its_exact_text() -> None:
+    """Whole rows stay byte for byte as they were (issue #2255).
+
+    One delivery is picked into a lane, polls the same files twice, opens a
+    pull request and is delivered. The model comes from an earlier refresh,
+    and the PR shows only from the moment it opened.
+    """
+    at = datetime(2026, 12, 21, 10, 0, 0, tzinfo=UTC)
+    second = timedelta(seconds=1)
+    events = [
+        _event("loop.picked", at, {"lane": "L2"}),
+        _event("task.progress", at + second, {"files": ["a.py"]}, tag="1"),
+        _event("task.progress", at + 2 * second, {"files": ["a.py"]}, tag="2"),
+        _event("pr.opened", at + 3 * second, {"pr": 42}),
+        _event("loop.delivered", at + 4 * second, {}),
+    ]
+    prior = {("t-9", "a-9"): {"model": "acme/m2"}}
+    lines = render_follow_lines(events, prior=prior)
+    clock = [text_fit.clock_seconds(at + n * second) for n in range(5)]
+    head = "task=t-9            attempt=a-9                      lane=L2  engine=acp       model=acme/m2"
+    head += " node=-"
+    assert lines == [
+        f"  {clock[0]}   loop.picked          {head}",
+        f"  {clock[1]}   task.progress        {head}  touched a.py  x2",
+        f"  {clock[3]}   pr.opened            {head}  pr=#42",
+        f"  {clock[4]}   loop.delivered       {head}  pr=#42  delivered",
+    ]
+    taskless = _event("pr.opened", at, {"pr": 1}).model_copy(update={"task_id": None})
+    bare = "task=-              attempt=a-9                      lane=-   engine=acp       model=- node=-"
+    assert render_follow_lines([taskless]) == [f"  {clock[0]}   pr.opened            {bare}"]
