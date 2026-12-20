@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow.diagnosis import Diagnosis, _end, _issue, diagnose
+from dev_org.core.flow.diagnosis import Diagnosis, Finding, _end, _issue, diagnose
 from dev_org.core.flow.response import (
     LESSON_LABELS,
     LessonBoard,
@@ -31,7 +31,8 @@ from dev_org.core.flow.response import (
     lesson_title,
     open_lessons,
 )
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
+from dev_org.core.flow.step_failures import STEP_FAILS
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -210,9 +211,30 @@ class IssueDiagnosis:
                 filed[finding.kind] = self._board.create_issue(
                     title=title, body=lesson_body(finding, diagnosis), labels=LESSON_LABELS, milestone=None
                 )
+            self._hold(issue, diagnosis, {**open_by_kind, **filed})
             return IssueResult(issue, text, filed, split=False)
         self._board.add_issue_label(str(issue), NEEDS_SPLIT_LABEL)
         return IssueResult(issue, text, filed, split=True)
+
+    def _hold(self, issue: int, diagnosis: Diagnosis, lessons: Mapping[str, str]) -> None:
+        """Stop picking an issue whose dev-org step failed the same way three times (issue #2236)."""
+        steps = [f for f in diagnosis.findings if f.kind == STEP_FAILS]
+        held = next((f for f in steps if f.evidence.get("repeated")), None)
+        if held is None:
+            return
+        self._board.add_issue_comment(str(issue), hold_comment(held, lessons.get(STEP_FAILS, "")))
+        self._board.add_issue_label(str(issue), NEEDS_HUMAN_LABEL)
+
+
+def hold_comment(finding: Finding, lesson: str) -> str:
+    """Why the issue is held: the step, its reason quoted, and the lesson issue it waits for."""
+    reason = str(finding.evidence.get("reason") or "")
+    waits = f"lesson issue #{lesson}" if lesson else "a lesson issue for the step"
+    return (
+        f'The dev-org step "{finding.evidence.get("step")}" failed the same way {STREAK} times in a row:\n\n'
+        f"> {reason}\n\n"
+        f"The issue gets `{NEEDS_HUMAN_LABEL}` and is not picked again until {waits} is closed.\n"
+    )
 
 
 __all__ = [

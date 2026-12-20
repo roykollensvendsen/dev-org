@@ -44,6 +44,7 @@ _TITLES: dict[str, str] = {
     "same-test-fails": "Lesson: one test fails many deliveries",
     "engine-stops-early": "Lesson: the engine stops early, unfinished",
     "ran-out-of-time": "Lesson: attempts run out of their time",
+    "step-fails": "Lesson: a dev-org step fails after the engine",
     "repicked-with-ready-pr": "Lesson: an issue with a ready PR is picked again",
     "guard-ended-delivery": "Lesson: a guard refusal ends the delivery",
     "lanes-idle": "Lesson: lanes stand idle while work waits",
@@ -69,6 +70,10 @@ _CRITERIA: dict[str, tuple[str, ...]] = {
     "engine-stops-early": (
         "An attempt that ends unfinished well under its time is told to continue.",
         "A test shows an early stop no longer ends as a draft.",
+    ),
+    "step-fails": (
+        "The dev-org step and reason quoted in the evidence no longer end a delivery.",
+        "A test replays the reason in the evidence and sees the step pass.",
     ),
     "ran-out-of-time": (
         "The issues that ran out of time are split or given the time they need.",

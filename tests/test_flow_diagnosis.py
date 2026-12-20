@@ -14,6 +14,7 @@ from dev_org import attempt_time
 from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
 from dev_org.core.flow.diagnosis import diagnose
+from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
 
@@ -383,3 +384,40 @@ def test_a_runner_delivery_error_is_a_step_that_fails() -> None:
     assert [(f.kind, f.evidence["step"], f.evidence["repeated"]) for f in found.findings] == [
         ("step-fails", "runner", False)
     ]
+
+
+class _HoldBoard:
+    """A board that keeps what the issue diagnosis writes."""
+
+    def __init__(self) -> None:
+        self.comments: list[tuple[str, str]] = []
+        self.created: list[dict[str, object]] = []
+        self.labels: list[tuple[str, str]] = []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return []
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        self.created.append({"title": title, "body": body, "labels": labels, "milestone": milestone})
+        return "2236"
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.labels.append((external_id, label))
+
+
+def test_the_twentieth_streak_holds_the_issue_until_its_lesson_closes() -> None:
+    """Issue #2236: three same step failures file "step-fails" quoting the reason and hold the issue."""
+    records = _twentieth()[:6]
+    board = _HoldBoard()
+    watcher = IssueDiagnosis(read=lambda: records, board=board, emit=lambda _kind, _payload: None)
+    result = watcher.after_delivery(2020)
+    assert result is not None
+    assert list(result.filed) == ["step-fails"]
+    assert "engine-stops-early" not in board.comments[0][1]
+    assert CHANGELOG_STOP in str(board.created[0]["body"])
+    assert board.labels == [("2020", "needs:human")]
+    assert f"> {CHANGELOG_STOP}" in board.comments[-1][1]
+    assert "lesson issue #2236 is closed" in board.comments[-1][1]
