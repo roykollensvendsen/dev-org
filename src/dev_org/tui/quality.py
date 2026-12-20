@@ -163,16 +163,24 @@ class QualityTab(Vertical, can_focus=True):
         for key, cells in rows:
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
-        if here in self.keys:
-            table.move_cursor(row=self.keys.index(here))
-        elif self.keys:
-            table.move_cursor(row=0)
+        self._place_cursor(table, here)
         if rows and not table.display:
             # An empty document has no rows: showing the table would only lay out
             # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
             table.display = True
             if self.has_focus:
                 table.focus()
+        self._say_why()
+
+    def _place_cursor(self, table: DataTable[Any], here: str) -> None:
+        """Keep the cursor on the row it was on, or on the first row when that row is gone."""
+        if here in self.keys:
+            table.move_cursor(row=self.keys.index(here))
+        elif self.keys:
+            table.move_cursor(row=0)
+
+    def _say_why(self) -> None:
+        """The line under the table names the bottleneck, updated only when it changes."""
         why = (
             quality_rows.bottleneck(self.doc)
             or "No quality document kept yet: run dev-org quality in a dev-org checkout."
