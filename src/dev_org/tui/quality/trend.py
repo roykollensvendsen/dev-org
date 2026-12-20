@@ -93,7 +93,20 @@ def short(day: str) -> str:
     return f"{day[8:10]}.{day[5:7]}"
 
 
+#: The last chart drawn: its document, size and text. A full-width chart takes plotext near
+#: 30 ms, so the tab draws it once when the document arrives and the key that shows it reuses it.
+_DRAWN: dict[str, Any] = {}
+
+
 def chart(doc: dict[str, Any], width: int, height: int) -> Text:
+    """The demo's line chart of the history's days, drawn once per document and size."""
+    if _DRAWN.get("doc") is not doc or _DRAWN.get("size") != (width, height):
+        _DRAWN.update(doc=doc, size=(width, height), text=_draw(doc, width, height))
+    text: Text = _DRAWN["text"]
+    return text
+
+
+def _draw(doc: dict[str, Any], width: int, height: int) -> Text:
     """The demo's line chart of the history's days: three lines in the demo's colours."""
     points = days(doc.get("history") or [])
     if not points:
