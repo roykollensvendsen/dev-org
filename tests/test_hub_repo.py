@@ -61,8 +61,8 @@ def _record_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 def _loop_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> list[str]:
     """Every repository the live loop names: ``--repo`` defaults, adapters, and ``gh``."""
     seen = _record_repositories(monkeypatch, tmp_path)
-    # The two loop steps are private to their modules; read them by name.
-    vars(escalation_wiring)["_escalation_has_mergeable"](lambda _adapter: [])
+    # The two loop steps the hub repository reaches; neither reads a live board.
+    escalation_wiring.escalation_has_mergeable(lambda _adapter: [])
     workspace_wiring.branch_has_pr("devorg/912-hub-repo")
     parser = build_parser()
     defaults = [parser.parse_args([name]).repo for name in LOOP_COMMANDS if _takes_repo(name)]

@@ -381,7 +381,7 @@ def work(args: argparse.Namespace) -> int:
         propose_splits=evidence_split.both_split_steps(
             service._loop_propose_splits(args.repo), evidence_split.loop_flag_unfinished(args.repo)
         ),
-        escalate=loop_escalation._loop_escalate(args.repo, service._loop_merge_snapshots),
+        escalate=loop_escalation.loop_escalate(args.repo, service._loop_merge_snapshots),
         writing_code=_loop_writing_code,
         held_issues=restart_handoff.held,
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
