@@ -93,9 +93,34 @@ def test_view_rows_follow_the_ranking() -> None:
     rows = hotspots.rows(doc)
     assert [key for key, _ in rows] == ["core", "tui"]
     cells = rows[0][1]
-    assert [c.plain for c in cells[:5]] == ["1", "core", "5", "2.5", "10"]
-    assert cells[6].plain == "8/1"
-    assert cells[6].style == "red"
+    assert [c.plain for c in cells[:6]] == ["1", "core", "5", "2.5", "\N{EN DASH}", "10"]
+    assert cells[7].plain == "8/1"
     assert cells[7].style == "red"
-    assert "Top: core" in hotspots.note(doc)
+    assert cells[8].style == "red"
     assert [label.plain for label, _ in hotspots.columns()][-1] == "cleanup"
+
+
+def test_history_column_gives_the_first_day_and_the_way_it_went() -> None:
+    records = [
+        {
+            "measured_at": "2026-12-04T06:00:00+00:00",
+            "modules": {"core": {"lines": 1000, "over_10": 5}, "tui": {"lines": 1000, "over_10": 9}},
+        },
+        {"measured_at": "2026-12-05T06:00:00+00:00", "modules": {}},
+    ]
+    doc = {**DOC, "modules": [*DOC["modules"], {"module": "new", "lines": 100, "over_10": 1}]}
+    doc["history_first"] = hotspots.first_day(records)
+    labels = [label.plain for label, _ in hotspots.columns(doc)]
+    assert labels[3:5] == ["/kloc", "04.12"]
+    then = {key: cells[4] for key, cells in hotspots.rows(doc)}
+    assert (then["core"].plain, then["core"].style) == ("5.0\N{DOWNWARDS ARROW}", "green")
+    assert (then["tui"].plain, then["tui"].style) == ("9.0=", "dim")
+    assert then["new"].plain == "new"
+
+
+def test_history_column_rises_red_and_waits_without_history() -> None:
+    old = {"day": "2026-12-04", "modules": {"tui": {"lines": 1000, "over_10": 1}}}
+    cells = hotspots.cells(1, {"module": "tui", "findings": 9, "lines": 1000, "changes": 1}, old)
+    assert (cells[4].plain, cells[4].style) == ("1.0\N{UPWARDS ARROW}", "red")
+    assert hotspots.first_day([]) == {}
+    assert [label.plain for label, _ in hotspots.columns({})][4] == hotspots.THEN
