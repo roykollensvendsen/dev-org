@@ -324,7 +324,9 @@ dev_org.agents
   uses (not yet declared)
 dev_org.attempts
   -> dev_org.core.board [module]
+  -> dev_org.core.board_loop [module]
   -> dev_org.core.delivery_error [module]
+  -> dev_org.core.log [module]
   -> dev_org.core.slice_parser [module]
   -> dev_org.gateway [gateway@1]
   -> dev_org.state.forms [module]
