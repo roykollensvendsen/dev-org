@@ -86,49 +86,74 @@ def load_steps(script_path: pathlib.Path) -> list[EngineStep]:
         raise ScriptError(msg) from None
     steps: list[EngineStep] = []
     for number, line in enumerate(text.splitlines(), start=1):
-        stripped = line.strip()
-        if not stripped:
-            continue
-        try:
-            data = json.loads(stripped)
-        except ValueError:
-            msg = f"engine script line {number} is not JSON: {script_path}"
-            raise ScriptError(msg) from None
-        if not isinstance(data, dict):
-            msg = f"engine script line {number} is not an object"
-            raise ScriptError(msg)
-        if data.get("schema") == SCRIPT_SCHEMA:
-            continue
-        do = str(data.get("do") or "")
-        if do not in STEP_KINDS:
-            msg = f"engine script line {number}: unknown step {do!r}"
-            raise ScriptError(msg)
-        at_raw = data.get("at")
-        if not isinstance(at_raw, str):
-            msg = f"engine script line {number}: the step has no time"
-            raise ScriptError(msg)
-        try:
-            at = parse_clock(at_raw)
-        except ValueError:
-            msg = f"engine script line {number}: the step's time is not ISO 8601: {at_raw!r}"
-            raise ScriptError(msg) from None
-        steps.append(
-            EngineStep(
-                number=number,
-                issue=int(data.get("issue") or 0),
-                attempt=int(data.get("attempt") or 0),
-                at=at,
-                do=do,
-                patch=data.get("patch") if isinstance(data.get("patch"), str) else None,
-                message=data.get("message") if isinstance(data.get("message"), str) else None,
-                text=data.get("text") if isinstance(data.get("text"), str) else None,
-                question=data.get("question") if isinstance(data.get("question"), str) else None,
-                reason=data.get("reason") if isinstance(data.get("reason"), str) else None,
-                report=data.get("report") if isinstance(data.get("report"), str) else None,
-                used=data.get("used") if isinstance(data.get("used"), dict) else None,
-            )
-        )
+        data = _read_line(line, number, script_path)
+        if data is not None and data.get("schema") != SCRIPT_SCHEMA:
+            steps.append(_step_from(data, number))
     return steps
+
+
+def _read_line(line: str, number: int, script_path: pathlib.Path) -> dict[str, object] | None:
+    """One script line as a JSON object, or None for a blank line."""
+    stripped = line.strip()
+    if not stripped:
+        return None
+    try:
+        data = json.loads(stripped)
+    except ValueError:
+        msg = f"engine script line {number} is not JSON: {script_path}"
+        raise ScriptError(msg) from None
+    if not isinstance(data, dict):
+        msg = f"engine script line {number} is not an object"
+        raise ScriptError(msg)
+    return data
+
+
+def _step_time(data: dict[str, object], number: int) -> datetime:
+    """The time a step happens at, refused when missing or not ISO 8601."""
+    at_raw = data.get("at")
+    if not isinstance(at_raw, str):
+        msg = f"engine script line {number}: the step has no time"
+        raise ScriptError(msg)
+    try:
+        return parse_clock(at_raw)
+    except ValueError:
+        msg = f"engine script line {number}: the step's time is not ISO 8601: {at_raw!r}"
+        raise ScriptError(msg) from None
+
+
+def _words(data: dict[str, object], key: str) -> str | None:
+    """One optional text field of a step, None when absent or not text."""
+    value = data.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _number(data: dict[str, object], key: str) -> int:
+    """One numeric field of a step, 0 when absent."""
+    value = data.get(key)
+    return int(value) if isinstance(value, (int, float, str)) and value else 0
+
+
+def _step_from(data: dict[str, object], number: int) -> EngineStep:
+    """One step line as an ``EngineStep``, refused when its kind is unknown."""
+    do = str(data.get("do") or "")
+    if do not in STEP_KINDS:
+        msg = f"engine script line {number}: unknown step {do!r}"
+        raise ScriptError(msg)
+    used = data.get("used")
+    return EngineStep(
+        number=number,
+        issue=_number(data, "issue"),
+        attempt=_number(data, "attempt"),
+        at=_step_time(data, number),
+        do=do,
+        patch=_words(data, "patch"),
+        message=_words(data, "message"),
+        text=_words(data, "text"),
+        question=_words(data, "question"),
+        reason=_words(data, "reason"),
+        report=_words(data, "report"),
+        used=used if isinstance(used, dict) else None,
+    )
 
 
 class ScriptedEngine:
