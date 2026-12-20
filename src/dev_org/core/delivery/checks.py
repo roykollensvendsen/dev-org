@@ -1,0 +1,296 @@
+"""The runner's local checks and the time kept for them (issue #2153).
+
+A delivery runs the project's own documented checks on its branch before it
+opens a pull request. This file runs them, each in a process group of its
+own, with a scratch folder of its own, and keeps the engine from spending
+the time the checks need (t-GH-931): it withholds the checks' last measured
+time plus a margin and journals both the reserve and the measured time.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import time
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from dev_org.core.junit_results import with_failed_cases
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Iterable, Mapping
+
+    from dev_org.state.models import Attempt, Task
+
+#: The margin kept for the local checks beyond their last measured time when a
+#: delivery withholds the checks' time from the engine (t-GH-931). Two minutes
+#: covers the checks' warm-up and the delivery's own finish-up after the engine
+#: stops, so the checks never start on a clock that is already spent.
+CHECK_MARGIN_S = 2 * 60
+
+#: The time kept for the local checks when no measured check time exists yet
+#: (t-GH-931). Before the first delivery measures the suite, ten minutes is the
+#: hold, so the engine cannot spend every minute of its budget and so strand
+#: the very checks that decide the delivery.
+CHECK_RESERVE_FALLBACK_S = 10 * 60
+
+#: The trace event that records how long one delivery's local checks took
+#: (t-GH-931); the newest one is the "last measured time" the next delivery keeps.
+CHECKS_MEASURED_EVENT = "delivery.checks_measured"
+
+#: How long the reaping of a timed-out check may take once its group is
+#: killed; only a process that left the group could still hold its pipes.
+_REAP_GRACE_S = 30
+
+
+def last_check_time_from(lines: Iterable[str]) -> int | None:
+    """The newest measured check time among trace lines, or None when there is none.
+
+    Lines that are not JSON, or not a ``delivery.checks_measured`` record with
+    a whole, non-negative number of seconds, are skipped rather than trusted.
+    """
+    found: int | None = None
+    for line in lines:
+        if CHECKS_MEASURED_EVENT not in line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("event_type") != CHECKS_MEASURED_EVENT:
+            continue
+        payload = record.get("payload")
+        seconds = payload.get("checks_time_s") if isinstance(payload, dict) else None
+        if isinstance(seconds, int) and not isinstance(seconds, bool) and seconds >= 0:
+            found = seconds
+    return found
+
+
+def _kill_group(group: int) -> None:
+    """Kill every process left in a check's process group; gone is fine."""
+    try:
+        os.killpg(group, signal.SIGKILL)
+    except ProcessLookupError, PermissionError:
+        return
+
+
+def run_check(
+    command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+) -> subprocess.CompletedProcess[str]:
+    """Run one verification check in a process group of its own (#647).
+
+    The check is the caller's own documented project gate, so it runs
+    through the shell. It starts a new session (``start_new_session``), so
+    it and everything it starts (a test server, the ``uv`` children of a
+    ``uv run``) share one process group. When the check outruns ``timeout``
+    the whole group is killed before :class:`subprocess.TimeoutExpired` is
+    raised, and when it ends in time whatever it left running in the group is
+    killed too: nothing a check started outlives the delivery. Killing only
+    the shell, as ``subprocess.run`` does, left its children running and
+    holding the pipes the delivery waits on.
+    """
+    with subprocess.Popen(  # noqa: S602 - the caller's own documented project gate
+        command,
+        shell=True,
+        cwd=cwd,
+        env=dict(env),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_group(process.pid)
+            try:
+                process.communicate(timeout=_REAP_GRACE_S)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            raise
+        # The shell is gone; its group id stays reserved while anything it
+        # left behind still runs, so this reaches exactly those leftovers.
+        _kill_group(process.pid)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+class ChecksMixin:
+    """Running the local checks and keeping their time, mixed into ``DeliveryRunner``."""
+
+    if TYPE_CHECKING:
+        engine_budget_s: int
+        verify_commands: tuple[str, ...]
+        verify_budget_s: int
+        last_check_time_s: int | None
+        scratch_root: pathlib.Path | None
+
+        def _emit(self, record: dict[str, object]) -> None: ...
+        def _active_dir(self) -> pathlib.Path: ...
+        def _end_leftover_processes_in_folder(self, external_id: str) -> None: ...
+
+    def _checks_reserve_s(self) -> int:
+        """The time withheld from the engine so the local checks always run.
+
+        t-GH-931: a delivery must end the engine's session before the checks'
+        time is spent, or the engine can work right up to its own budget and
+        leave the checks -- the very step that decides the delivery -- none.
+        When a measured check time exists, the reserve is that time plus the
+        two-minute margin; with none yet, the documented ten minutes are kept.
+        """
+        if self.last_check_time_s is not None and self.last_check_time_s >= 0:
+            return self.last_check_time_s + CHECK_MARGIN_S
+        return CHECK_RESERVE_FALLBACK_S
+
+    def _engine_work_budget_s(self) -> int:
+        """The engine's working budget: the delivery budget minus the checks' reserve.
+
+        The engine may work only until its own budget leaves the checks that
+        decide the delivery their measured time plus the margin (t-GH-931). At
+        least one second is always kept so an engine gets a chance to commit
+        anything at all, however mis-sized the numbers a caller supplied.
+        """
+        return max(1, self.engine_budget_s - self._checks_reserve_s())
+
+    def _record_checks_time_reserve(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Journal the engine's working budget and why it is smaller than the delivery's.
+
+        t-GH-931: the trace names both the checks' last measured time and the
+        two-minute margin, so a reader sees that the engine stopped early to
+        leave the checks their time rather than spending the whole delivery
+        budget. The record is best-effort like every delivery event; it never
+        changes the delivery. ``checks_time_s`` is None when nothing has been
+        measured yet, and ``reserved_s`` then reads the ten-minute fallback.
+        """
+        self._emit(
+            {
+                "event_type": "delivery.checks_time_reserved",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {
+                    "checks_time_s": self.last_check_time_s,
+                    "margin_s": CHECK_MARGIN_S,
+                    "reserved_s": self._checks_reserve_s(),
+                    "engine_budget_s": self._engine_work_budget_s(),
+                },
+            }
+        )
+
+    def _record_checks_measured(
+        self, *, task: Task, attempt: Attempt, external_id: str, verification: dict[str, object]
+    ) -> None:
+        """Journal how long the local checks took, so the next delivery can keep that time.
+
+        t-GH-931: the next delivery's caller reads the newest of these records
+        (``last_check_time_from``) and withholds that time plus the margin from
+        the engine. Nothing is journaled when no check ran.
+        """
+        raw = verification.get("results")
+        if not isinstance(raw, list):
+            return
+        elapsed = [
+            item["elapsed_s"]
+            for item in raw
+            if isinstance(item, dict) and isinstance(item.get("elapsed_s"), int)
+        ]
+        if not elapsed:
+            return
+        self._emit(
+            {
+                "event_type": CHECKS_MEASURED_EVENT,
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": {"checks_time_s": sum(elapsed)},
+            }
+        )
+
+    def _verify(self, *, branch: str, external_id: str = "") -> dict[str, object]:
+        """Run the project's own documented checks on the branch; measured.
+
+        Each command in ``verify_commands`` runs in the workspace with the
+        branch checked out, so the result is the project's real gates, not a
+        claim. A failure is reported, never hidden; a project with no
+        documented checks is reported as such (no verification is invented).
+        Each check runs within ``verify_budget_s`` (derived from the suite's
+        own measured duration, t-GH-633); a check that outruns that budget is
+        reported as a failed check carrying a timeout line, never silently
+        dropped and never left to take the loop down. The budget itself is
+        reported alongside each result the way the result tail is, so a
+        check that comes near it is visible, not silent.
+        """
+        self._end_leftover_processes_in_folder(external_id)
+        # Every check runs with the attempt's own dev-org home (#647): a test
+        # that runs ``dev-org stop`` or writes ``follow.jsonl`` reaches the
+        # attempt's sandbox, never the live loop's marker or trace. The XDG
+        # folders move too, so the code of an old branch, which knows no
+        # dev-org override, stays in the sandbox as well. The checks also get
+        # ``TMPDIR`` inside this attempt's work folder (t-GH-823), so nothing a
+        # check writes transiently lands in /tmp (which lives in memory on the
+        # rig); the folder is removed once the checks are done.
+        tmpdir = self._checks_scratch()
+        env = {**os.environ, **forms.check_sandbox(self._active_dir())}
+        if tmpdir is not None:
+            env["TMPDIR"] = str(tmpdir)
+            env["TMP"] = str(tmpdir)
+        try:
+            results = [self._run_one_check(command, env) for command in self.verify_commands]
+        finally:
+            if tmpdir is not None:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+        return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
+            {"branch": branch, "results": results, "ran_any": bool(self.verify_commands)}
+            | {"budget_s": self.verify_budget_s},
+            self._active_dir(),
+        )
+
+    def _run_one_check(self, command: str, env: Mapping[str, str]) -> dict[str, object]:
+        """Run one check and describe it: passed, how long it took, and its last lines."""
+        started = time.monotonic()
+        try:
+            done = run_check(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
+        except subprocess.TimeoutExpired as timeout:
+            # A check that outran its budget is a failed check, not a
+            # crash: the delivery keeps moving and the PR reports the
+            # timeout, so the loop cannot be stranded by the very bound
+            # it sets.
+            return {
+                "command": command,
+                "passed": False,
+                "timeout": True,
+                "elapsed_s": round(time.monotonic() - started),
+                "budget_s": self.verify_budget_s,
+                "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
+            }
+        return {
+            "command": command,
+            "passed": done.returncode == 0,
+            "elapsed_s": round(time.monotonic() - started),
+            "budget_s": self.verify_budget_s,
+            "tail": (done.stdout or done.stderr).strip().splitlines()[-6:],
+        }
+
+    def _checks_scratch(self) -> pathlib.Path | None:
+        """A per-attempt scratch folder for the checks' own temporary files.
+
+        A subfolder of the work folder (t-GH-823), named by the active branch,
+        so two deliveries never share one and a later clean-up can tell them
+        apart. The checks get ``TMPDIR`` pointing at it, so nothing a check
+        writes transiently lands in /tmp; ``_verify`` removes it once the
+        checks are done. ``None`` when there is no active branch to name it.
+        """
+        if not self.scratch_root or not self._active_dir().name:
+            return None
+        name = self._active_dir().name
+        folder = self.scratch_root / f"{name}-checks"
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder

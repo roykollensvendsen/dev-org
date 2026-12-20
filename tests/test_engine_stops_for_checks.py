@@ -29,11 +29,11 @@ from tests.test_delivery import (
 
 from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.core.delivery import (
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.checks import (
     CHECK_MARGIN_S,
     CHECK_RESERVE_FALLBACK_S,
     CHECKS_MEASURED_EVENT,
-    DeliveryRunner,
     last_check_time_from,
 )
 from dev_org.service import _last_check_time

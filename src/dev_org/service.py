@@ -78,11 +78,11 @@ from dev_org.core.delivery import (
     default_worktrees_root,
     delivery_identity,
     ensure_delivery_workspace,
-    last_check_time_from,
     live_engine_session_from_trace,
     make_policy,
     scratch_pause_reason,
 )
+from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
 from dev_org.core.limits import LimitsError
