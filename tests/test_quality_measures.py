@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
+
+from textual.widgets import DataTable
 
 from dev_org.agents import quality_python
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality
-from dev_org.tui import quality_modules
+from dev_org.tui import screens
+from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality import rows as table_rows
+from dev_org.tui.quality.screen import QualityTab
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,10 +90,10 @@ def test_the_coupling_grade_counts_the_zone_of_pain_and_clear_sdp_breaks(tmp_pat
     assert rows["store"]["distance"] == 1.0
     assert rows["store"]["grades"]["coupling"] == "B"  # type: ignore[index]
     system = doc["system"]
-    assert system["zone_of_pain"] == ["store"]  # type: ignore[index]
-    assert system["sdp_clear"] == 0  # type: ignore[index]
-    assert system["grades"]["coupling"] == "B"  # type: ignore[index]
-    layer_pain = sum(int(layer["in_pain"]) for layer in doc["layers"])  # type: ignore[attr-defined]
+    assert system["zone_of_pain"] == ["store"]
+    assert system["sdp_clear"] == 0
+    assert system["grades"]["coupling"] == "B"
+    layer_pain = sum(int(layer["in_pain"]) for layer in doc["layers"])
     assert layer_pain == 1
 
 
@@ -116,27 +123,50 @@ def test_the_bottleneck_line_names_the_zone_of_pain_and_sdp_like_the_demo(tmp_pa
     assert "1 in the zone of pain" in table_rows.bottleneck(doc)
 
 
-#: The Modules table's room at 150 columns: the tab's margin and the scroll bar take 4 of them.
-ROOM_AT_150 = 150 - 4
-#: Each cell has one column of padding on either side.
-PADDING = 2
-
-
-def test_the_modules_table_header_reads_noqa_in_full_at_150_columns() -> None:
-    for sort_on in range(len(quality_modules.COLUMNS)):
-        heads = quality_modules.headers(sort_on)
-        assert sum(w + PADDING for _, w in heads) <= ROOM_AT_150
-        last, room = heads[-1]
-        assert last.plain.startswith("noqa")
-        assert room >= len(last.plain)
-
-
 def test_the_modules_table_shows_the_new_measures(tmp_path: Path) -> None:
     doc = _measure(tmp_path)
-    labels = [c.label for c in quality_modules.COLUMNS]
+    labels = [label for label, _, _ in quality_modules.COLUMNS]
     cells = dict(quality_modules.rows(doc))
-    base = dict(zip(labels, cells["level 0/base"], strict=True))
+    base = dict(zip(labels, cells["base"], strict=True))
     assert base["A"].plain == "0.50"
     assert base["D"].plain == "0.50"
     assert base["SDP"].plain == "0"
     assert base["noqa"].plain == "0"
+
+
+#: The terminal width the demo's Modules picture is drawn at.
+SCREEN_WIDTH = 150
+
+
+def _header_line(doc: dict[str, Any], *keys: str) -> str:
+    """The header line of the real Quality tab's Modules table, drawn at 150 columns."""
+
+    async def run() -> str:
+        async def reader() -> dict[str, Any]:
+            return doc
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(SCREEN_WIDTH, 40)) as pilot:
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await pilot.pause(0.4)
+            await pilot.press("right", *keys)
+            await pilot.pause()
+            assert view.screen.query_one(QualityTab).view == "Modules"
+            table = view.screen.query_one("#quality_t", DataTable)
+            assert table.region.right <= SCREEN_WIDTH
+            return "".join(segment.text for segment in table.render_line(0))
+
+    return asyncio.run(run())
+
+
+def test_the_modules_table_header_reads_noqa_in_full_at_150_columns(tmp_path: Path) -> None:
+    doc = _measure(tmp_path)
+    # Opened sorted on CC>10, and sorted on noqa itself, where the header carries its mark.
+    for keys in ((), ("S",)):
+        head = _header_line(doc, *keys)
+        assert "CC max" in head
+        assert head.split()[-1].lstrip("▼▲") == "noqa"
