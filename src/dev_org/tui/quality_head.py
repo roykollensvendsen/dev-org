@@ -52,10 +52,10 @@ def measured(doc: dict[str, Any]) -> str:
     return f"measured {moment:%d.%m %H.%M} at {str(commit)[:COMMIT_CHARS]}"
 
 
-def head(doc: dict[str, Any]) -> Text:
+def head(doc: dict[str, Any], chosen: str = "Summary", text: str = TITLE) -> Text:
     """Both lines: the sub-views, then the table's title and when it was measured."""
-    title = Text.assemble("\n ", (TITLE, "bold"))
+    title = Text.assemble("\n ", (text, "bold"))
     when = measured(doc)
     if when:
         title.append(f"   {when}", style="dim")
-    return Text.assemble(views(), title)
+    return Text.assemble(views(chosen), title)
