@@ -28,6 +28,9 @@ _CLEAN_MEMBERS = {
     "runtime": "machines",
     "core": "core",
     "service": "service",
+    # The seamed attempts are composition, beside the service they left
+    # (docs/design/module-map.md, slice S9, issue #2014).
+    "attempts": "service",
     "settings": "service",
     "follow": "service",
     "loop_control": "service",
