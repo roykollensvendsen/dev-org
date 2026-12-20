@@ -17,8 +17,8 @@ from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
-#: From the Summary, right three times reaches Responsibility: Modules, Layers & cycles, then it.
-TO_JOBS = ("right", "right", "right")
+#: From the Summary, right four times reaches Responsibility: Hotspots, Modules, Layers & cycles, then it.
+TO_JOBS = ("right", "right", "right", "right")
 
 
 async def _open(view: Any, pilot: Any) -> None:
