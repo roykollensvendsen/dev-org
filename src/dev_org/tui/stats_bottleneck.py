@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -120,7 +121,8 @@ def merge_passes(events: list[Event], start: datetime) -> dict[str, object]:
     }
 
 
-def _fmt_h(h: float) -> str:
+def fmt_h(h: float) -> str:
+    """Hours as minutes under an hour, else hours with one decimal."""
     return f"{h * 60:.0f} min" if h < 1 else f"{h:.1f} h"
 
 
@@ -154,62 +156,82 @@ def _free_lanes(use: float, top: dict[str, int]) -> tuple[float, str]:
     )
 
 
-def panel(doc: dict[str, object]) -> str:
-    """The window's numbers and the biggest bottleneck with the tab to look in."""
+@dataclass(frozen=True)
+class Numbers:
+    """The window's own numbers, which the box shows and the findings weigh."""
+
+    hours: int
+    merged: int
+    use: float
+    capacity: int
+    busy: bool
+    failed: float
+    engine_h: float | None
+    wait_h: float | None
+    summary: dict[str, Any]
+    skips: dict[str, int]
+
+
+def numbers(doc: dict[str, object]) -> Numbers:
+    """Read the window's numbers out of a stats document."""
     hours = int(str(doc.get("hours", 24))) or 24
-    merged = sum(int(n) for n in _part(doc, "merges").get("per_hour", []))
     lanes = _part(doc, "lanes")
     in_use = [int(n) for n in lanes.get("in_use", [])]
     capacity = int(lanes.get("capacity", 1)) or 1
-    use = sum(in_use) / max(len(in_use) * capacity, 1)
     ends = _part(doc, "outcomes")
     total = sum(sum(v) for v in ends.values())
-    failed = sum(ends.get("failed", [])) / total if total else 0.0
     summary = _part(doc, "summary")
-    eng, wait = summary.get("engine_h"), summary.get("wait_h")
-    top = {k: sum(v) for k, v in _part(doc, "skips").items()}
-    line = (
-        f"[b]Last {hours} h:[/b] {merged} merged ({merged / hours:.2f}/h)   "
-        f"lanes in use {use:.0%} of {capacity}   deliveries failed {failed:.0%}"
+    return Numbers(
+        hours=hours,
+        merged=sum(int(n) for n in _part(doc, "merges").get("per_hour", [])),
+        use=sum(in_use) / max(len(in_use) * capacity, 1),
+        capacity=capacity,
+        busy=bool(in_use),
+        failed=sum(ends.get("failed", [])) / total if total else 0.0,
+        engine_h=summary.get("engine_h"),
+        wait_h=summary.get("wait_h"),
+        summary=summary,
+        skips={k: sum(v) for k, v in _part(doc, "skips").items()},
     )
-    if eng is not None and wait is not None:
-        line += f"   median: engine {_fmt_h(eng)}, opened→merged {_fmt_h(wait)}"
-    findings: list[tuple[float, str]] = []
-    if in_use and use < FREE_LANES:
-        findings.append(_free_lanes(use, top))
-    if eng is not None and wait is not None and wait > eng:
-        why = summary.get("top_reason") or "no reason recorded"
-        findings.append(
+
+
+def _stage(eng: float, wait: float | None, why: str) -> tuple[float, str]:
+    """The finding about the slower of the engine and the wait to merge."""
+    if wait is not None and wait > eng:
+        return (
+            wait / (wait + eng),
             (
-                wait / (wait + eng),
-                (
-                    f"[yellow]PRs wait longer to merge ({_fmt_h(wait)}) than the engine works "
-                    f"({_fmt_h(eng)}).[/yellow] The merge pass most often passes over a PR because: "
-                    f"[b]{why}[/b]. Look in Needs you and Flow."
-                ),
-            )
+                f"[yellow]PRs wait longer to merge ({fmt_h(wait)}) than the engine works "
+                f"({fmt_h(eng)}).[/yellow] The merge pass most often passes over a PR because: "
+                f"[b]{why}[/b]. Look in Needs you and Flow."
+            ),
         )
-    elif eng is not None:
-        findings.append(
-            (
-                eng / ((wait or 0) + eng) if eng else 0.0,
-                (
-                    f"[yellow]The engine is the slow stage ({_fmt_h(eng)} per delivery).[/yellow] "
-                    "Look in History for the slowest deliveries."
-                ),
-            )
-        )
-    if failed > MANY_FAILED:
-        text = f"[red]{failed:.0%} of deliveries fail.[/red] Look in History for the failed ones and why."
-        findings.append((failed, text))
-    passes = int(summary.get("passes", 0))
-    if passes and int(summary.get("stalled", 0)) / passes > STALLED and merged == 0:
-        findings.append((1.0, "[red]Nothing merged in this window.[/red] Look in Flow (merge pass)."))
-    findings.sort(key=lambda f: -f[0])
-    lines = [line]
-    if findings:
-        lines.append("[b]Bottleneck:[/b] " + findings[0][1])
-        lines.extend("[dim]Also:[/dim] " + text for _, text in findings[1:3])
-    else:
-        lines.append("[green]No bottleneck stands out.[/green]")
-    return "\n".join(lines)
+    return (
+        eng / ((wait or 0) + eng) if eng else 0.0,
+        (
+            f"[yellow]The engine is the slow stage ({fmt_h(eng)} per delivery).[/yellow] "
+            "Look in History for the slowest deliveries."
+        ),
+    )
+
+
+def _stalled(n: Numbers) -> bool:
+    passes = int(n.summary.get("passes", 0))
+    return bool(passes) and int(n.summary.get("stalled", 0)) / passes > STALLED and n.merged == 0
+
+
+def findings(doc: dict[str, object]) -> list[str]:
+    """The bottleneck first, then up to two more findings, each naming the tab to look in."""
+    n = numbers(doc)
+    found: list[tuple[float, str]] = []
+    if n.busy and n.use < FREE_LANES:
+        found.append(_free_lanes(n.use, n.skips))
+    if n.engine_h is not None:
+        found.append(_stage(n.engine_h, n.wait_h, n.summary.get("top_reason") or "no reason recorded"))
+    if n.failed > MANY_FAILED:
+        text = f"[red]{n.failed:.0%} of deliveries fail.[/red] Look in History for the failed ones and why."
+        found.append((n.failed, text))
+    if _stalled(n):
+        found.append((1.0, "[red]Nothing merged in this window.[/red] Look in Flow (merge pass)."))
+    found.sort(key=lambda f: -f[0])
+    return [text for _, text in found[:3]]

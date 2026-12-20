@@ -6,8 +6,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from rich.console import Console
+
 from dev_org.commands import stats as stats_cmd
-from dev_org.tui import stats_bottleneck, stats_series
+from dev_org.tui import stats_bottleneck, stats_box, stats_series
 
 if TYPE_CHECKING:
     import pathlib
@@ -98,63 +100,122 @@ def doc(**over: Any) -> dict[str, object]:
     }
 
 
-def bottleneck(text: str) -> str:
-    return next(line for line in text.splitlines() if line.startswith("[b]Bottleneck"))
-
-
-def test_panel_gives_the_window_numbers() -> None:
-    text = stats_bottleneck.panel(doc())
-    first = text.splitlines()[0]
-    assert "6 merged (0.25/h)" in first
-    assert "lanes in use 100% of 3" in first
-    assert "deliveries failed 0%" in first
-    assert "engine 30 min, opened→merged 12 min" in first
+def bottleneck(d: dict[str, object]) -> str:
+    """The finding that leads the box, or an empty string when there is none."""
+    return next(iter(stats_bottleneck.findings(d)), "")
 
 
 def test_free_lanes_name_the_commonest_skip_and_the_flow_tab() -> None:
-    line = bottleneck(stats_bottleneck.panel(doc(in_use=0, skips={"issue not ready": 4, "too big": 1})))
+    line = bottleneck(doc(in_use=0, skips={"issue not ready": 4, "too big": 1}))
     assert "Lanes stand free 100%" in line
     assert "issue not ready" in line
     assert "Look in Flow (Not picked)" in line
 
 
 def test_free_lanes_with_nothing_waiting_point_to_the_board() -> None:
-    assert "Look in Board" in bottleneck(stats_bottleneck.panel(doc(in_use=0)))
+    assert "Look in Board" in bottleneck(doc(in_use=0))
 
 
 def test_slow_merging_names_the_merge_pass_reason() -> None:
-    line = bottleneck(stats_bottleneck.panel(doc(engine_h=0.5, wait_h=3.0)))
+    line = bottleneck(doc(engine_h=0.5, wait_h=3.0))
     assert "PRs wait longer to merge (3.0 h)" in line
     assert "checks are red" in line
     assert "Look in Needs you and Flow" in line
 
 
 def test_slow_engine_points_to_history() -> None:
-    line = bottleneck(stats_bottleneck.panel(doc(engine_h=2.0, wait_h=0.1)))
+    line = bottleneck(doc(engine_h=2.0, wait_h=0.1))
     assert "The engine is the slow stage (2.0 h per delivery)" in line
     assert "Look in History" in line
 
 
 def test_many_failures_lead_the_panel() -> None:
-    line = bottleneck(stats_bottleneck.panel(doc(failed=9, opened=1, engine_h=1.0, wait_h=0.3)))
+    line = bottleneck(doc(failed=9, opened=1, engine_h=1.0, wait_h=0.3))
     assert "90% of deliveries fail" in line
 
 
 def test_no_finding_says_so() -> None:
-    assert "No bottleneck stands out" in stats_bottleneck.panel(doc(engine_h=None))
+    assert stats_bottleneck.findings(doc(engine_h=None)) == []
+    assert "none stands out" in shown(doc(engine_h=None))
 
 
 def test_dependency_waits_rank_below_held_files() -> None:
     """Free lanes caused only by dependencies come after a stall someone can act on (PR #1448)."""
     slow_engine = {"in_use": 1, "engine_h": 1.0, "wait_h": 0.6}
-    held = stats_bottleneck.panel(doc(**slow_engine, skips={HELD: 3}))
-    assert HELD in bottleneck(held)
-    waits = stats_bottleneck.panel(doc(**slow_engine, skips={DEPENDS: 3}))
-    assert "The engine is the slow stage" in bottleneck(waits)
-    also = [line for line in waits.splitlines() if line.startswith("[dim]Also")]
-    assert any(DEPENDS in line for line in also)
+    assert HELD in bottleneck(doc(**slow_engine, skips={HELD: 3}))
+    waits = stats_bottleneck.findings(doc(**slow_engine, skips={DEPENDS: 3}))
+    assert "The engine is the slow stage" in waits[0]
+    assert any(DEPENDS in line for line in waits[1:])
 
 
 def test_an_actionable_kind_is_named_before_a_larger_dependency_count() -> None:
-    text = stats_bottleneck.panel(doc(in_use=0, skips={DEPENDS: 9, HELD: 2}))
-    assert HELD in bottleneck(text)
+    assert HELD in bottleneck(doc(in_use=0, skips={DEPENDS: 9, HELD: 2}))
+
+
+def shown(d: dict[str, object]) -> str:
+    """The box as a terminal 140 columns wide would show it, without colour."""
+    console = Console(width=140, record=True, color_system=None)
+    console.print(stats_box.panel(d))
+    return console.export_text()
+
+
+EFFECTS: dict[str, object] = {
+    "yield": {"started": [4, 4], "merged": [3, 3], "again": [1, 0]},
+    "red": {"minutes": [10.0, 0.0]},
+    "diagnosed": {"pr": [1], "issue": [1], "none": [0]},
+    "before": {"started": 8, "merged": 4, "again": 3, "red": 10.0, "diagnosed": 2},
+}
+
+
+def test_box_shows_the_figures_as_a_table_in_the_demo_order() -> None:
+    """Criterion 1: one column per figure, names above, a divider before the compared four."""
+    text = shown({**doc(), **EFFECTS})
+    header = text.splitlines()[0]
+    names = [
+        "Merged", "Per hour", "Lanes busy", "Failed", "Engine", "To merge",
+        "│", "Merged/start", "Started again", "Main red", "Diagnosed",
+    ]  # fmt: skip
+    places = [header.index(name) for name in names]
+    assert places == sorted(places)
+    values = text.splitlines()[1]
+    assert values.split()[:3] == ["24", "h", "6"]
+    assert "100% of 3" in values
+    assert "30 min" in values
+    assert "12 min" in values
+
+
+def test_box_compares_the_last_four_with_the_span_before() -> None:
+    """Criterion 2: a grey row of the span before; green when better, red when worse, plain when equal."""
+    figs = stats_box.figures({**doc(), **EFFECTS})
+    effect = {f.label: f for f in figs[stats_box.OWN :]}
+    assert (effect["Merged/start"].value, effect["Merged/start"].before) == ("0.75", "0.50")
+    assert effect["Merged/start"].better is True
+    assert effect["Started again"].better is True  # 1 against 3, lower is better
+    assert effect["Main red"].better is None  # 10 min both times
+    assert effect["Diagnosed"].better is None
+    worse = stats_box.compare("Main red", 30, 10, "{:.0f} min", low_is_better=True)
+    assert worse.better is False
+    assert all(not f.before for f in figs[: stats_box.OWN])
+    assert "before" in shown({**doc(), **EFFECTS}).splitlines()[2]
+
+
+def test_box_colours_the_figure_and_greys_the_span_before() -> None:
+    """Criterion 2: the colour sits on the figure itself; the span before stays dim."""
+    console = Console(width=140, record=True, color_system="truecolor")
+    console.print(stats_box.table(stats_box.figures({**doc(), **EFFECTS}), 24))
+    styled = console.export_text(styles=True)
+    assert "\x1b[1;32m0.75" in styled  # bold green
+    assert "\x1b[2m0.50" in styled  # dim
+
+
+def test_box_lists_the_findings_one_line_each_with_where_to_look_on_the_right() -> None:
+    """Criterion 3: under a rule, the bottleneck and up to two more, each on one line."""
+    lines = shown(doc(in_use=1, engine_h=1.0, wait_h=0.6, skips={DEPENDS: 3})).splitlines()
+    rule = next(i for i, line in enumerate(lines) if set(line.strip()) == {"─"})
+    found = [line for line in lines[rule + 1 :] if line.strip()]
+    assert found[0].startswith("Bottleneck")
+    assert "The engine is the slow stage" in found[0]
+    assert found[0].rstrip().endswith("→ History for the slowest deliveries")
+    assert found[1].startswith("Also")
+    assert found[1].rstrip().endswith("→ Flow (Not picked)")
+    assert len(found) == 2
