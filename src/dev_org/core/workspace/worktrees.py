@@ -1,0 +1,273 @@
+"""Set a delivery's working tree up and take it down (module map, slice D4).
+
+The delivery runner used to carry this housekeeping itself. It now lives
+here as functions that take the runner's paths and its git binding, so the
+runner keeps thin methods that only call them (issue #1986). Nothing here
+imports the runner: the runner's own steps (the hold, the catch-up with
+main, the reapply of kept work, the unfinished-work guard) come in as
+callables.
+"""
+
+from __future__ import annotations
+
+import pathlib
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dev_org.core import draft_retry, keep
+from dev_org.core import fetch_retry as fr
+from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.workspace_prepare import clear_leftover
+from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.state.models import Attempt
+
+    #: Git run in a given folder: ``git_at(cwd, *args)`` returns stdout.
+    GitAt = Callable[..., str]
+    #: Git run in the delivery's active tree: ``git(*args)`` returns stdout.
+    Git = Callable[..., str]
+    Emit = Callable[[dict[str, object]], None]
+
+
+@dataclass(frozen=True)
+class Checkout:
+    """The runner's shared checkout and the git binding that reaches it."""
+
+    workspace: pathlib.Path
+    git_at: GitAt
+    emit: Emit
+
+    def git(self, *args: str) -> str:
+        """Run git in the shared checkout itself."""
+        return self.git_at(self.workspace, *args)
+
+
+@dataclass(frozen=True)
+class WorktreeSetup:
+    """What creating or reusing one delivery's worktree needs from the runner.
+
+    ``guard`` is the unfinished-work guard, run in whichever tree is active;
+    ``activate`` routes the runner's later git and engine work into a tree;
+    ``owner`` is the live attempt that may own a leftover folder.
+    """
+
+    root: pathlib.Path
+    guard: Callable[[str], None]
+    activate: Callable[[pathlib.Path], None]
+    claims_dir: Callable[[], pathlib.Path]
+    owner: Attempt | None = None
+
+
+@dataclass(frozen=True)
+class PrepareSteps:
+    """The runner's steps that prepare a tree, in the order they must run.
+
+    ``reapply`` is ``None`` when there is no preserved work to bring back
+    (the shared-workspace mode, or a delivery without a run identity);
+    ``started_fresh`` says whether the catch-up just started the branch
+    again from main, in which case the earlier work is never reapplied.
+    """
+
+    hold: Callable[[], None]
+    checkout: Callable[[], None]
+    catch_up: Callable[[], None]
+    identity: Callable[[], None]
+    started_fresh: Callable[[], bool]
+    reapply: Callable[[], None] | None = None
+
+
+def ensure_clean_workspace(steps: PrepareSteps) -> None:
+    """Prepare the working tree a delivery runs in, in the fixed order.
+
+    The hold runs before any checkout (t-GH-799 AC3), the checkout before
+    the catch-up with main, the reapply of preserved work only when the
+    catch-up did not start the branch again (t-GH-459), and the delivery's
+    git identity last, before the engine runs (GIT-R9).
+    """
+    steps.hold()
+    steps.checkout()
+    steps.catch_up()
+    if steps.reapply is not None and not steps.started_fresh():
+        steps.reapply()
+    steps.identity()
+
+
+def _require_workspace(workspace: pathlib.Path) -> None:
+    if not workspace.exists():
+        message = f"workspace {workspace} does not exist"
+        raise DeliveryError(message)
+
+
+def ensure_shared_workspace(
+    checkout: Checkout, branch: str, *, git: Git, guard: Callable[[str], None]
+) -> None:
+    """Legacy single-workspace prep: check the shared workspace out onto ``branch``.
+
+    The guard refuses to start over uncommitted work before the tree is
+    touched. A repeat delivery reuses the branch; a first delivery creates it
+    from the fetched ``origin/main``, never by resetting local main.
+    """
+    _require_workspace(checkout.workspace)
+    guard(branch)
+    if git("remote").strip():  # a local test repo has no origin
+        fr.git_fetch(git, checkout.emit, "origin", lock=checkout.workspace)
+    if git("branch", "--list", branch).strip():
+        git("checkout", branch)
+    else:
+        git("checkout", "-b", branch, draft_retry.branch_base(git, branch))
+
+
+def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> None:
+    """Create or reuse the delivery's own git worktree ``<root>/<branch>``.
+
+    Two deliveries never share a checkout (ADR-DEV-020). A worktree an
+    earlier run made is reused, its work still guarded. Otherwise the guard
+    keeps unfinished work, a leftover non-worktree folder is moved aside
+    (issue #1210), and the worktree is added on the existing branch or on a
+    new one from the current ``origin/main`` (issue #173).
+    """
+    _require_workspace(checkout.workspace)
+    if not setup.root.exists():
+        setup.root.mkdir(parents=True, exist_ok=True)
+    worktree = setup.root / branch
+    if checkout.git("remote").strip():  # a local test repo has no origin
+        fr.git_fetch(checkout.git, checkout.emit, "origin", lock=checkout.workspace)
+    listed = checkout.git("worktree", "list", "--porcelain")
+    if f"worktree {worktree}" in listed:
+        setup.activate(worktree)
+        setup.guard(branch)
+        return
+    setup.guard(branch)
+    roots = {"state_root": forms.state_dir(), "claims_root": setup.claims_dir()}
+    clear_leftover(worktree, **roots, owner=setup.owner, emit=checkout.emit)
+    if checkout.git("branch", "--list", branch).strip():
+        # The branch may be checked out in another folder, which git refuses
+        # ``worktree add`` over (issue #726): clear a stale holder when safe.
+        clear_stale_branch_holder(checkout, branch=branch, target=worktree, listed=listed)
+        checkout.git("worktree", "add", str(worktree), branch)
+    else:
+        base = draft_retry.branch_base(checkout.git, branch)
+        checkout.git("worktree", "add", "-b", branch, str(worktree), base)
+    setup.activate(worktree)
+
+
+def worktree_entries(listed: str) -> list[dict[str, object]]:
+    """Parse ``git worktree list --porcelain`` into one record per worktree.
+
+    Each record carries the worktree's ``path``, the ``branch`` it checks out
+    (``""`` when it stands detached), and the flags ``locked`` (a live process
+    holds it) and ``prunable`` (only a stale registry entry remains).
+    Unrelated lines are ignored, so the parser is stable across git versions.
+    """
+    entries: list[dict[str, object]] = []
+    current: dict[str, object] = {}
+    for line in listed.splitlines():
+        if line.startswith("worktree "):
+            if current:
+                entries.append(current)
+            current = {
+                "path": pathlib.Path(line[len("worktree ") :].strip()),
+                "branch": "",
+                "locked": False,
+                "prunable": False,
+            }
+        elif line.startswith("branch "):
+            current["branch"] = line[len("branch ") :].strip()
+        elif line.startswith("locked"):
+            current["locked"] = True
+        elif line.startswith("prunable"):
+            current["prunable"] = True
+    if current:
+        entries.append(current)
+    return entries
+
+
+def clear_stale_branch_holder(checkout: Checkout, *, branch: str, target: pathlib.Path, listed: str) -> None:
+    """Remove a worktree that checks out ``branch`` elsewhere, when it is safe.
+
+    A branch is used by at most one worktree, so there is at most one holder
+    besides ``target``. A clean, unlocked holder is removed (the branch and
+    its commits stay); a locked or dirty one is refused, naming the folder.
+    """
+    for entry in worktree_entries(listed):
+        if str(entry["branch"]) != f"refs/heads/{branch}":
+            continue
+        holder = pathlib.Path(str(entry["path"]))
+        if holder == target:
+            continue  # the runner's own worktree; already handled elsewhere
+        release_or_refuse_held_branch(checkout, holder=holder, branch=branch, locked=bool(entry["locked"]))
+
+
+def release_or_refuse_held_branch(
+    checkout: Checkout, *, holder: pathlib.Path, branch: str, locked: bool
+) -> None:
+    """Release a stale branch-holder worktree, or refuse when it is in use.
+
+    A locked holder, or the shared workspace itself, is refused at once. A
+    holder whose folder is gone is pruned. A holder with uncommitted changes
+    is refused, never discarded. Only a clean, existing, unlocked holder
+    elsewhere is removed, which keeps the branch and its commits.
+    """
+    if locked:
+        refuse_held_branch(holder, branch, why="a live process has it locked (git worktree lock)")
+    if holder == checkout.workspace:
+        refuse_held_branch(holder, branch, why="it is dev-org's own shared checkout")
+    if not holder.exists():
+        checkout.git("worktree", "prune")
+        return
+    if checkout.git_at(holder, "status", "--porcelain").strip():
+        refuse_held_branch(holder, branch, why="it holds uncommitted changes")
+    checkout.git("worktree", "remove", str(holder))
+
+
+def refuse_held_branch(holder: pathlib.Path, branch: str, *, why: str) -> None:
+    """Refuse a delivery whose branch a live working folder holds.
+
+    The message names the folder and the reason; the reason code tells the
+    loop a retry cannot pass while the folder stands.
+    """
+    message = (
+        f"branch {branch} is checked out in working folder {holder}; "
+        f"{why}, so dev-org leaves it alone. Finish or release the work "
+        "there, then retry."
+    )
+    raise DeliveryError(message, reason="branch_held_live")
+
+
+def apply_delivery_identity(git: Git, identity: tuple[str, str]) -> None:
+    """Configure the active tree's repository-local git identity (GIT-R9).
+
+    Every commit made in the tree is then authored by dev-org, and the
+    operator's global git identity is never touched.
+    """
+    name, email = identity
+    for args in (("config", "user.name", name), ("config", "user.email", email)):
+        git(*args)
+
+
+def remove_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str, *, git: Git) -> bool:
+    """Move the delivery's worktree aside under ``keep/`` and prune git's entry.
+
+    ``git`` runs in the active tree, which ``setup.activate`` points at the
+    worktree first. Returns ``False`` when there was no worktree to remove.
+    Uncommitted work is never discarded: such a worktree is refused (t-GH-873).
+    """
+    worktree = setup.root / branch
+    listed = checkout.git("worktree", "list", "--porcelain")
+    if f"worktree {worktree}" not in listed:
+        return False  # already gone; nothing to do
+    setup.activate(worktree)
+    if git("status", "--porcelain").strip():
+        message = (
+            f"worktree for {branch} still has uncommitted work; refusing to remove it. "
+            "Resume and finish the work, or discard the branch, then retry."
+        )
+        raise DeliveryError(message)
+    kept = keep.move_folder_aside(worktree, setup.root.parent)
+    checkout.git("worktree", "prune")
+    keep.purge_expired(setup.root.parent)
+    checkout.emit(keep.trace_payload_from_folder(worktree, kept))
+    return True
