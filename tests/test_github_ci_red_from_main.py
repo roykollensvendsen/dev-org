@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
+from dev_org.commands.work import branch_update_on, red_from_main_on
+from dev_org.core.ready_on_ci_round import WaitingDrafts
+from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
 from dev_org.gateway.github_ci import GitHubCiMixin, failed_test_names, failures_were_mains
+
+if TYPE_CHECKING:
+    from dev_org.gateway.github import GitHubAdapter
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +29,12 @@ class _RecordedGitHub(GitHubCiMixin):
     def __init__(self, pr_log: str) -> None:
         self.pr_log = pr_log
         self.paths: list[str] = []
+        self.rebased: list[str] = []
+        self.rebase_ok = True
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        self.rebased.append(pr)
+        return self.rebase_ok
 
     def _api(self, method: str, path: str, *, body: Any = None) -> Any:
         del method, body  # only reads are recorded
@@ -78,3 +90,37 @@ def test_the_ci_reading_imports_nothing_from_the_core() -> None:
         alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     ]
     assert not [name for name in imported if name.startswith("dev_org.core")]
+
+
+def _sweep(github: _RecordedGitHub, tmp_path: Path, events: list[str]) -> RedPrSweep:
+    """The sweep as the work loop builds it, over the recorded GitHub."""
+    gateway = cast("GitHubAdapter", github)
+    return RedPrSweep(
+        lambda: [("1980", "1990")],
+        lambda name, _: events.append(name),
+        WaitingDrafts(tmp_path / "w.json"),
+        from_main=red_from_main_on(lambda: gateway),
+        update=branch_update_on(lambda: gateway),
+    )
+
+
+def test_the_sweep_brings_a_pr_red_only_from_main_up_to_date(tmp_path: Path) -> None:
+    github = _RecordedGitHub("FAILED tests/test_x.py::test_main_broke - boom")
+    events: list[str] = []
+    assert _sweep(github, tmp_path, events)() == []
+    assert github.rebased == ["1990"]
+    assert events == [FROM_MAIN_EVENT]
+
+
+def test_the_sweep_hands_back_a_pr_github_would_not_update(tmp_path: Path) -> None:
+    github = _RecordedGitHub("FAILED tests/test_x.py::test_main_broke - boom")
+    github.rebase_ok = False
+    events: list[str] = []
+    assert _sweep(github, tmp_path, events)() == [("1980", "1990")]
+    assert SWEPT_EVENT in events
+
+
+def test_the_work_loop_hands_both_to_the_sweep() -> None:
+    source = (ROOT / "src/dev_org/commands/work.py").read_text()
+    assert "from_main=red_from_main_on(" in source
+    assert "update=branch_update_on(" in source

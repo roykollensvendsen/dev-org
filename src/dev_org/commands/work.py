@@ -361,6 +361,9 @@ def work(args: argparse.Namespace) -> int:
             red_prs_on(lambda: _groom_board(args.repo)),
             on_event,
             release=red_partials_released_on(lambda: _groom_board(args.repo)),
+            # A PR red only from main is brought up to date, not handed back (issue #2019).
+            from_main=red_from_main_on(lambda: _groom_board(args.repo)),
+            update=branch_update_on(lambda: _groom_board(args.repo)),
         ),
     )
     # The running loop merges on its own two-minute timer, busy lanes or not (issue #1572).
@@ -517,6 +520,22 @@ def _groom_board(repo: str) -> GitHubAdapter:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
     return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+
+
+def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool]:
+    """The sweep's question, whether every failure of a red PR also failed on main (issue #2019)."""
+    return lambda _issue, pr: gateway().red_only_from_main(pr=pr)
+
+
+def branch_update_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], None]:
+    """The sweep's branch update; a refused one raises, so the PR is handed back (issue #2019)."""
+
+    def update(_issue: str, pr: str) -> None:
+        if not gateway().rebase_pr(pr=pr):
+            msg = f"GitHub refused to bring PR #{pr} up to date with main"
+            raise RuntimeError(msg)
+
+    return update
 
 
 def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
