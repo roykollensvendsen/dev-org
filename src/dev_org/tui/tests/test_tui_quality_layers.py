@@ -152,8 +152,9 @@ def test_the_layer_grid_numbers_layers_and_skips_rule_rows() -> None:
             assert view.screen.view == LAYERS
             await pilot.press("escape")
             await pilot.pause()
-            # Right moves on to Responsibility, then wraps back to Summary, with its usual padding.
-            await pilot.press("right", "right")
+            # Right moves on through every later view, then wraps back to Summary, with its usual
+            # padding. The count comes from the views built, so a new view never breaks this test.
+            await pilot.press(*["right"] * (len(QualityTab.BUILT) - QualityTab.BUILT.index(LAYERS)))
             await pilot.pause()
             assert tab.view == "Summary"
             assert table.cell_padding == 1
