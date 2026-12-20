@@ -13,6 +13,7 @@ import sys
 
 from dev_org import hub_facts, service
 from dev_org.cli_shell import CliError, Exit, result, unreachable
+from dev_org.commands import stop_issue
 from dev_org.core import hub_checks
 from dev_org.core.delivery import DeliveryError
 
@@ -35,7 +36,7 @@ def _hub_refusal(command: str, external_id: str) -> int | None:
 def deliver(issue: int, repo: str) -> int:
     """``deliver --dry-run``: the board's checks, then the hub's, as a start makes them."""
     try:
-        service._guard_deliverable(issue, repo=repo)
+        stop_issue.guard_deliverable(issue, repo=repo)
     except CliError as refusal:
         result(hub_checks.NOTHING_STARTED)
         refusal.message = hub_checks.as_dry_run(refusal.message)

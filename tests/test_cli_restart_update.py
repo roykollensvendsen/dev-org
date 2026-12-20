@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, cli_shell, service, settings, workspace_wiring
+from dev_org.commands import stop_issue
 from dev_org.core import hub_checks
 from dev_org.loop_control import restart as _restart
 
@@ -129,7 +130,8 @@ def test_update_never_constructs_a_kill_command_line() -> None:
     reconcile clean-up's distinct ``kill_process`` (which only stops an
     ownerless leftover at ``work`` start-up) is not part of this path.
     """
-    for name in ("stop_loop", "stop_issue", "update_engine", "start_loop", "restart"):
+    assert not _has_kill(stop_issue.stop_issue), "stop_issue builds a kill/pkill command line"
+    for name in ("stop_loop", "update_engine", "start_loop", "restart"):
         function = getattr(service, name)
         assert not _has_kill(function), f"{name} builds a kill/pkill command line"
     for name in ("_live_drain_detail", "live_session_count"):
