@@ -32,7 +32,11 @@ def collect_node_ids(args: list[str], root: Path | None = None) -> set[str]:
     root = root or Path(__file__).resolve().parent.parent
     command = ["uv", "run", "pytest", "-q", "--collect-only", *args]
     # The arguments are this script's own flags, never a user's text (S603).
-    result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)  # noqa: S603
+    # CI's pytest options (workers, coverage) are for the outer run. Passed on,
+    # this collection would wipe and combine the coverage files the outer run's
+    # workers are still writing, and stop on a half-written one (20 December).
+    env = {name: value for name, value in os.environ.items() if name != "PYTEST_ADDOPTS"}
+    result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, check=False)  # noqa: S603
     if result.returncode != 0:
         # A missing group means the workflow is wrong, not the tests; surface it.
         print(result.stderr[-2000:])  # noqa: T201
