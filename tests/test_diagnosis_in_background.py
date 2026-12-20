@@ -136,7 +136,8 @@ def test_the_loop_sink_returns_before_a_slow_session_ends(tmp_path: Path) -> Non
     engine = _SlowEngine()
     events: list[str] = []
     sink = diagnosis_wiring.diagnosing_sink(
-        lambda name, _payload: events.append(name), engine, tmp_path / "follow.jsonl"
+        diagnosis_wiring.diagnosis_for(lambda name, _payload: events.append(name), engine),
+        tmp_path / "follow.jsonl",
     )
 
     began = time.monotonic()

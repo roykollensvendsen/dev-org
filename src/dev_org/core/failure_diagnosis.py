@@ -39,6 +39,9 @@ CAPPED = "failure.diagnosis_capped"
 #: The trace event that records a fix on a branch the merge pass passes over.
 UNMERGEABLE = "diagnosis.pr_unmergeable"
 
+#: The trace event that records a filed issue the loop's ready check refuses (issue #2133).
+NOT_READY = "diagnosis.issue_not_ready"
+
 #: The branch a diagnosis pushes its fix to, so the merge pass takes it (issue #2084).
 BRANCH = "devorg/diagnosis-<issue>-<short cause>"
 
@@ -174,11 +177,17 @@ class FailureDiagnosis:
         engine: DiagnosisEngine,
         on_event: Callable[[str, dict[str, object]], None],
         daily_limit: int = DAILY_LIMIT,
+        readiness: Callable[[str], Sequence[str]] | None = None,
     ) -> None:
-        """Hold the engine the caller chose, the event sink and the daily limit."""
+        """Hold the engine the caller chose, the event sink and the daily limit.
+
+        ``readiness`` gives the reasons an issue is not ready for the loop, by
+        its number; the caller chooses how the board is read (ADR-DEV-012).
+        """
         self.engine = engine
         self.on_event = on_event
         self.daily_limit = daily_limit
+        self.readiness = readiness
         self._seen: set[tuple[str, str, str, str]] = set()
         self._per_day: dict[str, int] = {}
 
@@ -218,7 +227,17 @@ class FailureDiagnosis:
         if result == "pr" and not mergeable_branch(branch):
             # A fix the merge pass would pass over every round shows in the trace (issue #2084).
             self.on_event(UNMERGEABLE, {"pr": ref, "branch": branch, "step": attempt.step})
+        if result == "issue":
+            self._check_ready(ref, attempt.step)
         return diagnosed
+
+    def _check_ready(self, issue: str, step: str) -> None:
+        """Journal a filed issue the loop would never pick, with the reasons (issue #2133)."""
+        if self.readiness is None or not issue:
+            return
+        reasons = list(self.readiness(issue))
+        if reasons:
+            self.on_event(NOT_READY, {"issue": issue, "reasons": reasons, "step": step})
 
     def watching(
         self, forward: Callable[[str, dict[str, object]], None], today: Callable[[], str]
@@ -233,7 +252,7 @@ class FailureDiagnosis:
         def sink(name: str, payload: dict[str, object]) -> None:
             forward(name, payload)
             record = {"event_type": name, "occurred_at": today(), "payload": payload}
-            if name not in {DIAGNOSED, CAPPED, UNMERGEABLE}:
+            if name not in {DIAGNOSED, CAPPED, UNMERGEABLE, NOT_READY}:
                 self.consider(record, trace)
             trace.append(record)
             del trace[:-CONTEXT]
