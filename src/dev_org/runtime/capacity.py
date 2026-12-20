@@ -3,7 +3,7 @@
 Each delivery runs the test suite in parallel, keeps its own working copy
 and fills the temporary folder. This module measures the machine's cores,
 free memory and free disk against a named minimum per delivery, and hands
-the core only the resulting :class:`~dev_org.core.limits.Places`. How the
+the core only the resulting :class:`~dev_org.runtime.places.Places`. How the
 machine is read stays here, outside ``core/`` (ADR-DEV-012).
 """
 
@@ -17,12 +17,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.limits import Places, parse_limits
+from dev_org.runtime.places import Places, parse_limits
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.limits import Limits
+    from dev_org.runtime.places import Limits
 
 #: Cores one delivery needs (the ``cores_per_delivery`` default). It was 4, which
 #: held a 12-core machine to 3 lanes while the engines mostly waited (issue #1479);
