@@ -116,6 +116,64 @@ def test_an_unresolved_conflict_stops_with_the_work_tagged(tmp_path: pathlib.Pat
     assert _git(work, "rev-parse", f"{tag}^{{commit}}").strip() == before
 
 
+class _StopAfterRepublishError(Exception):
+    """Ends the attempt once the hand-back's republish steps have run."""
+
+
+def _main_moves_on(tmp_path: pathlib.Path, name: str) -> str:
+    """Land a commit on origin's main from another clone; its sha."""
+    other = tmp_path / f"clone-{name}"
+    _git(tmp_path, "clone", str(tmp_path / "origin.git"), str(other))
+    _git(other, "config", "user.email", "test@dev-org.local")
+    _git(other, "config", "user.name", "dev-org test")
+    (other / f"{name}.py").write_text("x = 1\n")
+    _git(other, "add", ".")
+    _git(other, "commit", "-m", f"feat: add {name}")
+    _git(other, "push", "origin", "main")
+    return _git(other, "rev-parse", "HEAD").strip()
+
+
+def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #2152 AC1: a main commit landing after the first rebase is in the republished head."""
+    work = _conflicted(tmp_path)
+    _git(work, "fetch", "origin")
+    _git(work, "reset", "--hard", "origin/main")  # no conflict here: only main moves on
+    (work / "service.py").write_text("import new_name\nimport extra\n")
+    _git(work, "commit", "-am", "feat: add the extra import")
+    runner = _runner(work, StandInEngine(resolve=False))
+    seen: dict[str, str] = {}
+
+    def fake_hand_back(verification: object, **steps: Any) -> dict[str, object]:
+        del verification
+        seen["late"] = _main_moves_on(tmp_path, "late_check")  # main gains a check meanwhile
+        for step in steps["republish"]:
+            step()
+        raise _StopAfterRepublishError
+
+    delivery = "dev_org.core.delivery"
+    monkeypatch.setattr(f"{delivery}.hand_back_red_checks", fake_hand_back)
+    monkeypatch.setattr(f"{delivery}.refuse_strays", lambda *_a, **_k: None)
+    monkeypatch.setattr(f"{delivery}.rewrite_generated", lambda *_a, **_k: [])
+    monkeypatch.setattr(f"{delivery}.msg.mend_delivery_messages", lambda *_a, **_k: None)
+    for name in ("_push", "_retrail", "_verify", "_mending"):
+        monkeypatch.setattr(runner, name, lambda *_a, **_k: {})
+    task, attempt = _identity()
+    with pytest.raises(_StopAfterRepublishError):
+        methodcaller(
+            "_run_attempt",
+            external_id="GH-2152",
+            title="Catch up",
+            issue={"body": "b"},
+            task=task,
+            attempt=attempt,
+            branch=BRANCH,
+        )(runner)
+    assert _git(work, "rev-parse", "HEAD").strip() != seen["late"]
+    assert _git(work, "merge-base", seen["late"], "HEAD").strip() == seen["late"]
+
+
 def test_the_markers_check_names_only_files_still_conflicted(tmp_path: pathlib.Path) -> None:
     """AC2: a file with a marker line left is named; a clean one is not."""
     (tmp_path / "a.py").write_text("<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> other\n")
