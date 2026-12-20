@@ -516,17 +516,19 @@ Its options:
 
 ```console
 $ dev-org quality --help
-usage: dev-org quality [-h] [--json] [--record] [--history] [--module MODULE]
-                       [--backfill] [--days DAYS]
+usage: dev-org quality [-h] [--json] [--hotspots] [--record] [--history]
+                       [--module MODULE] [--backfill] [--days DAYS]
 
 Code quality of this checkout: each module, each layer and the system, graded A to E.
 
-``--json`` prints the whole document; ``--record`` appends this commit's
-record to the history once; ``--history`` prints the history.
+``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
+ranking, worst first; ``--record`` appends this commit's record to the
+history once; ``--history`` prints the history.
 
 options:
   -h, --help       show this help message and exit
   --json           print the measures as one dev-org.quality.v1 document
+  --hotspots       print the Hotspots ranking, worst first
   --record         append this commit's record to the history, once
   --history        print the quality history as JSON
   --module MODULE  with --history: one line per kept record for this module
@@ -537,6 +539,10 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
 ```
 
+- `--hotspots` prints the Quality tab's Hotspots ranking, worst first: per
+  module its score, its changes on main in 30 days, its findings and its
+  grades; with `--json` it prints one `dev-org.quality-hotspots.v1`
+  document (issue #2214).
 - `--json` prints one `dev-org.quality.v1` document: `commit`,
   `measured_at`, and a list of `modules`, a list of `layers` and one
   `system` record.

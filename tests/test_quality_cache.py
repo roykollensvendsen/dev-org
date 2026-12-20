@@ -56,7 +56,9 @@ def test_a_measured_commit_is_read_back_not_measured_again(
     monkeypatch.setattr(command, "document", no_measure)
     assert command.quality_command(args) == 0
     assert json.loads(capsys.readouterr().out) == first
-    assert quality.latest(repo) == first
+    # The printed document adds the trace's delivery counts, as the tab does (issue #2214).
+    kept = {key: value for key, value in first.items() if key != "deliveries"}
+    assert quality.latest(repo) == kept
 
 
 def test_latest_falls_back_to_the_newest_kept_commit(tmp_path: Path) -> None:
