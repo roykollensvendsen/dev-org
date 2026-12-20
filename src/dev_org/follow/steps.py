@@ -173,65 +173,81 @@ def _collapse_steps(
     # per (task, attempt) advanced in time as the events are consumed, so a
     # delivered delivery's rows still show the lane it ran in up to the close.
     context = _follow_context(events, prior=prior)
-    live_lanes: dict[tuple[str, str | None], str | None] = {}
-    if prior:
-        for prior_key, prior_value in prior.items():
-            if "lane" in prior_value:
-                live_lanes[prior_key] = prior_value["lane"]
+    live_lanes = _prior_lanes(prior)
     for event in events:
         key = _step_key(event)
         at = event.occurred_at or event.recorded_at
-        if steps and steps[-1].identity == key:
-            step = steps[-1]
-            step.count += 1
-            if at and (step.last_occurred_at is None or at > step.last_occurred_at):
-                step.last_occurred_at = at
+        if _fold_repeat(steps, key, at):
             continue
         ekey: tuple[str, str | None] = (event.task_id or "", event.attempt_id)
-        payload = event.payload if isinstance(event.payload, dict) else {}
-        if event.event_type == "loop.picked" and isinstance(payload.get("lane"), str):
-            live_lanes[ekey] = str(payload["lane"])
-        elif event.event_type in ("loop.delivered", "loop.failed"):
-            # The close row still names the lane it closed, then the lane is
-            # freed so later events of a restarted run are not mislabelled.
-            step_lane = payload.get("lane") if isinstance(payload.get("lane"), str) else live_lanes.get(ekey)
-            live_lanes[ekey] = None
-            _ctx = context.get(ekey, {})
-            steps.append(
-                _FollowStep(
-                    identity=key,
-                    event_type=event.event_type,
-                    task_id=event.task_id,
-                    attempt_id=event.attempt_id,
-                    source=event.source,
-                    occurred_at=at,
-                    last_occurred_at=at,
-                    count=1,
-                    insight=_event_insight(event),
-                    lane=step_lane,
-                    node=_ctx.get("node"),
-                    pr=_ctx.get("pr"),
-                )
-            )
-            continue
-        _ctx = context.get(ekey, {})
-        steps.append(
-            _FollowStep(
-                identity=key,
-                event_type=event.event_type,
-                task_id=event.task_id,
-                attempt_id=event.attempt_id,
-                source=event.source,
-                occurred_at=at,
-                last_occurred_at=at,
-                count=1,
-                insight=_event_insight(event),
-                lane=live_lanes.get(ekey),
-                node=_ctx.get("node"),
-                pr=_ctx.get("pr"),
-            )
-        )
+        lane = _step_lane(event, ekey, live_lanes)
+        steps.append(_new_step(event, key, at, lane, context.get(ekey, {})))
     return steps
+
+
+def _prior_lanes(
+    prior: dict[tuple[str, str | None], dict[str, str]] | None,
+) -> dict[tuple[str, str | None], str | None]:
+    """The live lane of each delivery an earlier refresh already saw picked."""
+    if not prior:
+        return {}
+    return {key: value["lane"] for key, value in prior.items() if "lane" in value}
+
+
+def _fold_repeat(steps: list[_FollowStep], key: tuple[object, ...], at: datetime | None) -> bool:
+    """Fold an event into the previous step when both share one identity."""
+    if not steps or steps[-1].identity != key:
+        return False
+    step = steps[-1]
+    step.count += 1
+    if at and (step.last_occurred_at is None or at > step.last_occurred_at):
+        step.last_occurred_at = at
+    return True
+
+
+def _step_lane(
+    event: Event,
+    ekey: tuple[str, str | None],
+    live_lanes: dict[tuple[str, str | None], str | None],
+) -> str | None:
+    """The lane a step shows, advancing the live lane of its delivery.
+
+    A pick opens the lane. The close row still names the lane it closed, then
+    the lane is freed so later events of a restarted run are not mislabelled.
+    """
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    lane = payload.get("lane")
+    if event.event_type == "loop.picked" and isinstance(lane, str):
+        live_lanes[ekey] = lane
+    elif event.event_type in ("loop.delivered", "loop.failed"):
+        step_lane = lane if isinstance(lane, str) else live_lanes.get(ekey)
+        live_lanes[ekey] = None
+        return step_lane
+    return live_lanes.get(ekey)
+
+
+def _new_step(
+    event: Event,
+    key: tuple[object, ...],
+    at: datetime | None,
+    lane: str | None,
+    ctx: dict[str, str],
+) -> _FollowStep:
+    """A fresh step for one event, carrying its delivery's lane, node and PR."""
+    return _FollowStep(
+        identity=key,
+        event_type=event.event_type,
+        task_id=event.task_id,
+        attempt_id=event.attempt_id,
+        source=event.source,
+        occurred_at=at,
+        last_occurred_at=at,
+        count=1,
+        insight=_event_insight(event),
+        lane=lane,
+        node=ctx.get("node"),
+        pr=ctx.get("pr"),
+    )
 
 
 def _follow_model_map(events: list[Event]) -> dict[tuple[str, str | None], str]:
@@ -296,44 +312,60 @@ def _render_follow_lines(
     """
     models = _follow_model_map(events)
     pr_at = _follow_pr_opened_at(events)
-    lines: list[str] = []
-    for step in _collapse_steps(events, prior=prior):
-        at = step.occurred_at
-        time = text_fit.clock_seconds(at) if at else "??:??:??"
-        task = step.task_id or "-"
-        attempt = step.attempt_id or "-"
-        lane = step.lane or "-"
-        node = step.node or "-"
-        batch_model = models.get((step.task_id, step.attempt_id)) if step.task_id else None
-        prior_model = (
-            (prior.get((step.task_id or "", step.attempt_id)) or {}).get("model")
-            if prior and step.task_id
-            else None
-        )
-        model = batch_model or prior_model or "-"
-        count = f" x{step.count}" if step.count > 1 else ""
-        # A pull request renders on a row only once the log shows it opened:
-        # before that the delivery is still working and has no PR yet (t-GH-607).
-        opened = pr_at.get((step.task_id, step.attempt_id)) if step.task_id else None
-        pr = step.pr if opened is not None and at is not None and opened <= at else None
-        parts = [
-            f"{time}  ",
-            f"{step.event_type:<20}",
-            f"task={task:<14}",
-            f"attempt={attempt:<24}",
-            f"lane={lane:<3}",
-            f"engine={step.source:<9}",
-            f"model={model}",
-            f"node={node}",
-        ]
-        if pr:
-            parts.append(f" pr=#{pr}")
-        if step.insight:
-            parts.append(f" {step.insight}")
-        if count:
-            parts.append(count)
-        lines.append("  " + " ".join(parts))
-    return lines
+    return [
+        _step_line(step, _step_model(step, models, prior), _step_pr(step, pr_at))
+        for step in _collapse_steps(events, prior=prior)
+    ]
+
+
+def _step_model(
+    step: _FollowStep,
+    models: dict[tuple[str, str | None], str],
+    prior: dict[tuple[str, str | None], dict[str, str]] | None,
+) -> str:
+    """The engine model of a step's delivery: this batch's, else an earlier refresh's."""
+    if not step.task_id:
+        return "-"
+    key = (step.task_id, step.attempt_id)
+    prior_model = ((prior or {}).get(key) or {}).get("model")
+    return models.get(key) or prior_model or "-"
+
+
+def _step_pr(step: _FollowStep, pr_at: dict[tuple[str, str | None], datetime]) -> str | None:
+    """The pull request a step shows, only once the log shows it opened.
+
+    Before that the delivery is still working and has no PR yet (t-GH-607).
+    """
+    if not step.task_id or step.occurred_at is None:
+        return None
+    opened = pr_at.get((step.task_id, step.attempt_id))
+    if opened is None or opened > step.occurred_at:
+        return None
+    return step.pr
+
+
+def _step_line(step: _FollowStep, model: str, pr: str | None) -> str:
+    """One follow row: moment, event, task, attempt, lane, engine, model and node."""
+    at = step.occurred_at
+    parts = [
+        f"{text_fit.clock_seconds(at) if at else '??:??:??'}  ",
+        f"{step.event_type:<20}",
+        f"task={step.task_id or '-':<14}",
+        f"attempt={step.attempt_id or '-':<24}",
+        f"lane={step.lane or '-':<3}",
+        f"engine={step.source:<9}",
+        f"model={model}",
+        f"node={step.node or '-'}",
+        *_step_tail(step, pr),
+    ]
+    return "  " + " ".join(parts)
+
+
+def _step_tail(step: _FollowStep, pr: str | None) -> list[str]:
+    """The optional end of a follow row: its pull request, insight and repeat count."""
+    tail = [f" pr=#{pr}" if pr else "", f" {step.insight}" if step.insight else ""]
+    tail.append(f" x{step.count}" if step.count > 1 else "")
+    return [part for part in tail if part]
 
 
 def _follow_pr_opened_at(events: list[Event]) -> dict[tuple[str, str | None], datetime]:
