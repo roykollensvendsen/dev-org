@@ -14,7 +14,7 @@ from test_delivery_entry import _entry, _RecordingRunner
 
 from dev_org import cli
 from dev_org.core import tmux_ending
-from dev_org.core.tmux_sessions import TmuxSessions
+from dev_org.core.tmux import TmuxSessions
 from dev_org.state import forms
 
 if TYPE_CHECKING:

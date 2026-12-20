@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 
 if TYPE_CHECKING:
     from collections.abc import Callable

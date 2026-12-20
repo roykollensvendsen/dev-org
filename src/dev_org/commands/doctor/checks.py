@@ -20,7 +20,7 @@ from dev_org import checkout_staleness, hub_facts, loop_control, profile, servic
 from dev_org.core import delivery as delivery_core
 from dev_org.core import hub_checks, keep
 from dev_org.core import processes as proc
-from dev_org.core import tmux_sessions as tmux_core
+from dev_org.core import tmux as tmux_core
 from dev_org.state import forms, generations
 
 #: The repository doctor checks, as ``status`` and ``next`` name it.

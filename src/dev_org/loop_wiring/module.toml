@@ -21,7 +21,7 @@ uses = [
     "dev_org.core.split",
     "dev_org.core.stale_review",
     "dev_org.core.stall",
-    "dev_org.core.tmux_sessions",
+    "dev_org.core.tmux",
     "dev_org.core.workspace",
     "dev_org.follow.trace",
     "dev_org.gateway.github",

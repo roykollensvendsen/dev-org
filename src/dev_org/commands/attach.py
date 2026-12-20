@@ -26,7 +26,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
-from dev_org.core.tmux_sessions import DEVORG, TmuxSessions, tmux_available
+from dev_org.core.tmux import DEVORG, TmuxSessions, tmux_available
 
 if TYPE_CHECKING:
     import argparse

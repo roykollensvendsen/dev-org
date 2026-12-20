@@ -17,7 +17,7 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.sinks import records as _sinks
 from dev_org.sinks.records import log_store
 
