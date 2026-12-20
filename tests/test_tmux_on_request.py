@@ -26,7 +26,7 @@ import pytest
 from dev_org import cli, settings
 from dev_org import service as _service
 from dev_org.commands import attach as _attach_cmd
-from dev_org.core.tmux_sessions import TmuxSessions
+from dev_org.core.tmux import TmuxSessions
 from dev_org.loop_wiring import tmux as loop_tmux
 
 

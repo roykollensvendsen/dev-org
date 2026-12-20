@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from dev_org.core.tmux_sessions import (
+from dev_org.core.tmux import (
     DEVORG,
     DEVORG_TMUX_SERVER,
     OWNED_MARK,

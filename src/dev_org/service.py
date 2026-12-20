@@ -95,7 +95,7 @@ from dev_org.core.log import (
 from dev_org.core.message_channel import MessageChannel, MessageSink
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.session_registry import SessionRegistry
-from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import _load_trace, _read_trace_records, _TraceTail

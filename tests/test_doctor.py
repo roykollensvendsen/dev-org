@@ -12,7 +12,7 @@ import pytest
 
 from dev_org import checkout_staleness, service
 from dev_org.commands.doctor import checks, report
-from dev_org.core import tmux_sessions
+from dev_org.core import tmux as tmux_sessions
 
 #: The checks the doctor package makes itself, by the name it gives each.
 OWN_CHECKS = (

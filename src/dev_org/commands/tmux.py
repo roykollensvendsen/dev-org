@@ -6,7 +6,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view, service
-from dev_org.core.tmux_sessions import tmux_available
+from dev_org.core.tmux import tmux_available
 from dev_org.follow import trace as follow_trace
 from dev_org.loop_wiring import tmux as loop_tmux
 
