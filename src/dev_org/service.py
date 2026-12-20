@@ -153,6 +153,7 @@ from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import records as _sinks
 from dev_org.sinks.records import log_store
 from dev_org.state import PostgresOperationJournal, forms, generations
+from dev_org.state import trace_file as _trace_file
 from dev_org.state.models import Attempt, Event
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
@@ -357,34 +358,7 @@ def _install_hooks() -> None:
     subprocess.run([git, "config", "core.hooksPath", ".githooks"], check=False)  # noqa: S603 - our own literal arguments
 
 
-def _merge_trace_back(backup: pathlib.Path, trace: pathlib.Path) -> None:
-    """Merge a check's trace backup with rows appended during the check.
-
-    The live trace may have gained rows while the check ran (a delivery
-    appends to it). Restoring by renaming the backup over it would drop
-    them (issue #167). Instead, the backup's rows are kept, then any rows
-    in the current trace that are not already in the backup are appended
-    after them — so an untouched trace is restored exactly, and rows
-    appended during the check survive. The backup file is removed when the
-    merge succeeds.
-    """
-    try:
-        before = backup.read_text(encoding="utf-8").splitlines()
-        current = trace.read_text(encoding="utf-8").splitlines() if trace.exists() else []
-    except OSError:
-        return  # a merge failure leaves the backup and trace as they are
-    if current == before:
-        merged = before
-    else:
-        # Rows already in the backup stay once; appended rows follow.
-        seen = set(before)
-        appended = [line for line in current if line not in seen]
-        merged = before + appended
-    try:
-        trace.write_text("".join(line + "\n" for line in merged), encoding="utf-8")
-        backup.unlink()
-    except OSError:
-        return
+_merge_trace_back = _trace_file.merge_back  # the check's merge-back (issue #2076)
 
 
 def _work_dry_run(repo: str) -> int:

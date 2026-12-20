@@ -1,0 +1,118 @@
+"""Safe writes to the follow trace, the loop's ``follow.jsonl`` (issue #2076).
+
+On 20 December a check rewrote the live trace in place while another check
+was still copying it, and 167,926 rows were lost. Every writer now goes
+through this module: an append holds a shared lock, and a whole rewrite
+holds the exclusive lock, writes a temporary file in the same folder and
+swaps it in with ``os.replace``, so a reader never sees a half-written trace.
+The lock lives in a file of its own beside the trace, because the trace's
+own inode changes on every swap.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import json
+import os
+import pathlib
+import shutil
+import tempfile
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
+def lock_path(trace: pathlib.Path) -> pathlib.Path:
+    """The lock file every writer of ``trace`` takes."""
+    return trace.with_name(trace.name + ".lock")
+
+
+@contextlib.contextmanager
+def locked(trace: pathlib.Path, *, exclusive: bool) -> Iterator[None]:
+    """Hold the trace's lock: shared for an append, exclusive for a rewrite."""
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path(trace).open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def append_record(trace: pathlib.Path, record: dict[str, object]) -> None:
+    """Append one record as a JSON line, under the shared lock."""
+    with locked(trace, exclusive=False), trace.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record) + "\n")
+
+
+def replace_whole(trace: pathlib.Path, lines: list[str]) -> None:
+    """Write ``lines`` to a temporary file beside ``trace`` and swap it in.
+
+    The caller holds the exclusive lock.
+    """
+    fd, name = tempfile.mkstemp(prefix=trace.name + ".", suffix=".tmp", dir=trace.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.writelines(line + "\n" for line in lines)
+            handle.flush()
+            os.fsync(handle.fileno())
+        pathlib.Path(name).replace(trace)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            pathlib.Path(name).unlink()
+        raise
+
+
+def back_up(trace: pathlib.Path) -> pathlib.Path:
+    """Copy the trace to a backup of this check's own, under the exclusive lock.
+
+    The name carries a fresh random part, so two checks never share a backup.
+    """
+    fd, name = tempfile.mkstemp(prefix=trace.name + ".check-bak.", dir=trace.parent)
+    os.close(fd)
+    with locked(trace, exclusive=True):
+        shutil.copyfile(trace, name)
+    return pathlib.Path(name)
+
+
+def shrank_record(*, backup_rows: int, trace_rows: int, backup: pathlib.Path) -> dict[str, object]:
+    """The ``trace.shrank`` record: the trace held fewer rows than its backup."""
+    return {
+        "event_type": "trace.shrank",
+        "task_id": "",
+        "source": "dev-org-check",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"backup_rows": backup_rows, "trace_rows": trace_rows, "backup": str(backup)},
+    }
+
+
+def merge_back(backup: pathlib.Path, trace: pathlib.Path) -> None:
+    """Merge a check's backup with rows appended to the trace meanwhile.
+
+    The backup's rows are kept, then any row of the current trace not in the
+    backup follows (issue #167). It runs under the exclusive lock and swaps
+    the result in whole. When the trace has fewer rows than the backup,
+    something cut it: the merge journals ``trace.shrank`` with both counts
+    and leaves the backup in place; otherwise the backup is removed.
+    """
+    with locked(trace, exclusive=True):
+        try:
+            before = backup.read_text(encoding="utf-8").splitlines()
+            current = trace.read_text(encoding="utf-8").splitlines() if trace.exists() else []
+        except OSError:
+            return  # a merge failure leaves the backup and trace as they are
+        seen = set(before)
+        merged = before + [line for line in current if line not in seen]
+        shrank = len(current) < len(before)
+        if shrank:
+            record = shrank_record(backup_rows=len(before), trace_rows=len(current), backup=backup)
+            merged.append(json.dumps(record))
+        try:
+            replace_whole(trace, merged)
+            if not shrank:
+                backup.unlink()
+        except OSError:
+            return
