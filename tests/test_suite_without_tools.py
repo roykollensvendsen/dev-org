@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from _nested_run import child_pytest, isolated_env, this_checkouts_command
+from _nested_run import NO_PLUGINS, child_pytest, isolated_env, this_checkouts_command, without_plugins
 
 if TYPE_CHECKING:
     import pathlib
@@ -33,9 +33,9 @@ def _run_without_tools(tmp_path: pathlib.Path, *arguments: str) -> subprocess.Co
     bare = tmp_path / "bin"
     bare.mkdir()
     (bare / "dev-org").symlink_to(command)
-    env = isolated_env(tmp_path)
+    env = without_plugins(isolated_env(tmp_path))
     env["PATH"] = str(bare)
-    return child_pytest(env, tmp_path, *arguments)
+    return child_pytest(env, tmp_path, *NO_PLUGINS, *arguments)
 
 
 def test_the_live_pilot_is_skipped_where_gh_is_not_installed(tmp_path: pathlib.Path) -> None:

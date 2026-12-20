@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 
 import _guard_window
 import pytest
-from _nested_run import child_pytest, isolated_env
+from _nested_run import NO_PLUGINS, child_pytest, isolated_env, without_plugins
 
 from dev_org.core.log import STORE_FILENAME
 from dev_org.state import forms
@@ -43,19 +43,10 @@ TESTS = pathlib.Path(__file__).parent
 #: The child's arguments that load the plugin saying when its guard window opens,
 #: and switch off the parallel workers and coverage: the child tests the guard,
 #: not those plugins, and one of their workers crashed it on main (issue #1727).
-WINDOW = ("-p", "_guard_window", "-p", "no:xdist", "-p", "no:cov")
-
-#: What the parent's run hands down that would bring the plugins back: CI's
-#: options (``-n auto --cov``), and the worker and coverage settings.
-PLUGIN_ENV_PREFIXES = ("PYTEST_ADDOPTS", "PYTEST_XDIST_", "COV_CORE_")
+WINDOW = ("-p", "_guard_window", *NO_PLUGINS)
 
 #: How much of a crashed child's report the failure shows.
 CRASH_LINES = 40
-
-
-def _without_plugins(env: dict[str, str]) -> dict[str, str]:
-    """The environment with nothing that would start workers or coverage in the child."""
-    return {k: v for k, v in env.items() if not k.startswith(PLUGIN_ENV_PREFIXES)}
 
 
 def _assert_no_crash(report: str) -> None:
@@ -71,7 +62,7 @@ def _stand_in_home(tmp_path: pathlib.Path) -> tuple[dict[str, str], pathlib.Path
     log = home / ".local" / "state" / "dev-org" / "log" / STORE_FILENAME
     log.parent.mkdir(parents=True)
     log.write_text("")
-    env = _without_plugins({**os.environ, "HOME": str(home)})
+    env = without_plugins({**os.environ, "HOME": str(home)})
     # What a parent test hands its child: the delivery's own state setting is gone.
     env.pop(forms.STATE_DIR_ENV, None)
     return env, log

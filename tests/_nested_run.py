@@ -24,6 +24,20 @@ from dev_org.state import forms
 
 ROOT = pathlib.Path(__file__).parent.parent
 
+#: The child's arguments that switch off the parallel workers and coverage. A
+#: child that inherits the parent's ``--cov`` writes into the parent's coverage
+#: file and crashes on it (issues #1727 and #2063).
+NO_PLUGINS = ("-p", "no:xdist", "-p", "no:cov")
+
+#: What the parent's run hands down that would bring the plugins back: CI's
+#: options (``-n auto --cov``), and the worker and coverage settings.
+PLUGIN_ENV_PREFIXES = ("PYTEST_ADDOPTS", "PYTEST_XDIST_", "COV_CORE_")
+
+
+def without_plugins(env: dict[str, str]) -> dict[str, str]:
+    """The environment with nothing that would start workers or coverage in the child."""
+    return {k: v for k, v in env.items() if not k.startswith(PLUGIN_ENV_PREFIXES)}
+
 
 def this_checkouts_command() -> str | None:
     """The `dev-org` installed next to the running Python, else the one on PATH."""
