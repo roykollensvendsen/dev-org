@@ -4,8 +4,8 @@ This module draws and keeps up dev-org's tmux windows: the one ``devorg``
 session's frame, a delivery's window, the ``devorg-<task>`` sessions, and the
 pane commands they run. It decides nothing about an attempt. It never imports
 the service; the service and the commands import what they call from here.
-The trace folder is read from ``settings.CONFIG_DIR`` at call time, so a test
-that moves the folder moves it for these helpers too.
+The trace file is asked of the sinks at call time, so a test that moves the
+config folder moves it for these helpers too.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import settings
 from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.sinks import records as _sinks
 from dev_org.sinks.records import log_store
@@ -250,7 +249,7 @@ def _rows_with_start(
 
 def _session_start_models() -> dict[str, object]:
     """The engine model each recorded delivery start carried, by task id."""
-    trace = settings.CONFIG_DIR / "follow.jsonl"
+    trace = _sinks.trace_path()
     models: dict[str, object] = {}
     try:
         lines = trace.read_text(encoding="utf-8").splitlines()
@@ -387,7 +386,7 @@ def _record_session_start(
     start builds its own best-effort one. Best-effort: a write failure never
     stops the delivery.
     """
-    trace = settings.CONFIG_DIR / "follow.jsonl"
+    trace = _sinks.trace_path()
     durable = _sinks.durable_event_sink() if durable is None else durable
     node_id = str(start.get("node") or "")
     record: dict[str, object] = {
