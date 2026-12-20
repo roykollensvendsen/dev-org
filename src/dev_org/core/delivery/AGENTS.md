@@ -13,6 +13,9 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 ## What is here
 
 - `__init__.py`: the runner itself, still large; it only shrinks.
+- `runner.py`: the core of one attempt (`AttemptRunMixin`): run the engine,
+  rebase, verify and open the pull request. A test that patches a name these
+  steps use patches it on `dev_org.core.delivery.runner`.
 - `messages.py`: the commit message rules: the trailers (GIT-R7), the
   message faults (GIT-R3) and the changelog expunge (GIT-R25).
 - `pr_body.py`, `pr_review.py`, `open_pr.py`: the pull request's body and opening.
