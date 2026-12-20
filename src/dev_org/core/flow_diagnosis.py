@@ -24,8 +24,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from dev_org.core.merge_stalls import merge_stalls
 from dev_org.core.ready_pr_guard import ready_pr_at
+from dev_org.core.stall.merge_side import merge_stalls
 from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
 
 #: The stall watch's rule for one subject skipped again and again; the merge

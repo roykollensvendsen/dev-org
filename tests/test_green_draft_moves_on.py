@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import green_draft, stall_watch
+from dev_org.core import green_draft
 from dev_org.core.merge.model import _updated_at_from
+from dev_org.core.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

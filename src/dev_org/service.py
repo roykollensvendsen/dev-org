@@ -58,7 +58,6 @@ from dev_org.core import (
     delivery_hooks,
     spec_label,
     stale_review,
-    stall_watch,
     tmux_ending,
     workspace,
 )
@@ -111,6 +110,7 @@ from dev_org.core.queue_insight import QueueInsight
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.session_registry import SessionRegistry
+from dev_org.core.stall import watch as stall_watch
 from dev_org.core.tmux_sessions import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch

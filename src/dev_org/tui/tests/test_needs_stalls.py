@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import DataTable, Static
 
-from dev_org.core import stall_watch
+from dev_org.core.stall import watch as stall_watch
 from dev_org.follow import needs
 from dev_org.tui import command
 from dev_org.tui.top import DevOrgTop
