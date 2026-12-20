@@ -8,8 +8,9 @@ tag ``v<version>``, and each generation installs under
 the one the plain ``dev-org`` runs (GEN-R32).
 
 Each generation keeps one record: ``record.txt`` with a twin ``record.json``
-(GEN-R39). The twin is the source; the text is printed from it by
-:mod:`dev_org.core.record`, so the two cannot differ. The parent writes the
+(GEN-R39). The twin is the source; the caller checks it and prints the text
+from it with :mod:`dev_org.core.record` and hands both in, so the two cannot
+differ and this store never imports the core above it (issue #2229). The parent writes the
 record whole; nothing here edits a record after it is written.
 
 The folders follow DEL-R28: ``XDG_STATE_HOME`` moves them when set, so a test
@@ -27,7 +28,6 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core import record as record_core
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -146,15 +146,14 @@ def read_record(root: Path | None, generation: int) -> dict[str, object] | None:
     return twin
 
 
-def write_record(root: Path | None, generation: int, twin: Mapping[str, object]) -> Path:
+def write_record(root: Path | None, generation: int, twin: Mapping[str, object], text: str) -> Path:
     """Write one generation's record whole: the twin, and the text printed from it.
 
     The parent writes the record when the scorecard is complete or a loss ended
-    it (GEN-R39). Both files are written here in one call and the text is
-    printed from the twin, so the two cannot differ. Each file lands by rename,
+    it (GEN-R39). Both files are written here in one call; ``text`` is the
+    record printed from the checked twin by the caller, so the two cannot differ. Each file lands by rename,
     so a reader never sees half a record.
     """
-    record_core.validate(twin)
     directory = _root(root) / str(generation)
     directory.mkdir(parents=True, exist_ok=True)
     json_path = directory / RECORD_JSON
@@ -162,20 +161,20 @@ def write_record(root: Path | None, generation: int, twin: Mapping[str, object])
     twin_tmp = json_path.with_suffix(".json.tmp")
     txt_tmp = txt_path.with_suffix(".txt.tmp")
     twin_tmp.write_text(json.dumps(twin, indent=2) + "\n")
-    txt_tmp.write_text(record_core.render(twin))
+    txt_tmp.write_text(text)
     twin_tmp.replace(json_path)
     txt_tmp.replace(txt_path)
     return json_path
 
 
-def install_generation(root: Path | None, generation: int, twin: Mapping[str, object]) -> Path:
+def install_generation(root: Path | None, generation: int, twin: Mapping[str, object], text: str) -> Path:
     """Install one generation side by side: its folder, its record, nothing else.
 
     The install writes the generation's own folder under the root; it never
     moves the ``current`` link — the switch is the owner's, and a later slice
     (GEN-R34 to GEN-R37).
     """
-    return write_record(root, generation, twin)
+    return write_record(root, generation, twin, text)
 
 
 def install_candidate_program(root: Path | None, generation: int, program: Path) -> Path:

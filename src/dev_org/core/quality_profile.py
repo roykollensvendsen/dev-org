@@ -20,7 +20,6 @@ if TYPE_CHECKING:
 SETTINGS_FILE = ".devorg/quality.toml"
 
 _CLEAN_MEMBERS = {
-    # The store of records; its one reach up to the core's record type is real.
     "state": "state",
     "policy": "policy",
     "agents": "agents",

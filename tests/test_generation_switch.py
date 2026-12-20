@@ -173,18 +173,16 @@ def program(tmp_path) -> pathlib.Path:
 
 def test_the_candidate_program_installs_under_the_generation_folder(root, program):
     """GEN-R31, GEN-R32: installed as generations/<n>/bin/dev-org."""
-    generations.install_generation(
-        root, 1, {"schema": "dev-org.generation.v1", "generation": 1, "verdict": "baseline"}
-    )
+    twin = {"schema": "dev-org.generation.v1", "generation": 1, "verdict": "baseline"}
+    generations.install_generation(root, 1, twin, record.render(twin))
     installed = generations.install_candidate_program(root, 2, program)
     assert installed == root / "2" / "bin" / "dev-org"
     assert installed.read_text() == program.read_text()
 
 
 def test_only_the_program_and_the_record_are_written_under_the_generation(root, program):
-    generations.install_generation(
-        root, 2, {"schema": "dev-org.generation.v1", "generation": 2, "verdict": "qualified"}
-    )
+    twin = {"schema": "dev-org.generation.v1", "generation": 2, "verdict": "qualified"}
+    generations.install_generation(root, 2, twin, record.render(twin))
     generations.install_candidate_program(root, 2, program)
     relative = sorted(str(path.relative_to(root / "2")) for path in (root / "2").rglob("*") if path.is_file())
     assert relative == ["bin/dev-org", "record.json", "record.txt"]
