@@ -356,7 +356,29 @@ def series(
         "red": {"minutes": red_minutes(events, start, hours, now)},
         "diagnosed": diagnoses(events, start, hours),
         "summary": summary(events, prs, start),
+        "before": before(events, prs, start, hours),
     }
+
+
+def before(
+    events: list[Event], prs: list[dict[str, object]], start: datetime, hours: int
+) -> dict[str, float]:
+    """The effect figures' totals over the same span just before the window (issue #2146)."""
+    lo = start - timedelta(hours=hours)
+    got = yield_(events, prs, lo, hours)
+    found = diagnoses(events, lo, hours)
+    return {
+        "started": sum(_ints(got, "started")),
+        "merged": sum(_ints(got, "merged")),
+        "again": sum(_ints(got, "again")),
+        "red": round(sum(red_minutes(events, lo, hours, start)), 1),
+        "diagnosed": sum(_ints(found, "pr")) + sum(_ints(found, "issue")),
+    }
+
+
+def _ints(part: dict[str, object], key: str) -> list[int]:
+    got = part.get(key)
+    return [int(n) for n in got] if isinstance(got, list) else []
 
 
 def summary(events: list[Event], prs: list[dict[str, object]], start: datetime) -> dict[str, object]:

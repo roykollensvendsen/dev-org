@@ -203,7 +203,10 @@ def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str
         now=moment,
         window=window,
         recorded=stats_series.Recorded(
-            read_events(trace, since - timedelta(days=1)), configured_lanes(), tuple(read_ci_runs())
+            # The span before the window is read too, for the box's comparison (issue #2146).
+            read_events(trace, since - timedelta(hours=max(24, WINDOWS[window]))),
+            configured_lanes(),
+            tuple(read_ci_runs()),
         ),
     )
 
