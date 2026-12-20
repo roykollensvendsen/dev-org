@@ -24,7 +24,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   doctor's warning, the loop's pause reason, and cleaning a dead attempt's
   scratch.
 - `workspace.py`: removing a closed issue's worktree, its loose work kept
-  under a `partial/GH-N/<time>` tag, and the nightly sweep (`work.swept`).
+  under a `partial/GH-N/<time>` tag, the nightly sweep (`work.swept`), and
+  the runner's own worktree, branch and push steps (`WorkspaceStepsMixin`).
 
 ## What it may use
 
