@@ -351,8 +351,18 @@ def _document(
         "schema": SCHEMA,
         "modules": modules,
         "layers": _layers(tallies, upward, in_cycle, place, profile),
+        "layer_edges": _layer_edges(graph, place),
         "system": _system(tallies, upward, in_cycle, module_cycles, profile),
     }
+
+
+def _layer_edges(graph: _Graph, place: _Placement) -> list[dict[str, Any]]:
+    """Imports from each layer into each other layer, the grid the Layers & cycles view draws."""
+    counts: dict[tuple[str, str], int] = defaultdict(int)
+    for (a, b), n in graph.edges.items():
+        if place.layer[a] != place.layer[b]:
+            counts[(place.layer[a], place.layer[b])] += n
+    return [{"from": a, "to": b, "imports": n} for (a, b), n in sorted(counts.items())]
 
 
 def _layers(

@@ -70,6 +70,9 @@ def test_measure_gives_modules_layers_and_system(tmp_path: Path) -> None:
     assert not mods["core.__init__"]["in_cycle"]
     assert (mods["cli"]["fan_in"], mods["cli"]["fan_out"]) == (1, 1)
     assert [row["layer"] for row in doc["layers"]] == ["state", "core", "commands"]
+    edges = {(e["from"], e["to"]): e["imports"] for e in doc["layer_edges"]}
+    assert edges[("state", "commands")] == 1
+    assert all(a != b for a, b in edges)
     system = doc["system"]
     assert system["module_cycles"] == [["cli", "core.a", "state"]]
     assert (system["upward_imports"], system["modules_in_cycles"], system["coverage"]) == (1, 3, 80.0)
