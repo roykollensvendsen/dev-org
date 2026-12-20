@@ -1,7 +1,8 @@
 """The merge service: decide and arm automatic merges behind the gates.
 
-It reads the values in ``model.py`` and repairs conflicts through
-``conflicts.py``; the GitHub work stays behind the gateway contracts.
+It wires the steps together: the gate checks of ``gates.py``, the conflict
+pass of ``conflict_pass.py``, the arming of ``arm_every.py`` and the partial
+release; the GitHub work stays behind the gateway contracts.
 """
 
 from __future__ import annotations
@@ -12,22 +13,12 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import cast
 
-from dev_org.core.branches import issue_number_from_branch as _issue_number_from_branch
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
-from dev_org.core.merge.conflicts import (
-    _CONFLICT_ACTIONS,
-    ConflictResolutionGateway,
-    _conflict_commands,
-    _conflict_facts,
-    classify_conflict,
-)
+from dev_org.core.merge.conflict_pass import ConflictPass
+from dev_org.core.merge.gates import Gates
 from dev_org.core.merge.model import (
-    HELD_BY_HAND,
-    HELD_FOR_LIKENESS,
-    RISK_ORDER,
-    DecisionAction,
     MergeDecision,
     MergedPullRequest,
     MergeGateway,
@@ -41,15 +32,16 @@ from dev_org.core.merge.model import (
 )
 from dev_org.core.merge.partial_release import PartialRelease
 from dev_org.core.merge_pass import StallWatch, retry_superseded
-from dev_org.core.stale_review import STALE_REASON
 
 _LOG = logging.getLogger("dev_org.core.merge")
 
 
-class MergeService(ArmEvery, PartialRelease):
+class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
     """Decide and arm automatic PR merges, every gated PR in one pass.
 
-    Releasing a stale partial draft is the ``PartialRelease`` step.
+    The gate checks are the ``Gates`` step, repairing a conflicted PR is the
+    ``ConflictPass`` step, and releasing a stale partial draft is the
+    ``PartialRelease`` step.
     """
 
     def __init__(  # noqa: PLR0913 - the gateway, policy, state, store, event sink, and shadow override
@@ -88,99 +80,6 @@ class MergeService(ArmEvery, PartialRelease):
         self.on_event = on_event
         self._now_fn = now or (lambda: datetime.now(UTC))
         self.delivery_running = delivery_running  # issue number -> a live delivery holds it (#1739)
-
-    # -- the decision -------------------------------------------------------
-
-    def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:  # noqa: C901, PLR0911, PLR0912 - the gates are a flat checklist
-        """Decide one PR against every gate; never performs an action."""
-        pr = _coerce_pr(raw)
-        if not self.state.enabled:
-            return MergeDecision("disabled", "automatic merging is switched off", pr.number)
-        if pr.merged:
-            return MergeDecision("skip", "the PR is already merged", pr.number)
-        if pr.auto_merge_armed:
-            return MergeDecision("wait", "auto-merge is already armed", pr.number)
-        # A draft or partial PR is never armed, but it must not freeze its own
-        # issue either (t-GH-488, BH3). Whether it is released (tag + close) or
-        # merely skipped is decided in one helper so this gate stays a flat
-        # checklist and the release policy has one home.
-        if pr.draft or pr.is_partial:
-            return self._partial_release_decision(pr)
-        # GIT-R29: the operator holds a green PR back with the needs:human label; dev-org never
-        # takes it off. A PR held only for the likeness check says so instead (issue #1341).
-        if pr.is_held:
-            return MergeDecision("skip", HELD_FOR_LIKENESS if pr.likeness_wait else HELD_BY_HAND, pr.number)
-        # GIT-R22: dev-org merges only a PR its own record opened. A delivery
-        # runs on a devorg- branch; a PR on any other branch is a person's and
-        # must never be merged under dev-org's identity.
-        if not pr.is_own:
-            return MergeDecision(
-                "skip",
-                "a PR on a branch dev-org did not open is never merged",
-                pr.number,
-            )
-        # DEL-R22: a change that touches a protected class waits for the
-        # operator. It is never armed automatically; only the operator's
-        # ``dev-org approve`` (or a merge by hand) releases it. This is the
-        # loop's own-protected rule (t-GH-462). The operator may grant a
-        # class autonomous merging through DEV_ORG_AUTONOMOUS_MERGE, so the
-        # first-generation dev-org can merge specification changes itself
-        # and flip back to manual per class at will (2026-12-12); a
-        # protected PR without a class name falls back to the generic
-        # ``protected`` class, which is granted as ``protected``.
-        if pr.protected:
-            protected_class = pr.protected_class or "protected"
-            if protected_class not in self.policy.autonomous_classes:
-                return MergeDecision(
-                    "skip",
-                    "a PR that changes a protected class waits for the operator and is never armed",
-                    pr.number,
-                )
-        # Required checks must be configured on main, so a red pull request
-        # is never merged. The "up to date with main" rule is not required:
-        # the owner turned it off on 14.12 so green pull requests merge one
-        # after another without being rebased and tested again in turn. The
-        # tests on main catch a combination that breaks.
-        if self.policy.require_branch_protection and not pr.required_checks:
-            return MergeDecision(
-                "skip",
-                "required checks are not configured as branch protection on main",
-                pr.number,
-            )
-        if pr.risk not in RISK_ORDER:
-            return MergeDecision("skip", f"unknown risk class {pr.risk!r}", pr.number)
-        if self.policy.merge_identity in {pr.author, pr.implementer}:
-            return MergeDecision(
-                "skip",
-                "the merge identity may not merge a PR it implemented",
-                pr.number,
-            )
-        required = max(
-            self.policy.required_reviews_for(pr.risk),
-            pr.required_reviews,
-            1 if pr.review_required else 0,
-        )
-        review_present = pr.review_present or pr.approvals > 0 or pr.blocking_findings > 0
-        if required and not review_present:
-            return MergeDecision(
-                "skip",
-                f"risk class {pr.risk} requires {required} review(s), and no review exists",
-                pr.number,
-            )
-        if pr.approvals < required:
-            return MergeDecision(
-                "skip",
-                f"risk class {pr.risk} requires {required} approval(s), has {pr.approvals}",
-                pr.number,
-            )
-        if review_present and pr.blocking_findings:
-            reason = f"review has {pr.blocking_findings} blocking finding(s)"
-            return MergeDecision("skip", STALE_REASON if pr.review_stale else reason, pr.number)
-        return MergeDecision(
-            "arm",
-            f"risk {pr.risk}, required reviews satisfied, no blocking review finding",
-            pr.number,
-        )
 
     # -- the merge pass ----------------------------------------------------
 
@@ -514,133 +413,6 @@ class MergeService(ArmEvery, PartialRelease):
         if callable(method):
             return str(method())
         return ""
-
-    @property
-    def _can_resolve_conflict(self) -> bool:
-        """Whether the gateway can classify and repair a merge-conflicted PR.
-
-        Resolving a conflict is git and GitHub work, so it is possible only when
-        the gateway exposes the ``ConflictResolutionGateway`` surface. A gateway
-        without it cannot repair a conflict, and every conflicted PR is passed
-        over for a person, exactly as the loop did before (ADR-DEV-012).
-        """
-        return isinstance(self.gateway, ConflictResolutionGateway)
-
-    def _tend_conflict(self, pr: PullRequest, _decision: MergeDecision) -> MergeDecision | None:
-        """Repair one conflicted own PR, or None when there is nothing to repair.
-
-        Only a dirty (rebase-conflicted) PR that is dev-org's own delivery can
-        be repaired, and only a ready (non-partial) PR is considered -- a draft
-        or partial PR's staleness is the release backstop's business, not this.
-        Returns None when the PR is not a repair candidate, a ``skip`` decision
-        when the gateway lacks the surface or its facts cannot be read or the
-        conflict falls outside the automatic repairs, and the one repair
-        decision of t-GH-868 when it is within them.
-        """
-        if pr.draft or pr.is_partial:
-            return None
-        if not pr.is_own or not self._can_resolve_conflict:
-            return None
-        status = self._merge_status(pr)
-        if status is None or not status.stuck or "conflict" not in status.stuck:
-            return None
-        return self._perform_conflict(pr)
-
-    def _perform_conflict(self, pr: PullRequest) -> MergeDecision:
-        """Classify a conflicted PR's conflict and repair it through the gateway.
-
-        The repair is decided once by :func:`classify_conflict` from the conflicted
-        paths the gateway reports, then performed by one gateway call, and the
-        result -- the regenerated paths or the preservation tag -- is recorded on
-        the trace with the issue the delivery branch names. A gateway that cannot
-        read the facts, or a conflict that reaches hand-written code, is passed
-        over for a person, never repaired; a repair that fails is recorded and
-        passed over so it never holds the pass.
-        """
-        issue = _issue_number_from_branch(pr.branch)
-        try:
-            facts = self._call_gateway("pr_conflict", pr=pr.number)
-        except Exception as error:  # noqa: BLE001 - an unreadable conflict is passed over
-            message = f"conflict of PR #{pr.number} cannot be read: {error}"
-            self.state.last_action = message
-            self._record("merge.conflict_unreadable", {"pr": pr.number}, message)
-            return MergeDecision("skip", message, pr.number)
-        if not isinstance(facts, Mapping):
-            return MergeDecision(
-                "skip",
-                f"the conflict of PR #{pr.number} cannot be classified; passed over for a person",
-                pr.number,
-            )
-        conflict = _conflict_facts(facts)
-        kind = classify_conflict(**conflict)
-        if kind.action not in _CONFLICT_ACTIONS:
-            return MergeDecision(
-                "skip",
-                f"PR #{pr.number}: {kind.reason}",
-                pr.number,
-            )
-        try:
-            if kind.action == "regenerate":
-                commands = _conflict_commands(kind.paths)
-                regenerated = self._call_gateway(
-                    "regenerate_conflict_pr",
-                    pr=pr.number,
-                    branch=pr.branch,
-                    paths=kind.paths,
-                    commands=commands,
-                )
-                regenerated_paths = tuple(
-                    str(path)
-                    for path in (
-                        regenerated if isinstance(regenerated, (list, tuple, frozenset, set)) else ()
-                    )
-                )
-                message = (
-                    f"regenerated the machine-written conflict of PR #{pr.number} for issue "
-                    f"#{issue}: took main's version and reran the script for "
-                    + (", ".join(regenerated_paths) if regenerated_paths else "the generated files")
-                )
-                event = "merge.conflict_regenerated"
-                payload: dict[str, object] = {
-                    "pr": pr.number,
-                    "branch": pr.branch,
-                    "issue": issue,
-                    "paths": list(regenerated_paths) if regenerated_paths else list(kind.paths),
-                }
-            else:
-                tag = self._call_gateway(
-                    "close_removed_code_pr",
-                    pr=pr.number,
-                    branch=pr.branch,
-                    head_sha=pr.head_sha,
-                    issue=issue,
-                    removed=kind.paths,
-                )
-                tag_name = str(tag or "")
-                message = (
-                    f"closed PR #{pr.number} for issue #{issue} because its conflict "
-                    f"touches code main removed ({', '.join(kind.paths)}); the head is "
-                    f"preserved as {tag_name or '<no tag>'} and the issue is delivered again from main"
-                )
-                event = "merge.conflict_closed_removed"
-                payload = {
-                    "pr": pr.number,
-                    "branch": pr.branch,
-                    "issue": issue,
-                    "removed": list(kind.paths),
-                    "tag": tag_name,
-                }
-        except Exception as error:  # noqa: BLE001 - a failed repair is recorded and passed over
-            message = f"cannot resolve the conflict of PR #{pr.number}: {error}"
-            self.state.last_action = message
-            self._record("merge.conflict_failed", {"pr": pr.number}, message)
-            return MergeDecision("skip", message, pr.number)
-        self.state.last_action = message
-        self._record(event, payload, message)
-        # ``kind.action`` is one of the two repair actions here -- the classifier
-        # passed over every other kind before this point -- so it is a legal
-        # decision action even though the classifier's own literal is wider.
-        return MergeDecision(cast("DecisionAction", kind.action), message, pr.number)
 
     def _call_gateway(self, name: str, **kwargs: object) -> object:
         """Call a gateway method, passing only the keyword arguments it accepts."""
