@@ -304,6 +304,12 @@ def red_minutes(events: list[Event], start: datetime, hours: int, now: datetime)
     return out
 
 
+def red_turns(events: list[Event], start: datetime, hours: int, now: datetime) -> int:
+    """How many times main turned red inside the window (issue #2176)."""
+    end = start + timedelta(hours=hours)
+    return sum(1 for a, _ in red_spans(events, now) if start <= a < end)
+
+
 def _failed(e: Event) -> bool:
     kind = e.get("event_type")
     if kind == "delivery.ended":
@@ -353,7 +359,10 @@ def series(
         "checks": stats_checks.checks(events, runs, start, hours, block),
         "skips": stats_bottleneck.skips(events, start, hours),
         "yield": yield_(events, prs, start, hours),
-        "red": {"minutes": red_minutes(events, start, hours, now)},
+        "red": {
+            "minutes": red_minutes(events, start, hours, now),
+            "turns": red_turns(events, start, hours, now),
+        },
         "diagnosed": diagnoses(events, start, hours),
         "summary": summary(events, prs, start),
         "before": before(events, prs, start, hours),
