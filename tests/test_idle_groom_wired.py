@@ -22,6 +22,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
 from dev_org.core.split.proposal import SPLIT_MARKER, newest_proposal
+from dev_org.loop_wiring import merge_pass
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n\n"
@@ -97,7 +98,7 @@ def test_dev_org_work_loop_sets_an_idle_lane_that_writes_a_split_proposal(monkey
     monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(service, "_fetch_open_issues", lambda _repo: [split_issue()])
     monkeypatch.setattr(
-        service, "_loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
+        merge_pass, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )
     monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))

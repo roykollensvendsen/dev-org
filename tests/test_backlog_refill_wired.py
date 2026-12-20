@@ -21,6 +21,7 @@ from dev_org.core.backlog_refill import REFILL_EVENT, Candidate
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
+from dev_org.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     import pytest
@@ -191,7 +192,7 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
     monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
     monkeypatch.setattr(service, "_fetch_open_issues", lambda _repo: [epic()])
     monkeypatch.setattr(
-        service, "_loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
+        merge_pass, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )
     monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))

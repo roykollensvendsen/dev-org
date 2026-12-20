@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org import cli, service
+from dev_org import cli
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.loop_wiring import merge_pass
 from dev_org.sinks.records import log_store
 
 
@@ -66,7 +67,7 @@ def test_the_log_shows_start_and_end_lines_with_the_reason_and_no_progress(
     (LOG-R16). ``dev-org log`` then renders start and end, reason on each.
     """
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
-    sink = service._loop_event_sink()  # noqa: SLF001 - the stand-in loop's journal
+    sink = merge_pass.loop_event_sink()  # the stand-in loop's journal
     sink("loop.picked", {"external_id": "1", "title": "The cart includes shipping"})
     sink("task.progress", {"external_id": "2", "title": "Two"})
     # The two deliveries' progress rows alternate, as the Why describes.
@@ -135,7 +136,7 @@ def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> Non
     number.
     """
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
-    sink = service._merge_event_sink()  # noqa: SLF001 - the loop's merge pass
+    sink = merge_pass.merge_event_sink()  # the loop's merge pass
     sink(
         "pr.merged",
         {
