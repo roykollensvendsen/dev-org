@@ -10,7 +10,6 @@ longer running.
 
 from __future__ import annotations
 
-import contextlib
 import pathlib
 import shutil
 import tempfile
@@ -20,6 +19,39 @@ from dev_org.state import forms
 
 #: A run folder untouched for this many seconds is no longer running.
 PYTEST_RUN_MAX_AGE_S = 24 * 60 * 60
+
+
+def _folders(base: pathlib.Path, pattern: str) -> list[pathlib.Path]:
+    """The real folders under ``base`` matching ``pattern``; a link is never followed."""
+    return [p for p in sorted(base.glob(pattern)) if p.is_dir() and not p.is_symlink()]
+
+
+def _older(path: pathlib.Path, cutoff: float) -> bool:
+    """Whether ``path`` was last changed before ``cutoff``; unreadable counts as fresh."""
+    try:
+        return path.stat().st_mtime < cutoff
+    except OSError:
+        return False
+
+
+def _remove(folders: list[pathlib.Path]) -> tuple[int, int]:
+    """Remove each folder; return how many went and the bytes they held."""
+    count = freed = 0
+    for folder in folders:
+        size = forms.dir_size(folder)
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            count += 1
+            freed += size
+    return count, freed
+
+
+def _cutoff(max_age_s: float, now: float | None) -> float:
+    return (now if now is not None else time.time()) - max_age_s
+
+
+def _temp_root(root: pathlib.Path | None) -> pathlib.Path:
+    return root if root is not None else pathlib.Path(tempfile.gettempdir())
 
 
 def sweep_old_pytest_runs(
@@ -33,24 +65,24 @@ def sweep_old_pytest_runs(
     ``root`` is the temporary folder (the system's when None). A link, such as
     the runner's ``pytest-current``, is never followed or removed.
     """
-    base = root if root is not None else pathlib.Path(tempfile.gettempdir())
-    cutoff = (now if now is not None else time.time()) - max_age_s
-    count = freed = 0
-    for owner in sorted(base.glob("pytest-of-*")):
-        if owner.is_symlink() or not owner.is_dir():
-            continue
-        for run in sorted(owner.glob("pytest-*")):
-            if run.is_symlink() or not run.is_dir():
-                continue
-            with contextlib.suppress(OSError):
-                if run.stat().st_mtime >= cutoff:
-                    continue
-                size = forms.dir_size(run)
-                shutil.rmtree(run, ignore_errors=True)
-                if not run.exists():
-                    count += 1
-                    freed += size
-    return count, freed
+    cutoff = _cutoff(max_age_s, now)
+    runs = [
+        run
+        for owner in _folders(_temp_root(root), "pytest-of-*")
+        for run in _folders(owner, "pytest-*")
+        if _older(run, cutoff)
+    ]
+    return _remove(runs)
+
+
+def _only_an_old_trace(folder: pathlib.Path, cutoff: float) -> bool:
+    """Whether ``folder`` holds nothing but a ``follow.jsonl`` changed before ``cutoff``."""
+    trace = folder / "follow.jsonl"
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return False
+    return entries == [trace] and not trace.is_symlink() and _older(trace, cutoff)
 
 
 def sweep_old_trace_copies(
@@ -66,20 +98,6 @@ def sweep_old_trace_copies(
     the sweep removes what is left once it is a day old. Any other folder is
     left alone.
     """
-    base = root if root is not None else pathlib.Path(tempfile.gettempdir())
-    cutoff = (now if now is not None else time.time()) - max_age_s
-    count = freed = 0
-    for folder in sorted(base.glob("tmp*")):
-        if folder.is_symlink() or not folder.is_dir():
-            continue
-        with contextlib.suppress(OSError):
-            entries = list(folder.iterdir())
-            trace = folder / "follow.jsonl"
-            if entries != [trace] or trace.is_symlink() or trace.stat().st_mtime >= cutoff:
-                continue
-            size = trace.stat().st_size
-            shutil.rmtree(folder, ignore_errors=True)
-            if not folder.exists():
-                count += 1
-                freed += size
-    return count, freed
+    cutoff = _cutoff(max_age_s, now)
+    copies = [f for f in _folders(_temp_root(root), "tmp*") if _only_an_old_trace(f, cutoff)]
+    return _remove(copies)

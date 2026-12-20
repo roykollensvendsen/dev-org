@@ -14,6 +14,7 @@ from tests.test_board_loop import issue
 
 from dev_org.commands import work
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.delivery import SCRATCH_MIN_FREE_BYTES
 from dev_org.runtime import disk_guard
 from dev_org.runtime.disk_guard import low_disk
 
@@ -84,3 +85,8 @@ def test_the_running_loop_is_given_the_guard(monkeypatch: pytest.MonkeyPatch) ->
     assert loop.disk_low is not None
     assert loop.disk_low() is None
     assert TMP in watched
+
+
+def test_the_round_guard_and_the_start_gate_share_one_limit() -> None:
+    """AC1: the guard each round stops at the same 2 GB the start-up gate uses."""
+    assert disk_guard.MIN_FREE_BYTES == SCRATCH_MIN_FREE_BYTES == 2 * _GIB
