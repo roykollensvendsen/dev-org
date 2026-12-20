@@ -61,8 +61,10 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
         # measures the doubled load, not the keys: one missed 0.2 s there on
         # issue #1030's branch. The suite runs those tests once on its own.
         # The big-trace read's processor-time bound missed the same way on
-        # issue #1648's branch, though its own run passed.
-        plugins += ["-k", "not fifth_of_a_second and not big_trace_is_ready_quickly"]
+        # issue #1648's branch, though its own run passed. The Quality tab's
+        # tenth-of-a-second key tests missed the same way on issue #2142's.
+        timed = "not fifth_of_a_second and not tenth_of_a_second"
+        plugins += ["-k", f"{timed} and not big_trace_is_ready_quickly"]
     cpu_before = _children_cpu()
     started = time.monotonic()
     done = subprocess.run(
