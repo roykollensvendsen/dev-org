@@ -176,9 +176,11 @@ def _small_screens() -> dict[str, tuple[str, list[int]]]:
 
     async def go() -> dict[str, tuple[str, list[int]]]:
         view = DevOrgTop(World())
+        # Pause the clock before the app starts: on a busy machine its two-second
+        # timer can fire during start-up and move the drawn time past the snapshot's.
+        view.speed = 0
         shots = {}
         async with view.run_test(size=SMALL) as pilot:
-            view.speed = 0
             for name in ("org", "project"):
                 if name == "project":
                     await view.push_screen(screens.ProjectScreen("shop"))
