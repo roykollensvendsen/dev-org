@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.cli_shell import failed
+from dev_org.core.delivery.generators import GENERATORS
 from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
@@ -36,8 +37,10 @@ CONTRACT_GATE = (
     'git diff --name-only origin/main...HEAD | uv run python scripts/contract_check.py "$base"; fi'
 )
 
-#: Refuse a module-map note whose printed module list is out of date, naming the rewrite.
-MODULE_MAP_GATE = "uv run python scripts/sync_documented_output.py --check"
+#: Refuse a page whose generated block is out of date, naming the rewrite. The
+#: list is the delivery's own (issue #2164), so a new generated block needs one line.
+GENERATOR_GATES = tuple(generator.check for generator in GENERATORS)
+MODULE_MAP_GATE = GENERATOR_GATES[0]
 
 
 def check(args: argparse.Namespace) -> int:
@@ -59,7 +62,7 @@ def check(args: argparse.Namespace) -> int:
     # The module-map note prints what `dev-org modules` says; a `uses` line
     # added without it used to fail only deep in the suite (issue #2129).
     # This gate names the one command that rewrites the block.
-    gates.append(MODULE_MAP_GATE)
+    gates.extend(GENERATOR_GATES)
     # When this command runs inside pytest (a documented-command test calls
     # it), running pytest again would recurse into the very test that called
     # us. So the pytest gate is added only outside a test run.
