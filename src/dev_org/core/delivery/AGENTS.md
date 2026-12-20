@@ -20,6 +20,9 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
   `errors.py`: reading what the engine reports and what it left out.
 - `checks.py`: running the project's local checks and the time kept for them.
+- `scratch.py`: the scratch space alone: measuring its disk and /tmp, the
+  doctor's warning, the loop's pause reason, and cleaning a dead attempt's
+  scratch.
 - `workspace.py`: removing a closed issue's worktree, its loose work kept
   under a `partial/GH-N/<time>` tag, and the nightly sweep (`work.swept`).
 
