@@ -162,6 +162,8 @@ def test_switching_to_coverage_and_the_trend_and_moving_rows_stays_inside_a_tent
         async with view.run_test(size=(160, 40)) as pilot:
             view.speed = 0
             await _open(view, pilot)
+            # The redraw each second is not the key's cost; on a busy machine it lands inside one.
+            view.screen.redraw.pause()
             for key in keys:
                 cpu = time.process_time()
                 await pilot.press(key)

@@ -90,7 +90,8 @@ class Base(Screen):
         self.refresh_all()
         # Once laid out, the tables know their width and fit their columns to it (issue #1389).
         self.call_after_refresh(self.refresh_all)
-        self.set_interval(1.0, self.refresh_all)
+        #: The once-a-second redraw; named so a key's timing can be measured without it.
+        self.redraw = self.set_interval(1.0, self.refresh_all)
 
     def refresh_all(self) -> None:
         # The one-second timer can fire while the app closes and its screens are already gone.
