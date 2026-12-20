@@ -17,18 +17,16 @@ import contextlib
 import functools
 import json
 import os
-import pathlib
 import shutil
 import subprocess
-import threading
-import time
+import sys
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import psycopg
 
-from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, settings, workspace_wiring
+from dev_org import cli_shell, gh_auth, settings, workspace_wiring
 from dev_org.agents import engine_settings
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
@@ -42,16 +40,13 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.attempts import run as _run
 from dev_org.attempts.finish import _advance_checking, _finish_attempt
 from dev_org.attempts.records import (
     _issue_records,
     _load_attempts,
 )
 from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
-from dev_org.core import (
-    delivery_hooks,
-    tmux_ending,
-)
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.board import (
     BoardIssue,
@@ -116,8 +111,6 @@ from dev_org.profile import (
     resolve_profile,
 )
 from dev_org.providers.trajrl import PinnedProgram
-from dev_org.settings import claude_code_budget as _claude_code_budget
-from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
 from dev_org.settings import engine_model as _engine_model
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import resolve_engine_key as _resolve_engine_key
@@ -132,6 +125,7 @@ from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import argparse
+    import pathlib
     from collections.abc import Callable
 
     from dev_org.identity import PrincipalContext
@@ -158,6 +152,23 @@ _branch_issue_number = _board_reads.branch_issue_number
 #: cannot start in a fresh delivery folder, the check fails, and good work is
 #: closed as unfinished.
 DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
+
+#: Names the attempts' engine run reads off this module at call time (issue
+#: #2209), kept here so a test that replaces one on the service still reaches it.
+_RUN_SEAMS = (
+    DeliveryRunner,
+    GatewayService,
+    PUSH_FAILED,
+    _apply_tmux_view,
+    _issue_records,
+    _record_session_start,
+    attempt_tmp_path,
+    default_workspace,
+    default_worktrees_root,
+    ensure_delivery_workspace,
+    log_store,
+    make_policy,
+)
 
 
 class EntryService:
@@ -920,360 +931,19 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
 
 
 @with_attempt_tmp
-def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns every refusal before the run
+def _run_delivery(
     args: argparse.Namespace,
     *,
     external_id: str,
     _delivered: Callable[[dict[str, object]], None] | None = None,
 ) -> int:
-    """Shared delivery setup and run; the exit code."""
-    # The delivery/merge/publish surface is the operator's hub mandate (issue
-    # #211): a session or node context that attempts it is refused before any
-    # writing starts, with the mandate reason naming the command and profile.
-    _gate_privileged("deliver")
-    #: The shared main working copy from which per-delivery worktrees are
-    #: created. It is the state folder's clone of the repository (DEL-R28),
-    #: never /tmp: on 2026-12-14 a clean-up of /tmp removed the old checkout
-    #: and every delivery died before its engine started. --workspace names a
-    #: checkout outright (the caller's own tree, left alone by the repair).
-    workspace = pathlib.Path(args.workspace) if getattr(args, "workspace", None) else default_workspace()
-    #: A delivery creates its worktrees from this checkout, so a checkout that
-    #: is missing or broken must not end the delivery (t-GH-848): when the
-    #: caller did not name one of its own, the entry clones the shared checkout
-    #: again from the repository before anything else runs, and says it did in
-    #: the trace. A named --workspace is the caller's own and is never touched.
-    if not getattr(args, "workspace", None):
-        try:
-            recreated = ensure_delivery_workspace(workspace, remote=_delivery_clone_remote(args.repo))
-        except DeliveryError as error:
-            _journal_delivery_ended(external_id, str(error))
-            print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
-            return 1
-        if recreated:
-            _journal_checkout_recreated(external_id, workspace, repo=args.repo)
-    #: Each delivery runs in its own git worktree under a durable root outside
-    #: /tmp and outside the shared checkout (ADR-DEV-020), so two deliveries
-    #: never share a working tree and a delivery survives a reboot.
-    worktrees_root = default_worktrees_root()
-    # The chosen task x node x model are validated before any lease is acquired
-    # or engine session starts: an unknown node or malformed model is a concrete
-    # refusal, never a silent fallback to the default (issue #208).
-    node_id = getattr(args, "node", None)
-    # The engine a one-shot delivery runs on: --engine, else opencode. An
-    # unknown engine is a refusal, never a silent fallback (t-GH-284).
-    engine_choice = engine_settings.engine_setting(args)
-    engine_spec = engine_registry.lookup(engine_choice)
-    if engine_spec is None:
-        reason = f"unknown engine {engine_choice!r}; expected one of {', '.join(engine_registry.names())}"
-        _journal_delivery_ended(external_id, reason)
-        print(f"dev-org {_verb(args)}: {reason}")  # noqa: T201
-        return 1
-    claude_budget: float | None = None
-    if engine_spec.own_login:
-        # Claude Code delivers through the operator's own login (A51): it owns
-        # its model and credential, so the OpenCode model/key gates below do not
-        # apply. A claude-code run is local-only (its remote dispatch is not built).
-        if node_id and node_id != "local":
-            reason = (
-                f"engine {engine_choice!r} runs on the local node only; "
-                f"node {node_id!r} is not supported for it"
-            )
-            _journal_delivery_ended(external_id, reason)
-            print(f"dev-org {_verb(args)}: {reason}")  # noqa: T201
-            return 1
-        chosen_model: str | None = ""
-        # The settings' five-hour window budget caps how much of the operator's
-        # Claude subscription one window may spend (t-GH-284, AC2); the adapter
-        # enforces it from the durable spend ledger.
-        claude_budget = _claude_code_budget()
-    else:
-        explicit_model = getattr(args, "model", None)
-        # The model is the operator's --model for this one run, else the project
-        # settings' [project] model. There is no third source: the engine's own
-        # default never runs a delivery (DEL-R41, OD-BOARD-5). --model changes
-        # nothing on disk, so the settings keep their model for the next run.
-        chosen_model = explicit_model or _engine_model()
-        try:
-            _validate_dispatch(node_id or "local", chosen_model)
-        except DeliveryError as error:
-            _journal_delivery_ended(external_id, str(error))
-            print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
-            return 1
-        if not chosen_model:
-            number = external_id.removeprefix("GH-")
-            # A missing [project] model is the "project settings" refusal class
-            # (t-GH-615): refuse with the diagnosis carried as a
-            # DeliveryRefusedError so the loop journals it and the operator sees the
-            # why and the next step, not a bare ``loop.failed`` line.
-            refusal = DeliveryRefusedError(
-                error=f"{external_id} was not delivered: no model is named",
-                why=f"[project] model is missing from {settings.PROJECT_SETTINGS_FILE}",
-                next=f"add it there, or run dev-org deliver {number} --model <model>",
-                external_id=external_id,
-            )
-            return _refuse_delivery(("error", "why", "next"), refusal)
-        # The engine's platform key is the settings' own, never the ambient
-        # environment's (ADR-DEV-039, t-GH-436): a delivery whose model names no
-        # platform, or whose key is missing, empty, or unreadable, is refused here
-        # with one clear error, before any lease is claimed and before any engine
-        # session starts. This is the 4.-5.12. night's failure made visible: the
-        # engine fell back to a foreign OPENAI_API_KEY silently; today nothing
-        # starts until dev-org can name the key it will authenticate with.
-        engine_key = _resolve_engine_key(chosen_model)
-        if engine_key is None or engine_key.value is None:
-            if engine_key is None:
-                # A provider-less model is the "model/provider" refusal class
-                # (t-GH-615): the diagnosis names the model and the missing
-                # provider, and is carried to the trace, not only to stdout.
-                refusal = DeliveryRefusedError(
-                    error=f"{external_id} was not delivered: the model names no engine platform",
-                    why=f"{chosen_model!r} has no provider, so dev-org cannot name an engine key",
-                    next=(f"use a provider/model model, or add a key line to {settings.KEYS_FILE}"),
-                    external_id=external_id,
-                )
-            else:
-                # A missing, empty, or unreadable engine platform key is the
-                # "engine key" refusal class (t-GH-615): the ``why`` names the
-                # provider line/file, the ``next`` the exact key line to add. The
-                # reason is set whenever the key is unusable (the resolver's
-                # contract); the fallback keeps a refusal a full diagnosis.
-                refusal = DeliveryRefusedError(
-                    error=f"{external_id} was not delivered: no engine key is set",
-                    why=engine_key.reason or f"{engine_key.name} is not a usable key in {settings.KEYS_FILE}",
-                    next=(
-                        f"add {engine_key.name}=<sk-{engine_key.name.removesuffix('_API_KEY').lower()}-...> "
-                        f"to {settings.KEYS_FILE}, or run dev-org doctor"
-                    ),
-                    external_id=external_id,
-                )
-            return _refuse_delivery(("error", "why", "next"), refusal)
-    # The hub checks doctor makes, made again before the attempt (DEL-R33);
-    # the gates above already ruled on this run's model and its key.
-    hub_refusal = hub_facts.refused_attempt(external_id, _journal_trace_record, needs_model=False)
-    if hub_refusal is not None:
-        print(f"dev-org {_verb(args)}: {hub_refusal.refusal.why}; {hub_refusal.refusal.next}")  # noqa: T201
-        return 1
-    app_id = settings.read_key("GITHUB_APP_ID") or "0"
-
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=args.repo)
-    # The delivery's durable lease: one stable claim per issue, acquired at
-    # the entry so a concurrent worker or a restart cannot start a second
-    # delivery for the same issue (issue #168). The claim is keyed by the
-    # issue's task id; the token is this run's fencing value. Ownership of
-    # every external action is then decided by this same durable lease (not
-    # ``ownership=lambda: True``): the gateway refuses an action once the
-    # current claim is held by another run.
-    journal = _durable_operation_journal()
-    run_token = uuid.uuid4().hex[:12]
-    claim_key, claim = _delivery_lease(external_id=external_id, run_token=run_token)
-    if not journal.claim(claim):
-        reason = (
-            f"{external_id} is already started by another worker or by an "
-            "in-flight delivery; not starting a second one."
-        )
-        _journal_delivery_ended(external_id, reason)
-        print(f"dev-org deliver: {reason}")  # noqa: T201
-        return 1
-    gateway = GatewayService(
-        board=adapter,
-        git=adapter,
-        policy=make_policy(),
-        journal=journal,
-        # Ownership is the durable lease: external actions only while this run holds its claim.
-        ownership=lambda: journal.holds(claim_key, run_token),
-        git_token=lambda: gh_auth.git_token(args.repo),  # the push carries the app's token (issue #1359)
-    )
-    # Choosing the engine is the caller's job (adapter selection), never the
-    # core's: the runner only knows the EngineAdapter contract. The ACP engine
-    # writes an append-only progress trace that `dev-org follow` reads while
-    # the delivery runs; it is an observability sink, not the store (#90). The
-    # engine also appends each event to the durable log when it is reachable.
-    trace = CONFIG_DIR / "follow.jsonl"
-    # The one durable appender for this delivery, shared by the engine, the
-    # delivery runner, and the recorded session start, so the whole delivery
-    # feeds the authoritative event log on one connection (t-GH-619). It is
-    # None when the durable store is unreachable, in which case the trace alone
-    # stays the recovery copy.
-    durable_sink = _sinks.durable_event_sink()
-    # The engine is built by its own registry entry (t-GH-1020); the service
-    # names none. The session authenticates with the settings' platform key,
-    # never an ambient credential (ADR-DEV-039, t-GH-436); scratch in tmp/<attempt>.
-    engine: EngineAdapter = engine_spec.build(
-        engine_registry.EngineBuild(
-            trace_path=trace,
-            model=chosen_model,
-            event_sink=durable_sink,
-            engine_env={}
-            if engine_spec.own_login
-            else engine_settings.engine_env(_resolve_engine_key(chosen_model)),
-            scratch_root=attempt_tmp_path(external_id),
-            budget_per_window=claude_budget,
-            spend_ledger=_claude_spend_ledger() if engine_spec.own_login else None,
-            default_adapter=engine_registry.opencode_adapter(),
-        )
-    )
-    # Named remote-node dispatch (issue #201, ADR-DEV-037): when the caller
-    # names a remote node on the delivery verbs, the engine session is routed
-    # to that node through a RemoteEngine adapter; ``local`` (the default)
-    # leaves the session on this machine. The durable lease above is untouched
-    # (it is keyed by the issue, not by a node), so a remote run holds the same
-    # single-owner guarantee and is pushed and verified identically. A node that
-    # cannot be dispatched (no ssh) makes this a concrete blockage, never a
-    # silent local run. claude-code is local-only (refused above), so it never
-    # reaches a dispatch.
-    if node_id and node_id != "local":
-        dispatched = _dispatched_engine(args, delegate=engine, node_id=node_id)
-        if dispatched is None:
-            journal.release(claim_key)
-            _journal_delivery_ended(external_id, f"the delivery could not be dispatched to node {node_id}")
-            return 1
-        engine = dispatched
-    # The host project's own documented gates, run on the delivery branch so
-    # the PR body's "how verified" is measured, not claimed. dev-org checks
-    # itself with its own check command; the runner runs whatever the caller
-    # supplies, so a different project would supply its own gates.
-    # The attempt and the local-checks get their time from the settings'
-    # ``[limits]`` table (DEL-R11): an unreadable file, an unknown key or a
-    # value that does not parse starts nothing and exits 1 (AC2).
-    try:
-        _limits = _load_limits()
-    except LimitsError as error:
-        _journal_delivery_ended(external_id, str(error))
-        print(f"dev-org {_verb(args)}: {error}")  # noqa: T201
-        return 1
-    runner = DeliveryRunner(
-        workspace=workspace,
-        gateway=gateway,
-        engine=engine,
-        engine_name=engine_choice,
-        model=chosen_model,
-        engine_budget_s=attempt_time.for_issue(_limits, CONFIG_DIR / "follow.jsonl", external_id),
-        verify_budget_s=_limits.local_checks_time_s,
-        # The checks' last measured time is withheld from the engine, so its
-        # session ends in time for the checks to run (t-GH-931).
-        last_check_time_s=_last_check_time(CONFIG_DIR / "follow.jsonl"),
-        verify_commands=(DELIVERY_VERIFY_COMMAND,),
-        worktrees_root=worktrees_root,
-        event_sink=_sinks.delivery_event_sink(durable=durable_sink, trace=CONFIG_DIR / "follow.jsonl"),
-        # The work folder of DEL-R28 under the state (a ``[project]`` setting):
-        # the checks write TMPDIR in this attempt's tmp/<attempt>, never /tmp (issue #1803).
-        scratch_root=attempt_tmp_path(external_id),
-        # The operator's GitHub login is the owner of this repository: a
-        # request-for-changes review by that login amends the next attempt so
-        # the engine answers the operator on the same branch (GIT-R28).
-        operator_login=args.repo.split("/")[0],
-    )
-    # Surface the delivery as a devorg- tmux session before it starts. The
-    # starting delivery's own context (issue, attempt, engine, model) is
-    # recorded first, so reconciliation is driven by that recorded session
-    # start and a cold start (empty trace, fresh socket) still gets its
-    # session. Best-effort; never blocks the delivery.
-    task_id = f"t-{external_id}"
-    engine_name = engine_spec.traced_as(engine)
-    # This run's own stable identity (issue #193): the same run token that fences the delivery lease
-    # becomes the attempt's id, so the recorded session start below, the events the engine journals,
-    # and the work view all attribute this attempt to the same run — distinct from any earlier
-    # attempt of the same issue after a retry or a restart.
-    attempt_id = f"a-{task_id}-{run_token}"
-    start = {
-        "task_id": task_id,
-        "external_id": external_id,
-        "title": external_id,
-        "engine": engine_name,
-        # The model that actually runs, never a word like "default": the started line must name
-        # the model of the settings or --model (DEL-R41, LOG-R6).
-        "model": chosen_model,
-        "attempt_id": attempt_id,
-        "node": node_id or "local",
-    }
-    if durable_sink is not None:
-        _record_session_start(start, durable=durable_sink)
-    else:
-        _record_session_start(start)
-    _apply_tmux_view(start=start)
-    # A stand-in forge may post no pictures (issue #1428).
-    sink = _sinks.delivery_event_sink(durable=durable_sink, trace=CONFIG_DIR / "follow.jsonl")
-    after = getattr(adapter, "after_delivery", delivery_hooks.no_step)(workspace, sink)
-    try:
-        result = delivery_hooks.deliver_then(runner, after, external_id=external_id, attempt_id=attempt_id)
-    except DeliveryError as error:
-        # The delivery failed; release this run's own claim so the issue stays
-        # retryable on the board (a genuine retry, not a concurrent duplicate).
-        journal.release(claim_key)
-        cause = str(error)
-        # The runner wrote ``delivery.ended`` (t-GH-851); a failed push goes back to the loop (issue #1359).
-        if _delivered is not None and error.reason == PUSH_FAILED:
-            raise
-        if cause.lower().startswith("model unknown"):
-            # CLI-R7: what is wrong, the cause, and one step. The model is
-            # the one thing the operator can change for the next run.
-            number = external_id.removeprefix("GH-")
-            print(f"error: {external_id} was not delivered")  # noqa: T201
-            print(f"  why:  {cause}")  # noqa: T201
-            print(f"  next: dev-org deliver {number} --model <a model the provider knows>")  # noqa: T201
-        else:
-            print(f"dev-org deliver: {error}")  # noqa: T201
-        return 1
-    except Exception as error:  # noqa: BLE001 - any failure must give the lease back
-        # Any other failure (e.g. a gateway RuntimeError on open_pr) must still
-        # release the durable lease, or a retry is refused (issue #190). The
-        # runner wrote ``delivery.ended`` for this end already.
-        journal.release(claim_key)
-        print(f"dev-org deliver: {error}")  # noqa: T201
-        return 1
-    finally:  # The view goes with its delivery, whatever the loop is doing (issue #1302).
-        remover = tmux_ending.real_remover()
-        tmux_ending.remove_ended_view(task_id, remove=remover, journal=_journal_trace_record)
-    print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
-    if result.get("draft"):
-        # An unfinished attempt ends as a draft that is closed at once, and its
-        # issue stays open for the next attempt. Holding the claim would refuse
-        # that attempt for the lease's whole hour as "already started by another
-        # worker", as it did for #868 and #778 on 15 December (t-GH-950).
-        journal.release(claim_key)
-    if _delivered is not None:
-        _delivered(result)
-    return 0
+    """Shared delivery setup and run; the exit code (it lives in the attempts module, issue #2209)."""
+    return _run.run_delivery(sys.modules[__name__], args, external_id=external_id, _delivered=_delivered)
 
 
 def _run_delivery_followed(args: argparse.Namespace, *, external_id: str) -> int:
-    """``dev-org deliver <issue> --wait``: the delivery, followed to its end.
-
-    The delivery runs as :func:`_run_delivery` does; while it runs this
-    prints what ``dev-org log <issue> --follow`` prints — every new event for
-    the issue as it reaches the log store — until the attempt ends. When the
-    delivery cannot run on the hub (no model, no engine, an unreachable
-    board) it is refused before anything starts, and nothing is followed.
-    """
-    number = external_id.removeprefix("GH-")
-    try:
-        the_number = int(number)
-    except ValueError:
-        the_number = None
-    store = log_store()
-    seen = {record.seq for record in _issue_records(store, the_number)}
-    ran: list[int] = [0]
-
-    def deliver() -> None:
-        try:
-            ran[0] = _run_delivery(args, external_id=external_id)
-        except DeliveryRefusedError as refusal:
-            ran[0] = _refused_exit(refusal)
-
-    worker = threading.Thread(target=deliver, name=f"deliver-follow-{external_id}", daemon=True)
-    worker.start()
-    while worker.is_alive():
-        for record in _issue_records(store, the_number):
-            if record.seq is not None and record.seq not in seen:
-                seen.add(record.seq)
-                cli_shell.result(str(record))
-        time.sleep(0.5)
-    worker.join()
-    for record in _issue_records(store, the_number):
-        if record.seq is not None and record.seq not in seen:
-            seen.add(record.seq)
-            cli_shell.result(str(record))
-    return ran[0]
+    """``dev-org deliver <issue> --wait``: the delivery, followed to its end."""
+    return _run.run_delivery_followed(sys.modules[__name__], args, external_id=external_id)
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
