@@ -465,6 +465,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
     "quality": (
         Option(("--json",), "print the measures as one dev-org.quality.v1 document", action="store_true"),
+        Option(("--hotspots",), "print the Hotspots ranking, worst first", action="store_true"),
         Option(("--record",), "append this commit's record to the history, once", action="store_true"),
         Option(("--history",), "print the quality history as JSON", action="store_true"),
         Option(("--module",), "with --history: one line per kept record for this module"),
