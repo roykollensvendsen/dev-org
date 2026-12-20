@@ -318,10 +318,16 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 15
+MODULES 16
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   uses (not yet declared)
+dev_org.attempts
+  -> dev_org.core.board [module]
+  -> dev_org.core.delivery_error [module]
+  -> dev_org.core.slice_parser [module]
+  -> dev_org.gateway [gateway@1]
+  -> dev_org.state.forms [module]
 dev_org.core.comments
   -> dev_org.core.labels [module]
   -> dev_org.core.slice_parser [module]
@@ -408,8 +414,9 @@ dev_org.voice
   -> dev_org.state.forms [module]
 ```
 
-The example above is the command's output on main of 18 Dec 2026; the
-quality command adds no `module.toml`, so the graph above is unchanged by it.
+The example above is the command's output on main of 18 Dec 2026, with the
+`attempts` folder that issue #2011 added on 20 Dec; the quality command adds
+no `module.toml`, so the graph above is unchanged by it.
 
 ## Code quality per module, layer and system
 
