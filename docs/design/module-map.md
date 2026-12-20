@@ -443,7 +443,7 @@ dev_org.sinks
   -> dev_org.settings [module]
   -> dev_org.state [module]
 dev_org.steer
-  -> dev_org.cli_shell [module]
+  -> dev_org.cli_errors [module]
   -> dev_org.follow.watch [module]
   -> dev_org.identity [module]
   -> dev_org.issued_tokens [module]
