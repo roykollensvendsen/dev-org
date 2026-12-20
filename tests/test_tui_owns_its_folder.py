@@ -53,6 +53,8 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
     # time the run used (about 47 s alone). Load still moves it, since the
     # screens poll while they settle: 124.5 s beside the suite on 17
     # December (issue #1351's branch), so the bound leaves room above that.
+    # 185.3 s on 20 December at a load average of 34 (issue #2076's branch,
+    # which does not touch the view), so the bound is 240 s.
     plugins = ["-p", "no:randomly", "-p", "no:cacheprovider"]
     if "PYTEST_XDIST_WORKER" in os.environ:
         # Beside the suite, a second copy of the view's key-timing tests
@@ -75,7 +77,7 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
     cpu = _children_cpu() - cpu_before
     assert done.returncode == 0, done.stdout[-2000:]
     assert " passed" in done.stdout
-    assert cpu < 180, f"the view's tests used {cpu:.1f} s of processor time"
+    assert cpu < 240, f"the view's tests used {cpu:.1f} s of processor time"
     if "PYTEST_XDIST_WORKER" not in os.environ:
         assert elapsed < 60, f"the view's tests took {elapsed:.1f} s"
 
