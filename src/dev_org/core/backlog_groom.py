@@ -87,6 +87,10 @@ class GroomRefusedError(ValueError):
         super().__init__("; ".join(self.reasons))
 
 
+class SplitProposalRefusedError(GroomRefusedError):
+    """A split proposal ``dev-org approve`` would refuse, so it is not posted (issue #2097)."""
+
+
 def title_faults(title: str) -> list[str]:
     """Why a title would get an issue skipped; empty when it may stand."""
     if len(title) > MAX_TITLE:
@@ -202,7 +206,8 @@ def groom_idle_lane(
     never delays a delivery. A raising ``propose`` is journaled as
     ``backlog.groom_failed`` and the loop carries on; one that raises
     :class:`GroomRefusedError` is journaled as ``backlog.groom_refused`` with
-    its reasons (issue #1315). When the lane serves no need, the loop writes
+    its reasons (issue #1315), and a split ``dev-org approve`` would refuse
+    as ``split.proposal_refused`` (issue #2097). When the lane serves no need, the loop writes
     ``backlog.groom_skipped`` naming each candidate and why it wrote nothing
     (issue #1325), so an idle lane is never silent about it.
     """
@@ -224,6 +229,9 @@ def serve_groom_needs(issues: Sequence[BoardIssue], propose: Propose, emit: Emit
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
         try:
             wrote = propose(need)
+        except SplitProposalRefusedError as refused:  # approve would refuse it: nothing is posted
+            emit("split.proposal_refused", {**named, "reasons": list(refused.reasons)})
+            return None
         except GroomRefusedError as refused:  # the engine broke the grooming rules: nothing is posted
             emit("backlog.groom_refused", {**named, "kind": need.kind, "reasons": list(refused.reasons)})
             return None
