@@ -9,7 +9,6 @@ best-effort: a failed journal write never fails the loop or the delivery.
 from __future__ import annotations
 
 import contextlib
-import json
 import re
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -20,6 +19,7 @@ from dev_org import hub_log, settings
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
 from dev_org.follow.trace import _event_from_trace
 from dev_org.profile import hub_credentialed, require_hub_dsn
+from dev_org.state import trace_file
 from dev_org.state.models import Attempt, Task
 from dev_org.state.pg_store import PostgresStore
 
@@ -315,8 +315,7 @@ def delivery_event_sink(
 
     def sink(record: dict[str, object]) -> None:
         try:
-            with trace.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record) + "\n")
+            trace_file.append_record(trace, record)  # under the trace's lock (issue #2076)
         except OSError:
             return
         # The same event reaches the log store `dev-org log` reads, so the log
