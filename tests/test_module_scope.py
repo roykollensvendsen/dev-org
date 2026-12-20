@@ -24,6 +24,7 @@ from dev_org.core.module_scope import (
     refuse_strays,
     scope_of,
 )
+from dev_org.core.workspace import rebase
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -155,7 +156,7 @@ def _attempt_that_changes(
     monkeypatch.setattr(runner, "_record_checks_time_reserve", lambda **_: None)
     monkeypatch.setattr(runner, "_record_session_usage", lambda **_: None)
     monkeypatch.setattr(runner, "_read_engine_report", lambda: None)
-    monkeypatch.setattr(runner, "_rebase_onto_main", lambda **_: None)
+    monkeypatch.setattr(rebase, "rebase_onto_main", lambda *_, **__: None)
 
     def reached(_branch: str) -> None:
         raise _ReachedError
