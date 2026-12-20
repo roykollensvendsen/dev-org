@@ -28,6 +28,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+def trace_path() -> pathlib.Path:
+    """The loop's own trace file, read from the config folder at call time."""
+    return settings.CONFIG_DIR / "follow.jsonl"
+
+
 def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     """The one log store, from the one log setting (LOG-R2, LOG-R9).
 
