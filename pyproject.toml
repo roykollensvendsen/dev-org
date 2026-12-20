@@ -116,6 +116,11 @@ warn_unused_configs = true
 # The moved demo screens of dev-org top keep the demo's loose typing until the
 # follow-up slices reshape them (issue #1230); see the lint note above.
 [[tool.mypy.overrides]]
+# plotext draws the Quality tab's trend chart (issue #2190) and ships no type hints.
+module = ["plotext", "plotext.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = ["dev_org.tui.world", "dev_org.tui.widgets", "dev_org.tui.dialogs", "dev_org.tui.detail",
           "dev_org.tui.sections", "dev_org.tui.screens", "dev_org.tui.top"]
 ignore_errors = true
