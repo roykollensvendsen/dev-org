@@ -10,6 +10,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
+import dev_org.agents.acp as acp_package
+from dev_org.agents.acp import adapter as acp_adapter
+
 ROOT = pathlib.Path(__file__).parent.parent
 ACP = ROOT / "src" / "dev_org" / "agents" / "acp"
 FORBIDDEN = ("dev_org.agents.acp.adapter", "dev_org.agents.acp.variants")
@@ -68,3 +71,14 @@ def test_the_engine_process_and_scratch_steps_live_beside_the_adapter() -> None:
         assert name not in adapter, name
     assert "process.make_scratch(" in adapter
     assert "process.end_process_group(" in adapter
+
+
+def test_the_report_reminder_lives_beside_the_adapter() -> None:
+    """Issue #2003: asking once more for a missing report left the adapter class."""
+    assert (ACP / "reminder.py").is_file()
+    adapter = (ACP / "adapter.py").read_text()
+    assert len(adapter.splitlines()) < 800
+    for name in ("def _report_written", "def _record_report_reminder", "REPORT_REMINDER"):
+        assert name not in adapter, name
+    assert "reminder.remind_if_missing(" in adapter
+    assert acp_package.AcpAdapter is acp_adapter.AcpAdapter
