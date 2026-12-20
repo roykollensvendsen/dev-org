@@ -69,20 +69,22 @@ def test_the_trend_view_marks_a_profile_change() -> None:
     assert (flat["day"], flat["noqa"], flat["commit"]) == ("2026-12-05", 3, "abcdef12")
 
 
-def test_the_coverage_view_lists_the_least_covered_modules_first() -> None:
+def test_the_coverage_view_lists_the_least_covered_layers_first() -> None:
     doc = {
         "system": {"coverage": 77.0},
-        "modules": [
-            {"module": "a", "layer": "core", "lines": 100, "coverage": 90.0},
-            {"module": "b", "layer": "core", "lines": 300, "coverage": None},
-            {"module": "c", "layer": "tui", "lines": 200, "coverage": 55.0},
+        "layers": [
+            {"layer": "core", "coverage": 90.0},
+            {"layer": "state", "coverage": None},
+            {"layer": "tui", "coverage": 55.4},
         ],
     }
     rows = quality_coverage.rows(doc)
-    assert [key for key, _ in rows] == ["c", "a", "b"]
-    assert str(rows[0][1][3].style) == "red"
-    assert rows[2][1][4].plain == "not measured"
-    assert len(rows[0][1][4].plain) == quality_coverage.BAR
+    assert [key for key, _ in rows] == ["tui", "core", "state"]
+    assert [len(cells) for _, cells in rows] == [3, 3, 3]
+    assert rows[0][1][2].plain == "55"
+    assert {span.style for span in rows[0][1][1].spans} >= {"red"}
+    assert rows[2][1][1].plain == "not measured"
+    assert len(rows[0][1][1].plain) == quality_coverage.BAR
     assert "77.0%" in quality_coverage.title(doc)
 
 
@@ -99,9 +101,9 @@ def test_the_tab_reaches_coverage_and_then_the_trend() -> None:
             await pilot.press(*TO_COVERAGE)
             await pilot.pause()
             assert tab.view == quality_coverage.VIEW
-            measured = [m for m in DOC["modules"] if m.get("coverage") is not None]
+            measured = [x for x in DOC.get("layers", []) if x.get("coverage") is not None]
             if measured:
-                assert tab.keys[0] == min(measured, key=lambda m: m["coverage"])["module"]
+                assert tab.keys[0] == min(measured, key=lambda x: x["coverage"])["layer"]
             await pilot.press("right")
             await pilot.pause()
             table = view.screen.query_one("#quality_t", DataTable)
