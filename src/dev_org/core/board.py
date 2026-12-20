@@ -21,7 +21,15 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.actual_files import actual_files
+from dev_org.core.board_files import (
+    EXPECTED_FILES_MARKER,
+    declared_files,
+    expected_files,
+    files_overlap,
+    has_expected_files,
+    lane_files,
+    overlap_partners,
+)
 from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
@@ -39,13 +47,9 @@ if TYPE_CHECKING:
 
 # READY_LABEL re-exported: the label that marks an issue as ready for the
 # loop to pick. The name stands in dev_org.core.labels; the alias stays
-# here because callers already import it from the selector.
-
-#: The body heading (or line) whose bullet list names the files a delivery
-#: may touch. A ready issue must name them so the loop and the work are
-#: scoped, mirroring the "affects"/expected-file declarations the parallel
-#: and review work depends on.
-EXPECTED_FILES_MARKER = "Expected files"
+# here because callers already import it from the selector. The file rules
+# (expected files, lane files, overlap) live in dev_org.core.board_files and
+# are re-exported here for the same reason (issue #2143).
 
 
 @dataclass(frozen=True)
@@ -202,62 +206,6 @@ def open_dependencies(issue: BoardIssue) -> frozenset[str]:
     return frozenset(str(number) for number, state in issue.dependencies.items() if state in waiting)
 
 
-def has_expected_files(body: str) -> bool:
-    """Whether the body carries an "Expected files" list with at least one item.
-
-    A ready issue names the files its delivery may touch, as a bullet list
-    under the "Expected files" heading (a GitHub markdown section or a plain
-    line, either with one item per file). The list must have at least one
-    non-empty bullet; an empty or missing list is not ready.
-    """
-    return bool(expected_files(body))
-
-
-def expected_files(body: str) -> frozenset[str]:
-    """The file names an issue's "Expected files" list declares, or empty.
-
-    The same bullet list ``has_expected_files`` validates, returned as the
-    actual file names (bullets stripped, empty bullets dropped), so a caller
-    can compare two issues' declared files. An issue whose body declares no
-    list yields an empty set: it is not "every file"; it is "nothing was
-    declared", which deliberately overlaps nothing (a delivery without a
-    declared surface cannot be guarded yet, issue #335).
-    """
-    files: set[str] = set()
-    lines = body.splitlines()
-    for index, line in enumerate(lines):
-        if EXPECTED_FILES_MARKER.casefold() not in line.casefold():
-            continue
-        for bullet in lines[index + 1 :]:
-            stripped = bullet.strip()
-            if not stripped:
-                continue
-            if stripped.startswith("##"):
-                break
-            if stripped.startswith(("-", "*")):
-                name = stripped.lstrip("-* ").strip()
-                if name:
-                    files.add(name)
-            else:
-                break
-        return frozenset(files)
-    return frozenset()
-
-
-def lane_files(issue: BoardIssue) -> frozenset[str]:
-    """The files an issue holds for the overlap check between lanes.
-
-    While its pull request is open, the files its branch really changed (the
-    ``## Actual files`` dev-org wrote back); otherwise, or when none were
-    written, the ``## Expected files`` guess (issue #544).
-    """
-    if issue.has_open_pr:
-        actual = actual_files(issue.body)
-        if actual:
-            return actual
-    return expected_files(issue.body)
-
-
 def _priority(issue: BoardIssue) -> int:
     """The issue's priority from a ``prio:N`` label; 9 (lowest) when absent."""
     for label in issue.labels:
@@ -349,33 +297,6 @@ def wait_reasons(issue: BoardIssue, *, peers: collections.abc.Iterable[BoardIssu
         joined = ", ".join(f"#{number}" for number in overlapping)
         missing.append(f"its expected files overlap the open issues {joined}")
     return missing
-
-
-def overlap_partners(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> list[str]:
-    """The external ids of peers that hold a file this one wants.
-
-    Two open deliveries must not touch the same file concurrently (issue
-    #335, interference gate). The gate is one-way, not mutual: a peer
-    counts only when it actually *holds* a claim on the shared files — an
-    open PR on its branch (``has_open_pr``) or a branch that exists
-    (``has_branch``). A peer that merely waits (no PR, no branch) does not
-    block: it has taken nothing, so the first-claimed file belongs to
-    whoever gets picked next, and the loser sees the winner's PR or branch
-    on the next round and waits then. Two waiting peers must never freeze
-    each other out of a shared file (observed 08.12: #527 blocked by seven
-    open issues that only overlapped its declared files; none of them
-    moved, and the mutual freeze kept the whole priority chain stuck).
-    """
-    mine = expected_files(issue.body)
-    if not mine:
-        return []
-    return [
-        peer.external_id
-        for peer in peers
-        if peer.external_id != issue.external_id
-        and (peer.has_open_pr or peer.has_branch)
-        and (mine & lane_files(peer))
-    ]
 
 
 def held_reason(issue: BoardIssue, sessions: collections.abc.Mapping[str, str]) -> str | None:
@@ -551,23 +472,6 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
         self_number=own,
         in_circle=in_circle,
     )
-
-
-def declared_files(issue: BoardIssue) -> frozenset[str]:
-    """The expected files the grammar reads from an issue's body."""
-    return frozenset(parse_issue(issue.body).expected_files)
-
-
-def _paths_overlap(one: str, other: str) -> bool:
-    """Whether two paths name one file, or a directory holds the other."""
-    if one == other:
-        return True
-    return (one.endswith("/") and other.startswith(one)) or (other.endswith("/") and one.startswith(other))
-
-
-def files_overlap(one: collections.abc.Iterable[str], other: collections.abc.Iterable[str]) -> bool:
-    """Whether two file lists share a path, directly or through a directory."""
-    return any(_paths_overlap(a, b) for a in one for b in other)
 
 
 #: The wording of each ``## Depends on`` state that holds an issue; ``{n}`` is
@@ -750,6 +654,7 @@ def edit_notice(started: AttemptText, current: BoardIssue) -> dict[str, str] | N
 
 
 __all__ = [
+    "EXPECTED_FILES_MARKER",
     "NOT_FOUND",
     "READY_LABEL",
     "UNREADABLE",
