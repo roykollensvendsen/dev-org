@@ -54,6 +54,8 @@ class Stability:
             "abstractness": self.abstractness,
             "distance": self.distance,
             "sdp_violations": self.sdp_violations,
+            # the demo's name for the same count, which its Modules table reads
+            "sdp_breaks": self.sdp_violations,
             "sdp_clear": self.sdp_clear,
             "in_pain": self.in_pain,
             "noqa": self.noqa,
