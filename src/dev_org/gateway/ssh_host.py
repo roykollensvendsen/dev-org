@@ -12,7 +12,7 @@ import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.runner import run_program
+from dev_org.gateway.gh_run import run_gh
 
 if TYPE_CHECKING:
     import pathlib
@@ -41,8 +41,10 @@ _TIMEOUT_S = 1800.0
 
 def local_runner(argv: list[str]) -> Ran:
     """Run a local ``ssh`` or ``scp`` command for real."""
-    done = run_program(argv, timeout=_TIMEOUT_S)
-    return Ran(done.exit_code, (done.stdout + done.stderr).strip())
+    # The gateway's own process call: it captures text, never raises on the
+    # exit code, and keeps this adapter off the core's runner (issue #1993).
+    done = run_gh(argv, timeout=_TIMEOUT_S)
+    return Ran(done.returncode, (done.stdout + done.stderr).strip())
 
 
 class SshHost:
