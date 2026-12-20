@@ -31,6 +31,10 @@ _CLEAN_MEMBERS = {
     # The seamed attempts are composition, beside the service they left
     # (docs/design/module-map.md, slice S9, issue #2014).
     "attempts": "service",
+    # The loop wiring is composition too (module map, slice S11); left out, it
+    # fell to the bottom layer and every import it took from the service it
+    # left counted as upward.
+    "loop_wiring": "service",
     "settings": "service",
     "follow": "service",
     "loop_control": "service",
