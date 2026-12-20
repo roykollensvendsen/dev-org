@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view
 from dev_org.core.log import DeliveryWork, delivery_work_line
 from dev_org.core.work_view import _describe as _describe_payload
+from dev_org.follow import text_fit
 
 if TYPE_CHECKING:
     from dev_org.state.models import Event
@@ -255,7 +255,7 @@ def _follow_model_map(events: list[Event]) -> dict[tuple[str, str | None], str]:
 def _read_note() -> str:
     """When the view read the log, with the zone named once (CLI-R16, CLI-R17)."""
     now = datetime.now().astimezone()
-    return f", read {cli_view.clock(now)} {cli_view.zone_name(now)}".rstrip()
+    return f", read {text_fit.clock(now)} {text_fit.zone_name(now)}".rstrip()
 
 
 def _fitted_lines(lines: list[str], *, width: int | None = None, wrap: bool = True) -> list[str]:
@@ -266,16 +266,16 @@ def _fitted_lines(lines: list[str], *, width: int | None = None, wrap: bool = Tr
     narrow terminal. ``wrap=False`` cuts instead, for the live stream: there
     one line is redrawn in place, so it must stay one line.
     """
-    limit = cli_view.view_width() if width is None else width
-    ascii_marks = cli_view.ascii_marks()
+    limit = text_fit.view_width() if width is None else width
+    ascii_marks = text_fit.ascii_marks()
     fitted: list[str] = []
     for line in lines:
-        if cli_view.display_width(line) <= limit:
+        if text_fit.display_width(line) <= limit:
             fitted.append(line)
         elif wrap:
-            fitted.extend(cli_view.wrap(line, limit, indent=2))
+            fitted.extend(text_fit.wrap(line, limit, indent=2))
         else:
-            fitted.append(cli_view.cut(line, limit, ascii_marks=ascii_marks))
+            fitted.append(text_fit.cut(line, limit, ascii_marks=ascii_marks))
     return fitted
 
 
@@ -299,7 +299,7 @@ def _render_follow_lines(
     lines: list[str] = []
     for step in _collapse_steps(events, prior=prior):
         at = step.occurred_at
-        time = cli_view.clock_seconds(at) if at else "??:??:??"
+        time = text_fit.clock_seconds(at) if at else "??:??:??"
         task = step.task_id or "-"
         attempt = step.attempt_id or "-"
         lane = step.lane or "-"
