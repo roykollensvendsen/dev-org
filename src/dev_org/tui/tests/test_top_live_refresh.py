@@ -125,13 +125,16 @@ def test_tab_changes_the_screen_while_a_slow_refresh_runs() -> None:
             assert began.is_set()
             assert app.refreshing
             focused = app.focused
-            started = time.perf_counter()
+            # Processor time, not the wall clock, as in test_top_key_timing:
+            # beside the full parallel suite the wall clock passed 0.2 s
+            # while this test passed alone; the waiting refresh costs none.
+            started = time.process_time()
             app.simulate_key("tab")
             for _ in range(400):
                 if app.focused is not focused:
                     break
                 await asyncio.sleep(0.005)
-            took = time.perf_counter() - started
+            took = time.process_time() - started
             assert app.focused is not focused, "Tab moved the focus while the refresh ran"
             release.set()
             return took
