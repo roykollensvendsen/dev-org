@@ -20,8 +20,8 @@ closes a loop is the [import cycle skill](../dev-org-break-import-cycle/SKILL.md
 ## 1. Find the import and what it takes
 
 1. Run `uv run dev-org quality --json` and read the module records with
-   `upward_imports` above zero. The layer ranks are the `RANK` table in
-   `src/dev_org/core/quality.py` (state 0 up to commands, terminal view
+   `upward_imports` above zero. The layer ranks are the `_CLEAN_RANKS` table in
+   `src/dev_org/core/quality/profile.py` (state 0 up to commands, terminal view
    and api 5).
 2. In the module, find the imports whose target has a higher rank, and
    write down each name taken. Imports under `if TYPE_CHECKING:` do not

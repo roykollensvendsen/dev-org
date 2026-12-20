@@ -30,7 +30,7 @@ points up a layer without a cycle is the
 3. The **closing import** is the arrow with the fewest names behind it,
    usually one function, constant or class. That arrow is the one to cut.
    When two arrows tie, cut the one that points from the lower layer to the
-   higher (the rank table in `src/dev_org/core/quality.py`).
+   higher (the rank table in `src/dev_org/core/quality/profile.py`).
 
 ## 2. Choose the move
 
