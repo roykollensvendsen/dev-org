@@ -7,7 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import quality_refresh
-from dev_org.core import quality
+from dev_org.core.quality import measure as quality
 from dev_org.state import forms
 
 if TYPE_CHECKING:

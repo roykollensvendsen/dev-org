@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING
 from dev_org.agents.protocol import FileFacts, FunctionFacts, LanguageAdapter
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
-from dev_org.core import quality, quality_profile
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 
 if TYPE_CHECKING:
     import pytest

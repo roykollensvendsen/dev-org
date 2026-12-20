@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality
+from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
     from pathlib import Path

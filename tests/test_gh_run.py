@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import gh_auth
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality, quality_profile
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
