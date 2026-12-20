@@ -1,0 +1,163 @@
+"""The Quality tab's Layers & cycles view is a numbered grid of layer imports (issue #1700, TUI-15)."""
+
+from __future__ import annotations
+
+import asyncio
+import gc
+import time
+from typing import Any
+
+from textual.widgets import DataTable
+
+from dev_org.tui import screens
+from dev_org.tui.quality import layers as quality_layers
+from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
+from dev_org.tui.tests.test_top_key_speed import ROUNDS
+from dev_org.tui.tests.test_tui_quality_modules import DOC as KEPT
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
+
+#: TUI-17: switching to the view or moving a row costs at most this much of the view's own time.
+LIMIT = 0.1
+#: dev-org's own thirteen layers on five levels, with imports down and two up.
+NAMES = [
+    ("state", 0), ("support", 0), ("core-common", 1), ("policy", 1), ("agents", 2), ("gateway", 2),
+    ("machines", 2), ("core", 3), ("service", 4), ("api", 5), ("commands", 5), ("tui", 5), ("voice", 5),
+]  # fmt: skip
+DOC: dict[str, Any] = {
+    **KEPT,
+    "layers": [{**KEPT["layers"][0], "layer": name, "rank": rank} for name, rank in NAMES],
+    "layer_edges": [
+        {"from": "core", "to": "state", "imports": 40},
+        {"from": "tui", "to": "core", "imports": 12},
+        {"from": "state", "to": "core", "imports": 3},
+    ],
+    "upward": [{"from": "state", "to": "core.log", "imports": 3}],
+}
+
+
+def _plain(row: list[Any]) -> list[str]:
+    return [cell.plain for cell in row]
+
+
+def test_the_grid_numbers_each_layer_by_level_and_colours_its_counts() -> None:
+    grid = quality_layers.grid(DOC)
+    keys = [key for key, _ in grid.rows]
+    assert keys[0] == quality_layers.HEAD
+    assert [k for k in keys if k.startswith(quality_layers.RULE)] == [f"rule {n}" for n in range(6)]
+    rows = dict(grid.rows)
+    # Rows: "level n" on the first layer of a level, then the layer's number and full name.
+    assert _plain(rows["state"])[:2] == [" level 0", "  1 state"]
+    assert _plain(rows["support"])[:2] == ["", "  2 support"]
+    assert _plain(rows["voice"])[1] == " 13 voice"
+    # Columns carry the same numbers, with a bar between levels: 13 layers and 5 bars.
+    heads = [label.strip() for label, _ in grid.columns[2:]]
+    assert heads.count("│") == 5
+    assert [h for h in heads if h != "│"] == [str(n) for n in range(1, 14)]
+    # Lines cross in ┼; counts down are green, up red; a layer's own cell is a dot.
+    assert any("┼" in c for c in _plain(rows["rule 1"]))
+    col = {h: i + 2 for i, h in enumerate(heads)}
+    assert rows["core"][col["1"]].plain.strip() == "40"
+    assert str(rows["core"][col["1"]].style) == "green"
+    assert str(rows["state"][col["8"]].style) == "bold red"
+    assert rows["core"][col["8"]].plain.strip() == "·"
+    assert quality_layers.grid({}).rows == []
+
+
+def test_the_notes_name_cycles_imports_up_sdp_breaks_and_the_zone_of_pain() -> None:
+    notes = dict(quality_layers.note_rows(DOC))
+    assert "module cycles" in notes
+    assert "gateway ↔ gh_auth" in " ".join(v for _, v in quality_layers.note_rows(DOC))
+    assert notes["up the layers"].startswith(f"{DOC['system']['upward_imports']} imports in 1 pairs")
+    assert notes["stable on unstable"].startswith(f"{DOC['system']['sdp_clear']} clear breaks")
+    assert notes["zone of pain"].startswith(f"{len(DOC['system']['zone_of_pain'])} modules")
+
+
+async def _open_layers(pilot: Any, view: Any) -> None:
+    await view.push_screen(screens.ProjectScreen("shop"))
+    await pilot.pause()
+    for _ in range(5):
+        await pilot.press("tab")
+    await pilot.pause(0.4)
+
+
+def test_the_layer_grid_numbers_layers_and_skips_rule_rows() -> None:
+    async def run() -> None:
+        async def reader() -> dict[str, Any]:
+            return DOC
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 45)) as pilot:
+            await _open_layers(pilot, view)
+            tab = view.screen.query_one(QualityTab)
+            await pilot.press("right", "right")
+            await pilot.pause()
+            assert tab.view == LAYERS
+            assert LAYERS in str(view.screen.query_one("#quality_head").render())
+            table = view.screen.query_one("#quality_t", DataTable)
+            # The cursor opens on the first layer, never on the header row or a line.
+            assert tab.keys[table.cursor_row] == "state"
+            seen = ["state"]
+            for _ in range(len(tab.keys) + 2):
+                await pilot.press("down")
+                await pilot.pause()
+                seen.append(tab.keys[table.cursor_row])
+            assert all(quality_layers.resting(key) for key in seen)
+            assert dict.fromkeys(seen) == dict.fromkeys(name for name, _ in NAMES)
+            for _ in range(len(tab.keys) + 2):
+                await pilot.press("up")
+                await pilot.pause()
+                assert quality_layers.resting(tab.keys[table.cursor_row])
+            assert tab.keys[table.cursor_row] == "state"
+            # '?' opens the notes on cycles, imports up, SDP and the zone of pain.
+            await pilot.press("question_mark")
+            await pilot.pause()
+            assert isinstance(view.screen, Explain)
+            assert view.screen.view == LAYERS
+            await pilot.press("escape")
+            await pilot.pause()
+            # Right wraps back to Summary, with its usual padding.
+            await pilot.press("right")
+            await pilot.pause()
+            assert tab.view == "Summary"
+            assert table.cell_padding == 1
+
+    asyncio.run(run())
+
+
+def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
+    keys = ["right", "right", "down", "down", "end", "home", "up", "down", "left", "right"]
+
+    async def run() -> list[float]:
+        took: list[float] = []
+
+        async def reader() -> dict[str, Any]:
+            return DOC
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 45)) as pilot:
+            view.speed = 0
+            await _open_layers(pilot, view)
+            for key in keys:
+                cpu = time.process_time()
+                await pilot.press(key)
+                await pilot.pause()
+                took.append(time.process_time() - cpu)
+            assert view.screen.query_one(QualityTab).view == LAYERS
+        return took
+
+    best: list[float] = []
+    for _ in range(ROUNDS * 2):
+        gc.collect()
+        gc.disable()
+        try:
+            took = asyncio.run(run())
+        finally:
+            gc.enable()
+        best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
+        if all(t < LIMIT for t in best):
+            break
+    slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
+    assert not slow, f"keys over {LIMIT} s: {slow}"
