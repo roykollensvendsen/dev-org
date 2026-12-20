@@ -450,6 +450,8 @@ dev_org.tui
   -> dev_org.commands.upkeep [module]
   -> dev_org.core.flow.hourly [module]
   -> dev_org.core.quality [module]
+  -> dev_org.core.quality_deliveries [module]
+  -> dev_org.core.quality_groom [module]
   -> dev_org.follow.needs [module]
   -> dev_org.follow.trace_tail [module]
   -> dev_org.settings [module]
