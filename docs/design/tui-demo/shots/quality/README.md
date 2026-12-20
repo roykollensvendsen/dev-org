@@ -16,6 +16,31 @@ d7b6f158, which reads `dev_org.core.quality.measure`.
 
 What '?' opens on the built tab: [real-explain.svg](real-explain.svg).
 
+## The Complexity view (issue #1699)
+
+The demo's picture was taken on 20.12 from `devorg/quality-tab-demo` at
+fffa1800, 150 x 42, with Right pressed twice. The built view is reached with
+`c` on the Quality tab and was drawn on this branch's own measured code.
+
+| Approved demo | Built view, real data |
+| --- | --- |
+| ![demo, complexity](demo-complexity.svg) | ![built, complexity](real-complexity.svg) |
+
+Every difference:
+
+1. The demo reaches the view with Left and Right among seven views; the
+   built tab switches between Summary and Complexity with `c`.
+2. The demo's header line reads "The worst functions of 4,638"; the built
+   view keeps the Summary's header line above the table.
+3. The demo names its last column `where` with a line number; the built
+   view names it `place` and shows the file only.
+4. The demo sorts with `s` and marks the sorted column with ▼; the built
+   view is sorted by CC, then body, then arguments, and has no `s` yet.
+5. The built view draws the CC bar and the line counting the functions too
+   big below the table; the demo shows neither on screen.
+6. The numbers and paths differ: main's code is newer than the demo's
+   measurement, and some modules have since been split into folders.
+
 ## At 80 and 120 columns
 
 Taken on 19.12 from the kept document of main at ff242c52, read through
