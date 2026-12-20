@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gc
 import time
+from pathlib import Path
 from typing import Any
 
 from textual.widgets import DataTable
@@ -71,6 +72,18 @@ def test_the_notes_name_cycles_imports_up_sdp_breaks_and_the_zone_of_pain() -> N
     assert notes["up the layers"].startswith(f"{DOC['system']['upward_imports']} imports in 1 pairs")
     assert notes["stable on unstable"].startswith(f"{DOC['system']['sdp_clear']} clear breaks")
     assert notes["zone of pain"].startswith(f"{len(DOC['system']['zone_of_pain'])} modules")
+
+
+def test_the_layer_pictures_sit_beside_the_demos_with_every_difference_named() -> None:
+    shots = Path(__file__).parents[4] / "docs" / "design" / "tui-demo" / "shots" / "quality"
+    page = (shots / "layers.md").read_text()
+    for name in ("demo-layers.svg", "real-layers.svg", "real-layers-explain.svg"):
+        assert name in page
+        picture = (shots / name).read_text()
+        assert "explain" in name or all(
+            f"level&#160;{n}" in picture or f"level {n}" in picture for n in range(6)
+        )
+    assert "## Every difference" in page
 
 
 async def _open_layers(pilot: Any, view: Any) -> None:
