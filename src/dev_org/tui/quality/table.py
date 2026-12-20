@@ -136,11 +136,17 @@ class QualityTable(Table):
         """
         pad = self.cell_padding
         room = max(width - 2 * pad, 0)
-        text = cell.copy()
-        text.truncate(room, overflow="crop")
         console = self.app.console
+        text = cell
+        if text.cell_len > room:
+            text = cell.copy()
+            text.truncate(room, overflow="crop")
         own = console.get_style(text.style) if text.style else Style.null()
-        inner = Segment.apply_style(text.render(console), own)
+        if text.spans:
+            inner = list(Segment.apply_style(text.render(console), own))
+        else:
+            # One style needs no rendering: a tenth of the time, on every cell of a new view.
+            inner = [Segment(text.plain, own)]
         # What the text leaves of the cell is blank, outside the text's own style.
         rest = Segment(" " * (pad + room - text.cell_len), Style.null())
         line = [Segment(" " * pad, Style.null()), *inner, rest]
