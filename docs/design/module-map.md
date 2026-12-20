@@ -213,48 +213,73 @@ already left `service.py` for `checkout_staleness.py`, issue #1712):
 Every slice moves one responsibility with no change in behaviour: the full
 suite passes, tests that patched the old place patch the new one, and the
 complexity baseline is lowered to match. "Waits for" names slices from this
-table.
+table. The "Issue" column says `done` for a slice that has landed on main,
+with the issue that delivered it, and `open` for one still to come.
 
 | Slice | Moves | Files | Waits for | Issue |
 |---|---|---|---|---|
-| S0 | Branch names and generated-file names into core-common | core/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | new |
-| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, tests/conftest.py | none | #1038 (change) |
-| S2 | Engine choice into the registry | agents/registry.py, service.py | S1 | #1020 (keep) |
-| S3 | Loop run state, stop marker and restart | loop_control/, service.py, tests/conftest.py | S1 | #1040 (change) |
-| S4 | The follow command | follow/, service.py | S3 | #1039 (keep) |
-| S5 | Steer checks and session scope | steer/, service.py | S4 | new |
-| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | new |
-| S7 | Worktree and branch housekeeping of the service | core/workspace/, service.py | S6 | new |
-| S8 | Event sinks into journal records | sinks/, service.py | S7 | new |
-| S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | new |
-| S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | new |
-| S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | new |
-| D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/, core/delivery/pr_body.py | S0 | #1041 (change) |
-| D2 | Commit messages, trailers and changelog expunge | core/delivery/messages.py | D1 | new |
-| D3 | Evidence: engine report, JUnit, criteria | core/delivery/evidence.py | D2 | new |
-| D4 | The runner's worktree handling into workspace | core/workspace/, core/delivery/ | D3, S7 | new |
-| D5 | Attempt endings | core/delivery/endings.py | D4 | new |
-| L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | new |
-| L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | new |
-| M1 | Merge model and conflicts into a folder | core/merge/, core/__init__.py | S0, L1 | new |
-| M2 | Merge service split into gates and conflict pass | core/merge/service.py, core/merge/gates.py, core/merge/conflict_pass.py | M1 | #2185 (done) |
-| B1 | Board loop selection | core/board_loop/ | D5 | new |
-| B2 | Board loop accounting, lanes and restart | core/board_loop/ | B1 | new |
-| P1 | Split proposal and rendering | core/split/ | none | new |
-| P2 | Carrying out a split | core/split/carry_out.py | P1 | new |
-| C1 | Issue comments into a folder | core/comments/ | P2 | new |
-| G1 | GitHub client and board actions | gateway/github/ | S0 | new |
-| G2 | GitHub pull requests and conflicts | gateway/github/pulls.py, gateway/github/conflicts.py | G1 | new |
-| A1 | ACP client and variants out of the adapter | agents/acp/ | S2 | new |
-| A2 | The ACP adapter's own split | agents/acp/adapter.py | A1 | new |
-| V1 | Log and tmux views into a folder | core/views/ | L2 | new |
-| R1 | The iteration report into a folder | core/report/ | L2 | new |
-| VO1 | Voice phrasing | voice/say/ | none | new |
-| VO2 | Voice look data and service | voice/look/ | VO1 | new |
-| K1 | Status, health and show split into gather and render | commands/status/ | V1, S11 | new |
-| K2 | Doctor checks apart from its report | commands/doctor/ | S11, D4 | new |
+| S0 | Branch names and generated-file names into core-common | core/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | done: issue #1053 |
+| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, tests/conftest.py | none | done: issue #1038 |
+| S2 | Engine choice into the registry | agents/registry.py, service.py | S1 | done: issue #1020 |
+| S3 | Loop run state, stop marker and restart | loop_control/, service.py, tests/conftest.py | S1 | done: issue #1040 |
+| S4 | The follow command | follow/, service.py | S3 | done: issue #1039 |
+| S5 | Steer checks and session scope | steer/, service.py | S4 | done: issue #1586 |
+| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | done: issue #1867 |
+| S7 | Worktree and branch housekeeping of the service | core/workspace/, service.py | S6 | done: issue #1924 |
+| S8 | Event sinks into journal records | sinks/, service.py | S7 | done: issue #1935 |
+| S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | done: issues #2011, #1974, #2049, #2195 |
+| S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`; the issue is still open) |
+| S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
+| S12 | The loop's journal helpers into sinks | sinks/loop_journal.py, service.py, commands/work.py | S8 | open: issue #2267 |
+| S13 | The service's last helpers: engine dispatch, start and restart | attempts/, loop_control/, service.py | S12 | open: not filed yet |
+| D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/, core/delivery/pr_body.py | S0 | done: issue #1041 |
+| D2 | Commit messages, trailers and changelog expunge | core/delivery/messages.py | D1 | done: issue #1512 |
+| D3 | Evidence: engine report, JUnit, criteria | core/delivery/evidence.py | D2 | done: issue #1743 |
+| D4 | The runner's worktree setup into workspace | core/workspace/, core/delivery/ | D3, S7 | done: issue #1986 |
+| D5 | Attempt endings | core/delivery/endings.py | D4 | done: issue #1812 |
+| D6 | The runner's remaining worktree, branch and push steps | core/delivery/workspace.py, core/delivery/ | D5 | open: issue #2227 |
+| D7 | The runner's git helpers into a mixin | core/delivery/git_steps.py, core/delivery/ | D6 | open: issue #2247 |
+| D8 | The runner core measured again and split until under 800 lines | core/delivery/ | D7 | open: not filed yet |
+| L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | done: issues #1054, #1513 |
+| L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | done: issue #1516 |
+| M1 | Merge model and conflicts into a folder | core/merge/, core/__init__.py | S0, L1 | done: issue #1550 |
+| M2 | Merge service split into gates and conflict pass | core/merge/service.py, core/merge/gates.py, core/merge/conflict_pass.py | M1 | done: issue #2185 |
+| B1 | Board loop selection | core/board_loop/ | D5 | done: issue #1915 |
+| B2 | Board loop accounting, lanes and restart | core/board_loop/ | B1 | done: issues #1886, #1936 |
+| P1 | Split proposal and rendering | core/split/ | none | done: issues #1514, #1055 |
+| P2 | Carrying out a split | core/split/carry_out.py | P1 | done: issue #1517 |
+| C1 | Issue comments into a folder | core/comments/ | P2 | done: issue #1588 |
+| G1 | GitHub client and board actions | gateway/github/ | S0 | done: issue #1542 |
+| G2 | GitHub pull requests and conflicts | gateway/github/pulls.py, gateway/github/conflicts.py | G1 | done: issues #1558, #1578 |
+| A1 | ACP client and variants out of the adapter | agents/acp/ | S2 | done: issues #1587, #1596 |
+| A2 | The ACP adapter's own split | agents/acp/adapter.py | A1 | done: issues #1813, #1937, #1969 |
+| V1 | Log and tmux views into a folder | core/views/ | L2 | done: issues #1540, #1595, #1607 |
+| R1 | The iteration report into a folder | core/report/ | L2 | done: issue #1541 |
+| VO1 | Voice phrasing | voice/say/ | none | done: issues #1515, #1056 |
+| VO2 | Voice look data and service | voice/look/ | VO1 | done: issue #1543 |
+| K1 | Status, health and show split into gather and render | commands/status/ | V1, S11 | done: issue #1938 |
+| K2 | Doctor checks apart from its report | commands/doctor/ | S11, D4 | done: issue #1793 |
 
-What becomes of the existing issues:
+What is left for the two large files:
+
+- **src/dev_org/core/delivery/__init__.py** (1686 lines): D6 (issue #2227)
+  moves about 380 lines of worktree, branch and push handling out of
+  `DeliveryRunner`, and D7 (issue #2247) about 150 lines of git helpers.
+  Both edit the same file, so the loop runs them one at a time. That still
+  leaves the runner near 1150 lines; D8 measures what remains (`deliver`,
+  `_run_attempt` and the steps around them) and splits it from the measured
+  size, as the risks below say.
+- **src/dev_org/service.py** (1215 lines): S12 (issue #2267) moves the four
+  journal helpers into `sinks`, about 160 lines. What then stays beyond the
+  entry facade `EntryService` is the engine dispatch (`_remote_engine`,
+  `_dispatched_engine`, `build_trajrl_sandbox`, `_delivery_lease`), which
+  belongs to `attempts`, and `start_once`, `restart` and the live drain
+  lines, which belong to `loop-control`. S13 moves those.
+
+Slices that say `not filed yet` are opened on the board as children of
+epic #1026 before anyone builds them; this table is not a task list.
+
+What became of the issues that existed when the map was drawn:
 
 - **Issue #1038** (settings): keep, but change. Its expected file
   `settings.py` becomes the folder `settings/`, because ADR-DEV-036 gives
