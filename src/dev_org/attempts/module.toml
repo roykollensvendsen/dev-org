@@ -1,8 +1,9 @@
-# Attempts (slice S9, issue #2011, docs/design/module-map.md): the seamed
-# delivery attempts, run as separate steps that each pick up where the last
-# one stopped. This first part holds the attempts' stored records, the
-# created-records proof and the branch naming; starting, advancing and
-# finishing an attempt still sit in dev_org.service.
+# Attempts (slice S9, issues #2011 and #2014, docs/design/module-map.md): the
+# seamed delivery attempts, run as separate steps that each pick up where the
+# last one stopped. It holds the attempts' stored records, the created-records
+# proof and the branch naming, and the steps that start an attempt and move it
+# along; finishing an attempt and waiting for its checks still sit in
+# dev_org.service, which hands them in as steps of the seams.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
 
@@ -10,7 +11,9 @@
 name = "dev_org.attempts"
 uses = [
     "dev_org.core.board",
+    "dev_org.core.board_loop",
     "dev_org.core.delivery_error",
+    "dev_org.core.log",
     "dev_org.core.slice_parser",
     "dev_org.gateway:gateway@1",
     "dev_org.state.forms",

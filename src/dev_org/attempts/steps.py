@@ -1,0 +1,453 @@
+"""Start a seamed attempt and move it along, one look at a time (slice S9, issue #2014).
+
+One look through the GEN-R44 seams (CLI-R39, BOARD-R27) first moves every
+attempt in flight as far as the clock allows, then starts the next issue the
+board offers. The caller builds the seams — the board folder, the GitHub
+folder, the scripted engine and the clock — and hands them over as
+:class:`Seams`, so this module knows only what each seam must offer. Finishing
+an attempt and waiting for its checks still sit with the caller: they come in
+as the ``finish`` and ``check`` steps of the seams.
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict, Unpack
+
+from dev_org.attempts.records import (
+    _CreatedStore,
+    _delivery_branch_for,
+    _duration_s,
+    _git_bin,
+    _load_attempts,
+    _PrFinder,
+    _save_attempts,
+    _seam_created_store,
+    _seam_state_dir,
+    _seamed_issues,
+    _utc_ts,
+)
+from dev_org.core.board_loop import BoardLoop
+from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.log import FileLogStore, make_record
+from dev_org.gateway.protocol import BoardAdapter
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+
+    from dev_org.core.board import BoardIssue
+
+#: One attempt's engine time (the story's 30 minutes).
+_ATTEMPT_MINUTES = 30
+
+
+class _RecordFields(TypedDict, total=False):
+    """The record fields a step may set beyond its type, payload and moment."""
+
+    issue: int | None
+    attempt: int | None
+    claimed: Sequence[str]
+    source: str
+    text: str
+    details: Sequence[str]
+    ids: Mapping[str, str | None] | None
+
+
+class _SeamBoard(BoardAdapter, Protocol):
+    """The board folder: the board contract plus its project's name and each issue's card."""
+
+    def project_name(self) -> str:
+        """The project the board belongs to, or an empty string."""
+        ...
+
+    def write_card(self, number: int, column: str, now: str) -> None:
+        """Move an issue's card to a column, with the line it shows."""
+        ...
+
+
+class _SeamEngine(Protocol):
+    """The scripted engine: its name, and the steps due by a moment."""
+
+    engine_name: str
+
+    def play_due(
+        self,
+        issue: int,
+        attempt: int,
+        *,
+        workspace: pathlib.Path,
+        played: int,
+        due_by: datetime | None = None,
+    ) -> Sequence[Any]:
+        """Play the attempt's steps due by ``due_by``, from ``played`` on."""
+        ...
+
+
+@dataclass(frozen=True)
+class Seams:
+    """The outside world of one look, built by the caller (GEN-R44).
+
+    ``stops`` are the seams' own errors that stop one attempt but not the
+    look; ``identity`` is the name and email every delivery commit carries
+    (GIT-R9); ``finish`` pushes and opens the pull request of an attempt
+    that ended, and ``check`` moves one whose pull request waits for checks.
+    """
+
+    board: _SeamBoard
+    github: _PrFinder
+    engine: _SeamEngine
+    clock: Callable[[], datetime]
+    stops: tuple[type[Exception], ...]
+    identity: tuple[str, str]
+    finish: Callable[[str, dict[str, Any], SeamedLook], None]
+    check: Callable[[str, dict[str, Any], SeamedLook], None]
+
+
+@dataclass(frozen=True)
+class SeamedLook:
+    """What every step of one look shares: the seams, the moment, the log writer, the look's lines."""
+
+    seams: Seams
+    workspace: pathlib.Path | None
+    now: datetime
+    emit: Callable[..., None]
+    found: list[str]
+    created: _CreatedStore
+
+
+def _start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
+    """One look through the seams: the story's whole, end to end (BOARD-R27)."""
+    now = seams.clock()
+    state_dir = _seam_state_dir()
+    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
+    log = FileLogStore(log_place, clock=seams.clock)
+    project = seams.board.project_name() or "example/shop"
+    workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
+    attempts = _load_attempts(state_dir)
+
+    def emit(
+        event_type: str,
+        payload: dict[str, object],
+        *,
+        at: datetime | None = None,
+        **fields: Unpack[_RecordFields],
+    ) -> None:
+        occurred_at = at if at is not None else now
+        log.append(make_record(event_type, project, payload, occurred_at=occurred_at, **fields))
+
+    look = SeamedLook(
+        seams=seams, workspace=workspace, now=now, emit=emit, found=[], created=_seam_created_store()
+    )
+    stops: tuple[type[Exception], ...] = (*seams.stops, DeliveryError)
+
+    def advance_all() -> None:
+        for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
+            state = attempts[number]
+            if state.get("phase") == "done":
+                continue
+            try:
+                _advance_attempt(number, state, look)
+            except stops as error:
+                print(f"dev-org start: #{number} stopped: {error}")  # noqa: T201
+
+    def deliver(issue: BoardIssue) -> object:
+        _start_attempt(issue, look, attempts)
+        return f"started {issue.external_id}"
+
+    loop = BoardLoop(fetch=lambda: _seamed_issues(seams.board, seams.github, workspace), deliver=deliver)
+    try:
+        loop.run_look(advance=advance_all)
+    except DeliveryError as error:
+        print(f"dev-org start: the look stopped: {error}")  # noqa: T201
+        return 1
+    finally:
+        # The state the look left is what the next call with a later clock
+        # goes on from (GEN-R44): it is saved whatever the look did.
+        _save_attempts(state_dir, attempts)
+
+    print("dev-org start: the loop looked once and stopped")  # noqa: T201
+    for line in look.found:
+        print(f"  {line}")  # noqa: T201
+    if not look.found:
+        print("  nothing was due; no clear eligible issue")  # noqa: T201
+    return 0
+
+
+def _git_in(workspace: pathlib.Path, *words: str) -> subprocess.CompletedProcess[str]:
+    """Run git with our own arguments in the working copy, never raising on its exit code."""
+    return subprocess.run(  # noqa: S603 - git with our own arguments
+        [_git_bin(), "-C", str(workspace), *words],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def _prepare_branch(number: str, branch: str, workspace: pathlib.Path, look: SeamedLook) -> None:
+    """Make the delivery branch and give the working copy dev-org's commit identity."""
+    made = _git_in(workspace, "checkout", "-b", branch, "main")
+    if made.returncode != 0 and "already exists" not in made.stderr:
+        msg = f"the delivery branch cannot be made: {made.stderr.strip()[-200:]}"
+        raise DeliveryError(msg)
+    # DEL-R36: record the branch before it is used, so a clean-up may remove
+    # it later only when the record proves dev-org created it.
+    look.created.record("local-branch", number, branch)
+    # GIT-R9: every commit the engine makes in this tree is authored and
+    # committed by dev-org's GitHub identity, whatever the host or the repo
+    # has configured. Configured repo-locally on the workspace before the
+    # engine runs, so a delivery never publishes a commit under the operator's
+    # login or a fixture's test identity.
+    name, email = look.seams.identity
+    for setting, value in (("user.name", name), ("user.email", email)):
+        made = _git_in(workspace, "config", setting, value)
+        if made.returncode != 0:
+            msg = f"the delivery identity cannot be set: {made.stderr.strip()[-200:]}"
+            raise DeliveryError(msg)
+
+
+def _priority(labels: Iterable[str]) -> int:
+    """The issue's ``prio:N`` label as a number; 9 when none can be read."""
+    priority = 9
+    for label in labels:
+        if label.startswith("prio:"):
+            try:
+                priority = int(label.removeprefix("prio:"))
+            except ValueError:
+                priority = 9
+    return priority
+
+
+def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict[str, Any]]) -> None:
+    """Start one attempt: the branch, the log's first lines, the card's move."""
+    number = issue.external_id
+    if look.workspace is None:
+        msg = f"#{number} needs a working copy; give --workspace"
+        raise DeliveryError(msg)
+    branch = _delivery_branch_for(number, issue.title, issue.body)
+    _prepare_branch(number, branch, look.workspace, look)
+    attempt_id = f"a-t-GH-{number}-{uuid.uuid4().hex[:12]}"
+    priority = _priority(issue.labels)
+    now = look.now
+    engine_name = look.seams.engine.engine_name
+    look.emit(
+        "delivery.picked",
+        {"title": issue.title, "priority": priority, "reason": "highest_priority"},
+        issue=int(number),
+        at=now,
+        text=issue.title,
+        details=(f"why: priority {priority}, ready, depends on nothing open",),
+    )
+    look.emit(
+        "delivery.started",
+        {
+            "engine": engine_name,
+            "model": None,
+            "node": "local",
+            "branch": branch,
+            "of": 3,
+            "failures": 0,
+            "ends_by": _utc_ts(now + timedelta(minutes=_ATTEMPT_MINUTES)),
+            "kept": None,
+        },
+        issue=int(number),
+        attempt=1,
+        at=now,
+        text=f"attempt 1: {engine_name}, local",
+        ids={"attempt": attempt_id},
+    )
+    look.seams.board.write_card(int(number), "Running", f"● running since {now:%H:%M}, attempt 1")
+    attempts[number] = {
+        "attempt": 1,
+        "phase": "engine",
+        "played": 0,
+        "branch": branch,
+        "title": issue.title,
+        "pr": None,
+        "started_at": _utc_ts(now),
+        "attempt_id": attempt_id,
+        "commits": 0,
+        "used": None,
+    }
+    look.found.append(f"#{number} picked: {issue.title}")
+    look.found.append(f"#{number} started: attempt 1 on {branch}")
+
+
+def _advance_attempt(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+    """Move one in-flight delivery as far as the clock allows."""
+    phase = state.get("phase")
+    if phase == "engine":
+        _advance_engine(number, state, look)
+    elif phase == "checking":
+        look.seams.check(number, state, look)
+
+
+def _advance_engine(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+    """Play the scripted steps due by the clock; finish the attempt when it ended."""
+    if look.workspace is None:
+        msg = f"#{number} needs a working copy; give --workspace"
+        raise DeliveryError(msg)
+    played = int(state.get("played") or 0)
+    attempt = int(state.get("attempt") or 1)
+    results = look.seams.engine.play_due(
+        int(number), attempt, workspace=look.workspace, played=played, due_by=look.now
+    )
+    for result in results:
+        written = _STEP_WRITERS.get(result.step.do)
+        if written is not None:
+            written(_Played(number, state, look, result))
+        # The step is played whatever comes of the steps after it: the count
+        # moves with each one, so a later failure never replays an earlier edit.
+        state["played"] = int(state.get("played") or 0) + 1
+
+
+@dataclass(frozen=True)
+class _Played:
+    """One played engine step, with the attempt it belongs to."""
+
+    number: str
+    state: dict[str, Any]
+    look: SeamedLook
+    result: Any
+
+    @property
+    def issue(self) -> int:
+        """The issue's number."""
+        return int(self.number)
+
+    @property
+    def attempt(self) -> int:
+        """The attempt's number."""
+        return int(self.state.get("attempt") or 1)
+
+
+def _write_edit(played: _Played) -> None:
+    step = played.result.step
+    files = played.result.files or []
+    played.look.emit(
+        "work.edited",
+        {"files": files},
+        issue=played.issue,
+        attempt=played.attempt,
+        at=step.at,
+        claimed=("files",),
+        source="engine",
+        text=files[0] if len(files) == 1 else f"{len(files)} files",
+    )
+    played.look.found.append(f"#{played.number} edited: {', '.join(files) or 'nothing'}")
+
+
+def _write_commit(played: _Played) -> None:
+    result = played.result
+    played.state["commits"] = int(played.state.get("commits") or 0) + 1
+    played.look.emit(
+        "work.committed",
+        {
+            "commit": result.commit,
+            "subject": result.subject,
+            "files_changed": result.files_changed,
+            "by": "engine",
+        },
+        issue=played.issue,
+        attempt=played.attempt,
+        at=result.step.at,
+        text=f"{result.subject} ({result.files_changed} files)",
+    )
+    played.look.found.append(f"#{played.number} committed: {result.subject}")
+
+
+def _write_say(played: _Played) -> None:
+    step = played.result.step
+    played.look.emit(
+        "operator.said",
+        {"text": step.text or "", "session": None},
+        issue=played.issue,
+        attempt=played.attempt,
+        at=step.at,
+        source="engine",
+        text=step.text or "",
+    )
+
+
+def _write_ask(played: _Played) -> None:
+    step = played.result.step
+    played.look.emit(
+        "operator.asked",
+        {"kind": "question", "asks": step.question or "", "read_first": None, "answer_with": None},
+        issue=played.issue,
+        attempt=played.attempt,
+        at=step.at,
+        source="engine",
+        text=step.question or "",
+    )
+
+
+def _write_refuse(played: _Played) -> None:
+    step = played.result.step
+    played.look.emit(
+        "loop.paused",
+        {"reason": step.reason or "no_credit", "resumes": None},
+        at=played.look.now,
+        text=step.reason or "no_credit",
+    )
+
+
+def _write_die(played: _Played) -> None:
+    step = played.result.step
+    played.look.emit(
+        "delivery.finished",
+        {
+            "outcome": "failed",
+            "reason": "engine_died",
+            "duration_s": _duration_s(str(played.state.get("started_at") or ""), step.at),
+            "used": {"engine_s": None, "tokens": None, "money": None},
+            "kept": None,
+            "next": None,
+        },
+        issue=played.issue,
+        attempt=played.attempt,
+        at=step.at,
+        text="the engine process ended",
+    )
+    played.state["phase"] = "done"
+
+
+def _write_end(played: _Played) -> None:
+    step = played.result.step
+    state = played.state
+    duration = _duration_s(str(state.get("started_at") or ""), step.at)
+    played.look.emit(
+        "session.ended",
+        {
+            "duration_s": duration,
+            "stop_reason": "finished",
+            "ended_by": "engine",
+            "commits": int(state.get("commits") or 0),
+            "used": step.used,
+        },
+        issue=played.issue,
+        attempt=played.attempt,
+        at=step.at,
+        claimed=("used",),
+        text=f"turn ended after {duration}s; {state.get('commits', 0)} commits",
+    )
+    state["used"] = step.used
+    played.look.seams.finish(played.number, state, played.look)
+
+
+#: What each kind of engine step writes to the log; a kind not named writes nothing.
+_STEP_WRITERS: dict[str, Callable[[_Played], None]] = {
+    "edit": _write_edit,
+    "commit": _write_commit,
+    "say": _write_say,
+    "ask": _write_ask,
+    "refuse": _write_refuse,
+    "die": _write_die,
+    "end": _write_end,
+}

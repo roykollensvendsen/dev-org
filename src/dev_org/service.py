@@ -46,16 +46,13 @@ from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.attempts.records import (
     _CreatedStore,
-    _delivery_branch_for,
     _duration_s,
     _git_bin,
     _load_attempts,
     _save_attempts,
-    _seam_created_store,
     _seam_state_dir,
-    _seamed_issues,
-    _utc_ts,
 )
+from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
 from dev_org.core import (
     ci_hold,
     delivery_hooks,
@@ -2198,10 +2195,6 @@ def _issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
 # -- the GitHub folder and the clock (CLI-R39, BOARD-R27)
 
 
-#: One attempt's engine time (the story's 30 minutes).
-_ATTEMPT_MINUTES = 30
-
-
 def _refuse_start(locked: _loop_lock.Refusal) -> int:
     """Print a GEN-R36 refusal (GEN-E8's shape) and exit with code 1.
 
@@ -2283,8 +2276,49 @@ def start_once(args: argparse.Namespace) -> int:
         message += f"missing: {named}"
         print(message)  # noqa: T201
         return 1
-    clock = Clock()
-    return _start_once_seamed(args, clock, board_dir, github_dir, script)
+    return _start_once_seamed(args, _look_seams(Clock(), board_dir, github_dir, script))
+
+
+def _look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Seams:
+    """Build the outside world of one seamed look; the attempt steps know only its shape."""
+    board = BoardDirAdapter(board_dir, clock)
+    github = GitHubDirAdapter(github_dir, clock)
+
+    def finish(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        _finish_attempt(
+            number,
+            state,
+            github=github,
+            workspace=look.workspace,
+            now=look.now,
+            emit=look.emit,
+            found=look.found,
+            created=look.created,
+        )
+
+    def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        _advance_checking(
+            number,
+            state,
+            board=board,
+            github=github,
+            workspace=look.workspace,
+            now=look.now,
+            emit=look.emit,
+            found=look.found,
+            created=look.created,
+        )
+
+    return Seams(
+        board=board,
+        github=github,
+        engine=ScriptedEngine(script, clock),
+        clock=clock.now,
+        stops=(ScriptError, BoardDirError, GitHubDirError),
+        identity=delivery_identity(),
+        finish=finish,
+        check=check,
+    )
 
 
 def _start_once_default(args: argparse.Namespace) -> int:
@@ -2342,377 +2376,6 @@ def _start_once_default(args: argparse.Namespace) -> int:
         print("dev-org start: no clear eligible issue to deliver right now.")  # noqa: T201
         return 0
     return 0
-
-
-def _start_once_seamed(
-    args: argparse.Namespace,
-    clock: Clock,
-    board_dir: str,
-    github_dir: str,
-    script: str,
-) -> int:
-    """One look through the seams: the story's whole, end to end (BOARD-R27)."""
-    now = clock.now()
-    state_dir = _seam_state_dir()
-    board = BoardDirAdapter(board_dir, clock)
-    github = GitHubDirAdapter(github_dir, clock)
-    engine = ScriptedEngine(script, clock)
-    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
-    log = FileLogStore(log_place, clock=clock.now)
-    project = board.project_name() or "example/shop"
-    workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
-    attempts = _load_attempts(state_dir)
-    created = _seam_created_store()
-    found: list[str] = []
-
-    def emit(  # noqa: PLR0913 - one argument per record field the writer sets
-        event_type: str,
-        payload: dict[str, object],
-        *,
-        issue: int | None = None,
-        attempt: int | None = None,
-        at: datetime | None = None,
-        claimed: tuple[str, ...] = (),
-        source: str = "dev-org",
-        text: str = "",
-        details: tuple[str, ...] = (),
-        ids: dict[str, str | None] | None = None,
-    ) -> None:
-        record = make_record(
-            event_type,
-            project,
-            payload,
-            issue=issue,
-            attempt=attempt,
-            occurred_at=at if at is not None else now,
-            claimed=claimed,
-            source=source,
-            text=text,
-            details=details,
-            ids=ids,
-        )
-        log.append(record)
-
-    def advance_all() -> None:
-        for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
-            state = attempts[number]
-            if state.get("phase") == "done":
-                continue
-            try:
-                _advance_attempt(
-                    number,
-                    state,
-                    board=board,
-                    github=github,
-                    engine=engine,
-                    workspace=workspace,
-                    now=now,
-                    emit=emit,
-                    found=found,
-                    created=created,
-                )
-            except (ScriptError, BoardDirError, GitHubDirError, DeliveryError) as error:
-                print(f"dev-org start: #{number} stopped: {error}")  # noqa: T201
-
-    def deliver(issue: BoardIssue) -> object:
-        _start_attempt(
-            issue,
-            board=board,
-            engine=engine,
-            workspace=workspace,
-            now=now,
-            attempts=attempts,
-            emit=emit,
-            found=found,
-            created=created,
-        )
-        return f"started {issue.external_id}"
-
-    loop = BoardLoop(fetch=lambda: _seamed_issues(board, github, workspace), deliver=deliver)
-    try:
-        loop.run_look(advance=advance_all)
-    except DeliveryError as error:
-        print(f"dev-org start: the look stopped: {error}")  # noqa: T201
-        return 1
-    finally:
-        # The state the look left is what the next call with a later clock
-        # goes on from (GEN-R44): it is saved whatever the look did.
-        _save_attempts(state_dir, attempts)
-
-    print("dev-org start: the loop looked once and stopped")  # noqa: T201
-    for line in found:
-        print(f"  {line}")  # noqa: T201
-    if not found:
-        print("  nothing was due; no clear eligible issue")  # noqa: T201
-    return 0
-
-
-def _start_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
-    issue: BoardIssue,
-    *,
-    board: BoardDirAdapter,
-    engine: ScriptedEngine,
-    workspace: pathlib.Path | None,
-    now: datetime,
-    attempts: dict[str, dict[str, Any]],
-    emit: Callable[..., None],
-    found: list[str],
-    created: _CreatedStore,
-) -> None:
-    """Start one attempt: the branch, the log's first lines, the card's move."""
-    number = issue.external_id
-    if workspace is None:
-        msg = f"#{number} needs a working copy; give --workspace"
-        raise DeliveryError(msg)
-    branch = _delivery_branch_for(number, issue.title, issue.body)
-    made = subprocess.run(  # noqa: S603 - git with our own arguments
-        [_git_bin(), "-C", str(workspace), "checkout", "-b", branch, "main"],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    if made.returncode != 0 and "already exists" not in made.stderr:
-        msg = f"the delivery branch cannot be made: {made.stderr.strip()[-200:]}"
-        raise DeliveryError(msg)
-    # DEL-R36: record the branch before it is used, so a clean-up may remove
-    # it later only when the record proves dev-org created it.
-    created.record("local-branch", number, branch)
-    # GIT-R9: every commit the engine makes in this tree is authored and
-    # committed by dev-org's GitHub identity, whatever the host or the repo
-    # has configured. Configured repo-locally on the workspace before the
-    # engine runs, so a delivery never publishes a commit under the operator's
-    # login or a fixture's test identity.
-    name, email = delivery_identity()
-    for setting, value in (("user.name", name), ("user.email", email)):
-        made = subprocess.run(  # noqa: S603 - git with our own arguments
-            [_git_bin(), "-C", str(workspace), "config", setting, value],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        if made.returncode != 0:
-            msg = f"the delivery identity cannot be set: {made.stderr.strip()[-200:]}"
-            raise DeliveryError(msg)
-    attempt_id = f"a-t-GH-{number}-{uuid.uuid4().hex[:12]}"
-    priority = 9
-    for label in issue.labels:
-        if label.startswith("prio:"):
-            try:
-                priority = int(label.removeprefix("prio:"))
-            except ValueError:
-                priority = 9
-    emit(
-        "delivery.picked",
-        {"title": issue.title, "priority": priority, "reason": "highest_priority"},
-        issue=int(number),
-        at=now,
-        text=issue.title,
-        details=(f"why: priority {priority}, ready, depends on nothing open",),
-    )
-    emit(
-        "delivery.started",
-        {
-            "engine": engine.engine_name,
-            "model": None,
-            "node": "local",
-            "branch": branch,
-            "of": 3,
-            "failures": 0,
-            "ends_by": _utc_ts(now + timedelta(minutes=_ATTEMPT_MINUTES)),
-            "kept": None,
-        },
-        issue=int(number),
-        attempt=1,
-        at=now,
-        text=f"attempt 1: {engine.engine_name}, local",
-        ids={"attempt": attempt_id},
-    )
-    board.write_card(int(number), "Running", f"● running since {now:%H:%M}, attempt 1")
-    attempts[number] = {
-        "attempt": 1,
-        "phase": "engine",
-        "played": 0,
-        "branch": branch,
-        "title": issue.title,
-        "pr": None,
-        "started_at": _utc_ts(now),
-        "attempt_id": attempt_id,
-        "commits": 0,
-        "used": None,
-    }
-    found.append(f"#{number} picked: {issue.title}")
-    found.append(f"#{number} started: attempt 1 on {branch}")
-
-
-def _advance_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
-    number: str,
-    state: dict[str, Any],
-    *,
-    board: BoardDirAdapter,
-    github: GitHubDirAdapter,
-    engine: ScriptedEngine,
-    workspace: pathlib.Path | None,
-    now: datetime,
-    emit: Callable[..., None],
-    found: list[str],
-    created: _CreatedStore,
-) -> None:
-    """Move one in-flight delivery as far as the clock allows."""
-    phase = state.get("phase")
-    if phase == "engine":
-        _advance_engine(
-            number,
-            state,
-            engine=engine,
-            github=github,
-            workspace=workspace,
-            now=now,
-            emit=emit,
-            found=found,
-            created=created,
-        )
-    elif phase == "checking":
-        _advance_checking(
-            number,
-            state,
-            board=board,
-            github=github,
-            workspace=workspace,
-            now=now,
-            emit=emit,
-            found=found,
-            created=created,
-        )
-
-
-def _advance_engine(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
-    number: str,
-    state: dict[str, Any],
-    *,
-    engine: ScriptedEngine,
-    github: GitHubDirAdapter,
-    workspace: pathlib.Path | None,
-    now: datetime,
-    emit: Callable[..., None],
-    found: list[str],
-    created: _CreatedStore,
-) -> None:
-    """Play the scripted steps due by the clock; finish the attempt when it ended."""
-    if workspace is None:
-        msg = f"#{number} needs a working copy; give --workspace"
-        raise DeliveryError(msg)
-    issue = int(number)
-    attempt = int(state.get("attempt") or 1)
-    played = int(state.get("played") or 0)
-    results = engine.play_due(issue, attempt, workspace=workspace, played=played, due_by=now)
-    for result in results:
-        step = result.step
-        if step.do == "edit":
-            files = result.files or []
-            emit(
-                "work.edited",
-                {"files": files},
-                issue=issue,
-                attempt=attempt,
-                at=step.at,
-                claimed=("files",),
-                source="engine",
-                text=files[0] if len(files) == 1 else f"{len(files)} files",
-            )
-            found.append(f"#{number} edited: {', '.join(files) or 'nothing'}")
-        elif step.do == "commit":
-            state["commits"] = int(state.get("commits") or 0) + 1
-            emit(
-                "work.committed",
-                {
-                    "commit": result.commit,
-                    "subject": result.subject,
-                    "files_changed": result.files_changed,
-                    "by": "engine",
-                },
-                issue=issue,
-                attempt=attempt,
-                at=step.at,
-                text=f"{result.subject} ({result.files_changed} files)",
-            )
-            found.append(f"#{number} committed: {result.subject}")
-        elif step.do == "say":
-            emit(
-                "operator.said",
-                {"text": step.text or "", "session": None},
-                issue=issue,
-                attempt=attempt,
-                at=step.at,
-                source="engine",
-                text=step.text or "",
-            )
-        elif step.do == "ask":
-            emit(
-                "operator.asked",
-                {"kind": "question", "asks": step.question or "", "read_first": None, "answer_with": None},
-                issue=issue,
-                attempt=attempt,
-                at=step.at,
-                source="engine",
-                text=step.question or "",
-            )
-        elif step.do == "refuse":
-            emit(
-                "loop.paused",
-                {"reason": step.reason or "no_credit", "resumes": None},
-                at=now,
-                text=step.reason or "no_credit",
-            )
-        elif step.do == "die":
-            emit(
-                "delivery.finished",
-                {
-                    "outcome": "failed",
-                    "reason": "engine_died",
-                    "duration_s": _duration_s(str(state.get("started_at") or ""), step.at),
-                    "used": {"engine_s": None, "tokens": None, "money": None},
-                    "kept": None,
-                    "next": None,
-                },
-                issue=issue,
-                attempt=attempt,
-                at=step.at,
-                text="the engine process ended",
-            )
-            state["phase"] = "done"
-        elif step.do == "end":
-            duration = _duration_s(str(state.get("started_at") or ""), step.at)
-            emit(
-                "session.ended",
-                {
-                    "duration_s": duration,
-                    "stop_reason": "finished",
-                    "ended_by": "engine",
-                    "commits": int(state.get("commits") or 0),
-                    "used": step.used,
-                },
-                issue=issue,
-                attempt=attempt,
-                at=step.at,
-                claimed=("used",),
-                text=f"turn ended after {duration}s; {state.get('commits', 0)} commits",
-            )
-            state["used"] = step.used
-            _finish_attempt(
-                number,
-                state,
-                github=github,
-                workspace=workspace,
-                now=now,
-                emit=emit,
-                found=found,
-                created=created,
-            )
-        # The step is played whatever comes of the steps after it: the count
-        # moves with each one, so a later failure never replays an earlier edit.
-        state["played"] = int(state.get("played") or 0) + 1
 
 
 def _finish_attempt(  # noqa: PLR0913 - the delivery bindings plus the log writer and the look's lines
