@@ -37,6 +37,7 @@ from dev_org.commands import (
     workspace_round,
 )
 from dev_org.commands.already_on_main import already_on_main
+from dev_org.commands.groom_apply import standing_applier
 from dev_org.core import (
     loop_handover,
     ready_on_ci_round,
@@ -568,6 +569,7 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
             proposer.append(GroomProposer(_groom_board(repo), claude_print))
         return proposer[0](need)
 
+    propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     return propose
 
 
