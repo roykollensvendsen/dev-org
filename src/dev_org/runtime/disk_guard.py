@@ -3,10 +3,10 @@
 On 19 Dec three deliveries ended with ``Disk quota exceeded`` because the
 temporary disk was full while the home disk had 77 GB free, and the loop
 only watched the home disk. This guard measures both: the working-copy
-folder's disk and the temporary folder's disk. Below
-:data:`~dev_org.core.delivery.SCRATCH_MIN_FREE_BYTES` free on either, it
-names the folder, and the loop starts no delivery and writes ``disk.low``.
-How the disk is read stays here, outside ``core/`` (ADR-DEV-012).
+folder's disk and the temporary folder's disk. Below :data:`MIN_FREE_BYTES`
+free on either, it names the folder, and the loop starts no delivery and
+writes ``disk.low``. How the disk is read stays here, outside ``core/``
+(ADR-DEV-012).
 """
 
 from __future__ import annotations
@@ -16,12 +16,13 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery import SCRATCH_MIN_FREE_BYTES
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 _GIB = 1024**3
+#: Below this many free bytes on a watched disk the loop starts no delivery:
+#: the same 2 GB the start-up disk gate uses (t-GH-823 AC3).
+MIN_FREE_BYTES = 2 * _GIB
 
 
 def _free_bytes(folder: Path) -> int | None:
@@ -38,7 +39,7 @@ def _free_bytes(folder: Path) -> int | None:
 def low_disk(
     folders: Sequence[Path],
     *,
-    minimum: int = SCRATCH_MIN_FREE_BYTES,
+    minimum: int = MIN_FREE_BYTES,
     free_bytes: Callable[[Path], int | None] | None = None,
 ) -> dict[str, object] | None:
     """The ``disk.low`` payload for the first folder below ``minimum`` free, or None.
