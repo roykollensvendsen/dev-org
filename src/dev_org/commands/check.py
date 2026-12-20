@@ -36,6 +36,9 @@ CONTRACT_GATE = (
     'git diff --name-only origin/main...HEAD | uv run python scripts/contract_check.py "$base"; fi'
 )
 
+#: Refuse a module-map note whose printed module list is out of date, naming the rewrite.
+MODULE_MAP_GATE = "uv run python scripts/sync_documented_output.py --check"
+
 
 def check(args: argparse.Namespace) -> int:
     """Run the repository's fast checks: the same lines CI runs.
@@ -53,6 +56,10 @@ def check(args: argparse.Namespace) -> int:
     # still names, is refused here as in CI (MOD-R4, issue #1463); the
     # consumers' contract tests run in the suite below.
     gates.append(CONTRACT_GATE)
+    # The module-map note prints what `dev-org modules` says; a `uses` line
+    # added without it used to fail only deep in the suite (issue #2129).
+    # This gate names the one command that rewrites the block.
+    gates.append(MODULE_MAP_GATE)
     # When this command runs inside pytest (a documented-command test calls
     # it), running pytest again would recurse into the very test that called
     # us. So the pytest gate is added only outside a test run.
