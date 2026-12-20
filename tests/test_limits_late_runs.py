@@ -86,3 +86,33 @@ def test_the_loop_gives_issue_1698_more_time_after_it_ran_1864_s(tmp_path: pathl
     lines += _attempt_events(1698, second, "2026-12-20T09:00:00+00:00", "2026-12-20T09:24:00+00:00", pr=False)
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert evidence_split.time_split_issues(limits.parse_limits(""), ["1698"], trace) == ("1698",)
+
+
+def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathlib.Path) -> None:
+    """Issue #1699 ran 1243 s of 1320 s (lesson issue #2109): a second late run doubles the time."""
+    trace = tmp_path / "follow.jsonl"
+    first, second = "a-t-GH-1699-b0f9a241d872", "a-t-GH-1699-2c3d4e5f6071"
+    lines = _attempt_events(1699, first, "2026-12-20T06:00:00+00:00", "2026-12-20T06:20:43+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    budget = flow_diagnosis.DEFAULT_BUDGET_S
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1699) == [1243]
+    bases = (limits.parse_limits('[limits]\nattempt_time = "22m"\n'), limits.parse_limits(""))
+    # One run at 94 percent of its time is chance: the next attempt keeps the set time.
+    for base in bases:
+        assert attempt_time.for_issue(base, trace, "GH-1699") == base.attempt_time_s
+    lines += _attempt_events(1699, second, "2026-12-20T10:00:00+00:00", "2026-12-20T10:20:30+00:00", pr=False)
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    durations = flow_diagnosis.issue_durations(read_trace(trace), 1699)
+    assert durations == [1243, 1230]
+    # The second late run in a row is the pattern: the loop notices it and doubles the time.
+    assert limits.keeps_running_to_time(durations, budget)
+    for base in bases:
+        assert attempt_time.for_issue(base, trace, "GH-1699") == 2 * base.attempt_time_s
+        assert limits.time_verdict(base, durations, judged_s=budget) == "more"
+        assert evidence_split.time_split_issues(base, ["1699"], trace) == ()
+    # A third late run, with twice the time, asks the split step for a split.
+    lines += _attempt_events(
+        1699, "a-t-GH-1699-3d4e5f607182", "2026-12-20T12:00:00+00:00", "2026-12-20T12:40:00+00:00", pr=False
+    )
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert evidence_split.time_split_issues(limits.parse_limits(""), ["1699"], trace) == ("1699",)
