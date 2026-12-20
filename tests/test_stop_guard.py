@@ -47,6 +47,12 @@ def _report(tmp_path: Path, criteria: dict[str, str]) -> None:
     )
 
 
+def _prove(workspace: Path) -> None:
+    """Write the three tests and a report that names them, as a finished engine does."""
+    (workspace / "proof.py").write_text("def test_a(): ...\ndef test_b(): ...\ndef test_c(): ...\n")
+    _report(workspace, {"1": "proof.py::test_a", "2": "proof.py::test_b", "3": "proof.py::test_c"})
+
+
 def _guard(tmp_path: Path, heads: _Heads, *, left: float) -> StopGuard:
     return StopGuard(
         workspace=str(tmp_path),
@@ -63,6 +69,8 @@ def _stop(guard: StopGuard) -> dict[str, object]:
 def test_a_stop_with_two_of_three_criteria_open_and_time_left_is_blocked(tmp_path: Path) -> None:
     heads = _Heads()
     guard = _guard(tmp_path, heads, left=20 * 60)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_a.py").write_text("def test_one(): ...\n")
     _report(tmp_path, {"1": "tests/test_a.py::test_one"})
     heads.commit()
     output = _stop(guard)
@@ -82,7 +90,47 @@ def test_a_stop_without_any_report_counts_every_criterion_open(tmp_path: Path) -
 def test_a_stop_with_every_criterion_proven_is_allowed(tmp_path: Path) -> None:
     heads = _Heads()
     guard = _guard(tmp_path, heads, left=20 * 60)
+    (tmp_path / "t.py").write_text("def a(): ...\ndef b(): ...\ndef c(): ...\n")
     _report(tmp_path, {"1": "t.py::a", "2": "t.py::b", "3": "t.py::c"})
+    heads.commit()
+    assert _stop(guard) == {}
+
+
+def test_an_early_stop_on_a_report_naming_unwritten_tests_is_sent_on(tmp_path: Path) -> None:
+    """The issue #2082 attempt: a full report, tests never written, stopped at 280 of 1320 s."""
+    heads = _Heads()
+    guard = StopGuard(
+        workspace=str(tmp_path),
+        criteria=criteria_numbers(MANDATE),
+        deadline=time.monotonic() + 1320 - 280,
+        head=heads,
+        budget_s=1320,
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text("def test_one(): ...\n")
+    _report(
+        tmp_path,
+        {
+            "1": "tests/test_x.py::test_one",
+            "2": "tests/test_x.py::test_two",
+            "3": "tests/test_y.py::test_three",
+        },
+    )
+    heads.commit()
+    output = _stop(guard)
+    assert output["decision"] == "block"
+    assert "criteria 2, 3" in str(output["reason"])
+    assert "`path::test` that exists" in str(output["reason"])
+    (tmp_path / "tests" / "test_x.py").write_text("def test_one(): ...\ndef test_two(): ...\n")
+    (tmp_path / "tests" / "test_y.py").write_text("class TestY:\n    def test_three(self): ...\n")
+    _report(
+        tmp_path,
+        {
+            "1": "tests/test_x.py::test_one",
+            "2": "tests/test_x.py::test_two[a]",
+            "3": "tests/test_y.py::TestY::test_three",
+        },
+    )
     heads.commit()
     assert _stop(guard) == {}
 
@@ -169,11 +217,7 @@ class _StopsTwiceClient:
             if output.get("decision") != "block":
                 break
             if len(self.stops) == 2:  # sent on a second time: it proves the existing work
-                folder = pathlib.Path(self.workspace) / ".devorg"
-                folder.mkdir(exist_ok=True)
-                (folder / "report.json").write_text(
-                    json.dumps({"criteria": {"1": "a::t", "2": "b::t", "3": "c::t"}})
-                )
+                _prove(pathlib.Path(self.workspace))
         nothing: list[object] = []
         for message in nothing:
             yield message
@@ -220,11 +264,7 @@ class _EarlyStopClient:
             self.stops.append(output)
             if output.get("decision") != "block":
                 break
-            folder = pathlib.Path(self.workspace) / ".devorg"
-            folder.mkdir(exist_ok=True)
-            (folder / "report.json").write_text(
-                json.dumps({"criteria": {"1": "a::t", "2": "b::t", "3": "c::t"}})
-            )
+            _prove(pathlib.Path(self.workspace))
         nothing: list[object] = []
         for message in nothing:
             yield message
@@ -242,6 +282,39 @@ def test_an_early_stop_in_a_real_delivery_continues_instead_of_ending_as_a_draft
     assert [stop.get("decision") for stop in _EarlyStopClient.stops] == ["block", None]
     report = json.loads((tmp_path / ".devorg" / "report.json").read_text())
     assert sorted(report["criteria"]) == ["1", "2", "3"]  # every criterion proven, not a draft
+
+
+class _UnwrittenTestsClient(_EarlyStopClient):
+    """A session that reports tests it never wrote, then writes them when sent on (issue #2082)."""
+
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        workspace = pathlib.Path(self.workspace)
+        _report(workspace, {"1": "proof.py::test_a", "2": "proof.py::test_b", "3": "proof.py::test_c"})
+        while True:
+            output = dict(await stop({"hook_event_name": "Stop"}, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            _prove(workspace)
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_an_early_stop_on_a_report_of_unwritten_tests_continues_in_a_real_delivery(tmp_path: Path) -> None:
+    _init_repo(tmp_path)
+    _UnwrittenTestsClient.workspace = str(tmp_path)
+    _UnwrittenTestsClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_UnwrittenTestsClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _UnwrittenTestsClient.stops] == ["block", None]
+    assert (tmp_path / "proof.py").exists()  # the tests were written before it ended, not a draft
 
 
 def _init_repo(path: Path) -> None:
