@@ -6,7 +6,8 @@ What the core may ask of the board and the code host, never how GitHub or
 Redmine answers. It is carried by `dev_org.gateway.protocol`: `Gateway`,
 `BoardAdapter`, `GitPrAdapter`, `PartialReleaseAdapter` and `MergeAdapter`.
 The scenario run reads one issue through `dev_org.gateway.scenario_contract`:
-`CaseObservation` and `CaseWatch` (issue #2159).
+`CaseObservation` and `CaseWatch` (issue #2159). Adding that module raised the
+minor version to 1.1; nothing a consumer relied on changed.
 
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
