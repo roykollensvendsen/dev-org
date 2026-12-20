@@ -578,9 +578,11 @@ def panel(box: Box) -> Group:
         if i == _OWN:
             values.append("│")
             befores.append("│")
-        values.append(f"[b]{f.value}[/b]")
-        colour = {True: "green", False: "red", None: "dim"}[f.better]
-        befores.append(f"[{colour}]{f.before}[/{colour}]" if f.before else "")
+        # The figure itself carries the colour, so the eye lands on it; the span
+        # before is only its reference and stays grey.
+        colour = {True: "green", False: "red", None: ""}[f.better]
+        values.append(f"[b {colour}]{f.value}[/]" if colour else f"[b]{f.value}[/b]")
+        befores.append(f"[dim]{f.before}[/dim]" if f.before else "")
     table.add_row(*values)
     table.add_row(*befores)
 
