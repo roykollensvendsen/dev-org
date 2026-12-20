@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import time
@@ -604,9 +603,6 @@ class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin):
         self.event_sink = event_sink
         self._now = now if now is not None else lambda: datetime.now(UTC)
         self.operator_login = operator_login
-        #: Whether the last rebase attempt actually rewrote the branch (t-GH-799):
-        #: only a real rebase is a catch-up the trace records as ``attempt.caught_up``,
-        #: so an already-up-to-date branch (or a first delivery) says nothing.
         #: Whether this delivery's catch-up had to move the branch onto origin/main
         #: because the earlier branch did not apply (t-GH-799 AC1). When true, a
         #: preserved stash of an aborted attempt is left for the person: the line
