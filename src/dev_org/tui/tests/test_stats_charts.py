@@ -130,7 +130,11 @@ class _Pen:
     plot = bar = stacked_bar = multiple_bar = _keep
 
     def __getattr__(self, name: str) -> Any:
-        return lambda *a, **k: None
+        return self._ignore
+
+    @staticmethod
+    def _ignore(*args: object, **kw: object) -> None:
+        del args, kw
 
 
 class _Plot:
@@ -156,6 +160,13 @@ def test_a_name_keeps_its_colour_and_an_unknown_one_gets_a_free_spare() -> None:
     assert got[0] == stats_charts.SERIES_COLOURS["open"]
     assert len(set(got)) == 4
     assert got[1:3] == [stats_charts.CYAN, stats_charts.GREEN]
+
+
+def test_two_names_that_share_a_colour_still_differ_in_one_chart() -> None:
+    got = stats_charts.colours(["waits for the owner", "waits for you", "too big", "too big, must be split"])
+    assert got[0] == stats_charts.PINK
+    assert got[2] == stats_charts.RED
+    assert len(set(got)) == 4
 
 
 def test_the_tab_draws_all_four_charts_as_bars_and_curves(tmp_path: pathlib.Path) -> None:
