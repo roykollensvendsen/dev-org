@@ -59,17 +59,29 @@ def _has_cycle(graph: dict[str, list[str]]) -> list[str]:
     return []
 
 
-def test_every_source_file_over_800_lines_is_mapped() -> None:
-    mapped = {row[0] for row in _table("Files over 800 lines")}
-    modules = {row[0] for row in _table("Proposed modules")}
-    large = {
+def _large_files() -> set[str]:
+    """Return the source files over 800 lines in this checkout."""
+    return {
         str(p.relative_to(ROOT))
         for p in (ROOT / "src" / "dev_org").rglob("*.py")
         if len(p.read_text(encoding="utf-8").splitlines()) > 800
     }
+
+
+def test_every_source_file_over_800_lines_is_mapped() -> None:
+    mapped = {row[0] for row in _table("Files over 800 lines")}
+    modules = {row[0] for row in _table("Proposed modules")}
+    large = _large_files()
     assert large <= mapped, f"not in the module map: {sorted(large - mapped)}"
     for row in _table("Files over 800 lines"):
         assert set(_names(row[2])) <= modules, row
+
+
+def test_large_file_table_names_no_file_already_under_800_lines() -> None:
+    """A row for a file that has shrunk gives a false picture (issue #2254)."""
+    mapped = {row[0] for row in _table("Files over 800 lines")}
+    stale = mapped - _large_files()
+    assert not stale, f"under 800 lines now, remove from the map: {sorted(stale)}"
 
 
 def test_proposed_modules_name_each_other_and_form_no_cycle() -> None:

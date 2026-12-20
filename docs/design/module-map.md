@@ -13,30 +13,26 @@ ADR-DEV-011 (placement follows responsibility) and ADR-DEV-012 (the core
 depends on contracts, never on concrete adapters), as
 `tests/test_architecture.py` enforces them.
 
-`tests/test_module_map.py` reads the tables below: it checks that every
-source file over 800 lines is mapped, that the proposed modules form no
-cycle, and that the slices wait only for slices named here.
+`tests/test_module_map.py` reads the tables below: it checks that the
+table of large files names exactly the source files over 800 lines, that
+the proposed modules form no cycle, and that the slices wait only for
+slices named here.
 
 ## Files over 800 lines
 
+Measured on main at commit `7c4e7c90` (21 Dec 2026), counting the lines of
+every `.py` file under `src/dev_org`. When the map was drawn at `41513a6`,
+sixteen files were over 800 lines, `service.py` alone at 6580. The slices
+below have brought fourteen of them under the limit; two are left:
+
 | File | Lines | Goes to module |
 |---|---|---|
-| src/dev_org/service.py | 6580 | settings, follow, steer, board-read, workspace, attempts, loop-control, sinks, loop-wiring, service |
-| src/dev_org/core/delivery/__init__.py | 4100 | delivery, workspace, core-common |
-| src/dev_org/core/log.py | 1831 | log |
-| src/dev_org/core/merge.py | 1750 | merge, core-common |
-| src/dev_org/core/board_loop/loop.py | 1471 | board-loop |
-| src/dev_org/voice/say.py | 1654 | voice |
-| src/dev_org/core/split.py | 1508 | split |
-| src/dev_org/gateway/github/__init__.py | 1232 | github-gateway |
-| src/dev_org/core/views/windows.py | 1495 | views |
-| src/dev_org/voice/look.py | 1463 | voice |
-| src/dev_org/core/report.py | 1179 | report |
-| src/dev_org/core/comments.py | 1085 | comments |
-| src/dev_org/commands/show.py | 953 | status-commands |
-| src/dev_org/commands/status/__init__.py | 941 | status-commands |
-| src/dev_org/core/log_view.py | 858 | views |
-| src/dev_org/commands/doctor.py | 830 | doctor |
+| src/dev_org/core/delivery/__init__.py | 1686 | delivery, workspace |
+| src/dev_org/service.py | 1215 | sinks, attempts, loop-control, service |
+
+When a slice brings one of these under 800 lines, it removes its row here
+in the same pull request; the test above fails while the table and main
+disagree.
 
 ## What the import graph shows today
 
