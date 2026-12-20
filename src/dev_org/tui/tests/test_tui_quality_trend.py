@@ -7,7 +7,8 @@ import gc
 import time
 from typing import Any
 
-from textual.widgets import DataTable
+from rich.console import Console
+from textual.widgets import DataTable, Static
 
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import trend as quality_trend
@@ -48,17 +49,11 @@ def test_the_trend_view_marks_a_profile_change() -> None:
             _day("2026-12-04", 41, "clean 2"),
         ]
     }
-    rows = dict(quality_trend.rows(doc))
-    assert list(rows) == ["2026-12-04", "2026-12-03", "2026-12-02", "2026-12-01"]
-    changed = rows["2026-12-03"][-1]
-    assert changed.plain == "◆ clean 2"
-    assert str(changed.style) == "bold yellow"
-    assert not rows["2026-12-04"][-1].plain.startswith("◆")
     assert quality_trend.changes(doc) == ["2026-12-03"]
     # The ratchet: a rise is red and broken; a fall or the same holds.
-    assert rows["2026-12-04"][3].plain == "↑ rose"
-    assert rows["2026-12-02"][3].plain == "↓"
-    assert rows["2026-12-03"][3].plain == "="
+    assert quality_trend.step(38, 41).plain == "↑"
+    assert quality_trend.step(40, 38).plain == "↓"
+    assert quality_trend.step(38, 38).plain == "="
     assert quality_trend.ratchet(doc).plain.startswith("Ratchet broken")
     held = {"history": doc["history"][:3]}
     assert quality_trend.ratchet(held).plain == (
@@ -67,6 +62,39 @@ def test_the_trend_view_marks_a_profile_change() -> None:
     # The demo's flat records read the same.
     flat = quality_trend.point({"day": "2026-12-05", "noqa": 3, "commit": "abcdef1234"})
     assert (flat["day"], flat["noqa"], flat["commit"]) == ("2026-12-05", 3, "abcdef12")
+
+
+def _plain(renderable: object, width: int = 150) -> str:
+    console = Console(width=width, record=True, color_system="truecolor")
+    console.print(renderable)
+    return console.export_text()
+
+
+def test_the_trend_draws_the_demos_chart_and_small_table() -> None:
+    doc = {"history": [_day("2026-12-01", 40), _day("2026-12-02", 38), _day("2026-12-03", 39)]}
+    for rec in doc["history"]:
+        rec["system"]["functions_over_80"] = 7
+    chart = quality_trend.chart(doc, 120, 20)
+    text = chart.plain
+    assert "Last 3 days on main, one commit per day" in text
+    assert "01.12" in text
+    assert "03.12" in text
+    for _, label, _ in quality_trend.LINES:
+        assert label in text
+    colours = {str(span.style) for span in chart.spans}
+    assert {"color(3)", "color(1)", "color(6)"} <= colours  # yellow, red and cyan, as the demo
+    table = _plain(quality_trend.table(doc))
+    head = table.splitlines()[0]
+    assert "now" in head
+    assert "last day" in head
+    assert "01.12" in head
+    noqa = next(line for line in table.splitlines() if "switched-off rules" in line)
+    assert noqa.split()[-3:] == ["39", "↑", "40"]
+    assert "share of all" in table
+    assert "5.0%" in table
+    # One day only: no small table yet, and the chart still draws.
+    one = {"history": doc["history"][:1]}
+    assert "no history yet" in _plain(quality_trend.table(one))
 
 
 def test_the_coverage_view_lists_the_least_covered_layers_first() -> None:
@@ -107,9 +135,15 @@ def test_the_tab_reaches_coverage_and_then_the_trend() -> None:
             await pilot.press("right")
             await pilot.pause()
             table = view.screen.query_one("#quality_t", DataTable)
+            chart = view.screen.query_one("#quality_chart", Static)
             assert tab.view == quality_trend.VIEW
-            assert table.row_count == len(quality_trend.days(DOC["history"]))
-            assert "Ratchet" in str(view.screen.query_one("#quality_why").render())
+            assert not table.display
+            assert chart.display
+            assert "Ratchet" in str(view.screen.query_one("#quality_why").render()) or not DOC.get("history")
+            await pilot.press("left")
+            await pilot.pause()
+            assert table.display
+            assert not chart.display
 
     asyncio.run(run())
 

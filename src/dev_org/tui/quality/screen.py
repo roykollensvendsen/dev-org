@@ -47,12 +47,10 @@ LAYERS = "Layers & cycles"
 PLAIN_COLUMNS: dict[str, Callable[[], list[tuple[Text, int]]]] = {
     quality_hotspots.VIEW: quality_hotspots.columns,
     quality_coverage.VIEW: quality_coverage.columns,
-    quality_trend.VIEW: quality_trend.columns,
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
     quality_coverage.VIEW: quality_coverage.rows,
-    quality_trend.VIEW: quality_trend.rows,
 }
 
 
@@ -134,6 +132,7 @@ class QualityTab(Vertical, can_focus=True):
     QualityTab { height: 1fr; }
     QualityTab #quality_head { height: auto; }
     QualityTab #quality_t { height: 1fr; }
+    QualityTab #quality_chart { height: 1fr; }
     QualityTab #quality_why { height: auto; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -174,6 +173,7 @@ class QualityTab(Vertical, can_focus=True):
         """A title, the tree, and the line naming the bottleneck."""
         yield Static(quality_head.head({}), id="quality_head")
         yield QualityTable(id="quality_t", cursor_type="row", zebra_stripes=True)
+        yield Static("", id="quality_chart")
         yield Static("Measuring the code...", id="quality_why")
 
     def on_mount(self) -> None:
@@ -184,6 +184,18 @@ class QualityTab(Vertical, can_focus=True):
         # Hidden until its rows arrive: an empty table still draws every line of its height,
         # which kept the key that shows the tab near 0.2 s on a loaded machine.
         table.display = False
+        self.query_one("#quality_chart", Static).display = False
+
+    def draw_chart(self) -> bool:
+        """On the trend, hide the table and draw the chart with its small table; False on any other view."""
+        chart = self.query_one("#quality_chart", Static)
+        chart.display = self.view == quality_trend.VIEW
+        if not chart.display:
+            return False
+        self.query_one("#quality_t", DataTable).display = False
+        width, height = max(self.size.width - 2, 40), max(self.size.height - 12, 10)
+        chart.update(quality_trend.body(self.doc, width, height))
+        return True
 
     def shown(self) -> None:
         """The tab came into view: focus the tree, and read the document once, in the background."""
@@ -256,6 +268,8 @@ class QualityTab(Vertical, can_focus=True):
             return list(PLAIN_COLUMNS[self.view]())
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
+        if self.view == quality_trend.VIEW:
+            return []  # the trend is a chart, drawn beside the table, not in it
         return list(quality_rows.COLUMNS)
 
     def view_rows(self) -> list[tuple[str, list[Any]]]:
@@ -268,6 +282,8 @@ class QualityTab(Vertical, can_focus=True):
             return list(PLAIN_ROWS[self.view](self.doc))
         if self.view == LAYERS:
             return self.layer_grid().rows
+        if self.view == quality_trend.VIEW:
+            return []
         return list(quality_rows.tree(self.doc, self.open_layers))
 
     @on(DataTable.RowHighlighted, "#quality_t")
@@ -315,7 +331,10 @@ class QualityTab(Vertical, can_focus=True):
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
         self.place_cursor(table, here)
-        if rows and not table.display:
+        if self.draw_chart():
+            if table.has_focus:
+                self.focus()
+        elif rows and not table.display:
             # An empty document has no rows: showing the table would only lay out
             # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
             table.display = True
