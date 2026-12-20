@@ -55,6 +55,11 @@ def failures_were_mains(pr_failed: set[str], main_failed: set[str]) -> bool:
     return bool(pr_failed) and pr_failed <= main_failed
 
 
+def _failed(item: object) -> bool:
+    """Whether a run or job GitHub returned is one that failed."""
+    return isinstance(item, dict) and str(item.get("conclusion") or "") in _FAILED
+
+
 class GitHubCiMixin(
     GitHubPrDiffMixin, GitHubMilestoneMixin, GitHubMainWatchMixin, GitHubCiChecksMixin, GitHubShotsMixin
 ):
@@ -198,17 +203,14 @@ class GitHubCiMixin(
             "GET",
             f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&head_sha={sha}&per_page=20",
         )
-        logs: list[str] = []
-        for run in data.get("workflow_runs") or []:
-            if not isinstance(run, dict) or str(run.get("conclusion") or "") not in _FAILED:
-                continue
-            jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{run.get('id')}/jobs?per_page=100")
-            logs.extend(
-                self._job_log_tail(str(job.get("id") or ""))
-                for job in jobs.get("jobs") or []
-                if isinstance(job, dict) and str(job.get("conclusion") or "") in _FAILED
-            )
-        return logs
+        failed_runs = [run for run in data.get("workflow_runs") or [] if _failed(run)]
+        return [log for run in failed_runs for log in self._failed_run_logs(run.get("id"))]
+
+    def _failed_run_logs(self, run_id: object) -> list[str]:
+        """The log tails of the failed jobs in one workflow run."""
+        jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{run_id}/jobs?per_page=100")
+        failed_jobs = [job for job in jobs.get("jobs") or [] if _failed(job)]
+        return [self._job_log_tail(str(job.get("id") or "")) for job in failed_jobs]
 
     def _job_log_tail(self, job_id: str) -> str:
         """The end of one job's log, or empty when GitHub does not give it."""
