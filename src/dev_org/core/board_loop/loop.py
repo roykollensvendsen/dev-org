@@ -132,6 +132,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
+    disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -669,6 +670,10 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         self._run_blockage_check()
         self._run_propose_splits()
         self._run_escalate()
+        low = None if self.disk_low is None else self.disk_low()
+        if low is not None:  # the work or temporary disk is full: start nothing (issue #1882)
+            self._emit("disk.low", dict(low))
+            return 0
         candidates, chosen = self._select_candidate()
         if candidates is None:  # the look failed closed; leave it silent
             return 0
