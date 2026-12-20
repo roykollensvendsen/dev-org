@@ -475,3 +475,93 @@ def test_an_early_stop_in_a_rebase_turn_continues_instead_of_ending_as_a_draft(t
     adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), REBASE_MANDATE, "1320s", str(tmp_path))
     assert [stop.get("decision") for stop in _StopsAtOnceClient.stops][:2] == ["block", None]
     assert (tmp_path / "resolved.txt").exists()  # the work was done after the early stop, not left
+
+
+#: The last words of the issue #2020 attempts that ended as drafts (issue #2203).
+UNPROVEN = (
+    "The quality code now sits in its own folder. This session added no commits, but I re-ran "
+    "the checks. I have not proven that `dev-org quality --json` prints the same document."
+)
+
+
+def _stop_saying(guard: StopGuard, words: str) -> dict[str, object]:
+    hook_input = {"hook_event_name": "Stop", "last_assistant_message": words}
+    return dict(asyncio.run(guard.on_stop(cast("Any", hook_input), None, {"signal": None})))
+
+
+def _proven_guard(tmp_path: Path, heads: _Heads, *, used: float) -> StopGuard:
+    _prove(tmp_path)
+    return StopGuard(
+        workspace=str(tmp_path),
+        criteria=criteria_numbers(MANDATE),
+        deadline=time.monotonic() + 1320 - used,
+        head=heads,
+        budget_s=1320,
+    )
+
+
+def test_an_early_stop_whose_last_words_admit_unproven_work_is_sent_on(tmp_path: Path) -> None:
+    """The issue #2020 attempt: a proven report, "I have not proven ...", stopped at 178 of 1320 s."""
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=178)
+    output = _stop_saying(guard, UNPROVEN)
+    assert output["decision"] == "block"
+    assert '"have not proven"' in str(output["reason"])
+    assert _stop_saying(guard, "The JSON output is now proven the same by a test.") == {}
+
+
+def test_an_admitted_gap_is_sent_on_a_bounded_number_of_times(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=245)
+    decisions = [_stop_saying(guard, UNPROVEN).get("decision") for _ in range(5)]
+    assert decisions == ["block", "block", "block", "block", None]  # never held in a loop
+
+
+def test_an_admitted_gap_past_half_the_time_may_end(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=800)
+    assert _stop_saying(guard, UNPROVEN) == {}
+
+
+def test_last_words_without_an_admission_let_a_proven_stop_end(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=178)
+    assert _stop_saying(guard, "Every criterion is proven by a test and the tree is clean.") == {}
+
+
+class _AdmitsUnprovenClient(_StopsAtOnceClient):
+    """A session with a proven report that says it has not proven one point, then proves it."""
+
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        workspace = pathlib.Path(self.workspace)
+        _prove(workspace)
+        words = UNPROVEN
+        while True:
+            hook_input = {"hook_event_name": "Stop", "last_assistant_message": words}
+            output = dict(await stop(hook_input, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            (workspace / "test_json_same.py").write_text("def test_json_output_is_the_same(): ...\n")
+            words = "A test now proves the JSON output is the same."
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_an_early_stop_admitting_unproven_work_continues_instead_of_ending_as_a_draft(
+    tmp_path: Path,
+) -> None:
+    _init_repo(tmp_path)
+    _AdmitsUnprovenClient.workspace = str(tmp_path)
+    _AdmitsUnprovenClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_AdmitsUnprovenClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _AdmitsUnprovenClient.stops] == ["block", None]
+    assert (tmp_path / "test_json_same.py").exists()  # the gap was proven before it ended
