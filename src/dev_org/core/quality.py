@@ -27,11 +27,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core import quality_stability as stability
 from dev_org.core.quality_profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from dev_org.agents.protocol import FileFacts, LanguageAdapter
@@ -320,14 +322,19 @@ def measure(
                 target = target_module(name, known, profile)
                 if target and target != mod:
                     graph.edges[(mod, target)] += 1
-    doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile)
+    doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile, read)
     return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
 
 
 def _document(
-    tallies: dict[str, _Tally], graph: _Graph, place: _Placement, profile: Profile
+    tallies: dict[str, _Tally],
+    graph: _Graph,
+    place: _Placement,
+    profile: Profile,
+    read: dict[str, list[FileFacts]],
 ) -> dict[str, Any]:
     adjacency = graph.adjacency()
+    held = _stability(tallies, graph, read)
     module_cycles = cycles(adjacency)
     in_cycle = {m for c in module_cycles for m in c}
     upward = graph.upward(place.rank())
@@ -345,22 +352,39 @@ def _document(
             "fan_out": None if blind else len(adjacency.get(name, ())),
             "upward_imports": None if blind else upward[name],
             "in_cycle": name in in_cycle,
+            **held[name].record(),
         }
-        modules.append(_record(tally, None if blind else upward[name] + (name in in_cycle), extra, profile))
+        coupling = None if blind else upward[name] + (name in in_cycle) + held[name].weight()
+        modules.append(_record(tally, coupling, extra, profile))
+    links = _Links(upward, in_cycle, held)
     return {
         "schema": SCHEMA,
         "modules": modules,
-        "layers": _layers(tallies, upward, in_cycle, place, profile),
-        "system": _system(tallies, upward, in_cycle, module_cycles, profile),
+        "layers": _layers(tallies, links, place, profile),
+        "system": _system(tallies, links, module_cycles, profile),
+        "sdp": stability.breaks(held),
     }
 
 
+def _stability(
+    tallies: dict[str, _Tally], graph: _Graph, read: dict[str, list[FileFacts]]
+) -> dict[str, stability.Stability]:
+    """Each module's stability, abstractness and SDP breaks (issue #2085)."""
+    blind = {n for n, t in tallies.items() if "imports" in t.unmeasured}
+    return stability.measure({n: read.get(n, []) for n in tallies}, graph.adjacency(), graph.edges, blind)
+
+
+@dataclass
+class _Links:
+    """What the imports say about each module: upward imports, cycles, and stability."""
+
+    upward: dict[str, int]
+    in_cycle: set[str]
+    held: dict[str, stability.Stability]
+
+
 def _layers(
-    tallies: dict[str, _Tally],
-    upward: dict[str, int],
-    in_cycle: set[str],
-    place: _Placement,
-    profile: Profile,
+    tallies: dict[str, _Tally], links: _Links, place: _Placement, profile: Profile
 ) -> list[dict[str, Any]]:
     out = []
     for layer in sorted(place.ranks, key=lambda x: (place.ranks[x], x)):
@@ -370,28 +394,52 @@ def _layers(
         tally = _Tally(profile.limits)
         for name in names:
             tally.add(tallies[name])
-        ups = sum(upward[n] for n in names)
-        cyc = sum(n in in_cycle for n in names)
-        extra = {"layer": layer, "rank": place.ranks[layer], "modules": len(names)}
-        extra |= {"upward_imports": ups, "modules_in_cycles": cyc}
-        out.append(_record(tally, None if "imports" in tally.unmeasured else ups + cyc, extra, profile))
+        extra: dict[str, Any] = {"layer": layer, "rank": place.ranks[layer], "modules": len(names)}
+        extra |= _layer_links(names, links)
+        total = extra.pop("_coupling")
+        coupling = None if "imports" in tally.unmeasured else total
+        out.append(_record(tally, coupling, extra, profile))
     return out
 
 
+def _layer_links(names: list[str], links: _Links) -> dict[str, Any]:
+    """A layer's upward imports, cycles, zone of pain, SDP breaks and noqa, and its coupling sum."""
+    ups = sum(links.upward[n] for n in names)
+    cyc = sum(n in links.in_cycle for n in names)
+    pain = sum(links.held[n].in_pain for n in names)
+    sdp = sum(links.held[n].sdp_clear for n in names)
+    return {
+        "upward_imports": ups,
+        "modules_in_cycles": cyc,
+        "in_pain": pain,
+        "sdp_clear": sdp,
+        "noqa": _total(links.held[n].noqa for n in names),
+        "_coupling": ups + cyc + pain + sdp,
+    }
+
+
 def _system(
-    tallies: dict[str, _Tally],
-    upward: dict[str, int],
-    in_cycle: set[str],
-    module_cycles: list[list[str]],
-    profile: Profile,
+    tallies: dict[str, _Tally], links: _Links, module_cycles: list[list[str]], profile: Profile
 ) -> dict[str, Any]:
     tally = _Tally(profile.limits)
     for item in tallies.values():
         tally.add(item)
-    ups = sum(upward.values())
-    extra = {"modules": len(tallies), "upward_imports": ups, "modules_in_cycles": len(in_cycle)}
-    coupling = None if "imports" in tally.unmeasured else ups + len(in_cycle)
+    held, cyc = links.held, len(links.in_cycle)
+    ups = sum(links.upward.values())
+    pain = sorted(n for n, s in held.items() if s.in_pain)
+    sdp = sum(s.sdp_clear for s in held.values())
+    extra: dict[str, Any] = {"modules": len(tallies), "upward_imports": ups, "modules_in_cycles": cyc}
+    extra |= {"zone_of_pain": pain, "sdp_clear": sdp}
+    extra["sdp_breaks"] = sum(s.sdp_violations or 0 for s in held.values())
+    extra["noqa"] = _total(s.noqa for s in held.values())
+    coupling = None if "imports" in tally.unmeasured else ups + cyc + len(pain) + sdp
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
+
+
+def _total(counts: Iterable[int | None]) -> int | None:
+    """The sum of counts, or None when any of them was not counted."""
+    items = list(counts)
+    return None if any(n is None for n in items) else sum(n or 0 for n in items)
 
 
 #: The module measures that may fall but never rise (issue #1651, acceptance A87).

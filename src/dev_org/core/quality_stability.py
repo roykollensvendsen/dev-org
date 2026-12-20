@@ -1,0 +1,134 @@
+"""How stable and how abstract each module is, as the approved Quality demo measures it (issue #2085).
+
+The measures come from Clean Architecture ch. 14 and follow the demo's
+``docs/design/tui-demo/quality_measure.py``: instability I is fan-out over
+fan-in plus fan-out; abstractness A is the abstract classes and protocols
+over all classes; distance D from the main sequence is ``|A + I - 1|``. An
+import breaks the stable-dependencies principle (SDP) when it points to a
+module with a higher I, and the break is clear when the gap is at least
+``CLEAR_SDP``. A module is in the zone of pain when it is stable, concrete
+and leaned on by several others.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
+    from dev_org.agents.protocol import FileFacts
+
+#: An SDP break counts in the grade when the instability gap is at least this.
+CLEAR_SDP = 0.25
+#: The zone of pain: further than this from the main sequence ...
+PAIN_DISTANCE = 0.7
+#: ... more stable than this ...
+PAIN_INSTABILITY = 0.3
+#: ... and imported by at least this many modules.
+PAIN_FAN_IN = 3
+
+
+@dataclass
+class Stability:
+    """The stability measures of one module; None where the imports were not measured."""
+
+    instability: float | None = None
+    abstractness: float | None = None
+    distance: float | None = None
+    sdp_violations: int | None = None
+    sdp_clear: int = 0
+    in_pain: bool = False
+    noqa: int | None = None
+    breaks: list[dict[str, Any]] = field(default_factory=list)
+
+    def weight(self) -> int:
+        """What it adds to its coupling grade: one if in the zone of pain, one per clear SDP break."""
+        return int(self.in_pain) + self.sdp_clear
+
+    def record(self) -> dict[str, Any]:
+        """The fields a module row of the quality document carries."""
+        return {
+            "instability": self.instability,
+            "abstractness": self.abstractness,
+            "distance": self.distance,
+            "sdp_violations": self.sdp_violations,
+            "sdp_clear": self.sdp_clear,
+            "in_pain": self.in_pain,
+            "noqa": self.noqa,
+        }
+
+
+def abstractness(files: Iterable[FileFacts]) -> float | None:
+    """The share of a module's classes that are abstract or protocols; 0.0 with no class, None if unknown."""
+    files = list(files)
+    if any(f.classes is None for f in files):
+        return None
+    classes = [c for f in files for c in f.classes or ()]
+    if any(c.abstract is None for c in classes):
+        return None
+    return round(sum(bool(c.abstract) for c in classes) / len(classes), 2) if classes else 0.0
+
+
+def noqa(files: Iterable[FileFacts]) -> int | None:
+    """The complexity rules a module switches off by hand; None when the adapter does not count them."""
+    counts = [f.noqa for f in files]
+    return None if any(n is None for n in counts) else sum(n or 0 for n in counts)
+
+
+def instability(fan_in: int, fan_out: int) -> float | None:
+    """Fan-out over all couplings: 0 when others lean on it, 1 when it leans on others; None alone."""
+    return round(fan_out / (fan_in + fan_out), 2) if fan_in + fan_out else None
+
+
+def measure(
+    read: Mapping[str, list[FileFacts]],
+    adjacency: Mapping[str, set[str]],
+    edges: Mapping[tuple[str, str], int],
+    blind: set[str],
+) -> dict[str, Stability]:
+    """Each module's stability; ``blind`` are the modules whose imports were not measured."""
+    fan_in = dict.fromkeys(read, 0)
+    for targets in adjacency.values():
+        for target in targets:
+            fan_in[target] = fan_in.get(target, 0) + 1
+    out: dict[str, Stability] = {}
+    for name, files in read.items():
+        item = Stability(abstractness=abstractness(files), noqa=noqa(files))
+        if name not in blind:
+            item.instability = instability(fan_in[name], len(adjacency.get(name, ())))
+        if item.instability is not None and item.abstractness is not None:
+            item.distance = round(abs(item.abstractness + item.instability - 1), 2)
+        item.in_pain = _in_pain(item, fan_in[name])
+        out[name] = item
+    _breaks(out, edges, blind)
+    return out
+
+
+def _in_pain(item: Stability, fan_in: int) -> bool:
+    """Stable, concrete and leaned on by several others: hard to change, and changes reach far."""
+    if item.distance is None or item.instability is None:
+        return False
+    return item.distance > PAIN_DISTANCE and item.instability < PAIN_INSTABILITY and fan_in >= PAIN_FAN_IN
+
+
+def _breaks(out: dict[str, Stability], edges: Mapping[tuple[str, str], int], blind: set[str]) -> None:
+    """Fill each module's SDP breaks: its imports of a module less stable than itself."""
+    for name, item in out.items():
+        if name not in blind:
+            item.sdp_violations = 0
+    for (a, b), imports in sorted(edges.items()):
+        ia, ib = out[a].instability, out[b].instability
+        if ia is None or ib is None or ib <= ia:
+            continue
+        gap = round(ib - ia, 2)
+        out[a].sdp_violations = (out[a].sdp_violations or 0) + 1
+        out[a].sdp_clear += gap >= CLEAR_SDP
+        out[a].breaks.append({"from": a, "to": b, "imports": imports, "from_I": ia, "to_I": ib, "gap": gap})
+
+
+def breaks(stability: Mapping[str, Stability]) -> list[dict[str, Any]]:
+    """Every SDP break, the widest gap first, as the demo's ``sdp`` list."""
+    found = [b for item in stability.values() for b in item.breaks]
+    return sorted(found, key=lambda b: (-b["gap"], -b["imports"], b["from"], b["to"]))
