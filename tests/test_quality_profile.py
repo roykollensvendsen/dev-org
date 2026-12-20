@@ -188,3 +188,20 @@ def test_the_core_common_check_names_a_helper_that_imports_upward(tmp_path: Path
     (root / "core" / "labels.py").write_text("from dev_org.core.merge import x\n")
     (root / "core" / "merge.py").write_text("x = 1\n")
     assert _upward_from_core_common(root) == ["core.labels imports dev_org.core.merge.x (layer core)"]
+
+
+COMPOSITION = ("attempts", "loop_wiring", "service")
+
+
+def test_the_composition_modules_share_the_service_layer() -> None:
+    """docs/design/module-map.md puts attempts, loop wiring and service in one layer.
+
+    A composition module left out of the profile falls to the bottom layer, so
+    every import it keeps from the service it left counts as upward, and each
+    move out of ``service.py`` raises its upward count on the quality ratchet.
+    """
+    profile = quality_profile.CLEAN
+    assert {name: profile.layer_of(name) for name in COMPOSITION} == dict.fromkeys(COMPOSITION, "service")
+    doc = quality.measure(SOURCE, adapter=PythonAdapter())
+    upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
+    assert upward["loop_wiring"] == 0
