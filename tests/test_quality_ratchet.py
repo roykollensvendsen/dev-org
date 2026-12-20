@@ -71,15 +71,10 @@ def measure_at(root: pathlib.Path, commit: str, into: pathlib.Path) -> dict[str,
     return quality.measure(into / SCOPE, adapter=PythonAdapter())
 
 
-def describe(found: list[tuple[str, str, int, int]]) -> str:
-    """One line per worsening: the module, the measure, the old and the new value."""
-    return "\n".join(f"module {mod}: {name} rose from {old} to {new}" for mod, name, old, new in found)
-
-
 def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str] | None = None) -> None:
-    """Fail when any module's ratchet measure rose from ``base`` to ``head``."""
+    """Fail when a module's ratchet measure rose from ``base`` to ``head``, naming the functions to split."""
     found = quality.worsenings(base, head, moved)
-    assert not found, "a module got worse than on main:\n" + describe(found)
+    assert not found, "a module got worse than on main:\n" + quality.describe(base, head, moved)
 
 
 # --- a seeded repository --------------------------------------------------
@@ -169,6 +164,77 @@ def test_files_moved_into_a_folder_bring_their_bar_with_them(
     assert _compare(repo, tmp_path / "moved") == []
     _commit(repo, {"core/a/hourly.py": COMPLEX}, "and a new complex file inside it")
     assert _compare(repo, tmp_path / "grown") == [("core.a", "over_10", 2, 3)]
+
+
+PADDING = "".join(f"# line {i} that no change touches\n" for i in range(80))
+
+
+def branches(count: int, name: str = "f") -> str:
+    """A function of complexity ``count + 1``, after lines that keep a changed file a rename to Git."""
+    return (
+        PADDING
+        + f"def {name}(x):\n"
+        + "".join(f"    if x == {i}:\n        return {i}\n" for i in range(count))
+        + "    return 0\n"
+    )
+
+
+@pytest.fixture
+def folder(repo: pathlib.Path) -> pathlib.Path:
+    """Main holds ``core/a.py`` with one complex function and a folder ``core/b/`` with none (issue #2045)."""
+    _commit(repo, {"core/a.py": branches(12), "core/b/__init__.py": "", "core/b/c.py": SIMPLE}, "main")
+    _git(repo, "checkout", "-q", "-b", "move")
+    _git(repo, "mv", f"{SCOPE}/core/a.py", f"{SCOPE}/core/b/a.py")
+    return repo
+
+
+def _refusal(repo: pathlib.Path, tmp_path: pathlib.Path) -> str:
+    base = base_of(repo, ("main",))
+    assert base
+    with pytest.raises(AssertionError) as refused:
+        check(
+            measure_at(repo, base, tmp_path / "base"),
+            quality.measure(repo / SCOPE, adapter=PythonAdapter()),
+            moved_modules(repo, base),
+        )
+    return str(refused.value)
+
+
+def test_a_file_only_moved_into_an_existing_folder_is_not_refused(
+    folder: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _commit(folder, {}, "move a.py into the b folder")
+    assert _compare(folder, tmp_path) == []
+
+
+def test_a_move_that_raises_complexity_is_refused_naming_the_function(
+    folder: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _commit(folder, {"core/b/a.py": branches(14)}, "move and raise f from 13 to 15")
+    assert _compare(folder, tmp_path / "cmp") == []  # still one function over 10: no count rose
+    _commit(folder, {"core/b/c.py": branches(12, "g")}, "and a new complex function")
+    assert _compare(folder, tmp_path / "grown") == [("core.b", "over_10", 1, 2)]
+    message = _refusal(folder, tmp_path / "refused")
+    assert "module core.b: over_10 rose from 1 to 2" in message
+    assert "core/b/c.py:g (13)" in message
+    assert "core/b/a.py:f (15)" in message  # its complexity changed, so it is named too
+
+
+def test_a_new_complex_function_beside_a_moved_file_is_the_only_one_named(
+    folder: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _commit(folder, {"core/b/c.py": branches(12, "g")}, "move, and add a complex function to the folder")
+    assert _compare(folder, tmp_path / "cmp") == [("core.b", "over_10", 1, 2)]
+    message = _refusal(folder, tmp_path / "refused")
+    assert "module core.b: over_10 rose from 1 to 2 (split: core/b/c.py:g (13))" in message
+
+
+def test_a_moved_function_raised_over_twenty_is_named(folder: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _commit(folder, {"core/b/a.py": branches(25)}, "move and make f far more complex")
+    assert _compare(folder, tmp_path / "cmp") == [("core.b", "over_20", 0, 1)]
+    assert "module core.b: over_20 rose from 0 to 1 (split: core/b/a.py:f (26))" in _refusal(
+        folder, tmp_path / "refused"
+    )
 
 
 # --- the real checkout ----------------------------------------------------
