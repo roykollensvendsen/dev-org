@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import contextlib
 import functools
-import json
 import os
 import shutil
 import subprocess
@@ -115,7 +114,7 @@ from dev_org.settings import engine_model as _engine_model
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import resolve_engine_key as _resolve_engine_key
 from dev_org.settings import scratch_dir as _scratch_dir
-from dev_org.sinks import records as _sinks
+from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.sinks.records import log_store
 from dev_org.state import PostgresOperationJournal, forms, generations
 from dev_org.state import trace_file as _trace_file
@@ -743,63 +742,6 @@ def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
     raise DeliveryError(str(refusal)) from None
 
 
-def _journal_loop_failed(refusal: DeliveryRefusedError) -> None:
-    """Journal one refused delivery to the follow trace, best-effort (t-GH-615).
-
-    Writes the ``loop.failed`` record the view reads back with the refusal's
-    three fields (``error``, ``why``, ``next``), shaped exactly like the loop
-    writer's own record so it merges into one work-view row. Best-effort, like
-    every trace write (A28): a failure to journal never changes the refusal.
-    The one-shot ``dev-org deliver`` path journals here so a lone refusal is
-    observable in ``dev-org status``/``health`` after the fact.
-    """
-    trace = CONFIG_DIR / "follow.jsonl"
-    number = str(refusal.refusal.external_id or "").removeprefix("GH-")
-    task_id = f"t-GH-{number}" if number else ""
-    record = {
-        "event_type": "loop.failed",
-        "task_id": task_id,
-        "title": str(refusal.refusal.external_id or ""),
-        "source": "dev-org-loop",
-        "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": {
-            "external_id": refusal.refusal.external_id,
-            **refusal.refusal.to_dict(),
-        },
-    }
-    try:
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
-    except OSError:
-        return
-
-
-def _journal_trace_record(record: dict[str, object]) -> None:
-    """Append one record to the follow trace and, best-effort, the durable log.
-
-    The record is shaped exactly like the loop's own events (the same
-    ``follow.jsonl`` the loop and the engine append to), so ``dev-org follow``,
-    ``status`` and ``health`` read the entry's repairs and failures with the
-    same rows as everything else (t-GH-848). The durable log gets the same
-    record when it is reachable; when it is not, the trace alone stays the
-    recovery copy. Best-effort like every trace write (A28): a failure to
-    write never changes the delivery.
-    """
-    trace = CONFIG_DIR / "follow.jsonl"
-    try:
-        trace.parent.mkdir(parents=True, exist_ok=True)
-        with trace.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
-    except OSError:
-        return
-    durable = _sinks.durable_event_sink()
-    if durable is not None:
-        try:
-            durable(record)
-        except Exception:  # noqa: BLE001 - a durable-log write never fails the delivery
-            return
-
-
 def _loop_startup_cleanup() -> None:
     """Remove dead attempts' scratch at loop start and say how much it freed.
 
@@ -807,11 +749,13 @@ def _loop_startup_cleanup() -> None:
     every ``tmp/<attempt>`` no running attempt holds (``tmp.swept``, issue #1803);
     the freed bytes go to the follow trace. Best-effort like every trace write.
     """
-    swept = sweep_attempt_tmp(lambda kind, data: _journal_trace_record({"event_type": kind, "payload": data}))
+    swept = sweep_attempt_tmp(
+        lambda kind, data: _loop_journal.journal_trace_record({"event_type": kind, "payload": data})
+    )
     freed = clean_scratch(_scratch_dir()) + swept[1]
     if freed <= 0:
         return
-    _journal_trace_record(
+    _loop_journal.journal_trace_record(
         {
             "event_type": "loop.cleaned_scratch",
             "source": "dev-org-loop",
@@ -830,76 +774,6 @@ def _loop_disk_pause_reason() -> str | None:
     pauses with the reason when it is not None.
     """
     return scratch_pause_reason(_scratch_dir())
-
-
-def _journal_delivery_ended(
-    external_id: str,
-    reason: str,
-    *,
-    why: str | None = None,
-    next_step: str | None = None,
-) -> None:
-    """Journal one delivery that ended before a pull request, so the watch sees it.
-
-    A delivery that ends before the engine starts — a missing or uncloneable
-    shared checkout, a runner failure, a lease held by another worker — used to
-    reach only the delivery process's stdout, which the night watch's rotated
-    log lost (2026-12-13: #754 and #284 died with result 1 and nothing said
-    why; on 2026-12-14 the same silence hid the lost checkout). Today the
-    entry writes the reason as the same ``delivery.ended`` event the runner
-    writes for an in-run end (t-GH-851), so every way a delivery ends names
-    the step, the reason and that no pull request was opened, and ``follow``
-    shows it as one line. ``why`` and ``next_step`` ride along when the
-    failure is one an operator can act on (the t-GH-615 diagnosis shape).
-    """
-    number = str(external_id or "").removeprefix("GH-")
-    task_id = f"t-GH-{number}" if number else ""
-    payload: dict[str, object] = {
-        "issue": external_id,
-        "attempt": 1,
-        "step": "start",
-        "reason": reason,
-        "pr": None,
-        "pr_opened": False,
-    }
-    if why is not None:
-        payload["why"] = why
-    if next_step is not None:
-        payload["next"] = next_step
-    record: dict[str, object] = {
-        "event_type": "delivery.ended",
-        "task_id": task_id,
-        "title": external_id,
-        "source": "dev-org-loop",
-        "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": payload,
-    }
-    _journal_trace_record(record)
-
-
-def _journal_checkout_recreated(external_id: str, workspace: pathlib.Path, repo: str) -> None:
-    """Journal one shared-checkout recreation to the trace (t-GH-848).
-
-    The delivery cloned the shared checkout again because it was missing or
-    broken; the trace keeps that repair, so ``follow`` shows the delivery did
-    not silently start on an empty tree.
-    """
-    number = str(external_id or "").removeprefix("GH-")
-    task_id = f"t-GH-{number}" if number else ""
-    record: dict[str, object] = {
-        "event_type": "delivery.checkout_recreated",
-        "task_id": task_id,
-        "title": external_id,
-        "source": "dev-org-loop",
-        "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": {
-            "external_id": external_id,
-            "workspace": str(workspace),
-            "repo": repo,
-            "text": "the shared delivery checkout was recreated from the repository",
-        },
-    }
-    _journal_trace_record(record)
 
 
 def _delivery_clone_remote(repo: str) -> str:
@@ -926,7 +800,7 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
     print(f"error: {r.error}")  # noqa: T201
     print(f"  why:  {r.why}")  # noqa: T201
     print(f"  next: {r.next}")  # noqa: T201
-    _journal_loop_failed(refusal)
+    _loop_journal.journal_loop_failed(refusal)
     return 1
 
 

@@ -10,6 +10,7 @@ from tests.test_delivery_entry import _entry, _RecordingRunner
 
 from dev_org import cli, hub_facts, loop_control
 from dev_org.core import hub_checks
+from dev_org.sinks import loop_journal
 
 if TYPE_CHECKING:
     import pathlib
@@ -67,7 +68,7 @@ def test_the_attempt_on_a_hub_without_its_key_file_starts_no_engine_session(
     args, captured, _ = _entry(monkeypatch, tmp_path, settings_model="engy/m", runner=_RecordingRunner)
     (tmp_path / "dev-org-app.pem").unlink()
     journal: list[dict[str, object]] = []
-    monkeypatch.setattr(cli, "_journal_trace_record", journal.append)
+    monkeypatch.setattr(loop_journal, "journal_trace_record", journal.append)
 
     run_delivery = vars(cli)["_run_delivery"]  # the entry the loop runs for every attempt
     assert run_delivery(args, external_id="GH-77") == 1

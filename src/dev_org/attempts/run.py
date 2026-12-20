@@ -27,6 +27,7 @@ from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limits import LimitsError
 from dev_org.settings import claude_code_budget as _claude_code_budget
 from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
+from dev_org.sinks import loop_journal
 from dev_org.sinks import records as _sinks
 from dev_org.sinks.records import log_store
 
@@ -65,7 +66,7 @@ class _Run:
 
 def _fail(seams: types.ModuleType, args: argparse.Namespace, external_id: str, reason: object) -> _Stop:
     """Journal and print why the delivery ended before it started; the stop to raise."""
-    seams._journal_delivery_ended(external_id, str(reason))
+    loop_journal.journal_delivery_ended(external_id, str(reason))
     print(f"dev-org {seams._verb(args)}: {reason}")  # noqa: T201
     return _Stop(1)
 
@@ -86,7 +87,7 @@ def _checkout(seams: types.ModuleType, args: argparse.Namespace, external_id: st
     except DeliveryError as error:
         raise _fail(seams, args, external_id, error) from error
     if recreated:
-        seams._journal_checkout_recreated(external_id, workspace, repo=args.repo)
+        loop_journal.journal_checkout_recreated(external_id, workspace, repo=args.repo)
     return workspace
 
 
@@ -166,7 +167,9 @@ def _choose_engine(run: _Run) -> None:
 def _check_hub(run: _Run) -> None:
     """The hub checks doctor makes, made again before the attempt (DEL-R33)."""
     seams = run.seams
-    hub_refusal = hub_facts.refused_attempt(run.external_id, seams._journal_trace_record, needs_model=False)
+    hub_refusal = hub_facts.refused_attempt(
+        run.external_id, loop_journal.journal_trace_record, needs_model=False
+    )
     if hub_refusal is not None:
         print(f"dev-org {seams._verb(run.args)}: {hub_refusal.refusal.why}; {hub_refusal.refusal.next}")  # noqa: T201
         raise _Stop(1)
@@ -183,7 +186,7 @@ def _claim(run: _Run) -> None:
             f"{run.external_id} is already started by another worker or by an "
             "in-flight delivery; not starting a second one."
         )
-        seams._journal_delivery_ended(run.external_id, reason)
+        loop_journal.journal_delivery_ended(run.external_id, reason)
         print(f"dev-org deliver: {reason}")  # noqa: T201
         raise _Stop(1)
 
@@ -216,7 +219,7 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     dispatched = seams._dispatched_engine(run.args, delegate=engine, node_id=run.node_id)
     if dispatched is None:
         run.journal.release(run.claim_key)
-        seams._journal_delivery_ended(
+        loop_journal.journal_delivery_ended(
             run.external_id, f"the delivery could not be dispatched to node {run.node_id}"
         )
         raise _Stop(1)
@@ -307,7 +310,7 @@ def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
         return 1
     finally:  # The view goes with its delivery, whatever the loop is doing (issue #1302).
         tmux_ending.remove_ended_view(
-            task_id, remove=tmux_ending.real_remover(), journal=seams._journal_trace_record
+            task_id, remove=tmux_ending.real_remover(), journal=loop_journal.journal_trace_record
         )
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
     if result.get("draft"):

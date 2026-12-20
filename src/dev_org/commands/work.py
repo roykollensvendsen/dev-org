@@ -84,6 +84,7 @@ from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.runtime.disk_guard import disk_guard
+from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -316,7 +317,7 @@ def work(args: argparse.Namespace) -> int:
                 why=str(error),
                 next="dev-org status",
             )
-            service._journal_loop_failed(refusal)
+            loop_journal.journal_loop_failed(refusal)
             raise cli_shell.unreachable(
                 "the board cannot be read", why=str(error), next_step="dev-org status"
             ) from error
