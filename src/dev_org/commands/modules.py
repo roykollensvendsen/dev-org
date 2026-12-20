@@ -142,8 +142,11 @@ def allowed_names(module: Module, modules: list[Module]) -> list[str]:
 
 
 def unprovided(module: Module, targets: set[str], modules: list[Module]) -> list[str]:
-    """Each imported name that falls in another module which provides contracts but not that name."""
-    providers = [other for other in modules if other.provides and other.name != module.name]
+    """Each imported name that falls in another module which provides contracts but not that name.
+
+    A module inside the provider's own folder is part of it, so it may use the provider's helpers.
+    """
+    providers = [other for other in modules if other.provides and not within(module.name, other.name)]
     offenders = []
     for target in sorted(targets):
         owner = max((p for p in providers if within(target, p.name)), key=lambda p: len(p.name), default=None)

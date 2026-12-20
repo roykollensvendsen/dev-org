@@ -423,6 +423,21 @@ def test_a_module_naming_the_whole_provider_still_may_not_reach_its_internals(tm
     ]
 
 
+def test_a_folder_inside_the_provider_may_use_the_providers_own_helpers(tmp_path: pathlib.Path) -> None:
+    # The contract hides the provider's internals from other modules, not from its own sub-folders.
+    engine = ENGINE_ENTRY
+    _declare(tmp_path / "agents", f'[module]\nname = "dev_org.agents"\nprovides = [{engine}]\n')
+    _declare(tmp_path / "acp", '[module]\nname = "dev_org.agents.acp"\nuses = ["dev_org.agents.brief"]\n')
+    known = [module_map.read_module(tmp_path / name / DECLARED_USES) for name in ("agents", "acp")]
+    (tmp_path / "acp" / "fine.py").write_text("from dev_org.agents.brief import decided_first\n")
+    assert undeclared_imports(tmp_path / "acp", known) == []
+
+    (tmp_path / "acp" / "bad.py").write_text("import dev_org.agents.claude_code\n")
+    assert undeclared_imports(tmp_path / "acp", known) == [
+        "dev_org.agents.acp (bad.py) imports dev_org.agents.claude_code, which it does not declare",
+    ]
+
+
 def test_every_contract_is_written_down_and_every_used_contract_is_provided() -> None:
     found = module_map.read_modules(SRC)
     assert {"dev_org.agents", "dev_org.gateway", "dev_org.tui"} <= {module.name for module in found}
