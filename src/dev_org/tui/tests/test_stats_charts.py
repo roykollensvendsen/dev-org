@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from textual.widgets import TabbedContent
 
 from dev_org.commands import stats as stats_cmd
-from dev_org.tui import screens, stats_series
+from dev_org.tui import screens, stats_charts, stats_series
 from dev_org.tui import stats as stats_tab
 from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
@@ -115,6 +115,47 @@ def test_time_in_each_stage_gives_median_minutes_and_merges_per_block(tmp_path: 
     assert stages["wait_min"][i] == 60.0
     assert _doc(tmp_path, "48h")["stages"]["block"] == 4
     assert _doc(tmp_path, "7d")["stages"]["block"] == 12
+
+
+class _Pen:
+    """A stand-in for plotext that keeps the colour of every line and bar it is asked to draw."""
+
+    def __init__(self) -> None:
+        self.colours: list[object] = []
+
+    def _keep(self, *args: object, color: object = None, **kw: object) -> None:
+        del args, kw
+        self.colours.extend(color if isinstance(color, list) else [color])
+
+    plot = bar = stacked_bar = multiple_bar = _keep
+
+    def __getattr__(self, name: str) -> Any:
+        return lambda *a, **k: None
+
+
+class _Plot:
+    def __init__(self) -> None:
+        self.plt = _Pen()
+
+
+def test_no_two_series_in_one_chart_share_a_colour(tmp_path: pathlib.Path) -> None:
+    doc = _doc(tmp_path)
+    doc["skips"] = {name: [1, 2] for name in ("lanes full", "mystery", "too big", "other", "new kind")}
+    for place, draw in stats_charts.DRAWERS.items():
+        for curve in (False, True):
+            plot = _Plot()
+            draw(plot, doc, curve=curve)
+            got = plot.plt.colours
+            assert None not in got, (place, curve)
+            assert len(set(map(str, got))) == len(got), (place, curve, got)
+
+
+def test_a_name_keeps_its_colour_and_an_unknown_one_gets_a_free_spare() -> None:
+    assert stats_charts.colours(["failed"]) == stats_charts.colours(["PR opened", "failed"])[1:]
+    got = stats_charts.colours(["open", "mystery", "cyan thing", "waiting on CI"])
+    assert got[0] == stats_charts.SERIES_COLOURS["open"]
+    assert len(set(got)) == 4
+    assert got[1:3] == [stats_charts.CYAN, stats_charts.GREEN]
 
 
 def test_the_tab_draws_all_four_charts_as_bars_and_curves(tmp_path: pathlib.Path) -> None:
