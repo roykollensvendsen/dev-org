@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import engine_choice, service
+from dev_org import engine_choice, service, settings
+from dev_org.agents import engine_settings
 from dev_org.commands import work
 
 if TYPE_CHECKING:
@@ -46,9 +47,9 @@ def rig(
     engines = StandInEngines()
     events: list[tuple[str, dict]] = []
     monkeypatch.setattr(service, "_run_delivery", engines)
-    monkeypatch.setattr(service, "_engine_attempts_ledger", lambda: tmp_path / "engine-attempts.jsonl")
-    monkeypatch.setattr(service, "_project_settings", lambda: {"engine": "opencode"})
-    monkeypatch.setattr(service, "_claude_code_settings", lambda: {"attempts_per_day": 2})
+    monkeypatch.setattr(engine_settings, "engine_attempts_ledger", lambda: tmp_path / "engine-attempts.jsonl")
+    monkeypatch.setattr(settings, "project_settings", lambda: {"engine": "opencode"})
+    monkeypatch.setattr(settings, "claude_code_settings", lambda: {"attempts_per_day": 2})
     return engines, events
 
 
@@ -127,7 +128,7 @@ def test_cap_counts_only_today(rig, tmp_path: pathlib.Path) -> None:
     engines, events = rig
     ledger = tmp_path / "engine-attempts.jsonl"
     for number in ("50", "51"):
-        service.record_engine_attempt(
+        engine_settings.record_engine_attempt(
             ledger, issue=number, engine="claude-code", outcome="complete", day="2026-12-14"
         )
     _deliver(events, "52", frozenset({"engine:claude-code"}))
