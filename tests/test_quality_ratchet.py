@@ -21,6 +21,7 @@ import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality
+from dev_org.core.quality_profile import CLEAN
 
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).parent.parent
@@ -43,6 +44,24 @@ def base_of(root: pathlib.Path, mainline: tuple[str, ...] = MAINLINES) -> str | 
     return None
 
 
+def moved_modules(root: pathlib.Path, commit: str) -> dict[str, str]:
+    """Each module whose file Git sees renamed since ``commit``, to the module the file now sits in."""
+    done = _git(root, "diff", "-M", "--name-status", "-z", commit, "--", SCOPE)
+    assert done.returncode == 0, done.stderr.decode()
+    fields = done.stdout.decode().split("\0")
+    moved: dict[str, str] = {}
+    at = 0
+    while at < len(fields) - 1:
+        status = fields[at]
+        if status.startswith("R"):
+            old, new = (pathlib.Path(f).relative_to(SCOPE) for f in fields[at + 1 : at + 3])
+            moved[quality.module_of(old, CLEAN)] = quality.module_of(new, CLEAN)
+            at += 3
+        else:
+            at += 2
+    return moved
+
+
 def measure_at(root: pathlib.Path, commit: str, into: pathlib.Path) -> dict[str, object]:
     """The quality document of ``src/dev_org`` as it was at ``commit``."""
     archive = _git(root, "archive", "--format=tar", commit, SCOPE)
@@ -57,9 +76,9 @@ def describe(found: list[tuple[str, str, int, int]]) -> str:
     return "\n".join(f"module {mod}: {name} rose from {old} to {new}" for mod, name, old, new in found)
 
 
-def check(base: dict[str, object], head: dict[str, object]) -> None:
+def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str] | None = None) -> None:
     """Fail when any module's ratchet measure rose from ``base`` to ``head``."""
-    found = quality.worsenings(base, head)
+    found = quality.worsenings(base, head, moved)
     assert not found, "a module got worse than on main:\n" + describe(found)
 
 
@@ -96,7 +115,8 @@ def _compare(repo: pathlib.Path, tmp_path: pathlib.Path) -> list[tuple[str, str,
     base = base_of(repo, ("main",))
     assert base
     before = measure_at(repo, base, tmp_path / "base")
-    return quality.worsenings(before, quality.measure(repo / SCOPE, adapter=PythonAdapter()))
+    head = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+    return quality.worsenings(before, head, moved_modules(repo, base))
 
 
 def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
@@ -136,6 +156,21 @@ def test_an_improvement_passes_and_becomes_the_next_bar(repo: pathlib.Path, tmp_
     assert _compare(repo, tmp_path / "second") == [("core.a", "over_10", 0, 1)]
 
 
+def test_files_moved_into_a_folder_bring_their_bar_with_them(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """Moving ``core/a.py`` and ``core/a_rate.py`` into ``core/a/`` changes no code (PR #2038)."""
+    _commit(repo, {"core/a.py": COMPLEX, "core/a_rate.py": COMPLEX}, "main holds two complex modules")
+    _git(repo, "checkout", "-q", "-b", "folder")
+    (repo / SCOPE / "core/a").mkdir()
+    _git(repo, "mv", f"{SCOPE}/core/a.py", f"{SCOPE}/core/a/events.py")
+    _git(repo, "mv", f"{SCOPE}/core/a_rate.py", f"{SCOPE}/core/a/rate.py")
+    _commit(repo, {"core/a/__init__.py": ""}, "give the module a folder")
+    assert _compare(repo, tmp_path / "moved") == []
+    _commit(repo, {"core/a/hourly.py": COMPLEX}, "and a new complex file inside it")
+    assert _compare(repo, tmp_path / "grown") == [("core.a", "over_10", 2, 3)]
+
+
 # --- the real checkout ----------------------------------------------------
 
 
@@ -144,4 +179,5 @@ def test_no_module_is_worse_than_on_the_main_it_started_from(tmp_path: pathlib.P
     base = base_of(ROOT)
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
-    check(measure_at(ROOT, base, tmp_path), quality.measure(ROOT / SCOPE, adapter=PythonAdapter()))
+    head = quality.measure(ROOT / SCOPE, adapter=PythonAdapter())
+    check(measure_at(ROOT, base, tmp_path), head, moved_modules(ROOT, base))

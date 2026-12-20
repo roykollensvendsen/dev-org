@@ -20,6 +20,7 @@ never has to measure again (issue #1736).
 from __future__ import annotations
 
 import json
+import operator
 import statistics
 import subprocess
 from collections import defaultdict
@@ -397,14 +398,19 @@ def _system(
 RATCHET_MEASURES = ("over_10", "over_20", "files_over_800", "upward_imports", "in_cycle")
 
 
-def worsenings(base: dict[str, Any], head: dict[str, Any]) -> list[tuple[str, str, int, int]]:
+def worsenings(
+    base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None
+) -> list[tuple[str, str, int, int]]:
     """(module, measure, old, new) for each ratchet measure that rose from ``base`` to ``head``.
 
     Both are :func:`measure` documents. A module absent from ``base`` is new
     and sets its own bar, so it never counts as worse; a measure not measured
-    on either side is left out.
+    on either side is left out. ``moved`` maps a module of ``base`` to the
+    module of ``head`` its files moved into: when the old module is gone from
+    ``head``, its counts join the bar of the module that took them in, so
+    gathering files into a folder is not a worsening (PR #2038).
     """
-    before = {m["module"]: m for m in base["modules"]}
+    before = _bars(base, head, moved or {})
     found = []
     for mod in head["modules"]:
         old = before.get(mod["module"])
@@ -417,6 +423,24 @@ def worsenings(base: dict[str, Any], head: dict[str, Any]) -> list[tuple[str, st
             if now > was:
                 found.append((mod["module"], name, was, now))
     return found
+
+
+def _bars(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Each module's ratchet bar from ``base``, with the counts of modules gone into another added."""
+    bars = {m["module"]: {n: m[n] for n in RATCHET_MEASURES} for m in base["modules"]}
+    present = {m["module"] for m in head["modules"]}
+    for gone, into in moved.items():
+        if gone not in present and gone != into and gone in bars:
+            _fold(bars.pop(gone), bars.setdefault(into, dict.fromkeys(RATCHET_MEASURES, 0)))
+    return bars
+
+
+def _fold(old: dict[str, Any], bar: dict[str, Any]) -> None:
+    """Add ``old``'s counts to ``bar``; a cycle is a flag, so it joins as the larger of the two."""
+    for name in RATCHET_MEASURES:
+        if old[name] is not None and bar[name] is not None:
+            join = max if name == "in_cycle" else operator.add
+            bar[name] = join(int(bar[name]), int(old[name]))
 
 
 def read_history(path: Path) -> list[dict[str, Any]]:
