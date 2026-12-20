@@ -26,6 +26,8 @@ import subprocess
 import uuid
 from typing import TYPE_CHECKING
 
+from dev_org.agents.acp.watch import git_runner
+from dev_org.agents.protocol import EngineError
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -37,21 +39,6 @@ SESSION_TIMEOUT_S = 1800
 
 #: The branch the session's worktree is made from.
 BASE = "origin/main"
-
-
-def _git(repo: Path, *args: str) -> str:
-    """One Git command in ``repo``; its stdout, or it raises.
-
-    Kept here rather than borrowed from ``dev_org.core.runner``: an agents
-    adapter may not import the core layer above it (ADR-DEV-012).
-    """
-    done = subprocess.run(  # noqa: S603 - git with our own arguments
-        ["git", "-C", str(repo), *args],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return done.stdout
 
 
 class ClaudeCodeDiagnosis:
@@ -85,7 +72,7 @@ class ClaudeCodeDiagnosis:
             try:
                 with own_worktree(self.checkout, work) as tree:
                     return run_session(prompt, tree, self.timeout_s)
-            except subprocess.SubprocessError, OSError:
+            except EngineError, subprocess.SubprocessError, OSError:
                 return ""
 
 
@@ -106,16 +93,17 @@ def own_worktree(checkout: Path, work: Path) -> Iterator[Path]:
     """A detached worktree of ``origin/main`` under ``work``, removed when the block ends."""
     work.mkdir(parents=True, exist_ok=True)
     tree = work / f"session-{uuid.uuid4().hex[:12]}"
-    _git(checkout, "fetch", "--quiet", "origin", "main")
-    _git(checkout, "worktree", "add", "--quiet", "--detach", str(tree), BASE)
+    git = git_runner(str(checkout))
+    git("fetch", "--quiet", "origin", "main")
+    git("worktree", "add", "--quiet", "--detach", str(tree), BASE)
     try:
         yield tree
     finally:
-        with contextlib.suppress(subprocess.SubprocessError, OSError):
-            _git(checkout, "worktree", "remove", "--force", str(tree))
+        with contextlib.suppress(EngineError, subprocess.SubprocessError, OSError):
+            git("worktree", "remove", "--force", str(tree))
         shutil.rmtree(tree, ignore_errors=True)
-        with contextlib.suppress(subprocess.SubprocessError, OSError):
-            _git(checkout, "worktree", "prune")
+        with contextlib.suppress(EngineError, subprocess.SubprocessError, OSError):
+            git("worktree", "prune")
 
 
 def run_session(prompt: str, cwd: Path | None, timeout_s: int) -> str:
