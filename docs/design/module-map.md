@@ -389,6 +389,7 @@ dev_org.gateway.github
   uses (not yet declared)
 dev_org.loop_wiring
   -> dev_org.core.escalation [module]
+  -> dev_org.core.tmux_sessions [module]
   -> dev_org.follow.trace [module]
   -> dev_org.gateway.github [module]
   -> dev_org.hub_repo [module]
