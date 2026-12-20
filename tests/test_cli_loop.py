@@ -25,6 +25,7 @@ import pytest
 from dev_org import cli, loop_control, service
 from dev_org.attempts import records
 from dev_org.cli_shell import CliError, Code
+from dev_org.commands import stop_issue
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
@@ -182,7 +183,7 @@ def test_stop_issue_with_no_running_attempt_refuses(
     assert "#17 has no attempt running" in out
     # The refusal is a ``wrong_state`` error (CLI-R37), by its ``code``.
     with pytest.raises(CliError) as caught:
-        service.stop_issue(type("A", (), {"issue": "17"})(), number=17)
+        stop_issue.stop_issue(type("A", (), {"issue": "17"})(), number=17)
     assert caught.value.code == Code.WRONG_STATE
     assert "next:" in out
     assert "dev-org show 17" in out
@@ -204,11 +205,11 @@ def test_deliver_releases_a_stopped_attempt(monkeypatch: pytest.MonkeyPatch, tmp
     state = _clear_repo_state(monkeypatch, tmp_path)
     state.mkdir(parents=True, exist_ok=True)
     records._save_attempts(state, {"17": _attempt(17, phase="stopped")})  # noqa: SLF001
-    service._deliver_restart_stopped(17)  # noqa: SLF001 - the deliver restart, direct
+    stop_issue.deliver_restart_stopped(17)
     assert records._load_attempts(state) == {}  # noqa: SLF001
     # An issue with no stopped attempt is left untouched.
     records._save_attempts(state, {"18": _attempt(18, phase="running")})  # noqa: SLF001
-    service._deliver_restart_stopped(18)  # noqa: SLF001
+    stop_issue.deliver_restart_stopped(18)
     assert "18" in records._load_attempts(state)  # noqa: SLF001
 
 
@@ -238,7 +239,7 @@ def test_deliver_refuses_a_not_clear_issue(
     assert "dev-org show 17" in out
     # The failure is a ``wrong_state`` refusal (CLI-R6), not a generic failure.
     with pytest.raises(CliError) as caught:
-        service._guard_deliverable(17, repo="example/shop")  # noqa: SLF001 - the guard, direct
+        stop_issue.guard_deliverable(17, repo="example/shop")
     assert caught.value.code == Code.WRONG_STATE
 
 
@@ -256,7 +257,7 @@ def test_deliver_refuses_a_number_not_on_the_board(
     err = capsys.readouterr().err
     assert "#99 is not on the board" in err
     with pytest.raises(CliError) as caught:
-        service._guard_deliverable(99, repo="example/shop")  # noqa: SLF001 - the guard, direct
+        stop_issue.guard_deliverable(99, repo="example/shop")
     assert caught.value.code == Code.NO_SUCH_ISSUE
 
 
@@ -287,4 +288,4 @@ def test_deliver_guard_passes_for_a_clear_issue(
 
     monkeypatch.setattr(service, "_fetch_open_issues", fake_fetch)
     # A clear issue does not raise; the guard returns.
-    service._guard_deliverable(17, repo="example/shop")  # noqa: SLF001 - the guard, direct
+    stop_issue.guard_deliverable(17, repo="example/shop")

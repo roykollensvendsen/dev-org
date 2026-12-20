@@ -44,11 +44,8 @@ from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.attempts.finish import _advance_checking, _finish_attempt
 from dev_org.attempts.records import (
-    _duration_s,
     _issue_records,
     _load_attempts,
-    _save_attempts,
-    _seam_state_dir,
 )
 from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
 from dev_org.core import (
@@ -61,7 +58,6 @@ from dev_org.core.board import (
     eligible,
     pick,
     slice_reasons,
-    wait_reasons,
 )
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
@@ -88,8 +84,6 @@ from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp,
 from dev_org.core.limits import LimitsError
 from dev_org.core.log import (
     DeliveryWork,
-    FileLogStore,
-    make_record,
     measure_delivery_work,
 )
 from dev_org.core.message_channel import MessageChannel, MessageSink
@@ -1583,131 +1577,6 @@ def restart(args: argparse.Namespace) -> int:
     return _restart.restart(args, live_count=live_session_count, live_detail=_live_drain_detail)
 
 
-def stop_issue(args: argparse.Namespace, *, number: int) -> int:
-    """``dev-org stop <issue>``: end that issue's running attempt now (CLI-R37).
-
-    The work so far stays on its branch and in its working copy. The issue
-    then needs the operator, of the kind ``stopped``, and the loop picks it
-    again only after ``dev-org deliver <issue>``. The log writes the attempt's
-    end with the reason ``stopped_by_operator``. Exits 0 when an attempt was
-    ended, and 1 with ``wrong_state`` when the issue has no running attempt.
-    """
-    del args
-    state_dir = _seam_state_dir()
-    attempts = _load_attempts(state_dir)
-    key = str(number)
-    entry = attempts.get(key)
-    if entry is None or str(entry.get("phase") or "") in ("done", "stopped"):
-        msg = f"#{number} has no attempt running"
-        raise cli_shell.wrong_state(
-            msg,
-            why="an attempt that is running is what dev-org stop <issue> ends",
-            next_step=f"dev-org show {number}",
-        )
-    return _end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=state_dir)
-
-
-def _deliver_restart_stopped(number: int) -> None:
-    """Take the ``stopped`` hold off an issue, so a look may pick it again.
-
-    ``dev-org deliver <issue>`` (CLI-R37) is the operator's "go on" after a
-    ``dev-org stop <issue>``: it clears the stopped phase on the issue's
-    state so the loop is allowed to pick it again. Best-effort: an issue
-    without a stopped attempt is left as it is, so a real hub delivery on
-    the hot path is never delayed by the check.
-    """
-    state_dir = _seam_state_dir()
-    attempts = _load_attempts(state_dir)
-    key = str(number)
-    entry = attempts.get(key)
-    if entry is None or str(entry.get("phase") or "") != "stopped":
-        return
-    del attempts[key]
-    _save_attempts(state_dir, attempts)
-
-
-def _end_attempt_stopped(
-    *,
-    number: int,
-    entry: dict[str, Any],
-    attempts: dict[str, dict[str, Any]],
-    state_dir: pathlib.Path,
-) -> int:
-    """End one running attempt as stopped: keep the work, move the card, log it."""
-    clock = Clock()
-    now = clock.now()
-    board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
-    project = "example/shop"
-    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
-    log = FileLogStore(log_place, clock=clock.now)
-    if board_dir:
-        board = BoardDirAdapter(board_dir, clock)
-        try:
-            board.write_card(number, "Needs you", f"? stopped by you at {now:%H:%M}")
-        except BoardDirError as error:  # the card move is above the run-state; report, don't fail the end
-            print(f"dev-org stop: #{number} stopped, but the board could not be written: {error}")  # noqa: T201
-    attempt = int(entry.get("attempt") or 1)
-    record = make_record(
-        "delivery.finished",
-        project,
-        {
-            "outcome": "stopped",
-            "reason": "stopped_by_operator",
-            "duration_s": _duration_s(str(entry.get("started_at") or ""), now),
-            "kept": {"commits": int(entry.get("commits") or 0), "uncommitted_files": 0},
-            "next": None,
-            "used": {"engine_s": None, "tokens": None, "money": None},
-        },
-        issue=number,
-        attempt=attempt,
-        occurred_at=now,
-        claimed=("used",),
-        source="dev-org",
-        text="stopped by the operator; the work stays on its branch",
-    )
-    try:
-        log.append(record)
-    except Exception as error:  # noqa: BLE001 - the stop stands even when the log cannot be written
-        cli_shell.warning(f"dev-org stop: the log could not record the stop: {error}")
-    entry["phase"] = "stopped"
-    _save_attempts(state_dir, attempts)
-    print(f"dev-org stop: #{number} stopped; the work stays on its branch")  # noqa: T201
-    print(f"  needs you: stopped by you at {now:%H:%M}")  # noqa: T201
-    print(f"  next: dev-org deliver {number}")  # noqa: T201
-    return 0
-
-
-def _guard_deliverable(number: int, *, repo: str) -> None:
-    """The DEL-R33 issue checks a ``dev-org deliver`` makes before any start.
-
-    ``dev-org deliver <issue>`` answers within five seconds because these
-    checks come first (CLI-R27): the board is read, and an issue that is not
-    clear to deliver is refused with the reason, so nothing starts — no
-    lease, no engine session — and the operator is told which command fits
-    the state instead (CLI-R28). ``wait_reasons`` names every gate at once
-    (a slice not ready, an open dependency, a missing expected-files body),
-    so the operator sees the whole reason, not one guess. The hub's own
-    checks (doctor rows, a node that answers) stay in :func:`_run_delivery`.
-    """
-    issues = _fetch_open_issues(repo)
-    target = next((issue for issue in issues if issue.external_id == str(number)), None)
-    if target is None:
-        message = f"#{number} is not on the board"
-        raise cli_shell.no_such_issue(
-            message,
-            why="a delivery starts an issue on this board, and this number is not open here",
-            next_step="dev-org status",
-        )
-    reasons = wait_reasons(target, peers=issues)
-    if reasons:
-        refused = f"#{number} was refused: {reasons[0]}"
-        raise cli_shell.wrong_state(
-            refused,
-            why="the checks of DEL-R33 must pass before an attempt starts",
-            next_step=f"dev-org show {number}",
-        )
-
-
 __all__ = [
     "DEVORG_TMUX_SERVER",
     "BoardIssue",
@@ -1745,7 +1614,6 @@ __all__ = [
     "redact_strict",
     "start_loop",
     "start_once",
-    "stop_issue",
     "stop_loop",
     "transcript_entries",
     "transcript_supported",

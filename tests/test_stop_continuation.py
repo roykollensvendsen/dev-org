@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import cli, service
+from dev_org import cli
+from dev_org.commands import stop_issue
 from dev_org.core.ci_handback import Continuation, running_continuation
 
 if TYPE_CHECKING:
@@ -88,7 +89,7 @@ def test_deliver_queues_a_stopped_continuation_again(
     state = _state(monkeypatch, tmp_path)
     _log(tmp_path, ("delivery.continued", "2026-12-17T12:23:00Z"))
     assert cli.main(["stop", "1347"]) == 0
-    vars(service)["_deliver_restart_stopped"](1347)  # the deliver restart, direct
+    stop_issue.deliver_restart_stopped(1347)  # the deliver restart, direct
     assert "1347" not in _attempts(state)
     # The stop wrote its finish, so a second stop finds nothing running.
     assert cli.main(["stop", "1347"]) == 1
