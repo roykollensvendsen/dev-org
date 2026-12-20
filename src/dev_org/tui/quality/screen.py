@@ -44,9 +44,12 @@ READ_AFTER_S = 0.05
 #: The view of the numbered layer grid (TUI-15).
 LAYERS = "Layers & cycles"
 #: The views drawn from the document alone, with no state of the tab: their columns and rows.
-PLAIN_COLUMNS: dict[str, Callable[[], list[tuple[Text, int]]]] = {
+#: Each plain view's column headers, given the measured document; the trend
+#: is a chart drawn beside the table, so it has none.
+PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_hotspots.VIEW: quality_hotspots.columns,
-    quality_coverage.VIEW: quality_coverage.columns,
+    quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
+    quality_trend.VIEW: lambda _doc: [],
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
@@ -265,14 +268,10 @@ class QualityTab(Vertical, can_focus=True):
             ]
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
-        if self.view == quality_hotspots.VIEW:
-            return list(quality_hotspots.columns(self.doc))
         if self.view in PLAIN_COLUMNS:
-            return list(PLAIN_COLUMNS[self.view]())
+            return list(PLAIN_COLUMNS[self.view](self.doc))
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
-        if self.view == quality_trend.VIEW:
-            return []  # the trend is a chart, drawn beside the table, not in it
         return list(quality_rows.COLUMNS)
 
     def view_rows(self) -> list[tuple[str, list[Any]]]:
