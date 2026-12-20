@@ -23,13 +23,15 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.core import quality, quality_deliveries
+from dev_org.core import quality, quality_deliveries, quality_history
 from dev_org.tui import quality_head
+from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality import rows as quality_rows
+from dev_org.tui.quality import trend as quality_trend
 from dev_org.tui.quality.table import QualityTable
 
 if TYPE_CHECKING:
@@ -41,6 +43,17 @@ if TYPE_CHECKING:
 READ_AFTER_S = 0.05
 #: The view of the numbered layer grid (TUI-15).
 LAYERS = "Layers & cycles"
+#: The views drawn from the document alone, with no state of the tab: their columns and rows.
+PLAIN_COLUMNS: dict[str, Callable[[], list[tuple[Text, int]]]] = {
+    quality_hotspots.VIEW: quality_hotspots.columns,
+    quality_coverage.VIEW: quality_coverage.columns,
+    quality_trend.VIEW: quality_trend.columns,
+}
+PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
+    quality_hotspots.VIEW: quality_hotspots.rows,
+    quality_coverage.VIEW: quality_coverage.rows,
+    quality_trend.VIEW: quality_trend.rows,
+}
 
 
 def checkout() -> Path | None:
@@ -67,6 +80,14 @@ async def read_quality() -> dict[str, Any]:
     return doc if isinstance(doc, dict) else {}
 
 
+def read_history() -> list[dict[str, Any]]:
+    """The kept quality history, oldest first; empty when none is kept or it cannot be read."""
+    try:
+        return quality_history.read(quality.history_file())
+    except OSError, ValueError:
+        return []
+
+
 class Explain(ModalScreen[None]):
     """What '?' opens over the tab: the columns left to right, the grades and the bottleneck."""
 
@@ -91,6 +112,8 @@ class Explain(ModalScreen[None]):
                 yield Static(quality_layers.notes(self.doc))
             elif self.view == quality_hotspots.VIEW:
                 yield Static(quality_hotspots.EXPLAIN)
+            elif self.view == quality_trend.VIEW:
+                yield Static(quality_trend.EXPLAIN)
             else:
                 yield Static(quality_rows.explain(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
@@ -121,7 +144,15 @@ class QualityTab(Vertical, can_focus=True):
         Binding("S", "sort(-1)", "sort ←"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
-    BUILT = ("Summary", quality_hotspots.VIEW, "Modules", LAYERS, quality_jobs.VIEW)
+    BUILT = (
+        "Summary",
+        quality_hotspots.VIEW,
+        "Modules",
+        LAYERS,
+        quality_jobs.VIEW,
+        quality_coverage.VIEW,
+        quality_trend.VIEW,
+    )
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -132,7 +163,7 @@ class QualityTab(Vertical, can_focus=True):
         self.open_mods: frozenset[str] = frozenset()  # modules folded out in Responsibility
         self.keys: list[str] = []
         self.reading = False
-        self.why = ""
+        self.why: str | Text = ""
         self.view = "Summary"
         self.sort_on = quality_modules.SORT_ON
         self.rested = 0  # the last grid row the cursor rested on, to tell its way
@@ -170,6 +201,7 @@ class QualityTab(Vertical, can_focus=True):
         doc = await self.reader()
         if doc and self.reader is read_quality:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
+            doc["history"] = await asyncio.to_thread(read_history)
         self.reading = False
         self.doc = doc
         self.draw_head()
@@ -182,6 +214,8 @@ class QualityTab(Vertical, can_focus=True):
             LAYERS: quality_layers.TITLE,
             quality_hotspots.VIEW: quality_hotspots.TITLE,
             quality_jobs.VIEW: quality_jobs.title(self.doc),
+            quality_coverage.VIEW: quality_coverage.title(self.doc),
+            quality_trend.VIEW: quality_trend.TITLE,
         }
         text = titles.get(self.view, quality_head.TITLE)
         self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
@@ -218,8 +252,8 @@ class QualityTab(Vertical, can_focus=True):
             ]
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
-        if self.view == quality_hotspots.VIEW:
-            return list(quality_hotspots.columns())
+        if self.view in PLAIN_COLUMNS:
+            return list(PLAIN_COLUMNS[self.view]())
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
@@ -230,8 +264,8 @@ class QualityTab(Vertical, can_focus=True):
             return list(quality_modules.rows(self.doc, self.sort_on))
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.rows(self.doc, self.open_mods))
-        if self.view == quality_hotspots.VIEW:
-            return quality_hotspots.rows(self.doc)
+        if self.view in PLAIN_ROWS:
+            return list(PLAIN_ROWS[self.view](self.doc))
         if self.view == LAYERS:
             return self.layer_grid().rows
         return list(quality_rows.tree(self.doc, self.open_layers))
@@ -293,10 +327,12 @@ class QualityTab(Vertical, can_focus=True):
             self.why = why
             self.query_one("#quality_why", Static).update(why)
 
-    def why_line(self) -> str:
-        """The line under the view: the hotspots' note, or the system's bottleneck."""
+    def why_line(self) -> str | Text:
+        """The line under the view: the hotspots' note, the ratchet's state, or the system's bottleneck."""
         if self.view == quality_hotspots.VIEW and self.doc:
             return quality_hotspots.note(self.doc)
+        if self.view == quality_trend.VIEW and self.doc:
+            return quality_trend.ratchet(self.doc)
         return (
             quality_rows.bottleneck(self.doc)
             or "No quality document kept yet: run dev-org quality in a dev-org checkout."

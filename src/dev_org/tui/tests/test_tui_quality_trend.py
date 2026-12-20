@@ -1,0 +1,149 @@
+"""The Quality tab's Coverage and Ratchet & trend views (issue #1702)."""
+
+from __future__ import annotations
+
+import asyncio
+import gc
+import time
+from typing import Any
+
+from textual.widgets import DataTable
+
+from dev_org.tui.quality import coverage as quality_coverage
+from dev_org.tui.quality import trend as quality_trend
+from dev_org.tui.quality.screen import QualityTab
+from dev_org.tui.tests.test_top_key_speed import ROUNDS
+from dev_org.tui.tests.test_tui_quality_jobs import TO_JOBS, _open
+from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
+
+TO_COVERAGE = (*TO_JOBS, "right")
+TO_TREND = (*TO_COVERAGE, "right")
+
+
+def _day(day: str, noqa: int, profile: str = "clean 1") -> dict[str, Any]:
+    name, version = profile.split()
+    return {
+        "commit": f"c{day[-2:]}000000",
+        "measured_at": f"{day}T12:00:00+00:00",
+        "profile": {"name": name, "version": version},
+        "system": {
+            "noqa": noqa,
+            "over_10": 10,
+            "functions": 200,
+            "files_over_800": 2,
+            "lines": 5000,
+            "coverage": 81.5,
+        },
+    }
+
+
+def test_the_trend_view_marks_a_profile_change() -> None:
+    doc = {
+        "history": [
+            _day("2026-12-01", 40),
+            _day("2026-12-02", 38),
+            _day("2026-12-03", 38, "clean 2"),
+            _day("2026-12-04", 41, "clean 2"),
+        ]
+    }
+    rows = dict(quality_trend.rows(doc))
+    assert list(rows) == ["2026-12-04", "2026-12-03", "2026-12-02", "2026-12-01"]
+    changed = rows["2026-12-03"][-1]
+    assert changed.plain == "◆ clean 2"
+    assert str(changed.style) == "bold yellow"
+    assert not rows["2026-12-04"][-1].plain.startswith("◆")
+    assert quality_trend.changes(doc) == ["2026-12-03"]
+    # The ratchet: a rise is red and broken; a fall or the same holds.
+    assert rows["2026-12-04"][3].plain == "↑ rose"
+    assert rows["2026-12-02"][3].plain == "↓"
+    assert rows["2026-12-03"][3].plain == "="
+    assert quality_trend.ratchet(doc).plain.startswith("Ratchet broken")
+    held = {"history": doc["history"][:3]}
+    assert quality_trend.ratchet(held).plain == (
+        "Ratchet held: switched-off rules have not risen since 2026-12-01 (40 → 38)"
+    )
+    # The demo's flat records read the same.
+    flat = quality_trend.point({"day": "2026-12-05", "noqa": 3, "commit": "abcdef1234"})
+    assert (flat["day"], flat["noqa"], flat["commit"]) == ("2026-12-05", 3, "abcdef12")
+
+
+def test_the_coverage_view_lists_the_least_covered_modules_first() -> None:
+    doc = {
+        "system": {"coverage": 77.0},
+        "modules": [
+            {"module": "a", "layer": "core", "lines": 100, "coverage": 90.0},
+            {"module": "b", "layer": "core", "lines": 300, "coverage": None},
+            {"module": "c", "layer": "tui", "lines": 200, "coverage": 55.0},
+        ],
+    }
+    rows = quality_coverage.rows(doc)
+    assert [key for key, _ in rows] == ["c", "a", "b"]
+    assert str(rows[0][1][3].style) == "red"
+    assert rows[2][1][4].plain == "not measured"
+    assert len(rows[0][1][4].plain) == quality_coverage.BAR
+    assert "77.0%" in quality_coverage.title(doc)
+
+
+def test_the_tab_reaches_coverage_and_then_the_trend() -> None:
+    async def run() -> None:
+        async def reader() -> dict[str, Any]:
+            return DOC
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 40)) as pilot:
+            await _open(view, pilot)
+            tab = view.screen.query_one(QualityTab)
+            await pilot.press(*TO_COVERAGE)
+            await pilot.pause()
+            assert tab.view == quality_coverage.VIEW
+            measured = [m for m in DOC["modules"] if m.get("coverage") is not None]
+            if measured:
+                assert tab.keys[0] == min(measured, key=lambda m: m["coverage"])["module"]
+            await pilot.press("right")
+            await pilot.pause()
+            table = view.screen.query_one("#quality_t", DataTable)
+            assert tab.view == quality_trend.VIEW
+            assert table.row_count == len(quality_trend.days(DOC["history"]))
+            assert "Ratchet" in str(view.screen.query_one("#quality_why").render())
+
+    asyncio.run(run())
+
+
+def test_switching_to_coverage_and_the_trend_and_moving_rows_stays_inside_a_tenth_of_a_second() -> None:
+    keys = [*TO_COVERAGE, "down", "down", "end", "home", "right", "down", "down", "end", "home", "left"]
+
+    async def run() -> list[float]:
+        took: list[float] = []
+
+        async def reader() -> dict[str, Any]:
+            return DOC
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 40)) as pilot:
+            view.speed = 0
+            await _open(view, pilot)
+            for key in keys:
+                cpu = time.process_time()
+                await pilot.press(key)
+                await pilot.pause()
+                took.append(time.process_time() - cpu)
+            assert view.screen.query_one(QualityTab).view == quality_coverage.VIEW
+        return took
+
+    best: list[float] = []
+    for _ in range(ROUNDS * 2):
+        gc.collect()
+        gc.disable()
+        try:
+            took = asyncio.run(run())
+        finally:
+            gc.enable()
+        best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
+        if all(t < LIMIT for t in best):
+            break
+    slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
+    assert not slow, f"keys over {LIMIT} s: {slow}"
