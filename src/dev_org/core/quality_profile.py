@@ -29,8 +29,11 @@ _CLEAN_MEMBERS = {
     # Runs work on a node; it reads its places from below the core (issue #2239).
     "runtime": "machines",
     "core": "core",
-    # Composes the loop's services; its reach up to the shell helper is real.
+    # Composes the loop's services.
     "service": "service",
+    # The answers a command gives that are not results; the services raise
+    # them and the shell prints them (issue #2229).
+    "cli_errors": "service",
     # The seamed attempts are composition, beside the service they left
     # (docs/design/module-map.md, slice S9, issue #2014).
     "attempts": "service",
@@ -40,7 +43,7 @@ _CLEAN_MEMBERS = {
     "loop_wiring": "service",
     "settings": "service",
     "follow": "service",
-    # Starts, stops and watches the loop; its reach up to the shell helper is real.
+    # Starts, stops and watches the loop.
     "loop_control": "service",
     "reconcilers": "service",
     # Top-level modules placed by their job (issue #2219); left unnamed, each
