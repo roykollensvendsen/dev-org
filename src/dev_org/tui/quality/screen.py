@@ -131,6 +131,8 @@ class QualityTab(Vertical, can_focus=True):
         self.view = "Summary"
         self.sort_on = quality_modules.SORT_ON
         self.rested = 0  # the last grid row the cursor rested on, to tell its way
+        self.grid = quality_layers.Grid()
+        self.grid_of: dict[str, Any] | None = None  # the document the grid was built from
 
     def compose(self) -> ComposeResult:
         """A title, the tree, and the line naming the bottleneck."""
@@ -203,10 +205,7 @@ class QualityTab(Vertical, can_focus=True):
                 for i, (_, w, _) in enumerate(quality_modules.COLUMNS)
             ]
         if self.view == LAYERS:
-            return [
-                (Text(label, justify="right"), width)
-                for label, width in quality_layers.grid(self.doc).columns
-            ]
+            return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
 
     def view_rows(self) -> list[tuple[str, list[Any]]]:
@@ -214,7 +213,7 @@ class QualityTab(Vertical, can_focus=True):
         if self.view == "Modules":
             return list(quality_modules.rows(self.doc, self.sort_on))
         if self.view == LAYERS:
-            return quality_layers.grid(self.doc).rows
+            return self.layer_grid().rows
         return list(quality_rows.tree(self.doc, self.open_layers))
 
     @on(DataTable.RowHighlighted, "#quality_t")
@@ -237,6 +236,21 @@ class QualityTab(Vertical, can_focus=True):
                 table.move_cursor(row=spot)
                 return
 
+    def place_cursor(self, table: DataTable[Any], here: str) -> None:
+        """Keep the cursor on the row it was on; on the grid, else on its first layer."""
+        if here in self.keys:
+            table.move_cursor(row=self.keys.index(here))
+        elif self.view == LAYERS:
+            first = next((i for i, key in enumerate(self.keys) if quality_layers.resting(key)), 0)
+            self.rested = first
+            table.move_cursor(row=first)
+
+    def layer_grid(self) -> quality_layers.Grid:
+        """The layer grid of the document shown, built once per document."""
+        if self.grid_of is not self.doc:
+            self.grid, self.grid_of = quality_layers.grid(self.doc), self.doc
+        return self.grid
+
     def draw(self) -> None:
         """Draw the view's rows from the document, keeping the cursor on the row it was on."""
         table = self.query_one("#quality_t", DataTable)
@@ -246,12 +260,7 @@ class QualityTab(Vertical, can_focus=True):
         for key, cells in rows:
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
-        if here in self.keys:
-            table.move_cursor(row=self.keys.index(here))
-        elif self.view == LAYERS:
-            first = next((i for i, key in enumerate(self.keys) if quality_layers.resting(key)), 0)
-            self.rested = first
-            table.move_cursor(row=first)
+        self.place_cursor(table, here)
         if rows and not table.display:
             # An empty document has no rows: showing the table would only lay out
             # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
