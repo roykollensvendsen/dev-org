@@ -10,6 +10,7 @@ from ``github.py`` so that large file does not grow.
 
 from __future__ import annotations
 
+import re
 import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING, Any
@@ -22,6 +23,8 @@ from dev_org.gateway.github_pr_diff import GitHubPrDiffMixin
 from dev_org.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     JSON = dict[str, Any]
 
 #: Conclusions that mean a check run failed.
@@ -29,6 +32,27 @@ _FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 
 #: How much of the end of a job's log is read; the setup error sits near it.
 _LOG_TAIL = 16_000
+
+#: A pytest summary line naming one failed test, read here as plain text so
+#: the gateway needs nothing from the core (issue #2019).
+_FAILED_TEST = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+)")
+_COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def failed_test_names(logs: Iterable[str]) -> set[str]:
+    """The pytest test ids the job logs name as failed (issue #2019)."""
+    names: set[str] = set()
+    for log in logs:
+        for line in _COLOUR.sub("", log).splitlines():
+            match = _FAILED_TEST.search(line)
+            if match:
+                names.add(match.group(1))
+    return names
+
+
+def failures_were_mains(pr_failed: set[str], main_failed: set[str]) -> bool:
+    """Whether a PR named failing tests and every one of them also failed on main (issue #2019)."""
+    return bool(pr_failed) and pr_failed <= main_failed
 
 
 class GitHubCiMixin(
@@ -150,6 +174,41 @@ class GitHubCiMixin(
             for job in jobs.get("jobs") or []
             if isinstance(job, dict) and str(job.get("conclusion") or "") in _FAILED
         ]
+
+    def red_only_from_main(self, *, pr: str) -> bool:
+        """Whether every failing test of a PR's last checks also failed on main at its base (issue #2019).
+
+        The PR's failures are read from its head's failed jobs; main's from
+        the finished push runs on the PR's base commit. A PR whose failed
+        jobs name no test (a lint job, a setup error) is never main's.
+        """
+        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
+        base = data.get("base")
+        base_sha = str(base.get("sha") or "") if isinstance(base, dict) else ""
+        if not base_sha:
+            return False
+        pr_failed = failed_test_names(str(job.get("log") or "") for job in self.failed_check_jobs(pr=pr))
+        if not pr_failed:
+            return False
+        return failures_were_mains(pr_failed, failed_test_names(self._failed_logs_at(base_sha)))
+
+    def _failed_logs_at(self, sha: str) -> list[str]:
+        """The log tails of the failed jobs in main's finished push runs on one commit."""
+        data = self._api(
+            "GET",
+            f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&head_sha={sha}&per_page=20",
+        )
+        logs: list[str] = []
+        for run in data.get("workflow_runs") or []:
+            if not isinstance(run, dict) or str(run.get("conclusion") or "") not in _FAILED:
+                continue
+            jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{run.get('id')}/jobs?per_page=100")
+            logs.extend(
+                self._job_log_tail(str(job.get("id") or ""))
+                for job in jobs.get("jobs") or []
+                if isinstance(job, dict) and str(job.get("conclusion") or "") in _FAILED
+            )
+        return logs
 
     def _job_log_tail(self, job_id: str) -> str:
         """The end of one job's log, or empty when GitHub does not give it."""
