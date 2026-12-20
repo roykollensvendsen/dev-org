@@ -8,7 +8,9 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from dev_org.commands import flow_lessons
+from dev_org.core.flow.diagnosis import Diagnosis, Finding
 from dev_org.core.issue_diagnosis import DIAGNOSED, MARKER, IssueDiagnosis, due
+from dev_org.core.slice_parser import TITLE_MAX
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -150,3 +152,15 @@ def test_the_loop_diagnoses_after_the_third_failed_delivery(
     assert [c[0] for c in board.comments] == ["1040"]
     assert board.labels == [("1040", "needs:split")]
     assert [k for k, _ in events] == [DIAGNOSED]
+
+
+def test_a_lesson_title_fits_the_slice_limit() -> None:
+    """#2082 was filed with a 70-character title, so it waited for a person to split it."""
+    summary = "1 attempts ended unfinished well under the engine's 22 minutes, and then some more words"
+    finding = Finding("a-kind-with-no-fixed-title", summary, (1698,), ("a-1",), {})
+    diagnosis = Diagnosis(since=_T0, until=_T0, ends={}, steps=(), findings=(finding,))
+    board = _Board()
+    _run([], board)._act(1698, diagnosis, 3)  # noqa: SLF001 - the one step that files the lesson
+    title = str(board.created[0]["title"])
+    assert title.startswith("Lesson: ")
+    assert len(title) <= TITLE_MAX
