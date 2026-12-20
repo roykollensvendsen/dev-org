@@ -158,7 +158,9 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
 
     # Processor time, best of five rounds per key, as test_top_key_speed measures (issue #1624).
     best: list[float] = []
-    for _ in range(ROUNDS):
+    # Twice the rounds of the other key checks: this walk has forty keys, and on a busy machine
+    # one stray stall in five rounds left a key a few milliseconds over. Early exit keeps it cheap.
+    for _ in range(ROUNDS * 2):
         # Late in the whole suite the heap is large, and one garbage collection landing in a
         # timed key costs more than the view's own work: collect first, then hold it off.
         gc.collect()
