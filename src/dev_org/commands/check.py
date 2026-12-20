@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.cli_shell import failed
-from dev_org.state import forms
+from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
     import argparse
@@ -82,14 +82,12 @@ def check(args: argparse.Namespace) -> int:
         # below merges the backup with any rows appended meanwhile (issue
         # #167). Renaming would leave the live path open to the delivery,
         # which recreates it, and restoring the backup over it would drop
-        # the rows appended during the check.
-        backup_path = service.CONFIG_DIR / "follow.jsonl.check-bak"
+        # the rows appended during the check. Each check's backup has a name
+        # of its own and is taken under the trace's lock (issue #2076).
         try:
-            trace.copy(backup_path)
+            backup = trace_file.back_up(trace)
         except OSError:
             backup = None  # a copy failure leaves the live trace untouched
-        else:
-            backup = backup_path
     home = tempfile.TemporaryDirectory(prefix="dev-org-check-")
     try:
         gate_env = gate_environment(os.environ, pathlib.Path(home.name))
@@ -127,7 +125,7 @@ def check(args: argparse.Namespace) -> int:
     finally:
         home.cleanup()
         if had_trace and backup is not None and backup.exists():
-            service._merge_trace_back(backup, trace)
+            trace_file.merge_back(backup, trace)
 
 
 def gate_environment(base: Mapping[str, str], home: pathlib.Path) -> dict[str, str]:
