@@ -12,7 +12,11 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.commands import work
-from dev_org.core.delivery.pytest_sweep import PYTEST_RUN_MAX_AGE_S, sweep_old_pytest_runs
+from dev_org.core.delivery.pytest_sweep import (
+    PYTEST_RUN_MAX_AGE_S,
+    sweep_old_pytest_runs,
+    sweep_old_trace_copies,
+)
 
 if TYPE_CHECKING:
     import pathlib
@@ -59,5 +63,35 @@ def test_the_loop_start_runs_the_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(service, "_loop_startup_cleanup", lambda: None)
     monkeypatch.setattr(service, "_loop_disk_pause_reason", lambda: None)
     monkeypatch.setattr(work, "sweep_old_pytest_runs", sweep)
+    monkeypatch.setattr(work, "sweep_old_trace_copies", sweep)
     assert work.disk_has_room()
-    assert called == [True]
+    assert called == [True, True]
+
+
+def _aged(path: pathlib.Path, age_s: float) -> None:
+    when = time.time() - age_s
+    os.utime(path, (when, when))
+
+
+def test_trace_copies_leave_no_folder(tmp_path: pathlib.Path) -> None:
+    """AC2: an old folder holding only a trace copy goes; a fresh one and others stay."""
+    old_day = PYTEST_RUN_MAX_AGE_S + 3600
+    old = tmp_path / "tmpold1234"
+    old.mkdir()
+    (old / "follow.jsonl").write_text("x" * 500, encoding="utf-8")
+    _aged(old / "follow.jsonl", old_day)
+    fresh = tmp_path / "tmpfresh123"
+    fresh.mkdir()
+    (fresh / "follow.jsonl").write_text("x", encoding="utf-8")
+    mixed = tmp_path / "tmpmixed123"
+    mixed.mkdir()
+    (mixed / "follow.jsonl").write_text("x", encoding="utf-8")
+    (mixed / "other.txt").write_text("x", encoding="utf-8")
+    _aged(mixed / "follow.jsonl", old_day)
+
+    assert sweep_old_trace_copies(tmp_path) == (1, 500)
+
+    assert not old.exists()
+    assert fresh.is_dir()
+    assert mixed.is_dir()
+    assert not [p for p in tmp_path.glob("tmp*") if p.name == old.name]

@@ -52,7 +52,7 @@ from dev_org.core.ci_handback import (
 )
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
-from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs
+from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
@@ -94,8 +94,10 @@ def disk_has_room() -> bool:
     service._loop_startup_cleanup()
     # Test runs older than a day leave the temporary disk too (issue #1882).
     runs, freed = sweep_old_pytest_runs()
+    copies, copied = sweep_old_trace_copies()
+    runs, freed = runs + copies, freed + copied
     if runs:
-        sys.stdout.write(f"dev-org work: removed {runs} old test runs, {freed // 1024**2} MB\n")
+        sys.stdout.write(f"dev-org work: removed {runs} old test folders, {freed // 1024**2} MB\n")
     pause = service._loop_disk_pause_reason()
     if pause is not None:
         print(f"dev-org work: {pause}")  # noqa: T201
