@@ -40,7 +40,7 @@ core *imports*. So this mistake passed the guard.
 ## Decision
 
 The core imports adapter *protocols* (agents.protocol, gateway.protocol)
-but never a concrete adapter module (agents.acp_adapter, gateway.github,
+but never a concrete adapter module (agents.acp, gateway.github,
 ...). Choosing which engine or board adapter to run is a caller's job,
 never the core's. The module graph has no import cycles: each module
 depends only on lower layers (state lowest, then policy/agents/gateway/

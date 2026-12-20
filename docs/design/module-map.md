@@ -27,7 +27,6 @@ cycle, and that the slices wait only for slices named here.
 | src/dev_org/core/merge.py | 1750 | merge, core-common |
 | src/dev_org/core/board_loop/loop.py | 1471 | board-loop |
 | src/dev_org/voice/say.py | 1654 | voice |
-| src/dev_org/agents/acp/adapter.py | 1381 | acp |
 | src/dev_org/core/split.py | 1508 | split |
 | src/dev_org/gateway/github/__init__.py | 1232 | github-gateway |
 | src/dev_org/core/views/windows.py | 1495 | views |
@@ -193,10 +192,11 @@ already left `service.py` for `checkout_staleness.py`, issue #1712):
   REST, GraphQL, git and gh calls), `board.py` (read, place, columns,
   cards), `pulls.py` (open, list, reviews, merge status, merge),
   `conflicts.py` (conflict, regenerate, close removed code).
-- **agents/acp_adapter.py** becomes `agents/acp/`: `client.py`
+- **agents/acp_adapter.py** has become `agents/acp/`: `client.py`
   (`_Client`), `adapter.py` (`AcpAdapter`), `variants.py` (OpenCode and
-  Hermes). `AcpAdapter` alone is 1251 lines; its own split is decided by
-  slice A2 after A1 has made it readable on its own.
+  Hermes), and the old file is gone (issue #1835). Every caller imports
+  `AcpAdapter` from `dev_org.agents.acp`. The adapter's own split (slice
+  A2) has brought `adapter.py` under 800 lines.
 - **core/tmux_views.py and core/log_view.py** become `core/views/`:
   `log_view.py`, `needs.py` (facts, needs, next row), `windows.py` (the
   delivery window and the overview).
