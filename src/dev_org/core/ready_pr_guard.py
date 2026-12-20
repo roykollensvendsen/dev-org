@@ -12,11 +12,13 @@ open pull requests, never how the gateway reads them (ADR-DEV-012).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from dev_org.core.conflict_give_up import DELIVERY_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
-    from datetime import datetime
 
     from dev_org.core.board import BoardIssue
 
@@ -25,6 +27,8 @@ READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
 #: Each ``(issue, pr, head)`` whose conflict was handed to the engine, kept for the
 #: process so a fresh loop run does not release it again (issue #1770).
 CONFLICTS_TRIED: set[tuple[str, str, str]] = set()
+#: When each tried conflict was last released, so it may be released again later (issue #2088).
+CONFLICT_TRIED_AT: dict[tuple[str, str, str], datetime] = {}
 
 
 @runtime_checkable
@@ -104,7 +108,9 @@ def ready_withheld(pr: str, state: str) -> str:
     return f"PR #{pr} is ready, so its {state.lower()} send-back waits for a person"
 
 
-def conflict_already_tried(tried: set[tuple[str, str, str]], *, issue: str, pr: str, head: str) -> bool:
+def conflict_already_tried(
+    tried: set[tuple[str, str, str]], *, issue: str, pr: str, head: str, now: datetime | None = None
+) -> bool:
     """Whether a ready PR's conflict at ``head`` was already handed to the engine once.
 
     On 19 December issue #1550 was picked four times in an hour with PR #1633
@@ -112,11 +118,18 @@ def conflict_already_tried(tried: set[tuple[str, str, str]], *, issue: str, pr: 
     head, so every look released the issue again. A conflict on one head is
     released once; only a new push (a new head) may release the issue again.
     The first ask records the release in ``tried``.
+
+    On 20 December PR #2080 was given up while its issue was held here and its
+    engine never ran (issue #2088). So once :data:`DELIVERY_LIMIT` has passed
+    since the last release, the issue may be picked again on the same head.
     """
     key = (issue, pr, head)
-    if key in tried:
+    moment = now or datetime.now(UTC)
+    last = CONFLICT_TRIED_AT.get(key)
+    if key in tried and (last is None or moment - last < DELIVERY_LIMIT):
         return True
     tried.add(key)
+    CONFLICT_TRIED_AT[key] = moment
     return False
 
 
