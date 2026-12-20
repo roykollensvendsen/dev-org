@@ -3,7 +3,8 @@
 The protocol client is in ``client``, the adapter that runs a delivery in
 ``adapter``, and the OpenCode and Hermes engines in ``variants`` (slice A1 of
 the module map, issue #1596). Watching a running session until it ends is
-in ``watch`` (slice A2, issue #1969).
+in ``watch`` (slice A2, issue #1969), and asking once more for a missing
+report in ``reminder`` (issue #2003).
 """
 
 from __future__ import annotations
