@@ -5,7 +5,7 @@ the module and the measure. For each module, ``dev-org quality`` counts its
 functions over complexity 10 and 20, its files over 800 lines, its imports
 that point up the layers, and whether it sits in an import cycle. This test
 measures the checkout and the merge-base with main the same way, with
-:func:`dev_org.core.quality.measure`, and fails when any of those numbers
+:func:`dev_org.core.quality.measure.measure`, and fails when any of those numbers
 rose. The bar is always the merge-base, so no record file is shared between
 branches (the reasoning of ADR-DEV-035); an improvement is the next bar.
 """
@@ -20,8 +20,8 @@ import tarfile
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality
-from dev_org.core.quality_profile import CLEAN
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality.profile import CLEAN
 
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).parent.parent

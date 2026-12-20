@@ -13,7 +13,7 @@ import pytest
 
 from dev_org import quality_backfill
 from dev_org.commands import quality as quality_cmd
-from dev_org.core import quality_history
+from dev_org.core.quality import history as quality_history
 from dev_org.state import forms
 
 if TYPE_CHECKING:

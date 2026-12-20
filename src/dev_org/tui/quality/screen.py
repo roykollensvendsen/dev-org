@@ -6,7 +6,7 @@ it, where Enter folds a layer's modules out, '?' explains the columns, and one
 line at the bottom names the system's grade and its bottleneck.
 
 The tab reads only the document ``dev-org quality`` already kept, through
-``dev_org.core.quality.latest`` (issue #1791). It never measures, so a key
+``dev_org.core.quality.measure.latest`` (issue #1791). It never measures, so a key
 never waits on a measurement.
 """
 
@@ -23,7 +23,9 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.core import quality, quality_deliveries, quality_history
+from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import measure as quality
 from dev_org.tui import quality_head
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import hotspots as quality_hotspots

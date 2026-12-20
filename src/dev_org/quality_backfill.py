@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import quality_history
+from dev_org.core.quality import history as quality_history
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 

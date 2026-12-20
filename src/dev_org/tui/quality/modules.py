@@ -3,7 +3,7 @@
 Pure functions, no widget, drawn as the approved demo
 ``docs/design/tui-demo/quality_demo.py`` draws its Modules view: the columns,
 their colours, and how a column sorts (TUI-13). The document is the one
-``dev-org quality --json`` prints from ``dev_org.core.quality``.
+``dev-org quality --json`` prints from ``dev_org.core.quality.measure``.
 """
 
 from __future__ import annotations
