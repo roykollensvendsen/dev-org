@@ -3567,10 +3567,15 @@ def test_a_delivery_that_touches_a_changelog_opens_no_pr(workspace: pathlib.Path
         engine_budget_s=30,
     )
 
-    with pytest.raises(DeliveryError):
-        runner.deliver(external_id="GH-77")
+    runner.deliver(external_id="GH-77")
 
-    assert git.bodies == {}  # no pull request was opened
+    # The changelog main never had is taken out of every delivery branch
+    # (t-GH-2235), while the rest of the work is kept.
+    heads = _git_out(workspace, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+    for head in heads:
+        files = _git_out(workspace, "ls-tree", "-r", "--name-only", head).split()
+        assert "CHANGELOG.md" not in files
+    assert any("docs/note.md" in _git_out(workspace, "ls-tree", "-r", "--name-only", h) for h in heads)
 
 
 class _FinishGateway:
