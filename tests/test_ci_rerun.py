@@ -12,7 +12,7 @@ from typing import Any
 
 from dev_org.core.ci_rerun import classify_job
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
-from dev_org.gateway.github_ci import GitHubCiMixin
+from dev_org.gateway.github.ci import GitHubCiMixin
 
 IMAGE_PULL_LOG = (
     "Initialize containers\n"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.gateway.github_pr_diff import GitHubPrDiffMixin
+from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
 
 
 class _StubAdapter(GitHubPrDiffMixin):

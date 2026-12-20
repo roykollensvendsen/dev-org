@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
 from dev_org.gateway.github.conflicts import GitHubConflictsMixin
 from dev_org.gateway.github.pulls import GitHubPullsMixin
-from dev_org.gateway.github_ci import GitHubCiMixin
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.gateway.migration import WORK_V1
 
