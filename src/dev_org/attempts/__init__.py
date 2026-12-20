@@ -1,1 +1,1 @@
-"""The seamed delivery attempts: their stored records and branch names (slice S9, issue #2011)."""
+"""The seamed delivery attempts: records, branch names, start and advance (slice S9)."""
