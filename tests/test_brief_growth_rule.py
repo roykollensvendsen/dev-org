@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pathlib
 
+from dev_org.agents import brief
 from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.brief import GROWTH_RULE, LAYER_RULE, MECHANICAL_FAULTS_RULE, RATCHET_TEST
 from dev_org.agents.claude_code import ClaudeCodeAdapter
@@ -43,3 +44,19 @@ def test_the_brief_names_every_ratchet_test_in_the_repository() -> None:
 def test_the_rule_says_a_lower_layer_may_not_import_a_higher_one() -> None:
     assert "higher layer" in LAYER_RULE
     assert LAYER_RULE in MECHANICAL_FAULTS_RULE
+
+
+def test_the_brief_says_the_quality_ratchet_counts_complexity_stricter_than_ruff() -> None:
+    """On 20 December PR #2117 (issue #1700) passed ruff and went red on 22 -> 24 complex functions.
+
+    Ruff's C901 counts neither ``and``/``or``, ``assert``, a conditional
+    expression nor a comprehension, which the quality ratchet counts; the new
+    grid function scored 19 there and passed ruff. The brief must say so.
+    """
+    rule = getattr(brief, "COMPLEXITY_RULE", "")
+    assert "complexity 10" in rule
+    assert "ruff" in rule
+    for counted in ("`and`", "`assert`", "comprehension"):
+        assert counted in rule
+    assert brief.QUALITY_RATCHET_TEST in rule
+    assert rule in MECHANICAL_FAULTS_RULE
