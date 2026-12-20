@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import psycopg
 
 from dev_org import attempt_time, cli_shell, gh_auth, hub_facts, settings, workspace_wiring
+from dev_org.agents import engine_settings
 from dev_org.agents import registry as engine_registry
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
@@ -122,11 +123,9 @@ from dev_org.profile import (
 )
 from dev_org.providers.trajrl import PinnedProgram
 from dev_org.settings import claude_code_budget as _claude_code_budget
-from dev_org.settings import claude_code_settings as _claude_code_settings
 from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
 from dev_org.settings import engine_model as _engine_model
 from dev_org.settings import load_limits as _load_limits
-from dev_org.settings import project_settings as _project_settings
 from dev_org.settings import resolve_engine_key as _resolve_engine_key
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import records as _sinks
@@ -487,7 +486,7 @@ def _delivery_sink() -> MessageSink | None:
     try:
         return engine_registry.opencode_adapter()(
             model=_engine_model(),
-            engine_env=_engine_env(_engine_model()),
+            engine_env=engine_settings.engine_env(_resolve_engine_key(_engine_model())),
             scratch_root=_scratch_dir(),
         )
     except Exception:  # noqa: BLE001 - a missing sink never fails the channel
@@ -580,73 +579,6 @@ def _follow_lookback(*, task: str | None, since: str | None, until: str | None) 
 def _verb(args: argparse.Namespace) -> str:
     """The dispatch verb (deliver or work) for a diagnostic message."""
     return getattr(args, "command", "deliver") or "deliver"
-
-
-def _engine_setting(args: argparse.Namespace) -> str:
-    """The engine a one-shot delivery runs on: ``--engine`` or the default.
-
-    ``--engine`` overrides the engine for one run only; ``opencode`` is the
-    default, so a delivery that names nothing keeps today's behaviour. An
-    unknown value is refused where the delivery validates it, never silently
-    falls back to OpenCode.
-    """
-    return getattr(args, "engine", "opencode") or "opencode"
-
-
-# -- The loop's engine per issue (t-GH-941) -----------------------------------
-#
-# How the engine is chosen lives in ``engine_choice``; the ledger's place, the
-# configured engine and the daily cap from the settings stay here.
-
-#: The Claude Code attempts per day when the settings name no cap of their own.
-DEFAULT_CLAUDE_CODE_ATTEMPTS_PER_DAY = 3
-
-
-def _engine_attempts_ledger() -> pathlib.Path:
-    """Where each loop attempt's engine and ending is kept, in the state folder."""
-    return forms.state_dir() / "engine-attempts.jsonl"
-
-
-def record_engine_attempt(path: pathlib.Path, *, issue: str, engine: str, outcome: str, day: str) -> None:
-    """Append one attempt's engine and ending to the ledger; best effort."""
-    record = {"issue": issue, "engine": engine, "outcome": outcome, "day": day}
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
-    except OSError:
-        return
-
-
-def _configured_engine(args: argparse.Namespace) -> str:
-    """The loop's configured engine: ``--engine``, the settings' ``engine``, or OpenCode."""
-    named = getattr(args, "engine", None) or _project_settings().get("engine")
-    return named.strip() if isinstance(named, str) and named.strip() else "opencode"
-
-
-def _claude_code_attempts_per_day() -> int:
-    """The settings' ``[claude_code] attempts_per_day`` cap, or the default."""
-    value = _claude_code_settings().get("attempts_per_day")
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
-        return DEFAULT_CLAUDE_CODE_ATTEMPTS_PER_DAY
-    try:
-        return max(int(value), 0)
-    except ValueError:
-        return DEFAULT_CLAUDE_CODE_ATTEMPTS_PER_DAY
-
-
-def _engine_env(model: str | None) -> dict[str, str]:
-    """The environment the settings add to a spawned engine session.
-
-    Exactly the settings' platform key when it is usable, else empty — never
-    an ambient ``OPENAI_API_KEY`` (ADR-DEV-039): a delivery's session is
-    authenticated by the key the settings name, not by whatever the caller's
-    environment happened to carry.
-    """
-    key = _resolve_engine_key(model)
-    if key is None or key.value is None:
-        return {}
-    return {key.name: key.value}
 
 
 def _delivery_lease(
@@ -1101,7 +1033,7 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
     node_id = getattr(args, "node", None)
     # The engine a one-shot delivery runs on: --engine, else opencode. An
     # unknown engine is a refusal, never a silent fallback (t-GH-284).
-    engine_choice = _engine_setting(args)
+    engine_choice = engine_settings.engine_setting(args)
     engine_spec = engine_registry.lookup(engine_choice)
     if engine_spec is None:
         reason = f"unknown engine {engine_choice!r}; expected one of {', '.join(engine_registry.names())}"
@@ -1243,7 +1175,9 @@ def _run_delivery(  # noqa: C901, PLR0911, PLR0912, PLR0915 - the entry owns eve
             trace_path=trace,
             model=chosen_model,
             event_sink=durable_sink,
-            engine_env={} if engine_spec.own_login else _engine_env(chosen_model),
+            engine_env={}
+            if engine_spec.own_login
+            else engine_settings.engine_env(_resolve_engine_key(chosen_model)),
             scratch_root=attempt_tmp_path(external_id),
             budget_per_window=claude_budget,
             spend_ledger=_claude_spend_ledger() if engine_spec.own_login else None,

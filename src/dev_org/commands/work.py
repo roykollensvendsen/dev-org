@@ -17,6 +17,7 @@ from dev_org import (
     service,
     settings,
 )
+from dev_org.agents import engine_settings
 from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import (
@@ -147,9 +148,9 @@ def choose_lane_engine(
     choice = engine_choice.loop_engine_choice(
         issue=str(issue.external_id),
         labels=issue.labels,
-        configured=service._configured_engine(args),
-        ledger=service._engine_attempts_ledger(),
-        cap=service._claude_code_attempts_per_day(),
+        configured=engine_settings.configured_engine(args, settings.project_settings()),
+        ledger=engine_settings.engine_attempts_ledger(),
+        cap=engine_settings.claude_code_attempts_per_day(settings.claude_code_settings()),
         today=today or _today(),
     )
     on_event(
@@ -184,8 +185,8 @@ def deliver_on_chosen_engine(
     lane_args = choose_lane_engine(args, issue, on_event=on_event, today=day)
     code = service._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
     outcome = holder[0] if holder else code
-    service.record_engine_attempt(
-        service._engine_attempts_ledger(),
+    engine_settings.record_engine_attempt(
+        engine_settings.engine_attempts_ledger(),
         issue=str(issue.external_id),
         engine=str(lane_args.engine),
         outcome=engine_choice.attempt_ending(outcome),
