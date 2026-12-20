@@ -44,6 +44,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+# The keep tag names are branch-naming rules, so they live in core/branches.py
+# where the gateway may use them without importing this module (issue #1992).
+from dev_org.core.branches import PARTIAL_PREFIX, REPLACED_PREFIX, keep_tag
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -52,13 +56,6 @@ KEEP_RETENTION_DAYS = 7
 
 #: The folder under the state folder where everything kept waits its retention.
 KEEP_DIRNAME = "keep"
-
-#: The tag family beneath which a branch head is preserved before it is
-#: overwritten or deleted. ``partial`` names a released partial/draft delivery,
-#: ``replaced`` a head a force-push overwrites. Both are worker tags that callers
-#: find on origin (and that the version tooling already skips).
-PARTIAL_PREFIX = "partial"
-REPLACED_PREFIX = "replaced"
 
 #: The margin a file is read as a whole byte if it is a single file rather than
 #: a folder; kept items here are folders, so this is the default.
@@ -227,21 +224,6 @@ def restore_command(kept_path: Path | str, original_name: str | None = None) -> 
     kept = str(kept_path)
     target = original_name or str(Path(kept_path).name)
     return f"mv {kept} {target}"
-
-
-def keep_tag(prefix: str, subject: str, when: datetime | None = None) -> str:
-    """One stable tag name preserving a ref's head before it is destroyed (BH3).
-
-    ``partial/<subject>/<utc>`` names a released partial delivery; ``replaced/<subject>/<utc>``
-    a head a force-push overwrites. The subject is the issue number or the
-    branch that would otherwise be lost; the seconds-resolution UTC time makes
-    repeated keeps of the same subject each get their own tag, never
-    overwriting an earlier one. ``prefix`` is one of :data:`PARTIAL_PREFIX` or
-    :data:`REPLACED_PREFIX`.
-    """
-    moment = when if when is not None else datetime.now(UTC)
-    stamp = moment.strftime("%Y%m%dT%H%M%SZ")
-    return f"{prefix}/{subject}/{stamp}"
 
 
 def trace_payload(

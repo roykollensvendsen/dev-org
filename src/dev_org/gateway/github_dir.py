@@ -23,7 +23,7 @@ import subprocess
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org.core import keep
+from dev_org.core import branches
 from dev_org.gateway.clock import Clock
 
 if TYPE_CHECKING:
@@ -125,7 +125,7 @@ class GitHubDirAdapter:
         sha = self._remote_rev(branch)
         if sha is None:
             return None
-        tag = keep.keep_tag(keep.REPLACED_PREFIX, branch)
+        tag = branches.keep_tag(branches.REPLACED_PREFIX, branch)
         made = _git(["--git-dir", str(self.remote_path), "tag", tag, sha], cwd=None)
         if made.returncode != 0:
             msg = f"the branch's head cannot be kept under a tag before removal: {branch}"

@@ -1,13 +1,15 @@
-"""The names dev-org gives its branches and the files a script writes.
+"""The names dev-org gives its branches, its keep tags, and the files a script writes.
 
 Both the GitHub adapter and the core's delivery and merge services need these
-two rules. Keeping them in one small module lets the adapter use them without
-depending on the large delivery and merge files (module map, slice S0).
+rules. Keeping them in one small module lets the adapter use them without
+depending on the large delivery, merge and keep files (module map, slice S0;
+issue #1992 moved the keep tag names here from ``core/keep.py``).
 """
 
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -63,4 +65,35 @@ def issue_number_from_branch(branch: str) -> str | None:
     return number or None
 
 
-__all__ = ["GENERATED_FILES", "SLUG_LIMIT", "is_delivery_branch", "issue_number_from_branch"]
+#: The tag family beneath which a branch head is preserved before it is
+#: overwritten or deleted. ``partial`` names a released partial/draft delivery,
+#: ``replaced`` a head a force-push overwrites. Both are worker tags that callers
+#: find on origin (and that the version tooling already skips).
+PARTIAL_PREFIX = "partial"
+REPLACED_PREFIX = "replaced"
+
+
+def keep_tag(prefix: str, subject: str, when: datetime | None = None) -> str:
+    """One stable tag name preserving a ref's head before it is destroyed (BH3).
+
+    ``partial/<subject>/<utc>`` names a released partial delivery; ``replaced/<subject>/<utc>``
+    a head a force-push overwrites. The subject is the issue number or the
+    branch that would otherwise be lost; the seconds-resolution UTC time makes
+    repeated keeps of the same subject each get their own tag, never
+    overwriting an earlier one. ``prefix`` is one of :data:`PARTIAL_PREFIX` or
+    :data:`REPLACED_PREFIX`.
+    """
+    moment = when if when is not None else datetime.now(UTC)
+    stamp = moment.strftime("%Y%m%dT%H%M%SZ")
+    return f"{prefix}/{subject}/{stamp}"
+
+
+__all__ = [
+    "GENERATED_FILES",
+    "PARTIAL_PREFIX",
+    "REPLACED_PREFIX",
+    "SLUG_LIMIT",
+    "is_delivery_branch",
+    "issue_number_from_branch",
+    "keep_tag",
+]

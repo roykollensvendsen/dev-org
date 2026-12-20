@@ -12,7 +12,7 @@ import json
 import shutil
 import subprocess
 
-from dev_org.core import keep
+from dev_org.core import branches
 
 #: How long one ``gh`` call may take before reset gives up.
 _TIMEOUT_S = 60
@@ -80,7 +80,7 @@ class GhScenarioBoard:
         cannot be written raises, so the branch is never deleted unkept.
         """
         sha = self._run("api", f"repos/{self._repo}/git/ref/heads/{name}", "--jq", ".object.sha").strip()
-        tag = keep.keep_tag(keep.REPLACED_PREFIX, name)
+        tag = branches.keep_tag(branches.REPLACED_PREFIX, name)
         self._run(
             "api",
             "-X",
