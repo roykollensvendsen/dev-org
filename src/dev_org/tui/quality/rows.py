@@ -3,7 +3,7 @@
 Pure functions, no widget: the tree of the whole system, its layers worst
 first, and a layer's modules when it is folded out, as the approved demo
 ``docs/design/tui-demo/quality_demo.py`` draws its Summary view. The document
-is the one ``dev-org quality --json`` prints from ``dev_org.core.quality``.
+is the one ``dev-org quality --json`` prints from ``dev_org.core.quality.measure``.
 """
 
 from __future__ import annotations

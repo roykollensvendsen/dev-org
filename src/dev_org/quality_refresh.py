@@ -18,8 +18,8 @@ import subprocess
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.commands.quality import kept_or_measured
-from dev_org.core import quality
 from dev_org.core.merge import MergeStateStore
+from dev_org.core.quality import measure as quality
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
