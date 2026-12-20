@@ -351,16 +351,17 @@ dev_org.core.delivery
   -> dev_org.policy.engine [module]
   -> dev_org.state [module]
 dev_org.core.merge
+  -> dev_org.core.board [module]
   -> dev_org.core.branches [module]
   -> dev_org.core.ci_rerun [module]
   -> dev_org.core.dead_draft [module]
   -> dev_org.core.green_draft [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.merge_pass [module]
-  -> dev_org.core.merge_service [module]
   -> dev_org.core.red_pr_sweep [module]
   -> dev_org.core.review_facts [module]
   -> dev_org.core.stale_review [module]
+  -> dev_org.gateway [gateway@1]
   -> dev_org.policy.engine [module]
   -> dev_org.state [module]
 dev_org.core.report
