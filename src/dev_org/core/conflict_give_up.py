@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.branches import issue_number_from_branch
@@ -29,20 +30,49 @@ if TYPE_CHECKING:
 
 #: How many returns on one head the pass makes before it gives the PR up.
 RETURN_LIMIT = 3
+#: How long one delivery may take; a return counts again only once this has passed (issue #2088).
+DELIVERY_LIMIT = timedelta(minutes=30)
+
+
+def _parts(returns: Mapping[str, str], pr: PullRequest) -> tuple[int, datetime | None]:
+    """The count on ``pr``'s current head and when it last counted (None for an older entry)."""
+    head, _, rest = returns.get(pr.number, "").partition(":")
+    count, _, at = rest.partition(":")
+    if not pr.head_sha or head != pr.head_sha or not count.isdigit():
+        return 0, None
+    try:
+        return int(count), datetime.fromisoformat(at) if at else None
+    except ValueError:
+        return int(count), None
 
 
 def returns_on_head(returns: Mapping[str, str], pr: PullRequest) -> int:
     """How often ``pr`` went back for a conflict on its current head; 0 for a new head."""
-    head, _, count = returns.get(pr.number, "").rpartition(":")
-    if not pr.head_sha or head != pr.head_sha or not count.isdigit():
-        return 0
-    return int(count)
+    return _parts(returns, pr)[0]
 
 
-def count_return(returns: MutableMapping[str, str], pr: PullRequest) -> None:
-    """Write down one more return of ``pr`` on its current head."""
-    if pr.head_sha:
-        returns[pr.number] = f"{pr.head_sha}:{returns_on_head(returns, pr) + 1}"
+def count_return(
+    returns: MutableMapping[str, str],
+    pr: PullRequest,
+    now: datetime,
+    delivered: datetime | None = None,
+) -> bool:
+    """Write down one more return of ``pr`` on its current head; whether it counted.
+
+    On 20 December PR #2080 was given up after three returns in five minutes,
+    one per main move, while its engine was never started (issue #2088). A
+    return now counts only when none counted yet on this head, when the PR's
+    issue was ``delivered`` again since the last counted one, or when
+    :data:`DELIVERY_LIMIT` has passed since it.
+    """
+    if not pr.head_sha:
+        return False
+    count, last = _parts(returns, pr)
+    tried = count == 0 or last is None or now - last >= DELIVERY_LIMIT
+    if not tried and last is not None and (delivered is None or delivered <= last):
+        return False
+    returns[pr.number] = f"{pr.head_sha}:{count + 1}:{now.isoformat()}"
+    return True
 
 
 def give_up_if_returned(

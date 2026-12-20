@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.conflict_give_up import DELIVERY_LIMIT
 from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 from dev_org.core.merge_service import ArmEvery
 
@@ -12,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 MOVED = "src/dev_org/core/board_loop.py"
+START = datetime(2026, 12, 19, 21, 0, tzinfo=UTC)
 
 
 @dataclass
@@ -50,10 +53,14 @@ class _Gateway:
 class _Pass(ArmEvery):
     """The arming step with every helper stubbed so only a PR in conflict is seen."""
 
-    def __init__(self, gateway: _Gateway, state: MergeState) -> None:
+    def __init__(self, gateway: _Gateway, state: MergeState, at: datetime = START) -> None:
         self.state = state
         self.gateway = gateway
+        self.at = at
         self.events: list[tuple[str, dict[str, object], str]] = []
+
+    def _now(self) -> datetime:
+        return self.at
 
     def run_pass(self, pr: PullRequest, main_sha: str) -> MergeDecision:
         decision = MergeDecision(action="arm", reason="green", pr=pr.number)
@@ -86,7 +93,8 @@ def _replay(
     for number in range(rounds):
         if gateway.released:
             break  # a closed PR is no longer in the open list
-        step = _Pass(gateway, MergeState.from_dict(state.to_dict()))  # a fresh process every round
+        # A fresh process every round, one delivery limit apart, so each return was the engine's try.
+        step = _Pass(gateway, MergeState.from_dict(state.to_dict()), START + number * DELIVERY_LIMIT)
         head = heads[number] if number < len(heads) else "c0ffee1902"
         pr = PullRequest(number="1902", branch="devorg/1893-board-loop", head_sha=head)
         step.run_pass(pr, f"m{number}")
