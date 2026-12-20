@@ -3,7 +3,8 @@
 The escalation rules stay in ``core/escalation.py``; this module wires them to
 dev-org's own log, the health facts and the operator's settings. It never
 imports the service: the one service helper it needs, the merge pass's snapshot
-reader, is handed in by the caller.
+reader, is handed in by the caller. Its names are public, so callers and tests
+reach them without a private-access exception (issue #1998).
 """
 
 from __future__ import annotations
@@ -12,7 +13,6 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -29,22 +29,22 @@ from dev_org.core.escalation import (
 )
 from dev_org.follow.trace import _read_trace_records
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.settings import claude_code_budget as _claude_code_budget
 from dev_org.sinks import records as _sinks
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
 
-#: Reads the open pull requests with the merge gates' facts, as the merge pass does.
-MergeSnapshots = Callable[[GitHubAdapter], list[dict[str, object]]]
+    #: Reads the open pull requests, shaped with the merge gates' facts.
+    MergeSnapshots = Callable[[GitHubAdapter], list[dict[str, object]]]
 
 
-def _escalation_state_path() -> pathlib.Path:
+def escalation_state_path() -> pathlib.Path:
     """The durable escalation-state file, moved like the merge state by CONFIG_DIR."""
     return settings.CONFIG_DIR / "escalation-state.json"
 
 
-class _EscalationJsonStore:
+class EscalationJsonStore:
     """A durable JSON store for the escalation state (one session at a time).
 
     Mirrors ``MergeStateStore``: a missing file is the safe default, a corrupt
@@ -53,7 +53,8 @@ class _EscalationJsonStore:
     """
 
     def __init__(self, path: pathlib.Path | None = None) -> None:
-        self.path = path or _escalation_state_path()
+        """Keep the state at ``path``, or at the configured file by default."""
+        self.path = path or escalation_state_path()
 
     def load(self) -> EscalationState:
         """Today's state, or the default when the file is missing or corrupt."""
@@ -77,7 +78,7 @@ class _EscalationJsonStore:
         temporary.replace(self.path)
 
 
-def _escalation_policy() -> EscalationPolicy:
+def escalation_policy() -> EscalationPolicy:
     """The DEL-R59 bounds: a time budget and a daily cap.
 
     The operator can tune them through ``DEVORG_ESCALATION_*`` variables the
@@ -86,12 +87,12 @@ def _escalation_policy() -> EscalationPolicy:
     subscription.
     """
     return EscalationPolicy(
-        session_time_s=_env_int("DEVORG_ESCALATION_TIME_S", 45 * 60),
-        sessions_per_day=_env_int("DEVORG_ESCALATION_PER_DAY", 2),
+        session_time_s=env_int("DEVORG_ESCALATION_TIME_S", 45 * 60),
+        sessions_per_day=env_int("DEVORG_ESCALATION_PER_DAY", 2),
     )
 
 
-def _env_int(name: str, default: int) -> int:
+def env_int(name: str, default: int) -> int:
     """One bound the operator set, or the default when unset or unreadable."""
     raw = os.environ.get(name, "")
     if not raw:
@@ -103,7 +104,7 @@ def _env_int(name: str, default: int) -> int:
     return max(1, value)
 
 
-def _escalation_start_session(mandate: str) -> object:
+def escalation_start_session(mandate: str) -> object:
     """Open one stuck-repair session on the owner's Claude subscription.
 
     This is the composition seam DEL-R59 names: the escalation policy decided
@@ -130,7 +131,7 @@ def _escalation_start_session(mandate: str) -> object:
     return None
 
 
-def _loop_escalate(repo: str, merge_snapshots: MergeSnapshots) -> Callable[[], str]:
+def loop_escalate(repo: str, merge_snapshots: MergeSnapshots) -> Callable[[], str]:
     """The loop's own stuck-detection step (DEL-R59, t-GH-729).
 
     Each cycle this reads dev-org's own log and the health facts and lets the
@@ -140,17 +141,18 @@ def _loop_escalate(repo: str, merge_snapshots: MergeSnapshots) -> Callable[[], s
     a person reaches the operator as one notice naming the action. The step
     is best-effort and anonymous to the loop (ADR-DEV-012): a fact that
     cannot be read means that case is not stuck, so the loop never stops.
+    ``merge_snapshots`` is the caller's reader of the open pull requests.
     """
     del repo  # the trace and the config drive the read, not the repository's name
 
     def _step() -> str:
-        probe = _escalation_probe(merge_snapshots)
-        store = _EscalationJsonStore()
-        budget = _claude_code_budget()
+        probe = escalation_probe(merge_snapshots)
+        store = EscalationJsonStore()
+        budget = settings.claude_code_budget()
         escalator = Escalator(
-            start=_escalation_start_session,
+            start=escalation_start_session,
             store=store,
-            policy=_escalation_policy(),
+            policy=escalation_policy(),
             usage_ok=lambda: budget is None or budget > 0,
             now=lambda: datetime.now(UTC),
         )
@@ -159,7 +161,7 @@ def _loop_escalate(repo: str, merge_snapshots: MergeSnapshots) -> Callable[[], s
     return _step
 
 
-def _escalation_probe(merge_snapshots: MergeSnapshots) -> EscalationProbe:
+def escalation_probe(merge_snapshots: MergeSnapshots) -> EscalationProbe:
     """The caller's answer to "is dev-org stuck now?", from dev-org's own log.
 
     Reads the trace and the health facts and picks the highest-priority
@@ -171,35 +173,35 @@ def _escalation_probe(merge_snapshots: MergeSnapshots) -> EscalationProbe:
     now = datetime.now(UTC)
     case = repeated_failure_case(records, now=now, attempts=3)
     if case is not None:
-        log_lines = _recent_log_lines(records, limit=8)
+        log_lines = recent_log_lines(records, limit=8)
         return EscalationProbe(case=case, log_lines=log_lines)
     case = no_merge_case(
         records,
         now=now,
-        bound_s=_env_int("DEVORG_ESCALATION_MERGE_SILENT_S", 3 * 60 * 60),
-        has_mergeable_work=_escalation_has_mergeable(merge_snapshots),
+        bound_s=env_int("DEVORG_ESCALATION_MERGE_SILENT_S", 3 * 60 * 60),
+        has_mergeable_work=escalation_has_mergeable(merge_snapshots),
     )
     if case is not None:
-        log_lines = _recent_log_lines(records, limit=8)
+        log_lines = recent_log_lines(records, limit=8)
         return EscalationProbe(case=case, log_lines=log_lines)
     case = loop_down_case(
-        loop_is_running=_escalation_loop_running(),
-        restart_was_tried=_escalation_restart_tried(records, now),
+        loop_is_running=escalation_loop_running(),
+        restart_was_tried=escalation_restart_tried(records, now),
     )
     if case is not None:
-        log_lines = _recent_log_lines(records, limit=8)
+        log_lines = recent_log_lines(records, limit=8)
         return EscalationProbe(case=case, log_lines=log_lines)
     case = standing_alarm_case(
-        alarm_standing_s=_escalation_alarm_age(),
-        bound_s=_env_int("DEVORG_ESCALATION_ALARM_S", 6 * 60 * 60),
+        alarm_standing_s=escalation_alarm_age(),
+        bound_s=env_int("DEVORG_ESCALATION_ALARM_S", 6 * 60 * 60),
     )
     if case is not None:
-        log_lines = _recent_log_lines(records, limit=8)
+        log_lines = recent_log_lines(records, limit=8)
         return EscalationProbe(case=case, log_lines=log_lines)
     return EscalationProbe(case=None)
 
 
-def _recent_log_lines(records: list[dict[str, object]], *, limit: int) -> tuple[str, ...]:
+def recent_log_lines(records: list[dict[str, object]], *, limit: int) -> tuple[str, ...]:
     """The newest ``limit`` trace lines, oldest first, for the mandate's evidence."""
     rows: list[str] = []
     for record in records:
@@ -209,7 +211,7 @@ def _recent_log_lines(records: list[dict[str, object]], *, limit: int) -> tuple[
     return tuple(rows[-limit:])
 
 
-def _escalation_has_mergeable(merge_snapshots: MergeSnapshots) -> bool:
+def escalation_has_mergeable(merge_snapshots: MergeSnapshots) -> bool:
     """Whether an open, mergeable pull request is waiting.
 
     Reads the open pull requests through the same GitHub App the merge pass
@@ -228,7 +230,7 @@ def _escalation_has_mergeable(merge_snapshots: MergeSnapshots) -> bool:
     return any(not bool(s.get("draft")) for s in snapshots)
 
 
-def _escalation_loop_running() -> bool:
+def escalation_loop_running() -> bool:
     """Whether a ``work --loop`` process is alive.
 
     Mirrors the health view's own read; an unreadable process table means
@@ -251,7 +253,7 @@ def _escalation_loop_running() -> bool:
     return any("dev-org work --loop" in line for line in probe.stdout.splitlines())
 
 
-def _escalation_restart_tried(records: list[dict[str, object]], now: datetime) -> bool:
+def escalation_restart_tried(records: list[dict[str, object]], now: datetime) -> bool:
     """Whether dev-org itself tried a restart recently, from its own log.
 
     A restart event inside the recent window is that trial; without one the
@@ -269,7 +271,7 @@ def _escalation_restart_tried(records: list[dict[str, object]], now: datetime) -
     return False
 
 
-def _escalation_alarm_age() -> float | None:
+def escalation_alarm_age() -> float | None:
     """How long the same alarm has stood in the health view, or None.
 
     Reads the blockage notice file's age when it exists; a blockage is the
