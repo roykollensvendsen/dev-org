@@ -160,29 +160,43 @@ def _head(report: Report) -> list[str]:
     """The head: the file's name and count, then what the report is of."""
     count = len(report.needs_you)
     lines = [f"ITERATION {report.iteration}: {count} {'needs you' if count == 1 else 'need you'}"]
-    if not report.complete:
-        lines.append(f"NOT COMPLETE: {report.incomplete_cause or 'a source is unreadable'}")
-        if report.generation is not None:
-            lines.append(f"dev-org generation {report.generation}")
-        tried = _clock(report.written_at)
-        lines.append(f"Tried at {tried}" if tried else "Tried at unknown")
-        return _within(lines)
+    lines.extend(_complete_head(report) if report.complete else _incomplete_head(report))
+    return _within(lines)
+
+
+def _incomplete_head(report: Report) -> list[str]:
+    """The head of a report a source left incomplete: why, and when tried."""
+    lines = [f"NOT COMPLETE: {report.incomplete_cause or 'a source is unreadable'}"]
+    if report.generation is not None:
+        lines.append(f"dev-org generation {report.generation}")
+    tried = _clock(report.written_at)
+    lines.append(f"Tried at {tried}" if tried else "Tried at unknown")
+    return lines
+
+
+def _complete_head(report: Report) -> list[str]:
+    """The head of a complete report: what built it, when, and two numbers."""
+    lines: list[str] = []
     if report.generation is not None:
         generation = f"dev-org generation {report.generation}"
         if report.building is not None:
             generation += f", building {report.building}"
         lines.append(generation)
-    period = _period(report.period.start, report.period.end)
-    lines.append(period)
-    written = _moment(report.written_at)
-    lines.append(f"Written {written}" if written else "Written at unknown")
-    if report.written_from:
-        source = report.written_from
-        by = f"generation {report.generation}" if report.generation is not None else "dev-org"
-        lines.append(f"by {by}, from {source}")
+    lines.append(_period(report.period.start, report.period.end))
+    lines.extend(_written_lines(report))
     lines.append(_head_row("landed with no repair", _ratio(report.landed_with_no_repair)))
     lines.append(_head_row("settled by the text", _ratio(report.settled_by_the_text)))
-    return _within(lines)
+    return lines
+
+
+def _written_lines(report: Report) -> list[str]:
+    """When the report was written, and by what from where when known."""
+    written = _moment(report.written_at)
+    lines = [f"Written {written}" if written else "Written at unknown"]
+    if report.written_from:
+        by = f"generation {report.generation}" if report.generation is not None else "dev-org"
+        lines.append(f"by {by}, from {report.written_from}")
+    return lines
 
 
 def _within(lines: list[str]) -> list[str]:
@@ -242,37 +256,44 @@ def _local(value: datetime) -> datetime:
 
 def _incoming(report: Report) -> list[str]:
     """The IN block: the version, the decisions and the slices."""
-    version = report.specification
-    if version.version is None and version.commit is None:
-        specification = "unknown"
-    else:
-        frozen = ", frozen" if version.frozen else (", not frozen" if version.frozen is False else "")
-        specification = f"{_word(version.version)} at {_word(version.commit)}{frozen}"
-    decisions = report.decisions
-    if (
-        decisions.open is None
-        and decisions.changed is None
-        and decisions.taken_by_default is None
-        and decisions.held.value is None
-    ):
-        decision_text = "unknown"
-    else:
-        decision_text = (
-            f"{_number(decisions.open)}: {_number(decisions.changed)} changed, "
-            f"{_number(decisions.taken_by_default)} taken by default, "
-            f"{_number(decisions.held.value)} held"
-        )
-    slices = "unknown"
-    if report.slices.count is not None or report.slices.milestone:
-        slices = _number(report.slices.count)
-        if report.slices.milestone:
-            slices += f", in milestone {report.slices.milestone}"
     return [
         "IN",
-        _in_row("specification", specification),
-        _in_row("open decisions", decision_text),
-        _in_row("slices", slices),
+        _in_row("specification", _specification_text(report)),
+        _in_row("open decisions", _decisions_text(report)),
+        _in_row("slices", _slices_text(report)),
     ]
+
+
+def _specification_text(report: Report) -> str:
+    """The IN block's version: number, commit and whether it is frozen."""
+    version = report.specification
+    if version.version is None and version.commit is None:
+        return "unknown"
+    frozen = ", frozen" if version.frozen else (", not frozen" if version.frozen is False else "")
+    return f"{_word(version.version)} at {_word(version.commit)}{frozen}"
+
+
+def _decisions_text(report: Report) -> str:
+    """The IN block's open decisions, or ``unknown`` when none is known."""
+    decisions = report.decisions
+    known = (decisions.open, decisions.changed, decisions.taken_by_default, decisions.held.value)
+    if all(value is None for value in known):
+        return "unknown"
+    return (
+        f"{_number(decisions.open)}: {_number(decisions.changed)} changed, "
+        f"{_number(decisions.taken_by_default)} taken by default, "
+        f"{_number(decisions.held.value)} held"
+    )
+
+
+def _slices_text(report: Report) -> str:
+    """The IN block's slice count and milestone."""
+    if report.slices.count is None and not report.slices.milestone:
+        return "unknown"
+    slices = _number(report.slices.count)
+    if report.slices.milestone:
+        slices += f", in milestone {report.slices.milestone}"
+    return slices
 
 
 def _in_row(label: str, value: str) -> str:
