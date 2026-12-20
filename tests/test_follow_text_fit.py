@@ -1,0 +1,51 @@
+"""The follow view fits its lines without the command line (issue #2160)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from dev_org import cli_view
+from dev_org.follow import text_fit
+from dev_org.follow.steps import _fitted_lines
+
+FOLLOW = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "follow"
+
+MOVED = (
+    "display_width",
+    "wrap",
+    "cut",
+    "view_width",
+    "ascii_marks",
+    "clock",
+    "clock_seconds",
+    "zone_name",
+    "degraded_log_banner",
+)
+
+
+def _imported_modules(path: Path) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
+
+
+def test_the_follow_view_does_not_import_the_command_line() -> None:
+    imports = {path.name: _imported_modules(path) for path in sorted(FOLLOW.glob("*.py"))}
+    assert [name for name, modules in imports.items() if "dev_org.cli_view" in modules] == []
+
+
+def test_a_long_line_is_fitted_as_before() -> None:
+    for name in MOVED:
+        assert getattr(cli_view, name) is getattr(text_fit, name)
+    long_line = "step " + "word " * 30
+    assert cli_view.cut(long_line, 20) == "step word word word…"
+    assert cli_view.cut(long_line, 20, ascii_marks=True) == "step word word wo..."
+    assert cli_view.wrap("alpha beta gamma delta", 11, indent=2) == ["alpha beta", "  gamma", "  delta"]
+    fitted = _fitted_lines([long_line], width=40)
+    assert all(cli_view.display_width(line) <= 40 for line in fitted)
