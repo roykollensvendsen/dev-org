@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pathlib
 import subprocess
+from contextlib import suppress
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
@@ -171,15 +172,17 @@ class _Gateway:
     def __init__(self) -> None:
         """Start with no PRs."""
         self.opened: list[str] = []
+        self.drafts: list[bool] = []
 
     def read_issue(self, external_id: str) -> dict[str, object]:
         """The issue's fields."""
         return {"external_id": external_id, "title": "Improve the docs", "body": "Improve the docs."}
 
     def open_pr(self, *, branch: str, body: str, **fields: object) -> str:
-        """Record the PR; the test expects none."""
-        del body, fields
+        """Record the PR and whether it opened as a draft."""
+        del body
         self.opened.append(branch)
+        self.drafts.append(bool(fields.get("draft")))
         return "PR-1"
 
     def find_pr(self, *, branch: str) -> str | None:
@@ -201,8 +204,8 @@ class _Engine:
         return _git(where, "rev-parse", "HEAD").strip()
 
 
-def test_a_check_that_always_refuses_traces_both_bodies_and_ends_as_before(tmp_path: pathlib.Path) -> None:
-    """AC3: both refusals reach the trace with their fault lines, and no PR opens."""
+def test_a_check_that_always_refuses_traces_both_bodies_and_opens_a_draft(tmp_path: pathlib.Path) -> None:
+    """Both refusals reach the trace with their fault lines, and the work opens as a draft (issue #2263)."""
     work = _repo(tmp_path)
     gateway = _Gateway()
     events: list[dict[str, object]] = []
@@ -216,10 +219,10 @@ def test_a_check_that_always_refuses_traces_both_bodies_and_ends_as_before(tmp_p
         event_sink=events.append,
     )
 
-    with pytest.raises(DeliveryError, match="the pull request body fails the pr-body check"):
+    with suppress(DeliveryError):  # the double gateway may stop the run after the PR opens
         runner.deliver(external_id="GH-347")
 
-    assert gateway.opened == []
+    assert gateway.drafts == [True]  # the work is kept as a draft, never lost (issue #2263)
     refused = [
         cast("dict[str, object]", e["payload"]) for e in events if e["event_type"] == "pr_body.refused"
     ]
@@ -232,4 +235,4 @@ def test_a_check_that_always_refuses_traces_both_bodies_and_ends_as_before(tmp_p
             "BLOCK: no Made by: line",
         ]
     ended = [e for e in events if e["event_type"] == "delivery.ended"]
-    assert "fails the pr-body check" in str(cast("dict[str, object]", ended[-1]["payload"])["reason"])
+    assert str(cast("dict[str, object]", ended[-1]["payload"])["reason"]) == "opened a draft pull request"
