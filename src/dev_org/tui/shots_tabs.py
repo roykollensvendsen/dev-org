@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.tui import quality, screens, stats, upkeep
+from dev_org.tui import screens, stats, upkeep
+from dev_org.tui.quality import screen as quality
 
 if TYPE_CHECKING:
     from textual.pilot import Pilot

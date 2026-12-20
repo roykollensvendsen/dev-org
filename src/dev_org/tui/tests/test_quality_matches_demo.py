@@ -28,7 +28,7 @@ import pytest
 from textual.widgets import TabbedContent
 
 from dev_org.tui import screens
-from dev_org.tui.quality import QualityTab
+from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests import shots
 from dev_org.tui.tests.test_top_matches_demo import _text
 from dev_org.tui.top import DevOrgTop

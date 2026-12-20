@@ -24,8 +24,9 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
-from dev_org.tui import quality_head, quality_rows
-from dev_org.tui.quality_table import QualityTable
+from dev_org.tui import quality_head
+from dev_org.tui.quality import rows as quality_rows
+from dev_org.tui.quality.table import QualityTable
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
