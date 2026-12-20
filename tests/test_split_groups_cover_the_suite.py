@@ -11,13 +11,13 @@ suite the way each CI group does and check the groups add up to the whole.
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 import re
 import subprocess
 import sys
 
 import pytest
+from _nested_run import plain_env
 
 from dev_org.commands import check
 
@@ -47,7 +47,7 @@ def _suite(folder: pathlib.Path) -> list[str]:
 
 
 def _collect(folder: pathlib.Path, args: str) -> list[str]:
-    env = {k: v for k, v in os.environ.items() if k not in {"PYTEST_ADDOPTS", "PYTEST_CURRENT_TEST"}}
+    env = {k: v for k, v in plain_env().items() if k != "PYTEST_CURRENT_TEST"}
     command = [
         sys.executable,
         "-m",

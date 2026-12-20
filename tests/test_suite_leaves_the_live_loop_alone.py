@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 import conftest
 import pytest
+from _nested_run import plain_env
 
 from dev_org import cli, loop_control, service
 from dev_org.state import forms
@@ -200,7 +201,7 @@ def test_a_read_of_the_operators_folder_fails_the_suite_by_name(
             *("--rootdir", str(suite), str(child)),
         ],
         cwd=suite,
-        env={**os.environ, "PYTHONPATH": path},
+        env={**plain_env(), "PYTHONPATH": path},
         capture_output=True,
         text=True,
         check=False,

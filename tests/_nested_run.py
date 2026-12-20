@@ -45,6 +45,19 @@ def isolated_env(tmp_path: pathlib.Path, base: dict[str, str] | None = None) -> 
     return env
 
 
+def plain_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """An environment for a child pytest, without the parent's worker and coverage options.
+
+    CI hands its own pytest options down (``-n auto --cov``). A child that
+    took them would write and combine coverage files in the same folder as
+    the parent run's workers, and on 20 December main went red when one
+    read another's half-written file (INTERNALERROR in coverage's sqlite).
+    A test that starts pytest itself passes this as the child's ``env``.
+    """
+    source = os.environ if base is None else base
+    return {k: v for k, v in source.items() if not k.startswith(PLUGIN_ENV_PREFIXES)}
+
+
 def child_pytest(
     env: dict[str, str], tmp_path: pathlib.Path, *arguments: str, timeout: float = 600
 ) -> subprocess.CompletedProcess[str]:
@@ -54,11 +67,7 @@ def child_pytest(
     so it never numbers or sweeps folders in the temp root the parent run uses.
     """
     own_temp = tmp_path / "child-temp"
-    # CI hands its own pytest options down (``-n auto --cov``). A child that
-    # took them would write and combine coverage files in the same folder as
-    # the parent run's workers, and on 20 December main went red when one
-    # read another's half-written file (INTERNALERROR in coverage's sqlite).
-    child_env = {k: v for k, v in env.items() if not k.startswith(PLUGIN_ENV_PREFIXES)}
+    child_env = plain_env(env)
     return subprocess.run(
         [
             sys.executable,

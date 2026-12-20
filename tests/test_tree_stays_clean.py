@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import _tree_guard
+from _nested_run import plain_env
 
 
 def _a_working_copy(root: Path) -> Path:
@@ -68,7 +69,7 @@ def test_a_suite_that_leaves_a_file_in_the_tree_fails_by_name(tmp_path: Path) ->
             *("--rootdir", str(root), "tests"),
         ],
         cwd=root,
-        env={**os.environ, "PYTHONPATH": path},
+        env={**plain_env(), "PYTHONPATH": path},
         capture_output=True,
         text=True,
         check=False,

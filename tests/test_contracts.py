@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from _nested_run import plain_env
+
 from dev_org.commands import check
 from dev_org.core.contracts import (
     CONTRACT_CHANGE_LABEL,
@@ -76,6 +78,7 @@ def _run(root: Path, tests: list[str]) -> int:
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:randomly", *tests],
         cwd=root,
+        env=plain_env(),
         capture_output=True,
         check=False,
     ).returncode
