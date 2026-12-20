@@ -27,7 +27,7 @@ Things to try:
 
 ## Stats tab (second demo, real data)
 
-`stats_demo.py` tries out a Stats tab next to History, drawn from dev-org's own record (the loop's trace and the pull requests on GitHub), not made-up data. Charts: merges (`v` switches between bars per hour and a curve of the estimated rate right now), pull requests by state, lanes in use, how deliveries end, time in each stage, and why issues are not picked. A panel under the chart names the bottleneck and where to look. `w` changes the window (24 h, 48 h, 7 days), `r` reads again.
+`stats_demo.py` tries out a Stats tab next to History, drawn from dev-org's own record (the loop's trace and the pull requests on GitHub), not made-up data. Charts: merges (`v` switches between bars per hour and a curve of the estimated rate right now), pull requests by state, lanes in use, how deliveries end, time in each stage, and why issues are not picked. Three more charts tell whether the work is effective, not only how much of it there is: merged per start (deliveries started, PRs merged, and issues started again), how long main stood red, and how failures were diagnosed (fixed in a PR, cause in an issue, or no cause found). A panel under the chart names the bottleneck and where to look, and its first line sets this window's figures beside the same span just before it. `w` changes the window (24 h, 48 h, 7 days), `r` reads again.
 
     uv run docs/design/tui-demo/stats_demo.py
 
