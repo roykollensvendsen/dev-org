@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 from dev_org import cli_view, hub_repo, loop_control, service
+from dev_org.attempts import settle
 from dev_org.core import board as board_core
 from dev_org.core import loop_handover
 from dev_org.core.flow import rate as flow_rate
@@ -237,8 +238,8 @@ def _settle(store: Store | None, attempt: Attempt, *, now: datetime) -> tuple[At
         events = store.events_for_attempt(attempt.id)
     except Exception:  # noqa: BLE001 - an unreadable log keeps the historical reading
         return attempt, True
-    answers = service.attempt_answers(events, now) if events else service.attempt_claim_live(attempt, now)
-    return service.settle_dead_attempt(store, attempt, now=now, answers=answers), answers
+    answers = settle.attempt_answers(events, now) if events else settle.attempt_claim_live(attempt, now)
+    return settle.settle_dead_attempt(store, attempt, now=now, answers=answers), answers
 
 
 # --------------------------------------------------------------------------
@@ -282,7 +283,7 @@ def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -
                 blocks["next"].append((issue, attempt, "died"))
                 continue
             live, _lane, _agent, _node, _model, _pr = _seam("_lane_facts")(store, attempt)
-            if not live or not service.attempt_running(attempt, now=now, answers=answers):
+            if not live or not settle.attempt_running(attempt, now=now, answers=answers):
                 # A stale session a restart left behind: the newest lifecycle
                 # marker closed it, so it is not a running lane (t-GH-607). It
                 # waits in NEXT for a pick, never counted as running capacity.
