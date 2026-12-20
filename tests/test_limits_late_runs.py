@@ -116,3 +116,43 @@ def test_the_loop_gives_issue_1699_more_time_after_two_late_runs(tmp_path: pathl
     )
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert evidence_split.time_split_issues(limits.parse_limits(""), ["1699"], trace) == ("1699",)
+
+
+#: The ten attempts lesson issue #2171 found running to the engine's time, by issue.
+_LESSON_2171_S = {
+    1699: 3508,
+    1701: 1597,
+    1702: 1306,
+    2045: 1382,
+    2115: 3200,
+    2134: 1195,
+    2141: 1333,
+    2142: 1602,
+    2144: 1395,
+    2147: 1585,
+}
+
+
+def test_the_loop_notices_each_issue_of_lesson_2171_and_splits_a_late_rerun(tmp_path: pathlib.Path) -> None:
+    """Each issue of lesson issue #2171 gets twice the time once noticed, and a late rerun is split."""
+    trace = tmp_path / "follow.jsonl"
+    base = limits.parse_limits('[limits]\nattempt_time = "22m"\n')
+    budget = flow_diagnosis.DEFAULT_BUDGET_S
+    for ran_s in _LESSON_2171_S.values():
+        # The run is noticed at once when it passed its whole time, else on a second late run.
+        assert limits.keeps_running_to_time([ran_s], budget) == (ran_s >= budget)
+        noticed = [ran_s] if ran_s >= budget else [ran_s, ran_s]
+        assert limits.keeps_running_to_time(noticed, budget)
+        assert limits.time_verdict(base, noticed, judged_s=budget) == "more"
+        assert limits.time_verdict(base, [*noticed, 2 * budget], judged_s=budget) == "split"
+    # Issue #1699 ran 1243 s and 1230 s, then 3508 s with twice the time: the split step asks for a split.
+    lines: list[str] = []
+    for n, (start, end) in enumerate(
+        (("06:00:00", "06:20:43"), ("10:00:00", "10:20:30"), ("11:00:00", "11:58:28")), start=1
+    ):
+        lines += _attempt_events(
+            1699, f"a-t-GH-1699-b{n}", f"2026-12-20T{start}+00:00", f"2026-12-20T{end}+00:00", pr=False
+        )
+    trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert flow_diagnosis.issue_durations(read_trace(trace), 1699) == [1243, 1230, 3508]
+    assert evidence_split.time_split_issues(base, ["1699"], trace) == ("1699",)
