@@ -59,14 +59,16 @@ def _coverage(cov: float | None) -> Text:
     return _num(f"{cov:.0f}", "green" if cov >= COVERED else "yellow" if cov >= HALF_COVERED else "red")
 
 
-def _count(value: int, colour: str) -> Text:
-    """A count coloured when it is not zero, dim when it is."""
+def _count(value: int | None, colour: str) -> Text:
+    """A count coloured when it is not zero, dim when it is, and a dash when it was not measured."""
+    if value is None:
+        return _num(NONE, "dim")
     return _num(value, colour if value else "dim")
 
 
 def cells(m: dict[str, Any]) -> list[Text]:
     """One module's cells, coloured as the demo colours them."""
-    abstract = m.get("abstractness") or 0.0
+    abstract = m.get("abstractness")
     return [
         Text(str(m["module"])[:26]),
         Text(str(m.get("layer", ""))),
