@@ -13,6 +13,12 @@ ADR-DEV-011 (placement follows responsibility) and ADR-DEV-012 (the core
 depends on contracts, never on concrete adapters), as
 `tests/test_architecture.py` enforces them.
 
+The state of the split was measured again on main at commit `7c4e7c90`
+(21 Dec 2026): the table of large files and the slice table below describe
+main at that commit. The section on the import graph and the list of where
+the modules sit inside the large files still describe `41513a6`, the
+starting point the slices worked from.
+
 `tests/test_module_map.py` reads the tables below: it checks that the
 table of large files names exactly the source files over 800 lines, that
 the proposed modules form no cycle, and that the slices wait only for
@@ -327,11 +333,12 @@ What became of the issues that existed when the map was drawn:
   `GitHubAdapter` and `AcpAdapter` turns some methods into functions that
   take the object's state. Tests that replace a method on the instance must
   follow it. Each class slice should first list those patches.
-- `AcpAdapter` (1251 lines) and the remaining runner core after D5 may
-  still exceed 800 lines; A2 and a later runner slice decide that from the
-  measured size, not from this map.
-- The map is drawn from main at `41513a6`. A slice that starts much later
-  re-reads its line ranges before moving anything.
+- The remaining runner core after D7 may still exceed 800 lines; D8
+  decides how to split it from the measured size, not from this map. A2
+  already brought `AcpAdapter` under 800 lines that way.
+- The map was drawn from main at `41513a6` and last measured at
+  `7c4e7c90`. A slice that starts later re-reads its line ranges before
+  moving anything.
 
 ## The module graph
 
