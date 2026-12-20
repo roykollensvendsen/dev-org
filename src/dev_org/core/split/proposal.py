@@ -510,7 +510,7 @@ def validate_proposal(  # noqa: PLR0913 - the BOARD-R29 inputs; keyword-only cal
             errors.extend(f"{fault} [rule: {name}]" for fault in faults)
     if errors:
         msg = "the split proposal does not cover the issue: " + "; ".join(errors)
-        raise SplitError(msg, step="check the proposal", rules=tuple(failed))
+        raise SplitError(msg, rules=tuple(failed))
 
 
 def build_surface_proposal(  # noqa: PLR0913 - the surface-grouping inputs; keyword-only callers
