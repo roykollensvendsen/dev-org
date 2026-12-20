@@ -55,10 +55,17 @@ SPARE_COLOURS: tuple[Rgb, ...] = (CYAN, GREEN, ORANGE, PURPLE, PINK, BLUE, YELLO
 
 
 def colours(names: list[str]) -> list[Rgb]:
-    """A colour for each name: its own if it has one, else a spare no other line here uses."""
-    out = [SERIES_COLOURS.get(n) for n in names]
-    spare = [c for c in SPARE_COLOURS if c not in out]
-    return [c or spare.pop(0) for c in out]
+    """A colour for each name: its own if it has one, else a spare no other line here uses.
+
+    A name whose own colour an earlier line here already took gets a spare too,
+    so two names that share a colour never meet in one chart.
+    """
+    own = [SERIES_COLOURS.get(n) for n in names]
+    spare = [c for c in SPARE_COLOURS if c not in own]
+    out: list[Rgb] = []
+    for colour in own:
+        out.append(colour if colour and colour not in out else spare.pop(0))
+    return out
 
 
 def _part(doc: dict[str, object], key: str) -> dict[str, Any]:
