@@ -42,7 +42,12 @@ def _busy_board() -> dict[str, Any]:
     return {
         "project": "demo",
         "issues": issues,
-        "loop": {"state": "running", "since": "2026-12-20T06:00:00Z", "needs_operator": True, "needs_asks": "Go?"},
+        "loop": {
+            "state": "running",
+            "since": "2026-12-20T06:00:00Z",
+            "needs_operator": True,
+            "needs_asks": "Go?",
+        },
         "sources": {"board": {"state": "ok"}, "log": {"state": "ok"}, "engine": {"state": "ok"}},
     }
 
@@ -68,9 +73,26 @@ def test_busy_board_status_answer_is_unchanged() -> None:
 
 def test_busy_board_next_answer_is_unchanged() -> None:
     data = _next_data(_busy_board(), NOW)
-    assert (data["pick"], data["why"], data["why_kind"], data["tied_count"]) == (4, "priority 1", "lowest_number", 2)
-    assert data["counts"] == {"running": 2, "checking": 1, "ready": 2, "waiting": 3, "failed": 1, "needs_you": 1}
-    assert data["by_cause"] == {"in_flight": [1, 2, 3], "waiting": [7, 8, 14], "needs_you": [14], "epic": [13]}
+    assert (data["pick"], data["why"], data["why_kind"], data["tied_count"]) == (
+        4,
+        "priority 1",
+        "lowest_number",
+        2,
+    )
+    assert data["counts"] == {
+        "running": 2,
+        "checking": 1,
+        "ready": 2,
+        "waiting": 3,
+        "failed": 1,
+        "needs_you": 1,
+    }
+    assert data["by_cause"] == {
+        "in_flight": [1, 2, 3],
+        "waiting": [7, 8, 14],
+        "needs_you": [14],
+        "epic": [13],
+    }
     assert _digest(data) == BUSY_NEXT
 
 

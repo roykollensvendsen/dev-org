@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from dev_org.voice.look import board
 from dev_org.voice.look.lines import _issue_line
 from dev_org.voice.look.records import (
     _PROJECT,
@@ -188,102 +189,36 @@ def _sorted_needs_issues(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _status_data(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
     """The object of ``dev-org status --json``, masked where a source is lost."""
     lost = _lost_names(snapshot)
-    issues = [issue for issue in _effective_issues(snapshot) if issue.get("state") != "epic"]
+    board_lost = "board" in lost
+    issues = board.open_issues(_effective_issues(snapshot))
     picked_issue = _pick_of(issues)
     picked = picked_issue.get("issue") if picked_issue else None
-    if "engine" in lost:
-        running = [issue for issue in issues if issue.get("state") in ("running", "quiet")]
-        running_objects: list[dict[str, Any]] = []
-        running_count: int | None = None
-    else:
-        running = [issue for issue in issues if issue.get("state") in ("running", "quiet")]
-        running.sort(key=lambda issue: (parse_time(issue.get("since")) is None, str(issue.get("since"))))
-        running_objects = [_issue_object(snapshot, issue, now, picked=picked) for issue in running]
-        running_count = len(running)
-    checking = [issue for issue in issues if issue.get("state") == "checking"]
-    following = [issue for issue in issues if issue.get("state") in ("ready", "waiting", "failed")]
-    following.sort(
-        key=lambda issue: (
-            0 if issue.get("state") == "ready" else 1,
-            issue.get("priority") if isinstance(issue.get("priority"), int) else 999,
-            int(issue.get("issue") or 0),
-        )
-    )
-    ready_issues = [issue for issue in following if issue.get("state") == "ready"]
-    waiting_issues = [issue for issue in following if issue.get("state") != "ready"]
-    midnight = now.astimezone(LOCAL_ZONE).replace(hour=0, minute=0, second=0, microsecond=0)
-    today_done = [
-        issue
-        for issue in issues
-        if issue.get("state") == "done"
-        and (parse_time(issue.get("since")) or now) >= midnight.astimezone(UTC)
-    ]
+
+    def objects(group: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [_issue_object(snapshot, issue, now, picked=picked) for issue in group]
+
+    running, running_part = board.running_part(issues, lost, objects)
     needs_entries = _needs_entries(snapshot, issues, now)
     needs_count = _needs_count(snapshot, issues)
     loop = snapshot.get("loop") or {}
-    log_lost = "log" in lost
-
-    def _ended_today(issue: dict[str, Any]) -> bool:
-        since = parse_time(issue.get("since"))
-        return since is not None and since >= midnight.astimezone(UTC)
-
-    today_failed = (
-        None
-        if log_lost
-        else sum(1 for issue in issues if issue.get("state") == "failed" and _ended_today(issue))
-    )
-    today_partial = (
-        None
-        if log_lost
-        else sum(1 for issue in issues if issue.get("state") == "partial" and _ended_today(issue))
-    )
     return {
         "schema": "dev-org.status.v1",
         "project": snapshot.get("project") or _PROJECT,
         "read_at": _iso(now),
         "needs_you_count": needs_count,
         "count_is_complete": not lost,
-        "open_count": len(issues) if "board" not in lost else None,
-        "loop": {
-            "state": loop.get("state"),
-            "since": loop.get("at") or loop.get("since"),
-            "why": loop.get("cause_detail"),
-            "cause_spoken": loop.get("cause_spoken"),
-            "cause_detail": loop.get("cause_detail"),
-        },
+        "open_count": board.masked(len(issues), lost=board_lost),
+        "loop": board.loop_part(loop),
         "sources": _source_objects(snapshot, now),
         "unreachable": _lost_list(snapshot),
-        "running": {"count": running_count, "limit": 2, "issues": running_objects},
-        "checking": {
-            "count": None if "board" in lost else len(checking),
-            "issues": [_issue_object(snapshot, issue, now, picked=picked) for issue in checking],
-        },
-        "next": {
-            "ready": None if "board" in lost else len(ready_issues),
-            "waiting": None if "board" in lost else len(waiting_issues),
-            "pick": picked if "board" not in lost else None,
-            "issues": [_issue_object(snapshot, issue, now, picked=picked) for issue in following],
-        },
-        "today": {
-            "merged": None if "board" in lost else len(today_done),
-            "failed": today_failed,
-            "partial": today_partial,
-            "issues": [_issue_object(snapshot, issue, now, picked=picked) for issue in today_done],
-        },
+        "running": running_part,
+        "checking": board.checking_part(issues, objects, board_lost=board_lost),
+        "next": board.next_part(issues, picked, objects, board_lost=board_lost),
+        "today": board.today_part(issues, lost, now, objects),
         "needs_you": {"count": needs_count, "issues": needs_entries},
-        "needs_items": [
-            {"issue": entry.get("issue"), "short_name": entry.get("short_name"), "title": entry.get("title")}
-            for entry in needs_entries
-            if entry.get("issue") is not None
-        ],
-        "waiting_for_loop": [
-            _issue_object(snapshot, issue, now, picked=picked)
-            for issue in issues
-            if issue.get("state") == "waiting" and issue.get("waiting_reason") == "loop"
-        ],
-        "was_running": [_issue_object(snapshot, issue, now, picked=picked) for issue in running]
-        if loop.get("state") == "lost"
-        else [],
+        "needs_items": board.needs_items(needs_entries),
+        "waiting_for_loop": objects(board.waiting_for_loop(issues)),
+        "was_running": objects(running) if loop.get("state") == "lost" else [],
     }
 
 
@@ -394,79 +329,26 @@ def _delivery_data(
 
 def _next_data(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
     """The pick, its reason, and every other open issue counted once (CLI-R21)."""
-    issues = [issue for issue in _effective_issues(snapshot) if issue.get("state") != "epic"]
     all_issues = _effective_issues(snapshot)
-    epic = [issue.get("issue") for issue in all_issues if issue.get("state") == "epic"]
-    ready = [issue for issue in issues if issue.get("state") == "ready"]
+    issues = board.open_issues(all_issues)
+    ready = board.in_states(issues, ("ready",))
     picked = _pick_of(issues)
-    why_kind: str | None = None
-    tied = 0
-    if picked is not None:
-        priority = picked.get("priority")
-        others = [issue for issue in ready if issue.get("issue") != picked.get("issue")]
-        tied = sum(1 for issue in ready if issue.get("priority") == priority)
-        if len(ready) == 1:
-            why_kind = "only_ready"
-        elif (
-            others
-            and isinstance(priority, int)
-            and all(
-                isinstance(issue.get("priority"), int) and priority < issue["priority"] for issue in others
-            )
-        ):
-            why_kind = "highest_priority"
-        else:
-            why_kind = "lowest_number"
-    loop_state = (snapshot.get("loop") or {}).get("state")
-    counts = {
-        "running": sum(1 for issue in issues if issue.get("state") in ("running", "quiet")),
-        "checking": sum(1 for issue in issues if issue.get("state") == "checking"),
-        "ready": max(len(ready) - (1 if picked else 0), 0),
-        "waiting": sum(1 for issue in issues if issue.get("state") == "waiting"),
-        "failed": sum(1 for issue in issues if issue.get("state") == "failed"),
-        "needs_you": sum(1 for issue in issues if isinstance(issue.get("needs"), dict)),
-    }
-    if picked is not None and picked.get("state") == "ready":
-        counts["ready"] = max(counts["ready"], 0)
+    why_kind = board.why_kind(picked, ready)
+    loop = snapshot.get("loop") or {}
     return {
         "schema": "dev-org.next.v1",
         "project": snapshot.get("project") or _PROJECT,
         "read_at": _iso(now),
         "pick": picked.get("issue") if picked else None,
-        "pick_issue": (
-            {
-                "issue": picked.get("issue"),
-                "short_name": picked.get("short_name"),
-                "title": picked.get("title"),
-                "priority": picked.get("priority"),
-                "state": "ready",
-            }
-            if picked
-            else None
-        ),
-        "why": (
-            "the only ready issue"
-            if why_kind == "only_ready"
-            else (picked.get("issue") and f"priority {picked.get('priority')}")
-            if picked
-            else None
-        ),
+        "pick_issue": board.pick_issue(picked),
+        "why": board.why_text(picked, why_kind),
         "why_kind": why_kind,
         "ready_count": len(ready),
-        "tied_count": tied,
-        "when": "at the next look, within 60s" if loop_state == "running" else "when the loop starts again",
-        "by_cause": {
-            "in_flight": [
-                issue.get("issue")
-                for issue in issues
-                if issue.get("state") in ("running", "quiet", "checking")
-            ],
-            "waiting": [issue.get("issue") for issue in issues if issue.get("state") == "waiting"],
-            "needs_you": [issue.get("issue") for issue in issues if isinstance(issue.get("needs"), dict)],
-            "epic": epic,
-        },
-        "counts": counts,
-        "loop": snapshot.get("loop") or {},
+        "tied_count": board.tied_count(picked, ready),
+        "when": board.next_when(loop.get("state")),
+        "by_cause": board.by_cause(issues, all_issues),
+        "counts": board.next_counts(issues, ready, picked),
+        "loop": loop,
         "unreachable": _lost_list(snapshot),
     }
 
