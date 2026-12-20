@@ -214,6 +214,7 @@ class QualityTab(Vertical, can_focus=True):
         if doc and self.reader is read_quality:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
             doc["history"] = await asyncio.to_thread(read_history)
+            doc["history_first"] = quality_hotspots.first_day(doc["history"])
         self.reading = False
         self.doc = doc
         self.draw_head()
@@ -264,6 +265,8 @@ class QualityTab(Vertical, can_focus=True):
             ]
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
+        if self.view == quality_hotspots.VIEW:
+            return list(quality_hotspots.columns(self.doc))
         if self.view in PLAIN_COLUMNS:
             return list(PLAIN_COLUMNS[self.view]())
         if self.view == LAYERS:
@@ -347,9 +350,7 @@ class QualityTab(Vertical, can_focus=True):
             self.query_one("#quality_why", Static).update(why)
 
     def why_line(self) -> str | Text:
-        """The line under the view: the hotspots' note, the ratchet's state, or the system's bottleneck."""
-        if self.view == quality_hotspots.VIEW and self.doc:
-            return quality_hotspots.note(self.doc)
+        """The line under the view: the ratchet's state, or the system's bottleneck."""
         if self.view == quality_trend.VIEW and self.doc:
             return quality_trend.ratchet(self.doc)
         return (
