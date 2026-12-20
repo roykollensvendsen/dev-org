@@ -930,20 +930,11 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
     return 1
 
 
-@with_attempt_tmp
-def _run_delivery(
-    args: argparse.Namespace,
-    *,
-    external_id: str,
-    _delivered: Callable[[dict[str, object]], None] | None = None,
-) -> int:
-    """Shared delivery setup and run; the exit code (it lives in the attempts module, issue #2209)."""
-    return _run.run_delivery(sys.modules[__name__], args, external_id=external_id, _delivered=_delivered)
-
-
-def _run_delivery_followed(args: argparse.Namespace, *, external_id: str) -> int:
-    """``dev-org deliver <issue> --wait``: the delivery, followed to its end."""
-    return _run.run_delivery_followed(sys.modules[__name__], args, external_id=external_id)
+# The engine run of a delivery is defined in the attempts module (issue #2209);
+# the service hands itself in as the seams that run reads at call time, and
+# the run keeps its attempt's own temporary folder.
+_run_delivery = with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
+_run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
