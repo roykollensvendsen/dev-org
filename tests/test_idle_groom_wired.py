@@ -27,14 +27,16 @@ BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n\n"
     "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
 )
+#: An issue to split: four criteria, so each part keeps two (issue #2097).
+SPLIT_BODY = BODY.replace("- [ ] 2. Two.\n", "- [ ] 2. Two.\n- [ ] 3. Three.\n- [ ] 4. Four.\n")
 ANSWER = (
     "```json\n"
     + json.dumps(
         {
             "issue": 9,
             "parts": [
-                {"part": 1, "criteria": [1], "title": "First half", "expected_files": ["src/x.py"]},
-                {"part": 2, "criteria": [2], "title": "Second half", "depends_on_parts": [1]},
+                {"part": 1, "criteria": [1, 2], "title": "First half", "expected_files": ["src/x.py"]},
+                {"part": 2, "criteria": [3, 4], "title": "Second half", "depends_on_parts": [1]},
             ],
         }
     )
@@ -69,7 +71,7 @@ class Engine:
 
 def split_issue() -> BoardIssue:
     labels = frozenset({"ready", "type:delivery", "prio:1", "needs:split"})
-    return BoardIssue(external_id="9", title="issue 9", labels=labels, body=BODY)
+    return BoardIssue(external_id="9", title="issue 9", labels=labels, body=SPLIT_BODY)
 
 
 def test_dev_org_work_loop_sets_an_idle_lane_that_writes_a_split_proposal(monkeypatch: pytest.MonkeyPatch):
@@ -116,7 +118,7 @@ def test_dev_org_work_loop_sets_an_idle_lane_that_writes_a_split_proposal(monkey
     assert SPLIT_MARKER in comment
     found = newest_proposal([comment])
     assert found is not None
-    assert [part.criteria for part in found[0].parts] == [(1,), (2,)]
+    assert [part.criteria for part in found[0].parts] == [(1, 2), (3, 4)]
     assert "Issue #9: issue 9" in engine.briefs[0]
 
 
@@ -132,7 +134,8 @@ def test_a_groom_need_gets_the_engine_s_sections_under_the_groom_marker():
     board = Board()
     proposer = GroomProposer(board, Engine("## Expected files\n\n- src/y.py\n"))
 
-    assert proposer(GroomNeed(split_issue(), "groom", ("Expected files",))) is True
+    groom_issue = BoardIssue(external_id="9", title="issue 9", labels=split_issue().labels, body=BODY)
+    assert proposer(GroomNeed(groom_issue, "groom", ("Expected files",))) is True
     [comment] = board.comments["9"]
     assert "- src/y.py" in comment
     assert comment.rstrip().endswith(GROOM_MARKER)

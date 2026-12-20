@@ -1,0 +1,86 @@
+"""Fit an engine's split proposal to the rule ``dev-org approve`` applies (issue #2097).
+
+An engine tends to give every criterion its own part, and ``approve``
+refuses any part that keeps fewer than two criteria. Before the proposer
+posts a proposal, :func:`join_thin_parts` joins each such part with a
+neighbour, and :func:`check_fits` runs the very check ``approve`` runs
+(:func:`~dev_org.core.split.proposal.validate_proposal`), so a proposal that
+can never be carried out is refused here instead of posted.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from dev_org.core.backlog_groom import SplitProposalRefusedError
+from dev_org.core.slice_parser import parse_slice
+from dev_org.core.split.proposal import MAX_CRITERIA, MIN_CRITERIA, SplitError, validate_proposal
+
+if TYPE_CHECKING:
+    from dev_org.core.split.proposal import SplitPart, SplitProposal
+
+
+def _merged(first: SplitPart, second: SplitPart) -> SplitPart:
+    """One part holding both parts' criteria, files and dependencies; ``first`` names it."""
+    return replace(
+        first,
+        criteria=tuple(sorted({*first.criteria, *second.criteria})),
+        depends_on=tuple(dict.fromkeys((*first.depends_on, *second.depends_on))),
+        depends_on_parts=tuple(dict.fromkeys((*first.depends_on_parts, *second.depends_on_parts))),
+        expected_files=tuple(dict.fromkeys((*first.expected_files, *second.expected_files))),
+        rules=tuple(dict.fromkeys((*first.rules, *second.rules))),
+    )
+
+
+def _neighbour(parts: list[SplitPart], index: int) -> int:
+    """The index of the neighbour a thin part joins: the one that keeps it at 3 or fewer."""
+    size = len(parts[index].criteria)
+    candidates = [i for i in (index - 1, index + 1) if 0 <= i < len(parts)]
+    fitting = [i for i in candidates if size + len(parts[i].criteria) <= MAX_CRITERIA]
+    return (fitting or candidates)[0]
+
+
+def _renumbered(parts: list[SplitPart], joined: dict[int, int]) -> tuple[SplitPart, ...]:
+    """Number the parts 1..N again, pointing every dependency at the part it now lies in."""
+    new_number = {part.part: position for position, part in enumerate(parts, start=1)}
+    for old, into in joined.items():
+        new_number[old] = new_number[into]
+    result = []
+    for part in parts:
+        number = new_number[part.part]
+        depends = tuple(dict.fromkeys(new_number.get(d, d) for d in part.depends_on_parts))
+        result.append(replace(part, part=number, depends_on_parts=tuple(d for d in depends if d != number)))
+    return tuple(result)
+
+
+def join_thin_parts(proposal: SplitProposal) -> SplitProposal:
+    """The proposal with every part of fewer than two criteria joined with a neighbour.
+
+    A thin part joins the part before it, or the one after it when that keeps
+    the joined part at three criteria or fewer; the earlier part's title
+    stays. Parts are numbered 1..N again afterwards.
+    """
+    parts = list(proposal.parts)
+    joined: dict[int, int] = {}
+    while len(parts) > 1:
+        thin = next((i for i, part in enumerate(parts) if len(part.criteria) < MIN_CRITERIA), None)
+        if thin is None:
+            break
+        other = _neighbour(parts, thin)
+        low, high = sorted((thin, other))
+        joined[parts[high].part] = parts[low].part
+        for old, into in joined.items():
+            if into == parts[high].part:
+                joined[old] = parts[low].part
+        parts[low : high + 1] = [_merged(parts[low], parts[high])]
+    return replace(proposal, parts=_renumbered(parts, joined))
+
+
+def check_fits(proposal: SplitProposal, *, issue: int, body: str) -> None:
+    """Raise :class:`SplitProposalRefusedError` when ``dev-org approve`` would refuse the proposal."""
+    total = len(parse_slice(body).criteria)
+    try:
+        validate_proposal(proposal, issue=issue, total_criteria=total)
+    except SplitError as error:
+        raise SplitProposalRefusedError([str(error)]) from error
