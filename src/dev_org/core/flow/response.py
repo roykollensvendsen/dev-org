@@ -47,6 +47,10 @@ _TITLES: dict[str, str] = {
     "repicked-with-ready-pr": "Lesson: an issue with a ready PR is picked again",
     "guard-ended-delivery": "Lesson: a guard refusal ends the delivery",
     "lanes-idle": "Lesson: lanes stand idle while work waits",
+    "merge-conflict-at-head": "Lesson: a conflict at the queue's head holds green PRs",
+    "merge-red-past-limit": "Lesson: a red ready pull request waits too long",
+    "merge-ready-passed-over": "Lesson: a green ready pull request is passed over",
+    "merge-hold-put-back": "Lesson: the loop puts back a label a person removed",
 }
 
 #: The hidden line that names a lesson issue's finding kind.
@@ -81,6 +85,22 @@ _CRITERIA: dict[str, tuple[str, ...]] = {
     "lanes-idle": (
         "The resource the lanes waited for is freed or raised.",
         "A test shows the loop no longer leaves lanes idle for it.",
+    ),
+    "merge-conflict-at-head": (
+        "A conflicting pull request at the head of the queue no longer holds green ones behind it.",
+        "A test replays the records in the evidence and sees the green pull request merged.",
+    ),
+    "merge-red-past-limit": (
+        "A ready pull request that stays red past the limit is handed back or drafted.",
+        "A test replays the records in the evidence and sees it acted on.",
+    ),
+    "merge-ready-passed-over": (
+        "A green, ready pull request is merged on the next merge pass.",
+        "A test replays the records in the evidence and sees it merged.",
+    ),
+    "merge-hold-put-back": (
+        "The loop never puts back a label a person removed from a pull request.",
+        "A test replays the records in the evidence and sees the label stay off.",
     ),
 }
 _FALLBACK = (
@@ -219,6 +239,8 @@ def _evidence(finding: Finding) -> str:
 
 
 def _covers(finding: Finding) -> str:
+    if finding.subjects and not finding.issues:
+        return f"Covers {', '.join(finding.subjects)} ({finding.minutes} minutes)."
     issues = ", ".join(f"issue #{n}" for n in finding.issues) or "no issue named"
     return f"Covers {issues} ({len(finding.attempts)} attempts)."
 
