@@ -22,6 +22,12 @@ REVIEW_HEADING = "## Review to answer"
 REVIEW_EVENT = "loop.retry_after_review"
 #: The event a conflict with main writes when it goes back to the engine.
 CONFLICT_EVENT = "loop.retry_after_conflict"
+#: The event a person's ``likeness:no`` writes when the PR goes back to the engine (issue #2191).
+LIKENESS_EVENT = "loop.retry_after_likeness"
+#: The hidden line the merge pass's likeness send-back comment carries, with the head it was made on.
+LIKENESS_MARK = "<!-- dev-org:likeness-return head="
+#: The heading the person's likeness comment is put under in the re-delivery's brief.
+LIKENESS_HEADING = "## Likeness to fix"
 
 
 @dataclass(frozen=True)
