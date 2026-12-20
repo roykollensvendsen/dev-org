@@ -188,14 +188,17 @@ class QualityTab(Vertical, can_focus=True):
             column.label = quality_modules.header(index, self.sort_on)
         self.draw()
 
+    def view_rows(self) -> list[tuple[str, list[Any]]]:
+        """The chosen view's rows: the modules sorted, or the tree of layers."""
+        if self.view == "Modules":
+            return list(quality_modules.rows(self.doc, self.sort_on))
+        return list(quality_rows.tree(self.doc, self.open_layers))
+
     def draw(self) -> None:
         """Draw the view's rows from the document, keeping the cursor on the row it was on."""
         table = self.query_one("#quality_t", DataTable)
         here = self.keys[table.cursor_row] if 0 <= table.cursor_row < len(self.keys) else "system"
-        if self.view == "Modules":
-            rows = quality_modules.rows(self.doc, self.sort_on)
-        else:
-            rows = quality_rows.tree(self.doc, self.open_layers)
+        rows = self.view_rows()
         table.clear()
         for key, cells in rows:
             table.add_row(*cells, key=key)
