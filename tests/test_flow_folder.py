@@ -7,6 +7,7 @@ findings it gave from the old ``flow_diagnosis`` module.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -69,10 +70,33 @@ def test_the_flow_files_live_in_their_own_folder() -> None:
     assert not (CORE / "flow.py").exists()
 
 
+#: Evidence keys added after the move (issue #2202): a merge stall's age and records.
+ADDED_SINCE = ("age_minutes", "records")
+
+
+def _as_before(line: str) -> str:
+    """A printed line without the evidence keys added since the move."""
+    head, sep, body = line.partition("evidence: ")
+    if not sep:
+        return line
+    evidence = {k: v for k, v in json.loads(body).items() if k not in ADDED_SINCE}
+    return head + sep + json.dumps(evidence, sort_keys=True)
+
+
 def test_diagnosis_of_a_recorded_trace_is_unchanged_by_the_move() -> None:
     until = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)
     result = diagnose(follow_trace.read_trace(TRACE), since=until - timedelta(hours=1), until=until)
-    assert diagnose_command.lines(result) == PRINTED_BEFORE_THE_MOVE
+    printed = [_as_before(line) for line in diagnose_command.lines(result)]
+    assert printed == [_as_before(line) for line in PRINTED_BEFORE_THE_MOVE]
+
+
+def test_the_replayed_merge_stall_shows_its_age_and_records() -> None:
+    until = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)
+    result = diagnose(follow_trace.read_trace(TRACE), since=until - timedelta(hours=1), until=until)
+    head = next(f for f in result.findings if f.kind == "merge-conflict-at-head")
+    assert head.evidence["age_minutes"] == 54
+    assert isinstance(head.evidence["records"], list)
+    assert len(head.evidence["records"]) == 6
 
 
 def test_the_event_log_view_stays_importable_from_the_folder() -> None:
