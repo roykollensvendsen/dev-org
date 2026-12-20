@@ -76,7 +76,7 @@ def test_the_complexity_view_joins_complex_long_and_wide_functions() -> None:
     assert len(times) == len(("c", "down", "down", "c", "c"))
 
 
-@pytest.mark.xfail(strict=True, reason="the first c takes 0.14 s, over TUI-17 0.1 s: issue #1699")
+@pytest.mark.xfail(strict=True, reason="the first c takes 0.14 to 0.15 s, over TUI-17 0.1 s: issue #1699")
 def test_switching_to_complexity_and_moving_a_row_stays_inside_a_tenth_of_a_second() -> None:
     doc = core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter())
     keys = ["c", "down", "down", "end", "home", "c", "c"]
