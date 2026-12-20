@@ -76,7 +76,8 @@ async def wait_and_commit(
     deadline = time.monotonic() + budget_s
     git = watch.git
     # The delivery branch is created from origin/main, never by resetting
-    # local main (delivery.py _ensure_clean_workspace, issue #173). So the
+    # local main (core/workspace/worktrees.py ensure_clean_workspace, which
+    # the runner's _ensure_clean_workspace calls, issue #173). So the
     # "did the engine commit?" baseline must also be origin/main when a
     # remote exists; a stale local main would make head != base_sha at
     # session start, journaling the base commit as the engine's own and
