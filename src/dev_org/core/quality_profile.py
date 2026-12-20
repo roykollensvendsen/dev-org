@@ -20,13 +20,13 @@ if TYPE_CHECKING:
 SETTINGS_FILE = ".devorg/quality.toml"
 
 _CLEAN_MEMBERS = {
-    # The store of records; its one reach up to the core's record type is real.
+    # The store of records, and the generation record's shape (issue #2229).
     "state": "state",
     "policy": "policy",
     "agents": "agents",
     "gateway": "gateway",
     "providers": "machines",
-    # Runs work on a node; its reach up to the core's limits is real.
+    # Runs work on a node; it reads its places from below the core (issue #2239).
     "runtime": "machines",
     "core": "core",
     # Composes the loop's services; its reach up to the shell helper is real.
@@ -88,7 +88,6 @@ _CLEAN_MEMBERS = {
         "lifecycle",
         "slice_parser",
         "verdicts",
-        "record",
         "actual_files",
         "dependency_graph",
         "junit_results",
