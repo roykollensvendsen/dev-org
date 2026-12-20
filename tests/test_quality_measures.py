@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org.agents import quality_python
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality
+from dev_org.tui import quality_modules
 from dev_org.tui.quality import rows as table_rows
 
 if TYPE_CHECKING:
@@ -113,3 +114,29 @@ def test_the_bottleneck_line_names_the_zone_of_pain_and_sdp_like_the_demo(tmp_pa
     )
     doc["system"]["grades"] = {"coupling": "C", "complexity": "A"}
     assert "1 in the zone of pain" in table_rows.bottleneck(doc)
+
+
+#: The Modules table's room at 150 columns: the tab's margin and the scroll bar take 4 of them.
+ROOM_AT_150 = 150 - 4
+#: Each cell has one column of padding on either side.
+PADDING = 2
+
+
+def test_the_modules_table_header_reads_noqa_in_full_at_150_columns() -> None:
+    for sort_on in range(len(quality_modules.COLUMNS)):
+        heads = quality_modules.headers(sort_on)
+        assert sum(w + PADDING for _, w in heads) <= ROOM_AT_150
+        last, room = heads[-1]
+        assert last.plain.startswith("noqa")
+        assert room >= len(last.plain)
+
+
+def test_the_modules_table_shows_the_new_measures(tmp_path: Path) -> None:
+    doc = _measure(tmp_path)
+    labels = [c.label for c in quality_modules.COLUMNS]
+    cells = dict(quality_modules.rows(doc))
+    base = dict(zip(labels, cells["level 0/base"], strict=True))
+    assert base["A"].plain == "0.50"
+    assert base["D"].plain == "0.50"
+    assert base["SDP"].plain == "0"
+    assert base["noqa"].plain == "0"
