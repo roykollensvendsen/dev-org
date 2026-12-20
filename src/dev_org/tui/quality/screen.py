@@ -25,6 +25,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
 from dev_org.tui import quality_head
+from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality import rows as quality_rows
@@ -39,6 +40,10 @@ if TYPE_CHECKING:
 READ_AFTER_S = 0.05
 #: The view of the numbered layer grid (TUI-15).
 LAYERS = "Layers & cycles"
+#: The view of the worst functions (issue #1699).
+COMPLEXITY = "Complexity"
+#: The views that sort, each with its module of columns, rows and headers (TUI-13).
+SORTED: dict[str, Any] = {"Modules": quality_modules, COMPLEXITY: quality_complexity}
 
 
 def checkout() -> Path | None:
@@ -87,6 +92,8 @@ class Explain(ModalScreen[None]):
             yield Static(Text("Quality: what you see", style="bold"))
             if self.view == LAYERS:
                 yield Static(quality_layers.notes(self.doc))
+            elif self.view == COMPLEXITY:
+                yield Static(quality_complexity.explain(self.doc))
             else:
                 yield Static(quality_rows.explain(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
@@ -117,7 +124,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("S", "sort(-1)", "sort ←"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
-    BUILT = ("Summary", "Modules", LAYERS)
+    BUILT = ("Summary", "Modules", COMPLEXITY, LAYERS)
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -129,10 +136,12 @@ class QualityTab(Vertical, can_focus=True):
         self.reading = False
         self.why = ""
         self.view = "Summary"
-        self.sort_on = quality_modules.SORT_ON
+        self.sort_on = {name: view.SORT_ON for name, view in SORTED.items()}
         self.rested = 0  # the last grid row the cursor rested on, to tell its way
         self.grid = quality_layers.Grid()
         self.grid_of: dict[str, Any] | None = None  # the document the grid was built from
+        self.built: dict[tuple[str, int], list[tuple[str, list[Any]]]] = {}  # sorted rows, by view and column
+        self.rows_of: dict[str, Any] | None = None  # the document those rows were built from
 
     def compose(self) -> ComposeResult:
         """A title, the tree, and the line naming the bottleneck."""
@@ -170,7 +179,11 @@ class QualityTab(Vertical, can_focus=True):
 
     def draw_head(self) -> None:
         """The line of views with the chosen one marked, and the chosen view's title."""
-        titles = {"Modules": quality_modules.title(self.doc), LAYERS: quality_layers.TITLE}
+        titles = {
+            "Modules": quality_modules.title(self.doc),
+            COMPLEXITY: quality_complexity.title(self.doc),
+            LAYERS: quality_layers.TITLE,
+        }
         text = titles.get(self.view, quality_head.TITLE)
         self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
 
@@ -188,30 +201,31 @@ class QualityTab(Vertical, can_focus=True):
         self.draw()
 
     def action_sort(self, by: int) -> None:
-        """'s' sorts Modules on the next column, 'S' on the previous; the cursor stays on its module."""
-        if self.view != "Modules":
+        """'s' sorts a sorted view on the next column, 'S' on the previous; the cursor stays on its row."""
+        view = SORTED.get(self.view)
+        if view is None:
             return
-        self.sort_on = quality_modules.step(self.sort_on, by)
+        on = self.sort_on[self.view] = view.step(self.sort_on[self.view], by)
         table = self.query_one("#quality_t", DataTable)
         for index, column in enumerate(table.columns.values()):
-            column.label = quality_modules.header(index, self.sort_on)
+            column.label = view.header(index, on)
         self.draw()
 
     def view_columns(self) -> list[tuple[Text | str, int]]:
         """The chosen view's column headers and widths."""
-        if self.view == "Modules":
-            return [
-                (quality_modules.header(i, self.sort_on), w)
-                for i, (_, w, _) in enumerate(quality_modules.COLUMNS)
-            ]
+        view = SORTED.get(self.view)
+        if view is not None:
+            on = self.sort_on[self.view]
+            return [(view.header(i, on), w) for i, (_, w, _) in enumerate(view.COLUMNS)]
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
 
     def view_rows(self) -> list[tuple[str, list[Any]]]:
-        """The chosen view's rows: the modules sorted, the layer grid, or the tree of layers."""
-        if self.view == "Modules":
-            return list(quality_modules.rows(self.doc, self.sort_on))
+        """The chosen view's rows: modules or functions sorted, the layer grid, or the tree of layers."""
+        view = SORTED.get(self.view)
+        if view is not None:
+            return self.sorted_rows(view)
         if self.view == LAYERS:
             return self.layer_grid().rows
         return list(quality_rows.tree(self.doc, self.open_layers))
@@ -245,6 +259,19 @@ class QualityTab(Vertical, can_focus=True):
             self.rested = first
             table.move_cursor(row=first)
 
+    def sorted_rows(self, view: Any) -> list[tuple[str, list[Any]]]:
+        """A sorted view's rows, built once per document and column.
+
+        The same cells come back on a return to the view, so the table reuses
+        their drawing instead of drawing every visible cell again (TUI-17).
+        """
+        if self.rows_of is not self.doc:
+            self.built, self.rows_of = {}, self.doc
+        key = (self.view, self.sort_on[self.view])
+        if key not in self.built:
+            self.built[key] = list(view.rows(self.doc, key[1]))
+        return self.built[key]
+
     def layer_grid(self) -> quality_layers.Grid:
         """The layer grid of the document shown, built once per document."""
         if self.grid_of is not self.doc:
@@ -267,14 +294,20 @@ class QualityTab(Vertical, can_focus=True):
             table.display = True
             if self.has_focus:
                 table.focus()
-        why = (
-            quality_rows.bottleneck(self.doc)
-            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
-        )
+        why = self.below()
         if why != self.why:
             # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
             self.why = why
             self.query_one("#quality_why", Static).update(why)
+
+    def below(self) -> str:
+        """The lines under the table: how CC spreads on Complexity, else the bottleneck."""
+        if self.view == COMPLEXITY:
+            return quality_complexity.spread(self.doc)
+        return (
+            quality_rows.bottleneck(self.doc)
+            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
+        )
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:
