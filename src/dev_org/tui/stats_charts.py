@@ -188,7 +188,7 @@ def draw_yield(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
         return
     if curve:
         ratio = [m / s if s else 0 for s, m in zip(started, merged, strict=True)]
-        plt.plot(xs, ratio, marker="braille", label="merged per start", color="green")
+        plt.plot(xs, ratio, marker="braille", label="merged per start", color=GREEN)
         plt.hline(1, "gray")
         plt.ylim(0, max([*ratio, 1.2]))
         plt.ylabel(f"merged per start, per {block} h (line: 1)")
@@ -199,7 +199,7 @@ def draw_yield(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
         [started, merged, again],
         labels=["started", "merged", "issue started again"],
         width=block * 0.7,
-        color=["cyan", "green", "orange"],
+        color=[CYAN, GREEN, ORANGE],
     )
     plt.ylabel(f"per {block} h")
 
@@ -209,7 +209,7 @@ def draw_red(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
     del curve  # always bars, as in the demo
     plt = plot.plt
     ys = [float(m) for m in _part(doc, "red").get("minutes", [])]
-    plt.bar(_hour_xs(len(ys)), ys, label="minutes main was red", width=0.8, color="red")
+    plt.bar(_hour_xs(len(ys)), ys, label="minutes main was red", width=0.8, color=RED)
     plt.ylim(0, 60)
     plt.ylabel("minutes in the hour")
 
@@ -228,10 +228,10 @@ def draw_diagnosed(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) ->
         parts,
         labels=["fixed in a PR", "cause in an issue", "no cause found"],
         width=block * 0.55,
-        color=["green", "yellow", "red"],
+        color=[GREEN, YELLOW, RED],
     )
     failed = [int(n) for n in part.get("failures", [])]
-    plt.plot(xs, failed, marker="braille", label="failures", color="gray")
+    plt.plot(xs, failed, marker="braille", label="failures", color=GREY)
     plt.ylabel(f"per {block} h")
 
 
