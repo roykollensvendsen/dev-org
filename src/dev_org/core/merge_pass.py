@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
-from dev_org.core import likeness_screens
+from dev_org.core import likeness_refusal, likeness_screens
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -169,6 +169,10 @@ def hold_for_likeness(
             shaped.append(snapshot)
             continue
         head = str(snapshot.get("head_sha") or snapshot.get("headRefOid") or "")
+        if likeness_refusal.refused(snapshot, memory, gateway, record):
+            announced.discard(number)  # issue #2191: after the next push it waits anew
+            shaped.append(_held(snapshot, gateway, drawing))
+            continue
         if _approved(snapshot, head, memory, gateway, record):
             announced.discard(number)
             shaped.append(snapshot)
@@ -180,16 +184,21 @@ def hold_for_likeness(
                 continue
             announced.add(number)
             _emit(record, "merge.waits_for_likeness", {"pr": number, "file": drawing})
-        if snapshot.get("auto_merge_armed"):
-            _call(gateway, "disarm_auto_merge", pr=number)
-        # The merge message names the view wait, not needs:human, unless the operator's own
-        # hold is also on the PR (issue #1341).
-        by_hand = bool(snapshot.get("needs_human")) or _NEEDS_HUMAN in _labels(snapshot)
-        held = {"needs_human": True, "likeness_wait": not by_hand, "likeness_file": drawing}
-        shaped.append({**snapshot, **held, "auto_merge_armed": False})
+        shaped.append(_held(snapshot, gateway, drawing))
     memory["announced"] = sorted(announced)
     _save(path, memory)
     return shaped
+
+
+def _held(snapshot: Mapping[str, object], gateway: object, drawing: str) -> dict[str, object]:
+    """The snapshot handed to the merge gates as held, its auto-merge disarmed."""
+    if snapshot.get("auto_merge_armed"):
+        _call(gateway, "disarm_auto_merge", pr=str(snapshot.get("number") or snapshot.get("pr") or ""))
+    # The merge message names the view wait, not needs:human, unless the operator's own
+    # hold is also on the PR (issue #1341).
+    by_hand = bool(snapshot.get("needs_human")) or _NEEDS_HUMAN in _labels(snapshot)
+    held = {"needs_human": True, "likeness_wait": not by_hand, "likeness_file": drawing}
+    return {**snapshot, **held, "auto_merge_armed": False}
 
 
 def _approved(
@@ -344,7 +353,9 @@ def _load(path: Path) -> dict[str, Any]:
     labelled = data.get("labelled_at") if isinstance(data, dict) else None
     diffs = data.get("view_diffs") if isinstance(data, dict) else None
     announced = data.get("announced") if isinstance(data, dict) else None
+    refused = data.get("refused_at") if isinstance(data, dict) else None
     return {
+        "refused_at": {str(k): str(v) for k, v in refused.items()} if isinstance(refused, dict) else {},
         "labelled_at": {str(k): str(v) for k, v in labelled.items()} if isinstance(labelled, dict) else {},
         "view_diffs": {str(k): str(v) for k, v in diffs.items()} if isinstance(diffs, dict) else {},
         "announced": [str(n) for n in announced] if isinstance(announced, list) else [],

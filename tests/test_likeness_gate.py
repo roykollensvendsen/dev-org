@@ -14,8 +14,12 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.core.board import BoardIssue
+from dev_org.core.likeness_refusal import REFUSED_LABEL
 from dev_org.core.merge import MergeService, MergeState
 from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
+from dev_org.core.sent_back import LIKENESS_EVENT
+from dev_org.gateway.github_sent_back import sent_back_source
 
 if TYPE_CHECKING:
     import pytest
@@ -31,6 +35,7 @@ class FakeGitHub:
         self.files: dict[str, list[str]] = {}
         self.patches: dict[str, dict[str, str]] = {}
         self.calls: list[tuple[str, str]] = []
+        self.comments: dict[str, list[str]] = {}
 
     def add(self, number: str, files: list[str], *, labels: tuple[str, ...] = (), head: str = "a1") -> None:
         self.prs[number] = {
@@ -75,6 +80,19 @@ class FakeGitHub:
         current = self.prs[pr]["labels"]
         assert isinstance(current, list)
         self.prs[pr]["labels"] = [label for label in current if label not in labels]
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        return list(self.comments.get(external_id, []))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.setdefault(external_id, []).append(body)
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.calls.append((f"label {label}", external_id))
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        del pr
+        return []
 
 
 def _pass(github: FakeGitHub, state_path: Path, events: list[tuple[str, dict[str, object]]]) -> str | None:
@@ -257,3 +275,50 @@ def test_dev_org_never_adds_the_likeness_label() -> None:
             if LIKENESS_LABEL in text or "LIKENESS_LABEL" in text:
                 offenders.append(f"{path.relative_to(SRC)}:{node.lineno}")
     assert offenders == []
+
+
+def _refused_view_pr(github: FakeGitHub) -> None:
+    """PR #100 of issue #99 changes the view; a person marked it not alike, with a comment."""
+    github.add("100", ["src/dev_org/tui/stats.py"], labels=(REFUSED_LABEL,), head="a1")
+    github.prs["100"]["branch"] = "devorg/99-ratchet-view"
+    github.comments["100"] = ["The demo draws the Ratchet view as a chart, not a table."]
+
+
+def test_likeness_no_hands_the_pr_back_with_the_persons_comment(tmp_path: Path) -> None:
+    """Issue #2191: ``likeness:no`` sends the PR back to its delivery, as a failed check does."""
+    github = FakeGitHub()
+    _refused_view_pr(github)
+    events: list[tuple[str, dict[str, object]]] = []
+
+    assert _pass(github, tmp_path / "likeness.json", events) is None
+    assert _pass(github, tmp_path / "likeness.json", events) is None  # sent back once, still held
+
+    comment = "The demo draws the Ratchet view as a chart, not a table."
+    assert [p for e, p in events if e == "merge.likeness_refused"] == [{"pr": "100", "comment": comment}]
+    assert ("label ready", "GH-99") in github.calls
+    board = BoardIssue(external_id="GH-99", title="Ratchet view", has_open_pr=True)
+    sent = sent_back_source(lambda: github)(board)
+    assert sent is not None
+    assert sent.event == LIKENESS_EVENT
+    assert sent.pr == "100"
+    assert comment in sent.review.body
+    assert ("arm", "100") not in github.calls
+
+
+def test_push_after_likeness_no_takes_it_off_and_waits_for_a_new_check(tmp_path: Path) -> None:
+    """Issue #2191: the delivery's next push lifts ``likeness:no``; the PR waits for a person again."""
+    github = FakeGitHub()
+    _refused_view_pr(github)
+    state = tmp_path / "likeness.json"
+    events: list[tuple[str, dict[str, object]]] = []
+    _pass(github, state, events)
+
+    github.prs["100"]["head_sha"] = "b2"  # the delivery answered with a new push
+    assert _pass(github, state, events) is None
+
+    assert ("unlabel", "100") in github.calls
+    assert REFUSED_LABEL not in github.prs["100"]["labels"]  # type: ignore[operator]
+    assert ("merge.likeness_refusal_lifted", {"pr": "100", "head_sha": "b2"}) in events
+    assert ("merge.waits_for_likeness", {"pr": "100", "file": "src/dev_org/tui/stats.py"}) in events
+    board = BoardIssue(external_id="GH-99", title="Ratchet view", has_open_pr=True)
+    assert sent_back_source(lambda: github)(board) is None
