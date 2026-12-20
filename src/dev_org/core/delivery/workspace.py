@@ -49,6 +49,9 @@ KEEP_FAILED_EVENT: Final = "work.keep_failed"
 MOVED_ASIDE_EVENT: Final = "workspace.moved_aside"
 _BROKEN_LINK: Final = "its .git file points at a worktree record git no longer has"
 
+#: How many names one keep tries before it lets ``git tag`` report the clash.
+_TAG_TRIES: Final = 100
+
 _IDENTITY: Final = ("-c", "user.name=dev-org", "-c", "user.email=dev-org@localhost")
 
 
@@ -83,9 +86,23 @@ def keep_loose_work(git: Git, folder: pathlib.Path, issue: str, now: datetime) -
     code, ahead = git(folder, ("rev-list", "--count", "HEAD", "--not", "--remotes"))
     if not dirty and code == 0 and ahead.strip() == "0":
         return None
-    tag = f"partial/GH-{issue}/{now.strftime('%Y%m%dT%H%M%SZ')}"
+    tag = _free_tag(git, folder, f"partial/GH-{issue}/{now.strftime('%Y%m%dT%H%M%SZ')}")
     _must(git, folder, ("tag", tag, "HEAD"))
     return tag
+
+
+def _free_tag(git: Git, folder: pathlib.Path, base: str) -> str:
+    """The first of ``base``, ``base-2``, ``base-3``... no tag holds yet.
+
+    One round reads the clock once, so two worktrees of the same issue swept in
+    that round get the same moment; the repository is shared, so the second
+    plain name is already taken (issue #1668's two worktrees, 20 Dec).
+    """
+    for n in range(1, _TAG_TRIES + 1):
+        name = base if n == 1 else f"{base}-{n}"
+        if git(folder, ("rev-parse", "-q", "--verify", f"refs/tags/{name}"))[0] != 0:
+            return name
+    return base  # every try was taken: let git tag fail and report it
 
 
 def _must(git: Git, folder: pathlib.Path, args: tuple[str, ...]) -> str:

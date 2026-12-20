@@ -176,3 +176,26 @@ def test_the_loop_round_removes_nothing_when_open_issues_cannot_be_read(tmp_path
     assert WorkspaceRound(work, lambda: None, lambda *_: None)(NOW) == 0
 
     assert folder.exists()
+
+
+def test_two_worktrees_of_one_issue_each_keep_their_work_in_one_round(tmp_path: pathlib.Path) -> None:
+    # On 20 Dec, issue #1668 had two worktrees, 1668-the-quality-tab-s-summary and
+    # 1668-the-quality-tab-shows-grades. One round's clock is fixed, so both were
+    # given partial/GH-1668/20261220T041429Z; the second git tag found the name
+    # taken in the shared repository and wrote work.keep_failed.
+    main, work = _repo(tmp_path)
+    first = _workspace(main, work, "1668-the-quality-tab-s-summary")
+    second = _workspace(main, work, "1668-the-quality-tab-shows-grades")
+    (first / "summary.txt").write_text("loose\n")
+    (second / "grades.txt").write_text("loose\n")
+    sweep, events = _sweep(work, {"1668"}, set())
+
+    assert sweep.remove_issue("1668") == 2, events
+
+    assert not first.exists()
+    assert not second.exists()
+    assert [kind for kind, _ in events] == [REMOVED_EVENT, REMOVED_EVENT]
+    tags = [str(payload["kept_tag"]) for _, payload in events]
+    assert tags == ["partial/GH-1668/20261219T013800Z", "partial/GH-1668/20261219T013800Z-2"]
+    assert "summary.txt" in _git(main, "ls-tree", "--name-only", tags[0]).split()
+    assert "grades.txt" in _git(main, "ls-tree", "--name-only", tags[1]).split()
