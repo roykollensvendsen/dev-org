@@ -62,6 +62,22 @@ def _columns(names: list[str], ranks: dict[str, int]) -> list[str | None]:
     return out
 
 
+def _merge(cols: list[str | None], pieces: list[Text]) -> list[Text]:
+    """One cell per level: each column's piece padded to its width, a bar opening a new level.
+
+    Drawing a level as one cell rather than a cell per layer keeps the table's cells
+    few, so switching to the grid stays inside TUI-17's tenth of a second.
+    """
+    cells: list[Text] = []
+    for c, piece in zip(cols, pieces, strict=True):
+        if c is None or not cells:
+            cells.append(Text())
+        width = len(BAR) if c is None else CELL_W
+        cells[-1].append(" " * max(width - len(piece.plain), 0))
+        cells[-1].append_text(piece)
+    return cells
+
+
 def _count(a: str, b: str, n: int, ranks: dict[str, int]) -> Text:
     if a == b:
         return Text("· ", style="dim", justify="right")
@@ -70,17 +86,8 @@ def _count(a: str, b: str, n: int, ranks: dict[str, int]) -> Text:
     return Text(f"{n} ", style="bold red" if ranks[b] > ranks[a] else "green", justify="right")
 
 
-def grid(doc: dict[str, Any]) -> Grid:
-    """The numbered grid: a header row of levels, then each level's line and layers."""
-    names, ranks = order(doc)
-    if not names:
-        return Grid()
-    num = {name: i + 1 for i, name in enumerate(names)}
-    name_w = max(len(n) for n in names) + 5
-    cols = _columns(names, ranks)
-    out = Grid(columns=[("", LEVEL_W), ("    from \\ to", name_w)])
-    out.columns += [(BAR, len(BAR)) if c is None else (f"{num[c]} ", CELL_W) for c in cols]
-    count = {(str(e["from"]), str(e["to"])): int(e["imports"]) for e in doc.get("layer_edges", [])}
+def _head(cols: list[str | None], ranks: dict[str, int]) -> list[Text]:
+    """The header row: "level n" above the first column of each level, and the bars."""
     head, shown = [Text(""), Text("")], set()
     for c in cols:
         if c is None:
@@ -90,21 +97,64 @@ def grid(doc: dict[str, Any]) -> Grid:
             head.append(Text(f"level {ranks[c]} ", style="dim", justify="right"))
         else:
             head.append(Text(""))
-    out.rows.append((HEAD, head))
+    return head[:2] + _merge(cols, head[2:])
+
+
+def _rule(cols: list[str | None], name_w: int) -> list[Text]:
+    """The line between two levels, crossing each bar in a ``┼``."""
     rule = [Text("─" * LEVEL_W, style=LINE), Text("─" * name_w, style=LINE)]
-    rule += [Text("─┼─" if c is None else "─" * CELL_W, style=LINE) for c in cols]
+    return rule + _merge(cols, [Text("─┼─" if c is None else "─" * CELL_W, style=LINE) for c in cols])
+
+
+@dataclass
+class _Frame:
+    """What every layer row is drawn against: the columns, levels, numbers and counts."""
+
+    cols: list[str | None]
+    ranks: dict[str, int]
+    num: dict[str, int]
+    counts: dict[tuple[str, str], int]
+
+
+def _layer_row(a: str, frame: _Frame) -> list[Text]:
+    """One layer's row: its level on the level's first row, its number and name, its counts."""
+    first = a == next(n for n, rank in frame.ranks.items() if rank == frame.ranks[a])
+    row = [
+        Text(f" level {frame.ranks[a]}", style="bold") if first else Text(""),
+        Text.assemble((f" {frame.num[a]:>2} ", "dim"), a),
+    ]
+    pieces = [
+        Text(BAR, style=LINE) if b is None else _count(a, b, frame.counts.get((a, b), 0), frame.ranks)
+        for b in frame.cols
+    ]
+    return row + _merge(frame.cols, pieces)
+
+
+def _grid_columns(frame: _Frame, name_w: int) -> list[tuple[str, int]]:
+    """The level and name columns, then a column per level carrying its layers' numbers."""
+    labels = _merge(frame.cols, [Text(BAR if c is None else f"{frame.num[c]} ") for c in frame.cols])
+    return [("", LEVEL_W), ("    from \\ to", name_w)] + [(t.plain, len(t.plain)) for t in labels]
+
+
+def grid(doc: dict[str, Any]) -> Grid:
+    """The numbered grid: a header row of levels, then each level's line and layers."""
+    names, ranks = order(doc)
+    if not names:
+        return Grid()
+    edges = doc.get("layer_edges", [])
+    frame = _Frame(
+        cols=_columns(names, ranks),
+        ranks=ranks,
+        num={name: i + 1 for i, name in enumerate(names)},
+        counts={(str(e["from"]), str(e["to"])): int(e["imports"]) for e in edges},
+    )
+    name_w = max(len(n) for n in names) + 5
+    out = Grid(columns=_grid_columns(frame, name_w))
+    out.rows.append((HEAD, _head(frame.cols, ranks)))
+    rule = _rule(frame.cols, name_w)
     for level in sorted(set(ranks.values())):
         out.rows.append((f"{RULE}{level}", rule))
-        for i, a in enumerate(n for n in names if ranks[n] == level):
-            row = [
-                Text(f" level {level}", style="bold") if i == 0 else Text(""),
-                Text.assemble((f" {num[a]:>2} ", "dim"), a),
-            ]
-            row += [
-                Text(BAR, style=LINE) if b is None else _count(a, b, count.get((a, b), 0), ranks)
-                for b in cols
-            ]
-            out.rows.append((a, row))
+        out.rows += [(a, _layer_row(a, frame)) for a in names if ranks[a] == level]
     return out
 
 

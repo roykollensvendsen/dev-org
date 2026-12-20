@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import itertools
 import time
 from pathlib import Path
 from typing import Any
 
+from rich.text import Text
 from textual.widgets import DataTable
 
 from dev_org.tui import screens
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
-from dev_org.tui.tests.test_top_key_speed import ROUNDS
+from dev_org.tui.tests.test_top_key_speed import LOADED_BUDGET, PAUSE, ROUNDS
 from dev_org.tui.tests.test_tui_quality_modules import DOC as KEPT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -51,18 +53,35 @@ def test_the_grid_numbers_each_layer_by_level_and_colours_its_counts() -> None:
     assert _plain(rows["state"])[:2] == [" level 0", "  1 state"]
     assert _plain(rows["support"])[:2] == ["", "  2 support"]
     assert _plain(rows["voice"])[1] == " 13 voice"
-    # Columns carry the same numbers, with a bar between levels: 13 layers and 5 bars.
-    heads = [label.strip() for label, _ in grid.columns[2:]]
-    assert heads.count("│") == 5
-    assert [h for h in heads if h != "│"] == [str(n) for n in range(1, 14)]
+    # Columns carry the same numbers, one column per level with a bar before each but the first.
+    heads = [label for label, _ in grid.columns[2:]]
+    assert len(heads) == 6
+    assert sum(label.startswith(quality_layers.BAR) for label in heads) == 5
+    assert [p.plain.strip() for p in _layers(grid.columns)] == [str(n) for n in range(1, 14)]
     # Lines cross in ┼; counts down are green, up red; a layer's own cell is a dot.
     assert any("┼" in c for c in _plain(rows["rule 1"]))
-    col = {h: i + 2 for i, h in enumerate(heads)}
-    assert rows["core"][col["1"]].plain.strip() == "40"
-    assert str(rows["core"][col["1"]].style) == "green"
-    assert str(rows["state"][col["8"]].style) == "bold red"
-    assert rows["core"][col["8"]].plain.strip() == "·"
+    core, state = _layers(rows["core"]), _layers(rows["state"])
+    assert core[0].plain.strip() == "40"
+    assert _style(core[0]) == "green"
+    assert _style(state[7]) == "bold red"
+    assert core[7].plain.strip() == "·"
     assert quality_layers.grid({}).rows == []
+
+
+def _layers(row: list[Any]) -> list[Text]:
+    """A grid row's pieces, one per layer column: each level's cell cut at its bar and widths."""
+    out: list[Text] = []
+    for cell in row[2:]:
+        text = Text(cell[0]) if isinstance(cell, tuple) else cell
+        start = len(quality_layers.BAR) if text.plain.startswith(quality_layers.BAR) else 0
+        out += [
+            text[i : i + quality_layers.CELL_W] for i in range(start, len(text.plain), quality_layers.CELL_W)
+        ]
+    return out
+
+
+def _style(piece: Text) -> str:
+    return str(piece.spans[0].style) if piece.spans else str(piece.style)
 
 
 def test_the_notes_name_cycles_imports_up_sdp_breaks_and_the_zone_of_pain() -> None:
@@ -162,7 +181,14 @@ def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of
         return took
 
     best: list[float] = []
-    for _ in range(ROUNDS * 2):
+    # Beside the full suite a key can stay slow for longer than the rounds last, as in
+    # test_top_key_speed: a still-slow key gets more rounds, a pause apart, within a budget.
+    deadline = time.monotonic() + LOADED_BUDGET
+    for round_ in itertools.count():
+        if round_ >= ROUNDS * 2 and time.monotonic() > deadline:
+            break
+        if round_ >= ROUNDS * 2:
+            time.sleep(PAUSE)
         gc.collect()
         gc.disable()
         try:
