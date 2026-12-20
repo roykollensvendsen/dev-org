@@ -651,7 +651,6 @@ def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> Non
 #: Core modules nothing running reaches yet, each with the open issue that wires it in.
 #: An entry leaves this list when its issue closes; the list is empty once all have.
 UNWIRED_CORE: dict[str, str] = {
-    "dev_org.core.retry_gate": "the loop asks it before it picks an issue: issue #2029",
     **{
         f"dev_org.core.{name}": "wired in or removed: issue #2036"
         for name in [

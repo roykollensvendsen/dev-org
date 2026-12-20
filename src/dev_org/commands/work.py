@@ -29,6 +29,7 @@ from dev_org.commands import (
     node_work,
     refill_wiring,
     repeat_wiring,
+    retry_wiring,
     upgrade,
     workspace_round,
 )
@@ -374,7 +375,8 @@ def work(args: argparse.Namespace) -> int:
         else fetch,
         deliver=deliver,
         # An issue whose draft waits on CI is not picked again (issue #1322).
-        select_fn=ready_on_ci_round.skipping_waiting(pick),
+        # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
+        select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
         on_event=on_event,
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=service._reconcile_hook(args.repo),
@@ -428,10 +430,24 @@ def work(args: argparse.Namespace) -> int:
     return 0
 
 
+def loop_retry_gate(repo: str) -> retry_wiring.TraceGate:
+    """The retry gate on the follow trace, asking GitHub whether a fix merged (issue #2029)."""
+    return retry_wiring.TraceGate(
+        service.CONFIG_DIR / "follow.jsonl", lambda ref: _groom_board(repo).pr_merged(pr=ref)
+    )
+
+
 def _dry_run(repo: str) -> int:
-    """The loop's dry run, then the steps the repeat guard would refuse (issue #2027)."""
+    """The loop's dry run, then the steps the repeat guard and the retry gate would refuse."""
     code = dry_run.work(repo)
-    for line in repeat_wiring.dry_run_lines(service.CONFIG_DIR / "follow.jsonl"):
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    lines = list(repeat_wiring.dry_run_lines(trace))
+    try:
+        issues = service._fetch_open_issues(repo)
+    except DeliveryError:
+        issues = []  # the dry run above already said the board cannot be read
+    lines += retry_wiring.dry_run_lines(issues, trace, lambda ref: _groom_board(repo).pr_merged(pr=ref))
+    for line in lines:
         sys.stdout.write(line + "\n")
     return code
 
