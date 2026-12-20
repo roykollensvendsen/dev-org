@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict, Unpack
+from typing import TYPE_CHECKING, Protocol, TypedDict, Unpack
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -234,6 +234,31 @@ def fit(cols: list[tuple[str, int | None]], room: int) -> list[tuple[str, int | 
 
 def ago(m: int) -> str:
     return f"{m // 60}h {m % 60:02d}m" if m >= 60 else f"{m}m"
+
+
+def hub_name(project: str) -> Text:
+    """A hub's name with its up mark, as both the org table and the project's top line open (issue #2216)."""
+    return Text.assemble(mk("up", False), (" " + project, "bold"))
+
+
+#: The terminal widths at which the org and project screens add a column.
+SMALL, NARROW, MID, ROOMY, WIDE, WIDEST = 70, 80, 100, 120, 130, 140
+
+
+class ViewApp(Protocol):
+    """What the screens' sections read from the app: the world and the owner's filters."""
+
+    world: World
+    project_filter: str | None
+    place_filter: str | None
+    attention_only: bool
+
+    def keep_event(self, e: tuple[str, str, Text, Text, str]) -> bool: ...
+
+
+def spent_of_cap(spent: float, cap: float) -> str:
+    """What a hub or place spent today against its cap, written the same on every screen."""
+    return f"${spent:.2f} of ${cap:.0f}"
 
 
 def hub_health(h: Hub, short: bool = False, tight: bool = False) -> Text:
