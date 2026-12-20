@@ -15,6 +15,10 @@ from rich.text import Text
 from dev_org.core import quality_groom
 
 VIEW = "Hotspots"
+#: The history column's header when no history is kept yet.
+THEN = "then"
+#: A change in findings per thousand lines smaller than this reads as the same.
+SAME = 0.5
 TITLE = "Where bad code meets busy code: findings times changes in 30 days, worst first"
 #: The columns, left to right: header and width, as the demo has them.
 COLUMNS = (
@@ -22,6 +26,7 @@ COLUMNS = (
     ("module", 20),
     ("find", 5),
     ("/kloc", 6),
+    (THEN, 6),
     ("chg", 4),
     ("issues", 6),
     ("tries", 7),
@@ -39,6 +44,8 @@ EXPLAIN = (
     "find     findings: functions over complexity 10, files over 800 lines, extra jobs,\n"
     "         imports up the layers, and a cycle\n"
     "/kloc    findings per thousand lines\n"
+    "date     findings per thousand lines on the history's first day; down better now,\n"
+    "         up worse, = the same, new: the history does not cover the module\n"
     "chg      commits on main that changed the module in 30 days\n"
     "issues   issues whose deliveries touched the module\n"
     "tries    attempts / merged; red when it took four tries or more per merge\n"
@@ -48,12 +55,47 @@ EXPLAIN = (
 )
 
 
-def columns() -> list[tuple[Text, int]]:
+def first_day(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """The first day the quality history covers, and every module measured on it.
+
+    The first record holds every module, since no record came before it.
+    """
+    if not records:
+        return {}
+    first = records[0]
+    return {"day": str(first.get("measured_at") or "")[:10], "modules": first.get("modules") or {}}
+
+
+def _header(label: str, doc: dict[str, Any]) -> str:
+    year, _, rest = str((doc.get("history_first") or {}).get("day") or "").partition("-")
+    month, _, day = rest.partition("-")
+    if label != THEN or not (year and month and day):
+        return label
+    return f"{day}.{month}"
+
+
+def columns(doc: dict[str, Any] | None = None) -> list[tuple[Text, int]]:
     """Every column's header and width; the numbers are right-aligned."""
     return [
-        (Text(label, justify="right" if label not in ("module", "cleanup") else "left"), width)
+        (Text(_header(label, doc or {}), justify="left" if label in ("module", "cleanup") else "right"), width)
         for label, width in COLUMNS
     ]
+
+
+def _then(module: str, dens: float, history: dict[str, Any]) -> Text:
+    """The module's findings per thousand lines on the history's first day, and which way it went."""
+    if not history:
+        return Text(NONE, style="dim", justify="right")
+    row = (history.get("modules") or {}).get(module)
+    if not row or not row.get("lines"):
+        return Text("new", style="dim", justify="right")
+    old = 1000 * quality_groom.finding_count(row) / int(row["lines"])
+    arrow, style = "=", "dim"
+    if dens > old + SAME:
+        arrow, style = "\N{UPWARDS ARROW}", "red"
+    elif dens < old - SAME:
+        arrow, style = "\N{DOWNWARDS ARROW}", "green"
+    return Text(f"{old:.1f}{arrow}", style=style, justify="right")
 
 
 def ranked(doc: dict[str, Any]) -> list[dict[str, Any]]:
@@ -85,7 +127,7 @@ def _density_style(dens: float) -> str:
     return "yellow" if dens >= DENSE_YELLOW else ""
 
 
-def cells(i: int, h: dict[str, Any]) -> list[Text]:
+def cells(i: int, h: dict[str, Any], history: dict[str, Any] | None = None) -> list[Text]:
     """One hotspot's row, coloured as the demo colours it."""
     found = int(h["findings"])
     dens = 1000 * found / max(int(h.get("lines") or 1), 1)
@@ -96,6 +138,7 @@ def cells(i: int, h: dict[str, Any]) -> list[Text]:
         Text(str(h["module"])[:20]),
         _num(found, _level(found, 20) if found else "yellow"),
         Text(f"{dens:.1f}", style=_density_style(dens), justify="right"),
+        _then(str(h["module"]), dens, history or {}),
         _num(int(h["changes"]), ""),
         _num(issues, "" if issues else "dim"),
         _tries(h),
@@ -107,18 +150,5 @@ def cells(i: int, h: dict[str, Any]) -> list[Text]:
 
 def rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
     """Every hotspot's key and cells, worst first."""
-    return [(str(h["module"]), cells(i, h)) for i, h in enumerate(ranked(doc), 1)]
-
-
-def note(doc: dict[str, Any]) -> str:
-    """The line under the view: the top hotspot, and the module costliest to deliver."""
-    spots = ranked(doc)
-    if not spots:
-        return "No module has a finding."
-    top = spots[0]
-    worst = max(spots, key=lambda h: int(h.get("conflicts", 0)) + int(h.get("failed", 0)))
-    return (
-        f"Top: {top['module']}, {top['findings']} findings and {top['changes']} changes in 30 days.\n"
-        f"Costliest to deliver: {worst['module']}, {worst.get('conflicts', 0)} conflicts and "
-        f"{worst.get('failed', 0)} attempts without a ready PR on its files."
-    )
+    history = doc.get("history_first") or {}
+    return [(str(h["module"]), cells(i, h, history)) for i, h in enumerate(ranked(doc), 1)]
