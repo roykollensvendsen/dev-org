@@ -218,6 +218,8 @@ class FileFacts:
     functions: tuple[FunctionFacts, ...] | None
     classes: tuple[ClassFacts, ...] | None
     imports: tuple[str, ...] | None
+    #: Complexity rules switched off by hand in the file (issue #2085); None when not counted.
+    noqa: int | None = None
 
 
 @runtime_checkable
