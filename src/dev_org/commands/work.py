@@ -72,6 +72,7 @@ from dev_org.gateway.github_ci_handback import (
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.runtime.capacity import InFlight, machine_places
+from dev_org.runtime.disk_guard import disk_guard
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -440,6 +441,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     """Set the loop's optional steps; each one the core only knows by contract (ADR-DEV-012)."""
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(repo)
+    # A full home or temporary disk starts no delivery and writes disk.low (issue #1882).
+    loop.disk_low = disk_guard(forms.work_dir())
 
     # A pull request sent back with a review, or with a red CI run, goes back to the engine
     # (issues #1236, #1326, #1350).
