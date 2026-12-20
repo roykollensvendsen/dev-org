@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import quality_python
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import quality
+from dev_org.tui.quality import rows as table_rows
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -91,3 +92,24 @@ def test_the_coupling_grade_counts_the_zone_of_pain_and_clear_sdp_breaks(tmp_pat
 def test_noqa_counts_only_switched_off_complexity_limits() -> None:
     text = f"a = 1  {OFF}: PLR0913\nb = 2  {OFF}: E501\nc = 3  {OFF}: C901, PLR0912 - reason\n"
     assert quality_python.noqa_count(text) == 3
+
+
+def test_a_module_row_carries_sdp_breaks_under_the_demos_name_too(tmp_path: Path) -> None:
+    for row in _rows(_measure(tmp_path)).values():
+        assert row["sdp_breaks"] == row["sdp_violations"]
+
+
+def test_the_bottleneck_line_names_the_zone_of_pain_and_sdp_like_the_demo(tmp_path: Path) -> None:
+    root = tmp_path / "dev_org"
+    root.mkdir()
+    (root / "store.py").write_text("class Store:\n    pass\n")
+    for name in ("x", "y", "z"):
+        (root / f"{name}.py").write_text("from dev_org import store\n")
+    doc: dict[str, Any] = quality.measure(root, adapter=PythonAdapter())
+    words = table_rows.coupling_words(doc["system"])
+    assert words == (
+        "0 imports up the layers, 0 modules in cycles, "
+        "1 in the zone of pain, 0 leaning on a less stable module"
+    )
+    doc["system"]["grades"] = {"coupling": "C", "complexity": "A"}
+    assert "1 in the zone of pain" in table_rows.bottleneck(doc)
