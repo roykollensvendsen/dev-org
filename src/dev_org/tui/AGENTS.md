@@ -25,6 +25,8 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.commands.status` and `dev_org.commands.places`, only to read the
   documents their `--json` prints.
 - `dev_org.commands.quality`, only `commit_of`, to keep its document per commit.
+- `dev_org.core.quality_history`, only `read`, so the Hotspots view's
+  history column shows the first day the kept history covers (issue #2181).
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, so a hub's lanes are the loop's own
   `running_at_once` even when nothing is running.
