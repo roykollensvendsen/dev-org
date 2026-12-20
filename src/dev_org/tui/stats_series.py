@@ -32,6 +32,10 @@ WANTED = (
     "loop.merge",
     "loop.skipped",
     stats_checks.CHECKS_EVENT,
+    "main.red",
+    "main.green",
+    "failure.diagnosed",
+    "delivery.ci_red",
 )
 STATES = ("open", "waiting on CI", "in conflict", "held for you")
 OUTCOMES = ("PR opened", "draft or partial", "failed")
@@ -234,6 +238,93 @@ def stages(
     return {"block": block, **parts, "merged": merged}
 
 
+def _blocks(start: datetime, hours: int) -> list[tuple[datetime, datetime]]:
+    block = stage_block(hours)
+    return [(start + timedelta(hours=b), start + timedelta(hours=b + block)) for b in range(0, hours, block)]
+
+
+def _timed(events: list[Event], kind: str) -> list[tuple[datetime, Event]]:
+    out = []
+    for e in events:
+        t = _when(e.get("occurred_at"))
+        if t is not None and e.get("event_type") == kind:
+            out.append((t, e))
+    return out
+
+
+def merge_times(events: list[Event], prs: list[dict[str, object]]) -> list[datetime]:
+    """When each PR merged, once per PR: GitHub's time when it listed the PR, else the trace's."""
+    merged = {str(_payload(e).get("pr")): t for t, e in _timed(events, "pr.merged")}
+    for p in prs:
+        when = _when(p.get("mergedAt") or "")
+        if when is not None:
+            merged[str(p.get("number"))] = when
+    return list(merged.values())
+
+
+def yield_(
+    events: list[Event], prs: list[dict[str, object]], start: datetime, hours: int
+) -> dict[str, object]:
+    """Per time block: deliveries started, PRs merged, and issues started more than once."""
+    picks = _timed(events, "loop.picked")
+    merges = merge_times(events, prs)
+    started, merged, again = [], [], []
+    for lo, hi in _blocks(start, hours):
+        tasks = [str(e.get("task_id")) for t, e in picks if lo <= t < hi]
+        started.append(len(tasks))
+        merged.append(sum(1 for m in merges if lo <= m < hi))
+        again.append(sum(1 for task in set(tasks) if tasks.count(task) > 1))
+    return {"block": stage_block(hours), "started": started, "merged": merged, "again": again}
+
+
+def red_spans(events: list[Event], now: datetime) -> list[tuple[datetime, datetime]]:
+    """Each stretch main stood red: from the first main.red to the next main.green, or now."""
+    turns = sorted(_timed(events, "main.red") + _timed(events, "main.green"), key=lambda te: te[0])
+    spans, since = [], None
+    for t, e in turns:
+        red = e.get("event_type") == "main.red"
+        if red and since is None:
+            since = t
+        elif not red and since is not None:
+            spans.append((since, t))
+            since = None
+    if since is not None:
+        spans.append((since, now))
+    return spans
+
+
+def red_minutes(events: list[Event], start: datetime, hours: int, now: datetime) -> list[float]:
+    """Minutes main stood red in each hour of the window."""
+    spans = red_spans(events, now)
+    out = []
+    for i in range(hours):
+        lo, hi = start + timedelta(hours=i), start + timedelta(hours=i + 1)
+        overlap = [(min(b, hi) - max(a, lo)).total_seconds() / 60 for a, b in spans]
+        out.append(round(sum(m for m in overlap if m > 0), 1))
+    return out
+
+
+def _failed(e: Event) -> bool:
+    kind = e.get("event_type")
+    if kind == "delivery.ended":
+        return not _payload(e).get("pr_opened")
+    return kind in ("delivery.ci_red", "loop.failed")
+
+
+def diagnoses(events: list[Event], start: datetime, hours: int) -> dict[str, object]:
+    """Per time block: failures, and diagnoses ended with a fix PR, an issue, or no cause found."""
+    got = [(t, str(_payload(e).get("result", ""))) for t, e in _timed(events, "failure.diagnosed")]
+    timed = [(t, e) for e in events if (t := _when(e.get("occurred_at"))) is not None]
+    out: dict[str, list[int]] = {"pr": [], "issue": [], "none": [], "failures": []}
+    for lo, hi in _blocks(start, hours):
+        inside = [r for t, r in got if lo <= t < hi]
+        out["pr"].append(inside.count("pr"))
+        out["issue"].append(inside.count("issue"))
+        out["none"].append(len(inside) - inside.count("pr") - inside.count("issue"))
+        out["failures"].append(sum(1 for t, e in timed if lo <= t < hi and _failed(e)))
+    return {"block": stage_block(hours), **out}
+
+
 def _median(values: list[float]) -> float:
     return round(statistics.median(values), 1) if values else 0.0
 
@@ -261,6 +352,9 @@ def series(
         "stages": stages(events, prs, start, hours, runs),
         "checks": stats_checks.checks(events, runs, start, hours, block),
         "skips": stats_bottleneck.skips(events, start, hours),
+        "yield": yield_(events, prs, start, hours),
+        "red": {"minutes": red_minutes(events, start, hours, now)},
+        "diagnosed": diagnoses(events, start, hours),
         "summary": summary(events, prs, start),
     }
 

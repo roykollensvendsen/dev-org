@@ -125,6 +125,70 @@ def draw_skips(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
     plt.ylabel("issues not picked")
 
 
+def _block_xs(part: dict[str, Any], key: str) -> tuple[int, list[float]]:
+    block = int(part.get("block", 2)) or 2
+    return block, [i * block + block / 2 for i in range(len(part.get(key, [])))]
+
+
+def draw_yield(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
+    """Per block: deliveries started, PRs merged, issues started again; ``v`` shows merged per start."""
+    plt = plot.plt
+    part = _part(doc, "yield")
+    block, xs = _block_xs(part, "started")
+    started = [int(n) for n in part.get("started", [])]
+    merged = [int(n) for n in part.get("merged", [])]
+    again = [int(n) for n in part.get("again", [])]
+    if not xs:
+        return
+    if curve:
+        ratio = [m / s if s else 0 for s, m in zip(started, merged, strict=True)]
+        plt.plot(xs, ratio, marker="braille", label="merged per start", color="green")
+        plt.hline(1, "gray")
+        plt.ylim(0, max([*ratio, 1.2]))
+        plt.ylabel(f"merged per start, per {block} h (line: 1)")
+        return
+    bars: Callable[..., None] = plt.multiple_bar
+    bars(
+        xs,
+        [started, merged, again],
+        labels=["started", "merged", "issue started again"],
+        width=block * 0.7,
+        color=["cyan", "green", "orange"],
+    )
+    plt.ylabel(f"per {block} h")
+
+
+def draw_red(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
+    """Minutes main stood red in each hour."""
+    del curve  # always bars, as in the demo
+    plt = plot.plt
+    ys = [float(m) for m in _part(doc, "red").get("minutes", [])]
+    plt.bar(_hour_xs(len(ys)), ys, label="minutes main was red", width=0.8, color="red")
+    plt.ylim(0, 60)
+    plt.ylabel("minutes in the hour")
+
+
+def draw_diagnosed(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
+    """Per block: failures, and how their diagnoses ended (fix PR, issue, no cause)."""
+    del curve  # always bars under the failures line, as in the demo
+    plt = plot.plt
+    part = _part(doc, "diagnosed")
+    block, xs = _block_xs(part, "failures")
+    if not xs:
+        return
+    parts = [[int(n) for n in part.get(key, [0] * len(xs))] for key in ("pr", "issue", "none")]
+    _stacked(plot)(
+        xs,
+        parts,
+        labels=["fixed in a PR", "cause in an issue", "no cause found"],
+        width=block * 0.55,
+        color=["green", "yellow", "red"],
+    )
+    failed = [int(n) for n in part.get("failures", [])]
+    plt.plot(xs, failed, marker="braille", label="failures", color="gray")
+    plt.ylabel(f"per {block} h")
+
+
 #: The drawer of each chart by its place in the list; Merges (0) is drawn by the tab itself.
 DRAWERS: dict[int, Callable[..., None]] = {
     1: draw_states,
@@ -133,4 +197,7 @@ DRAWERS: dict[int, Callable[..., None]] = {
     4: draw_stages,
     5: draw_skips,
     6: stats_checks_chart.draw_checks,
+    7: draw_yield,
+    8: draw_red,
+    9: draw_diagnosed,
 }

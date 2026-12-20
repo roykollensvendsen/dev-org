@@ -43,6 +43,9 @@ CHARTS = (
     "Time in each stage",
     "Why not picked",
     "Time in checks",
+    "Merged per start",
+    "Main red",
+    "Failures diagnosed",
 )
 
 
@@ -177,7 +180,7 @@ class StatsTab(Vertical, can_focus=True):
         self.draw()
 
     def action_chart(self, i: int) -> None:
-        """Pick chart ``i`` (keys 1 to 7)."""
+        """Pick chart ``i`` (keys 1 to 9, the last chart by the arrows)."""
         self.query_one("#pick", OptionList).highlighted = i
 
     def action_chart_step(self, step: int) -> None:
