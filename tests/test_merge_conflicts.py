@@ -294,6 +294,18 @@ def test_message_faults_still_refuses_a_hand_changelog_edit_in_an_engine_commit(
     assert any(fault.startswith("changelog_edited") for fault in faults)
 
 
+@pytest.mark.parametrize("name", ["CHANGELOG", "CHANGELOG.md", "CHANGES.rst", "HISTORY.txt", "NEWS", "news.md"])
+def test_a_changelog_document_counts_as_a_changelog(name: str) -> None:
+    faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(f"docs/{name}",))
+    assert any(fault.startswith("changelog_edited") for fault in faults)
+
+
+@pytest.mark.parametrize("name", ["history.py", "changes.py", "news.py", "History.ts", "changelog.json"])
+def test_a_source_file_with_a_changelog_like_name_is_not_a_changelog(name: str) -> None:
+    faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(f"src/pkg/{name}",))
+    assert not any(fault.startswith("changelog_edited") for fault in faults)
+
+
 # -- test helpers -------------------------------------------------------------
 
 
