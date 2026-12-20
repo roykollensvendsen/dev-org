@@ -74,8 +74,11 @@ def _group(view: str) -> str:
 
 async def _open(app: Any, group: str, screens: dict[str, Any]) -> dict[str, str]:
     texts: dict[str, str] = {}
+    # The clock stops before the app starts: its first tick comes two seconds
+    # after mounting, and a loaded machine can take longer than that to start
+    # one app, which then shows a world one step ahead of the other.
+    app.speed = 0
     async with app.run_test(size=SIZE) as pilot:
-        app.speed = 0
         # The tab strip's underline glides to a newly chosen tab. Two apps
         # photographed at different points of that glide differ by a few
         # characters (main failed so on 16 December), so the comparison
