@@ -2,7 +2,8 @@
 
 Merged per start, Main red and Failures diagnosed are counted from a small
 fixed record, and each chart is photographed for the likeness check beside
-the demo's ``docs/design/tui-demo/stats_demo.py`` charts 8, 9 and 10.
+the demo's ``docs/design/tui-demo/stats_demo.py`` charts 7, 8 and 9. The real
+tab has Time in checks as chart 7, so its pictures are numbered 8, 9 and 10.
 """
 
 from __future__ import annotations
@@ -95,20 +96,22 @@ def test_the_three_charts_are_photographed_beside_the_demo() -> None:
             view.screen.query_one("#tabs", TabbedContent).active = "stats"
             await pilot.pause(stats_tab.READ_AFTER_S + 0.3)
             tab = view.screen.query_one(stats_tab.StatsTab)
-            for i, name in ((7, "yield"), (8, "red"), (9, "diagnosed")):
+            for i, name in ((7, "8-yield"), (8, "9-red"), (9, "10-diagnosed")):
                 tab.action_chart(i)
                 await pilot.pause(0.2)
-                shots[name] = view.export_screenshot(title=f"dev-org top: stats, {name}")
+                shots[f"{name}-bars"] = view.export_screenshot(title=f"dev-org top: stats, {name}")
             tab.action_chart(7)
             await pilot.press("v")
             await pilot.pause(0.2)
-            shots["yield-curve"] = view.export_screenshot(title="dev-org top: stats, merged per start")
+            shots["8-yield-curve"] = view.export_screenshot(title="dev-org top: stats, 8-yield")
         return shots
 
     shots = asyncio.run(go())
     target = picture_folder.folder()
-    titles = {"yield": "Merged per start", "red": "Main red", "diagnosed": "Failures diagnosed"}
     for name, svg in shots.items():
-        assert titles[name.split("-")[0]].replace(" ", "&#160;") in svg or titles[name.split("-")[0]] in svg
-        (target / f"stats-effect-{name}.svg").write_text(svg)
-    assert shots["yield"] != shots["yield-curve"]
+        (target / f"stats-{name}.svg").write_text(svg)
+    plain = {name: svg.replace("&#160;", " ") for name, svg in shots.items()}
+    assert "Merged per start" in plain["8-yield-bars"]
+    assert "Main red" in plain["9-red-bars"]
+    assert "Failures diagnosed" in plain["10-diagnosed-bars"]
+    assert shots["8-yield-bars"] != shots["8-yield-curve"]
