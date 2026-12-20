@@ -23,7 +23,8 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from dev_org.core import quality, quality_deliveries
+from dev_org.commands.quality import history_path
+from dev_org.core import quality, quality_deliveries, quality_history
 from dev_org.tui import quality_head
 from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
@@ -65,6 +66,14 @@ async def read_quality() -> dict[str, Any]:
     except OSError, ValueError:
         return {}
     return doc if isinstance(doc, dict) else {}
+
+
+def read_first_day() -> dict[str, Any]:
+    """The first day of the kept quality history, for the Hotspots view's history column."""
+    try:
+        return quality_hotspots.first_day(quality_history.read(history_path()))
+    except OSError, ValueError:
+        return {}
 
 
 class Explain(ModalScreen[None]):
@@ -170,6 +179,7 @@ class QualityTab(Vertical, can_focus=True):
         doc = await self.reader()
         if doc and self.reader is read_quality:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
+            doc["history_first"] = await asyncio.to_thread(read_first_day)
         self.reading = False
         self.doc = doc
         self.draw_head()
@@ -219,7 +229,7 @@ class QualityTab(Vertical, can_focus=True):
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
         if self.view == quality_hotspots.VIEW:
-            return list(quality_hotspots.columns())
+            return list(quality_hotspots.columns(self.doc))
         if self.view == LAYERS:
             return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
@@ -295,8 +305,6 @@ class QualityTab(Vertical, can_focus=True):
 
     def why_line(self) -> str:
         """The line under the view: the hotspots' note, or the system's bottleneck."""
-        if self.view == quality_hotspots.VIEW and self.doc:
-            return quality_hotspots.note(self.doc)
         return (
             quality_rows.bottleneck(self.doc)
             or "No quality document kept yet: run dev-org quality in a dev-org checkout."
