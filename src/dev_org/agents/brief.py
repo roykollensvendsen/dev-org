@@ -42,6 +42,16 @@ LAYER_RULE: Final = (
     "before you finish."
 )
 
+#: On 20 December PR #2117 (issue #1700) kept ruff green and still went red on
+#: the quality ratchet: its new functions were over complexity 10 as the ratchet counts.
+COMPLEXITY_RULE: Final = (
+    "A module may not gain a function over complexity 10, and the quality ratchet counts "
+    "stricter than ruff's C901: every `and` or `or`, every `assert`, every conditional "
+    "expression and every comprehension adds one, so a function ruff passes can still be "
+    "refused. Split such a function, in tests too, and let "
+    f"`{QUALITY_RATCHET_TEST}` decide, not ruff."
+)
+
 #: On 16 December a delivery for issue #697 edited a source file with a shell
 #: script whose text named the GitHub App key file; the credential guard refused it
 #: twice and the delivery was lost (t-GH-1144).
@@ -109,6 +119,8 @@ MECHANICAL_FAULTS_RULE: Final = (
     + GROWTH_RULE
     + " "
     + LAYER_RULE
+    + " "
+    + COMPLEXITY_RULE
     + " "
     + EDITING_RULE
     + " "
