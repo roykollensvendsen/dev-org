@@ -74,6 +74,7 @@ from dev_org.gateway.github_ci_handback import (
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
 from dev_org.loop_wiring import escalation as loop_escalation
+from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.runtime.capacity import InFlight, machine_places
 from dev_org.runtime.disk_guard import disk_guard
 from dev_org.state import forms
@@ -394,7 +395,7 @@ def work(args: argparse.Namespace) -> int:
         check_checkout=checkout_staleness.checkout_staleness,
         max_concurrent=effective_concurrent,
         measure_delivery=service._delivery_work_measure(args.repo),
-        tmux_tick=service._tmux_tick,
+        tmux_tick=loop_tmux._tmux_tick,
         # A single look still merges once in its cycle; the running loop leaves it to the timer.
         merge_pass=merge_step if merge_timer is None else None,
         # The flow watch runs beside the blockage check each cycle and reports a
