@@ -25,6 +25,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.core import quality
 from dev_org.tui import quality_head
+from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality.table import QualityTable
@@ -110,7 +111,7 @@ class QualityTab(Vertical, can_focus=True):
         Binding("S", "sort(-1)", "sort ←"),
     ]
     #: The views built so far, left to right; the arrows move between them (TUI-13).
-    BUILT = ("Summary", "Modules")
+    BUILT = ("Summary", "Modules", "Complexity")
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
         """Keep the reader that fetches the quality document."""
@@ -120,7 +121,7 @@ class QualityTab(Vertical, can_focus=True):
         self.open_layers: frozenset[str] = frozenset()
         self.keys: list[str] = []
         self.reading = False
-        self.why = ""
+        self.why: str | Text = ""
         self.view = "Summary"
         self.sort_on = quality_modules.SORT_ON
 
@@ -160,7 +161,8 @@ class QualityTab(Vertical, can_focus=True):
 
     def draw_head(self) -> None:
         """The line of views with the chosen one marked, and the chosen view's title."""
-        text = quality_modules.title(self.doc) if self.view == "Modules" else quality_head.TITLE
+        titles = {"Modules": quality_modules.title, "Complexity": quality_complexity.title}
+        text = titles[self.view](self.doc) if self.view in titles else quality_head.TITLE
         self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
 
     def action_view(self, by: int) -> None:
@@ -171,6 +173,9 @@ class QualityTab(Vertical, can_focus=True):
         if self.view == "Modules":
             for index, (_, width, _) in enumerate(quality_modules.COLUMNS):
                 table.add_column(quality_modules.header(index, self.sort_on), width=width)
+        elif self.view == "Complexity":
+            for label, width in quality_complexity.COLUMNS:
+                table.add_column(label, width=width)
         else:
             for label, width in quality_rows.COLUMNS:
                 table.add_column(label, width=width)
@@ -192,7 +197,18 @@ class QualityTab(Vertical, can_focus=True):
         """The chosen view's rows: the modules sorted, or the tree of layers."""
         if self.view == "Modules":
             return list(quality_modules.rows(self.doc, self.sort_on))
+        if self.view == "Complexity":
+            return list(quality_complexity.rows(self.doc))
         return list(quality_rows.tree(self.doc, self.open_layers))
+
+    def bottom_line(self) -> str | Text:
+        """Under the table: how complexity spreads in Complexity, the system's bottleneck elsewhere."""
+        if self.view == "Complexity":
+            return quality_complexity.spread(self.doc)
+        return (
+            quality_rows.bottleneck(self.doc)
+            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
+        )
 
     def draw(self) -> None:
         """Draw the view's rows from the document, keeping the cursor on the row it was on."""
@@ -211,10 +227,7 @@ class QualityTab(Vertical, can_focus=True):
             table.display = True
             if self.has_focus:
                 table.focus()
-        why = (
-            quality_rows.bottleneck(self.doc)
-            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
-        )
+        why = self.bottom_line()
         if why != self.why:
             # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
             self.why = why
