@@ -24,7 +24,7 @@ import pathlib
 import subprocess
 import sys
 
-from dev_org.core.delivery import _numstat, message_faults
+from dev_org.core.delivery.messages import _numstat, message_faults
 
 
 def messages(commit_range: str, cwd: str | None = None) -> list[tuple[str, str, int, list[str]]]:
