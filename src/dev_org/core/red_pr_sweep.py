@@ -11,6 +11,12 @@ requests whose CI on the current head is red with nothing running, as
 ``(issue, pr)`` pairs. Each one not already held is held in the register, so
 the loop's red-CI step (``core.ci_handback``) asks about it: one rerun
 first, then the log tail to the engine, then ``partial``.
+
+A pull request red only from main (issue #1816) is not the engine's fault: on
+19 December PR #1800 was rebased onto a red main and failed with main's own
+errors. Two optional callables, wired by the caller like ``release``, let
+the sweep ask whether every failure is main's and, if so, bring the pull
+request up to date instead of handing it back.
 """
 
 from __future__ import annotations
@@ -29,6 +35,8 @@ if TYPE_CHECKING:
 #: The event the sweep writes for each red pull request it holds.
 SWEPT_EVENT = "ci.red_swept"
 SWEEP_FAILED_EVENT = "ci.red_sweep_failed"
+#: The event the sweep writes for a red pull request whose failures were all main's.
+FROM_MAIN_EVENT = "ci.red_from_main"
 PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 
 #: How often the sweep looks, in seconds, after its first look on start.
@@ -53,6 +61,10 @@ class RedPrSweep:
     clock: Callable[[], float] = time.monotonic
     #: Closes each red ``partial`` PR whose issue is ready, answering ``(issue, pr)`` (issue #1504).
     release: Callable[[], Iterable[tuple[str, str]]] | None = None
+    #: Answers whether every failure of a red PR is also main's, given ``(issue, pr)`` (issue #1816).
+    from_main: Callable[[str, str], bool] | None = None
+    #: Brings a red PR up to date with main, given ``(issue, pr)`` (issue #1816).
+    update: Callable[[str, str], None] | None = None
     _last: float | None = field(default=None, init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
@@ -69,7 +81,7 @@ class RedPrSweep:
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
             return []
         for issue, pr in red:
-            if str(issue) in held:
+            if str(issue) in held or self._updated_from_main(str(issue), str(pr)):
                 continue
             self.register.hold_for_handback(str(issue), str(pr))
             self.register.note_red(str(pr), WAITING_RERUN)
@@ -77,6 +89,20 @@ class RedPrSweep:
             held_now.append((str(issue), str(pr)))
         self._release_partials()
         return held_now
+
+    def _updated_from_main(self, issue: str, pr: str) -> bool:
+        """Bring a PR red only from main up to date, answering whether it was (issue #1816)."""
+        if self.from_main is None or self.update is None:
+            return False
+        try:
+            if not self.from_main(issue, pr):
+                return False
+            self.update(issue, pr)
+        except (RuntimeError, OSError) as error:  # an unknown answer hands the PR back as before
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return False
+        self.emit(FROM_MAIN_EVENT, {"issue": issue, "pr": pr})
+        return True
 
     def _release_partials(self) -> None:
         """Close each red ``partial`` PR so its issue is free for a fresh pick (issue #1504)."""
@@ -113,6 +139,7 @@ def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
 
 
 __all__ = [
+    "FROM_MAIN_EVENT",
     "HANDED_BACK",
     "PARTIAL_RELEASED_EVENT",
     "SWEPT_EVENT",
