@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
 from dev_org.commands import status as _status
-from dev_org.core import stall_watch
+from dev_org.core.stall import watch as stall_watch
 from dev_org.follow import needs as _held
 
 if TYPE_CHECKING:

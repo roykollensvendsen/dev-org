@@ -16,8 +16,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo
-from dev_org.core import stall_watch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

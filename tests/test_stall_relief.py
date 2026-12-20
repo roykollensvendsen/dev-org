@@ -6,7 +6,9 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org.core import merge_pass, stall_relief, stall_watch
+from dev_org.core import merge_pass
+from dev_org.core.stall import relief as stall_relief
+from dev_org.core.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     from pathlib import Path

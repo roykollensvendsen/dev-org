@@ -8,7 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dev_org.commands import needs
-from dev_org.core import merge_pass, stall_watch
+from dev_org.core import merge_pass
+from dev_org.core.stall import watch as stall_watch
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 

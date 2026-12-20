@@ -19,7 +19,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, green_draft, merge_pass, stall_lesson, stall_relief
+from dev_org.core import ci_hold, green_draft, merge_pass
+from dev_org.core.stall import lesson as stall_lesson
+from dev_org.core.stall import relief as stall_relief
 from dev_org.state import forms
 
 if TYPE_CHECKING:
