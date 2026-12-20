@@ -22,37 +22,30 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
-from dev_org.core.decisions_carried import carried_decisions, read_epic
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import (
-    Criterion,
     parse_slice,
-    rewrite_after_split,
 )
+from dev_org.core.split import carry_steps as steps
 from dev_org.core.split.proposal import (
     ANSWERED_MARKER,
     MAX_CRITERIA,
     MAX_EXPECTED_FILES,
     MAX_TITLE_CHARS,
     SPLIT_MARKER,
-    SplitError,
-    labels_for_new_slice,
-    newest_proposal,
     validate_proposal,
 )
 from dev_org.core.split.render import (
-    render_answered_comment,
     render_ask_split_note,
     render_renamed_title_comment,
-    render_slice_body,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
     from dev_org.core.board import BoardIssue
-    from dev_org.core.split.proposal import SplitPart, SplitProposal
+    from dev_org.core.split.proposal import SplitProposal
 
 _SPLIT_SLICE = re.compile(r"<!-- devorg:split-slice (\d+) part (\d+) -->")
 
@@ -356,63 +349,7 @@ def _operator_ask_paragraph(issue: int) -> str:
 # -- carrying a proposal out (BOARD-R30) -----------------------------------
 
 
-def _labels_of(raw: object) -> tuple[str, ...]:
-    """An issue's label names from a board row (names or API objects)."""
-    if not isinstance(raw, list):
-        return ()
-    labels: list[str] = []
-    for item in raw:
-        if isinstance(item, str):
-            labels.append(item)
-        elif isinstance(item, dict) and isinstance(item.get("name"), str):
-            labels.append(str(item["name"]))
-    return tuple(labels)
-
-
-def _existing_slices(board: SplitBoard, issue: int) -> dict[int, int]:
-    """Part numbers already created for this issue, found by hidden marker."""
-    found: dict[int, int] = {}
-    for raw in board.fetch_changes():
-        body = str(raw.get("body") or "")
-        for source, part in _SPLIT_SLICE.findall(body):
-            if int(source) == issue:
-                found[int(part)] = int(str(raw.get("external_id") or "0"))
-    return found
-
-
-def _criteria_texts(
-    board: SplitBoard,
-    issue: int,
-    proposal: SplitProposal,
-    existing: Mapping[int, int],
-    total: int,
-) -> dict[int, str]:
-    """Criterion texts by number, from the issue and any slice already made.
-
-    On a resume after the old body was already rewritten, the moved
-    criteria texts live only in the slices an earlier run created; reading
-    them back (in part order) restores the word-for-word text without ever
-    guessing it.
-    """
-    texts: dict[int, str] = {}
-    old = board.read_issue(str(issue))
-    for criterion in parse_slice(str(old.get("body") or "")).criteria:
-        texts[criterion.n] = criterion.text
-    for part in proposal.parts:
-        number = existing.get(part.part)
-        if number is None:
-            continue
-        made = parse_slice(str(board.read_issue(str(number)).get("body") or ""))
-        for criteria_number, made_criterion in zip(part.criteria, made.criteria, strict=False):
-            if criteria_number in texts and texts[criteria_number] != made_criterion.text:
-                msg = f"criterion {criteria_number} reads two ways on #{issue} and #{number}"
-                raise SplitError(msg)
-            texts.setdefault(criteria_number, made_criterion.text)
-    del total  # the caller checks coverage; texts for unmade parts must exist there
-    return texts
-
-
-def carry_out_split(  # noqa: C901, PLR0912, PLR0915 - the whole carry-out walk; split into helpers by a later refactor
+def carry_out_split(
     board: SplitBoard,
     issue_number: str | int,
     *,
@@ -432,202 +369,77 @@ def carry_out_split(  # noqa: C901, PLR0912, PLR0915 - the whole carry-out walk;
     finished carry-out writes nothing at all. With ``dry_run`` nothing is
     written: the result names the parts that would be created.
 
+    Each step is a named function of :mod:`dev_org.core.split.carry_steps`.
     Raises :class:`SplitError` -- changing nothing -- when no proposal is
     proposed, when the proposal does not cover the issue, when a delivery
-    of the issue is in flight, or when a new slice would have no files.
+    of the issue is in flight, or when a new slice would have no files;
+    the error names the step that refused.
     """
     issue = int(str(issue_number).removeprefix("#"))
-    old = board.read_issue(str(issue))
-    old_body = str(old.get("body") or "")
-    old_labels = _labels_of(old.get("labels"))
-    milestone_raw = old.get("milestone")
-    milestone = str(milestone_raw) if isinstance(milestone_raw, str) and milestone_raw else None
-    comments = board.issue_comments(str(issue))
-    newest = newest_proposal(comments)
-    if newest is None:
-        msg = f"no split is proposed for #{issue}; split it by hand"
-        raise SplitError(msg)
-    proposal, proposal_index = newest
-    existing = _existing_slices(board, issue)
-    created_known = {part: existing[part] for part in existing if any(p.part == part for p in proposal.parts)}
-    if any(ANSWERED_MARKER in comment for comment in comments[proposal_index + 1 :]):
-        kept = next((p.part for p in proposal.parts if p.issue == issue), None)
-        return ApproveResult(
-            status="already_done",
-            issue=issue,
-            created=tuple(sorted(created_known.items())),
-            kept_part=kept,
-            umbrella=proposal.kind == "split" and kept is None,
-        )
-
-    form = parse_slice(old_body)
-    texts = _criteria_texts(board, issue, proposal, existing, len(form.criteria))
-    total = max([len(form.criteria), *(n for p in proposal.parts for n in p.criteria), 0])
-    for part in proposal.parts:
-        for number in part.criteria:
-            if number not in texts:
-                msg = f"criterion {number} of #{issue} cannot be read word for word"
-                raise SplitError(msg)
-    validate_proposal(
-        proposal,
-        issue=issue,
-        total_criteria=total,
-        target_rules=proposal.target_rules or tuple(rule for part in proposal.parts for rule in part.rules),
-    )
-    kept_part = next((p.part for p in proposal.parts if p.issue == issue), None)
-    umbrella = proposal.kind == "split" and kept_part is None
-
-    pr_row = board.open_pr_for_issue(str(issue))
-    pr_number: int | None = None
-    pr_labels: tuple[str, ...] = ()
-    if pr_row is not None:
-        pr_text = str(pr_row.get("number") or "")
-        pr_number = int(pr_text) if pr_text.isdigit() else None
-        pr_labels = _labels_of(pr_row.get("labels"))
-        awaiting_split = bool(pr_row.get("draft")) and NEEDS_SPLIT_LABEL in pr_labels
-        if not awaiting_split:
-            msg = (
-                f"a delivery of #{issue} is in flight (pull request #{pr_text}); "
-                "a split never runs while a delivery is in flight"
-            )
-            raise SplitError(msg)
-    if proposal.pr is not None and pr_number is None:
-        pr_number = proposal.pr
-
-    # Preflight: every new slice must have a title (validated) and files,
-    # resolved before anything is created, so a run never starts and stops
-    # on a part it cannot make.
-    files_by_part: dict[int, tuple[str, ...]] = {}
-    for part in proposal.parts:
-        if part.issue == issue:
-            continue
-        files = part.expected_files or form.expected_files
-        if not files:
-            msg = f"part {part.part} names no expected files, and #{issue} lists none to copy"
-            raise SplitError(msg)
-        files_by_part[part.part] = files
-
-    new_parts = [p.part for p in proposal.parts if p.issue != issue]
+    with steps.step("read the proposal"):
+        found = steps.read_proposal(board, issue)
+    if found.answered:
+        return _already_done(found)
+    with steps.step("check the proposal"):
+        checked = steps.check_proposal(board, found)
+    with steps.step("check no delivery is in flight"):
+        delivery = steps.check_no_delivery_in_flight(board, found)
+    with steps.step("find each new part's files"):
+        files_by_part = steps.files_of_new_parts(found)
     if dry_run:
-        return ApproveResult(
-            status="planned",
-            issue=issue,
-            planned_parts=tuple(new_parts),
-            kept_part=kept_part,
-            umbrella=umbrella,
-            pr=pr_number,
-        )
+        return _planned(found, delivery)
+    if found.proposal.kind == "finish":
+        return _finish(board, found, delivery, now)
+    with steps.step("create the parts"):
+        created = steps.create_parts(board, steps.CreateInput(found, checked, files_by_part, now))
+    with steps.step("rewrite the parent"):
+        steps.rewrite_parent(board, found, checked, created)
+    with steps.step("record the answer"):
+        steps.record_answer(board, found, created, delivery.number, now)
+    with steps.step("move the labels"):
+        steps.move_labels(board, found, delivery)
+    return _result("carried_out", found, created, delivery.number)
 
-    if proposal.kind == "finish":
-        if pr_number is not None:
-            board.mark_pr_ready(str(pr_number))
-        board.add_issue_comment(
-            str(issue),
-            render_answered_comment(
-                issue=issue, proposal=proposal, created={}, kept_part=None, pr=pr_number, when=now
-            ),
-        )
-        _remove_labels(board, str(issue), old_labels, (NEEDS_SPLIT_LABEL,))
-        if pr_number is not None:
-            _remove_labels(board, str(pr_number), pr_labels, (NEEDS_SPLIT_LABEL,))
-        return ApproveResult(status="carried_out", issue=issue, kept_part=kept_part, pr=pr_number)
 
-    created: dict[int, int] = dict(created_known)
-    decisions = carried_decisions(old_body, read_epic(board.read_issue, form.epic))
-    titles: dict[int, str] = {issue: str(old.get("title") or "")}
-    for part in proposal.parts:
-        if part.title:
-            titles[part.part] = part.title
-    for part in proposal.parts:
-        if part.issue == issue or part.part in created:
-            if part.part in created and part.title is None:
-                made_title = str(board.read_issue(str(created[part.part])).get("title") or "")
-                titles[created[part.part]] = made_title
-            continue
-        depends = _resolved_depends(part, created, titles, board)
-        body = render_slice_body(
-            issue=issue,
-            total_criteria=total,
-            epic=form.epic,
-            part=part,
-            criteria_texts=texts,
-            depends_on=depends,
-            expected_files=files_by_part[part.part],
-            when=now,
-            decisions=decisions,
-        )
-        slice_number = board.create_issue(
-            title=part.title or "",
-            body=body,
-            labels=labels_for_new_slice(old_labels),
-            milestone=milestone,
-        )
-        created[part.part] = int(slice_number)
-        titles[int(slice_number)] = part.title or ""
-
-    kept_criteria: tuple[Criterion, ...] = ()
-    if kept_part is not None:
-        kept_slice = next(p for p in proposal.parts if p.part == kept_part)
-        ticked = {criterion.n: criterion.ticked for criterion in form.criteria}
-        kept_criteria = tuple(
-            Criterion(n=number, ticked=ticked.get(number, False), text=texts[number])
-            for number in kept_slice.criteria
-        )
-    moved = tuple((part.criteria, created[part.part]) for part in proposal.parts if part.issue != issue)
-    split_into = (
-        tuple((created[part.part], part.title or "") for part in proposal.parts if part.issue != issue)
-        if umbrella
-        else None
-    )
-    new_body = rewrite_after_split(old_body, kept=kept_criteria, moved=moved, split_into=split_into)
-    if new_body != old_body:
-        board.update_issue(str(issue), {"body": new_body})
-    board.add_issue_comment(
-        str(issue),
-        render_answered_comment(
-            issue=issue,
-            proposal=proposal,
-            created=created,
-            kept_part=kept_part,
-            pr=pr_number,
-            when=now,
-        ),
-    )
-    remove = (NEEDS_SPLIT_LABEL, READY_LABEL) if umbrella else (NEEDS_SPLIT_LABEL,)
-    _remove_labels(board, str(issue), old_labels, remove)
-    if pr_number is not None:
-        _remove_labels(board, str(pr_number), pr_labels, (NEEDS_SPLIT_LABEL,))
+def _finish(
+    board: SplitBoard, found: steps.Found, delivery: steps.OpenDelivery, now: datetime
+) -> ApproveResult:
+    """Carry out a ``finish`` proposal: the waiting draft goes on, no slice is made."""
+    with steps.step("mark the delivery ready"):
+        steps.mark_delivery_ready(board, delivery)
+    with steps.step("record the answer"):
+        steps.record_answer(board, found, {}, delivery.number, now)
+    with steps.step("move the labels"):
+        steps.move_labels(board, found, delivery)
     return ApproveResult(
-        status="carried_out",
-        issue=issue,
-        created=tuple(sorted(created.items())),
-        kept_part=kept_part,
-        umbrella=umbrella,
-        pr=pr_number,
+        status="carried_out", issue=found.parent.issue, kept_part=found.kept_part, pr=delivery.number
     )
 
 
-def _resolved_depends(
-    part: SplitPart,
-    created: Mapping[int, int],
-    titles: dict[int, str],
-    board: SplitBoard,
-) -> tuple[tuple[int, str | None], ...]:
-    """A part's dependencies as issue numbers with titles, resolved in order."""
-    resolved: list[tuple[int, str | None]] = []
-    numbers = [*part.depends_on, *(created[p] for p in part.depends_on_parts if p in created)]
-    for number in numbers:
-        title = titles.get(number)
-        if title is None:
-            title = str(board.read_issue(str(number)).get("title") or "") or None
-            titles[number] = title or ""
-        resolved.append((number, title or None))
-    return tuple(resolved)
+def _already_done(found: steps.Found) -> ApproveResult:
+    """The result of a run after the proposal was already carried out."""
+    return _result("already_done", found, found.created_known, None)
 
 
-def _remove_labels(board: SplitBoard, number: str, current: tuple[str, ...], remove: Iterable[str]) -> None:
-    """Take labels off an issue or PR, writing only when something changes."""
-    dropping = set(remove)
-    remaining = tuple(label for label in current if label not in dropping)
-    if remaining != current:
-        board.set_issue_labels(number, remaining)
+def _planned(found: steps.Found, delivery: steps.OpenDelivery) -> ApproveResult:
+    """The result of a dry run: the parts that would be created."""
+    return ApproveResult(
+        status="planned",
+        issue=found.parent.issue,
+        planned_parts=tuple(part.part for part in found.new_parts),
+        kept_part=found.kept_part,
+        umbrella=found.umbrella,
+        pr=delivery.number,
+    )
+
+
+def _result(status: str, found: steps.Found, created: Mapping[int, int], pr: int | None) -> ApproveResult:
+    """The result naming the slices created for the proposal."""
+    return ApproveResult(
+        status=status,
+        issue=found.parent.issue,
+        created=tuple(sorted(created.items())),
+        kept_part=found.kept_part,
+        umbrella=found.umbrella,
+        pr=pr,
+    )

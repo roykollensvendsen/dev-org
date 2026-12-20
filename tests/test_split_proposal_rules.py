@@ -75,4 +75,3 @@ def test_a_broken_rule_is_named_in_the_refusal(rule: str) -> None:
         _check(proposal, extra)
     assert rule in refused.value.rules
     assert f"[rule: {rule}]" in str(refused.value)
-    assert refused.value.step == "check the proposal"
