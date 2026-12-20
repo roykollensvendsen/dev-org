@@ -63,19 +63,17 @@ def _columns(names: list[str], ranks: dict[str, int]) -> list[str | None]:
 
 
 def _merge(cols: list[str | None], pieces: list[Text]) -> list[Text]:
-    """One cell per level: each column's piece padded to its width, a bar opening a new level.
+    """All the layer columns as one cell: each column's piece padded to its width, bars between levels.
 
-    Drawing a level as one cell rather than a cell per layer keeps the table's cells
-    few, so switching to the grid stays inside TUI-17's tenth of a second.
+    Drawing the counts as one cell rather than a cell per layer keeps the table's
+    cells few, so switching to the grid stays inside TUI-17's tenth of a second.
     """
-    cells: list[Text] = []
+    cell = Text()
     for c, piece in zip(cols, pieces, strict=True):
-        if c is None or not cells:
-            cells.append(Text())
         width = len(BAR) if c is None else CELL_W
-        cells[-1].append(" " * max(width - len(piece.plain), 0))
-        cells[-1].append_text(piece)
-    return cells
+        cell.append(" " * max(width - len(piece.plain), 0))
+        cell.append_text(piece)
+    return [cell]
 
 
 def _count(a: str, b: str, n: int, ranks: dict[str, int]) -> Text:
