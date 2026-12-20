@@ -26,7 +26,7 @@ from decimal import Decimal
 import pytest
 
 from dev_org.agents.protocol import SessionUsage
-from dev_org.commands import show as show_module
+from dev_org.commands.status import show_gather, show_render
 from dev_org.core.delivery import DeliveryRunner, model_price, provider_of
 from dev_org.state.models import Event
 
@@ -205,7 +205,7 @@ def test_show_sums_the_cost_over_every_attempt_and_phase(workspace: pathlib.Path
         for index, record in enumerate(r for r in sink.records if r["event_type"] == "session.usage")
     ]
 
-    line = show_module._issue_cost_line(events)  # noqa: SLF001 - the test pins the view's own sum
+    line = show_gather._issue_cost_line(events)  # noqa: SLF001 - the test pins the view's own sum
     # attempt 1: (400000*0.045 + 200000*0.09)/1e6 = 0.036 ; attempt 2 = 0.018.
     # The two sum to 0.054, rounded half up to two decimals.
     assert line == "USD 0.05"
@@ -262,19 +262,19 @@ def test_show_counts_a_session_without_tokens_as_unknown() -> None:
             },
         ),
     ]
-    line = show_module._issue_cost_line(events)  # noqa: SLF001
+    line = show_gather._issue_cost_line(events)  # noqa: SLF001
     assert line == "at least USD 0.04"  # the known record (0.036) named, the unknown not as 0
     # And a record with no tokens at all sums to unknown, never 0.
-    assert show_module._issue_cost_line(events[:1]) == "unknown"  # noqa: SLF001
+    assert show_gather._issue_cost_line(events[:1]) == "unknown"  # noqa: SLF001
     # An issue with no usage record at all has no cost row yet.
-    assert show_module._issue_cost_line([]) is None  # noqa: SLF001
+    assert show_gather._issue_cost_line([]) is None  # noqa: SLF001
 
 
 def test_show_cost_row_word_is_not_reported_yet_and_then_unknown() -> None:
     """The cost row mirrors the used row: not reported yet, then unknown."""
-    facts = show_module.Facts(attempts=(), cost=None)
-    assert show_module._cost_line(facts) == "not reported yet"  # noqa: SLF001
-    ended = show_module.Facts(cost="USD 0.05")
-    assert show_module._cost_line(ended) == "USD 0.05"  # noqa: SLF001
-    bare = show_module.Facts(cost=None)
-    assert show_module._cost_line(bare) == "not reported yet"  # noqa: SLF001
+    facts = show_gather.Facts(attempts=(), cost=None)
+    assert show_render._cost_line(facts) == "not reported yet"  # noqa: SLF001
+    ended = show_gather.Facts(cost="USD 0.05")
+    assert show_render._cost_line(ended) == "USD 0.05"  # noqa: SLF001
+    bare = show_gather.Facts(cost=None)
+    assert show_render._cost_line(bare) == "not reported yet"  # noqa: SLF001

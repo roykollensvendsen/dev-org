@@ -27,8 +27,8 @@ import pytest
 from dev_org import cli, cli_view
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands import lessons as lessons_module
-from dev_org.commands import show as show_module
 from dev_org.commands import transcript as transcript_module
+from dev_org.commands.status import show_gather
 from dev_org.core.board import BoardIssue
 from dev_org.follow import steps as follow_steps
 from dev_org.follow import watch as follow_watch
@@ -112,7 +112,7 @@ def _attempt(status: str, started: datetime, ended: datetime | None = None) -> S
 # The facts of the story: what the rows of one issue hold at 09:31
 # --------------------------------------------------------------------------
 
-FACTS_13 = show_module.Facts(
+FACTS_13 = show_gather.Facts(
     attempts=(_attempt("running", NOW - timedelta(minutes=9, seconds=58)),),
     attempt_number=1,
     failed=0,
@@ -125,9 +125,9 @@ FACTS_13 = show_module.Facts(
     last_sign=NOW - timedelta(seconds=20),
 )
 
-FACTS_14 = show_module.Facts()
+FACTS_14 = show_gather.Facts()
 
-FACTS_15 = show_module.Facts(
+FACTS_15 = show_gather.Facts(
     attempts=(_attempt("waiting", NOW - timedelta(minutes=50), NOW - timedelta(minutes=41)),),
     attempt_number=1,
     failed=0,
@@ -145,7 +145,7 @@ FACTS_15 = show_module.Facts(
     you_commands=('dev-org answer 15 "<your answer>"',),
 )
 
-FACTS_16 = show_module.Facts(
+FACTS_16 = show_gather.Facts(
     attempts=(_attempt("completed", NOW - timedelta(days=1), NOW - timedelta(days=1)),),
     attempt_number=1,
     failed=0,
@@ -167,7 +167,7 @@ FACTS_16 = show_module.Facts(
     you_commands=("dev-org approve 16",),
 )
 
-FACTS_12 = show_module.Facts(
+FACTS_12 = show_gather.Facts(
     attempts=(_attempt("completed", NOW - timedelta(minutes=20), NOW - timedelta(minutes=10, seconds=20)),),
     attempt_number=1,
     failed=0,
@@ -215,12 +215,12 @@ def _story_issue(_repo: str, number: str) -> BoardIssue | None:
     return ISSUES.get(number)
 
 
-def _story_facts(_store: object, number: str) -> show_module.Facts:
-    return FACTS.get(number, show_module.Facts())
+def _story_facts(_store: object, number: str) -> show_gather.Facts:
+    return FACTS.get(number, show_gather.Facts())
 
 
 def _story_attempts(_store: object, number: str) -> list[SimpleNamespace]:
-    return list(FACTS.get(number, show_module.Facts()).attempts)
+    return list(FACTS.get(number, show_gather.Facts()).attempts)
 
 
 def _story_session(_store: object, _number: str, _attempt: object) -> str | None:
@@ -262,11 +262,11 @@ def hold_story(monkeypatch: pytest.MonkeyPatch) -> None:
     """Hold the story's board, log, engine, hub, clock and machine notes."""
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     monkeypatch.delenv("COLUMNS", raising=False)
-    for module in (show_module, transcript_module, doctor_module):
+    for module in (show_gather, transcript_module, doctor_module):
         monkeypatch.setattr(module, "_now", lambda: NOW)
-    monkeypatch.setattr(show_module, "_issue", _story_issue)
-    monkeypatch.setattr(show_module, "_store", object)
-    monkeypatch.setattr(show_module, "_facts", _story_facts)
+    monkeypatch.setattr(show_gather, "_issue", _story_issue)
+    monkeypatch.setattr(show_gather, "_store", object)
+    monkeypatch.setattr(show_gather, "_facts", _story_facts)
     monkeypatch.setattr(transcript_module, "_issue", _story_issue)
     monkeypatch.setattr(transcript_module, "_store", object)
     monkeypatch.setattr(transcript_module, "_attempts_of", _story_attempts)
@@ -355,12 +355,12 @@ def test_a_row_with_no_answer_yet_says_so_in_words(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The page's words for what is not known yet, on an issue with an attempt."""
-    bare = show_module.Facts(
+    bare = show_gather.Facts(
         attempts=(_attempt("running", NOW - timedelta(minutes=2)),),
         attempt_number=2,
         failed=1,
     )
-    monkeypatch.setattr(show_module, "_facts", lambda _store, _number: bare)
+    monkeypatch.setattr(show_gather, "_facts", lambda _store, _number: bare)
     lines = _run(["show", "13"], capsys)
     rows = _row_lines(lines, "attempt", "used", "cost", "branch", "commits", "checks", "PR")
     assert rows["attempt"][0] == "attempt  2, 1 of 3 failed: unknown, unknown, unknown"
@@ -463,7 +463,7 @@ def test_show_without_an_issue_number_is_typed_wrongly(capsys: pytest.CaptureFix
 
 
 #: The real issue reader, captured before the story fixture replaces it.
-_REAL_ISSUE = show_module._issue  # noqa: SLF001 - the test pins the real reader against the story's stand-in
+_REAL_ISSUE = show_gather._issue  # noqa: SLF001 - the test pins the real reader against the story's stand-in
 
 
 def test_show_tells_a_failed_read_apart_from_an_absent_issue(
@@ -475,15 +475,15 @@ def test_show_tells_a_failed_read_apart_from_an_absent_issue(
     empty read is checked against the repository's own endpoint, and only
     a true absence is the error of CLI-E13.
     """
-    monkeypatch.setattr(show_module, "_issue", _REAL_ISSUE)
-    monkeypatch.setattr(show_module, "_read_one_issue", lambda _repo, _number: None)
-    monkeypatch.setattr(show_module, "_issue_is_known", lambda _repo, _number: True)
+    monkeypatch.setattr(show_gather, "_issue", _REAL_ISSUE)
+    monkeypatch.setattr(show_gather, "_read_one_issue", lambda _repo, _number: None)
+    monkeypatch.setattr(show_gather, "_issue_is_known", lambda _repo, _number: True)
     assert cli.main(["show", "13"]) == 3
     captured = capsys.readouterr()
     assert "error: the board cannot be read" in captured.err
     assert "could not be read" in captured.err
     # A true absence is still the error of CLI-E13, with exit 1.
-    monkeypatch.setattr(show_module, "_issue_is_known", lambda _repo, _number: False)
+    monkeypatch.setattr(show_gather, "_issue_is_known", lambda _repo, _number: False)
     assert cli.main(["show", "13"]) == 1
     assert f"error: {REPO} has no issue #13" in capsys.readouterr().err
 
