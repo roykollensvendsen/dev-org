@@ -28,7 +28,7 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 )
 from acp.stdio import spawn_agent_process
 
-from dev_org.agents.acp import directive, environment, finish, process, subjects, trace, watch
+from dev_org.agents.acp import directive, environment, finish, process, reminder, subjects, trace, watch
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import decided_first
 from dev_org.agents.protocol import (
@@ -38,7 +38,6 @@ from dev_org.agents.protocol import (
     ModelUnknownError,
     SessionUsage,
 )
-from dev_org.agents.report_shape import REPORT_REMINDER
 from dev_org.agents.retry_count import RetryCount
 from dev_org.agents.session_steer import SessionSteer
 from dev_org.state.models import Event
@@ -62,11 +61,6 @@ _MODEL_UNKNOWN_MARKERS = (
     "invalid model",
     "no such model",
 )
-
-
-def _report_written(workspace: str) -> bool:
-    """Whether the engine left its report where the delivery reads it (t-GH-951)."""
-    return (Path(workspace) / ".devorg" / "report.json").is_file()
 
 
 class AcpAdapter:
@@ -311,46 +305,12 @@ class AcpAdapter:
     async def _remind_report_if_missing(
         self, task: Task, conn: ClientSideConnection, session_id: str, workspace: str
     ) -> None:
-        """Ask once more, in the same session, when the turn left no report.
+        """Ask once more, in the same session, when the turn left no report (``reminder``)."""
 
-        The delivery reads ``.devorg/report.json`` to tie the passed checks to
-        the criteria; a finished turn that leaves it off became a closed draft
-        on 15 December (t-GH-951). So a successful turn that wrote no report
-        gets one reminder on the same engine session, while the engine still
-        holds the context, and the trace records that it was sent. The report
-        is never committed: it stays untracked for the delivery to read and
-        remove.
-        """
-        if _report_written(workspace):
-            return
-        self._record_report_reminder(task)
-        await conn.prompt(session_id=session_id, prompt=[TextContentBlock(type="text", text=REPORT_REMINDER)])
+        def record() -> None:
+            self._record_event(reminder.reminder_record(task, self.engine_name))
 
-    def _record_report_reminder(self, task: Task) -> None:
-        """Journal that the engine was asked once more for its report.
-
-        The reminder lands on the trace and the durable event sink as a
-        ``task.progress`` record (the source the delivery reads); the human
-        log line is skipped for task progress, as it is for every progress
-        event (LOG-R16). It carries the task's real identifiers so the trace
-        never names an invented scope.
-        """
-        observed_at = datetime.now(UTC)
-        self._record_event(
-            {
-                "event_type": "task.progress",
-                "task_id": task.id,
-                "title": task.title,
-                "organization_id": task.organization_id,
-                "project_id": task.project_id,
-                "source": self.engine_name,
-                "occurred_at": observed_at.isoformat(),
-                "payload": {
-                    "report_reminder": True,
-                    "agent_reported": True,
-                },
-            }
-        )
+        await reminder.remind_if_missing(conn, session_id, workspace, record)
 
     # -- AgentAdapter contract -------------------------------------------
 
