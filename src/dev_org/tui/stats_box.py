@@ -9,7 +9,7 @@ with where to look set apart on the right.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from rich.console import Group
@@ -26,6 +26,8 @@ _COLOUR = {True: "green", False: "red", None: ""}
 WEEK = 168
 #: What a figure shows when the window has nothing to measure it by.
 NONE = "-"
+#: The sign after how many times main turned red, as the demo's "(3x)" with a multiplication sign.
+TIMES = "\N{MULTIPLICATION SIGN}"
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,11 @@ def compare(label: str, now: float, was: float, fmt: str, *, low_is_better: bool
     return Figure(label, fmt.format(now), fmt.format(was), better)
 
 
+def noted(fig: Figure, note: str) -> Figure:
+    """The figure with a note in brackets after this window's value, as "7 (4 fixed)" (issue #2176)."""
+    return replace(fig, value=f"{fig.value} ({note})") if note else fig
+
+
 def _part(doc: dict[str, object], key: str) -> dict[str, Any]:
     got = doc.get(key)
     return got if isinstance(got, dict) else {}
@@ -57,7 +64,9 @@ def effect_figures(doc: dict[str, object]) -> list[Figure]:
     """Merged per start, started again, main red and diagnosed, beside the span before."""
     was = _part(doc, "before")
     started, merged = _total(doc, "yield", "started"), _total(doc, "yield", "merged")
-    found = _total(doc, "diagnosed", "pr") + _total(doc, "diagnosed", "issue")
+    fixed = _total(doc, "diagnosed", "pr")
+    found = fixed + _total(doc, "diagnosed", "issue")
+    turns = int(_part(doc, "red").get("turns", 0))
     per_start = merged / max(started, 1)
     was_per_start = float(was.get("merged", 0)) / max(float(was.get("started", 0)), 1)
     return [
@@ -69,14 +78,17 @@ def effect_figures(doc: dict[str, object]) -> list[Figure]:
             "{:.0f}",
             low_is_better=True,
         ),
-        compare(
-            "Main red",
-            _total(doc, "red", "minutes"),
-            float(was.get("red", 0)),
-            "{:.0f} min",
-            low_is_better=True,
+        noted(
+            compare(
+                "Main red",
+                _total(doc, "red", "minutes"),
+                float(was.get("red", 0)),
+                "{:.0f} min",
+                low_is_better=True,
+            ),
+            f"{turns}{TIMES}" if turns else "",
         ),
-        compare("Diagnosed", found, float(was.get("diagnosed", 0)), "{:.0f}"),
+        noted(compare("Diagnosed", found, float(was.get("diagnosed", 0)), "{:.0f}"), f"{fixed:.0f} fixed"),
     ]
 
 

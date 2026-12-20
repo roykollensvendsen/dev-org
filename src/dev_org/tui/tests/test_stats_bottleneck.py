@@ -219,3 +219,24 @@ def test_box_lists_the_findings_one_line_each_with_where_to_look_on_the_right() 
     assert found[1].startswith("Also")
     assert found[1].rstrip().endswith("→ Flow (Not picked)")
     assert len(found) == 2
+
+
+def turned(kind: str, minutes_ago: int) -> dict[str, object]:
+    return {"event_type": f"main.{kind}", "occurred_at": at(minutes_ago), "task_id": "", "payload": {}}
+
+
+def test_box_notes_how_often_main_turned_red_and_how_many_diagnoses_got_a_fix() -> None:
+    """Issue #2176: "14 min (3 times)" under Main red and "7 (4 fixed)" under Diagnosed, as in the demo."""
+    events = [turned("red", 300), turned("green", 290), turned("red", 200), turned("green", 196)]
+    events += [turned("red", 100), turned("green", 100), turned("red", 3000), turned("green", 2990)]
+    red = stats_series.series(stats_series.Recorded(events), [], start=START, hours=24, now=NOW)["red"]
+    record = {**EFFECTS, "red": red, "diagnosed": {"pr": [3, 1], "issue": [2, 1], "none": [0, 0]}}
+    effect = {f.label: f.value for f in stats_box.figures({**doc(), **record})}
+    assert effect["Main red"] == f"14 min (3{stats_box.TIMES})"
+    assert effect["Diagnosed"] == "7 (4 fixed)"
+    assert f"14 min (3{stats_box.TIMES})" in shown({**doc(), **record})
+
+
+def test_main_red_carries_no_note_when_main_stayed_green() -> None:
+    effect = {f.label: f.value for f in stats_box.figures({**doc(), **EFFECTS, "red": {"minutes": [0.0]}})}
+    assert effect["Main red"] == "0 min"
