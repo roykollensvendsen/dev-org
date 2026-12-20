@@ -364,19 +364,36 @@ class World:
         return out
 
     def tick(self, quiet: bool = False) -> None:
+        """One simulated minute; each step below is one kind of change, in a fixed order the demo's dice rely on."""
         self.clock += 1
+        self._age_held()
+        self._age_hubs_and_lanes()
+        self._run_sessions(quiet)
+        self._advance_moves()
+        self._merge_checked()
+        self._refill_backlogs()
+        self._forget_old()
+        self._pick_next()
+
+    def _age_held(self) -> None:
+        """Held issues wait a minute longer; an overlap now and then clears by itself."""
         for i in self.issues:
             if i.state == "waiting" and i.why:
                 i.held_min = getattr(i, "held_min", 0) + 1
-                # an overlap clears by itself now and then
                 if i.why.startswith("overlaps") and self.rng.random() < 0.02:
                     i.state, i.why = "ready", ""
+
+    def _age_hubs_and_lanes(self) -> None:
+        """The time since each hub's last merge and each project's free lane grows by a minute."""
         for h in self.hubs:
             h.last_merge += 1
         for p in self.idle:
             self.idle[p] += 1
             if p != "dev-org" and self.rng.random() < 0.08:
                 self.idle[p] = 0
+
+    def _run_sessions(self, quiet: bool) -> None:
+        """Every running session works a minute, logs a turn now and then, and may finish."""
         for s in list(self.sessions):
             if s.state == "moving":
                 continue
@@ -387,17 +404,26 @@ class World:
                 self.logline(s)
             if s.minutes >= 30 or self.rng.random() < 0.03:
                 self.finish(s, quiet)
+
+    def _advance_moves(self) -> None:
+        """Each move under way takes its next step, and says so when it lands."""
         for mv in list(self.moves):
             if mv.step < len(mv.steps):
                 mv.step += 1
                 if mv.step == len(mv.steps):
                     self.event("done", Text(mv.what, style="bold"), mv.to, "moved; lease taken")
+
+    def _merge_checked(self) -> None:
+        """Some issues whose checks run get merged, unless their hub is paused."""
         for iss in self.issues:
             if iss.state == "checking" and self.rng.random() < 0.3 and not self.hub(iss.project).pause:
                 iss.state = "done"
                 self.hub(iss.project).merged += 1
                 self.hub(iss.project).last_merge = 0
                 self.event("done", ref(iss.project, iss.n), Text("github", style="bold"), "merged")
+
+    def _refill_backlogs(self) -> None:
+        """A project with fewer than four ready issues gets a new one."""
         for proj, titles in TITLES.items():
             if sum(1 for i in self.issues if i.project == proj and i.state == "ready") < 4:
                 n = max(i.n for i in self.issues if i.project == proj) + 1
@@ -411,13 +437,18 @@ class World:
                         prio=self.rng.choice([1, 2, 2]),
                     )
                 )
+
+    def _forget_old(self) -> None:
+        """The oldest done issues and questions drop off so the demo's memory stays bounded."""
         done = [i for i in self.issues if i.state == "done"]
         if len(done) > 300:
             gone = set(id(i) for i in done[:100])
             self.issues = [i for i in self.issues if id(i) not in gone]
         self.needs = self.needs[-30:]
-        ready = [i for i in self.issues if i.state == "ready" and not self.hub(i.project).pause]
-        free = [
+
+    def _free_machines(self) -> list[Machine]:
+        """The machines a new session may start on: up, with a lane free, at a place that takes work."""
+        return [
             m
             for m in self.machines
             if m.place in ("trajrl", "cathedral")
@@ -425,6 +456,11 @@ class World:
             and m.state == "up"
             and m.name != "tee-h07"
         ]
+
+    def _pick_next(self) -> None:
+        """Now and then the most urgent ready issue starts on a free machine."""
+        ready = [i for i in self.issues if i.state == "ready" and not self.hub(i.project).pause]
+        free = self._free_machines()
         if ready and free and self.rng.random() < 0.6:
             iss = sorted(ready, key=lambda i: i.prio)[0]
             m = self.rng.choice(free)
