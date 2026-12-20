@@ -190,21 +190,30 @@ def test_a_released_issue_is_not_picked_by_the_next_loop_run() -> None:
     assert [kind for kind, _ in events].count("loop.picked") == 1
 
 
+#: Four criteria, so a split keeps two in each part (issue #2097).
+BODY_FOUR_CRITERIA = (
+    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n"
+    "- [ ] 1. One.\n- [ ] 2. Two.\n- [ ] 3. Three.\n- [ ] 4. Four.\n\n"
+    "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
+)
+
+
 def test_idle_lane_split_of_a_released_issue_carries_the_tag_into_every_slice() -> None:
     """AC2: grooming sees a split candidate, and each proposed slice names the tag."""
     github = FakeGitHub({"274": {NEEDS_SPLIT_LABEL, "type:delivery", "prio:2"}})
     released_split.mark(github, lambda _e: None, ("t", "a", "274"), tag="partial/274/t9", outcome=_outcome())
-    board_issue = dataclasses.replace(slice_issue("274"), labels=frozenset(github.labels["274"]))
+    body = BODY_FOUR_CRITERIA
+    board_issue = dataclasses.replace(slice_issue("274", body=body), labels=frozenset(github.labels["274"]))
 
     needs = groom_needs([board_issue])
     assert needs == [GroomNeed(board_issue, "split")]
 
     answer = {
         "issue": 274,
-        "reason": "Two criteria, one keeps failing.",
+        "reason": "Four criteria, two keep failing.",
         "parts": [
-            {"part": 1, "criteria": [1], "title": "Run the scan", "expected_files": ["a.py"]},
-            {"part": 2, "criteria": [2], "title": "Fail on a fake key", "why": "The hard one."},
+            {"part": 1, "criteria": [1, 2], "title": "Run the scan", "expected_files": ["a.py"]},
+            {"part": 2, "criteria": [3, 4], "title": "Fail on a fake key", "why": "The hard one."},
         ],
     }
     assert GroomProposer(github, lambda _prompt: f"```json\n{json.dumps(answer)}\n```")(needs[0])

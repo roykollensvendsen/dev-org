@@ -67,13 +67,17 @@ class Engine:
 
 def split_answer(title: str) -> str:
     parts = [
-        {"part": 1, "criteria": [1], "title": title, "expected_files": ["src/x.py"]},
-        {"part": 2, "criteria": [2], "title": "Second half", "depends_on_parts": [1]},
+        {"part": 1, "criteria": [1, 2], "title": title, "expected_files": ["src/x.py"]},
+        {"part": 2, "criteria": [3, 4], "title": "Second half", "depends_on_parts": [1]},
     ]
     return "```json\n" + json.dumps({"issue": 9, "parts": parts}) + "\n```\n"
 
 
-def issue(body: str = BODY, *, labels: tuple[str, ...] = ("needs:split",)) -> BoardIssue:
+#: An issue to split: four criteria, so each part keeps two (issue #2097).
+SPLIT_BODY = BODY.replace("- [ ] 2. Two.\n", "- [ ] 2. Two.\n- [ ] 3. Three.\n- [ ] 4. Four.\n")
+
+
+def issue(body: str = SPLIT_BODY, *, labels: tuple[str, ...] = ("needs:split",)) -> BoardIssue:
     return BoardIssue(
         external_id="9",
         title="issue 9",

@@ -7,7 +7,9 @@ text, and writes it as a comment on the issue.
 
 - A ``split`` need gets a ``devorg:split`` comment whose JSON block is the
   engine's proposal, read and rendered by the same code ``dev-org approve``
-  reads it with, so an unreadable proposal is never posted.
+  reads it with, so an unreadable proposal is never posted. A part of one
+  criterion is joined with a neighbour, and a proposal ``approve`` would
+  still refuse is not posted (issue #2097).
 - A ``groom`` need gets the engine's proposed sections, closed by the
   ``devorg:groom`` marker.
 - A split need whose issue was released as partial (issue #1274) names the
@@ -30,11 +32,11 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.agents.groom_rules import SKILL_PATH, with_rules
+from dev_org.agents.split_fit import check_fits, join_thin_parts
 from dev_org.core.backlog_groom import (
     GROOM_MARKER,
     GroomRefusedError,
     check_issue_text,
-    criteria_count_faults,
     title_faults,
 )
 from dev_org.core.released_split import saved_tag, with_saved_tag
@@ -46,6 +48,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.core.split.proposal import SplitProposal
 
 #: How long one engine answer may take before the lane gives up on it.
 ASK_TIMEOUT_S = 600
@@ -117,7 +120,9 @@ class GroomProposer:
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
             answer = self._ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
-            body = split_comment(answer, tag=saved_tag(comments))
+            proposal = split_proposal(answer)
+            check_fits(proposal, issue=int(number), body=issue.body)
+            body = render_split(proposal, tag=saved_tag(comments))
         else:
             sections = ", ".join(need.sections)
             answer = self._ask(
@@ -149,6 +154,11 @@ def split_comment(answer: str, *, tag: str = "") -> str:
 
     ``tag`` names a released partial's saved work, added to every slice's why.
     """
+    return render_split(split_proposal(answer), tag=tag)
+
+
+def split_proposal(answer: str) -> SplitProposal:
+    """The engine's proposal, its thin parts joined (issue #2097); ValueError when unreadable."""
     match = _JSON_BLOCK.search(answer)
     text = match.group(1) if match else answer
     try:
@@ -162,12 +172,15 @@ def split_comment(answer: str, *, tag: str = "") -> str:
         msg = "the engine's split proposal has no parts"
         raise ValueError(msg)
     faults = [
-        f"part {part.part}: {fault}"
-        for part in proposal.parts
-        for fault in title_faults(part.title or "") + criteria_count_faults(len(part.criteria))
+        f"part {part.part}: {fault}" for part in proposal.parts for fault in title_faults(part.title or "")
     ]
     if faults:
         raise GroomRefusedError(faults)
+    return join_thin_parts(proposal)
+
+
+def render_split(proposal: SplitProposal, *, tag: str = "") -> str:
+    """The ``devorg:split`` comment for a proposal, with a released partial's ``tag`` in every why."""
     parts = tuple(replace(part, why=with_saved_tag(part.why, tag)) for part in proposal.parts)
     proposal = replace(proposal, parts=parts)
     first = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."

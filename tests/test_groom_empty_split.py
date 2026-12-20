@@ -50,7 +50,7 @@ def test_an_issue_with_only_an_empty_split_comment_gets_a_proposal():
     assert len(engine.briefs) == 1
     found = newest_proposal(board.comments["9"])
     assert found is not None
-    assert [part.criteria for part in found[0].parts] == [(1,), (2,)]
+    assert [part.criteria for part in found[0].parts] == [(1, 2), (3, 4)]
 
 
 def test_an_issue_with_a_real_split_proposal_is_still_passed_over():
