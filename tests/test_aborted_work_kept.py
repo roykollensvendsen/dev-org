@@ -18,6 +18,7 @@ from tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit
 
 from dev_org.core import aborted_work
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.workspace import rebase
 
 if TYPE_CHECKING:
     import pathlib
@@ -101,11 +102,11 @@ def test_a_stop_before_the_engine_starts_writes_delivery_ended(
     events: list[dict[str, object]] = []
     runner, git = _runner(workspace, events)
 
-    def conflicted(**_: object) -> None:
+    def conflicted(*_: object, **__: object) -> None:
         message = "catching up with main failed"
         raise DeliveryError(message)
 
-    monkeypatch.setattr(runner, "_catch_up_with_main", conflicted)
+    monkeypatch.setattr(rebase, "catch_up_with_main", conflicted)
 
     with pytest.raises(DeliveryError, match="catching up"):
         runner.deliver(external_id="GH-79")

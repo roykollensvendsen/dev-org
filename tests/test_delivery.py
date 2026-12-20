@@ -50,6 +50,7 @@ from dev_org.core.delivery import (
 from dev_org.core.delivery import pr_body as pr_body_module
 from dev_org.core.delivery.issue_text import issue_why as _why
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.core.workspace import rebase
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import _read_trace_records
 from dev_org.state.models import Task
@@ -863,7 +864,7 @@ def test_a_rebased_branch_lists_only_new_commits_and_carries_the_why(
     )
     _git(workspace, "fetch", "origin")
     _git(workspace, "checkout", "devorg-t-GH-232-fix")
-    runner._rebase_onto_main(branch="devorg-t-GH-232-fix")  # noqa: SLF001 - the test targets this exact step
+    rebase.rebase_onto_main(runner._rebase_host(), branch="devorg-t-GH-232-fix")  # noqa: SLF001 - the test targets this exact step
 
     # Only the new commit is listed: the re-merged ordering change is dropped
     # by the rebase and must not resurface through the stale local main.
