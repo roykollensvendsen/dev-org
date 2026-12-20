@@ -151,10 +151,10 @@ def test_the_shared_helpers_are_core_common_so_their_users_import_nothing_upward
         assert profile.layer_of(f"core.{name}") == "core-common", name
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     upward = {m["module"]: m["upward_imports"] for m in doc["modules"]}
-    assert {name: upward[name] for name in ("core.board", "core.lifecycle", "core.record")} == {
+    assert {name: upward[name] for name in ("core.board", "core.lifecycle", "state")} == {
         "core.board": 0,
         "core.lifecycle": 0,
-        "core.record": 0,
+        "state": 0,
     }
 
 
