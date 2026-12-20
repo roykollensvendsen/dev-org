@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from dev_org.commands import diagnose as diagnose_command
 from dev_org.core.flow import FlowView, events
 from dev_org.core.flow.diagnosis import diagnose
 from dev_org.follow import trace as follow_trace
@@ -26,10 +27,52 @@ BEFORE_THE_MOVE = [
 ]
 
 
-def test_the_flow_folder_holds_every_part_and_no_flow_file_is_left_at_the_top() -> None:
+#: What ``dev-org diagnose flow`` printed for this replay from the old flat
+#: ``flow_diagnosis`` module (issue #2060): every finding, then every step.
+PRINTED_BEFORE_THE_MOVE = [
+    "ends: 1 draft",
+    (
+        "merge-skipped-again: PR #1187, PR #1597 stalled on skipped again: "
+        'PR #1187 "merge conflict with main"; '
+        'PR #1597 "green, waits behind the queue head" (issues -; 0 attempts; 108 min lost)'
+    ),
+    (
+        '  evidence: {"reasons": {"PR #1187": "merge conflict with main", '
+        '"PR #1597": "green, waits behind the queue head"}, '
+        '"rule": "skipped-again", "stalled_minutes": {"PR #1187": 54, "PR #1597": 54}}'
+    ),
+    (
+        "merge-conflict-at-head: PR #1187 in conflict at the head of the merge queue; "
+        "green PR #1597 waited behind it (issues -; 0 attempts; 54 min lost)"
+    ),
+    '  evidence: {"behind": ["PR #1597"], "head": "PR #1187", "since": "2026-12-18T11:30:00+00:00"}',
+    (
+        "engine-stops-early: 1 attempts ended unfinished well under the engine's 22 minutes "
+        "(issues #1583; 1 attempts; 4 min lost)"
+    ),
+    '  evidence: {"budget_s": 1320, "count": 1, "durations_s": {"a-t-GH-1583-1": 240}, "last_words": {}}',
+    "step 1 ends: found - 1 attempts ended",
+    "step 2 durations: found - 1 unfinished attempts timed",
+    "step 3 same test: missing - no end in the window names a failing test",
+    "step 4 transcripts: missing - no transcript found for the attempts that stopped early",
+    "step 5 re-picks: missing - no pick in the window",
+    "step 6 guard: clear - no delivery ended on a refusal",
+    "step 7 lanes: clear - no lane waited for a place or a restart",
+    "step 8 merge: found - 2 merge-side causes",
+]
+
+
+def test_the_flow_files_live_in_their_own_folder() -> None:
     parts = {path.name for path in (CORE / "flow").glob("*.py")}
     assert parts >= {"__init__.py", "events.py", "rate.py", "hourly.py", "diagnosis.py", "response.py"}
     assert sorted(path.name for path in CORE.glob("flow*.py")) == []
+    assert not (CORE / "flow.py").exists()
+
+
+def test_diagnosis_of_a_recorded_trace_is_unchanged_by_the_move() -> None:
+    until = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)
+    result = diagnose(follow_trace.read_trace(TRACE), since=until - timedelta(hours=1), until=until)
+    assert diagnose_command.lines(result) == PRINTED_BEFORE_THE_MOVE
 
 
 def test_the_event_log_view_stays_importable_from_the_folder() -> None:
