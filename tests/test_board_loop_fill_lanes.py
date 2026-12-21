@@ -19,8 +19,8 @@ from datetime import UTC, datetime
 
 from tests.test_board_loop import issue
 
-from dev_org import engine_choice
-from dev_org.commands import loop_drain
+from dev_org import engine_choice, settings
+from dev_org.commands import engine_lanes_wiring, loop_drain
 from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.engine_lanes import EngineLanes
@@ -438,3 +438,33 @@ def test_a_stale_entry_holds_no_lane_for_a_delivery_the_trace_shows_ended(tmp_pa
     assert restart_handoff.held_lanes(root=tmp_path, ended=ended) == {"b", "c"}
     assert set(restart_handoff.held(root=tmp_path)) == {"1", "2", "3"}
     assert _fresh_cycle(_board(5), tmp_path, max_concurrent=4, ended=ended) == ["a", "d"]
+
+
+def _settings_lanes(tmp_path, monkeypatch):
+    """The engine lanes ``from_settings`` builds from a settings file with a ``[lanes]`` table."""
+    config = tmp_path / "config.toml"
+    config.write_text("[lanes]\nclaude-code = 4\nopencode = 2\n\n[opencode]\nusd_per_day = 2.0\n")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", config)
+    wired = engine_lanes_wiring.from_settings(lambda _k, _p: None, tmp_path / "follow.jsonl")
+    return wired.lanes, wired.assignments
+
+
+def test_settings_lanes_run_four_claude_code_and_two_opencode(tmp_path, monkeypatch):
+    """Issue #2545 AC1: four Claude Code and two OpenCode lanes from the settings, Claude Code first."""
+    lanes, assignments = _settings_lanes(tmp_path, monkeypatch)
+    assert lanes is not None
+    assert lanes.total() == 6
+    board = _labelled_board(9, "ready", 1)
+    _engine_cycle(board, engine_lanes=lanes, max_concurrent=lanes.total())
+    engines = sorted(assignments.engines.values())
+    assert engines == ["claude-code"] * 4 + ["opencode"] * 2
+    first = [assignments.engines[str(n)] for n in range(1, 5)]
+    assert first == ["claude-code"] * 4
+
+
+def test_a_claude_code_issue_waits_for_a_claude_code_lane(tmp_path, monkeypatch):
+    """Issue #2545 AC1: issues labelled engine:claude-code never take an OpenCode lane."""
+    lanes, assignments = _settings_lanes(tmp_path, monkeypatch)
+    board = _labelled_board(6, "engine:claude-code", 1)
+    _engine_cycle(board, engine_lanes=lanes, max_concurrent=lanes.total())
+    assert sorted(assignments.engines.values()) == ["claude-code"] * 4

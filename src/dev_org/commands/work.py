@@ -23,6 +23,7 @@ from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import (
     diagnosis_wiring,
     dry_run,
+    engine_lanes_wiring,
     evidence_split,
     flow_lessons,
     loop_drain,
@@ -172,6 +173,7 @@ def deliver_on_chosen_engine(
     *,
     on_event: Callable[[str, dict[str, object]], None],
     today: str | None = None,
+    engine: str | None = None,
 ) -> object:
     """Deliver one issue on the engine chosen for it, and keep how it ended.
 
@@ -187,8 +189,12 @@ def deliver_on_chosen_engine(
 
     day = today or _today()
     # Lanes run at once, so each gets its own copy of the arguments rather
-    # than a shared engine field.
-    lane_args = choose_lane_engine(args, issue, on_event=on_event, today=day)
+    # than a shared engine field. A lane of a named engine runs on it (issue #2545).
+    lane_args = (
+        choose_lane_engine(args, issue, on_event=on_event, today=day)
+        if engine is None
+        else engine_lanes_wiring.lane_args(args, issue, engine, on_event)
+    )
     code = service._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
     outcome = holder[0] if holder else code
     engine_settings.record_engine_attempt(
@@ -326,7 +332,8 @@ def work(args: argparse.Namespace) -> int:
             ) from error
 
     def deliver_once(issue: service.BoardIssue) -> object:
-        return deliver_on_chosen_engine(args, issue, on_event=on_event)
+        # A lane of a named engine runs on it (issue #2545); ``wired`` is set below.
+        return deliver_on_chosen_engine(args, issue, on_event=on_event, engine=wired.engine_of(issue))
 
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
@@ -355,8 +362,13 @@ def work(args: argparse.Namespace) -> int:
     in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
     deliver = in_flight.wrap(deliver)
     # After its own lanes the loop fills each reachable ssh node's (issue #1729).
+    # The settings' lane count per engine and OpenCode's daily dollar cap set the local lanes (issue #2545).
     deliver, effective_concurrent = node_work.with_nodes(
-        deliver, local_lanes=effective_concurrent, on_event=on_event
+        deliver,
+        local_lanes=(
+            wired := engine_lanes_wiring.from_settings(on_event, service.CONFIG_DIR / "follow.jsonl")
+        ).width(effective_concurrent),
+        on_event=on_event,
     )
     places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
     # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
@@ -422,6 +434,7 @@ def work(args: argparse.Namespace) -> int:
         reconcile=loop_merge_pass.reconcile_hook(args.repo, service._durable_store(read_only=True)),
         check_checkout=checkout_staleness.checkout_staleness,
         max_concurrent=effective_concurrent,
+        engine_lanes=wired.lanes,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=loop_tmux._tmux_tick,
         # A single look still merges once in its cycle; the running loop leaves it to the timer.

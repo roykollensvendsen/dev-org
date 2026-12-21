@@ -310,6 +310,17 @@ def claude_code_settings() -> dict[str, object]:
     return dict(section) if isinstance(section, dict) else {}
 
 
+def settings_table(name: str) -> dict[str, object]:
+    """One named table of the project settings, such as ``[lanes]``, or empty (issue #2545)."""
+    try:
+        with PROJECT_SETTINGS_FILE.open("rb") as handle:
+            data = tomllib.load(handle)
+    except OSError, tomllib.TOMLDecodeError:
+        return {}
+    section = data.get(name)
+    return dict(section) if isinstance(section, dict) else {}
+
+
 def claude_code_budget() -> float | None:
     """The claude_code budget_per_window cap, or None when not named.
 
