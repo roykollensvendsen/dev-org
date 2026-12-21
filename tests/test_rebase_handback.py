@@ -152,7 +152,7 @@ def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
             step()
         raise _StopAfterRepublishError
 
-    delivery = "dev_org.core.delivery"
+    delivery = "dev_org.core.delivery.attempt"  # where the attempt runs (issue #2326)
     monkeypatch.setattr(f"{delivery}.hand_back_red_checks", fake_hand_back)
     monkeypatch.setattr(f"{delivery}.refuse_strays", lambda *_a, **_k: None)
     monkeypatch.setattr(f"{delivery}.rewrite_generated", lambda *_a, **_k: [])
