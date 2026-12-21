@@ -127,13 +127,13 @@ def _runner(
     return runner, gateway.git
 
 
-STOP_REASONS = ("engine-error", "message-fault", "body-refused", "gateway-error")
+#: A refused body is no stop any more: dev-org's own text that still fails opens as a draft (issue #2263).
+STOP_REASONS = ("engine-error", "message-fault", "gateway-error")
 
 
 @pytest.mark.parametrize("stop", STOP_REASONS)
 def test_every_stop_keeps_its_work_under_a_partial_tag(tmp_path: pathlib.Path, stop: str) -> None:
-    check = ALWAYS_REFUSING_CHECK if stop == "body-refused" else None
-    workspace, worktrees = _repo(tmp_path, check_script=check)
+    workspace, worktrees = _repo(tmp_path)
     engine = StandInEngine(
         fail=stop == "engine-error", subject=LONG_SUBJECT if stop == "message-fault" else None
     )
@@ -192,6 +192,20 @@ def test_a_refused_body_is_rebuilt_from_dev_orgs_own_record(tmp_path: pathlib.Pa
     body = git.bodies[str(result["branch"])]
     assert "FORBIDDEN" not in body
     assert "Mend mechanical faults" in body  # the issue title from dev-org's record
+
+
+def test_a_body_that_still_fails_after_the_rebuild_opens_as_a_draft(tmp_path: pathlib.Path) -> None:
+    """dev-org's own text that fails its check keeps the work as a draft, never a stop (issue #2263)."""
+    workspace, worktrees = _repo(tmp_path, check_script=ALWAYS_REFUSING_CHECK)
+    engine = StandInEngine(subject="docs: Prove the delivery keeps its work")
+    runner, git = _runner(workspace, worktrees, engine)
+
+    result = runner.deliver(external_id=ISSUE)
+
+    branch = str(result["branch"])
+    assert result["pr"]
+    assert git.drafts[branch] is True
+    assert "refused" in git.bodies[branch]  # the check's fault is listed under the details
 
 
 @pytest.mark.parametrize(
