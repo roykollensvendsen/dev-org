@@ -1,16 +1,24 @@
 # The GitHub adapter (MOD-R2, MOD-R9, issue #1542): the GitHub App
 # implementation of the board, pull request and merge contracts.
 #
-# What it uses, written down but not checked yet: dev_org.core.board_states,
-# dev_org.core.branches, dev_org.core.main_runs, dev_org.gateway.migration,
-# dev_org.gateway.pr_ready, dev_org.gateway.pr_shots and the sibling mixin
-# dev_org.gateway.github_sent_back. The CI mixins now live in this folder
-# (ci.py and the helpers it imports). The remaining siblings are internals of
-# dev_org.gateway, so a checked `uses` list would be refused until they move
-# into this folder with the next slices of the split.
+# What it uses, read from its imports (issue #2321). The three core modules
+# are all core-common in dev_org.core.quality_profile, so none of them points
+# up a layer. The gateway names are sibling helpers inside dev_org.gateway,
+# which a folder inside its provider may use. tests/test_architecture.py
+# refuses an import from this folder's code into any dev_org module not
+# listed under uses.
 
 [module]
 name = "dev_org.gateway.github"
+uses = [
+    "dev_org.core.board_states",
+    "dev_org.core.branches",
+    "dev_org.core.main_runs",
+    "dev_org.gateway.github_sent_back",
+    "dev_org.gateway.migration",
+    "dev_org.gateway.pr_ready",
+    "dev_org.gateway.pr_shots",
+]
 provides = [
     { contract = "github-adapter", version = 1, form = "protocol", names = ["dev_org.gateway.github.GitHubAdapter", "dev_org.gateway.github.export_work_v1", "dev_org.gateway.github.rebase_taking_main"], file = "contracts/github-adapter.md" },
 ]
