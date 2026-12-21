@@ -57,7 +57,9 @@ def test_the_durations_file_knows_the_views_tests() -> None:
     assert view_durations(durations, view_test_folders())
 
 
-def test_the_views_own_tests_sum_to_under_a_minute() -> None:
+def test_the_views_own_tests_recorded_durations_stay_below_the_limit() -> None:
+    # Sums the committed durations file and reads no clock, so it needs no
+    # speed mark: it gives the same answer on a loaded machine.
     durations = json.loads(DURATIONS.read_text(encoding="utf-8"))
     message = over_limit_message(view_durations(durations, view_test_folders()))
     assert message is None, message
