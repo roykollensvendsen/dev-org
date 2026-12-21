@@ -7,6 +7,11 @@ of each rule and what the loop remembers after it.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
+from dev_org.agents.quality_python import complexity
+from dev_org.core import review_retry
 from dev_org.core.board import BoardIssue
 from dev_org.core.review_retry import CONFLICT_EVENT, REVIEW_EVENT, Review, ReviewRetry, SentBack
 
@@ -79,3 +84,12 @@ def test_an_issue_being_delivered_now_is_never_asked_about() -> None:
 
     assert _look(retry, ready=False, running=(int(KEY),))[1:] == ({KEY}, [])
     assert asked == []
+
+
+def test_no_function_that_releases_a_sent_back_issue_is_over_ten() -> None:
+    """Each rule is a small step, so none hides among the others (issue #2586)."""
+    source = pathlib.Path(review_retry.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    assert "reopen" in {node.name for node in functions}
+    over = [(node.name, complexity(node)) for node in functions if complexity(node) > 10]
+    assert over == []
