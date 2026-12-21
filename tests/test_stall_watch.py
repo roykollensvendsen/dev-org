@@ -245,3 +245,32 @@ def test_watch_error_never_stops_the_pass(tmp_path: Path, monkeypatch) -> None: 
         raise RuntimeError
 
     assert stall_watch.watch_pass(snaps, "pass", broken_sink, T0 + timedelta(minutes=20)) == "pass"
+
+
+def test_each_rule_in_the_table_is_checked_once_per_pass(monkeypatch) -> None:
+    """Every checker in the rule table runs once a pass, and a new entry runs with no other change."""
+    calls: list[str] = []
+
+    def counted(name: str, rule):
+        def check(facts: stall_watch.PassFacts) -> list[stall_watch.Broken]:
+            calls.append(name)
+            return rule(facts)
+
+        return check
+
+    def extra(facts: stall_watch.PassFacts) -> list[stall_watch.Broken]:
+        calls.append("extra")
+        return [stall_watch.Broken("extra-rule", f"{len(facts.snapshots)} PRs")]
+
+    names = [rule.__name__ for rule in stall_watch.RULES]
+    table = [counted(rule.__name__, rule) for rule in stall_watch.RULES]
+    monkeypatch.setattr(stall_watch, "RULES", (*table, extra))
+    snaps = [{"number": 1, "checks": "SUCCESS"}, {"number": 2, "checks": "FAILURE"}]
+
+    broken = stall_watch.broken_rules(snaps, now=T0)
+
+    assert len(names) == len(set(names)) == 6
+    assert calls == [*names, "extra"]
+    assert broken[-1] == stall_watch.Broken("extra-rule", "2 PRs")
+    assert stall_watch.Broken(stall_watch.GREEN_NOT_ARMED, "PR #1") in broken
+    assert stall_watch.Broken(stall_watch.RED_NOT_HANDED_BACK, "PR #2") in broken
