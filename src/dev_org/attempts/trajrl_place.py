@@ -10,6 +10,9 @@ tells its cost once it has ended.
 from __future__ import annotations
 
 import os
+import signal
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -26,7 +29,7 @@ from dev_org.providers.trajrl import PINNED_SHA256, PinnedProgram, ProgramRefuse
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterator, Mapping
 
 NAME = "trajrl"
 #: The digest of the program a machine may be driven with.
@@ -213,6 +216,28 @@ class CostTeller:
             self.trace({"kind": "sandbox.cost_comment_failed", **row, "why": type(error).__name__})
 
 
+@contextmanager
+def stopped_by_signal() -> Iterator[None]:
+    """Turn a stop signal into an ordinary end, so the machine is ended on the way out.
+
+    Python ends at once on these two signals, and a rented machine would run
+    on and cost money. Only the main thread may set a signal's handler.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def stop(signum: int, _frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    before = {signum: signal.signal(signum, stop) for signum in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield
+    finally:
+        for signum, handler in before.items():
+            signal.signal(signum, handler)
+
+
 def build_engine(
     place: Place,
     *,
@@ -255,4 +280,12 @@ def build_engine(
     return engine
 
 
-__all__ = ["CostTeller", "PaidSandbox", "Place", "PlaceRefused", "build_engine", "open_place"]
+__all__ = [
+    "CostTeller",
+    "PaidSandbox",
+    "Place",
+    "PlaceRefused",
+    "build_engine",
+    "open_place",
+    "stopped_by_signal",
+]
