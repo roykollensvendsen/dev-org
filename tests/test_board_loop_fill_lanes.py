@@ -497,3 +497,47 @@ def test_a_claude_code_issue_waits_for_a_claude_code_lane(tmp_path, monkeypatch)
     board = _labelled_board(6, "engine:claude-code", 1)
     _engine_cycle(board, engine_lanes=lanes, max_concurrent=lanes.total())
     assert sorted(assignments.engines.values()) == ["claude-code"] * 4
+
+
+def _slow_upkeep_loop(events: list[tuple[str, dict[str, object]]], gate: threading.Event) -> BoardLoop:
+    """A one-lane loop whose first delivery ends while a slow merge pass runs (issue #2542)."""
+    board = [issue("1", body="- a.py\n"), issue("2", body="- b.py\n")]
+    delivered: list[str] = []
+
+    def deliver(chosen):
+        delivered.append(chosen.external_id)
+        if chosen.external_id == "2":
+            gate.set()
+
+    def merge_pass() -> None:
+        gate.wait(timeout=5)  # the slow upkeep ends only once the freed lane is filled
+
+    loop = BoardLoop(
+        fetch=lambda: [i for i in board if i.external_id not in delivered],
+        deliver=deliver,
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        max_concurrent=1,
+    )
+    loop.merge_pass = merge_pass
+    loop.upkeep_poll_s = 0.01
+    return loop
+
+
+def test_a_lane_freed_during_slow_upkeep_is_filled_before_the_upkeep_ends() -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    gate = threading.Event()
+    loop = _slow_upkeep_loop(events, gate)
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    picked = [p["external_id"] for kind, p in events if kind == "loop.picked"]
+    assert picked == ["1", "2"]
+    assert gate.is_set()
+
+
+def test_the_trace_records_how_long_a_lane_stood_free_before_it_was_filled() -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    loop = _slow_upkeep_loop(events, threading.Event())
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    filled = [p for kind, p in events if kind == "lane.filled"]
+    assert len(filled) == 1
+    assert filled[0]["lane"] == "a"
+    assert 0 <= float(str(filled[0]["free_s"])) < 5

@@ -37,7 +37,7 @@ so the loop's work is auditable (A28).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import AttemptText, BoardIssue, edit_notice, pick
@@ -58,6 +58,7 @@ from dev_org.core.board_loop.policy import (
 )
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.transit import TransitSteps
+from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
@@ -134,6 +135,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
+    upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -391,6 +393,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         #: stays there until it finishes, so at most ``max_concurrent`` deliveries
         #: run at once. The lane names arrive on ``loop.picked``/``loop.delivered``.
         self._threads: dict[str, threading.Thread] = {}
+        self._freed_at: list[float] = []  # when each lane freed, until a pick fills it (issue #2542)
         #: Lane name -> the issue that lane is delivering (t-GH-878). A graceful
         #: restart asks :attr:`writing_code` about each in-flight lane, so the
         #: loop can tell a delivery still writing code from one that only has its
@@ -675,8 +678,11 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         try:
             started = self._cycle_pick()
             self._note_first_pick(round_start, started)
-        finally:
-            self._run_upkeep()
+        finally:  # a lane freed during the upkeep is filled within a minute (issue #2542)
+            watch = UpkeepWatch(
+                lambda: len(self._freed_at), self._can_fill_lane, self._cycle_pick, self._clock
+            )
+            run_upkeep_watching(self._run_upkeep, replace(watch, poll_s=self.upkeep_poll_s))
         return started
 
     def _cycle_pick(self) -> int:
