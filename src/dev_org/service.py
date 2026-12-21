@@ -27,7 +27,6 @@ import psycopg
 from dev_org import cli_errors, gh_auth, settings
 from dev_org.agents import engine_settings
 from dev_org.agents import registry as engine_registry
-from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
@@ -39,6 +38,7 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.attempts import run as _run
+from dev_org.attempts.dispatch import _remote_engine
 from dev_org.attempts.records import (
     _issue_records,
 )
@@ -57,7 +57,6 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRefusedError,
     DeliveryRunner,
-    EngineAdapter,
     clean_scratch,
     default_workspace,
     default_worktrees_root,
@@ -626,20 +625,6 @@ def build_trajrl_sandbox(
     )
 
 
-def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | None:
-    """Wrap an engine adapter so its session runs on a remote node (issue #201).
-
-    Returns a ``RemoteEngine`` bound to the given delegate engine and node, or
-    None when the node cannot be dispatched (no usable ssh transport), so the
-    delivery entry can report a concrete blockage instead of silently running
-    locally. The attempts' dispatch choice calls it as its builder.
-    """
-    try:
-        return RemoteEngine(delegate=delegate, transport=SSHRemoteTransport(), node_id=node_id)
-    except Exception:  # noqa: BLE001 - an unavailable transport is a blockage, not a silent fallback
-        return None
-
-
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
     """Raise a refused delivery so the caller carries its diagnosis onward.
 
@@ -757,6 +742,7 @@ __all__ = [
     "_durable_events",
     "_load_trace",
     "_read_trace_records",
+    "_remote_engine",
     "board_stamp",
     "eligible",
     "hub_credentialed",

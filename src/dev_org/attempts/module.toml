@@ -11,6 +11,7 @@
 [module]
 name = "dev_org.attempts"
 uses = [
+    "dev_org.agents:remote-engine@1",
     "dev_org.attempt_time",
     "dev_org.gh_auth",
     "dev_org.hub_facts",

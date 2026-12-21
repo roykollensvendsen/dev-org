@@ -353,6 +353,7 @@ $ dev-org modules
 MODULES 19
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
+  provides remote-engine@1 (python): dev_org.agents.remote_engine
   uses (not yet declared)
 dev_org.agents.acp
   -> dev_org.agents.brief [module]
@@ -364,6 +365,7 @@ dev_org.agents.acp
   -> dev_org.agents.test_scope [module]
   -> dev_org.state [module]
 dev_org.attempts
+  -> dev_org.agents [remote-engine@1]
   -> dev_org.attempt_time [module]
   -> dev_org.gh_auth [module]
   -> dev_org.hub_facts [module]
