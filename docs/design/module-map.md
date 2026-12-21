@@ -34,7 +34,7 @@ below have brought fifteen of them under the limit; one is left
 
 | File | Lines | Goes to module |
 |---|---|---|
-| src/dev_org/core/delivery/__init__.py | 1686 | delivery, workspace |
+| src/dev_org/core/delivery/__init__.py | 1145 | delivery, workspace |
 
 When a slice brings one of these under 800 lines, it removes its row here
 in the same pull request; the test above fails while the table and main
@@ -269,13 +269,16 @@ with the issue that delivered it, and `open` for one still to come.
 
 What is left for the large file, and where the service stands:
 
-- **src/dev_org/core/delivery/__init__.py** (1686 lines): D6 (issue #2227)
-  moves about 380 lines of worktree, branch and push handling out of
-  `DeliveryRunner`, and D7 (issue #2247) about 150 lines of git helpers.
-  Both edit the same file, so the loop runs them one at a time. That still
-  leaves the runner near 1150 lines; D8 measures what remains (`deliver`,
-  `_run_attempt` and the steps around them) and splits it from the measured
-  size, as the risks below say.
+- **src/dev_org/core/delivery/__init__.py** (1145 lines): D6 (issue #2227)
+  moved the worktree, branch and push handling out of `DeliveryRunner`, and
+  D7 (issue #2247) the git helpers. Measured after D7, the file had 1291
+  lines; the largest methods were `_run_attempt` (212), `__init__` (130),
+  `_deliver_claimed` (121) and `_record_session_usage` (58). The first half
+  of D8 (issue #2296) moved the steps `_run_attempt` calls in order (session
+  usage, engine error, engine report, criterion evidence and its two branch
+  probes, the split mark) into `core/delivery/attempt_steps.py`. What is left
+  is mostly `deliver`, `_deliver_claimed` and `_run_attempt` themselves; the
+  second half of D8 splits those.
 - **src/dev_org/service.py** (768 lines, no longer over the limit): S12
   (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
   #2303) moved `start_once`, `restart`, `update_engine` and the live drain
