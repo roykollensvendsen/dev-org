@@ -122,17 +122,27 @@ def _verdict(payload: Mapping[str, object]) -> tuple[str, tuple[str, ...]]:
     line saying why (issue #1117); a refusal with a reason is a verdict, not
     an engine that stopped early (issue #1291).
     """
-    items = payload.get("unchecked_criteria")
-    reasons = tuple(
-        why
-        for item in (items if isinstance(items, list) else [])
-        if isinstance(item, Mapping) and (why := str(item.get("why") or "").strip())
-    )
+    reasons = _unchecked_reasons(payload.get("unchecked_criteria"))
     if not reasons:
         return "", ()
-    labels = [(kind.label, kind.value) for kind in VerdictKind] + [(SKIPPED_HERE, "skipped-here")]  # #1647
-    kinds = Counter(next((v for label, v in labels if why.startswith(label)), "unchecked") for why in reasons)
+    kinds = Counter(_verdict_of(why) for why in reasons)
     return kinds.most_common(1)[0][0].replace("_", "-"), reasons
+
+
+def _unchecked_reasons(items: object) -> tuple[str, ...]:
+    """The non-empty reason given for each unchecked criterion; anything not a list of mappings gives none."""
+    entries = items if isinstance(items, list) else []
+    reasons = (str(item.get("why") or "").strip() for item in entries if isinstance(item, Mapping))
+    return tuple(why for why in reasons if why)
+
+
+#: Each evidence line's opening word and the verdict it names; skipped-here is its own (issue #1647).
+_VERDICT_LABELS = (*((kind.label, kind.value) for kind in VerdictKind), (SKIPPED_HERE, "skipped-here"))
+
+
+def _verdict_of(why: str) -> str:
+    """The verdict a reason line opens with, or ``unchecked`` when it opens with none."""
+    return next((value for label, value in _VERDICT_LABELS if why.startswith(label)), "unchecked")
 
 
 def _moment(record: Mapping[str, object]) -> datetime | None:
@@ -242,43 +252,67 @@ def _step_durations(
     unfinished = [end for end in ends if end.outcome in {"draft", "no-pr"} and not step_of(end.reason)]
     durations = _durations(records, unfinished)
     if not durations:
-        why = (
-            "no draft or empty end in the window" if not unfinished else "no attempt's start is in the trace"
-        )
-        state = "clear" if not unfinished else "missing"
-        return [
-            Step(2, "durations", state, why),
-            Step(4, "transcripts", "clear", "no engine stopped early"),
-        ], []
-    early = [
-        e for e in unfinished if e.attempt in durations and durations[e.attempt] < budget_s * EARLY_SHARE
+        return _untimed(unfinished), []
+    early = _timed_within(unfinished, durations, below=budget_s * EARLY_SHARE)
+    late = _timed_within(unfinished, durations, at_least=budget_s * LATE_SHARE)
+    findings = [
+        *_refused_on_criteria([e for e in early if e.verdict]),
+        *_stopped_early(early, durations, budget_s, last_words),
+        *_ran_out_of_time(late, durations, budget_s),
     ]
-    late = [e for e in unfinished if e.attempt in durations and durations[e.attempt] >= budget_s * LATE_SHARE]
-    findings = _refused_on_criteria([e for e in early if e.verdict])
-    stopped = [e for e in early if not e.verdict and not _OS_ERROR.search(e.reason)]
-    if stopped:
-        words = {e.attempt: w for e in stopped if (w := _words(e, last_words))}
-        evidence = {
-            "count": len(stopped),
-            "budget_s": budget_s,
-            "durations_s": {e.attempt: durations[e.attempt] for e in stopped},
-            "last_words": words,
-        }
-        summary = f"{len(stopped)} attempts ended unfinished well under the engine's {budget_s // 60} minutes"
-        findings.append(_finding("engine-stops-early", summary, stopped, evidence))
-    if late:
-        evidence = {
-            "count": len(late),
-            "budget_s": budget_s,
-            "durations_s": {e.attempt: durations[e.attempt] for e in late},
-        }
-        findings.append(
-            _finding("ran-out-of-time", f"{len(late)} attempts ran to the engine's time", late, evidence)
-        )
     step2 = Step(
         2, "durations", "found" if findings else "clear", f"{len(durations)} unfinished attempts timed"
     )
     return [step2, _transcript_step(early, last_words)], findings
+
+
+def _untimed(unfinished: list[_End]) -> list[Step]:
+    """Steps 2 and 4 when nothing was timed: clear with no unfinished end, missing when no start is traced."""
+    if not unfinished:
+        return [
+            Step(2, "durations", "clear", "no draft or empty end in the window"),
+            Step(4, "transcripts", "clear", "no engine stopped early"),
+        ]
+    return [
+        Step(2, "durations", "missing", "no attempt's start is in the trace"),
+        Step(4, "transcripts", "clear", "no engine stopped early"),
+    ]
+
+
+def _timed_within(
+    ends: list[_End], durations: Mapping[str, int], *, below: float = float("inf"), at_least: float = 0
+) -> list[_End]:
+    """The timed ends whose run lasted at least ``at_least`` seconds and less than ``below``."""
+    return [e for e in ends if e.attempt in durations and at_least <= durations[e.attempt] < below]
+
+
+def _stopped_early(
+    early: list[_End], durations: Mapping[str, int], budget_s: int, last_words: Mapping[str, str]
+) -> list[Finding]:
+    """The early ends the engine stopped itself, not a refusing verdict or a machine error."""
+    stopped = [e for e in early if not e.verdict and not _OS_ERROR.search(e.reason)]
+    if not stopped:
+        return []
+    evidence = {
+        "count": len(stopped),
+        "budget_s": budget_s,
+        "durations_s": {e.attempt: durations[e.attempt] for e in stopped},
+        "last_words": {e.attempt: w for e in stopped if (w := _words(e, last_words))},
+    }
+    summary = f"{len(stopped)} attempts ended unfinished well under the engine's {budget_s // 60} minutes"
+    return [_finding("engine-stops-early", summary, stopped, evidence)]
+
+
+def _ran_out_of_time(late: list[_End], durations: Mapping[str, int], budget_s: int) -> list[Finding]:
+    """The attempts that ran to the engine's time, with how long each ran; none when none did."""
+    if not late:
+        return []
+    evidence = {
+        "count": len(late),
+        "budget_s": budget_s,
+        "durations_s": {e.attempt: durations[e.attempt] for e in late},
+    }
+    return [_finding("ran-out-of-time", f"{len(late)} attempts ran to the engine's time", late, evidence)]
 
 
 def _refused_on_criteria(refused: list[_End]) -> list[Finding]:
@@ -407,11 +441,7 @@ def _step_lanes(window: list[Mapping[str, object]]) -> tuple[Step, list[Finding]
     if not no_place and not waits:
         return Step(7, "lanes", "clear", "no lane waited for a place or a restart"), []
     resources = Counter(str(_payload(r).get("resource") or "unknown") for r in no_place)
-    waited = sum(
-        int(str(_payload(r).get("waited_for_s") or 0))
-        for r in waits
-        if str(_payload(r).get("waited_for_s") or "0").isdigit()
-    )
+    waited = _restart_waited_s(waits)
     issues = tuple(sorted({i for r in no_place if (i := _issue(r)) is not None}))
     evidence = {
         "no_place": len(no_place),
@@ -421,6 +451,12 @@ def _step_lanes(window: list[Mapping[str, object]]) -> tuple[Step, list[Finding]
     }
     summary = f"lanes idle: {len(no_place)} picks found no place, {len(waits)} restart waits"
     return Step(7, "lanes", "found", summary), [Finding("lanes-idle", summary, issues, (), evidence)]
+
+
+def _restart_waited_s(waits: list[Mapping[str, object]]) -> int:
+    """The seconds lanes waited on restarts; a wait not written as whole seconds counts as none."""
+    written = (str(_payload(r).get("waited_for_s") or "0") for r in waits)
+    return sum(int(seconds) for seconds in written if seconds.isdigit())
 
 
 def _stall_minutes(
@@ -466,31 +502,45 @@ def _passed_over(window: list[Mapping[str, object]], until: datetime) -> dict[st
     }
 
 
-def _step_merge(
-    every: list[Mapping[str, object]], window: list[Mapping[str, object]], until: datetime
-) -> tuple[Step, list[Finding]]:
-    """Step 8: the merge side, from the stall watch's records and the merge pass's skips (issue #1623)."""
+def _minutes_by_rule(
+    every: list[Mapping[str, object]],
+    window: list[Mapping[str, object]],
+    until: datetime,
+    skipped: Mapping[str, tuple[str, int]],
+) -> dict[str, dict[str, int]]:
+    """Per stall rule, the longest each subject stalled; a PR passed over every pass is skipped-again."""
     minutes: dict[str, dict[str, int]] = defaultdict(dict)
     for stalled in _of(window, "flow.stalled"):
         rule, subject, lost = _stall_minutes(stalled, every, until)
         minutes[rule][subject] = max(lost, minutes[rule].get(subject, 0))
-    skipped = _passed_over(window, until)
     for pr, (_why, lost) in skipped.items():
         minutes[SKIPPED_AGAIN][pr] = max(lost, minutes[SKIPPED_AGAIN].get(pr, 0))
+    return minutes
+
+
+def _rule_finding(
+    rule: str, stalled_minutes: Mapping[str, int], skipped: Mapping[str, tuple[str, int]]
+) -> Finding:
+    """The merge-side finding for one stall rule; skipped-again also names why each PR was passed over."""
+    subjects = tuple(sorted(stalled_minutes))
+    evidence: dict[str, object] = {"rule": rule, "stalled_minutes": dict(sorted(stalled_minutes.items()))}
+    summary = f"{', '.join(subjects)} stalled on {rule.replace('-', ' ')}"
+    if rule == SKIPPED_AGAIN and skipped:
+        evidence["reasons"] = {pr: why for pr, (why, _lost) in skipped.items()}
+        summary += ": " + "; ".join(f'{pr} "{why}"' for pr, (why, _lost) in skipped.items())
+    issues = tuple(sorted(int(s[7:]) for s in subjects if s.startswith("issue #") and s[7:].isdigit()))
+    return Finding(f"merge-{rule}", summary, issues, (), evidence, subjects, sum(stalled_minutes.values()))
+
+
+def _step_merge(
+    every: list[Mapping[str, object]], window: list[Mapping[str, object]], until: datetime
+) -> tuple[Step, list[Finding]]:
+    """Step 8: the merge side, from the stall watch's records and the merge pass's skips (issue #1623)."""
+    skipped = _passed_over(window, until)
+    minutes = _minutes_by_rule(every, window, until, skipped)
     if not minutes and not _of(window, "loop.merge"):
         return Step(8, "merge", "missing", "no stall and no merge pass in the window"), []
-    findings = []
-    for rule, stalled_minutes in sorted(minutes.items()):
-        subjects = tuple(sorted(stalled_minutes))
-        evidence: dict[str, object] = {"rule": rule, "stalled_minutes": dict(sorted(stalled_minutes.items()))}
-        summary = f"{', '.join(subjects)} stalled on {rule.replace('-', ' ')}"
-        if rule == SKIPPED_AGAIN and skipped:
-            evidence["reasons"] = {pr: why for pr, (why, _lost) in skipped.items()}
-            summary += ": " + "; ".join(f'{pr} "{why}"' for pr, (why, _lost) in skipped.items())
-        issues = tuple(sorted(int(s[7:]) for s in subjects if s.startswith("issue #") and s[7:].isdigit()))
-        findings.append(
-            Finding(f"merge-{rule}", summary, issues, (), evidence, subjects, sum(stalled_minutes.values()))
-        )
+    findings = [_rule_finding(rule, lost, skipped) for rule, lost in sorted(minutes.items())]
     findings += [  # the queue's own stalls (issue #1750), with age and records (issue #2202)
         Finding(s.kind, s.summary, (), (), s.evidence, s.subjects, s.minutes)
         for s in merge_findings(window, until=until, moment=_moment)
