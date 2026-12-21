@@ -509,7 +509,8 @@ def render_delivery_window(  # noqa: PLR0913 - one argument per input the caller
     parts = _needs_parts(needs, issue, width=width, utf8=utf8)
     groups = _log_groups(issue_records, read_at, width=width, utf8=utf8)
     earlier = _cut_right(f"earlier: dev-org log {issue}", width, utf8=utf8)
-    return list(_assemble(header, groups, parts, earlier=earlier, issue=issue, height=height))
+    window = _WindowParts(header=header, groups=groups, needs=parts, earlier=earlier, issue=issue)
+    return list(_assemble(window, height=height))
 
 
 #: The delivery view draws at this width and no more (TMUX-R20).
@@ -559,15 +560,98 @@ def delivery_layout(window_width: int) -> DeliveryLayout:
     return DeliveryLayout(render_width=width, transcript=False, transcript_width=0)
 
 
-def _assemble(  # noqa: C901, PLR0913 - the give-way order is one pass over the parts
-    header: dict[int, str],
-    groups: list[list[str]],
-    parts: _NeedsParts,
-    *,
-    earlier: str,
-    issue: int,
-    height: int,
-) -> list[str]:
+@dataclass(frozen=True)
+class _WindowParts:
+    """Everything a delivery window draws, before it is fitted to the pane."""
+
+    header: dict[int, str]
+    groups: list[list[str]]
+    needs: _NeedsParts
+    earlier: str
+    issue: int
+
+
+@dataclass
+class _Fit:
+    """The rows still kept while a window gives way to its pane (TMUX-R14)."""
+
+    header: dict[int, str]
+    log_groups: list[list[str]]
+    sentences: list[str]
+    tail: list[str]
+    bar_line: str
+    more_line: str
+    dropped_log: bool = False
+    cut_sentences: bool = False
+
+    def needs_lines(self) -> list[str]:
+        """The needs block as it stands: bar, sentences, more line, commands."""
+        more = [self.more_line] if self.cut_sentences else []
+        return [self.bar_line, *self.sentences, *more, *self.tail]
+
+    def total(self) -> int:
+        """How many rows the kept parts take."""
+        log_rows = sum(len(group) for group in self.log_groups) + int(self.dropped_log)
+        return len(self.header) + log_rows + len(self.needs_lines())
+
+
+def _start_fit(parts: _WindowParts) -> _Fit:
+    """A fit that still keeps every part."""
+    return _Fit(
+        header=dict(parts.header),
+        log_groups=[list(group) for group in parts.groups],
+        sentences=list(parts.needs.sentence_lines),
+        tail=list(parts.needs.tail_lines),
+        bar_line=parts.needs.bar_line,
+        more_line=f"more: dev-org show {parts.issue}",
+    )
+
+
+def _drop_old_log(fit: _Fit, height: int) -> None:
+    """The oldest log groups go first; the ``earlier:`` line takes their place."""
+    while fit.total() > height and fit.log_groups:
+        fit.log_groups.pop(0)
+        fit.dropped_log = True
+
+
+def _drop_header_rows(fit: _Fit, height: int) -> None:
+    """Header rows give way in :data:`GIVE_WAY_ORDER`, then the ``earlier:`` line."""
+    for row in GIVE_WAY_ORDER:
+        if fit.total() <= height:
+            break
+        fit.header.pop(row, None)
+    if fit.total() > height:
+        fit.dropped_log = False
+
+
+def _cut_needs(fit: _Fit, height: int) -> None:
+    """Sentences go, then the blank before the commands, then the more line.
+
+    The commands themselves are never cut (TMUX-R14).
+    """
+    while fit.total() > height and fit.sentences:
+        fit.sentences.pop()
+        fit.cut_sentences = True
+    while fit.total() > height and fit.tail[:1] == [""]:
+        fit.tail.pop(0)
+    if fit.total() > height:
+        fit.cut_sentences = False
+
+
+def _squeeze(lines: list[str], body: list[str], height: int) -> tuple[list[str], list[str]]:
+    """Rows 1, 2 and the needs block on a pane too short for them.
+
+    The needs block still ends on the last row, its sentences cut to fit.
+    """
+    if len(lines) + len(body) <= height:
+        return lines, body
+    body = body[: max(height - len(lines), 1)]
+    if len(lines) + len(body) > height:
+        lines = lines[: max(height - len(body), 0)]
+    return lines, body
+
+
+def _assemble(parts: _WindowParts, *, height: int) -> list[str]:
     """Header, log rows and needs block fitted to the pane (TMUX-R14).
 
     The oldest log groups go first, both rows of a narrow event together,
@@ -578,54 +662,15 @@ def _assemble(  # noqa: C901, PLR0913 - the give-way order is one pass over the 
     before the commands go, but a command never does. Blank rows fill above
     the needs block.
     """
-    remaining_header = dict(header)
-    log_groups = [list(group) for group in groups]
-    dropped_log = False
-    sentences = list(parts.sentence_lines)
-    tail = list(parts.tail_lines)
-    cut_sentences = False
-
-    def needs_lines() -> list[str]:
-        lines = [parts.bar_line, *sentences]
-        if cut_sentences:
-            lines.append(f"more: dev-org show {issue}")
-        lines.extend(tail)
-        return lines
-
-    def total() -> int:
-        log_rows = sum(len(group) for group in log_groups) + (1 if dropped_log else 0)
-        return len(remaining_header) + log_rows + len(needs_lines())
-
-    while total() > height and log_groups:
-        log_groups.pop(0)
-        dropped_log = True
-    for row in GIVE_WAY_ORDER:
-        if total() <= height:
-            break
-        remaining_header.pop(row, None)
-    if total() > height and dropped_log:
-        dropped_log = False
-    while total() > height and sentences:
-        sentences.pop()
-        cut_sentences = True
-    # Still too tall: the blank before the commands goes, then the more
-    # line. The commands themselves are never cut (TMUX-R14).
-    while total() > height and tail and tail[0] == "":
-        tail.pop(0)
-    if total() > height:
-        cut_sentences = False
-    lines: list[str] = [remaining_header[row] for row in sorted(remaining_header)]
-    if dropped_log:
-        lines.append(earlier)
-    for group in log_groups:
+    fit = _start_fit(parts)
+    _drop_old_log(fit, height)
+    _drop_header_rows(fit, height)
+    _cut_needs(fit, height)
+    lines = [fit.header[row] for row in sorted(fit.header)]
+    if fit.dropped_log:
+        lines.append(parts.earlier)
+    for group in fit.log_groups:
         lines.extend(group)
-    body = needs_lines()
-    if len(lines) + len(body) > height:
-        # The pane cannot hold rows 1, 2 and the needs block: the needs
-        # block still ends on the last row, its sentences cut to fit.
-        keep = max(height - len(lines), 1)
-        body = body[:keep] if len(body) > keep else body
-        if len(lines) + len(body) > height:
-            lines = lines[: max(height - len(body), 0)]
+    lines, body = _squeeze(lines, fit.needs_lines(), height)
     blanks = max(height - len(lines) - len(body), 0)
     return [*lines, *[""] * blanks, *body][:height]
