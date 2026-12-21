@@ -5,8 +5,8 @@ lanes and can fail on a few tests the change never touched, while CI passes
 every check on the same branch. When every acceptance criterion has a named
 test that passed in the local run, the draft is kept with the reason
 :data:`WAITING_ON_CI`. Each look then asks CI about the draft's head: on a
-green CI the text is rewritten with the criteria as checked by CI and the
-closing line, the draft labels come off, the pull request turns ready, and
+green CI the delivery's own text keeps every section but its criteria, which
+read as checked by CI (issue #2293), the draft labels come off, the pull request turns ready, and
 ``delivery.ready_on_ci`` records the head and the local failures it
 overrode. On a red CI the draft stays a draft and its text names CI's
 failing checks. No check is weakened: CI is already required before merge.
@@ -108,17 +108,59 @@ def waiting_reason(
     return WAITING_ON_CI
 
 
-def ready_body(draft: WaitingDraft) -> str:
-    """The text a draft turned ready carries: criteria as checked by CI and the closing line."""
-    lines = ["## Criteria", ""]
-    for number, test in sorted(draft.criteria.items()):
-        lines.append(f"- [x] {number}. `{test}` (checked by CI on {draft.head})")
+#: The headings a delivery's text may give its criteria section, in lower case.
+_CRITERIA_HEADINGS = ("## acceptance criteria", "## criteria")
+
+
+def _criteria_lines(draft: WaitingDraft) -> list[str]:
+    """The criteria as checked by CI, and the note on the local failures CI overrode."""
+    lines = [
+        f"- [x] {number}. `{test}` (checked by CI on {draft.head})"
+        for number, test in sorted(draft.criteria.items())
+    ]
     if draft.local_failures:
         lines += ["", "The local run of the whole suite failed on tests this change did not touch:", ""]
         lines += [f"- `{name}`" for name in draft.local_failures]
         lines += ["", "CI passed every check on the same head, so CI's result is the evidence."]
-    lines += ["", draft.closing_line]
-    return "\n".join(lines)
+    return lines
+
+
+def ready_body(draft: WaitingDraft, body: str = "") -> str:
+    """The delivery's own text ``body`` with only its criteria section as checked by CI (issue #2293).
+
+    The Intent and every other section stay word for word. A text without a
+    criteria section gets one above the closing line, which appears once.
+    """
+    rows = body.rstrip().splitlines()
+    start = next((i for i, row in enumerate(rows) if row.strip().lower() in _CRITERIA_HEADINGS), None)
+    if start is None:
+        return _with_closing(_above_closing(rows, draft), draft.closing_line)
+    end = _section_end(rows, start + 1, draft.closing_line)
+    kept = [*rows[:start], rows[start], "", *_criteria_lines(draft), "", *rows[end:]]
+    return _with_closing(kept, draft.closing_line)
+
+
+def _section_end(rows: list[str], first: int, closing_line: str) -> int:
+    """Where the section starting at ``first`` ends: the next heading or the closing line."""
+    for i in range(first, len(rows)):
+        if rows[i].startswith("## ") or rows[i].strip() == closing_line:
+            return i
+    return len(rows)
+
+
+def _above_closing(rows: list[str], draft: WaitingDraft) -> list[str]:
+    """``rows`` with a new criteria section put just above the closing line, or at the end."""
+    at = next((i for i, row in enumerate(rows) if row.strip() == draft.closing_line), len(rows))
+    head = "\n".join(rows[:at]).rstrip().splitlines()
+    section = ["## Acceptance criteria", "", *_criteria_lines(draft), ""]
+    return [*head, *([""] if head else []), *section, *rows[at:]]
+
+
+def _with_closing(rows: list[str], closing_line: str) -> str:
+    """The text of ``rows``, ending on ``closing_line`` when it is not there yet."""
+    if not any(row.strip() == closing_line for row in rows):
+        rows = ["\n".join(rows).rstrip(), "", closing_line]
+    return "\n".join(rows).rstrip() + "\n"
 
 
 def red_body(draft: WaitingDraft, failing: tuple[str, ...]) -> str:
@@ -128,11 +170,13 @@ def red_body(draft: WaitingDraft, failing: tuple[str, ...]) -> str:
     return "\n".join(lines)
 
 
-def _gone(gateway: object, draft: WaitingDraft) -> str | None:
+def _now(gateway: object, draft: WaitingDraft) -> Mapping[str, object]:
+    """The pull request as it stands now: state, head and text, or nothing the gateway cannot tell."""
+    return gateway.pr_head(pr=draft.pr) if isinstance(gateway, PrHeads) else {}
+
+
+def _gone(now: Mapping[str, object], draft: WaitingDraft) -> str | None:
     """Why ``draft`` no longer waits (merged, closed, or a new head), or None while it does."""
-    if not isinstance(gateway, PrHeads):
-        return None
-    now = gateway.pr_head(pr=draft.pr)
     if now.get("merged"):
         return "merged"
     if str(now.get("state") or "open") != "open":
@@ -147,15 +191,18 @@ def look(gateway: object, draft: WaitingDraft, emit: Callable[[str, dict[str, ob
     """Judge one waiting draft on CI's checks for its head; return the outcome."""
     if not isinstance(gateway, CiChecks):
         return WAITING
-    gone = _gone(gateway, draft)
+    now = _now(gateway, draft)
+    gone = _gone(now, draft)
     if gone:
         emit(GONE_EVENT, {"pr": draft.pr, "head": draft.head, "reason": gone})
         return GONE
-    return _judge(gateway, draft, emit)
+    return _judge(gateway, draft, emit, body=str(now.get("body") or ""))
 
 
-def _judge(gateway: CiChecks, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None]) -> str:
-    """Judge a draft still open on its head by CI's checks there."""
+def _judge(
+    gateway: CiChecks, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None], *, body: str = ""
+) -> str:
+    """Judge a draft still open on its head by CI's checks there; ``body`` is its text now."""
     checks = gateway.check_conclusions(sha=draft.head)
     if not checks:
         return WAITING
@@ -168,7 +215,7 @@ def _judge(gateway: CiChecks, draft: WaitingDraft, emit: Callable[[str, dict[str
         return KEPT_DRAFT
     if any(c in _PENDING for c in checks.values()):
         return WAITING
-    why = promote(gateway, pr=draft.pr, body=ready_body(draft))
+    why = promote(gateway, pr=draft.pr, body=ready_body(draft, body))
     if why:
         emit("delivery.ready_on_ci_refused", {"pr": draft.pr, "head": draft.head, "error": why})
         return REFUSED
