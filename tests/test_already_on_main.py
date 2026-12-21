@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pathlib
 import subprocess
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -13,12 +13,14 @@ from dev_org.commands.already_on_main import already_on_main
 from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.gateway.service import GatewayService
 
 if TYPE_CHECKING:
     from dev_org.gateway.github.client import JSON
+    from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
 
 _422 = "GitHub 422: No commits between main and devorg/1586-the-log-page"
 _BODY = (
@@ -257,6 +259,98 @@ def test_a_delivery_already_merged_under_another_pr_closes_its_issue(
     assert isinstance(payload, dict)
     assert payload["step"] == "already_on_main"
     assert "pull request #2329" in str(payload["reason"])
+
+
+class _Adapter(_ClosingGateway):
+    """A fake GitHub adapter: board and Git side in one, as the attempt hands the service."""
+
+    def __init__(self, carriers: dict[str, str]) -> None:
+        super().__init__(carriers)
+        self.removed: list[tuple[str, str]] = []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return []
+
+    def find_pr(self, *, branch: str) -> str | None:
+        del branch
+        return None
+
+    def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
+        del base, commit_message
+        return branch
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        self.removed.append((external_id, label))
+
+
+class _BareAdapter:
+    """A board that can read and remove a label, but neither comment, close nor name a pull request."""
+
+    def __init__(self) -> None:
+        self.removed: list[tuple[str, str]] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return {"external_id": external_id, "title": "Move the module", "body": _ISSUE_2281}
+
+    def find_pr(self, *, branch: str) -> str | None:
+        del branch
+        return None
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        self.removed.append((external_id, label))
+
+
+def _deliver_through(workspace: pathlib.Path, gateway: GatewayService) -> dict[str, object]:
+    """Deliver GH-2281 through ``gateway``; the payload of its ``delivery.ended``."""
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=_IdleEngine(),
+        engine_budget_s=30,
+        event_sink=events.append,
+    )
+    runner.deliver(external_id="GH-2281")
+    [ended] = [e["payload"] for e in events if e.get("event_type") == "delivery.ended"]
+    assert isinstance(ended, dict)
+    return ended
+
+
+def test_the_gateway_service_closes_an_issue_already_on_main(
+    merged_elsewhere: tuple[pathlib.Path, str],
+) -> None:
+    workspace, carrier = merged_elsewhere
+    adapter = _Adapter({carrier: "2355"})
+    # Built the way the attempt builds it: one GitHub adapter as both board and Git side.
+    service = GatewayService(board=adapter, git=adapter, policy=make_policy())
+
+    ended = _deliver_through(workspace, service)
+
+    assert adapter.opened == []
+    assert adapter.updates == [("GH-2281", {"state": "closed"})]
+    [(issue_id, comment)] = adapter.comments
+    assert issue_id == "GH-2281"
+    assert "pull request #2355" in comment
+    assert "pull request #2355" in str(ended["reason"])
+    assert adapter.removed == []
+
+
+def test_a_gateway_that_cannot_close_says_so_and_unreadies_the_issue(
+    merged_elsewhere: tuple[pathlib.Path, str],
+) -> None:
+    workspace, _carrier = merged_elsewhere
+    adapter = _BareAdapter()
+    service = GatewayService(
+        board=cast("BoardAdapter", adapter), git=cast("GitPrAdapter", adapter), policy=make_policy()
+    )
+
+    ended = _deliver_through(workspace, service)
+
+    assert ended["step"] == "already_on_main"
+    assert "the issue was not closed" in str(ended["reason"])
+    assert "cannot add issue comment" in str(ended["reason"])
+    assert "ready label was removed" in str(ended["reason"])
+    assert adapter.removed == [("GH-2281", "ready")]
 
 
 def test_github_names_the_merged_pr_that_carries_a_commit() -> None:
