@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, settings
 from dev_org.agents import engine_settings, engine_spend
+from dev_org.commands import rented_lanes
 from dev_org.commands import status as _status
 
 if TYPE_CHECKING:
@@ -97,7 +98,8 @@ def hub_spend(now: datetime) -> Spend:
 
 def read_places(overview: _status.Overview, *, spend: Spend) -> list[Place]:
     """Every place work runs on, the hub first, from the overview's running lanes."""
-    places: dict[str, Place] = {HUB: Place(name=HUB, lanes_at_once=_status.AT_ONCE, spend=spend)}
+    counted = sum(engine_settings.lane_counts(settings.settings_table("lanes")).values())
+    places: dict[str, Place] = {HUB: Place(name=HUB, lanes_at_once=counted or _status.AT_ONCE, spend=spend)}
     for entry in overview.blocks["running"]:
         item = _status.entry_document(entry, overview)
         where = item.get("where")
@@ -107,6 +109,46 @@ def read_places(overview: _status.Overview, *, spend: Spend) -> list[Place]:
         place.lanes_busy += 1
         place.issues.append(int(str(item["issue"])))
     return list(places.values())
+
+
+@dataclass(frozen=True)
+class Rented:
+    """One rented place: the lanes asked for there, and the machines behind them (issue #2575)."""
+
+    name: str
+    asked: int
+    #: Each machine the place has now, and how many deliveries run on it.
+    machines: dict[str, int]
+
+    @property
+    def running(self) -> int:
+        """The deliveries running there, on every machine together."""
+        return sum(self.machines.values())
+
+
+def read_rented(places: list[Place], events: list[dict[str, object]]) -> list[Rented]:
+    """Every place the settings ask lanes at, idle machines and all, from the trace."""
+    asked = engine_settings.place_lane_counts(settings.settings_table("lanes"))
+    return [_rented(name, sum(counts.values()), places, events) for name, counts in asked.items()]
+
+
+def _rented(name: str, asked: int, places: list[Place], events: list[dict[str, object]]) -> Rented:
+    machines = dict.fromkeys(rented_lanes.open_machines(events, name), 0)
+    for place in places:
+        where, _, machine = place.name.partition("›")
+        if where == name:
+            machines[machine] = place.lanes_busy
+    return Rented(name=name, asked=asked, machines=machines)
+
+
+def rented_lines(rented: list[Rented]) -> list[str]:
+    """Each rented place on one line, then one line per machine."""
+    lines = []
+    for place in rented:
+        count = len(place.machines)
+        lines.append(f"{place.name}  {place.running} of {place.asked} lanes running, {count} machines")
+        lines.extend(f"  {machine}  {running} running" for machine, running in place.machines.items())
+    return lines
 
 
 def _spend_text(spend: Spend) -> str:
@@ -139,10 +181,20 @@ def hub_opencode_line(now: datetime) -> str:
     return opencode_spend_line(engine_spend.opencode_spend(events, engine_spend.oslo_day(now)), cap)
 
 
-def places_document(overview: _status.Overview, places: list[Place]) -> dict[str, object]:
+def places_document(
+    overview: _status.Overview, places: list[Place], rented: list[Rented]
+) -> dict[str, object]:
     """The places as one ``dev-org.view.v1`` document."""
     body = {
         "project": overview.repo,
+        "rented": [
+            {
+                "name": place.name,
+                "lanes": {"asked": place.asked, "running": place.running},
+                "machines": [{"name": name, "running": count} for name, count in place.machines.items()],
+            }
+            for place in rented
+        ],
         "places": [
             {
                 "name": place.name,
@@ -165,16 +217,20 @@ def places(args: argparse.Namespace) -> int:
 
     ``dev-org places`` names the hub and every other place a running delivery
     is on, as ``hub`` or ``place›machine``, with how many lanes are busy and
-    what was spent in the current window against the cap. ``--json`` prints
-    the same facts as one ``dev-org.view.v1`` document.
+    what was spent in the current window against the cap. A rented place the
+    settings ask lanes at also shows the lanes asked for, those running and
+    the machines behind them. ``--json`` prints the same facts as one
+    ``dev-org.view.v1`` document.
     """
     overview = _status.read_overview([])
     found = read_places(overview, spend=hub_spend(overview.now))
+    rented = read_rented(found, engine_spend.read_events(settings.CONFIG_DIR / "follow.jsonl"))
     if getattr(args, "json", False):
-        cli_shell.result(json.dumps(places_document(overview, found)))
+        cli_shell.result(json.dumps(places_document(overview, found, rented)))
         return 0
     lines = places_lines(found)
     lines.insert(3, hub_opencode_line(overview.now))  # under the hub's Claude Code spend
+    lines += rented_lines(rented)
     for line in lines:
         cli_shell.result(line)
     return 0
@@ -183,11 +239,14 @@ def places(args: argparse.Namespace) -> int:
 __all__ = [
     "HUB",
     "Place",
+    "Rented",
     "Spend",
     "hub_spend",
     "places",
     "places_document",
     "places_lines",
     "read_places",
+    "read_rented",
+    "rented_lines",
     "where_of",
 ]
