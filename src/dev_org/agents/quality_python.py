@@ -119,17 +119,23 @@ def _imported(node: ast.AST, pkg: list[str], package: str) -> list[str]:
 
 def imports(tree: ast.AST, rel: Path, package: str) -> list[str]:
     """Each dotted name inside ``package`` the file imports, prefix left off, type-only imports left out."""
+    return [name for name, _ in imports_at(tree, rel, package)]
+
+
+def imports_at(tree: ast.AST, rel: Path, package: str) -> list[tuple[str, int]]:
+    """Each name :func:`imports` gives, with the line its import statement starts on (issue #2509)."""
     pkg = [package, *rel.with_suffix("").parts][:-1]
-    found: list[str] = []
+    found: list[tuple[str, int]] = []
     stack = [tree]
     while stack:
         node = stack.pop()
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.If) and _type_checking(child):
                 continue
-            found += _imported(child, pkg, package)
+            line = getattr(child, "lineno", 0)
+            found += [(name, line) for name in _imported(child, pkg, package)]
             stack.append(child)
-    return [name.removeprefix(package + ".") for name in found]
+    return [(name.removeprefix(package + "."), line) for name, line in found]
 
 
 def noqa_count(text: str) -> int:
@@ -145,6 +151,7 @@ def noqa_count(text: str) -> int:
 
 def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None = None) -> FileFacts:
     """The neutral facts of one parsed file."""
+    found = imports_at(tree, rel, package)
     return FileFacts(
         noqa=noqa,
         path=rel.as_posix(),
@@ -153,7 +160,8 @@ def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None =
         classes=tuple(
             ClassFacts(n.name, _abstract(n)) for n in ast.walk(tree) if isinstance(n, ast.ClassDef)
         ),
-        imports=tuple(imports(tree, rel, package)),
+        imports=tuple(name for name, _ in found),
+        import_lines=tuple(line for _, line in found),
     )
 
 
