@@ -18,6 +18,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.state import forms
 
@@ -238,7 +239,12 @@ class ChecksMixin:
         # check writes transiently lands in /tmp (which lives in memory on the
         # rig); the folder is removed once the checks are done.
         tmpdir = self._checks_scratch()
-        env = {**os.environ, **forms.check_sandbox(self._active_dir())}
+        # The checks run engine-written code, so they carry no hub credential
+        # and a home of their own inside the sandbox (issue #273).
+        env = checks_environment(
+            {**os.environ, **forms.check_sandbox(self._active_dir())},
+            sandbox=self._active_dir() / forms.SANDBOX_DIRNAME,
+        )
         if tmpdir is not None:
             env["TMPDIR"] = str(tmpdir)
             env["TMP"] = str(tmpdir)
