@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import json
+import pathlib
 import time
 from typing import TYPE_CHECKING
 
+from dev_org.agents import stop_guard
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.stop_guard import StopGuard
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 BUDGET = 1200.0
+
+#: The most separate paths a function may have, as the quality view counts them.
+COMPLEXITY_LIMIT = 10
 
 
 class _Heads:
@@ -93,3 +99,12 @@ def test_a_turn_without_criteria_is_sent_on_once_early(tmp_path: Path) -> None:
 
 def test_a_turn_without_criteria_may_end_late(tmp_path: Path) -> None:
     assert _guard(tmp_path, left=500, criteria=()).block_reason() is None
+
+
+def test_block_reason_stays_within_the_complexity_limit() -> None:
+    """The quality view's own count, stricter than ruff's, holds the guard's answer at 10 or less."""
+    source = pathlib.Path(stop_guard.__file__)
+    facts = PythonAdapter().read(source.parent.parent, source)
+    counts = {func.name: func.complexity for func in facts.functions or ()}
+    assert counts["block_reason"] is not None
+    assert counts["block_reason"] <= COMPLEXITY_LIMIT
