@@ -67,6 +67,19 @@ def test_follow_run_reports_the_recorded_steps_and_ending(monkeypatch: pytest.Mo
     ]
 
 
+def test_follow_run_shortens_a_long_tool_input_and_skips_a_targeted_test_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    targeted = {"type": "tool_use", "name": "Bash", "input": {"command": "uv run pytest tests/test_a.py"}}
+    write = {"type": "tool_use", "name": "Write", "input": {"file_path": "a.py", "content": "x" * 400}}
+    recorded = [SimpleNamespace(type="assistant", message={"content": [targeted, write]})]
+    assert _follow(monkeypatch, recorded) == [
+        ("task.tool", {"name": "Bash", "input": {"command": "uv run pytest tests/test_a.py"}}),
+        ("task.tool", {"name": "Write", "input": {"file_path": "a.py", "content": "x" * 300 + "..."}}),
+        ("task.progress", {"whole_suite_runs": 0}),
+    ]
+
+
 def test_follow_run_reports_nothing_for_an_empty_transcript(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _follow(monkeypatch, []) == []
 
