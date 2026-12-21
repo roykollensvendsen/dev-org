@@ -172,8 +172,15 @@ def _with_closing(rows: list[str], closing_line: str) -> str:
 
 
 def red_body(draft: WaitingDraft, failing: tuple[str, ...]) -> str:
-    """The text a draft keeps when CI fails: the failing checks named."""
-    lines = [f"Kept as a draft: CI failed on {draft.head}.", "", "Failing checks:", ""]
+    """The text a draft keeps when CI fails: a status line saying it is not ready, and the failing checks."""
+    lines = [
+        f"Status: checks failed. CI failed on {draft.head}; the change is not ready.",
+        "",
+        f"Kept as a draft: CI failed on {draft.head}.",
+        "",
+        "Failing checks:",
+        "",
+    ]
     lines += [f"- {name}" for name in failing]
     return "\n".join(lines)
 
