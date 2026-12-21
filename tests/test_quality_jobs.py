@@ -68,6 +68,45 @@ def test_extra_jobs_are_the_most_groups_less_one(tmp_path: Path) -> None:
     assert jobs["extra_jobs"] == 3
 
 
+_PAD = "\n".join(f"    x{i} = {i}" for i in range(40))
+_LOAD = f"def load():\n{_PAD}\n    return 1\n"
+_SHOW = f"def show():\n{_PAD}\n    return load()\n"
+
+
+def _variable_jobs(root: Path, files: dict[str, str]) -> dict[str, object]:
+    """The job measures of the one module ``work``, made of ``files`` under ``root``."""
+    pkg = root / "dev_org" / "work"
+    pkg.mkdir(parents=True)
+    for name, text in files.items():
+        (pkg / name).write_text(text)
+    base = root / "dev_org"
+    adapter = PythonAdapter()
+    paths = adapter.files(base)
+    inputs = quality_jobs.JobInputs(
+        facts=[adapter.read(base, p) for p in paths], units=quality_python_jobs.file_units(base, paths)
+    )
+    return quality_jobs.module_jobs(inputs)["work"]
+
+
+def test_splitting_a_file_in_two_keeps_the_extra_jobs(tmp_path: Path) -> None:
+    whole = _variable_jobs(tmp_path / "whole", {"view.py": _LOAD + "\n\n" + _SHOW})
+    split = _variable_jobs(
+        tmp_path / "split",
+        {"load.py": _LOAD, "show.py": "from dev_org.work.load import load\n\n\n" + _SHOW},
+    )
+    assert len(split["groups"]["by_variables"]) == len(whole["groups"]["by_variables"]) == 1
+    assert split["extra_jobs"] == whole["extra_jobs"] == 0
+
+
+def test_two_files_that_never_reach_each_other_are_two_jobs(tmp_path: Path) -> None:
+    jobs = _variable_jobs(
+        tmp_path,
+        {"load.py": _LOAD, "show.py": "from pathlib import Path\n\n\n" + _SHOW.replace("load()", "Path()")},
+    )
+    assert jobs["groups"]["by_variables"] == [["work/load.py:load"], ["work/show.py:show"]]
+    assert jobs["extra_jobs"] == 1
+
+
 def test_small_groups_and_one_group_mean_no_extra_job() -> None:
     tree = ast.parse("X = 1\n\ndef a():\n    return X\n\ndef b():\n    return a()\n")
     assert quality_jobs.variable_groups(quality_python_jobs.units(tree)) == []
