@@ -273,35 +273,74 @@ def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -
         if "type:epic" in issue.labels:
             continue
         attempt = _seam("_attempt_of")(store, issue.external_id)
-        kind = _needs_you_kind(issue, attempt)
-        if kind is not None:
-            blocks["needs_you"].append((issue, attempt, kind))
-        elif attempt is not None and attempt.status == "running":
-            attempt, answers = _settle(store, attempt, now=now)
-            if attempt.status != "running":
-                # Past its claim with nothing alive: written as ended (GH-990).
-                blocks["next"].append((issue, attempt, "died"))
-                continue
-            live, _lane, _agent, _node, _model, _pr = _seam("_lane_facts")(store, attempt)
-            if not live or not settle.attempt_running(attempt, now=now, answers=answers):
-                # A stale session a restart left behind: the newest lifecycle
-                # marker closed it, so it is not a running lane (t-GH-607). It
-                # waits in NEXT for a pick, never counted as running capacity.
-                blocks["next"].append((issue, attempt, "stale"))
-                continue
-            seen = _seam("_last_sign")(store, attempt)
-            quiet = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
-            blocks["running"].append((issue, attempt, "quiet" if quiet else "running"))
-        elif attempt is not None and attempt.status == "failed":
-            blocks["next"].append((issue, attempt, "failed"))
-        elif attempt is not None and attempt.status == "completed":
-            block, state = _place_completed(issue, attempt, now)
-            blocks[block].append((issue, attempt, state))
-        elif board_core.eligible(issue) is None:
-            blocks["next"].append((issue, attempt, "ready"))
-        else:
-            blocks["next"].append((issue, attempt, "waiting"))
+        block, entry = _place(issue, attempt, store, now)
+        blocks[block].append(entry)
     return blocks
+
+
+def _place(
+    issue: BoardIssue, attempt: Attempt | None, store: Store | None, now: datetime
+) -> tuple[str, Entry]:
+    """The block one issue stands in, and its entry there.
+
+    What the operator is asked comes first; then the newest attempt's status
+    picks its rule from ``_BY_STATUS``; an issue with no such attempt waits
+    in NEXT, ready or behind its gates.
+    """
+    kind = _needs_you_kind(issue, attempt)
+    if kind is not None:
+        return "needs_you", (issue, attempt, kind)
+    place = _BY_STATUS.get(attempt.status) if attempt is not None else None
+    if attempt is not None and place is not None:
+        return place(issue, attempt, store, now)
+    return "next", (issue, attempt, _gate_state(issue))
+
+
+def _place_running(
+    issue: BoardIssue, attempt: Attempt, store: Store | None, now: datetime
+) -> tuple[str, Entry]:
+    """A running attempt: running or quiet, or in NEXT when it died or went stale."""
+    attempt, answers = _settle(store, attempt, now=now)
+    if attempt.status != "running":
+        # Past its claim with nothing alive: written as ended (GH-990).
+        return "next", (issue, attempt, "died")
+    live = _seam("_lane_facts")(store, attempt)[0]
+    if not live or not settle.attempt_running(attempt, now=now, answers=answers):
+        # A stale session a restart left behind: the newest lifecycle marker
+        # closed it, so it is not a running lane (t-GH-607). It waits in NEXT
+        # for a pick, never counted as running capacity.
+        return "next", (issue, attempt, "stale")
+    seen = _seam("_last_sign")(store, attempt)
+    quiet = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
+    return "running", (issue, attempt, "quiet" if quiet else "running")
+
+
+def _place_failed(
+    issue: BoardIssue, attempt: Attempt, _store: Store | None, _now: datetime
+) -> tuple[str, Entry]:
+    """A failed attempt waits in NEXT to be tried again."""
+    return "next", (issue, attempt, "failed")
+
+
+def _place_ended(
+    issue: BoardIssue, attempt: Attempt, _store: Store | None, now: datetime
+) -> tuple[str, Entry]:
+    """A completed attempt, placed by ``_place_completed``."""
+    block, state = _place_completed(issue, attempt, now)
+    return block, (issue, attempt, state)
+
+
+#: The rule for each attempt status that decides the block on its own.
+_BY_STATUS: dict[str, Callable[[BoardIssue, Attempt, Store | None, datetime], tuple[str, Entry]]] = {
+    "running": _place_running,
+    "failed": _place_failed,
+    "completed": _place_ended,
+}
+
+
+def _gate_state(issue: BoardIssue) -> str:
+    """``ready`` when the issue is clear to deliver, else ``waiting``."""
+    return "ready" if board_core.eligible(issue) is None else "waiting"
 
 
 def _place_completed(issue: BoardIssue, attempt: Attempt, now: datetime) -> tuple[str, str]:
@@ -310,9 +349,7 @@ def _place_completed(issue: BoardIssue, attempt: Attempt, now: datetime) -> tupl
         return "checking", "checking"
     if _ended_today(attempt, now):
         return "today", "done"
-    if board_core.eligible(issue) is None:
-        return "next", "ready"
-    return "next", "waiting"
+    return "next", _gate_state(issue)
 
 
 def _ended_today(attempt: Attempt | None, now: datetime) -> bool:
