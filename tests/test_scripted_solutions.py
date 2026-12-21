@@ -14,6 +14,7 @@ from dev_org.state.models import Attempt, Task
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
+GUIDE = ROOT / "docs" / "development" / "synthetic-scenario.md"
 
 
 def _git(cwd: pathlib.Path, *args: str) -> str:
@@ -80,3 +81,9 @@ def test_every_case_that_should_merge_names_its_own_change() -> None:
         assert scripted_mode(case.body) == expected
     assert cases["first-attempt-fails"] in merging
     assert scripted_mode(cases["first-attempt-fails"].body) == "fail-first"
+
+
+def test_the_guide_explains_the_line_and_where_the_changes_live() -> None:
+    guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
+    assert "`Solution: <key>` makes it apply the branch `solutions/<key>`" in guide
+    assert "Each prepared change is a branch in the test project itself" in guide
