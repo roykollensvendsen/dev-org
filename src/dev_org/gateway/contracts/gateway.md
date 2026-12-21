@@ -17,5 +17,10 @@ dependency that is no open issue. The `gh` runner such a read takes is
 `GhRunner` in `dev_org.gateway.protocol`. Adding them raised the minor
 version to 1.2; nothing a consumer relied on changed.
 
+`CaseObservation` also carries `comments`, the issue's comment bodies, and
+`attempts_ended`, how many attempts on it have ended (issue #2594). Both have
+a default. Adding them raised the minor version to 1.3; nothing a consumer
+relied on changed.
+
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).

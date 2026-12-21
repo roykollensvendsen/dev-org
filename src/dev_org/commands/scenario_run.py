@@ -7,20 +7,23 @@ import json
 import os
 import sys
 import time
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, service
 from dev_org.core.scenario import ScenarioError, load_scenario
 from dev_org.core.scenario_run import deadline, report_json, report_text, run
+from dev_org.follow.trace import read_trace
 from dev_org.gateway.scenario_watch import GhCaseWatch
 from dev_org.loop_control import start as loop_start
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.scenario import ScenarioBoard
-    from dev_org.core.scenario_run import CaseWatch, ScenarioLoop
+    from dev_org.core.scenario_run import CaseObservation, CaseWatch, ScenarioLoop
 
 _PREFIX = "dev-org scenario:"
 
@@ -45,9 +48,49 @@ class ScriptedLoop:
         service.stop_loop(argparse.Namespace())
 
 
+def attempts_ended(records: Iterable[Mapping[str, object]], number: str, since: datetime) -> int:
+    """How many attempts on one issue have ended since ``since``, as the hub's trace tells it.
+
+    GitHub shows nothing of an attempt that failed its local checks, so the
+    trace is the one place that names every ending. Older endings are left
+    out: they belong to another project's issue with the same number.
+    """
+    return len(
+        {
+            record["attempt_id"]
+            for record in records
+            if record.get("event_type") == "delivery.ended"
+            and record.get("task_id") == f"t-GH-{number}"
+            and record.get("attempt_id")
+            and datetime.fromisoformat(str(record.get("occurred_at"))) >= since
+        }
+    )
+
+
+class RigCaseWatch:
+    """What GitHub says of an issue, with the ended attempts the hub's own trace holds."""
+
+    def __init__(self, board: CaseWatch, trace: Path) -> None:
+        """Watch through ``board``, counting the attempts ``trace`` sees end from now on."""
+        self._board = board
+        self._trace = trace
+        self._since = datetime.now(UTC)
+        self._ended: dict[str, int] = {}
+
+    def observe(self, number: str) -> CaseObservation:
+        """The issue as GitHub shows it; a merged one with its count of ended attempts."""
+        seen = self._board.observe(number)
+        if seen.outcome != "merged":
+            return seen
+        # The trace is long and a merge is final, so it is read once per issue.
+        if number not in self._ended:
+            self._ended[number] = attempts_ended(read_trace(self._trace), number, self._since)
+        return replace(seen, attempts_ended=self._ended[number])
+
+
 def gh_case_watch(repo: str) -> CaseWatch:
-    """The ``gh`` watch for ``repo``, reading as the GitHub App (issue #1679)."""
-    return GhCaseWatch(repo, gh_auth.run_gh)
+    """The watch for ``repo``: ``gh`` reading as the GitHub App (issue #1679), and the hub's trace."""
+    return RigCaseWatch(GhCaseWatch(repo, gh_auth.run_gh), Path(service.CONFIG_DIR) / "follow.jsonl")
 
 
 #: Builds the loop and the watch for a repository; tests put stand-ins here.

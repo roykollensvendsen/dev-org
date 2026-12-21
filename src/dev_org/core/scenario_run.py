@@ -7,9 +7,10 @@ adapters: the scripted-engine loop of the command, or stand-ins in the tests.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.comments import SPLIT, comment_kind
 from dev_org.core.scenario import reset
 from dev_org.gateway.scenario_contract import PENDING, CaseObservation, CaseWatch
 
@@ -68,6 +69,20 @@ def _span(start: float | None, end: float | None) -> float | None:
     return round(end - start, 3)
 
 
+def _judged(seen: CaseObservation) -> CaseObservation:
+    """The observation with the outcome dev-org's own notes and attempts give it.
+
+    A split note decides first: an issue that carries one was split, whatever
+    became of it afterwards. A merge after more than one ended attempt is a
+    merge after a retry.
+    """
+    if any(comment_kind(body) == SPLIT for body in seen.comments):
+        return replace(seen, outcome="split")
+    if seen.outcome == "merged" and seen.attempts_ended > 1:
+        return replace(seen, outcome="merged-after-retry")
+    return seen
+
+
 def _row(key: str, issue: str, expected: str, seen: CaseObservation) -> CaseRow:
     """The report row for one case."""
     return CaseRow(
@@ -100,7 +115,7 @@ def run(
     seen: dict[str, CaseObservation] = {}
     try:
         while True:
-            seen = {key: watch.observe(number) for key, number in filed.items()}
+            seen = {key: _judged(watch.observe(number)) for key, number in filed.items()}
             if all(obs.outcome != PENDING for obs in seen.values()) or timed_out():
                 break
             loop.look()
@@ -110,7 +125,7 @@ def run(
     for case in scenario.cases:
         obs = seen.get(case.key, CaseObservation())
         if obs.outcome == PENDING:
-            obs = CaseObservation(TIMED_OUT, obs.picked, obs.pr_opened, obs.ci_green, obs.merged)
+            obs = replace(obs, outcome=TIMED_OUT)
         rows.append(_row(case.key, filed[case.key], case.outcome, obs))
     return rows
 
