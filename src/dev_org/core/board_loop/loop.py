@@ -37,7 +37,8 @@ so the loop's work is auditable (A28).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import AttemptText, BoardIssue, edit_notice, pick
@@ -59,9 +60,14 @@ from dev_org.core.board_loop.policy import (
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
-from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
 from dev_org.core.limits import Places, lane_refusal, lanes_for
-from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes, sleep_with_tick
+from dev_org.core.loop_cycle import (
+    CycleBackoff,
+    SplitCadence,
+    fill_free_lanes,
+    guarded_cycle,
+    sleep_with_tick,
+)
 
 if TYPE_CHECKING:
     import threading
@@ -69,6 +75,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.idle_groom_round import Propose
     from dev_org.core.log import LoopLog
     from dev_org.core.review_retry import ReviewRetry
 
@@ -393,7 +400,9 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         #: stays there until it finishes, so at most ``max_concurrent`` deliveries
         #: run at once. The lane names arrive on ``loop.picked``/``loop.delivered``.
         self._threads: dict[str, threading.Thread] = {}
-        self._freed_at: list[float] = []  # when each lane freed, until a pick fills it (issue #2542)
+        self._freed_at: dict[str, float] = {}  # when each lane freed, until a pick fills it (issue #2542)
+        self._last_look = self._clock()  # when the last look at the board began (issue #2542)
+        self._empty_look: list[BoardIssue] | None = None  # the last look's board when it picked nothing
         #: Lane name -> the issue that lane is delivering (t-GH-878). A graceful
         #: restart asks :attr:`writing_code` about each in-flight lane, so the
         #: loop can tell a delivery still writing code from one that only has its
@@ -628,7 +637,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
                     tick = None if self.tmux_tick is None else self._tick_tmux
-                    sleep_with_tick(sleep, backoff.pause_s, tick_interval_s, tick)
+                    wake = partial(self._look_due, backoff.pause_s)  # a freed lane ends the pause
+                    sleep_with_tick(sleep, backoff.pause_s, tick_interval_s, tick, wake=wake)
             # A stop is always written down, whether seen after a cycle or at the top of the
             # next one: a stop seen only at the top used to end the loop with no event, so a
             # night loop vanished and nothing in the trace said who asked (10-11 Dec).
@@ -669,24 +679,27 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         Returns how many deliveries the cycle started (t-GH-1070). The
         selection skips candidates whose files overlap an in-flight lane
         (issue #335); a full loop refuses a further start loudly (AC2). The
-        slow upkeep runs after the pick, so a free lane never waits on it
-        (t-GH-2467).
+        slow upkeep runs after the pick (t-GH-2467), and the board is looked at
+        again while it runs, so a free lane never waits on it (issue #2542).
         """
         round_start = self._clock()
         self._tick_tmux()
-        self._run_blockage_check()
+        started = 0
         try:
             started = self._cycle_pick()
             self._note_first_pick(round_start, started)
-        finally:  # a lane freed during the upkeep is filled within a minute (issue #2542)
+        finally:  # a failed look is written down, and the next one still comes
             watch = UpkeepWatch(
-                lambda: len(self._freed_at), self._can_fill_lane, self._cycle_pick, self._clock
+                look=lambda: guarded_cycle(self._cycle_pick, self._emit),
+                look_due=self._look_due,
+                poll_s=self.upkeep_poll_s,
             )
-            run_upkeep_watching(self._run_upkeep, replace(watch, poll_s=self.upkeep_poll_s))
+            started += run_upkeep_watching(self._run_upkeep, watch)
         return started
 
     def _cycle_pick(self) -> int:
         """Fill the free lanes once and return how many deliveries started."""
+        self._last_look, self._empty_look = self._clock(), None
         low = None if self.disk_low is None else self.disk_low()
         if low is not None:  # the work or temporary disk is full: start nothing (issue #1882)
             self._emit("disk.low", dict(low))
@@ -697,7 +710,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         if chosen is None:
             self._write_idle(candidates)
             self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
-            groom_after_empty_look(candidates, self.idle_groom, self._emit, lane_free=self._can_fill_lane())
+            self._empty_look = candidates  # the upkeep grooms the backlog from it
             return 0
         places = None if self.places is None else self.places()  # measured before each pick (issue #352)
         named = {"external_id": chosen.external_id, "title": chosen.title}

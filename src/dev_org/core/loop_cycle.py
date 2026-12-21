@@ -85,6 +85,7 @@ def sleep_with_tick(
     total: float,
     tick_interval: float,
     tick: Callable[[], None] | None,
+    wake: Callable[[], bool] = lambda: False,
 ) -> None:
     """Sleep ``total`` seconds, running the ordering tick on its own cadence.
 
@@ -93,7 +94,8 @@ def sleep_with_tick(
     looks. ``tick`` runs at ``tick_interval`` marks through the sleep and must
     swallow its own failures (TMUX-R28). With no tick, or a non-positive
     ``tick_interval`` (``--interval 0``), this is a plain sleep, so a bounded
-    one-shot run never busy-waits.
+    one-shot run never busy-waits. ``wake`` is asked after each step and ends
+    the sleep early, so a lane that frees meanwhile is filled (issue #2542).
     """
     if tick is None or tick_interval <= 0:
         sleep(total)
@@ -103,6 +105,8 @@ def sleep_with_tick(
         tick()
         step = min(tick_interval, remaining)
         sleep(step)
+        if wake():
+            return
         remaining -= step
 
 
