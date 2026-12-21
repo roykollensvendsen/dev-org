@@ -117,3 +117,15 @@ def test_the_18_dec_queue_stall_is_relieved_within_15_minutes(tmp_path: Path) ->
     assert merged_at is not None
     assert merged_at - 16 <= 15
     assert stalled_at < next(i for i, (e, _) in enumerate(events) if e == "flow.relieved")
+
+
+def test_a_rule_with_no_relief_gets_none_and_is_journalled(caplog) -> None:  # type: ignore[no-untyped-def]
+    """A stall whose rule has no entry in the table passes nothing over, and the journal names the rule."""
+    snaps = [dict(BLOCKER), dict(GREEN)]
+    stalls = [{"rule": "red-ready-pr", "subject": "PR #1597", "blocked_by": "PR #1187", "stalled": True}]
+    assert "red-ready-pr" not in stall_relief.RELIEFS
+    with caplog.at_level("INFO", logger=stall_relief.__name__):
+        ordered, behind = stall_relief.relieve(snaps, stalls, ["PR #1187"])
+    assert behind == {}
+    assert ordered == snaps
+    assert any("red-ready-pr" in r.getMessage() for r in caplog.records)
