@@ -56,5 +56,9 @@ uv run ruff check src/dev_org/tui
 uv run mypy src/dev_org/tui
 ```
 
-They run in a few seconds. Set `UPDATE_SNAPSHOTS=1` to record the screens
+The first line runs only the view's own tests, the folder `module.toml`
+lists under `tests`; add `-n auto` to spread them over the processors.
+Their summed time in `.test_durations` must stay under 60 s:
+`tests/test_tui_suite_time.py` fails past that and names the slowest five.
+Set `UPDATE_SNAPSHOTS=1` to record the screens
 anew, then read the difference before you commit it.
