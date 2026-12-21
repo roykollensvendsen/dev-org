@@ -3,7 +3,8 @@
 A delivery's local check runs four lanes at once on a loaded machine, so a
 limit such as "inside a tenth of a second" measures the load, not the change.
 The local check leaves ``speed`` tests out and CI runs them, which works only
-if every such test is marked. This test finds them by name.
+if every such test is marked. This test finds them by name, and passes over one
+that hands the code a fake clock: load cannot fail it, so it runs everywhere.
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ from __future__ import annotations
 import ast
 import re
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = (ROOT / "tests", ROOT / "src" / "dev_org" / "tui" / "tests")
@@ -32,9 +35,22 @@ def _is_speed_mark(node: ast.expr) -> bool:
     return ast.unparse(node) == "pytest.mark.speed"
 
 
+def _is_fake_clock(node: ast.AST) -> bool:
+    """Whether ``node`` is a ``clock=lambda: ...`` argument that never asks the ``time`` module."""
+    if not (isinstance(node, ast.keyword) and node.arg == "clock" and isinstance(node.value, ast.Lambda)):
+        return False
+    return "time." not in ast.unparse(node.value)
+
+
+def _needs_marker(test: ast.FunctionDef) -> bool:
+    """A speed name promises a wall-clock limit, unless the test steps a clock of its own."""
+    if not SPEED_NAME.search(test.name) or test.name in NOT_TIMED:
+        return False
+    return not any(map(_is_fake_clock, ast.walk(test)))
+
+
 def _speed_named(tree: ast.Module) -> list[ast.FunctionDef]:
-    tests = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
-    return [node for node in tests if SPEED_NAME.search(node.name) and node.name not in NOT_TIMED]
+    return [node for node in tree.body if isinstance(node, ast.FunctionDef) and _needs_marker(node)]
 
 
 def speed_named_tests() -> dict[str, bool]:
@@ -59,8 +75,31 @@ def test_the_speed_name_matches_the_issues_phrases() -> None:
     assert not SPEED_NAME.search("test_a_push_keeps_its_work_under_a_partial_tag")
 
 
+FAKE_CLOCK_TEST = """
+def test_an_issue_is_started_within_a_minute():
+    now = [0.0]
+    Loop(clock=lambda: now[0]).run()
+"""
+
+
+def test_a_speed_named_test_on_a_fake_clock_needs_no_marker() -> None:
+    """PR #2592 went red for a test that steps its own clock, so load cannot fail it."""
+    assert _speed_named(ast.parse(FAKE_CLOCK_TEST)) == []
+
+
+@pytest.mark.parametrize(
+    "call", ["Loop()", "Loop(clock=time.monotonic)", "Loop(clock=lambda: time.monotonic())"]
+)
+def test_a_speed_named_test_on_the_real_clock_still_needs_the_marker(call: str) -> None:
+    source = FAKE_CLOCK_TEST.replace("Loop(clock=lambda: now[0])", call)
+    assert len(_speed_named(ast.parse(source))) == 1
+
+
 def test_every_speed_named_test_carries_the_speed_marker() -> None:
     found = speed_named_tests()
     assert "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute" in found
     unmarked = sorted(key for key, marked in found.items() if not marked)
-    assert not unmarked, f"add @pytest.mark.speed to: {unmarked}"
+    assert not unmarked, (
+        f"add @pytest.mark.speed to: {unmarked}, or, if it checks no wall clock, "
+        "pass a fake `clock=lambda: ...` or list it in NOT_TIMED with the reason"
+    )
