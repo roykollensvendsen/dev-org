@@ -55,7 +55,10 @@ PRINTED_BEFORE_THE_MOVE = [
     "step 1 ends: found - 1 attempts ended",
     "step 2 durations: found - 1 unfinished attempts timed",
     "step 3 same test: missing - no end in the window names a failing test",
-    "step 4 transcripts: missing - no transcript found for the attempts that stopped early",
+    (
+        "step 4 transcripts: missing - read the last words of 0 of 1 attempts: "
+        "issue #1583: no transcript at the engine's transcript folder"
+    ),
     "step 5 re-picks: missing - no pick in the window",
     "step 6 guard: clear - no delivery ended on a refusal",
     "step 7 lanes: clear - no lane waited for a place or a restart",

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from dev_org import attempt_time
 from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
-from dev_org.core.flow.diagnosis import diagnose
+from dev_org.core.flow.diagnosis import Transcripts, diagnose
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
@@ -221,7 +221,15 @@ PINNED_STEPS = [
     (1, "ends", "found", "9 attempts ended"),
     (2, "durations", "found", "9 unfinished attempts timed"),
     (3, "same test", "found", "1 failing tests named"),
-    (4, "transcripts", "missing", "no transcript found for the attempts that stopped early"),
+    (
+        4,
+        "transcripts",
+        "missing",
+        "read the last words of 0 of 5 attempts: "
+        + "; ".join(
+            f"issue #{n}: no transcript at the engine's transcript folder" for n in (419, 420, 421, 422, 430)
+        ),
+    ),
     (5, "re-picks", "found", "1 picks read"),
     (6, "guard", "clear", "no delivery ended on a refusal"),
     (7, "lanes", "found", "lanes idle: 1 picks found no place, 2 restart waits"),
@@ -544,3 +552,63 @@ def test_the_twentieth_streak_holds_the_issue_until_its_lesson_closes() -> None:
     assert board.labels == [("2020", "needs:human")]
     assert f"> {CHANGELOG_STOP}" in board.comments[-1][1]
     assert "lesson issue #2236 is closed" in board.comments[-1][1]
+
+
+def _transcript(projects: Path, worktree: str, words: str) -> Path:
+    folder = projects / claude_code_folder(worktree)
+    folder.mkdir(parents=True)
+    entry = {"type": "assistant", "message": {"content": [{"type": "text", "text": words}]}}
+    (folder / "s.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    return folder
+
+
+def test_the_lookup_finds_the_folder_of_a_worktree_with_dots(tmp_path: Path) -> None:
+    """Issue #2444: a dot in the worktree's path becomes a dash in the folder's name."""
+    worktree = "/home/roy/.local/state/dev-org/work/devorg/291-one-storage"
+    folder = _transcript(tmp_path, worktree, "done")
+    assert folder.name == "-home-roy--local-state-dev-org-work-devorg-291-one-storage"
+    assert command.transcript_folder(tmp_path, worktree) == folder
+
+
+def test_the_lookup_finds_the_folder_of_a_worktree_with_a_double_dash(tmp_path: Path) -> None:
+    """Issue #2444: a double dash in the path stays as it is."""
+    worktree = "/w/devorg/1248-the-backlog--dependencies"
+    folder = _transcript(tmp_path, worktree, "done")
+    assert command.transcript_folder(tmp_path, worktree) == folder
+
+
+def test_the_lookup_finds_nothing_for_a_worktree_without_a_transcript(tmp_path: Path) -> None:
+    """Issue #2444: no folder is no transcript, and step 4 names where it looked."""
+    assert command.transcript_folder(tmp_path, "/w/devorg/7-never-ran") is None
+    folders = command.looked_in(tmp_path, {7}, work=Path("/w"))
+    assert folders == {"7": str(tmp_path / "-w-*-7-*")}
+
+
+REPLAY = Path(__file__).parent / "fixtures" / "flow_2026-12-17_transcripts.jsonl"
+
+
+def test_a_replay_of_the_seventeenth_finds_the_transcripts_of_291_and_1248(tmp_path: Path) -> None:
+    """Issue #2444: the window of 16 Dec 22:30 to 17 Dec 00:30 UTC reads both drafts' last words."""
+    work = Path("/home/roy/.local/state/dev-org/work")
+    _transcript(tmp_path, f"{work}/devorg/291-one-storage-contract-suite-and", "Issue #291 is done")
+    _transcript(tmp_path, f"{work}/devorg/1248-the-backlog-s-dependencies-are", "Issue #1248 is done")
+    records = follow_trace.read_trace(REPLAY)
+    issues = {291, 1248}
+    words = command.last_words(tmp_path, issues, work=work)
+    since, until = datetime(2026, 12, 16, 22, 30, tzinfo=UTC), datetime(2026, 12, 17, 0, 30, tzinfo=UTC)
+    looked = command.looked_in(tmp_path, issues, work=work)
+    result = diagnose(records, since=since, until=until, last_words=Transcripts(words, looked))
+    step4 = next(s for s in result.steps if s.number == 4)
+    assert step4.state == "found"
+    assert 'issue #291: "Issue #291 is done"' in step4.note
+    assert 'issue #1248: "Issue #1248 is done"' in step4.note
+
+
+def test_step_four_names_the_folder_it_looked_in(tmp_path: Path) -> None:
+    """Issue #2444: a draft without a transcript says where none was found, never just missing."""
+    records = follow_trace.read_trace(REPLAY)
+    since, until = datetime(2026, 12, 16, 22, 30, tzinfo=UTC), datetime(2026, 12, 17, 0, 30, tzinfo=UTC)
+    looked = command.looked_in(tmp_path, {291, 1248}, work=Path("/w"))
+    result = diagnose(records, since=since, until=until, last_words=Transcripts({}, looked))
+    step4 = next(s for s in result.steps if s.number == 4)
+    assert f"issue #291: no transcript at {tmp_path / '-w-*-291-*'}" in step4.note
