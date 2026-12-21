@@ -36,6 +36,8 @@ import hashlib
 import json
 import os
 import subprocess
+import time
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -68,6 +70,18 @@ DEFAULT_TIMEOUT_S = 600
 #: Root-absolute paths to the machine: where the bundle clone and results sit.
 ROOM_ROOT = "/work"
 
+#: The longest one ``trajrl exec`` may run, in seconds; the program kills a longer one.
+EXEC_LIMIT_S = 300
+
+#: The gap between two looks at a longer command that runs detached, in seconds.
+POLL_S = 10.0
+
+#: Start "$@" detached, keeping its output and its exit code in the folder $0.
+_START = (
+    'mkdir -p "$0" && { setsid sh -c \'"$@" >"$0/out" 2>&1; echo $? >"$0/new"; mv "$0/new" "$0/exit"\' '
+    '"$0" "$@" </dev/null >/dev/null 2>&1 & }'
+)
+
 #: A machine name suffix the CLI accepts (the trial's names were short and
 #: plain). The name is derived from the idempotency key so the same key
 #: always returns the same machine, never a second owner.
@@ -78,6 +92,11 @@ def _machine_name(idempotency_key: str) -> str:
     """A stable TrajRL machine name for an idempotency key."""
     digest = hashlib.sha256(idempotency_key.encode()).hexdigest()
     return f"dev-org-{digest[:_NAME_SLUG]}"
+
+
+def _in_room(remote: str) -> str:
+    """The absolute path ``trajrl cp`` needs; a plain name sits where ``exec`` starts."""
+    return remote if remote.startswith("/") else f"/root/{remote}"
 
 
 @dataclass(frozen=True)
@@ -203,7 +222,12 @@ class TrajrlAdapter:
         if name in self._live_names():
             return name
         size = spec.size or "small"
-        self._run("new", name, "-y", f"-size={size}")
+        try:
+            self._run("new", name, "-y", f"-size={size}")
+        except BaseException:
+            # A create that failed late may have made the machine; it must not stay and cost.
+            self._run("rm", name, check=False)
+            raise
         return name
 
     def describe(self, resource_id: str) -> CapabilityReport:
@@ -231,6 +255,33 @@ class TrajrlAdapter:
     ) -> ExecResult:
         """Run one command in the machine over TrajRL's exec surface."""
         self._require_live(resource_id)
+        if timeout_s > EXEC_LIMIT_S:
+            return self._exec_long(resource_id, argv, timeout_s=timeout_s, cwd=cwd, stdin=stdin)
+        return self._exec_once(resource_id, argv, timeout_s=timeout_s, cwd=cwd, stdin=stdin)
+
+    def _exec_long(
+        self, resource_id: str, argv: Sequence[str], *, timeout_s: int, cwd: str, stdin: bytes
+    ) -> ExecResult:
+        """Run a command longer than one ``exec`` may last: start it detached, then look for its end."""
+        if stdin:
+            msg = f"a command over {EXEC_LIMIT_S} seconds takes no input on trajrl"
+            raise ValueError(msg)
+        folder = f"/var/tmp/dev-org-{uuid.uuid4().hex[:8]}"  # noqa: S108 - a folder inside the rented machine
+        started = self._exec_once(resource_id, ["sh", "-c", _START, folder, *argv], timeout_s=60, cwd=cwd)
+        if started.exit_code != 0:
+            return started
+        deadline = time.monotonic() + timeout_s
+        while self._exec_once(resource_id, ["test", "-f", f"{folder}/exit"], timeout_s=60).exit_code != 0:
+            if time.monotonic() >= deadline:
+                return ExecResult(exit_code=124, timed_out=True, output_tail="")
+            time.sleep(POLL_S)
+        ending = 'tail -c 4000 "$0/out"; exit "$(cat "$0/exit")"'
+        return self._exec_once(resource_id, ["sh", "-c", ending, folder], timeout_s=60)
+
+    def _exec_once(
+        self, resource_id: str, argv: Sequence[str], *, timeout_s: int, cwd: str = "", stdin: bytes = b""
+    ) -> ExecResult:
+        """One ``trajrl exec`` call."""
         command: list[str] = ["exec", resource_id]
         if cwd:
             command += ["-cwd", cwd]
@@ -253,12 +304,12 @@ class TrajrlAdapter:
     def put(self, *, resource_id: str, local: Path, remote: str) -> None:
         """Copy a local file into the machine over its HTTPS API."""
         self._require_live(resource_id)
-        self._run("cp", str(local), f"{resource_id}:{remote}")
+        self._run("cp", str(local), f"{resource_id}:{_in_room(remote)}")
 
     def get(self, *, resource_id: str, remote: str, local: Path) -> str:
         """Copy a file out and return the SHA-256 of what arrived."""
         self._require_live(resource_id)
-        self._run("cp", f"{resource_id}:{remote}", str(local))
+        self._run("cp", f"{resource_id}:{_in_room(remote)}", str(local))
         return hashlib.sha256(Path(local).read_bytes()).hexdigest()
 
     def set_network(self, *, resource_id: str, network: str, allow: Sequence[str]) -> None:
