@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 #: The GitHub identity every delivery commit and every merge carries
 #: (GIT-R9, GIT-R21). dev-org is a GitHub App installation whose token
@@ -95,9 +95,24 @@ def _by_operator(review: Mapping[str, object], operator_login: str | None) -> bo
     return str(review.get("user") or "") == str(operator_login)
 
 
+#: Every rule a review must pass to amend the mandate, in order, each by name.
+REVIEW_RULES: tuple[tuple[str, Callable[[Mapping[str, object], str | None], bool]], ...] = (
+    ("requests changes", lambda review, _login: _requests_changes(review)),
+    ("written by the operator", _by_operator),
+)
+
+
+def refused_by(review: Mapping[str, object], operator_login: str | None = None) -> str | None:
+    """The name of the first rule that keeps a review out of the mandate, or None."""
+    for name, passes in REVIEW_RULES:
+        if not passes(review, operator_login):
+            return name
+    return None
+
+
 def _counts(review: Mapping[str, object], operator_login: str | None) -> bool:
-    """Every rule a review must pass to amend the mandate, in order."""
-    return _requests_changes(review) and _by_operator(review, operator_login)
+    """A review amends the mandate only when no rule refuses it."""
+    return refused_by(review, operator_login) is None
 
 
 def _comment_lines(comments: object) -> list[str]:
