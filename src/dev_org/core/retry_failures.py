@@ -44,22 +44,25 @@ def _first_error_line(tail: list[str]) -> str:
     return lines[0] if lines else "(no output)"
 
 
+def _check_failures(result: object) -> list[dict[str, str]]:
+    """One failed check followed by the tests its output names; nothing when it passed or is malformed."""
+    if not isinstance(result, dict) or result.get("passed"):
+        return []
+    raw_tail = result.get("tail")
+    tail = [str(line) for line in raw_tail] if isinstance(raw_tail, list) else []
+    check = {"kind": "check", "name": str(result.get("command", "")), "error": _first_error_line(tail)}
+    matches = [match for line in tail if (match := _FAILED_TEST.match(line.strip()))]
+    return [
+        check,
+        *({"kind": "test", "name": m.group(1), "error": m.group(2) or "(no message)"} for m in matches),
+    ]
+
+
 def failures(verification: dict[str, object]) -> list[dict[str, str]]:
     """The failed checks and tests of one verification, each with its first error line."""
-    found: list[dict[str, str]] = []
-    results = verification.get("results")
-    for result in results if isinstance(results, list) else []:
-        if not isinstance(result, dict) or result.get("passed"):
-            continue
-        raw_tail = result.get("tail")
-        tail = [str(line) for line in raw_tail] if isinstance(raw_tail, list) else []
-        name = str(result.get("command", ""))
-        found.append({"kind": "check", "name": name, "error": _first_error_line(tail)})
-        for line in tail:
-            match = _FAILED_TEST.match(line.strip())
-            if match:
-                error = match.group(2) or "(no message)"
-                found.append({"kind": "test", "name": match.group(1), "error": error})
+    raw = verification.get("results")
+    results = raw if isinstance(raw, list) else []
+    found = [item for result in results for item in _check_failures(result)]
     if found and not any(item["kind"] == "test" for item in found):  # a count-only summary (issue #1175)
         found += junit_failures(verification)
     return found[:MOST_NAMED]
@@ -133,6 +136,15 @@ def clear(git: Callable[..., str], branch: str) -> None:
     _record_path(git, branch).unlink(missing_ok=True)
 
 
+def _shown_and_skipped(found: list[dict[str, str]]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """The failures the retry's text shows, checks before the first few tests, and the skipped criteria."""
+    named = [item for item in found if "name" in item]
+    checks = [item for item in named if item.get("kind") not in {"test", "skipped"}]
+    tests = [item for item in named if item.get("kind") == "test"]
+    skipped = [item for item in named if item.get("kind") == "skipped"]
+    return checks + tests[:MAX_FAILING_TESTS], skipped
+
+
 def prompt(found: list[dict[str, str]]) -> str:
     """The paragraph a retry's prompt gains: what failed last time, to fix first."""
     if not found:
@@ -148,10 +160,7 @@ def prompt(found: list[dict[str, str]]) -> str:
         ),
         "",
     ]
-    named = [item for item in found if "name" in item]
-    skipped = [item for item in named if item.get("kind") == "skipped"]
-    tests = [item for item in named if item.get("kind") == "test"][:MAX_FAILING_TESTS]
-    shown = [item for item in named if item.get("kind") not in {"test", "skipped"}] + tests
+    shown, skipped = _shown_and_skipped(found)
     lines += [f"- {item['kind']} `{item['name']}`: {item['error']}" for item in shown]
     if skipped:
         lines += ["", "These criteria's tests exist; this machine skipped them, and CI decides them:", ""]
