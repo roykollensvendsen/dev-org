@@ -612,3 +612,51 @@ def test_step_four_names_the_folder_it_looked_in(tmp_path: Path) -> None:
     result = diagnose(records, since=since, until=until, last_words=Transcripts({}, looked))
     step4 = next(s for s in result.steps if s.number == 4)
     assert f"issue #291: no transcript at {tmp_path / '-w-*-291-*'}" in step4.note
+
+
+#: The trace records of the streaks ``issue.diagnosed`` filed as ``engine-stops-early`` on 16 December.
+REFUSED_REPLAY = Path(__file__).parent / "fixtures" / "issue_diagnosed_2026-12-16_291_1243.jsonl"
+
+
+def _refused_end(why: str) -> dict[str, object]:
+    return {**_draft("opened a draft pull request"), "unchecked_criteria": [{"criterion": 1, "why": why}]}
+
+
+def test_refusing_verdict_lines_are_evidence_refused_never_engine_stops_early() -> None:
+    """Issue #2521 AC1: every attempt refused by its verdict lines, early or not, quotes them."""
+    lines = (
+        "Not met: `test_x` was not found.",
+        "Not met: docs/a.md is a file, not a test: name the test function that proves the criterion.",
+        "Claimed: `test_y` passed; the checks did not.",
+    )
+    records: list[dict[str, object]] = []
+    for n, (why, minutes) in enumerate(zip(lines, (3, 12, 4), strict=True)):
+        records += _attempt(2521, SINCE + timedelta(minutes=20 * n), minutes, **_refused_end(why))
+    result = diagnose(records, since=SINCE, until=NOW)
+    kinds = {finding.kind: finding for finding in result.findings}
+    assert set(kinds) == {"evidence-refused"}
+    quoted = kinds["evidence-refused"].evidence["lines"]
+    assert isinstance(quoted, dict)
+    assert sorted(line for said in quoted.values() for line in said) == sorted(lines)
+
+
+def test_an_attempt_with_no_verdict_line_that_stopped_early_is_engine_stops_early() -> None:
+    """Issue #2521 AC2: no verdict line and well inside the engine's time is still an early stop."""
+    records = _attempt(2522, SINCE, 3, **_draft("opened a draft pull request"))
+    result = diagnose(records, since=SINCE, until=NOW)
+    assert [finding.kind for finding in result.findings] == ["engine-stops-early"]
+
+
+def test_the_streaks_of_issues_291_and_1243_replay_as_evidence_refused() -> None:
+    """Issue #2521 AC3: the released streaks' own trace records diagnose as ``evidence-refused``."""
+    records = follow_trace.read_trace(REFUSED_REPLAY)
+    emitted: list[dict[str, object]] = []
+    watcher = IssueDiagnosis(
+        read=lambda: records, board=_HoldBoard(), emit=lambda _kind, data: emitted.append(data)
+    )
+    for issue in (291, 1243):
+        assert watcher.after_delivery(issue) is not None
+    assert [(data["external_id"], data["findings"]) for data in emitted] == [
+        ("291", ["evidence-refused"]),
+        ("1243", ["evidence-refused"]),
+    ]
