@@ -40,6 +40,7 @@ from dev_org.core import (
     live_sessions,
     released_split,
     retry_failures,
+    stranded_drafts,
 )
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
@@ -567,12 +568,8 @@ class DeliveryRunner(
         # work (kept branches and stashes the runner can see) is accurate (t-GH-851).
         if attempt_number is None:
             self._attempt_number = self._count_prior_attempts(external_id, branch=branch)
-        # The attempt runs below. When it ends without a completed PR and
-        # leaves uncommitted work in its own worktree, the runner preserves
-        # that work and removes the tree, so an aborted delivery never blocks
-        # the night (t-GH-524). It runs only as this attempt exits, so a live
-        # delivery is never touched; a partial delivery is carried as a draft
-        # PR. Preserved work is stashed under the issue and time (DEL-R8).
+        # A failed attempt's loose work is stashed and its tree removed (t-GH-524, DEL-R8); a draft it
+        # opened is named in its ending, ``draft: true``, and put on the ready-on-CI list (issue #2317).
         try:
             result = self._run_attempt(
                 external_id=external_id,
@@ -589,7 +586,8 @@ class DeliveryRunner(
             note = self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
-            self._emit_delivery_ended(external_id, reason=reason, step=self._step, pr=None, attempt=attempt)
+            ended = stranded_drafts.ending(self.gateway, branch, self._step)
+            self._emit_delivery_ended(external_id, reason=reason, step=self._step, attempt=attempt, **ended)
             note = " ".join(part for part in (tag_note, note) if part)
             if note:
                 message = f"{error} {note}"
@@ -607,7 +605,8 @@ class DeliveryRunner(
             self._preserve_aborted_worktree(
                 branch=branch, task=task, attempt=attempt, external_id=external_id
             )
-            self._emit_delivery_ended(external_id, reason=reason, step=self._step, pr=None, attempt=attempt)
+            ended = stranded_drafts.ending(self.gateway, branch, self._step)
+            self._emit_delivery_ended(external_id, reason=reason, step=self._step, attempt=attempt, **ended)
             raise DeliveryError(reason) from None
         # Every delivery that opened a PR ends with one ``delivery.ended`` naming the PR, the draft state
         # and the attempt (t-GH-851); ``pr.opened`` repeats them, this is the ending line the watch reads.
@@ -764,6 +763,7 @@ class DeliveryRunner(
         )
         draft = self._opens_as_draft(draft=draft)  # dev-org's own text still failed (issue #2263)
         stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)  # issue #1409
+        self._step = "opening"  # a failure from here may leave a draft open (issue #2317)
         opening = Opening(self.gateway, self.engine, self._git, self._emit, self._active_dir())  # #1453
         fields = {"actor": DEV_ORG_ACTOR, "branch": branch, "body": body, "draft": draft, "labels": labels}
         pr_number, body = open_reviewed_pr(
