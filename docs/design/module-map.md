@@ -360,6 +360,7 @@ MODULES 21
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   provides remote-engine@1 (python): dev_org.agents.remote_engine
+  provides sandbox-engine@1 (python): dev_org.agents.sandbox_engine, dev_org.agents.sandbox_room, dev_org.agents.trajrl_adapter
   -> dev_org.core.backlog_groom [module]
   -> dev_org.core.backlog_refill [module]
   -> dev_org.core.board [module]
@@ -381,7 +382,12 @@ dev_org.agents.acp
   -> dev_org.agents.test_scope [module]
   -> dev_org.state [module]
 dev_org.attempts
+  -> dev_org.agents [engine@1]
   -> dev_org.agents [remote-engine@1]
+  -> dev_org.agents [sandbox-engine@1]
+  -> dev_org.providers.sandbox_io [module]
+  -> dev_org.providers.spend [module]
+  -> dev_org.providers.trajrl [module]
   -> dev_org.attempt_time [module]
   -> dev_org.gh_auth [module]
   -> dev_org.hub_facts [module]

@@ -21,7 +21,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_time, gh_auth, hub_facts, settings
-from dev_org.attempts import dispatch
+from dev_org.attempts import dispatch, trajrl_place
 from dev_org.attempts.records import _issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
@@ -65,6 +65,7 @@ class _Run:
     journal: Any = None
     claim_key: str = ""
     run_token: str = ""
+    place: trajrl_place.Place | None = None
 
 
 def _fail(seams: types.ModuleType, args: argparse.Namespace, external_id: str, reason: object) -> _Stop:
@@ -165,6 +166,46 @@ def _choose_engine(run: _Run) -> None:
         raise _fail(seams, run.args, run.external_id, reason)
     run.model = ""
     run.claude_budget = _claude_code_budget()
+
+
+def _choose_place(run: _Run) -> None:
+    """Open the rented place ``--place`` names, or refuse; never a local run instead (issue #349)."""
+    named = getattr(run.args, "place", None)
+    if not named or named == "local":
+        return
+    reason = ""
+    if named != trajrl_place.NAME:
+        reason = f"unknown place {named!r}; expected local or {trajrl_place.NAME}"
+    elif run.node_id and run.node_id != "local":
+        reason = f"--place {named} and --node {run.node_id} name two places; give one"
+    else:
+        table = settings.settings_table(named)
+        try:
+            run.place = trajrl_place.open_place(table, engine=run.engine_choice, model=run.model or "")
+        except trajrl_place.PlaceRefused as refusal:
+            reason = str(refusal)
+    if reason:
+        raise _fail(run.seams, run.args, run.external_id, f"{reason}; nothing runs locally instead")
+
+
+def _placed_engine(run: _Run, place: trajrl_place.Place, board: Any) -> Any:
+    """The engine on the rented place; a spent cap gives the lease back and ends the run."""
+    seams = run.seams
+    follow = seams.CONFIG_DIR / "follow.jsonl"
+    try:
+        return trajrl_place.build_engine(
+            place,
+            journal=run.journal,
+            run_key=f"devorg-{run.external_id}-{run.run_token}",
+            engine_s=int(attempt_time.for_issue(seams._load_limits(), follow, run.external_id)),
+            told=trajrl_place.CostTeller(
+                run.external_id, loop_journal.journal_trace_record, board.add_issue_comment
+            ),
+        )
+    except (LimitsError, trajrl_place.PlaceRefused) as error:
+        run.journal.release(run.claim_key)
+        reason = f"{error}; nothing runs locally instead"
+        raise _fail(seams, run.args, run.external_id, reason) from error
 
 
 def _check_hub(run: _Run) -> None:
@@ -351,7 +392,7 @@ def _run_claimed(run: _Run) -> int:
     )
     # One durable appender for the whole delivery (t-GH-619); None when the store is unreachable.
     durable_sink = _sinks.durable_event_sink()
-    engine = _build_engine(run, durable_sink)
+    engine = _placed_engine(run, run.place, adapter) if run.place else _build_engine(run, durable_sink)
     runner = _runner(run, gateway, engine, durable_sink)
     task_id = _record_start(run, engine, durable_sink)
     # A stand-in forge may post no pictures (issue #1428).
@@ -373,6 +414,7 @@ def run_delivery(
     try:
         run = _Run(seams, args, external_id, _delivered, _checkout(seams, args, external_id))
         _choose_engine(run)
+        _choose_place(run)
         _check_hub(run)
         return _run_claimed(run)
     except _Stop as stop:
