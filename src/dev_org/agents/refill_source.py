@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_refill, refill
+from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, DraftMend, free_ready, plan_mended, refill
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
 
@@ -80,6 +80,20 @@ Answer in the same ```json form as before.
 Open epics:
 
 {epics}
+"""
+
+REDRAFT_BRIEF = """The ready-check refused this slice you drafted for epic #{epic}:
+
+{fault}
+
+Fix exactly that and answer with one ```json block holding a list of one object
+in the same form as before ("epic", "title", "priority", "creates", "body").
+"## Depends on" names issues only, never a pull request; write "- nothing"
+when the slice depends on no issue.
+
+Title: {title}
+
+{body}
 """
 
 _ROW = re.compile(r"^\|\s*([^|]+?)\s*\|\s*(src/[^|\s]+/)\s*\|\s*([^|]*?)\s*\|")
@@ -167,6 +181,17 @@ class RefillSource:
             done += more_done
         return Drafted(tuple(kept), tuple(done))
 
+    def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
+        """The engine's second draft of a slice the ready-check refused, or None (issue #2291)."""
+        brief = REDRAFT_BRIEF.format(
+            fault=fault, title=candidate.title, epic=candidate.epic, body=candidate.body
+        )
+        try:
+            drafts = parse_drafts(self.ask(brief))
+        except RuntimeError, OSError, ValueError, KeyError, TypeError:
+            return None
+        return drafts[0][0] if drafts else None
+
     def _sort(self, answer: str) -> tuple[list[Candidate], list[Candidate]]:
         kept: list[Candidate] = []
         done: list[Candidate] = []
@@ -186,6 +211,8 @@ class RefillStep:
     lanes: Callable[[], int]
     every_s: float = REFILL_EVERY_S
     clock: Callable[[], float] = time.monotonic
+    #: The board read and the drafting session that mend a failing draft (issue #2291).
+    mend: DraftMend = field(default_factory=DraftMend)
     _last: float | None = field(default=None, init=False)
 
     def __call__(self, issues: Sequence[BoardIssue], in_flight_files: Sequence[str] = ()) -> list[str]:
@@ -203,5 +230,7 @@ class RefillStep:
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
             self.emit("backlog.refill_failed", {"error": str(error)})
             return []
-        plan = plan_refill(issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files)
+        plan = plan_mended(
+            issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=self.mend
+        )
         return refill(plan, self.file_issue, self.emit, already_done=drafted.already_done)

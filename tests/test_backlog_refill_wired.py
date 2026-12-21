@@ -17,7 +17,7 @@ from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.commands import work
 from dev_org.core import loop_handover
-from dev_org.core.backlog_refill import REFILL_EVENT, Candidate
+from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, DraftMend
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
@@ -89,6 +89,29 @@ def test_a_short_stock_is_refilled_to_twice_the_lanes() -> None:
     [(kind, payload)] = events
     assert kind == REFILL_EVENT
     assert payload["target"] == 4
+
+
+def test_the_step_sends_a_failing_draft_back_to_the_engine_once() -> None:
+    """Issue #2291: the engine's second draft is filed; the trace keeps the first fault."""
+    events: list[tuple[str, dict[str, object]]] = []
+    briefs: list[str] = []
+    fixed = json.dumps([{"epic": "7", "title": "Slice 1", "body": body("src/s1.py")}])
+
+    def ask(brief: str) -> str:
+        briefs.append(brief)
+        return f"```json\n{fixed}\n```"
+
+    bare = Candidate(epic="7", title="Slice 1", body="## Why\n\nNo criteria.\n", priority=2)
+    engine = RefillSource(ask=ask, module_map=lambda: "")
+    refill_step = step(Source(Drafted((bare,))), Gateway(), events)
+    refill_step.mend = DraftMend(redraft=engine.redraft)
+
+    assert refill_step([epic()]) == ["101"]
+    assert len(briefs) == 1
+    [(_, payload)] = events
+    redrafted: Any = payload["redrafted"]
+    assert len(redrafted) == 1
+    assert redrafted[0]["fault"] in briefs[0]
 
 
 def test_a_full_stock_never_asks_the_source() -> None:

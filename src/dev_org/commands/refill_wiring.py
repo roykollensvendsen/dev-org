@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import RefillSource, RefillStep
-from dev_org.core.board import lane_files
+from dev_org.core.backlog_refill import DraftMend
+from dev_org.core.board import closed_by_body, lane_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,9 +66,23 @@ def idle_refill_step(loop: service.BoardLoop, open_board: Callable[[], GitHubAda
     def ask(prompt: str) -> str:
         return groom_proposer.claude_print(prompt)
 
+    def issue_for(number: int) -> int | None:
+        """The issue a draft's ``## Depends on`` number stands for (issue #2291)."""
+        board = open_board()
+        try:
+            item = board._api("GET", f"/repos/{board.repo}/issues/{number}")
+        except RuntimeError, OSError, ValueError:
+            return number  # unread, so it stays and the ready-check judges it
+        if not item.get("pull_request"):
+            return number
+        closes = sorted(closed_by_body(str(item.get("body") or "")), key=int)
+        return int(closes[0]) if closes else None
+
+    source = RefillSource(ask=ask, module_map=_module_map)
     return RefillStep(
-        source=RefillSource(ask=ask, module_map=_module_map),
+        source=source,
         file_issue=file_issue,
         emit=loop.on_event,
         lanes=lambda: loop.max_concurrent,
+        mend=DraftMend(issue_for=issue_for, redraft=source.redraft),
     )
