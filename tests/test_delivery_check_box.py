@@ -40,6 +40,14 @@ pathlib.Path("seen.json").write_text(json.dumps(seen))
 """
 
 
+@pytest.fixture(autouse=True)
+def _own_scratch(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each check its own scratch folder: the caller's may hold the settings folder the box refuses."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setenv("TMPDIR", str(scratch))
+
+
 def _tree(tmp_path: pathlib.Path) -> pathlib.Path:
     """A delivery's working copy holding the hostile code."""
     tree = tmp_path / "tree"
