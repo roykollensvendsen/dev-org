@@ -109,7 +109,6 @@ from dev_org.profile import (
     require_hub_dsn,
     resolve_profile,
 )
-from dev_org.providers.trajrl import PinnedProgram
 from dev_org.settings import engine_model as _engine_model
 from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import resolve_engine_key as _resolve_engine_key
@@ -298,18 +297,6 @@ class EntryService:
         )
 
 
-#: The dispatch nodes a delivery can run on (ADR-DEV-037; the documented
-#: pair-matrix docs/cross-engine-cross-node-matrix.md). ``local`` runs the
-#: engine session on this machine; ``targon`` and ``hippius`` run it over ssh
-#: on a rented TEE worker node (bittensor compute). The list is the caller's
-#: composition surface (ADR-DEV-012), never core knowledge of a transport.
-DISPATCH_NODES: tuple[str, ...] = ("local", "targon", "hippius")
-
-#: The environment switch that allows a delivery to run on a rented remote
-#: node (issue #292). A rented node costs money, so remote runs stay off
-#: until the operator sets this to ``on``; any other value is off.
-REMOTE_DISPATCH_SWITCH = "DEVORG_REMOTE_DISPATCH"
-
 #: dev-org's own config folder, read from the settings (issue #1038); the
 #: follow cursor and trace below live in it.
 CONFIG_DIR = settings.CONFIG_DIR
@@ -388,32 +375,6 @@ def _work_dry_run(repo: str) -> int:
             print(f"  #{issue.external_id}: " + "; ".join(reasons))  # noqa: T201
     print("dev-org work: dry run, no PR opened.")  # noqa: T201
     return 0
-
-
-def _node_mode(node: str) -> str:
-    """How a delivery runs on a dispatch node: locally or over the remote ssh transport.
-
-    ``local`` is this machine; ``targon`` and ``hippius`` are remote worker
-    nodes reached through the remote-engine adapter's ssh transport (issue
-    #201). This is the caller's composition choice, never core knowledge.
-    """
-    return "local" if node == "local" else "remote"
-
-
-def _validate_dispatch(node: str, model: str | None) -> None:
-    """Refuse an unknown dispatch node or model value with a concrete diagnostic.
-
-    ``--node`` must name one of the known dispatch nodes and ``--model``, when
-    given, must be non-empty and carry no whitespace; anything else is a
-    concrete refusal before any lease is acquired or engine session starts, so
-    a typo never silently falls back to a default (issue #208).
-    """
-    if node not in DISPATCH_NODES:
-        message = f"unknown node {node!r}; expected one of {', '.join(DISPATCH_NODES)}"
-        raise DeliveryError(message)
-    if model is not None and (not model.strip() or any(part.isspace() for part in model)):
-        message = f"the model {model!r} is not a single token"
-        raise DeliveryError(message)
 
 
 def _delivery_work_measure(
@@ -645,15 +606,6 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
         return OperationJournal()
 
 
-def _remote_dispatch_enabled() -> bool:
-    """Whether the operator has switched remote dispatch on (issue #292).
-
-    Off by default: a run on a rented node costs money, so it needs an
-    explicit ``DEVORG_REMOTE_DISPATCH=on`` in the environment of the command.
-    """
-    return os.environ.get(REMOTE_DISPATCH_SWITCH, "") == "on"
-
-
 def build_trajrl_sandbox(
     *,
     program: PinnedProgram,
@@ -687,40 +639,12 @@ def _remote_engine(*, delegate: EngineAdapter, node_id: str) -> EngineAdapter | 
     Returns a ``RemoteEngine`` bound to the given delegate engine and node, or
     None when the node cannot be dispatched (no usable ssh transport), so the
     delivery entry can report a concrete blockage instead of silently running
-    locally. Choosing whether to run remote is the caller's job; the core
-    runner still only knows the EngineAdapter contract.
+    locally. The attempts' dispatch choice calls it as its builder.
     """
     try:
         return RemoteEngine(delegate=delegate, transport=SSHRemoteTransport(), node_id=node_id)
     except Exception:  # noqa: BLE001 - an unavailable transport is a blockage, not a silent fallback
         return None
-
-
-def _dispatched_engine(
-    args: argparse.Namespace, *, delegate: EngineAdapter, node_id: str
-) -> EngineAdapter | None:
-    """The engine routed to a named remote node, or None with the reason printed.
-
-    Two refusals, neither of which runs the engine locally instead. Remote
-    runs are off until the operator switches them on (issue #292): a rented
-    node costs money, so a switched-off node is refused by name before any
-    transport is built. A switched-on node that cannot be dispatched (no ssh)
-    is a concrete blockage (issue #201). The caller releases its lease.
-    """
-    if not _remote_dispatch_enabled():
-        print(  # noqa: T201
-            f"dev-org {_verb(args)}: node {node_id} is switched off; a run on a rented "
-            f"node costs money and stays off until {REMOTE_DISPATCH_SWITCH}=on is set; "
-            "not running locally instead."
-        )
-        return None
-    dispatched = _remote_engine(delegate=delegate, node_id=node_id)
-    if dispatched is None:
-        print(  # noqa: T201
-            f"dev-org {_verb(args)}: node {node_id} is not available for a remote dispatch; "
-            "no ssh transport or no delegated engine; not running locally instead."
-        )
-    return dispatched
 
 
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:

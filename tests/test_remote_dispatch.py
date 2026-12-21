@@ -20,7 +20,7 @@ import tempfile
 
 import pytest
 
-from dev_org import cli, service, settings
+from dev_org import cli, settings
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.remote_engine import (
     RemoteEngine,
@@ -28,6 +28,7 @@ from dev_org.agents.remote_engine import (
     build_remote_delivery_line,
     build_remote_stop_line,
 )
+from dev_org.attempts import dispatch
 from dev_org.cli import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
@@ -459,4 +460,4 @@ def test_a_timed_out_remote_run_is_stopped_on_the_node_and_blocks() -> None:
 def test_remote_dispatch_stays_switched_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC3 (issue #292): real runs on a rented node stay off unless switched on."""
     monkeypatch.delenv("DEVORG_REMOTE_DISPATCH", raising=False)
-    assert service._remote_dispatch_enabled() is False  # noqa: SLF001 - the switch itself
+    assert dispatch._remote_dispatch_enabled() is False  # noqa: SLF001 - the switch itself
