@@ -29,12 +29,12 @@ slices named here.
 Measured on main at commit `7c4e7c90` (21 Dec 2026), counting the lines of
 every `.py` file under `src/dev_org`. When the map was drawn at `41513a6`,
 sixteen files were over 800 lines, `service.py` alone at 6580. The slices
-below have brought fourteen of them under the limit; two are left:
+below have brought fifteen of them under the limit; one is left
+(`service.py` went under with S13, issue #2303, at 768 lines):
 
 | File | Lines | Goes to module |
 |---|---|---|
 | src/dev_org/core/delivery/__init__.py | 1686 | delivery, workspace |
-| src/dev_org/service.py | 1215 | sinks, attempts, loop-control, service |
 
 When a slice brings one of these under 800 lines, it removes its row here
 in the same pull request; the test above fails while the table and main
@@ -238,7 +238,7 @@ with the issue that delivered it, and `open` for one still to come.
 | S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`; the issue is still open) |
 | S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
 | S12 | The loop's journal helpers into sinks | sinks/loop_journal.py, service.py, commands/work.py | S8 | open: issue #2267 |
-| S13 | The service's last helpers: engine dispatch, start and restart | attempts/, loop_control/, service.py | S12 | open: not filed yet |
+| S13 | The service's last helpers: engine dispatch, start and restart | attempts/, loop_control/, service.py | S12 | done: issue #2303 (start, restart and drain lines; the engine dispatch helpers stay in the service, now under 800 lines) |
 | D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/, core/delivery/pr_body.py | S0 | done: issue #1041 |
 | D2 | Commit messages, trailers and changelog expunge | core/delivery/messages.py | D1 | done: issue #1512 |
 | D3 | Evidence: engine report, JUnit, criteria | core/delivery/evidence.py | D2 | done: issue #1743 |
@@ -267,7 +267,7 @@ with the issue that delivered it, and `open` for one still to come.
 | K1 | Status, health and show split into gather and render | commands/status/ | V1, S11 | done: issue #1938 |
 | K2 | Doctor checks apart from its report | commands/doctor/ | S11, D4 | done: issue #1793 |
 
-What is left for the two large files:
+What is left for the large file, and where the service stands:
 
 - **src/dev_org/core/delivery/__init__.py** (1686 lines): D6 (issue #2227)
   moves about 380 lines of worktree, branch and push handling out of
@@ -276,12 +276,14 @@ What is left for the two large files:
   leaves the runner near 1150 lines; D8 measures what remains (`deliver`,
   `_run_attempt` and the steps around them) and splits it from the measured
   size, as the risks below say.
-- **src/dev_org/service.py** (1215 lines): S12 (issue #2267) moves the four
-  journal helpers into `sinks`, about 160 lines. What then stays beyond the
-  entry facade `EntryService` is the engine dispatch (`_remote_engine`,
-  `_dispatched_engine`, `build_trajrl_sandbox`, `_delivery_lease`), which
-  belongs to `attempts`, and `start_once`, `restart` and the live drain
-  lines, which belong to `loop-control`. S13 moves those.
+- **src/dev_org/service.py** (768 lines, no longer over the limit): S12
+  (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
+  #2303) moved `start_once`, `restart`, `update_engine` and the live drain
+  lines into `loop_control/start.py`. The start command hands the service in
+  as the seams of the one look, so `loop-control` never imports it. What
+  stays beyond the entry facade `EntryService` is the engine dispatch
+  (`_remote_engine`, `build_trajrl_sandbox`, `_delivery_lease`), which
+  belongs to `attempts` and may move later without a size reason.
 
 Slices that say `not filed yet` are opened on the board as children of
 epic #1026 before anyone builds them; this table is not a task list.
