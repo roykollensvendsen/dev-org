@@ -274,26 +274,8 @@ def _end_and_settle(
     it is added to that error as a note, and raised only when the job itself
     went well.
     """
-    problems: list[Exception] = []
-    costs: list[Decimal | None] = []
-    rooms = [resource_id] if resource_id else []
-    if not resource_id:
-        try:
-            rooms = sandbox.live(prefix=reservation.key)
-        except Exception as error:  # noqa: BLE001 - recorded below, never swallowed
-            problems.append(error)
-            costs.append(None)
-    for room in rooms:
-        try:
-            costs.append(sandbox.end(room))
-        except Exception as error:  # noqa: BLE001 - recorded below, never swallowed
-            problems.append(error)
-            costs.append(None)
-    # No room found after a failed create leaves the cost unknown too: the
-    # provider cannot be asked, so the whole reservation keeps counting.
-    cost: Decimal | None = None
-    if costs and all(c is not None for c in costs):
-        cost = sum((c for c in costs if c is not None), Decimal(0))
+    costs, problems = _end_rooms(sandbox, reservation.key, resource_id)
+    cost = _total_cost(costs)
     try:
         guard.settle(reservation, cost)
     except Exception as error:  # noqa: BLE001 - recorded below, never swallowed
@@ -305,6 +287,39 @@ def _end_and_settle(
     if problems:
         raise problems[0]
     return cost
+
+
+def _end_rooms(
+    sandbox: SandboxIO, key: str, resource_id: str
+) -> tuple[list[Decimal | None], list[Exception]]:
+    """Each of the job's rooms ended, with its cost (``None`` where unknown) and what failed on the way."""
+    # Without a room id the rooms are looked up under the job's key; a failed
+    # lookup counts as one room of unknown cost.
+    problems: list[Exception] = []
+    costs: list[Decimal | None] = []
+    rooms = [resource_id] if resource_id else []
+    if not resource_id:
+        try:
+            rooms = sandbox.live(prefix=key)
+        except Exception as error:  # noqa: BLE001 - returned to the caller, never swallowed
+            problems.append(error)
+            costs.append(None)
+    for room in rooms:
+        try:
+            costs.append(sandbox.end(room))
+        except Exception as error:  # noqa: BLE001 - returned to the caller, never swallowed
+            problems.append(error)
+            costs.append(None)
+    return costs, problems
+
+
+def _total_cost(costs: list[Decimal | None]) -> Decimal | None:
+    """The rooms' summed cost, or ``None`` when no room was ended or any one cost is unknown."""
+    # No room found after a failed create leaves the cost unknown too: the
+    # provider cannot be asked, so the whole reservation keeps counting.
+    if not costs or any(c is None for c in costs):
+        return None
+    return sum((c for c in costs if c is not None), Decimal(0))
 
 
 def _fetch(
