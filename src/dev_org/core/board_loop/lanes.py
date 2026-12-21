@@ -67,6 +67,7 @@ class LaneRunner:
     _handing_off: bool
     _clock: Callable[[], float]
     _threads: dict[str, threading.Thread]
+    _freed_at: list[float]
     _lane_issues: dict[str, BoardIssue]
     _running_files: list[frozenset[str]]
     _running_issues: list[int]
@@ -145,8 +146,15 @@ class LaneRunner:
         if self.engine_lanes is not None:  # the lane counts against its engine (issue #2498)
             engine = self.engine_lanes.assign(chosen, self._lane_engines.values())
             self._lane_engines[lane] = engine or ""
+        self._note_lane_filled(lane)
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
+
+    def _note_lane_filled(self, lane: str) -> None:
+        """Trace how long the lane that freed first stood free before this fill (issue #2542)."""
+        if self._freed_at:
+            free_s = round(self._clock() - self._freed_at.pop(0), 3)
+            self._emit("lane.filled", {"lane": lane, "free_s": free_s})
 
     def _release_running(self, *, number: int | None, files: frozenset[str]) -> None:
         """Drop one delivery from the running account once it has finished.
@@ -214,6 +222,7 @@ class LaneRunner:
                 # Free the lane so the running account and the loop's capacity
                 # check both stop counting this finished delivery (t-GH-463).
                 self._threads.pop(lane, None)
+                self._freed_at.append(self._clock())  # the lane stands free from now (issue #2542)
                 # The lane is no longer in flight, so the restart-adoption probe
                 # no longer needs its issue (t-GH-878).
                 self._lane_issues.pop(lane, None)
