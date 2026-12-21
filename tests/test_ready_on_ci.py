@@ -169,6 +169,17 @@ def test_text_without_criteria_gets_them_above_the_closing_line_once() -> None:
     assert gh.body.rstrip().endswith("Closes #1199")
 
 
+def test_ready_on_ci_drops_the_draft_status_lines_above_the_intent() -> None:
+    status = "Status: waiting on CI. Needs you: nothing. The checks here failed; the change is not ready.\n"
+    old = f"{status}\n{_INTENT}\n{_CHANGED}\n## Acceptance criteria\n\n- [ ] 1. old\n\nCloses #1199\n"
+    gh = OpenDraftGitHub({"tests": "success"}, old)
+    _, emit = _events()
+    assert look(gh, _draft(), emit) == ready_on_ci.READY
+    assert gh.body.startswith(f"{_INTENT}\n{_CHANGED}\n## Acceptance criteria\n")
+    assert "Status:" not in gh.body
+    assert "not ready" not in gh.body
+
+
 def test_text_without_closing_line_gets_it_once_at_the_end() -> None:
     body = ready_on_ci.ready_body(_draft(), _INTENT)
     assert body.startswith(_INTENT)

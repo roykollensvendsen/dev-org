@@ -130,14 +130,22 @@ def ready_body(draft: WaitingDraft, body: str = "") -> str:
 
     The Intent and every other section stay word for word. A text without a
     criteria section gets one above the closing line, which appears once.
+    The status lines dev-org wrote above the first section, such as
+    ``Status: waiting on CI.``, are dropped: they described the draft (issue #2309).
     """
-    rows = body.rstrip().splitlines()
+    rows = _from_first_section(body.rstrip().splitlines())
     start = next((i for i, row in enumerate(rows) if row.strip().lower() in _CRITERIA_HEADINGS), None)
     if start is None:
         return _with_closing(_above_closing(rows, draft), draft.closing_line)
     end = _section_end(rows, start + 1, draft.closing_line)
     kept = [*rows[:start], rows[start], "", *_criteria_lines(draft), "", *rows[end:]]
     return _with_closing(kept, draft.closing_line)
+
+
+def _from_first_section(rows: list[str]) -> list[str]:
+    """``rows`` from the first ``## `` heading on, or all of them when there is none."""
+    first = next((i for i, row in enumerate(rows) if row.startswith("## ")), 0)
+    return rows[first:]
 
 
 def _section_end(rows: list[str], first: int, closing_line: str) -> int:
