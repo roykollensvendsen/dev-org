@@ -316,6 +316,36 @@ def verify(
     fingerprints = expected_fingerprints or ARK_FINGERPRINTS
     report = _fresh(raw, expected)
     certs = table(aux)
+    _refuse_uncheckable_key(report, certs)
+    tried: list[str] = []
+    for source, source_certs, tcb in _sources(report, certs):
+        for product in products(report):
+            try:
+                chip, ask, ark = _chip_chain(report, product, source_certs, tcb, get)
+                pinned = fingerprints.get(product) or ""
+                _chain_holds(report=report, chip=chip, ask=ask, ark=ark, expected_fingerprint=pinned)
+            except AttestationError as error:
+                tried.append(f"{source}/{product}: {error}")
+                continue
+            return {
+                "family": "amd-snp",
+                "level": VerificationLevel.CRYPTOGRAPHIC.value,
+                "product": product,
+                "source": source,
+                "measurement": report.measurement[:16].hex(),
+                "tcb": f"{tcb:016x}",
+            }
+    msg = "no chain to AMD held: " + "; ".join(tried)
+    raise AttestationError(msg)
+
+
+def _host_kind(report: Report) -> str:
+    """Which chip key signed the report, as the host's table names it: ``vlek`` or ``vcek``."""
+    return "vlek" if report.signing_key == SIGNING_VLEK else "vcek"
+
+
+def _refuse_uncheckable_key(report: Report, certs: dict[str, bytes]) -> None:
+    """Refuse a report whose signing key no source can give: a VLEK the host left out, or an unknown kind."""
     if report.signing_key == SIGNING_VLEK and "vlek" not in certs:
         message = "the report is signed with a VLEK, and the host gave no VLEK"
         raise AttestationError(message)
@@ -323,37 +353,28 @@ def verify(
         message = "the report has no signing key we can check"
         raise AttestationError(message)
 
-    tried: list[str] = []
-    host = "vlek" if report.signing_key == SIGNING_VLEK else "vcek"
+
+def _sources(report: Report, certs: dict[str, bytes]) -> list[tuple[str, dict[str, bytes], int]]:
+    """Where to look for the chip key, in order: the host table, then AMD per TCB (VCEK only)."""
+    host = _host_kind(report)
     sources = [("host table", certs, report.reported_tcb)] if host in certs else []
     if host == "vcek":
         sources += [(f"AMD KDS, {name} TCB", {}, tcb) for name, tcb in tcbs(report).items()]
-    for source, aux_certs, tcb in sources:
-        for product in products(report):
-            try:
-                if host in aux_certs:
-                    chip = _to_der(aux_certs[host])
-                    if "ask" in aux_certs and "ark" in aux_certs:
-                        ask, ark = _to_der(aux_certs["ask"]), _to_der(aux_certs["ark"])
-                    else:
-                        ask, ark = _amd_chain(report, product, get)
-                else:
-                    chip = _to_der(get(vcek_url(report, product, tcb)))
-                    ask, ark = _amd_chain(report, product, get)
-                pinned = fingerprints.get(product) or ""
-                _chain_holds(report=report, chip=chip, ask=ask, ark=ark, expected_fingerprint=pinned)
-                return {
-                    "family": "amd-snp",
-                    "level": VerificationLevel.CRYPTOGRAPHIC.value,
-                    "product": product,
-                    "source": source,
-                    "measurement": report.measurement[:16].hex(),
-                    "tcb": f"{tcb:016x}",
-                }
-            except AttestationError as error:
-                tried.append(f"{source}/{product}: {error}")
-    msg = "no chain to AMD held: " + "; ".join(tried)
-    raise AttestationError(msg)
+    return sources
+
+
+def _chip_chain(
+    report: Report, product: str, certs: dict[str, bytes], tcb: int, get: Callable[[str], bytes]
+) -> tuple[bytes, bytes, bytes]:
+    """The chip key, ASK and ARK to check, taken from ``certs`` where it has them, else from AMD."""
+    host = _host_kind(report)
+    if host not in certs:
+        chip = _to_der(get(vcek_url(report, product, tcb)))
+        return (chip, *_amd_chain(report, product, get))
+    chip = _to_der(certs[host])
+    if "ask" in certs and "ark" in certs:
+        return chip, _to_der(certs["ask"]), _to_der(certs["ark"])
+    return (chip, *_amd_chain(report, product, get))
 
 
 def ask_report_script(data: bytes) -> str:
