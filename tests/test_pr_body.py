@@ -9,6 +9,7 @@ attempt leaves GitHub in exactly one of the states of GIT-R19.
 
 from __future__ import annotations
 
+import ast
 import pathlib
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from typing import Any, cast
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.core.delivery.pr_body import PrBodyMixin
 from dev_org.core.lifecycle import (
     LABEL_NEEDS_HUMAN,
@@ -456,3 +458,16 @@ def test_each_check_result_reads_in_the_body_as_on_main(result: str) -> None:
 
     checked = body.split("## How it was checked\n", 1)[1].split("\n## ", 1)[0]
     assert checked.rstrip("\n") == expected.rstrip("\n")
+
+
+#: The function that writes the checked part, and every function split out of it.
+CHECKED_PARTS = {"_checked_text", "_check_line", "_tail_block", "_bound_line", "_last_elapsed", "_elapsed"}
+
+
+def test_the_checked_part_is_written_by_small_functions() -> None:
+    """Criterion 1 of issue #2382: each piece measures 10 or less, counted as the quality view counts."""
+    tree = ast.parse((ROOT / "src/dev_org/core/delivery/pr_body.py").read_text(encoding="utf-8"))
+    measured = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+    assert measured.keys() >= CHECKED_PARTS
+    assert {name: measured[name] for name in CHECKED_PARTS if measured[name] > 10} == {}
