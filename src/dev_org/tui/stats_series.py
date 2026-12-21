@@ -208,8 +208,9 @@ def splits(
     """Every merged PR's passage, split into the engine writing, local checks, CI and the wait after."""
     branch = {str(p.get("number")): str(p.get("headRefName", "")) for p in prs}
     out = []
+    checked = stats_checks.local_index(events)
     for p in passages(events, prs):
-        local = stats_checks.local_minutes(events, p.task, p.picked, p.opened)
+        local = stats_checks.local_minutes(checked, p.task, p.picked, p.opened)
         mine = [r for r in runs if branch.get(p.pr) and r.branch == branch.get(p.pr)]
         out.append((p, stats_checks.split(p.picked, p.opened, p.merged, local, mine)))
     return out
