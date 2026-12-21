@@ -150,40 +150,49 @@ def _needs_for(
 ) -> _Needs:
     """The needs block the delivery's state gives it (TMUX-R18, TMUX-R19)."""
     if broken_since is not None:
-        first = log_error or "The log store has refused the connection"
-        first = clean_text(first).strip()
-        if "since" not in first:
-            first = f"{first} since {_moment_short(broken_since, read_at)}"
-        sentences = _sentence(first, "") if first.endswith((".", "?", "!")) else f"{first}."
-        sentences = f"{sentences} Only this view is affected: the delivery does not run through it."
-        return _Needs(
-            bar="-- the view cannot read the log",
-            sentences=sentences,
-            commands=(("find the cause", "dev-org doctor"),),
-        )
+        return _broken_needs(log_error, _moment_short(broken_since, read_at))
     if facts.need_kind is not None:
         return _needs_you(facts, issue)
     if facts.pause is not None and facts.state == "waiting":
         return _loop_needs(facts, issue)
+    return _needs_nothing(facts, issue)
+
+
+def _broken_needs(log_error: str | None, since: str) -> _Needs:
+    """The needs block of a view that cannot read the log: what refused, and since when."""
+    first = clean_text(log_error or "The log store has refused the connection").strip()
+    if "since" not in first:
+        first = f"{first} since {since}"
+    return _Needs(
+        bar="-- the view cannot read the log",
+        sentences=f"{_sentence(first, '')} Only this view is affected: the delivery does not run through it.",
+        commands=(("find the cause", "dev-org doctor"),),
+    )
+
+
+def _needs_nothing(facts: _Facts, issue: int) -> _Needs:
+    """The needs block of a delivery that needs nothing: why it ended, or how to look in."""
+    sentences = ""
+    commands: _Commands = ()
     if facts.state in {"failed", "waiting"} and facts.finished is not None:
-        # A fault of the work reads failed; a cause outside it reads stopped here
-        # and waiting in the state word (TMUX-R19).
-        word = "failed" if facts.state == "failed" else "stopped"
-        reason = _reason_words(_clean_text(facts.finished.text)) or f"it {word}"
-        number = facts.finished.attempt or facts.current_attempt
-        return _Needs(
-            bar=f"-- #{issue} needs nothing from you",
-            sentences=_sentence(f"Attempt {number} {word}", reason),
+        sentences = _ended_sentence(facts, facts.finished)
+    elif facts.state == "quiet":
+        commands = (
+            ("look, speak to it, or wait", f"dev-org transcript {issue}"),
+            (None, f'dev-org say {issue} "<your words>"'),
         )
-    if facts.state == "quiet":
-        return _Needs(
-            bar=f"-- #{issue} needs nothing from you",
-            commands=(
-                ("look, speak to it, or wait", f"dev-org transcript {issue}"),
-                (None, f'dev-org say {issue} "<your words>"'),
-            ),
-        )
-    return _Needs(bar=f"-- #{issue} needs nothing from you")
+    return _Needs(bar=f"-- #{issue} needs nothing from you", sentences=sentences, commands=commands)
+
+
+def _ended_sentence(facts: _Facts, finished: LogRecord) -> str:
+    """Why the last attempt ended.
+
+    A fault of the work reads failed; a cause outside it reads stopped here
+    and waiting in the state word (TMUX-R19).
+    """
+    word = "failed" if facts.state == "failed" else "stopped"
+    reason = _reason_words(_clean_text(finished.text)) or f"it {word}"
+    return _sentence(f"Attempt {finished.attempt or facts.current_attempt} {word}", reason)
 
 
 _Commands = tuple[tuple[str | None, str], ...]
