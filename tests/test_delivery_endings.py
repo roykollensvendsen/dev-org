@@ -13,15 +13,21 @@ from __future__ import annotations
 
 import pathlib
 import subprocess
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from dev_org import service
 from dev_org.agents.protocol import DeliveryPartialError, ModelUnknownError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.endings import finalize_merged
+from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.service import _read_trace_records
 from dev_org.sinks.loop_journal import journal_delivery_ended
 from dev_org.sinks.records import log_record_for as _log_record_for
+
+if TYPE_CHECKING:
+    from dev_org.core.delivery.ports import DeliveryGateway
 
 
 def _git(where: pathlib.Path, *args: str) -> None:
@@ -428,3 +434,89 @@ def test_follow_renders_a_delivery_ended_as_one_line() -> None:
     assert line.event_type == "delivery.finished"
     assert line.payload["reason"] == "the local checks failed"
     assert line.payload["outcome"] == "failed"
+
+
+class _FinalizeGateway:
+    """A gateway double for a merged delivery: one issue, every update recorded."""
+
+    def __init__(self, issue: dict[str, object]) -> None:
+        """Hold the issue the board returns."""
+        self.issue = issue
+        self.updates: list[tuple[str, dict[str, object]]] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """The issue's fields."""
+        del external_id
+        return self.issue
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Record one update call."""
+        self.updates.append((external_id, fields))
+
+
+_CRITERIA_BODY = "## Acceptance criteria\n- [ ] the evidence test passes\n"
+
+
+def _checked_outcome() -> AttemptOutcome:
+    """A delivery record with one checked criterion."""
+    return attempt_outcome(
+        evidence=(
+            CriterionEvidence(n=1, text="the evidence test passes", evidence="Checked: `test_x` passed."),
+        )
+    )
+
+
+def _finalize(
+    issue: dict[str, object], outcome: AttemptOutcome
+) -> tuple[dict[str, object], _FinalizeGateway]:
+    """Settle a merged delivery against a recording gateway."""
+    gateway = _FinalizeGateway(issue)
+    changed = finalize_merged(
+        cast("DeliveryGateway", gateway), external_id="GH-7", pr="PR-9", outcome=outcome
+    )
+    return changed, gateway
+
+
+def test_settling_an_open_ready_issue_closes_relabels_and_ticks_in_one_call() -> None:
+    """An open, ready issue is closed, loses ready and gets its box ticked at once."""
+    issue: dict[str, object] = {"state": "OPEN", "labels": ["ready", "x"], "body": _CRITERIA_BODY}
+    changed, gateway = _finalize(issue, _checked_outcome())
+    assert changed == {"pr": "PR-9", "closed": True, "dropped_ready": True, "ticked": 1}
+    assert len(gateway.updates) == 1
+    external_id, fields = gateway.updates[0]
+    assert external_id == "GH-7"
+    assert fields["state"] == "closed"
+    assert fields["labels"] == ("x",)
+    assert "- [x] the evidence test passes" in str(fields["body"])
+
+
+def test_settling_an_already_closed_issue_leaves_its_state_alone() -> None:
+    """A closed issue without ready is only ticked; its state is not sent again."""
+    issue: dict[str, object] = {"state": "CLOSED", "labels": ("x",), "body": _CRITERIA_BODY}
+    changed, gateway = _finalize(issue, _checked_outcome())
+    assert changed == {"pr": "PR-9", "closed": False, "dropped_ready": False, "ticked": 1}
+    assert [set(fields) for _, fields in gateway.updates] == [{"body"}]
+
+
+def test_settling_an_issue_already_settled_makes_no_gateway_call() -> None:
+    """A closed issue with nothing to tick and no ready label is left untouched."""
+    issue: dict[str, object] = {"state": "closed", "labels": None, "body": None}
+    changed, gateway = _finalize(issue, attempt_outcome())
+    assert changed == {"pr": "PR-9", "closed": False, "dropped_ready": False, "ticked": 0}
+    assert gateway.updates == []
+
+
+def test_settling_an_issue_whose_criteria_changed_closes_without_ticking() -> None:
+    """Changed criteria tick nothing; an issue with no state counts as open."""
+    issue: dict[str, object] = {"labels": [], "body": "## Acceptance criteria\n- [ ] other\n"}
+    changed, gateway = _finalize(issue, _checked_outcome())
+    assert changed == {"pr": "PR-9", "closed": True, "dropped_ready": False, "ticked": 0}
+    assert gateway.updates == [("GH-7", {"state": "closed"})]
+
+
+def test_settling_through_a_gateway_that_cannot_update_fails() -> None:
+    """A gateway without the update step is refused before anything is read."""
+    with pytest.raises(DeliveryError, match="cannot finalize"):
+        finalize_merged(
+            cast("DeliveryGateway", object()), external_id="GH-7", pr="PR-9", outcome=attempt_outcome()
+        )
