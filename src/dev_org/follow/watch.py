@@ -322,33 +322,45 @@ def follow_lookback(
     the work.
     """
     if store is None:
-        for line in text_fit.degraded_log_banner(
-            note="a backward look needs the durable log; nothing to show"
-        ):
-            print(line)  # noqa: T201
-        return 0
+        note = "a backward look needs the durable log; nothing to show"
+        lines = text_fit.degraded_log_banner(note=note)
+    else:
+        lines = _lookback_lines(_lookback_events(store, task, since, until), task, since, until)
+    for line in lines:
+        print(line)  # noqa: T201
+    return 0
+
+
+def _lookback_events(
+    store: PostgresStore, task: str | None, since: str | None, until: str | None
+) -> list[Event]:
+    """One delivery's whole history, or the whole log, narrowed to the time window."""
     events = store.events_for_task(task) if task else store.all_events()
-    if since or until:
-        t0 = _parse_ts(since) if since else None
-        t1 = _parse_ts(until) if until else None
-        events = [e for e in events if _in_time_range(e, t0, t1)]
+    if not (since or until):
+        return list(events)
+    t0 = _parse_ts(since) if since else None
+    t1 = _parse_ts(until) if until else None
+    return [e for e in events if _in_time_range(e, t0, t1)]
+
+
+def _lookback_lines(events: list[Event], task: str | None, since: str | None, until: str | None) -> list[str]:
+    """The backward look's heading and its lines, or the line saying nothing was found."""
     steps = _collapse_steps(events)
     if not steps:
         scope = f"for {task}" if task else "in that range"
-        print(f"dev-org follow: no events {scope}.")  # noqa: T201
-        return 0
+        return [f"dev-org follow: no events {scope}."]
+    return [
+        _lookback_heading(len(steps), task, since, until),
+        *_fitted_lines(_render_follow_lines(events)),
+    ]
+
+
+def _lookback_heading(count: int, task: str | None, since: str | None, until: str | None) -> str:
+    """How many distinct steps the backward look shows, and for what."""
     if task:
-        print(f"dev-org follow: {len(steps)} distinct step(s) for {task}{_read_note()}")  # noqa: T201
-    else:
-        print(  # noqa: T201
-            f"dev-org follow: {len(steps)} distinct step(s)"
-            + (f" from {since}" if since else "")
-            + (f" to {until}" if until else "")
-            + _read_note()
-        )
-    for line in _fitted_lines(_render_follow_lines(events)):
-        print(line)  # noqa: T201
-    return 0
+        return f"dev-org follow: {count} distinct step(s) for {task}{_read_note()}"
+    window = (f" from {since}" if since else "") + (f" to {until}" if until else "")
+    return f"dev-org follow: {count} distinct step(s){window}{_read_note()}"
 
 
 def _in_time_range(event: Event, since: datetime | None, until: datetime | None) -> bool:
