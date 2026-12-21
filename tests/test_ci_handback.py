@@ -18,9 +18,11 @@ from dev_org.core.ci_handback import (
     red_run,
     review_or_ci,
 )
+from dev_org.core.labels import PARTIAL_LABEL
 from dev_org.core.review_retry import ReviewRetry
+from dev_org.gateway import github_ci_handback
 from dev_org.gateway.github import ci
-from dev_org.gateway.github_ci_handback import give_up_on, red_run_source
+from dev_org.gateway.github_ci_handback import PartialPr, give_up_on, partial_pr, red_run_source, releases
 
 HEAD = "abc123def4567890"
 LOG = "\n".join(f"line {n}" for n in range(1, 121)) + "\n\x1b[31mFAILED tests/test_x.py::test_y\x1b[0m"
@@ -163,3 +165,31 @@ def test_the_failed_job_reader_stays_in_short_steps() -> None:
     too_complex = {func.name: complexity(func) for func in funcs if complexity(func) > 10}
     assert {"failed_check_jobs", "main_failed_logs"} <= {func.name for func in funcs}
     assert too_complex == {}
+
+
+def test_closing_a_red_partial_pr_decides_without_github() -> None:
+    """Which PR is a partial delivery, and whether it is closed, decided alone (issue #2387)."""
+    pr: dict[str, object] = {
+        "number": "9",
+        "branch": "devorg/42-x",
+        "head_sha": HEAD,
+        "labels": [PARTIAL_LABEL],
+    }
+    assert partial_pr(pr) == PartialPr("42", "9", "devorg/42-x", HEAD)
+    assert partial_pr({**pr, "labels": []}) is None
+    assert partial_pr({**pr, "branch": "feature/x"}) is None
+    assert releases(held=False, red_checks=["tests"], ready=True)
+    assert not releases(held=True, red_checks=["tests"], ready=True)
+    assert not releases(held=False, red_checks=[], ready=True)
+    assert not releases(held=False, red_checks=["tests"], ready=False)
+
+
+def test_closing_a_red_partial_pr_stays_in_short_steps() -> None:
+    """Every function closing a red partial PR stays at complexity 10 or less (issue #2387)."""
+    source = Path(github_ci_handback.__file__).read_text(encoding="utf-8")
+    funcs = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    names = {"release", "partial_pr", "releases", "_release_if_red"}
+    assert names <= {func.name for func in funcs}
+    assert {
+        func.name: complexity(func) for func in funcs if func.name in names and complexity(func) > 10
+    } == {}
