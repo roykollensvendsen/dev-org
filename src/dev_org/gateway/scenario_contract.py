@@ -17,13 +17,20 @@ PENDING = "pending"
 
 @dataclass(frozen=True)
 class CaseObservation:
-    """What one issue went through, with the time of each step in seconds."""
+    """What one issue went through, with the time of each step in seconds.
+
+    ``comments`` are the issue's comment bodies, oldest first, and
+    ``attempts_ended`` counts the attempts on it that have ended. A watch
+    reports them as it read them; the scenario run decides what they mean.
+    """
 
     outcome: str = PENDING
     picked: float | None = None
     pr_opened: float | None = None
     ci_green: float | None = None
     merged: float | None = None
+    comments: tuple[str, ...] = ()
+    attempts_ended: int = 0
 
 
 class CaseWatch(Protocol):

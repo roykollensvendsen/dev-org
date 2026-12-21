@@ -4,7 +4,8 @@ It offers the ``CaseWatch`` contract of ``dev_org.gateway.scenario_contract``: a
 issue closed as completed counts as merged, one closed otherwise as refused.
 The step times come from the pull request that closed the issue: its first
 commit stands for the pick, its creation for the PR, the last finished check
-for green CI, and its merge for the merge.
+for green CI, and its merge for the merge. The issue's comments are handed on
+as they stand: the core wrote dev-org's notes, so the core reads them.
 
 The caller hands in the ``gh`` runner, so the gateway never imports the
 app's credentials and the two modules form no cycle (issue #1679).
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -23,7 +25,7 @@ if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable
 
-_ISSUE_FIELDS = "state,stateReason,closedAt,closedByPullRequestsReferences"
+_ISSUE_FIELDS = "state,stateReason,closedAt,closedByPullRequestsReferences,comments"
 _PR_FIELDS = "createdAt,mergedAt,commits,statusCheckRollup"
 
 
@@ -73,9 +75,15 @@ class GhCaseWatch:
         return self._view("pr", str(prs[0].get("number")), _PR_FIELDS)
 
     def observe(self, number: str) -> CaseObservation:
-        """The issue's outcome and step times; pending while it is open or ``gh`` cannot answer."""
+        """The issue's outcome, step times and comments; pending while it is open or ``gh`` cannot answer."""
         issue = self._view("issue", number, _ISSUE_FIELDS)
-        if issue is None or issue.get("state") != "CLOSED":
+        if issue is None:
+            return CaseObservation()
+        return replace(self._progress(issue), comments=_comment_bodies(issue))
+
+    def _progress(self, issue: dict[str, Any]) -> CaseObservation:
+        """How far one issue came, read from its state and the pull request that closed it."""
+        if issue.get("state") != "CLOSED":
             return CaseObservation()
         outcome = "merged" if issue.get("stateReason") == "COMPLETED" else "refused"
         closed = _stamp(issue.get("closedAt"))
@@ -83,6 +91,11 @@ class GhCaseWatch:
         if pr is None:
             return CaseObservation(outcome=outcome, merged=closed)
         return _from_pr(outcome, closed, pr)
+
+
+def _comment_bodies(issue: dict[str, Any]) -> tuple[str, ...]:
+    """The issue's comment bodies, oldest first."""
+    return tuple(str(comment.get("body") or "") for comment in issue.get("comments") or [])
 
 
 def _from_pr(outcome: str, closed: float | None, pr: dict[str, Any]) -> CaseObservation:

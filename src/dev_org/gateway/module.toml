@@ -25,5 +25,5 @@ uses = [
     "dev_org.state.store",
 ]
 provides = [
-    { contract = "gateway", version = 1, minor = 2, form = "protocol", names = ["dev_org.gateway.protocol", "dev_org.gateway.scenario_contract", "dev_org.gateway.local.LocalBoard", "dev_org.gateway.local.LocalBoardAdapter", "dev_org.gateway.dependency_reads.closed_dependency_states"], file = "contracts/gateway.md" },
+    { contract = "gateway", version = 1, minor = 3, form = "protocol", names = ["dev_org.gateway.protocol", "dev_org.gateway.scenario_contract", "dev_org.gateway.local.LocalBoard", "dev_org.gateway.local.LocalBoardAdapter", "dev_org.gateway.dependency_reads.closed_dependency_states"], file = "contracts/gateway.md" },
 ]
