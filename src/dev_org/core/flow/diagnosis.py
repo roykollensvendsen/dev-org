@@ -245,7 +245,7 @@ def _step_durations(
     records: list[Mapping[str, object]],
     ends: list[_End],
     budget_s: int,
-    last_words: Mapping[str, str],
+    transcripts: Transcripts,
 ) -> tuple[list[Step], list[Finding]]:
     """Steps 2 and 4: whether the engine ran out of time or stopped by itself."""
     # A dev-org step that failed after the engine is its own finding (issue #2236).
@@ -257,13 +257,13 @@ def _step_durations(
     late = _timed_within(unfinished, durations, at_least=budget_s * LATE_SHARE)
     findings = [
         *_refused_on_criteria([e for e in early if e.verdict]),
-        *_stopped_early(early, durations, budget_s, last_words),
+        *_stopped_early(early, durations, budget_s, transcripts.words),
         *_ran_out_of_time(late, durations, budget_s),
     ]
     step2 = Step(
         2, "durations", "found" if findings else "clear", f"{len(durations)} unfinished attempts timed"
     )
-    return [step2, _transcript_step(early, last_words)], findings
+    return [step2, _transcript_step(early, transcripts)], findings
 
 
 def _untimed(unfinished: list[_End]) -> list[Step]:
@@ -355,13 +355,40 @@ def _step_failures(ends: list[_End]) -> list[Finding]:
     ]
 
 
-def _transcript_step(early: list[_End], last_words: Mapping[str, str]) -> Step:
+@dataclass(frozen=True)
+class Transcripts:
+    """The transcripts' last words, and the folder looked in for each issue (issue #2444)."""
+
+    words: Mapping[str, str]
+    folders: Mapping[str, str]
+
+
+def _as_transcripts(last_words: Mapping[str, str] | Transcripts | None) -> Transcripts:
+    """The caller's last words as transcripts; a bare mapping names no folder."""
+    if isinstance(last_words, Transcripts):
+        return last_words
+    return Transcripts(last_words or {}, {})
+
+
+def _said(end: _End, transcripts: Transcripts) -> str:
+    """One early end's last words, or the folder where no transcript was found."""
+    words = _words(end, transcripts.words)
+    if words:
+        return f'issue #{end.issue}: "{words[:80]}"'
+    folder = transcripts.folders.get(str(end.issue)) or "the engine's transcript folder"
+    return f"issue #{end.issue}: no transcript at {folder}"
+
+
+def _transcript_step(early: list[_End], transcripts: Transcripts) -> Step:
+    """Step 4: each early end's last words, or the folder it was looked for in."""
     if not early:
         return Step(4, "transcripts", "clear", "no engine stopped early")
-    read = [e for e in early if _words(e, last_words)]
-    if not read:
-        return Step(4, "transcripts", "missing", "no transcript found for the attempts that stopped early")
-    return Step(4, "transcripts", "found", f"read the last words of {len(read)} of {len(early)} attempts")
+    read = [e for e in early if _words(e, transcripts.words)]
+    said = "; ".join(_said(e, transcripts) for e in early)
+    state = "found" if read else "missing"
+    return Step(
+        4, "transcripts", state, f"read the last words of {len(read)} of {len(early)} attempts: {said}"
+    )
 
 
 def _step_tests(ends: list[_End]) -> tuple[Step, list[Finding]]:
@@ -565,14 +592,16 @@ def diagnose(
     since: datetime,
     until: datetime,
     budget_s: int = DEFAULT_BUDGET_S,
-    last_words: Mapping[str, str] | None = None,
+    last_words: Mapping[str, str] | Transcripts | None = None,
 ) -> Diagnosis:
     """Run the eight steps over the window and return the findings, heaviest first.
 
     ``records`` are the trace's events (older ones too: a re-pick needs the
     ready PR that came before the window); ``last_words`` maps an attempt id,
-    or an issue number, to its transcript's last assistant message.
+    or an issue number, to its transcript's last assistant message, or is a
+    ``Transcripts`` that also names the folder searched for each issue.
     """
+    transcripts = _as_transcripts(last_words)
     every = list(records)
     window = _in(every, since, until)
     ends = [end for end in map(_end, _of(window, "delivery.ended")) if end is not None]
@@ -586,7 +615,7 @@ def diagnose(
         "found" if ends else "missing",
         f"{len(ends)} attempts ended" if ends else "no end in the window",
     )
-    timed, timed_findings = _step_durations(every, ends, budget_s, last_words or {})
+    timed, timed_findings = _step_durations(every, ends, budget_s, transcripts)
     tests, test_findings = _step_tests(ends)
     repicks, repick_findings = _step_repicks(every, since, until)
     guard, guard_findings = _step_guard(ends)
@@ -601,4 +630,4 @@ def diagnose(
     return Diagnosis(since, until, tally, tuple(steps), tuple(findings))
 
 
-__all__ = ["DEFAULT_BUDGET_S", "Diagnosis", "Finding", "Step", "diagnose"]
+__all__ = ["DEFAULT_BUDGET_S", "Diagnosis", "Finding", "Step", "Transcripts", "diagnose"]

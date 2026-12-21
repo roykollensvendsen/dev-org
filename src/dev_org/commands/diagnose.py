@@ -19,7 +19,7 @@ from dev_org import cli_shell, cli_view
 from dev_org.agents.session_history import claude_code_folder, claude_code_projects_path
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import merge_side
-from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, diagnose
+from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose
 from dev_org.follow.trace import read_trace
 from dev_org.state import forms
 
@@ -47,6 +47,22 @@ def _entries(path: Path) -> Iterator[Mapping[str, object]]:
             continue
         if isinstance(entry, dict):
             yield entry
+
+
+def transcript_folder(projects: Path, worktree: Path | str) -> Path | None:
+    """The folder Claude Code wrote a worktree's transcripts in, or none when it wrote none (issue #2444)."""
+    folder = projects / claude_code_folder(worktree)
+    return folder if folder.is_dir() else None
+
+
+def looked_in(projects: Path, issues: set[int], *, work: Path | None = None) -> dict[str, str]:
+    """For each issue, the transcript folder found for its worktree, or the pattern searched when none was."""
+    prefix = claude_code_folder(work if work is not None else forms.work_dir())
+    folders: dict[str, str] = {}
+    for issue in sorted(issues):
+        found = sorted(projects.glob(f"{glob.escape(prefix)}-*-{issue}-*"))
+        folders[str(issue)] = str(found[-1] if found else projects / f"{prefix}-*-{issue}-*")
+    return folders
 
 
 def last_words(projects: Path, issues: set[int], *, work: Path | None = None) -> dict[str, str]:
@@ -152,10 +168,15 @@ def diagnose_cmd(args: argparse.Namespace) -> int:
             f'cannot read "{typed}" as a time for --since', next_step="dev-org diagnose flow --since 2h"
         )
     records = read_trace(forms.config_dir() / "follow.jsonl")
-    by_issue = last_words(claude_code_projects_path(), _ended_since(records, since))
+    ended = _ended_since(records, since)
+    by_issue = last_words(claude_code_projects_path(), ended)
     budget = int(getattr(args, "budget", None) or DEFAULT_BUDGET_S)
     result = diagnose(
-        records, since=since, until=now, budget_s=budget, last_words=_by_attempt(records, by_issue)
+        records,
+        since=since,
+        until=now,
+        budget_s=budget,
+        last_words=Transcripts(_by_attempt(records, by_issue), looked_in(claude_code_projects_path(), ended)),
     )
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(document(result, now=now)))
@@ -165,4 +186,4 @@ def diagnose_cmd(args: argparse.Namespace) -> int:
     return 0
 
 
-__all__ = ["diagnose_cmd", "document", "last_words", "lines", "read_trace"]
+__all__ = ["diagnose_cmd", "document", "last_words", "lines", "looked_in", "read_trace", "transcript_folder"]
