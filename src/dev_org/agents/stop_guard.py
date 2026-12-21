@@ -181,18 +181,31 @@ class StopGuard:
         left = self.deadline - time.monotonic()
         if not self.criteria:
             return self._uncounted_reason(head, previous, left)
+        return self._counted_reason(head, previous, left, last_words)
+
+    def _may_repeat(self, left: float) -> bool:
+        """Whether a stop with no new commit may be sent on once more (issue #1639)."""
+        return self._early(left) and self.repeats < EARLY_REPEATS
+
+    def _counted_reason(self, head: str, previous: str, left: float, last_words: str) -> str | None:
+        """Why a turn with numbered criteria may not end yet, or None."""
         stalled = head == previous and self.blocked_at == head
-        if stalled and not (self._early(left) and self.repeats < EARLY_REPEATS):
+        if stalled and not self._may_repeat(left):
             return None  # told already and nothing moved: let it end
-        missing = open_criteria(self.workspace, self.criteria)
-        admitted = None if missing or not self._early(left) else admitted_gap(last_words)
-        if not (missing or admitted) or left <= MIN_LEFT_S:
+        reason = self._first_rule(left, last_words, stalled=stalled)
+        if reason is None or left <= MIN_LEFT_S:
             return None
         self.repeats = self.repeats + 1 if stalled else 0
         self.blocked_at = head
-        if admitted:
-            return _admitted_reason(admitted, left)
-        return _open_reason(missing, left, stalled=stalled)
+        return reason
+
+    def _first_rule(self, left: float, last_words: str, *, stalled: bool) -> str | None:
+        """The first refusal rule that applies: open criteria, then an admitted gap."""
+        missing = open_criteria(self.workspace, self.criteria)
+        if missing:
+            return _open_reason(missing, left, stalled=stalled)
+        admitted = admitted_gap(last_words) if self._early(left) else None
+        return None if admitted is None else _admitted_reason(admitted, left)
 
     def _uncounted_reason(self, head: str, previous: str, left: float) -> str | None:
         """Why a turn with no numbered criteria may not end yet, or None (issue #1782).
