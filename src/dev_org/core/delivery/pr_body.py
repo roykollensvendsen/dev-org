@@ -625,30 +625,53 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     raw = verification.get("results")
     if not isinstance(raw, list) or not raw:
         return "Local checks: not run."
-    lines: list[str] = []
-    elapsed_s: int | None = None
-    for item in raw:
-        if not isinstance(item, dict):
-            continue
-        command = str(item.get("command") or "")
-        status = "passed" if item.get("passed") else "FAILED"
-        elapsed = item.get("elapsed_s")
-        if isinstance(elapsed, int) and elapsed >= 0:
-            elapsed_s = elapsed
-            lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status} ({elapsed}s).")
-        else:
-            lines.append(f"- Local checks at {verified_head[:7]}: `{command}`: {status}.")
+    items = [item for item in raw if isinstance(item, dict)]
+    lines = [_check_line(item, verified_head) for item in items]
+    lines.extend(_tail_block(raw[0]))
     budget = verification.get("budget_s")
-    tail_raw = raw[0].get("tail") if raw and isinstance(raw[0], dict) else None
-    if isinstance(tail_raw, list) and tail_raw:
-        # The checks' own output goes in a code block: its lines end anywhere,
-        # and as plain text they broke the body's own line rule, so a draft
-        # whose checks failed was refused before it could open (14 December).
-        lines.extend(["", "```text", *(f"{line!s}" for line in tail_raw), "```", ""])
     if budget:
-        measured = f" This run measured {elapsed_s}s." if elapsed_s is not None else ""
-        lines.append(f"Verification bound: {budget}s (derived from the suite's measured duration).{measured}")
+        lines.append(_bound_line(budget, _last_elapsed(items)))
     return "\n".join(lines)
+
+
+def _elapsed(item: dict[str, object]) -> int | None:
+    """The measured seconds of one check, when it carries a usable number."""
+    elapsed = item.get("elapsed_s")
+    if isinstance(elapsed, int) and elapsed >= 0:
+        return elapsed
+    return None
+
+
+def _last_elapsed(items: list[dict[str, object]]) -> int | None:
+    """The measured seconds of the last check that carries one."""
+    measured = [seconds for item in items if (seconds := _elapsed(item)) is not None]
+    return measured[-1] if measured else None
+
+
+def _check_line(item: dict[str, object], verified_head: str) -> str:
+    """One documented command that ran, with its result and measured time."""
+    command = str(item.get("command") or "")
+    status = "passed" if item.get("passed") else "FAILED"
+    elapsed = _elapsed(item)
+    timing = f" ({elapsed}s)" if elapsed is not None else ""
+    return f"- Local checks at {verified_head[:7]}: `{command}`: {status}{timing}."
+
+
+def _tail_block(first: object) -> list[str]:
+    """The first check's own output as a code block, or nothing."""
+    tail_raw = first.get("tail") if isinstance(first, dict) else None
+    if not isinstance(tail_raw, list) or not tail_raw:
+        return []
+    # The checks' own output goes in a code block: its lines end anywhere,
+    # and as plain text they broke the body's own line rule, so a draft
+    # whose checks failed was refused before it could open (14 December).
+    return ["", "```text", *(f"{line!s}" for line in tail_raw), "```", ""]
+
+
+def _bound_line(budget: object, elapsed_s: int | None) -> str:
+    """The budget the checks ran under, with the measured time of the run."""
+    measured = f" This run measured {elapsed_s}s." if elapsed_s is not None else ""
+    return f"Verification bound: {budget}s (derived from the suite's measured duration).{measured}"
 
 
 def _part_of_line(external_id: str) -> str:
