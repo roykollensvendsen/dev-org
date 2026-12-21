@@ -23,6 +23,9 @@ from dev_org.tui.tests.test_top_live_refresh import _write_big
 LIMIT = 3.0
 #: The best of five starts counts, since the parallel suite's load comes in bursts.
 STARTS = 5
+#: How long one start may take on the wall clock before it counts as hung. It
+#: is long, since a busy machine can keep the process waiting for its turn.
+HUNG = 60.0
 #: A word only the drawn view prints, in its key bar.
 DRAWN = b"quit"
 #: Linux's table of each running process, where its processor time can be read.
@@ -38,6 +41,15 @@ def _processor_seconds(pid: int) -> float | None:
     # The fields after the command's name: utime and stime are the 12th and 13th.
     fields = stat.rsplit(")", 1)[1].split()
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def _given_up(used: float | None, waited: float) -> bool:
+    """Whether a start without a screen has had its chance: far too much work done, or hung.
+
+    ``used`` is the process's own time and ``waited`` the wall clock's. A
+    start that waited 12 s for a busy machine, and did little, goes on.
+    """
+    return waited >= HUNG or (used is not None and used >= LIMIT * 4)
 
 
 def _seconds_to_first_screen(config: pathlib.Path) -> float:
@@ -63,7 +75,7 @@ def _seconds_to_first_screen(config: pathlib.Path) -> float:
     os.close(follower)
     seen = b""
     try:
-        while time.perf_counter() - started < LIMIT * 4:
+        while not _given_up(_processor_seconds(process.pid), time.perf_counter() - started):
             ready, _, _ = select.select([leader], [], [], 0.05)
             if ready:
                 try:
@@ -75,12 +87,23 @@ def _seconds_to_first_screen(config: pathlib.Path) -> float:
                     return took if took is not None else time.perf_counter() - started
             if process.poll() is not None:
                 break
-        message = f"no drawn screen; the process printed: {seen[-400:]!r}"
+        message = (
+            f"no drawn screen after {time.perf_counter() - started:.1f} s, exit status {process.poll()}, "
+            f"processor time {_processor_seconds(process.pid)} s; the process printed: {seen[-400:]!r}"
+        )
         raise AssertionError(message)
     finally:
         process.kill()
         process.wait()
         os.close(leader)
+
+
+def test_a_start_kept_waiting_by_a_busy_machine_is_not_given_up() -> None:
+    """The full check of issue #2593 failed on a start that waited 12 s and had printed nothing yet."""
+    assert not _given_up(used=1.0, waited=LIMIT * 4 + 1)
+    assert _given_up(used=LIMIT * 4, waited=LIMIT * 4)
+    assert _given_up(used=0.1, waited=HUNG)
+    assert _given_up(used=None, waited=HUNG)
 
 
 def test_dev_org_top_draws_its_first_screen_within_three_seconds(tmp_path: pathlib.Path) -> None:
