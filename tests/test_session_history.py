@@ -14,12 +14,12 @@ import pathlib
 import sqlite3
 from datetime import UTC, datetime
 
+from dev_org.agents.redaction import redact
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
     SqliteSessionStore,
     opencode_store_path,
-    redact,
     transcript_entries,
     transcript_supported,
 )

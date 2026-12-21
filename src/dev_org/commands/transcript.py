@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service, steer
+from dev_org.agents.redaction import redact_strict
 from dev_org.commands.status import show_gather as _show
 from dev_org.commands.status import show_render
 
@@ -138,7 +139,7 @@ def _pick_attempt(attempts: list[Attempt], typed: str | None, number: str) -> in
 
 def _entry_lines(entry: Entry, width: int) -> list[str]:
     """One entry as the page shows it: time, kind, text, wrapped under it."""
-    text = service.redact_strict(entry.text)
+    text = redact_strict(entry.text)
     when = cli_view.clock(entry.at) if entry.at is not None else "--:--"
     head = f"{when} {entry.kind}  "
     wrapped = cli_view.wrap(text, max(width - len(head), 1))
