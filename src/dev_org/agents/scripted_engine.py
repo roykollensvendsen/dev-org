@@ -3,9 +3,13 @@
 A live delivery takes 10 to 20 minutes and spends quota, so the loop's own
 steps (pick, branch, checks, PR, CI wait, merge, retry) cannot be exercised
 quickly. This engine does no thinking: the test project keeps the finished
-change for an issue on its ``solutions/<issue>`` branch, and the engine
-applies that branch's diff against ``main`` in the workspace, commits it with
-the issue's title, and reports what it did.
+change for an issue on a ``solutions/<key>`` branch, and the engine applies
+that branch's diff against ``main`` in the workspace, commits it with the
+issue's title, and reports what it did.
+
+An issue line ``Solution: <key>`` names the branch, so the change is found
+whatever number the issue was filed with; without the line the key is the
+issue's number.
 
 An issue line ``Scripted: fail-first`` makes the first attempt leave the
 work undone and a later one apply it; ``Scripted: never`` always leaves it
@@ -34,6 +38,8 @@ if TYPE_CHECKING:
 Mode = Literal["apply", "fail-first", "never"]
 
 _MODE_LINE = re.compile(r"^\s*Scripted:\s*(?P<mode>[a-z-]+)\s*$", re.IGNORECASE | re.MULTILINE)
+_SOLUTION_LINE = re.compile(r"^[ \t]*Solution:(?P<key>.*)$", re.IGNORECASE | re.MULTILINE)
+_SOLUTION_KEY = re.compile(r"[a-z0-9][a-z0-9-]*")
 _IDENTITY = ("-c", "user.name=dev-org scripted engine", "-c", "user.email=scripted@dev-org.invalid")
 
 
@@ -59,6 +65,18 @@ def issue_number(task: Task) -> str:
             return found.group(1)
     msg = f"task {task.id} names no issue number"
     raise EngineError(msg)
+
+
+def solution_branch(text: str, issue: str) -> str:
+    """The branch an issue's ``Solution:`` line names; the one for its number without a line."""
+    found = _SOLUTION_LINE.search(text)
+    if found is None:
+        return f"solutions/{issue}"
+    key = found.group("key").strip()
+    if _SOLUTION_KEY.fullmatch(key) is None:
+        msg = f"bad Solution key {key!r}: expected small letters, digits and hyphens"
+        raise EngineError(msg)
+    return f"solutions/{key}"
 
 
 @dataclass(frozen=True)
@@ -107,7 +125,7 @@ def _resolve(workspace: str, branch: str) -> str:
 
 
 class ScriptedEngine:
-    """Apply the change stored on ``solutions/<issue>`` instead of writing one."""
+    """Apply the change stored on the issue's solution branch instead of writing one."""
 
     engine_name = "scripted"
 
@@ -142,15 +160,16 @@ class ScriptedEngine:
             summary = f"Scripted: {mode} {why}"
             return self._finish(ScriptedReport(issue, mode, applied=False, commit=head, summary=summary))
         base = _resolve(workspace, "main")
-        solution = _resolve(workspace, f"solutions/{issue}")
+        branch = solution_branch(mandate, issue)
+        solution = _resolve(workspace, branch)
         diff = _git(workspace, "diff", "--binary", f"{base}...{solution}")
         if not diff.strip():
-            msg = f"solutions/{issue} holds no change against main"
+            msg = f"{branch} holds no change against main"
             raise EngineError(msg)
         _git(workspace, "apply", "--index", "-", stdin=diff)
         _git(workspace, *_IDENTITY, "commit", "--quiet", "-m", task.title)
         head = _git(workspace, "rev-parse", "HEAD").decode().strip()
-        summary = f"applied solutions/{issue} as {head[:12]}"
+        summary = f"applied {branch} as {head[:12]}"
         return self._finish(ScriptedReport(issue, mode, applied=True, commit=head, summary=summary))
 
     def _finish(self, report: ScriptedReport) -> str:
@@ -174,4 +193,4 @@ class ScriptedEngine:
         return seen.index(attempt_id) == 0
 
 
-__all__ = ["ScriptedEngine", "ScriptedReport", "issue_number", "scripted_mode"]
+__all__ = ["ScriptedEngine", "ScriptedReport", "issue_number", "scripted_mode", "solution_branch"]
