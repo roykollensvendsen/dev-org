@@ -24,7 +24,7 @@ uses = [
     "dev_org.state.forms",
 ]
 # The view's own tests (issue #2446): tests/test_tui_suite_time.py sums their
-# entries in .test_durations and fails past 60 s.
+# entries in .test_durations, holds them under a falling ceiling, aims at 60 s.
 tests = ["src/dev_org/tui/tests"]
 # What the view offers others (MOD-R9, issue #1462); written down under contracts/.
 provides = [
