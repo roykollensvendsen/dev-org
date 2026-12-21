@@ -28,14 +28,12 @@ from dev_org.core.views.needs import (
     _at,
     _attempt_row,
     _engine_row,
-    _Facts,
-    _facts,
-    _issue_records,
     _Needs,
     _needs_for,
     _next_row,
     _title_of,
 )
+from dev_org.core.views.needs_facts import _Facts, _facts, _issue_records
 from dev_org.core.views.text import CLAIMED_MARK, clean_text
 from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
