@@ -65,10 +65,14 @@ def test_the_views_own_tests_run_alone_in_under_a_minute():
         # The big-trace read's processor-time bound missed the same way on
         # issue #1648's branch, though its own run passed. The quality tab's
         # tenth-of-a-second key tests missed the same way on issue #2273's
-        # branch, which does not touch the view.
+        # branch, which does not touch the view. So did the Tab key timed
+        # during a slow refresh, at a load average near 20 on 12 processors.
         plugins += [
             "-k",
-            "not fifth_of_a_second and not tenth_of_a_second and not big_trace_is_ready_quickly",
+            (
+                "not fifth_of_a_second and not tenth_of_a_second and not big_trace_is_ready_quickly"
+                " and not tab_changes_the_screen_while_a_slow_refresh_runs"
+            ),
         ]
     cpu_before = _children_cpu()
     started = time.monotonic()
