@@ -255,3 +255,66 @@ def test_the_kept_quality_document_becomes_the_refills_hotspot_list() -> None:
     }
     assert hotspots_of(doc) == [Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))]
     assert hotspots_of(None) == []
+
+
+class Paced:
+    """A refill step on a hand-set clock, counting how often the engine is asked (issue #2415)."""
+
+    def __init__(self, answers: list[str]) -> None:
+        self.answers = answers
+        self.asked = 0
+        self.now = 0.0
+        self.events: list[tuple[str, dict[str, object]]] = []
+        source = RefillSource(
+            ask=self.ask, module_map=lambda: MODULE_MAP, exists_on_main=ON_MAIN.__contains__
+        )
+        self.step = RefillStep(
+            source=source,
+            file_issue=lambda c: f"#{c.title}",
+            emit=lambda k, p: self.events.append((k, p)),
+            lanes=lambda: 2,
+            clock=lambda: self.now,
+            wall=lambda: 1_797_847_440.0 + self.now,  # 21.12.2026 10.04 UTC
+        )
+
+    def ask(self, _: str) -> str:
+        self.asked += 1
+        return self.answers[min(self.asked, len(self.answers)) - 1]
+
+    def look_at(self, now: float, board: list[BoardIssue]) -> int:
+        """Look at the board at ``now``; return how often the engine has been asked so far."""
+        self.now = now
+        self.step(board)
+        return self.asked
+
+
+NEW = answer(draft("V1 views into a folder", "src/dev_org/core/views/"))
+DONE = answer(draft("L1 log", "src/dev_org/core/log/"))
+
+
+def test_a_draft_that_filed_waits_five_minutes_and_an_empty_one_half_an_hour() -> None:
+    paced = Paced([NEW, DONE])
+    assert paced.look_at(0, [epic()]) == 1
+    kind, payload = paced.events[-1]
+    assert kind == REFILL_EVENT
+    assert (payload["pause"], payload["pause_s"]) == ("after_filing", 300)
+    assert payload["next_draft_at"] == "2026-12-21T10:09:00+00:00"
+    assert paced.look_at(299, [epic()]) == 1  # the short pause has not run out
+    # Filed, and no free ready issue: drafts again. Every slice is on main, so the
+    # engine is asked twice (once beyond the epic's list) and nothing is filed.
+    assert paced.look_at(300, [epic()]) == 3
+    _, payload = paced.events[-1]
+    assert payload["filed"] == []
+    assert (payload["pause"], payload["pause_s"]) == ("empty", 1800)
+    assert payload["next_draft_at"] == "2026-12-21T10:39:00+00:00"
+    assert paced.look_at(300 + 1799, [epic()]) == 3
+    assert paced.look_at(300 + 1800, [epic()]) == 5
+
+
+def test_after_filing_the_full_pause_holds_while_the_free_stock_covers_the_lanes() -> None:
+    paced = Paced([NEW])
+    assert paced.look_at(0, [epic()]) == 1
+    stocked = [epic(), ready("1", "src/a.py"), ready("2", "src/b.py")]  # two free, two lanes, short of four
+    assert paced.look_at(300, stocked) == 1
+    assert paced.look_at(1799, stocked) == 1
+    assert paced.look_at(1800, stocked) == 2
