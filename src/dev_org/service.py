@@ -98,6 +98,7 @@ from dev_org.profile import (
     resolve_profile,
 )
 from dev_org.settings import engine_model as _engine_model
+from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import resolve_engine_key as _resolve_engine_key
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
@@ -146,6 +147,7 @@ _RUN_SEAMS = (
     PUSH_FAILED,
     _apply_tmux_view,
     _issue_records,
+    _load_limits,
     _record_session_start,
     attempt_tmp_path,
     default_workspace,
