@@ -191,24 +191,29 @@ def _delivery_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str
     if _lost_details(data):
         return _lost_opening(data, now, f"So I do not know how {issue_phrase(issue)} stands.")
     sentences = _delivery_first_sentences(issue, now)
-    rows = issue.get("rows") or {}
-    latest = rows.get("latest") or {}
-    if issue.get("state") in ("running", "quiet"):
-        spoken = _clean_spoken(str(latest.get("spoken") or ""))
-        if latest.get("at") and spoken:
-            sentences.append(f"Seen: {spoken} {_ago(now, latest.get('at'))}.")
-        else:
-            sentences.append("Seen: there is no sign of life yet.")
-    state = issue.get("state")
-    checked = (
-        _checked_sentence(issue, now, skip_pr=state in ("checking", "done"))
-        if issue.get("attempt") is not None
-        else ""
-    )
-    if checked:
-        sentences.append(checked)
+    sentences.extend(_seen_sentences(issue, now))
+    sentences.extend(_delivery_checked_sentences(issue, now))
     sentences.extend(_delivery_needs_sentences(issue, opts))
     return " ".join(sentences)
+
+
+def _seen_sentences(issue: dict[str, Any], now: datetime) -> list[str]:
+    """What was last seen of a running or quiet delivery (VOICE-R11)."""
+    if issue.get("state") not in ("running", "quiet"):
+        return []
+    latest = (issue.get("rows") or {}).get("latest") or {}
+    spoken = _clean_spoken(str(latest.get("spoken") or ""))
+    if latest.get("at") and spoken:
+        return [f"Seen: {spoken} {_ago(now, latest.get('at'))}."]
+    return ["Seen: there is no sign of life yet."]
+
+
+def _delivery_checked_sentences(issue: dict[str, Any], now: datetime) -> list[str]:
+    """What dev-org checked on a delivery that has had an attempt."""
+    if issue.get("attempt") is None:
+        return []
+    checked = _checked_sentence(issue, now, skip_pr=issue.get("state") in ("checking", "done"))
+    return [checked] if checked else []
 
 
 def _delivery_needs_sentences(issue: dict[str, Any], opts: _Opts) -> list[str]:
@@ -260,26 +265,35 @@ def _next_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
     if not pick:
         return "Nothing is next: no issue is ready. An issue must be marked ready on the board first."
     sentences = [f"Next is {issue_phrase(pick)}."]
-    why_kind = data.get("why_kind")
-    if why_kind == "only_ready":
-        sentences.append("Why: it is the only ready issue.")
-    elif why_kind == "highest_priority":
-        sentences.append(f"Why: it has the highest priority of {data.get('ready_count')} ready issues.")
-    elif why_kind == "lowest_number":
-        priority = pick.get("priority")
-        band = f" with priority {priority}" if priority is not None else ""
-        sentences.append(f"Why: it is the lowest number of {data.get('tied_count')} ready issues{band}.")
-    loop_state = (data.get("loop") or {}).get("state")
-    if loop_state == "stopped":
-        sentences.append("The loop is stopped, so nothing will be picked until it starts again.")
-    elif loop_state == "paused":
-        sentences.append("The loop is paused, so nothing will be picked while it is paused.")
-    elif loop_state == "lost":
-        sentences.append("The loop is not running, so nothing will be picked until it starts again.")
+    sentences.extend(_next_why_sentences(data, pick))
+    loop_sentence = _NEXT_LOOP_SENTENCES.get(str((data.get("loop") or {}).get("state")))
+    if loop_sentence:
+        sentences.append(loop_sentence)
     phrases = _next_count_phrases(data)
     if phrases:
         sentences.append(f"Of the other open issues, {_join(phrases)}.")
     return " ".join(sentences)
+
+
+_NEXT_LOOP_SENTENCES = {
+    "stopped": "The loop is stopped, so nothing will be picked until it starts again.",
+    "paused": "The loop is paused, so nothing will be picked while it is paused.",
+    "lost": "The loop is not running, so nothing will be picked until it starts again.",
+}
+
+
+def _next_why_sentences(data: dict[str, Any], pick: dict[str, Any]) -> list[str]:
+    """Why the picked issue is next, when the answer says why (VOICE-E6)."""
+    why_kind = data.get("why_kind")
+    if why_kind == "only_ready":
+        return ["Why: it is the only ready issue."]
+    if why_kind == "highest_priority":
+        return [f"Why: it has the highest priority of {data.get('ready_count')} ready issues."]
+    if why_kind == "lowest_number":
+        priority = pick.get("priority")
+        band = f" with priority {priority}" if priority is not None else ""
+        return [f"Why: it is the lowest number of {data.get('tied_count')} ready issues{band}."]
+    return []
 
 
 def _recap_display_phrase(detail: dict[str, Any]) -> str:
@@ -332,49 +346,62 @@ def _recap_first_sentences(data: dict[str, Any], now: datetime, details: list[di
     count = len(details)
     needs_count = data.get("needs_you_count")
     needs = needs_words(needs_count) + " now" if needs_count else "nothing needs you"
+    if count == 0:
+        return _recap_idle_sentences(data, now, needs)
     noun = "issue" if count == 1 else "issues"
-    if period == "night" and count == 0:
+    if period == "today":
+        return [f"Today dev-org has worked on {count} {noun}, and {needs}."]
+    lead = {"night": "Last night", "yesterday": "Yesterday"}.get(str(period), "Today")
+    return [f"{lead} dev-org worked on {count} {noun}, and {needs}."]
+
+
+def _recap_idle_sentences(data: dict[str, Any], now: datetime, needs: str) -> list[str]:
+    """The first sentences of a recap of a period with no issue worked on."""
+    period = data.get("period") or "today"
+    if period == "night":
         return [
             f"Last night dev-org did nothing, and {needs}.",
             "The loop was not running, and the log holds nothing from those hours.",
         ]
-    if period == "today" and count == 0:
+    if period == "today":
         loop_words = _loop_state_words(data.get("loop") or {}, now)
         ready_tail = ", and no issue is ready" if data.get("ready_count") == 0 else ""
         return [f"Today dev-org has worked on no issue, and {needs}.", f"{loop_words}{ready_tail}."]
-    lead = {"night": "Last night", "yesterday": "Yesterday"}.get(str(period), "Today")
-    return (
-        [f"{lead} dev-org worked on {count} {noun}, and {needs}."]
-        if period != "today"
-        else [f"Today dev-org has worked on {count} {noun}, and {needs}."]
-    )
+    lead = {"yesterday": "Yesterday"}.get(str(period), "Today")
+    return [f"{lead} dev-org worked on 0 issues, and {needs}."]
 
 
 def _recap_follow_sentences(data: dict[str, Any], details: list[dict[str, Any]]) -> list[str]:
     """The counts, done and failed of a recap that worked on something."""
     if not details:
         return []
-    grouped: list[tuple[str, int]] = []
+    grouped: dict[str, int] = {}
     for detail in details:
         phrase = _recap_display_phrase(detail)
-        for index, (known, amount) in enumerate(grouped):
-            if known == phrase:
-                grouped[index] = (known, amount + 1)
-                break
-        else:
-            grouped.append((phrase, 1))
-    phrases = [_count_phrase(amount, phrase) for phrase, amount in grouped]
+        grouped[phrase] = grouped.get(phrase, 0) + 1
+    phrases = [_count_phrase(amount, phrase) for phrase, amount in grouped.items()]
     sentences = [f"Of the {len(details)}: {_join(phrases)}."]
-    done = data.get("done_details") or []
-    if done:
-        sentences.append(f"Done: {_join([issue_phrase(item) for item in done])}.")
-    failed = data.get("failed") or []
-    if failed:
-        names = [issue_phrase(number, (data.get("short_names") or {}).get(str(number))) for number in failed]
-        sentences.append(f"Failed: {_join(names)}.")
-    else:
-        sentences.append("Nothing failed.")
+    sentences.extend(_recap_done_sentences(data))
+    sentences.append(_recap_failed_sentence(data))
     return sentences
+
+
+def _recap_done_sentences(data: dict[str, Any]) -> list[str]:
+    """The issues a recap names as done, if any."""
+    done = data.get("done_details") or []
+    if not done:
+        return []
+    return [f"Done: {_join([issue_phrase(item) for item in done])}."]
+
+
+def _recap_failed_sentence(data: dict[str, Any]) -> str:
+    """The issues a recap names as failed, or that nothing failed."""
+    failed = data.get("failed") or []
+    if not failed:
+        return "Nothing failed."
+    short_names = data.get("short_names") or {}
+    names = [issue_phrase(number, short_names.get(str(number))) for number in failed]
+    return f"Failed: {_join(names)}."
 
 
 def _recap_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
