@@ -22,6 +22,9 @@ DOC_SUFFIXES = (".md", ".rst", ".txt", ".adoc")
 _QUOTED = re.compile(r"`([^`]+)`|\"([^\"]+)\"|“([^”]+)”")
 _RULE_NAME = re.compile(r"\b[A-Z]{2,}-[A-Z]*\d+[a-z]?\b")
 _FILE = re.compile(r"[\w./-]+\.(?:md|rst|txt|adoc)\b")
+_ASKS_FOR_TEST = re.compile(
+    r"\b(?:a|an|one)\s+(?:[\w-]+\s+)?test\b(?!\s+suite)|\btests/\S+\.py\b", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -124,22 +127,63 @@ def branch_file_reader(git: Callable[..., str], branch: str) -> Callable[[str], 
     return read_file
 
 
+def asks_for_test(text: str) -> bool:
+    """Whether a criterion asks for a test, which then judges it (t-GH-2298)."""
+    return _ASKS_FOR_TEST.search(text) is not None
+
+
+def main_file_reader(git: Callable[..., str]) -> Callable[[str], bool]:
+    """Whether main holds one file; False when git cannot tell (t-GH-2298)."""
+
+    def on_main(path: str) -> bool:
+        try:
+            base = "origin/main" if git("remote").strip() else "main"
+            git("cat-file", "-e", f"{base}:{path}")
+        except RuntimeError:
+            return False
+        return True
+
+    return on_main
+
+
+def known_documents(
+    target: DocTarget,
+    expected: tuple[str, ...],
+    on_main: Callable[[str], bool],
+) -> DocTarget | None:
+    """The target narrowed to the documents the issue expects or main holds.
+
+    A name that is neither is an example, such as ``HISTORY.txt`` in a
+    criterion about changelog names, and never a document to change.
+    """
+    files = tuple(path for path in target.files if path in expected or on_main(path))
+    if not files:
+        return None
+    return DocTarget(files=files, texts=target.texts)
+
+
 def with_doc_evidence(
     evidence: CriterionEvidence,
     *,
     git: Callable[..., str],
     branch: str,
     passed: bool,
+    expected: tuple[str, ...] = (),
 ) -> CriterionEvidence:
     """Prefer the document's text over a missing test for a documentation criterion.
 
-    A criterion its test already checks keeps that line; so does any
-    criterion that names no document and text. Otherwise the branch's diff
-    decides, and its line names the file and the text. ``passed`` says the
-    local checks passed as a whole.
+    A criterion its test already checks keeps that line; so does a
+    criterion that asks for a test, and any criterion naming no document
+    and text. A document counts only when it is among the issue's
+    ``expected`` files or on main. Otherwise the branch's diff decides,
+    and its line names the file and the text. ``passed`` says the local
+    checks passed as a whole.
     """
     target = doc_target(evidence.text)
-    if evidence.ticked or target is None:
+    if evidence.ticked or target is None or asks_for_test(evidence.text):
+        return evidence
+    target = known_documents(target, expected, main_file_reader(git))
+    if target is None:
         return evidence
     diff_of = branch_diff_reader(git, branch)
     return doc_evidence(target, evidence.n, evidence.text, diff_of=diff_of, local_checks_passed=passed)
