@@ -449,7 +449,13 @@ dev_org.gateway.board_read
   uses (not yet declared)
 dev_org.gateway.github
   provides github-adapter@1 (protocol): dev_org.gateway.github.GitHubAdapter, dev_org.gateway.github.export_work_v1, dev_org.gateway.github.rebase_taking_main
-  uses (not yet declared)
+  -> dev_org.core.board_states [module]
+  -> dev_org.core.branches [module]
+  -> dev_org.core.main_runs [module]
+  -> dev_org.gateway.github_sent_back [module]
+  -> dev_org.gateway.migration [module]
+  -> dev_org.gateway.pr_ready [module]
+  -> dev_org.gateway.pr_shots [module]
 dev_org.loop_wiring
   -> dev_org.core.board [module]
   -> dev_org.core.ci_hold [module]
