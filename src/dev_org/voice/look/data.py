@@ -49,6 +49,33 @@ def _needs_object(issue: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+_LOOP_REASONS = {"stopped": "loop_stopped", "lost": "loop_lost"}
+
+
+def _issue_reason(snapshot: dict[str, Any], issue: dict[str, Any]) -> object:
+    """Why an issue waits: a ready issue waits on a stopped or lost loop first."""
+    loop_state = (snapshot.get("loop") or {}).get("state")
+    if issue.get("state") == "ready" and loop_state in ("stopped", "lost"):
+        return _LOOP_REASONS[str(loop_state)]
+    return issue.get("waiting_reason")
+
+
+def _pr_detail(issue: dict[str, Any]) -> dict[str, Any] | None:
+    """The pull request an issue carries, or None when it has none."""
+    pr = issue.get("pr")
+    return pr if isinstance(pr, dict) and pr else None
+
+
+def _waits_details(snapshot: dict[str, Any], waits: list[Any]) -> list[dict[str, Any]]:
+    """The first issue this one waits for, named, or nothing when it is not on the board."""
+    if not waits:
+        return []
+    blocked = _by_number(_effective_issues(snapshot)).get(waits[0])
+    if not blocked:
+        return []
+    return [{key: blocked.get(key) for key in ("issue", "short_name", "title")}]
+
+
 def _issue_object(
     snapshot: dict[str, Any],
     issue: dict[str, Any],
@@ -57,15 +84,8 @@ def _issue_object(
     picked: int | None = None,
 ) -> dict[str, Any]:
     """One issue as the status and show objects carry it: fourteen fields, plus its short name."""
-    by_number = _by_number(_effective_issues(snapshot))
     waits = issue.get("waits_for") or []
-    pr = issue.get("pr") or {}
-    blocked = by_number.get(waits[0]) if waits else None
-    reason = issue.get("waiting_reason")
-    if issue.get("state") == "ready" and (snapshot.get("loop") or {}).get("state") == "stopped":
-        reason = "loop_stopped"
-    if issue.get("state") == "ready" and (snapshot.get("loop") or {}).get("state") == "lost":
-        reason = "loop_lost"
+    pr_detail = _pr_detail(issue)
     return {
         "issue": issue.get("issue"),
         "title": issue.get("title"),
@@ -78,21 +98,11 @@ def _issue_object(
         "failed_attempts": issue.get("failed_attempts"),
         "since": issue.get("since") if "log" not in _lost_names(snapshot) else None,
         "seen_at": issue.get("seen_at"),
-        "pr": pr.get("number") if isinstance(pr, dict) and pr else None,
-        "pr_detail": pr if isinstance(pr, dict) and pr else None,
+        "pr": pr_detail.get("number") if pr_detail else None,
+        "pr_detail": pr_detail,
         "waits_for": list(waits),
-        "waits_details": (
-            [
-                {
-                    "issue": blocked.get("issue"),
-                    "short_name": blocked.get("short_name"),
-                    "title": blocked.get("title"),
-                }
-            ]
-            if blocked
-            else []
-        ),
-        "reason": reason,
+        "waits_details": _waits_details(snapshot, waits),
+        "reason": _issue_reason(snapshot, issue),
         "needs": _needs_object(issue),
         "task_id": f"t-GH-{issue.get('issue')}",
         "is_pick": picked is not None and picked == issue.get("issue"),
@@ -104,21 +114,29 @@ def _issue_object(
 
 def _source_objects(snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
     """The three sources as data objects, as CLI-E21 carries them."""
-    objects: dict[str, Any] = {}
     sources = snapshot.get("sources") or {}
-    for name in SOURCE_ORDER:
-        source = sources.get(name) or {}
-        state = source.get("state") or "ok"
-        objects[name] = {
-            "state": state,
-            "read_at": _iso(now) if state == "ok" and "read_at" not in source else source.get("read_at"),
-            "why": source.get("why"),
-            "why_spoken": source.get("why_spoken"),
-            "since": source.get("since") if state == "unreachable" else None,
-        }
-        if state == "stale" and not source.get("read_at") and source.get("since"):
-            objects[name]["read_at"] = source.get("since")
-    return objects
+    return {name: _source_object(sources.get(name) or {}, now) for name in SOURCE_ORDER}
+
+
+def _source_object(source: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """One source as a data object: its state, when it was read, and why."""
+    state = source.get("state") or "ok"
+    return {
+        "state": state,
+        "read_at": _source_read_at(source, state, now),
+        "why": source.get("why"),
+        "why_spoken": source.get("why_spoken"),
+        "since": source.get("since") if state == "unreachable" else None,
+    }
+
+
+def _source_read_at(source: dict[str, Any], state: object, now: datetime) -> object:
+    """When a source was read: now for a fresh one, its since for a stale one without a time."""
+    if state == "ok" and "read_at" not in source:
+        return _iso(now)
+    if state == "stale" and not source.get("read_at") and source.get("since"):
+        return source.get("since")
+    return source.get("read_at")
 
 
 def _needs_entries(
@@ -417,12 +435,7 @@ def _whats_new_groups(
         for event in snapshot.get("events") or []
         if since < (parse_time(event.get("at")) or since) <= until
     ]
-    assigned: dict[int, tuple[str, dict[str, Any]]] = {}
-    for group in GROUP_PRIORITY:
-        for event in events:
-            number = event.get("issue")
-            if event.get("group") == group and isinstance(number, int) and number not in assigned:
-                assigned[number] = (group, event)
+    assigned = _first_group_events(events)
     items = [
         {"issue": number, "group": group, "at": event.get("at")}
         for number, (group, event) in sorted(assigned.items(), key=lambda pair: str(pair[1][1].get("at")))
@@ -430,10 +443,23 @@ def _whats_new_groups(
     groups: dict[str, list[Any]] = {group: [] for group in GROUP_PRIORITY}
     for item in items:
         groups[str(item["group"])].append(item["issue"])
-    loop_changes = [
-        str(event.get("name")) for event in events if event.get("group") == "loop" and event.get("name")
-    ]
-    return groups, items, loop_changes
+    return groups, items, _loop_changes(events)
+
+
+def _first_group_events(events: list[dict[str, Any]]) -> dict[int, tuple[str, dict[str, Any]]]:
+    """Each issue's first event in the highest group, so an issue is told once."""
+    assigned: dict[int, tuple[str, dict[str, Any]]] = {}
+    for group in GROUP_PRIORITY:
+        for event in events:
+            number = event.get("issue")
+            if event.get("group") == group and isinstance(number, int) and number not in assigned:
+                assigned[number] = (group, event)
+    return assigned
+
+
+def _loop_changes(events: list[dict[str, Any]]) -> list[str]:
+    """The names of the loop's own changes among the events."""
+    return [str(event.get("name")) for event in events if event.get("group") == "loop" and event.get("name")]
 
 
 def _recap_bounds(period: str, now: datetime) -> tuple[datetime, datetime]:
@@ -458,68 +484,90 @@ def _recap_bounds(period: str, now: datetime) -> tuple[datetime, datetime]:
 def _timeout_data(tool: str, snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
     """The null fields of a tool when no source answered in time."""
     base: dict[str, Any] = {"unreachable": _lost_list(snapshot), "read_at": _iso(now)}
-    if tool == "devorg_status":
-        return {
-            **base,
-            "schema": "dev-org.status.v1",
-            "project": snapshot.get("project") or _PROJECT,
-            "needs_you_count": None,
-            "count_is_complete": False,
-            "open_count": None,
-            "loop": {"state": None, "since": None, "why": None, "cause_spoken": None, "cause_detail": None},
-            "sources": _source_objects(snapshot, now),
-            "running": {"count": None, "limit": 2, "issues": []},
-            "checking": {"count": None, "issues": []},
-            "next": {"ready": None, "waiting": None, "pick": None, "issues": []},
-            "today": {"merged": None, "failed": None, "partial": None, "issues": []},
-            "needs_you": {"count": None, "issues": []},
-            "needs_items": [],
-            "waiting_for_loop": [],
-            "was_running": [],
-        }
-    if tool == "devorg_delivery":
-        return {**base, "issue": parse_issue(args.get("issue")), "exists": False, "ready_issue": None}
-    if tool == "devorg_next":
-        return {
-            **base,
-            "schema": "dev-org.next.v1",
-            "pick": None,
-            "pick_issue": None,
-            "why_kind": None,
-            "ready_count": None,
-            "tied_count": None,
-            "counts": dict.fromkeys(("running", "checking", "ready", "waiting", "failed", "needs_you")),
-            "loop": {"state": None},
-            "by_cause": {"in_flight": [], "waiting": [], "needs_you": [], "epic": []},
-        }
-    if tool == "devorg_needs_me":
-        return {
-            **base,
-            "issue": parse_issue(args.get("issue")) if args.get("issue") is not None else None,
-            "count": None,
-            "items": [],
-        }
-    if tool == "devorg_whats_new":
-        return {
-            **base,
-            "since": _iso(now - FIRST_COVERAGE),
-            "until": _iso(now),
-            "first_call": True,
-            "count": None,
-            "groups": {group: [] for group in GROUP_PRIORITY},
-            "items": [],
-            "loop_changes": [],
-            "needs_you_count": None,
-            "needs_items": [],
-            "short_names": {},
-            "titles": {},
-            "loop": {"state": None},
-            "running_count": None,
-        }
+    builder = _TIMEOUT_BUILDERS.get(tool, _timeout_recap)
+    return {**base, **builder(snapshot, now, args)}
+
+
+def _timeout_status(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
+    """The null fields of the status tool."""
+    del args
+    return {
+        "schema": "dev-org.status.v1",
+        "project": snapshot.get("project") or _PROJECT,
+        "needs_you_count": None,
+        "count_is_complete": False,
+        "open_count": None,
+        "loop": {"state": None, "since": None, "why": None, "cause_spoken": None, "cause_detail": None},
+        "sources": _source_objects(snapshot, now),
+        "running": {"count": None, "limit": 2, "issues": []},
+        "checking": {"count": None, "issues": []},
+        "next": {"ready": None, "waiting": None, "pick": None, "issues": []},
+        "today": {"merged": None, "failed": None, "partial": None, "issues": []},
+        "needs_you": {"count": None, "issues": []},
+        "needs_items": [],
+        "waiting_for_loop": [],
+        "was_running": [],
+    }
+
+
+def _timeout_delivery(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
+    """The null fields of the delivery tool."""
+    del snapshot, now
+    return {"issue": parse_issue(args.get("issue")), "exists": False, "ready_issue": None}
+
+
+def _timeout_next(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
+    """The null fields of the next tool."""
+    del snapshot, now, args
+    return {
+        "schema": "dev-org.next.v1",
+        "pick": None,
+        "pick_issue": None,
+        "why_kind": None,
+        "ready_count": None,
+        "tied_count": None,
+        "counts": dict.fromkeys(("running", "checking", "ready", "waiting", "failed", "needs_you")),
+        "loop": {"state": None},
+        "by_cause": {"in_flight": [], "waiting": [], "needs_you": [], "epic": []},
+    }
+
+
+def _timeout_needs_me(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
+    """The null fields of the needs-me tool, keeping the issue it asked about."""
+    del snapshot, now
+    return {
+        "issue": parse_issue(args.get("issue")) if args.get("issue") is not None else None,
+        "count": None,
+        "items": [],
+    }
+
+
+def _timeout_whats_new(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
+    """The null fields of the whats-new tool, as a first call would cover."""
+    del snapshot, args
+    return {
+        "since": _iso(now - FIRST_COVERAGE),
+        "until": _iso(now),
+        "first_call": True,
+        "count": None,
+        "groups": {group: [] for group in GROUP_PRIORITY},
+        "items": [],
+        "loop_changes": [],
+        "needs_you_count": None,
+        "needs_items": [],
+        "short_names": {},
+        "titles": {},
+        "loop": {"state": None},
+        "running_count": None,
+    }
+
+
+def _timeout_recap(snapshot: dict[str, Any], now: datetime, args: dict[str, Any]) -> dict[str, Any]:
+    """The null fields of the recap tool, over the period it asked for."""
+    del snapshot
     period = args.get("period") if isinstance(args.get("period"), str) else "today"
     start, end = _recap_bounds(period if period in ("today", "night", "yesterday") else "today", now)
     return {
-        **base,
         "period": period,
         "from": _iso(start),
         "to": _iso(end),
@@ -535,3 +583,12 @@ def _timeout_data(tool: str, snapshot: dict[str, Any], now: datetime, args: dict
         "short_names": {},
         "loop": {"state": None},
     }
+
+
+_TIMEOUT_BUILDERS = {
+    "devorg_status": _timeout_status,
+    "devorg_delivery": _timeout_delivery,
+    "devorg_next": _timeout_next,
+    "devorg_needs_me": _timeout_needs_me,
+    "devorg_whats_new": _timeout_whats_new,
+}
