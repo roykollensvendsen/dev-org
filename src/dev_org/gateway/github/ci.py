@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 import urllib.error
 import urllib.request
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from dev_org.gateway import pr_ready
 from dev_org.gateway.github.ci_checks import GitHubCiChecksMixin
@@ -55,9 +55,28 @@ def failures_were_mains(pr_failed: set[str], main_failed: set[str]) -> bool:
     return bool(pr_failed) and pr_failed <= main_failed
 
 
-def _failed(item: object) -> bool:
+def _failed(item: object) -> TypeGuard[JSON]:
     """Whether a run or job GitHub returned is one that failed."""
     return isinstance(item, dict) and str(item.get("conclusion") or "") in _FAILED
+
+
+def _head_sha(pr: JSON) -> str:
+    """The commit at the head of a pull request GitHub returned, or empty."""
+    head = pr.get("head")
+    return str(head.get("sha") or "") if isinstance(head, dict) else ""
+
+
+def _counts_as_failed(run: object, required: frozenset[str]) -> bool:
+    """Whether a check run failed and is required; with no required set, every failed run counts."""
+    if not _failed(run):
+        return False
+    return not required or str(run.get("name") or "") in required
+
+
+def _failed_step_names(job: JSON) -> list[str]:
+    """The names of the steps that failed in one job GitHub returned."""
+    steps = [step for step in job.get("steps") or [] if isinstance(step, dict)]
+    return [str(step.get("name") or "") for step in steps if step.get("conclusion") in _FAILED]
 
 
 class GitHubCiMixin(
@@ -92,36 +111,27 @@ class GitHubCiMixin(
 
     def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
         """The failed required jobs on a PR's head, with their steps and log tail."""
-        data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
-        head = data.get("head")
-        sha = str(head.get("sha") or "") if isinstance(head, dict) else ""
+        sha = _head_sha(self._api("GET", f"/repos/{self.repo}/pulls/{pr}"))
         if not sha:
             return []
         runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
         required = self._required_check_names()
-        jobs: list[dict[str, object]] = []
-        for run in runs.get("check_runs") or []:
-            if not isinstance(run, dict) or str(run.get("conclusion") or "") not in _FAILED:
-                continue
-            name = str(run.get("name") or "")
-            if required and name not in required:
-                continue
-            job = self._api("GET", f"/repos/{self.repo}/actions/jobs/{run.get('id')}")
-            steps = [step for step in job.get("steps") or [] if isinstance(step, dict)]
-            jobs.append(
-                {
-                    "name": name,
-                    "job_id": str(job.get("id") or ""),
-                    "run_id": str(job.get("run_id") or ""),
-                    "run_attempt": job.get("run_attempt") or 1,
-                    "head_sha": sha,
-                    "failed_steps": [
-                        str(s.get("name") or "") for s in steps if s.get("conclusion") in _FAILED
-                    ],
-                    "log": self._job_log_tail(str(job.get("id") or "")),
-                }
-            )
-        return jobs
+        failed = [run for run in runs.get("check_runs") or [] if _counts_as_failed(run, required)]
+        return [self._failed_job(run, sha) for run in failed]
+
+    def _failed_job(self, run: JSON, sha: str) -> dict[str, object]:
+        """One failed check run's job, with its failed steps and log tail."""
+        job = self._api("GET", f"/repos/{self.repo}/actions/jobs/{run.get('id')}")
+        job_id = str(job.get("id") or "")
+        return {
+            "name": str(run.get("name") or ""),
+            "job_id": job_id,
+            "run_id": str(job.get("run_id") or ""),
+            "run_attempt": job.get("run_attempt") or 1,
+            "head_sha": sha,
+            "failed_steps": _failed_step_names(job),
+            "log": self._job_log_tail(job_id),
+        }
 
     def checks_in_progress(self, *, pr: str) -> bool:
         """Whether any check run on the PR's head has not finished yet (issue #1350)."""
@@ -171,14 +181,10 @@ class GitHubCiMixin(
             "GET", f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&per_page=1"
         )
         runs = [run for run in data.get("workflow_runs") or [] if isinstance(run, dict)]
-        if not runs or str(runs[0].get("conclusion") or "") not in _FAILED:
+        latest = runs[0] if runs else None
+        if not _failed(latest):
             return []
-        jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{runs[0].get('id')}/jobs?per_page=100")
-        return [
-            self._job_log_tail(str(job.get("id") or ""))
-            for job in jobs.get("jobs") or []
-            if isinstance(job, dict) and str(job.get("conclusion") or "") in _FAILED
-        ]
+        return self._failed_run_logs(latest.get("id"))
 
     def red_only_from_main(self, *, pr: str) -> bool:
         """Whether every failing test of a PR's last checks also failed on main at its base (issue #2019).
