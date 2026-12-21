@@ -297,6 +297,24 @@ def test_expunge_keeps_a_new_code_file_named_history() -> None:
     assert subjects == ["feat: Add the quality history module"]
 
 
+def test_expunge_removes_a_changelog_main_does_not_have() -> None:
+    runner, main_content, branch = _runner_with_a_hand_changelog_edit()
+    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+    (active / "docs" / "NEWS.md").write_text("A new changelog main has never seen.\n")
+    (active / "feature.py").write_text("FEATURE = 1\n")
+    _git(active, "add", "docs/NEWS.md", "feature.py")
+    _git(active, "commit", "-m", "feat: Add a feature and a news file")
+    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    # The added changelog is gone from every commit, main's own one is restored,
+    # and the rest of the work stays.
+    assert _git_out(active, "log", "--format=%H", f"main..{branch}", "--", "docs/NEWS.md").strip() == ""
+    assert not (active / "docs" / "NEWS.md").exists()
+    assert (active / "CHANGELOG.md").read_text() == main_content
+    assert (active / "feature.py").read_text() == "FEATURE = 1\n"
+    subjects = _git_out(active, "log", "--format=%s", f"main..{branch}").splitlines()
+    assert subjects[0] == _CHANGELOG_EXPUNGE_SUBJECT
+
+
 def test_changelog_expunge_message_is_recognised_for_the_check_exemption() -> None:
     assert _is_changelog_expunge(f"{_CHANGELOG_EXPUNGE_SUBJECT}\n") is True
     assert _is_changelog_expunge("feat: Add a feature\n") is False
@@ -308,7 +326,9 @@ def test_message_faults_still_refuses_a_hand_changelog_edit_in_an_engine_commit(
     assert any(fault.startswith("changelog_edited") for fault in faults)
 
 
-@pytest.mark.parametrize("name", ["CHANGELOG", "CHANGELOG.md", "CHANGES.rst", "HISTORY.txt", "NEWS", "docs/news.md"])
+@pytest.mark.parametrize(
+    "name", ["CHANGELOG", "CHANGELOG.md", "CHANGES.rst", "HISTORY.txt", "NEWS", "docs/news.md"]
+)
 def test_a_changelog_document_counts_as_a_changelog(name: str) -> None:
     faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(name,))
     assert any(fault.startswith("changelog_edited") for fault in faults)
