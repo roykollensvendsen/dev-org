@@ -20,6 +20,31 @@ the cases in the order they are filed. Each `[[case]]` has:
 A body may name an earlier case as `{issue:<key>}`; reset writes that case's
 issue number there, so a `## Depends on` list points at the real issue.
 
+## The prepared changes
+
+The scripted engine is a stand-in for a real coding engine: it calls no model,
+and delivers an issue in seconds by applying a change made beforehand. Each
+prepared change is a branch in the test project itself, not in this
+repository, named `solutions/<key>` and holding the finished work on top of
+`main`. Reset leaves these branches alone.
+
+Two lines in an issue's body steer the engine, each on a line of its own:
+
+- `Solution: <key>` makes it apply the branch `solutions/<key>`. Every reset
+  files the issues with new numbers, so the name must not depend on the
+  number. The key holds small letters, digits and hyphens; anything else is
+  refused. An issue without the line uses its number: issue 7 gets
+  `solutions/7`.
+- `Scripted: fail-first` makes it leave the first attempt undone and apply the
+  change on the next one. `Scripted: never` always leaves the work undone.
+
+Every case that expects `merged` or `merged-after-retry` names its own `key`
+on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
+The `first-attempt-fails` case also carries `Scripted: fail-first`. A new case
+that should merge needs both the line and its branch in the test project.
+
+## The cases
+
 | Case | Fault class | Expected outcome |
 |------|-------------|------------------|
 | `plain` | a plain slice | merged |
