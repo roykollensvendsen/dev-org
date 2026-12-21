@@ -21,7 +21,7 @@ from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.junit_results import junit_result_for, results_by_name
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, criterion_evidence
 from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind, judged_line, unmet_by_engine
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind, judged_line, named_document, unmet_by_engine
 
 if TYPE_CHECKING:
     import pathlib
@@ -196,11 +196,47 @@ def criterion_evidence_lines(
             read_file=branch_file_reader(head.git, head.name),
         )
         read = with_doc_evidence(
-            line, git=head.git, branch=head.name, passed=checks_passed, expected=form.expected_files
+            with_non_test_line(line, named),
+            git=head.git,
+            branch=head.name,
+            passed=checks_passed,
+            expected=form.expected_files,
         )
         judged = judged_line(read.n, read.text, read.evidence, engine_unmet)
         evidence.append(CriterionEvidence(n=read.n, text=read.text, evidence=judged))
     return tuple(evidence)
+
+
+#: A test's node id: ``path::name`` (a class may stand between), or a bare function name.
+_TEST_NAME = re.compile(r"^(?:[\w./-]+::)*[A-Za-z_]\w*(?:\[[^\]\s]*\])?$")
+
+#: A file path with no test named in it: one word holding a ``/`` or an extension.
+_FILE_PATH = re.compile(r"^[\w./-]*(?:/[\w.-]+|\.\w+)$")
+
+SENTENCE_LINE = "Not met: the evidence is a sentence, not a test."
+
+
+def non_test_line(named: str) -> str | None:
+    """The line for evidence that names a file or a sentence, not a test (issue #2504).
+
+    A file and a quoted phrase is a document's evidence and is read
+    elsewhere; a test's node id is read from the results. Anything else
+    would read as a missing test, so it gets a line saying what it is.
+    """
+    shown = named.strip().strip("`").strip()
+    if named_document(named) is not None or _TEST_NAME.match(shown):
+        return None
+    if _FILE_PATH.match(shown):
+        return f"Not met: {shown} is a file, not a test: name the test function that proves the criterion."
+    return SENTENCE_LINE
+
+
+def with_non_test_line(line: CriterionEvidence, named: str | None) -> CriterionEvidence:
+    """The criterion's line, replaced when its evidence names a file or a sentence."""
+    replaced = non_test_line(named) if named else None
+    if replaced is None:
+        return line
+    return CriterionEvidence(n=line.n, text=line.text, evidence=replaced)
 
 
 def engine_words(report: EngineReport | None) -> tuple[str, ...]:
