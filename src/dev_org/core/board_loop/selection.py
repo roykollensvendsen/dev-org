@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from dev_org.core import maintainers
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
-from dev_org.core.review_retry import ReviewRetry, reopened, skipped_payload
+from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
 if TYPE_CHECKING:
@@ -57,6 +57,10 @@ class IssueSelection:
 
     def _notice_edits(self, issues: list[BoardIssue]) -> None:
         raise NotImplementedError
+
+    if TYPE_CHECKING:
+        # TransitSteps, a later mixin, defines it: a stub here would shadow the real method.
+        def _with_sent_back(self, issues: list[BoardIssue]) -> list[BoardIssue]: ...
 
     def _held(self) -> Mapping[str, str] | None:
         """The issues a live delivery session holds, or None when unreadable.
@@ -119,8 +123,8 @@ class IssueSelection:
         its PR back (issue #1236) or a transient failure released it, held for
         :data:`RETRY_HOLD_LOOKS` looks. A parked issue stays in ``_started``.
         """
-        if issue.external_id in self._started:
-            return False
+        if issue.external_id in self._started or issue_number(issue) in self._running_issues:
+            return False  # a send-back read beside the look may free a running issue (issue #2542)
         held_until = self._retry_at.get(issue.external_id)
         if held_until is not None and self._round < held_until:
             return False
@@ -142,7 +146,7 @@ class IssueSelection:
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
-        issues = reopened(self.review_retry, issues, self._started, self._running_issues, self._emit)
+        issues = self._with_sent_back(issues)
         self._notice_edits(issues)
         age = self._count_round(issues)
         candidates = [issue for issue in issues if self._pickable(issue)]

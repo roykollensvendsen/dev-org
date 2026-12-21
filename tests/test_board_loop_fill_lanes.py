@@ -28,6 +28,7 @@ from dev_org.core.board_loop.engine_lanes import EngineLanes
 from dev_org.core.board_loop.lanes import overlapping_issues
 from dev_org.core.limits import lanes_line
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
+from dev_org.core.review_retry import Review, ReviewRetry, SentBack
 from dev_org.runtime import capacity
 
 
@@ -602,6 +603,31 @@ def test_a_failed_look_during_upkeep_does_not_stop_the_next_one() -> None:
     assert "loop.cycle_failed" in events
 
 
+def test_slow_pull_request_reads_never_hold_up_a_start() -> None:
+    """Issue #2542 AC1: open pull requests are read beside the looks, and a send-back is picked next."""
+    board = [issue("1", body="- a.py\n", has_open_pr=True), issue("2", body="- b.py\n")]
+    delivered: list[str] = []
+    in_time: list[bool] = []
+    ready_started = threading.Event()
+
+    def deliver(chosen) -> None:
+        delivered.append(chosen.external_id)
+        if chosen.external_id == "2":
+            ready_started.set()
+
+    def slow_read(asked) -> SentBack | None:
+        if asked.external_id != "1":
+            return None
+        in_time.append(ready_started.wait(timeout=5))
+        return SentBack("9", Review("CHANGES_REQUESTED", "2026-12-21T12:00:00Z", "Fix it."))
+
+    loop = BoardLoop(fetch=lambda: list(board), deliver=deliver)
+    loop.review_retry = ReviewRetry(source=slow_read)
+    loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=0)
+    assert in_time[0]
+    assert delivered == ["2", "1"]
+
+
 def test_a_lane_freed_during_the_pause_ends_the_pause() -> None:
     """Issue #2542 AC1: the pause between rounds ends at the first step after a lane frees."""
     release = threading.Event()
@@ -622,6 +648,29 @@ def test_a_lane_freed_during_the_pause_ends_the_pause() -> None:
     )
     loop.run(max_cycles=2, sleep=sleep, interval_s=60, tick_interval_s=5)
     assert slept == [5, 5]
+
+
+def test_the_pause_never_lets_a_look_grow_older_than_a_minute() -> None:
+    """Issue #2542 AC1: after 12 s of upkeep the pause ends before the last look is 60 s old."""
+    now = [0.0]
+    looks: list[float] = []
+
+    def fetch() -> list:
+        looks.append(now[0])
+        return []
+
+    def pass_time(seconds: float) -> None:
+        now[0] += seconds
+
+    loop = BoardLoop(
+        fetch=fetch,
+        deliver=lambda _chosen: None,
+        merge_pass=lambda: pass_time(12.0),
+        tmux_tick=lambda: None,
+        clock=lambda: now[0],
+    )
+    loop.run(max_cycles=2, sleep=pass_time, interval_s=60, tick_interval_s=5)
+    assert looks == [0.0, 57.0]
 
 
 def test_the_trace_records_how_long_a_lane_stood_free_before_it_was_filled() -> None:
@@ -650,29 +699,6 @@ def test_the_trace_records_how_long_a_lane_stood_free_before_it_was_filled() -> 
         ),
         on_event=lambda kind, payload: events.append((kind, payload)),
         max_concurrent=2,
-def test_the_pause_never_lets_a_look_grow_older_than_a_minute() -> None:
-    """Issue #2542 AC1: after 12 s of upkeep the pause ends before the last look is 60 s old."""
-    now = [0.0]
-    looks: list[float] = []
-
-    def fetch() -> list:
-        looks.append(now[0])
-        return []
-
-    def pass_time(seconds: float) -> None:
-        now[0] += seconds
-
-    loop = BoardLoop(
-        fetch=fetch,
-        deliver=lambda _chosen: None,
-        merge_pass=lambda: pass_time(12.0),
-        tmux_tick=lambda: None,
-        clock=lambda: now[0],
-    )
-    loop.run(max_cycles=2, sleep=pass_time, interval_s=60, tick_interval_s=5)
-    assert looks == [0.0, 57.0]
-
-
         clock=lambda: now[0],
     )
     loop.run(max_cycles=2, sleep=between_rounds, interval_s=1)
