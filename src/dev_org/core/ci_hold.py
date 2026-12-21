@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
@@ -110,28 +111,51 @@ def hold(
     if not isinstance(paths, list) or not changes_ci([str(path) for path in paths]):
         return shaped
     memory = memory or HoldMemory()
-    number = str(shaped.get("number") or shaped.get("pr") or "")
-    head = str(shaped.get("head_sha") or "")
-    labelled = NEEDS_HUMAN_LABEL in {name.lower() for name in label_names(shaped.get("labels"))}
-    if head and _released(memory, gateway, number, head, labelled=labelled):
-        memory.release(number, head)
-        return {**shaped, "ci_hold": False, "ci_released": head}
-    if not labelled:
-        _call(gateway, "add_issue_label", number, NEEDS_HUMAN_LABEL)
-    if head:
-        memory.hold(number, head)
-    if shaped.get("auto_merge_armed"):
-        _call(gateway, "disarm_auto_merge", pr=number)
+    facts = _read_facts(shaped)
+    if facts.head and _released(memory, gateway, facts):
+        memory.release(facts.number, facts.head)
+        return {**shaped, "ci_hold": False, "ci_released": facts.head}
+    _put_in_place(memory, gateway, facts)
     return {**shaped, "needs_human": True, "auto_merge_armed": False, "ci_hold": True}
 
 
-def _released(memory: HoldMemory, gateway: object, pr: str, head: str, *, labelled: bool) -> bool:
+@dataclass(frozen=True)
+class _Facts:
+    """What the hold needs to know about one pull request."""
+
+    number: str
+    head: str  #: the head commit, or empty when the snapshot names none
+    labelled: bool  #: whether it carries ``needs:human``
+    armed: bool  #: whether GitHub's auto-merge is switched on
+
+
+def _read_facts(snapshot: Mapping[str, object]) -> _Facts:
+    """The pull request's facts, read from its merge snapshot."""
+    return _Facts(
+        number=str(snapshot.get("number") or snapshot.get("pr") or ""),
+        head=str(snapshot.get("head_sha") or ""),
+        labelled=NEEDS_HUMAN_LABEL in {name.lower() for name in label_names(snapshot.get("labels"))},
+        armed=bool(snapshot.get("auto_merge_armed")),
+    )
+
+
+def _put_in_place(memory: HoldMemory, gateway: object, facts: _Facts) -> None:
+    """Label the pull request, remember the commit it is held at, and switch off auto-merge."""
+    if not facts.labelled:
+        _call(gateway, "add_issue_label", facts.number, NEEDS_HUMAN_LABEL)
+    if facts.head:
+        memory.hold(facts.number, facts.head)
+    if facts.armed:
+        _call(gateway, "disarm_auto_merge", pr=facts.number)
+
+
+def _released(memory: HoldMemory, gateway: object, facts: _Facts) -> bool:
     """Whether the owner has said yes to this head commit."""
-    if memory.released_at(pr) == head:
+    if memory.released_at(facts.number) == facts.head:
         return True
-    if not labelled and memory.held_at(pr) == head:
+    if not facts.labelled and memory.held_at(facts.number) == facts.head:
         return True  # the pass labelled this commit, and the owner took the label off
-    return _owner_approved(gateway, pr, head)
+    return _owner_approved(gateway, facts.number, facts.head)
 
 
 def _owner_approved(gateway: object, pr: str, head: str) -> bool:
@@ -143,12 +167,17 @@ def _owner_approved(gateway: object, pr: str, head: str) -> bool:
     found: list[object] = []
     with contextlib.suppress(Exception):  # an unreadable review is no approval
         found = list(reviews(pr=pr))
-    return any(
-        str(r.get("user") or "") == owner
-        and str(r.get("state") or "").upper() == "APPROVED"
-        and str(r.get("commit_id") or "") == head
-        for r in found
-        if isinstance(r, dict)
+    return any(_approves(review, owner, head) for review in found)
+
+
+def _approves(review: object, owner: str, head: str) -> bool:
+    """Whether this one review is the owner's approval of the head commit."""
+    if not isinstance(review, dict):
+        return False
+    return (
+        str(review.get("user") or "") == owner
+        and str(review.get("state") or "").upper() == "APPROVED"
+        and str(review.get("commit_id") or "") == head
     )
 
 
