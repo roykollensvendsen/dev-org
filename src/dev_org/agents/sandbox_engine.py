@@ -40,6 +40,8 @@ PROGRESS_EVERY_S = 30.0
 #: Where the bundles sit inside the sandbox.
 IN_BUNDLE = "in.bundle"
 OUT_BUNDLE = "out.bundle"
+#: The mandate the engine command reads beside the bundle.
+MANDATE = "mandate.md"
 
 
 @dataclass(frozen=True)
@@ -87,17 +89,24 @@ class SandboxEngine:
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
         """Run the engine in a sandbox and move ``workspace`` onto its commit."""
-        del mandate, budget
+        del budget
         here = Path(workspace)
         base = git(here, "rev-parse", "HEAD")
         room = self.sandbox.create(spec=self.spec, idempotency_key=f"devorg-{attempt.id}")
         try:
             with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
+                self._send_mandate(room, Path(scratch), mandate)
                 commit = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
         finally:
             self.sandbox.end(room)
         git(here, "merge", "--ff-only", "--quiet", commit)
         return commit
+
+    def _send_mandate(self, room: str, scratch: Path, mandate: str) -> None:
+        """Put what is to be done beside the bundle; an engine without it works blind."""
+        written = scratch / MANDATE
+        written.write_text(mandate, encoding="utf-8")
+        self.sandbox.put(resource_id=room, local=written, remote=MANDATE)
 
     def _run_in(self, room: str, here: Path, scratch: Path, *, base: str, task_id: str) -> str:
         """Send the bundle in, run the engine, take the bundle back."""
@@ -132,6 +141,7 @@ class SandboxEngine:
 
 __all__ = [
     "IN_BUNDLE",
+    "MANDATE",
     "MAX_PROGRESS_GAP_S",
     "OUT_BUNDLE",
     "PROGRESS_EVERY_S",
