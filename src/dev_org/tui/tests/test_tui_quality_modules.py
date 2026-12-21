@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import gc
 import json
 import time
 from pathlib import Path
@@ -15,7 +14,7 @@ from textual.widgets import DataTable
 from dev_org.tui import screens
 from dev_org.tui.quality import modules as quality_modules
 from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests.test_top_key_speed import ROUNDS
+from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -133,16 +132,6 @@ def test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_
             assert view.screen.query_one(QualityTab).view == "Modules"
         return took
 
-    best: list[float] = []
-    for _ in range(ROUNDS * 2):
-        gc.collect()
-        gc.disable()
-        try:
-            took = asyncio.run(run())
-        finally:
-            gc.enable()
-        best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
-        if all(t < LIMIT for t in best):
-            break
+    best = best_of_rounds(run, LIMIT)
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
