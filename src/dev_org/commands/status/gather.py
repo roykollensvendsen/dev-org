@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.board import BoardIssue
-    from dev_org.state.models import Attempt
+    from dev_org.state.models import Attempt, Event
     from dev_org.state.store import Store
 
 _PACKAGE = "dev_org.commands.status"
@@ -399,25 +399,43 @@ def _today_endings(
 def _ending_of(store: Store, task_id: str, is_open: bool, *, now: datetime) -> str | None:  # noqa: FBT001
     """How one task ended today: ``merged``, ``failed``, ``partial``, or None."""
     events = store.events_for_task(task_id)
-    if any(e.event_type == "pr.merged" and _is_today(e.occurred_at, now) for e in events):
+    if _merged_today(events, now):
         return "merged"
-    newest: Attempt | None = None
-    for attempt in store.attempts_for_task(task_id):
-        if newest is None or attempt.started_at > newest.started_at:
-            newest = attempt
+    newest = _newest_attempt(store.attempts_for_task(task_id))
     if newest is None or not _ended_today(newest, now):
         return None
     if newest.status == "failed":
         return "failed"
-    partial = any(
-        e.attempt_id == newest.id and isinstance(e.payload, dict) and e.payload.get("outcome") == "partial"
-        for e in events
-    )
-    if partial:
+    if _ended_partial(events, newest.id):
         return "partial"
     if newest.status == "completed" and not is_open:
         return "merged"
     return None
+
+
+def _merged_today(events: Iterable[Event], now: datetime) -> bool:
+    """Whether one of a task's events is a pull request merged today."""
+    return any(e.event_type == "pr.merged" and _is_today(e.occurred_at, now) for e in events)
+
+
+def _newest_attempt(attempts: Iterable[Attempt]) -> Attempt | None:
+    """The attempt that started last, or None when there is none."""
+    newest: Attempt | None = None
+    for attempt in attempts:
+        if newest is None or attempt.started_at > newest.started_at:
+            newest = attempt
+    return newest
+
+
+def _ended_partial(events: Iterable[Event], attempt_id: str) -> bool:
+    """Whether an event of this attempt names a partial outcome."""
+    return any(_is_partial(e) for e in events if e.attempt_id == attempt_id)
+
+
+def _is_partial(event: Event) -> bool:
+    """Whether one event's payload names a partial outcome."""
+    payload = event.payload
+    return isinstance(payload, dict) and payload.get("outcome") == "partial"
 
 
 @dataclass(frozen=True)
