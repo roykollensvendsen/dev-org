@@ -142,6 +142,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
+    _upkeep_reads_sent_back: bool = False  # True once :meth:`run` has an upkeep beside its looks
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
@@ -403,6 +404,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         self._freed_at: dict[str, float] = {}  # when each lane freed, until a pick fills it (issue #2542)
         self._last_look = self._clock()  # when the last look at the board began (issue #2542)
         self._empty_look: list[BoardIssue] | None = None  # the last look's board when it picked nothing
+        self._sent_back_board: list[BoardIssue] | None = None  # whose PRs the upkeep reads (issue #2542)
         #: Lane name -> the issue that lane is delivering (t-GH-878). A graceful
         #: restart asks :attr:`writing_code` about each in-flight lane, so the
         #: loop can tell a delivery still writing code from one that only has its
@@ -655,6 +657,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
     def _begin_run(self, *, interval_s: float, dry_run: bool) -> None:
         """Before the first cycle: refuse a stale checkout, reconcile, log the start."""
         self._refuse_stale_checkout()
+        self._upkeep_reads_sent_back = True
         if self.reconcile is not None:
             self.reconcile(dry_run)
         if self.log is not None and not dry_run:

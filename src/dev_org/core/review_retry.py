@@ -197,15 +197,19 @@ class ReviewRetry:
         An issue a lane delivers now (``running``) is never asked about.
         """
         busy = {str(number) for number in running}
-        self.withheld.clear()
         for issue in issues:
             key = issue.external_id
+            self.withheld.pop(key, None)
             if (key not in started and not issue.has_open_pr) or key in busy:
                 self._forget(issue, emit)
             else:
                 self._look(issue, started, emit)
-        answered = self.answered
-        return [with_review(i, answered[i.external_id]) if i.external_id in answered else i for i in issues]
+        return self.as_answered(issues)
+
+    def as_answered(self, issues: list[BoardIssue]) -> list[BoardIssue]:
+        """The issues with each remembered send-back's text; it asks GitHub nothing (issue #2542)."""
+        sent = [(issue, self.answered.get(issue.external_id)) for issue in issues]
+        return [issue if back is None else with_review(issue, back) for issue, back in sent]
 
     def _look(
         self, issue: BoardIssue, started: set[str], emit: Callable[[str, dict[str, object]], None]

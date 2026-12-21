@@ -13,6 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
+from dev_org.core.loop_cycle import guarded_cycle
+from dev_org.core.review_retry import ReviewRetry, reopened
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,7 +36,12 @@ class TransitSteps:
     propose_splits: Callable[[], object] | None
     escalate: Callable[[], object] | None
     idle_groom: Propose | None
+    review_retry: ReviewRetry | None
     _empty_look: list[BoardIssue] | None
+    _sent_back_board: list[BoardIssue] | None
+    _upkeep_reads_sent_back: bool
+    _started: set[str]
+    _running_issues: list[int]
     _split_cadence: SplitCadence
     _clock: Callable[[], float]
 
@@ -144,11 +151,36 @@ class TransitSteps:
         after. The blockage check and the groom join them, so neither holds
         up a look at the board (issue #2542).
         """
+        guarded_cycle(self._read_sent_back, self._emit)
         self._run_blockage_check()
         self._run_merge_pass()
         self._run_propose_splits()
         self._run_escalate()
         self._run_idle_groom()
+
+    def _with_sent_back(self, issues: list[BoardIssue]) -> list[BoardIssue]:
+        """The look's issues, with those a review or a red CI run sent back released.
+
+        Reading each open pull request takes about twelve seconds, so the
+        running loop leaves the reads to the upkeep and uses what it already
+        knows (issue #2542). A single pass has no upkeep and reads at once.
+        """
+        if self.review_retry is None:
+            return issues
+        if self._upkeep_reads_sent_back:
+            self._sent_back_board = issues
+            return self.review_retry.as_answered(issues)
+        return reopened(self.review_retry, issues, self._started, self._running_issues, self._emit)
+
+    def _read_sent_back(self) -> int:
+        """Ask about the last look's pull requests, for the next look to pick from.
+
+        One issue at a time, so an issue a look starts meanwhile is seen as running.
+        """
+        issues, self._sent_back_board = self._sent_back_board or [], None
+        for issue in issues:
+            reopened(self.review_retry, [issue], self._started, self._running_issues, self._emit)
+        return 0
 
     def _run_idle_groom(self) -> None:
         """Groom the backlog when the round's look picked nothing (issue #1224)."""
