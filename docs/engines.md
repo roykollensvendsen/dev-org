@@ -37,6 +37,40 @@ the configured engine instead. Each choice is traced as `loop.engine_chosen`,
 naming the engine and why it was chosen. The attempts and their endings are
 kept in `engine-attempts.jsonl` in the state folder.
 
+## Lanes on a rented place
+
+A lane runs one delivery at a time. `[lanes]` counts the hub's own lanes per
+engine, and `[lanes.trajrl]` asks for lanes on machines rented at TrajRL:
+
+```toml
+[lanes]
+claude-code = 4
+
+[lanes.trajrl]
+opencode = 10
+
+[places.trajrl]
+program = "/opt/dev-org/trajrl"
+launch_policies = ["<a policy a person has measured>"]
+usd_per_hour = 0.5
+usd_per_day = 10.0
+egress = ["<the model proxy's host>"]
+command = ["<the engine command on the machine>"]
+```
+
+dev-org rents one machine at a time while a ready issue waits for a lane. It
+measures the machine and fills it by the `[limits]` room per delivery. A
+machine idle for 10 minutes is given back. A machine is reserved for
+`lifetime_hours` (4 when not set), and that whole cost must fit under the
+day's cap. A refused rent closes the place for 10 minutes and never moves the
+delivery to the hub. The trace names each step as `place.rented`,
+`place.returned` or `place.refused`, and `dev-org places` shows the lanes and
+the machines.
+
+The hub's memory still bounds the hub's own lanes. An engine that runs on the
+owner's login, such as Claude Code, never gets a lane on a rented place.
+Paid runs stay off until `DEVORG_PAID_RUNS=on` is set.
+
 ## Capability report (as enforced, not assumed)
 
 `Capabilities` states one of `supported`, `emulated`, or `unavailable` per
