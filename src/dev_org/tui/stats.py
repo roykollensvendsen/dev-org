@@ -49,6 +49,19 @@ CHARTS = (
 )
 
 
+#: How long the tab waits for the stats command before it gives up.
+READ_TIMEOUT_S = 120
+#: The key a document carries alone when the command ran out of time.
+TIMED_OUT = "timed_out_s"
+
+
+def empty_note(doc: dict[str, object]) -> str:
+    """What the tab says when it has no chart to draw: timed out, unreadable, or not built yet."""
+    if TIMED_OUT in doc:
+        return f"The stats command timed out after {doc[TIMED_OUT]} s, so no stats document could be read."
+    return "No stats document could be read." if not doc else "This chart comes in a later slice."
+
+
 async def read_stats(window: str) -> dict[str, object]:
     """The stats document ``dev-org stats --json --window`` prints; empty when it cannot be read.
 
@@ -60,9 +73,11 @@ async def read_stats(window: str) -> dict[str, object]:
         proc = await asyncio.create_subprocess_exec(
             *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
         )
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=120)
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=READ_TIMEOUT_S)
         doc = json.loads(out)
-    except OSError, ValueError, TimeoutError:
+    except TimeoutError:
+        return {TIMED_OUT: READ_TIMEOUT_S}
+    except OSError, ValueError:
         return {}
     return doc if isinstance(doc, dict) else {}
 
@@ -215,10 +230,8 @@ class StatsTab(Vertical, can_focus=True):
         span = f"last {window[:-1]} h" if window != "7d" else "last 7 days"
         plt.title(f"{CHARTS[self.chart]} - {span}, Oslo time")
         draw = DRAWERS.get(self.chart)
-        if not doc or (draw is None and self.chart != 0):
-            note.update(
-                "No stats document could be read." if not doc else "This chart comes in a later slice."
-            )
+        if not doc or TIMED_OUT in doc or (draw is None and self.chart != 0):
+            note.update(empty_note(doc))
         elif self.chart == 0:
             self._draw_merges(plot, doc)
             note.update(stats_box.panel(doc))
