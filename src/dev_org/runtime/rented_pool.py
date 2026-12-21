@@ -84,26 +84,24 @@ def _in_thread(step: Callable[[], None]) -> None:
     threading.Thread(target=step, name="dev-org-rented-place", daemon=True).start()
 
 
+@dataclass(kw_only=True, eq=False)
 class RentedPool:
-    """Rent, fill and give back the machines of one place."""
+    """Rent, fill and give back the machines of one place.
 
-    def __init__(  # noqa: PLR0913 - the place's own ports and the test's clock, keyword-only
-        self,
-        *,
-        offer: Offer,
-        sandbox: SandboxIO,
-        money: Money,
-        on_event: Callable[[str, dict[str, object]], None],
-        clock: Callable[[], float] = time.monotonic,
-        beside: Callable[[Callable[[], None]], None] = _in_thread,
-    ) -> None:
-        """Start with no machine; ``beside`` runs a slow step without holding the loop."""
-        self.offer, self.sandbox, self.money = offer, sandbox, money
-        self.on_event, self._clock, self._beside = on_event, clock, beside
-        self.machines: list[RentedMachine] = []
-        self._changed = threading.Condition()
-        self._renting = self._closing = False
-        self._closed_until: float | None = None
+    It starts with no machine; ``beside`` runs a slow step without holding the loop.
+    """
+
+    offer: Offer
+    sandbox: SandboxIO
+    money: Money
+    on_event: Callable[[str, dict[str, object]], None]
+    clock: Callable[[], float] = time.monotonic
+    beside: Callable[[Callable[[], None]], None] = _in_thread
+    machines: list[RentedMachine] = field(default_factory=list, init=False)
+    _changed: threading.Condition = field(default_factory=threading.Condition, init=False)
+    _renting: bool = field(default=False, init=False)
+    _closing: bool = field(default=False, init=False)
+    _closed_until: float | None = field(default=None, init=False)
 
     # -- what the loop asks -------------------------------------------------
     def has_room(self) -> bool:
@@ -114,7 +112,7 @@ class RentedPool:
             if not self._may_rent():
                 return False
             self._renting = True
-        self._beside(self._rent)
+        self.beside(self._rent)
         with self._changed:
             return self._free() is not None
 
@@ -133,12 +131,12 @@ class RentedPool:
             for machine in self.machines:
                 if issue in machine.issues:
                     machine.issues.remove(issue)
-                    machine.idle_since = self._clock()
+                    machine.idle_since = self.clock()
 
     def tick(self) -> None:
         """Give back, beside the loop, every machine idle for ten minutes or past its time."""
         for machine in self._take(self._due):
-            self._beside(partial(self._give_back, machine))
+            self.beside(partial(self._give_back, machine))
 
     def close(self) -> None:
         """Give back every machine, once a rent under way has ended; for the loop's end."""
@@ -158,17 +156,17 @@ class RentedPool:
 
     def _takes_one_more(self, machine: RentedMachine) -> bool:
         """Room for one more, with time left to finish it inside the reserved lifetime."""
-        left = machine.rented_at + self.offer.lifetime_s - self._clock()
+        left = machine.rented_at + self.offer.lifetime_s - self.clock()
         room = len(machine.issues) < machine.holds
         return room and not machine.returning and left >= self.offer.delivery_s
 
     def _may_rent(self) -> bool:
         if self._renting or self._closing:
             return False
-        return self._closed_until is None or self._clock() >= self._closed_until
+        return self._closed_until is None or self.clock() >= self._closed_until
 
     def _due(self, machine: RentedMachine) -> bool:
-        now = self._clock()
+        now = self.clock()
         if machine.issues or now < machine.return_after:
             return False
         return now - machine.idle_since >= IDLE_S or not self._takes_one_more(machine)
@@ -196,7 +194,7 @@ class RentedPool:
     def _rent_one(self) -> None:
         key = f"dev-org-{self.offer.place}-{uuid.uuid4().hex[:12]}"
         reservation = self.money.reserve(key)
-        began = self._clock()
+        began = self.clock()
         try:
             name = self.sandbox.create(spec=self._spec(reservation), idempotency_key=key)
         except Exception:
@@ -220,7 +218,7 @@ class RentedPool:
 
     def _keep(self, machine: RentedMachine) -> None:
         """List the machine; one that holds nothing is due back at the next tick."""
-        machine.idle_since = self._clock()
+        machine.idle_since = self.clock()
         with self._changed:
             self.machines.append(machine)
 
@@ -245,13 +243,13 @@ class RentedPool:
             self.money.settle(reservation, None)
 
     def _give_back(self, machine: RentedMachine, *, why: str = "") -> None:
-        reason = why or f"no delivery for {int(self._clock() - machine.idle_since)} s"
+        reason = why or f"no delivery for {int(self.clock() - machine.idle_since)} s"
         try:
             cost = self.sandbox.end(machine.name)
         except Exception as error:  # noqa: BLE001 - it is still billed, so it is asked again
             self._tell("place.return_failed", machine, why=str(error))
             with self._changed:
-                machine.returning, machine.return_after = False, self._clock() + RETURN_RETRY_S
+                machine.returning, machine.return_after = False, self.clock() + RETURN_RETRY_S
             return
         with self._changed:
             self.machines = [other for other in self.machines if other is not machine]
@@ -263,7 +261,7 @@ class RentedPool:
 
     def _refused(self, error: Exception) -> None:
         with self._changed:
-            self._closed_until = self._clock() + CLOSED_S
+            self._closed_until = self.clock() + CLOSED_S
         why = error.reason if isinstance(error, SpendRefused) else f"{type(error).__name__}: {error}"
         self.on_event("place.refused", {"place": self.offer.place, "why": why, "closed_s": CLOSED_S})
 
