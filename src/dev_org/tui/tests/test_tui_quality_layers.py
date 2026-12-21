@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import gc
-import itertools
 import time
 from pathlib import Path
 from typing import Any
@@ -15,7 +13,7 @@ from textual.widgets import DataTable
 from dev_org.tui import screens
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
-from dev_org.tui.tests.test_top_key_speed import LOADED_BUDGET, PAUSE, ROUNDS
+from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_tui_quality_modules import DOC as KEPT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -184,23 +182,6 @@ def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of
             assert view.screen.query_one(QualityTab).view == LAYERS
         return took
 
-    best: list[float] = []
-    # Beside the full suite a key can stay slow for longer than the rounds last, as in
-    # test_top_key_speed: a still-slow key gets more rounds, a pause apart, within a budget.
-    deadline = time.monotonic() + LOADED_BUDGET
-    for round_ in itertools.count():
-        if round_ >= ROUNDS * 2 and time.monotonic() > deadline:
-            break
-        if round_ >= ROUNDS * 2:
-            time.sleep(PAUSE)
-        gc.collect()
-        gc.disable()
-        try:
-            took = asyncio.run(run())
-        finally:
-            gc.enable()
-        best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
-        if all(t < LIMIT for t in best):
-            break
+    best = best_of_rounds(run, LIMIT)
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
