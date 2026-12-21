@@ -2,22 +2,46 @@
 
 A retry once stopped after 2.5 of its 22 minutes with a one-line type error,
 and the draft was released without the engine ever seeing the failure. When
-more than a quarter of the engine's budget is left, the engine now gets the
-failing gate's output and one more turn before the draft is released.
+the delivery still has time for a short engine turn and one more run of the
+local checks, the engine now gets the failing gate's output and one more turn
+before the draft is released.
+
+The room is measured against the delivery's own budget (t-GH-2491). It was
+once measured against the engine's working budget, which already had the
+checks' time taken off, while the time spent also counted the checks: the
+checks were subtracted twice, and a delivery like PR #2488's never got its turn.
 """
 
 from __future__ import annotations
 
 from contextlib import suppress
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from dev_org.agents.protocol import EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-#: The share of the engine's budget that must be left for a hand-back turn.
-HANDBACK_SHARE = 0.25
+#: The shortest engine turn worth giving: less than this cannot fix and commit anything.
+HANDBACK_MIN_TURN_S = 120
+
+
+class Room(NamedTuple):
+    """The delivery's clock at a red check, all in seconds.
+
+    ``delivery_s`` is the delivery's whole budget, ``elapsed_s`` the time spent
+    since the engine started, and ``rerun_s`` the time the checks need to run
+    again after the turn (the time they just took).
+    """
+
+    delivery_s: int
+    elapsed_s: float
+    rerun_s: float = 0.0
+
+    @property
+    def turn_s(self) -> int:
+        """The seconds an engine turn may take and still leave the checks their re-run."""
+        return int(self.delivery_s - self.elapsed_s - self.rerun_s)
 
 
 def failed_gates(verification: dict[str, object]) -> list[dict[str, object]]:
@@ -28,9 +52,22 @@ def failed_gates(verification: dict[str, object]) -> list[dict[str, object]]:
     return [item for item in raw if isinstance(item, dict) and not item.get("passed")]
 
 
-def worth_a_turn(*, budget_s: int, elapsed_s: float) -> bool:
-    """Whether more than a quarter of the engine's budget is still left."""
-    return budget_s > 0 and budget_s - elapsed_s > budget_s * HANDBACK_SHARE
+def worth_a_turn(*, room: Room) -> bool:
+    """Whether the delivery's time left holds a useful turn plus a re-run of the checks."""
+    return room.delivery_s > 0 and room.turn_s >= HANDBACK_MIN_TURN_S
+
+
+def decision(room: Room, *, given: bool) -> dict[str, object]:
+    """The trace's word on a hand-back: given or skipped, why, and the numbers behind it."""
+    return {
+        "given": given,
+        "reason": "time left for a turn and a re-run" if given else "too little time left",
+        "delivery_budget_s": room.delivery_s,
+        "elapsed_s": round(room.elapsed_s),
+        "rerun_s": round(room.rerun_s),
+        "turn_s": room.turn_s,
+        "min_turn_s": HANDBACK_MIN_TURN_S,
+    }
 
 
 def handback_mandate(failed: list[dict[str, object]]) -> str:
@@ -43,28 +80,34 @@ def handback_mandate(failed: list[dict[str, object]]) -> str:
     return "\n\n".join(parts)
 
 
+def red_check_decision(verification: dict[str, object], room: Room) -> dict[str, object] | None:
+    """The trace's word on a red check's hand-back; None when the checks passed."""
+    if not failed_gates(verification):
+        return None
+    return decision(room, given=worth_a_turn(room=room))
+
+
 def hand_back_red_checks(
     verification: dict[str, object],
     *,
-    budget: tuple[int, float],
+    budget: Room,
     engine_turn: Callable[[str, int], object],
     republish: Sequence[Callable[[], object]],
     reverify: Callable[[], dict[str, object]],
 ) -> dict[str, object]:
     """Give the engine one turn on a red check, then the checks' new word.
 
-    ``budget`` is the engine's budget and the seconds already spent, both
-    in seconds. ``engine_turn`` runs the engine with a prompt and the seconds left;
-    each ``republish`` step runs in order (trailers, push), then
-    ``reverify`` runs the checks again. Green checks, or too little time,
-    return ``verification`` unchanged.
+    ``budget`` is the delivery's clock (:class:`Room`). ``engine_turn`` runs
+    the engine with a prompt and the seconds it may take; each ``republish``
+    step runs in order (trailers, push), then ``reverify`` runs the checks
+    again. Green checks, or too little time, return ``verification``
+    unchanged; :func:`red_check_decision` gives the trace the reason.
     """
-    budget_s, elapsed_s = budget
     failed = failed_gates(verification)
-    if not failed or not worth_a_turn(budget_s=budget_s, elapsed_s=elapsed_s):
+    if not failed or not worth_a_turn(room=budget):
         return verification
     with suppress(EngineError):  # a failed turn is not a new stop: the checks decide
-        engine_turn(handback_mandate(failed), int(budget_s - elapsed_s))
+        engine_turn(handback_mandate(failed), budget.turn_s)
     for step in republish:
         step()
     return reverify()

@@ -26,7 +26,7 @@ from dev_org.core import (
     retry_failures,
 )
 from dev_org.core.actual_files import record as record_actual_files
-from dev_org.core.checks_handback import hand_back_red_checks
+from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import endings, on_main
 from dev_org.core.delivery import messages as msg
@@ -245,9 +245,15 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         msg.mend_delivery_messages(self._history(), branch, mending)
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
+        checks_started = time.monotonic()
+        first = self._verify(branch=branch, external_id=run.external_id)
+        now = time.monotonic()
+        # Room counts the delivery's own budget, keeping the checks' re-run time (t-GH-2491).
+        room = Room(self.engine_budget_s, now - run.started, now - checks_started)
+        self._note_handback(run, red_check_decision(first, room))
         verification = hand_back_red_checks(  # a red check with time left goes back once (t-GH-1330)
-            self._verify(branch=branch, external_id=run.external_id),
-            budget=(run.budget, time.monotonic() - run.started),
+            first,
+            budget=room,
             engine_turn=lambda prompt, left: self.engine.deliver_issue(
                 task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
             ),
@@ -259,6 +265,22 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             task=task, attempt=attempt, external_id=run.external_id, verification=verification
         )
         return verified
+
+    def _note_handback(self, run: _Run, decided: dict[str, object] | None) -> None:
+        """Journal whether a red check went back to the engine, and why (t-GH-2491)."""
+        if decided is None:
+            return
+        self._emit(
+            {
+                "event_type": "delivery.checks_handback",
+                "task_id": run.task.id,
+                "attempt_id": run.attempt.id,
+                "external_id": run.external_id,
+                "source": "dev-org",
+                "occurred_at": datetime.now(UTC).isoformat(),
+                "payload": decided,
+            }
+        )
 
     def _ending(self, run: _Run, report: EngineReport | None, verified: _Verified) -> _Ending:
         """The one record of how this attempt ended (GIT-R15), and the pull request body it gives."""
