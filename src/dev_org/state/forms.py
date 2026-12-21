@@ -276,6 +276,11 @@ def scratch_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "work" / "scratch"
 
 
+def stats_cache_dir(root: Path | str | None = None) -> Path:
+    """The folder where ``dev-org stats`` keeps GitHub's last answers for a few minutes (issue #2431)."""
+    return _root(root) / "stats-cache"
+
+
 def attempt_tmp_dir(root: Path | str | None = None) -> Path:
     """The folder holding one ``TMPDIR`` folder per running attempt (issue #1803)."""
     return _root(root) / "tmp"

@@ -9,14 +9,13 @@ document, the only thing the Stats tab of ``dev-org top`` reads (TUI-1).
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, gh_auth, hub_repo, service
+from dev_org import cli_shell, cli_view, service
+from dev_org.commands import stats_github
 from dev_org.settings import load_limits
-from dev_org.tui import stats_checks, stats_series
+from dev_org.tui import stats_series
 
 if TYPE_CHECKING:
     import argparse
@@ -110,54 +109,9 @@ def configured_lanes() -> int:
         return 0
 
 
-def _gh_list(args: list[str]) -> list[dict[str, object]]:
-    """What a ``gh ... list --json`` prints for the hub's repository; empty when ``gh`` cannot answer."""
-    repo = hub_repo.hub_repository()
-    gh = shutil.which("gh")
-    if gh is None:
-        return []
-    try:
-        done = gh_auth.run_gh([gh, *args, "-R", repo], repo=repo, timeout=60)
-        got = json.loads(done.stdout) if done.returncode == 0 else []
-    except OSError, ValueError, subprocess.SubprocessError:
-        return []
-    return got if isinstance(got, list) else []
-
-
-def read_pull_requests() -> list[dict[str, object]]:
-    """The pull requests on GitHub with their merge times and branches."""
-    return _gh_list(
-        [
-            "pr",
-            "list",
-            "--state",
-            "all",
-            "--limit",
-            "700",
-            "--json",
-            "number,createdAt,mergedAt,closedAt,headRefName",
-        ]
-    )
-
-
-def read_ci_runs() -> list[dict[str, object]]:
-    """The runs of the ``checks`` workflow with their branch, start, end and conclusion (issue #1456).
-
-    Only that workflow: the short ``secrets`` and ``issue-check`` runs would
-    pull the median CI time towards zero.
-    """
-    return _gh_list(
-        [
-            "run",
-            "list",
-            "--workflow",
-            stats_checks.CHECKS_WORKFLOW,
-            "--limit",
-            "1000",
-            "--json",
-            "workflowName,headBranch,status,conclusion,createdAt,startedAt,updatedAt",
-        ]
-    )
+def read_github(since: datetime, now: datetime) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """The pull requests and ``checks`` runs since ``since``, asked at once, kept 5 minutes (issue #2431)."""
+    return stats_github.read_both(since, now)
 
 
 def merge_times(trace_merges: list[datetime], prs: Iterable[dict[str, object]]) -> list[datetime]:
@@ -216,17 +170,15 @@ def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str
     moment = now or datetime.now(UTC)
     since = window_start(moment, WINDOWS[window]) - LEAD_IN
     trace = service.CONFIG_DIR / "follow.jsonl"
+    # The span before the window is read too, for the box's comparison (issue #2146).
+    earliest = since - timedelta(hours=max(24, WINDOWS[window]))
+    prs, runs = read_github(earliest, moment)
     return stats_document(
         read_merge_events(trace, since),
-        read_pull_requests(),
+        prs,
         now=moment,
         window=window,
-        recorded=stats_series.Recorded(
-            # The span before the window is read too, for the box's comparison (issue #2146).
-            read_events(trace, since - timedelta(hours=max(24, WINDOWS[window]))),
-            configured_lanes(),
-            tuple(read_ci_runs()),
-        ),
+        recorded=stats_series.Recorded(read_events(trace, earliest), configured_lanes(), tuple(runs)),
     )
 
 
