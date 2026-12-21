@@ -36,6 +36,7 @@ class FakeGitHub:
         self.patches: dict[str, dict[str, str]] = {}
         self.calls: list[tuple[str, str]] = []
         self.comments: dict[str, list[str]] = {}
+        self.issue_labels: dict[str, tuple[str, ...]] = {}
 
     def add(self, number: str, files: list[str], *, labels: tuple[str, ...] = (), head: str = "a1") -> None:
         self.prs[number] = {
@@ -93,6 +94,14 @@ class FakeGitHub:
     def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
         del pr
         return []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return {"external_id": external_id, "labels": list(self.issue_labels.get(external_id, ()))}
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        if fields.get("state") == "closed":
+            self.calls.append(("close", external_id))
+            self.prs.pop(external_id, None)
 
 
 def _pass(github: FakeGitHub, state_path: Path, events: list[tuple[str, dict[str, object]]]) -> str | None:
@@ -322,3 +331,68 @@ def test_push_after_likeness_no_takes_it_off_and_waits_for_a_new_check(tmp_path:
     assert ("merge.waits_for_likeness", {"pr": "100", "file": "src/dev_org/tui/stats.py"}) in events
     board = BoardIssue(external_id="GH-99", title="Ratchet view", has_open_pr=True)
     assert sent_back_source(lambda: github)(board) is None
+
+
+def _refuse_again(github: FakeGitHub, head: str, comment: str) -> None:
+    """The delivery pushed ``head``; a person refused the new view too, with ``comment``."""
+    github.prs["100"]["head_sha"] = head
+    github.prs["100"]["labels"] = [REFUSED_LABEL]
+    github.comments["100"].append(comment)
+
+
+def test_second_likeness_refusal_closes_the_pr_and_keeps_its_branch(tmp_path: Path) -> None:
+    """Issue #2304: a PR refused twice is closed, its issue held for a split, its branch kept."""
+    github = FakeGitHub()
+    _refused_view_pr(github)
+    state = tmp_path / "likeness.json"
+    events: list[tuple[str, dict[str, object]]] = []
+    _pass(github, state, events)
+    github.prs["100"]["head_sha"] = "b2"
+    _pass(github, state, events)  # the push lifts the first refusal
+    _refuse_again(github, "b2", "Still a table: the demo shows bars per module.")
+
+    assert _pass(github, state, events) is None
+
+    assert ("close", "100") in github.calls
+    assert ("label needs:split", "GH-99") in github.calls
+    assert "100" not in github.prs  # no longer open, so its files hold nothing
+    assert not any(call == "delete branch" for call, _ in github.calls)
+    reason = "it was refused in the likeness check 2 times."
+    assert ("merge.likeness_let_go", {"pr": "100", "issue": "99", "reason": reason}) in events
+    assert reason in github.comments["100"][-1]
+    assert github.comments["GH-99"] == [github.comments["100"][-1]]
+
+
+def test_closing_comment_quotes_every_refusals_advice(tmp_path: Path) -> None:
+    """Issue #2304: the closing comment repeats each refusal's words, for the parts of the split."""
+    github = FakeGitHub()
+    _refused_view_pr(github)
+    state = tmp_path / "likeness.json"
+    _pass(github, state, [])
+    github.prs["100"]["head_sha"] = "b2"
+    _pass(github, state, [])
+    _refuse_again(github, "b2", "Still a table: the demo shows bars per module.")
+    _pass(github, state, [])
+
+    closing = github.comments["100"][-1]
+    assert "> The demo draws the Ratchet view as a chart, not a table." in closing
+    assert "> Still a table: the demo shows bars per module." in closing
+    assert closing.index("Refusal 1:") < closing.index("Refusal 2:")
+
+
+def test_refused_pr_whose_issue_needs_a_split_is_closed(tmp_path: Path) -> None:
+    """Issue #2304: a refused PR whose issue waits for a split is let go; nothing would redraw it."""
+    github = FakeGitHub()
+    _refused_view_pr(github)
+    state = tmp_path / "likeness.json"
+    events: list[tuple[str, dict[str, object]]] = []
+    _pass(github, state, events)  # first refusal: sent back as before
+    assert ("close", "100") not in github.calls
+
+    github.issue_labels["GH-99"] = ("needs:split",)
+    assert _pass(github, state, events) is None
+
+    assert ("close", "100") in github.calls
+    closing = github.comments["100"][-1]
+    assert "`needs:split`" in closing
+    assert "> The demo draws the Ratchet view as a chart, not a table." in closing
