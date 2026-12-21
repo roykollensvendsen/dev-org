@@ -444,10 +444,14 @@ dev_org.core.workspace
   -> dev_org.core.workspace_prepare [module]
   -> dev_org.state [module]
 dev_org.gateway
-  provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract
+  provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
   uses (not yet declared)
 dev_org.gateway.board_read
-  uses (not yet declared)
+  -> dev_org.core.board [module]
+  -> dev_org.core.delivery_error [module]
+  -> dev_org.core.labels [module]
+  -> dev_org.core.slice_parser [module]
+  -> dev_org.gateway [gateway@1]
 dev_org.gateway.github
   provides github-adapter@1 (protocol): dev_org.gateway.github.GitHubAdapter, dev_org.gateway.github.export_work_v1, dev_org.gateway.github.rebase_taking_main
   -> dev_org.core.board_states [module]

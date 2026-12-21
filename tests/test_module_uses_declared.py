@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import sys
 
-from tests.test_architecture import SRC, _dev_org_targets
+from tests.test_architecture import SRC, _dev_org_targets, undeclared_imports
 
 from dev_org.commands import modules as module_map
 
@@ -24,7 +24,7 @@ from dev_org.commands import modules as module_map
 FIRST_RECORDED = frozenset({"dev_org.agents", "dev_org.gateway", "dev_org.gateway.board_read"})
 
 #: The modules still allowed to leave their uses undeclared. Only ever shrinks.
-NOT_YET_DECLARED = frozenset({"dev_org.agents", "dev_org.gateway", "dev_org.gateway.board_read"})
+NOT_YET_DECLARED = frozenset({"dev_org.agents", "dev_org.gateway"})
 
 #: The command that prints a module's imports; ``{name}`` is the module.
 IMPORTS_COMMAND = "uv run python -m tests.test_module_uses_declared {name}"
@@ -120,6 +120,16 @@ def test_the_imports_command_prints_what_a_module_imports() -> None:
     names = imported_names("dev_org.gateway.board_read", module_map.read_modules(SRC))
     assert names, "the board reader imports some dev_org name"
     assert not any(module_map.within(name, "dev_org.gateway.board_read") for name in names)
+
+
+def test_the_board_reads_reach_the_gateway_only_through_its_contract() -> None:
+    # Issue #2338: the loop's board reads list their uses, and the local board
+    # and the dependency reads come only through the gateway contract's names.
+    modules = module_map.read_modules(SRC)
+    board_read = next(module for module in modules if module.name == "dev_org.gateway.board_read")
+    assert board_read.uses is not None
+    assert [use.label for use in board_read.uses if use.module == "dev_org.gateway"] == ["gateway@1"]
+    assert undeclared_imports(board_read.folder, modules) == []
 
 
 def main(argv: list[str]) -> int:
