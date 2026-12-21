@@ -2,7 +2,7 @@
 # implementation of the board, pull request and merge contracts.
 #
 # What it uses, read from its imports (issue #2321). The three core modules
-# are all core-common in dev_org.core.quality_profile, so none of them points
+# are all core-common in dev_org.core.quality.profile, so none of them points
 # up a layer. The gateway names are sibling helpers inside dev_org.gateway,
 # which a folder inside its provider may use. tests/test_architecture.py
 # refuses an import from this folder's code into any dev_org module not
