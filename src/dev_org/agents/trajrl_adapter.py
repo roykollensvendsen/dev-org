@@ -32,6 +32,7 @@ person-step, and no usage figure for a machine's cost was measured, so
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -86,6 +87,23 @@ _START = (
 #: plain). The name is derived from the idempotency key so the same key
 #: always returns the same machine, never a second owner.
 _NAME_SLUG = 8
+
+
+#: The subcommands that unlock a disk, and those that log in to the machine.
+_TAKES_PASSPHRASE = frozenset({"new"})
+_TAKES_SSH_KEY = frozenset({"new", "exec", "cp"})
+
+
+def _said(stdout: str) -> str:
+    """What a command wrote, out of ``exec --json``'s lines; anything else is kept as it is."""
+    said = b""
+    for line in stdout.splitlines():
+        try:
+            row = json.loads(line)
+            said += b"".join(base64.b64decode(row.get(name, "")) for name in ("stdout", "stderr"))
+        except ValueError, TypeError, AttributeError:
+            return stdout
+    return said.decode(errors="replace")
 
 
 def _machine_name(idempotency_key: str) -> str:
@@ -147,22 +165,19 @@ class TrajrlAdapter:
 
         Built from the pinned program path and the caller's own command-line
         arguments; ``--json`` sits right after the subcommand so the program's
-        answer is always its JSON verdict. A key or passphrase is carried
+        answer is always its JSON verdict. The program's own flags follow it,
+        ahead of a name or a ``--``, and only on the subcommands that take
+        them; behind ``--`` they would reach the machine's command. A key or passphrase is carried
         only as a *path* the program reads, never as a credential value inside
         the list.
         """
-        argv: list[str] = [str(self.run.program.path)]
-        if args:
-            argv.append(args[0])
-            argv.append("--json")
-            argv.extend(args[1:])
-        else:
-            argv.append("--json")
-        if self.run.passphrase_file is not None:
+        command = args[0]
+        argv = [str(self.run.program.path), command, "--json"]
+        if self.run.passphrase_file is not None and command in _TAKES_PASSPHRASE:
             argv += ["-passphrase-file", str(self.run.passphrase_file)]
-        if self.run.key_file is not None:
+        if self.run.key_file is not None and command in _TAKES_SSH_KEY:
             argv += ["-i", str(self.run.key_file)]
-        return argv
+        return [*argv, *args[1:]]
 
     def _run(
         self,
@@ -299,7 +314,7 @@ class TrajrlAdapter:
             )
         except subprocess.TimeoutExpired:
             return ExecResult(exit_code=124, timed_out=True, output_tail="")
-        return ExecResult(exit_code=done.returncode, timed_out=False, output_tail=done.stdout)
+        return ExecResult(exit_code=done.returncode, timed_out=False, output_tail=_said(done.stdout))
 
     def put(self, *, resource_id: str, local: Path, remote: str) -> None:
         """Copy a local file into the machine over its HTTPS API."""
