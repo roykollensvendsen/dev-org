@@ -115,27 +115,37 @@ def _follow_once(
         return _follow_recovery(trace, behind=False)
     events, latest, started_fresh = batch
     if not events:
-        # A durable store that holds nothing while the recovery trace has events
-        # is the torn/missing case (t-GH-619): show the recovery copy with a
-        # degradation banner instead of a silently empty timeline.
-        if _recovery_trace_has_events(trace):
-            return _follow_recovery(trace, behind=True)
-        if started_fresh:
-            print("dev-org follow: the event log is empty.")  # noqa: T201
-        return False, None
-    if events and _durable_behind_recovery(events[-1], trace):
+        return _follow_no_events(trace, started_fresh=started_fresh)
+    if _durable_behind_recovery(events[-1], trace):
         # The store is reachable but far behind the trace (a fresh or partial
         # store): show the recovery copy in the interim, never a stale timeline.
         return _follow_recovery(trace, behind=True)
-    if (
-        stop_task
-        and state is not None
-        and any(event.event_type == "cleanup.done" and event.task_id == stop_task for event in events)
-    ):
+    if state is not None and _delivery_finished(events, stop_task):
         state.ended = True
     identity = _print_follow_batch(events, started_fresh=started_fresh, watch=watch, state=state)
     _write_follow_cursor_path(cursor_path, latest)
     return True, identity
+
+
+def _follow_no_events(trace: pathlib.Path, *, started_fresh: bool) -> tuple[bool, None]:
+    """Answer a refresh for which the durable log had no events.
+
+    A durable store that holds nothing while the recovery trace has events is
+    the torn/missing case (t-GH-619): show the recovery copy with a degradation
+    banner instead of a silently empty timeline.
+    """
+    if _recovery_trace_has_events(trace):
+        return _follow_recovery(trace, behind=True)
+    if started_fresh:
+        print("dev-org follow: the event log is empty.")  # noqa: T201
+    return False, None
+
+
+def _delivery_finished(events: list[Event], stop_task: str | None) -> bool:
+    """Whether the batch holds the ``cleanup.done`` of the task a pane watches."""
+    if not stop_task:
+        return False
+    return any(event.event_type == "cleanup.done" and event.task_id == stop_task for event in events)
 
 
 def _recovery_trace_has_events(trace: pathlib.Path) -> bool:
@@ -247,36 +257,61 @@ def _print_follow_batch(
     steps = _collapse_steps(events)
     identity = steps[-1].identity if steps else None
     lines = _fitted_lines(_render_follow_lines(events, prior=prior), wrap=not watch)
+    summary = f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}"
     if not watch:
-        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}")  # noqa: T201
-        for line in lines:
-            print(line)  # noqa: T201
+        _print_lines([summary, *lines])
         return identity
-
-    # Live mode: show the summary once, then keep the last line in place as it
-    # advances. The foreground loop clears the spinner line before each refresh,
-    # so the summary is the first thing an empty terminal shows.
     if state is None:
         state = _FollowWatchState()
     _merge_follow_context(state, events)
+    _print_live(state, summary, lines, identity)
+    return identity
+
+
+def _print_lines(lines: list[str]) -> None:
+    """Print each line on its own row."""
+    for line in lines:
+        print(line)  # noqa: T201
+
+
+def _print_live(
+    state: _FollowWatchState, summary: str, lines: list[str], identity: tuple[object, ...] | None
+) -> None:
+    """Show the summary once, then keep the last line in place as it advances.
+
+    The foreground loop clears the spinner line before each refresh, so the
+    summary is the first thing an empty terminal shows.
+    """
     if not state.summary_shown:
-        print(f"dev-org follow: {len(events)} event(s) {what} ({len(steps)} distinct step(s)){read}")  # noqa: T201
+        _print_lines([summary])
         state.summary_shown = True
     if identity is not None and identity == _follow_last_identity.get() and lines:
-        # A continuation of the step already on screen: rewrite its line in
-        # place, padding with spaces so a shorter new line cannot leave stale
-        # trailing characters from the longer previous one.
-        new_line = lines[-1]
-        pad = max(0, state.lines_shown - len(new_line))
-        sys.stdout.write("\r" + new_line + " " * pad + "\r")
-        sys.stdout.flush()
-        state.lines_shown = len(new_line)
-    else:
-        for line in lines:
-            print(line)  # noqa: T201
-        state.lines_shown = len(lines[-1]) if lines else 0
-        _follow_last_identity.set(identity)
-    return identity
+        _rewrite_last_line(state, lines[-1])
+        return
+    _print_lines(lines)
+    state.lines_shown = len(lines[-1]) if lines else 0
+    _follow_last_identity.set(identity)
+
+
+def _rewrite_last_line(state: _FollowWatchState, new_line: str) -> None:
+    """Rewrite the line of the step already on screen, in place.
+
+    It is padded with spaces so a shorter new line cannot leave stale trailing
+    characters from the longer previous one.
+    """
+    pad = max(0, state.lines_shown - len(new_line))
+    sys.stdout.write("\r" + new_line + " " * pad + "\r")
+    sys.stdout.flush()
+    state.lines_shown = len(new_line)
+
+
+#: What the live watch remembers from each kind of event: the payload's keys,
+#: and the types a value must have to be believed.
+_REMEMBERED: dict[str, dict[str, tuple[type, ...]]] = {
+    "loop.picked": {"lane": (str,)},
+    "session.started": {"node": (str,), "model": (str,)},
+    "pr.opened": {"pr": (int, str)},
+}
 
 
 def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None:
@@ -292,21 +327,14 @@ def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None
     for event in events:
         if not event.task_id or not isinstance(event.payload, dict):
             continue
-        payload = event.payload
         key = (event.task_id, event.attempt_id)
-        held = state.lanes.setdefault(key, {})
-        if event.event_type == "loop.picked":
-            if isinstance(payload.get("lane"), str):
-                held["lane"] = str(payload["lane"])
-        elif event.event_type in ("loop.delivered", "loop.failed"):
+        if event.event_type in ("loop.delivered", "loop.failed"):
             state.lanes.pop(key, None)
-        elif event.event_type == "session.started":
-            if isinstance(payload.get("node"), str):
-                held["node"] = str(payload["node"])
-            if isinstance(payload.get("model"), str):
-                held["model"] = str(payload["model"])
-        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
-            held["pr"] = str(payload["pr"])
+            continue
+        held = state.lanes.setdefault(key, {})
+        for name, types in _REMEMBERED.get(event.event_type, {}).items():
+            if isinstance(event.payload.get(name), types):
+                held[name] = str(event.payload[name])
 
 
 def follow_lookback(
