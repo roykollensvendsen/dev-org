@@ -11,7 +11,9 @@ operator kept whole never being offered.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
+from datetime import UTC, datetime
 
 import pytest
 
@@ -27,6 +29,9 @@ from dev_org.core.split import (
     propose_a_split,
     splits_to_offer,
 )
+from dev_org.core.split.proposal import proposal_to_dict
+from dev_org.core.split.render import render_answered_comment, render_timeout_split_note
+from dev_org.core.verdicts import CriterionVerdict
 
 LARGE_TITLE = "The orders page needs an export that also totals by customer and day"
 FOUR_BODY = """## Why
@@ -322,3 +327,163 @@ def test_the_loop_runs_the_split_proposal_step_best_effort():
     )
     loop.run(max_cycles=1, interval_s=0)
     assert any(kind == "loop.split_proposal_failed" for kind, _ in broken_events)
+
+
+# -- the answered comment and the time-out note, pinned word for word ------
+
+PINNED_WHEN = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
+TWO_PARTS = SplitProposal(
+    kind="split",
+    parts=(
+        SplitPart(part=1, criteria=(1, 2), issue=17),
+        SplitPart(
+            part=2,
+            criteria=(3,),
+            title="Totals by day",
+            depends_on_parts=(1,),
+            expected_files=("shop/totals.py",),
+        ),
+    ),
+)
+THREE_PARTS = SplitProposal(
+    kind="split",
+    parts=(
+        SplitPart(part=1, criteria=(1,), issue=17, keeps_pr=40),
+        SplitPart(part=2, criteria=(2, 3), title="Export", depends_on=(9,)),
+        SplitPart(part=3, criteria=(4,), title="Totals", depends_on_parts=(2,), depends_on=(9,)),
+    ),
+)
+PINNED_VERDICTS = (
+    CriterionVerdict(n=1, text="One.", kind="checked", evidence="Proven by a test."),
+    CriterionVerdict(n=2, text="Two.", kind="claimed", evidence="Claimed."),
+    CriterionVerdict(n=3, text="Three.", kind="unmet", evidence="Not done."),
+    CriterionVerdict(n=4, text="Four.", kind="unmet", evidence="Not done."),
+)
+
+ANSWERED_TWO = """**Answered.** The operator approved the split of #17 on 2 Dec at 09:31 UTC.
+#17 keeps criteria 1 and 2, and the new #31 takes criteria 3.
+
+The next attempt on #17 goes on from the branch of draft pull request #30.
+
+<!-- devorg:answered -->
+"""
+
+ANSWERED_THREE = """**Answered.** The operator approved the split of #17 on 2 Dec at 09:31 UTC.
+#17 keeps criteria 1, the new #31 takes criteria 2 and 3, and the new #32 takes criteria 4.
+
+The next attempt on #17 goes on from the branch of draft pull request #40.
+#31 depends on #9, so it waits until #9 is merged.
+#32 depends on #31, so it waits until #31 is merged.
+#32 depends on #9, so it waits until #9 is merged.
+
+<!-- devorg:answered -->
+"""
+
+TIMEOUT_TWO = """**Needs you: a split.** #17 ran out of time, with 2 of 3 criteria met. CI was
+red. Read the proposed split below, then say yes with `dev-org approve 17`.
+
+Attempt 3 ran out of time on 2 Dec at 09:31 UTC. Its work is kept in draft pull
+request #30. Nothing runs on #17 before you answer.
+
+Where the three criteria stand:
+
+1. One.
+   Proven by a test.
+2. Two.
+   Claimed.
+3. Three.
+   Not done.
+
+Proposed split, into two slices:
+
+- #17 keeps criteria 1 and 2.
+  Its next attempt goes on from the branch of pull request #30.
+- A new slice takes criteria 3, with priority 2, and depends on part 1:
+  "Totals by day"
+  Expected files: `shop/totals.py`.
+
+To split another way: edit the issues yourself, then take off `needs:split`.
+
+Say yes on the hub:
+
+    dev-org approve 17
+
+"""
+
+TIMEOUT_THREE = """**Needs you: a split.** #17 ran out of time, with 2 of 4 criteria met. Read the
+proposed split below, then say yes with `dev-org approve 17`.
+
+It ran out of time on 2 Dec at 09:31 UTC. Its work is kept in draft pull request
+#30. Nothing runs on #17 before you answer.
+
+Where the four criteria stand:
+
+1. One.
+   Proven by a test.
+2. Two.
+   Claimed.
+3. Three.
+   Not done.
+4. Four.
+   Not done.
+
+Proposed split, into three slices:
+
+- #17 keeps criteria 1.
+  Its next attempt goes on from the branch of pull request #40.
+- A new slice takes criteria 2 and 3, and depends on #9:
+  "Export"
+- A new slice takes criteria 4, and depends on #9 and part 2:
+  "Totals"
+
+To split another way: edit the issues yourself, then take off `needs:split`.
+
+Say yes on the hub:
+
+    dev-org approve 17
+
+"""
+
+
+@pytest.mark.parametrize(
+    ("proposal", "created", "expected"),
+    [(TWO_PARTS, {2: 31}, ANSWERED_TWO), (THREE_PARTS, {2: 31, 3: 32}, ANSWERED_THREE)],
+)
+def test_answered_comment_text_is_pinned_for_two_and_three_parts(
+    proposal: SplitProposal, created: dict[int, int], expected: str
+) -> None:
+    """The answered comment of a two- and a three-part split stays word for word."""
+    text = render_answered_comment(
+        issue=17, proposal=proposal, created=created, kept_part=1, pr=30, when=PINNED_WHEN
+    )
+    assert text == expected
+
+
+def _pinned_timeout_note(proposal: SplitProposal) -> str:
+    """The time-out note of a pinned proposal, with the facts each case uses."""
+    if proposal is TWO_PARTS:
+        return render_timeout_split_note(
+            issue=17,
+            verdicts=PINNED_VERDICTS[:3],
+            proposal=proposal,
+            pr=30,
+            priority=2,
+            attempt=3,
+            when=PINNED_WHEN,
+            checks_note="CI was red",
+        )
+    return render_timeout_split_note(
+        issue=17, verdicts=PINNED_VERDICTS, proposal=proposal, pr=30, when=PINNED_WHEN
+    )
+
+
+@pytest.mark.parametrize(("proposal", "expected"), [(TWO_PARTS, TIMEOUT_TWO), (THREE_PARTS, TIMEOUT_THREE)])
+def test_timeout_split_note_text_is_pinned_for_two_and_three_parts(
+    proposal: SplitProposal, expected: str
+) -> None:
+    """The time-out note's words stay the same, and its JSON is the proposal's own."""
+    prose, fence = _pinned_timeout_note(proposal).split("```json\n")
+    block, tail = fence.split("```\n")
+    assert prose == expected
+    assert json.loads(block) == proposal_to_dict(proposal)
+    assert tail == "\n<!-- devorg:split -->\n"
