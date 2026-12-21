@@ -211,3 +211,65 @@ def test_the_tab_draws_time_in_checks_and_the_four_stages(tmp_path: pathlib.Path
     target = picture_folder.folder()
     for name, svg in shots.items():
         (target / f"stats-{name}.svg").write_text(svg)
+
+
+def test_the_indexed_local_checks_give_each_delivery_what_a_full_scan_gives() -> None:
+    rows = [
+        *ROWS,
+        ev("delivery.checks_measured", 140, "a", checks_time_s=60),
+        ev("delivery.checks_measured", 130, "b", checks_time_s=300),
+        ev("delivery.checks_measured", 20, "a", checks_time_s=900),  # after task a's PR: not counted
+    ]
+    index = stats_checks.local_index(rows)
+    for task in ("a", "b", "c"):
+        for picked, opened in ((150, 120), (140, 125), (200, 10)):
+            lo, hi = NOW - timedelta(minutes=picked), NOW - timedelta(minutes=opened)
+            scan = [m for t, w, m in stats_checks.local_checks(rows) if t == task and lo <= w <= hi]
+            assert stats_checks.local_minutes(index, task, lo, hi) == (scan[-1] if scan else 0.0)
+
+
+def test_the_document_for_a_fixed_trace_keeps_its_stage_minutes(tmp_path: pathlib.Path) -> None:
+    stages = _doc(tmp_path)["stages"]
+    # Task a's 90 minutes, split as before the lookup was indexed, all in the last block.
+    last = {key: stages[key][-1] for key in ("engine_min", "local_min", "ci_min", "wait_min", "merged")}
+    assert last == {"engine_min": 22.0, "local_min": 8.0, "ci_min": 8.0, "wait_min": 52.0, "merged": 1}
+    assert sum(stages["merged"]) == 1
+
+
+def test_skipping_lines_before_the_lead_in_gives_the_same_events_as_the_full_parse(
+    tmp_path: pathlib.Path,
+) -> None:
+    rows = [ev("loop.picked", ago, "t", lane=1) for ago in range(3000, 0, -97)]
+    rows += [ev("delivery.checks_measured", ago, "t", checks_time_s=60) for ago in range(2900, 0, -131)]
+    trace = tmp_path / "follow.jsonl"
+    lines = [json.dumps(r) + "\n" for r in rows] + ['{"event_type": "loop.picked", broken\n']
+    trace.write_text("".join(lines))
+    since = NOW - timedelta(minutes=1500)
+    full = [
+        r
+        for r in rows
+        if datetime.fromisoformat(str(r["occurred_at"])) >= since and r["event_type"] in stats_series.WANTED
+    ]
+    assert stats_cmd.read_events(trace, since) == full
+    assert full
+
+
+def test_a_timed_out_stats_command_says_so_and_after_how_long(monkeypatch: Any) -> None:
+    async def too_slow(awaitable: Any, **_limit: float) -> Any:
+        awaitable.close()
+        raise TimeoutError
+
+    class Quiet:
+        async def communicate(self) -> tuple[bytes, bytes]:
+            return b"", b""
+
+    async def spawn(*_argv: object, **_kw: object) -> Quiet:
+        return Quiet()
+
+    monkeypatch.setattr(stats_tab.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(stats_tab.asyncio, "wait_for", too_slow)
+    doc = asyncio.run(stats_tab.read_stats("24h"))
+    assert doc == {stats_tab.TIMED_OUT: stats_tab.READ_TIMEOUT_S}
+    note = stats_tab.empty_note(doc)
+    assert "timed out after 120 s" in note
+    assert stats_tab.empty_note({}) == "No stats document could be read."
