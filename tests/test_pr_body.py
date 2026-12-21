@@ -389,3 +389,70 @@ def test_a_rebuilt_text_that_still_fails_opens_as_a_draft_with_its_faults() -> N
 
     assert draft
     assert "so it opens as a draft: BLOCK: no Made by: line" in body
+
+
+class _VerdictWriter(_TitleWriter):
+    """The body writer, fed one criterion's verdict and one check's result."""
+
+    def body_for(self, evidence: str, verification: dict[str, object]) -> str:
+        """The whole body for one criterion carrying ``evidence``."""
+        criterion = CriterionEvidence(n=1, text="The cart total includes shipping", evidence=evidence)
+        return self._pr_body(
+            external_id="GH-2235",
+            branch="deliver/GH-2235",
+            title="Improve the docs",
+            report=None,
+            verification=verification,
+            verified_head="abc1234def",
+            outcome=attempt_outcome(evidence=(criterion,)),
+            budget_s=600,
+        )
+
+
+#: Each verdict's evidence line, and the box it gives (issue #2382: the text stays as on main).
+VERDICT_LINES = {
+    "met": ("Checked: `test_cart_total` passed.", "x"),
+    "not-met": ("Not met: `test_cart_total` failed.", " "),
+    "claimed": ("Claimed: `test_cart_total` passed; the checks did not.", " "),
+    "skipped": ("Skipped here: `test_cart_total` was skipped: needs a database; CI decides.", " "),
+}
+
+
+@pytest.mark.parametrize("verdict", sorted(VERDICT_LINES))
+def test_each_verdict_reads_in_the_body_as_on_main(verdict: str) -> None:
+    """Criterion 2 of issue #2382: met, not met, claimed and skipped keep their text and box."""
+    line, box = VERDICT_LINES[verdict]
+
+    body = _VerdictWriter().body_for(line, CHECKS_PASSED)
+
+    criteria = body.split("## Acceptance criteria\n\n", 1)[1].split("\n\n", 1)[0]
+    assert criteria == f"- [{box}] 1. The cart total includes shipping.\n      {line}"
+
+
+#: The checked part for each local check result, as main writes it.
+CHECKED_TEXTS: dict[str, tuple[dict[str, object], str]] = {
+    "passed": (
+        {"results": [{"command": "dev-org check", "passed": True, "elapsed_s": 42}], "budget_s": 900},
+        (
+            "- Local checks at abc1234: `dev-org check`: passed (42s).\n"
+            "Verification bound: 900s (derived from the suite's measured duration). This run measured 42s."
+        ),
+    ),
+    "failed": (
+        {"results": [{"command": "dev-org check", "passed": False, "tail": ["boom"]}]},
+        "- Local checks at abc1234: `dev-org check`: FAILED.\n\n```text\nboom\n```\n",
+    ),
+    "not-run": ({"results": []}, "Local checks: not run."),
+}
+
+
+@pytest.mark.parametrize("result", sorted(CHECKED_TEXTS))
+def test_each_check_result_reads_in_the_body_as_on_main(result: str) -> None:
+    """Criterion 2 of issue #2382: the part saying how it was checked keeps its text."""
+    verification, expected = CHECKED_TEXTS[result]
+    met = VERDICT_LINES["met"][0]
+
+    body = _VerdictWriter().body_for(met, verification)
+
+    checked = body.split("## How it was checked\n", 1)[1].split("\n## ", 1)[0]
+    assert checked.rstrip("\n") == expected.rstrip("\n")
