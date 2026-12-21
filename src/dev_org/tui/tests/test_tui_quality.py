@@ -15,8 +15,8 @@ from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as core_quality
 from dev_org.core.quality import jobs as quality_jobs
+from dev_org.core.quality import measure as core_quality
 from dev_org.tui import quality_head, screens
 from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
