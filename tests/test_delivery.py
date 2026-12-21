@@ -793,6 +793,26 @@ def test_the_pr_body_why_skips_slice_metadata_and_reads_the_why_heading() -> Non
     assert "never says more than is known" in why
 
 
+def test_the_pr_body_why_reads_a_why_heading_that_is_the_last_section() -> None:
+    """A ``## Why`` heading at the end of the body still gives its paragraph.
+
+    With no later section to stop at, the paragraph under the heading is the
+    intent, not the plain paragraph that opens the body (issue #2394).
+    """
+    issue = {
+        "title": "Keep the reason",
+        "body": (
+            "Part of epic #1608\n\n"
+            "An opening note about the context.\n\n"
+            "## Acceptance criteria\n\n"
+            "- [ ] It works\n\n"
+            "## Why\n\n"
+            "The reason sits at the very end of this body."
+        ),
+    }
+    assert _why(issue) == "The reason sits at the very end of this body."
+
+
 def test_the_pr_body_why_falls_back_to_the_title() -> None:
     """A body with no meaningful paragraph falls back to the title."""
     assert _why({"title": "Fix it", "body": "<!-- only a comment -->"}) == "Fix it"
