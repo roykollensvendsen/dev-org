@@ -22,6 +22,12 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from dev_org.core.ci_rerun_skip import (
+    RERUN_REFUSED_EVENT,
+    RERUN_SKIPPED_EVENT,
+    already_failed_locally,
+    permission_refused,
+)
 from dev_org.core.ci_unreachable import (
     NEEDS_YOU,
     UNREACHABLE_EVENT,
@@ -111,6 +117,8 @@ class CiHandback:
     #: ``stuck`` is told ``(pr, comment)`` to put it in Needs you once its reruns are spent.
     unreachable: UnreachableReruns | None = None
     stuck: Callable[[str, str], None] | None = None
+    #: The tests the PR's delivery saw fail in its own checks; those skip the rerun (issue #2283).
+    local_failures: Callable[[RedRun], Iterable[str]] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
@@ -131,7 +139,7 @@ class CiHandback:
         if self._mains(red):
             self._handled.add(key)
             return None
-        reran = self._reran(red)  # a refused rerun raises, so the red run is asked about again
+        reran = self._reran(red)  # only a burst-limited rerun raises, so the red run is asked again
         self._handled.add(key)
         return None if reran else self._hand_back(red, issue.external_id)
 
@@ -167,9 +175,28 @@ class CiHandback:
         if head in self._rerun_heads:
             self._trace(FAILED_AGAIN_EVENT, red)
             return False
-        self.rerun(red)
+        if self._failed_locally(red):
+            return False
+        try:
+            self.rerun(red)
+        except (OSError, RuntimeError, ValueError) as error:
+            if not permission_refused(error):
+                raise  # a burst limit or a lost connection: the red run is asked about again
+            self._trace(RERUN_REFUSED_EVENT, red, reason=f"GitHub refused the rerun: {error}")
+            return False
         self._rerun_heads.add(head)
         self._trace(RERUN_EVENT, red)
+        return True
+
+    def _failed_locally(self, red: RedRun) -> bool:
+        """Whether the delivery's own checks already failed every test this run failed (issue #2283)."""
+        if self.local_failures is None:
+            return False
+        if not already_failed_locally(failing_tests(red.log), self.local_failures(red)):
+            return False
+        self._trace(
+            RERUN_SKIPPED_EVENT, red, reason="these tests already failed in the delivery's own checks"
+        )
         return True
 
     def _trace(self, event: str, red: RedRun, **extra: object) -> None:
