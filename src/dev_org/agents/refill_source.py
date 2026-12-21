@@ -24,6 +24,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.agents.refill_hotspots import HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
 from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, DraftMend, free_ready, plan_mended, refill
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
@@ -58,6 +59,12 @@ at most {files_max} expected files, and always a "## Depends on" list (write
 Module map:
 
 {module_map}
+
+The top of the quality hotspot list, with each module's functions over
+complexity 10. Code quality comes first: when the epics hold too few slices,
+the refill files a cleanup for a hotspot no other work touches.
+
+{hotspots}
 
 Open epics:
 
@@ -116,6 +123,8 @@ class Drafted:
 
     candidates: tuple[Candidate, ...] = ()
     already_done: tuple[Candidate, ...] = ()
+    #: The top of the hotspot list the brief named, for a cleanup when the epics run dry (issue #2343).
+    hotspots: tuple[Hotspot, ...] = ()
 
 
 def on_main(path: str) -> bool:
@@ -156,6 +165,8 @@ class RefillSource:
     ask: Callable[[str], str]
     module_map: Callable[[], str]
     exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
+    #: The quality hotspot list, worst first; the caller reads it (issue #2343).
+    hotspots: Callable[[], Sequence[Hotspot]] = tuple
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
         """Draft slices for the epics, dropping one whose new target main already has.
@@ -166,7 +177,10 @@ class RefillSource:
         """
         listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
         module_map = self.module_map()
-        brief = REFILL_BRIEF.format(module_map=module_map, epics=listed, **TRIAGE_LIMITS)
+        top = tuple(self.hotspots())[:HOTSPOT_TOP]
+        brief = REFILL_BRIEF.format(
+            module_map=module_map, epics=listed, hotspots=hotspot_lines(top), **TRIAGE_LIMITS
+        )
         kept, done = self._sort(self.ask(brief))
         if done and not kept:
             remaining = remaining_modules(module_map, self.exists_on_main or on_main)
@@ -179,7 +193,7 @@ class RefillSource:
             more, more_done = self._sort(self.ask(brief))
             kept = [c for c in more if c.title not in done_titles]
             done += more_done
-        return Drafted(tuple(kept), tuple(done))
+        return Drafted(tuple(kept), tuple(done), top)
 
     def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
         """The engine's second draft of a slice the ready-check refused, or None (issue #2291)."""
@@ -233,4 +247,5 @@ class RefillStep:
         plan = plan_mended(
             issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=self.mend
         )
+        plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, self.mend)
         return refill(plan, self.file_issue, self.emit, already_done=drafted.already_done)
