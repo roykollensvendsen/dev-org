@@ -280,12 +280,14 @@ def watched_pass(
     adapter: object,
     run_once: Callable[[Sequence[Mapping[str, object]]], Any],
     record: Callable[[str, dict[str, object]], None] | None,
+    now: datetime | None = None,
 ) -> str:
     """Hold terminal-view PRs, run one merge pass, then check the rules on its snapshots.
 
     The answer is the pass's reason with the held PRs named after it, as before.
     A merge service without an event sink still keeps the stall memory, so
-    ``dev-org needs`` shows the stalls even when no event is written.
+    ``dev-org needs`` shows the stalls even when no event is written. ``now``
+    is the pass's clock, given only by a replay of a recorded trace (issue #2515).
     """
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
     # The rules are checked on the queue's own order, so a relief never hides its own stall.
@@ -299,7 +301,7 @@ def watched_pass(
         if event == "flow.stalled":
             stalls.append(payload)
 
-    answer = watch_pass(shaped, merge_pass.waiting_text(reason, shaped), noting)
+    answer = watch_pass(shaped, merge_pass.waiting_text(reason, shaped), noting, now)
     # each new stall becomes a lesson on the board; best-effort, never fails the pass
     stall_lesson.file_lessons(stalls, adapter, sink)
     return answer
