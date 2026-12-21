@@ -18,6 +18,8 @@ from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from dev_org.core.board_loop.engine_lanes import EngineLanes
+
 
 class IssueSelection:
     """The board loop's selection rules, mixed into :class:`BoardLoop`.
@@ -31,6 +33,8 @@ class IssueSelection:
     keep_board: Callable[[list[BoardIssue]], None] | None
     held_issues: Callable[[], Mapping[str, str]] | None
     review_retry: ReviewRetry | None
+    engine_lanes: EngineLanes | None
+    _lane_engines: dict[str, str]
     _started: set[str]
     _round: int
     _first_seen: dict[str, int]
@@ -118,7 +122,11 @@ class IssueSelection:
         if issue.external_id in self._started:
             return False
         held_until = self._retry_at.get(issue.external_id)
-        return held_until is None or self._round >= held_until
+        if held_until is not None and self._round < held_until:
+            return False
+        # An issue whose engine has every lane busy waits for one (issue #2498).
+        lanes = self.engine_lanes
+        return lanes is None or lanes.has_lane(issue, self._lane_engines.values())
 
     def _select_candidate(self) -> tuple[list[BoardIssue] | None, BoardIssue | None]:
         """One look: fetch the board and pick one clear eligible issue, or None.

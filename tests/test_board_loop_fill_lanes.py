@@ -17,8 +17,10 @@ import time
 
 from tests.test_board_loop import issue
 
+from dev_org import engine_choice
 from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_loop.engine_lanes import EngineLanes
 from dev_org.core.board_loop.lanes import overlapping_issues
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
 
@@ -287,3 +289,86 @@ def test_the_fresh_loop_takes_the_letters_the_draining_loop_does_not_hold(tmp_pa
     """Issue #2495 AC3: a draining loop on a, b and c leaves the fresh loop's delivery on d."""
     _drain(tmp_path, ["1", "2", "3"])
     assert _fresh_cycle(_board(5), tmp_path, max_concurrent=4) == ["d"]
+
+
+def _engine_cycle(board, *, engine_lanes, max_concurrent):
+    """Run one cycle with per-engine lanes; return the started ids per engine."""
+    release = threading.Event()
+    started: list[str] = []
+    lock = threading.Lock()
+
+    def deliver(chosen):
+        with lock:
+            started.append(chosen.external_id)
+        release.wait(timeout=5)
+
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=deliver,
+        on_event=lambda _k, _p: None,
+        max_concurrent=max_concurrent,
+        engine_lanes=engine_lanes,
+    )
+    try:
+        loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    finally:
+        release.set()
+    by_id = {item.external_id: item for item in board}
+    by_engine: dict[str, list[str]] = {}
+    for name in sorted(started):
+        by_engine.setdefault(engine_lanes.engine_for(by_id[name]), []).append(name)
+    return by_engine
+
+
+def _labelled_board(count: int, label: str, first: int) -> list:
+    return [
+        issue(str(n), labels=("prio:1", label), body=f"## Expected files\n- src/m{n}.py\n")
+        for n in range(first, first + count)
+    ]
+
+
+def test_each_engine_fills_only_its_own_lanes():
+    """Issue #2498 AC1: four Claude Code and two DeepSeek lanes start six at most, four and two."""
+    board = _labelled_board(6, "engine:claude-code", 1) + _labelled_board(5, "engine:deepseek", 20)
+    lanes = EngineLanes(
+        counts={"claude-code": 4, "deepseek": 2},
+        engine_for=lambda i: "claude-code" if "engine:claude-code" in i.labels else "deepseek",
+    )
+    by_engine = _engine_cycle(board, engine_lanes=lanes, max_concurrent=lanes.total())
+    assert len(by_engine["claude-code"]) == 4
+    assert len(by_engine["deepseek"]) == 2
+
+
+def test_an_issue_for_a_full_engine_waits_for_its_lane():
+    """Issue #2498 AC1: with the DeepSeek lanes full, a third DeepSeek issue starts nothing."""
+    board = _labelled_board(3, "engine:deepseek", 1)
+    lanes = EngineLanes(counts={"claude-code": 4, "deepseek": 2}, engine_for=lambda _i: "deepseek")
+    by_engine = _engine_cycle(board, engine_lanes=lanes, max_concurrent=lanes.total())
+    assert by_engine == {"deepseek": ["1", "2"]}
+
+
+def test_unfinished_deepseek_issue_takes_a_claude_code_lane():
+    """Issue #2498 AC2: an issue DeepSeek left unfinished is handed to a Claude Code lane."""
+    ledger = {"1": [{"engine": "deepseek", "outcome": "partial"}], "2": [], "3": []}
+
+    def engine_for(chosen) -> str:
+        return engine_choice.choose_engine(
+            labels=chosen.labels,
+            configured="deepseek",
+            attempts=ledger[chosen.external_id],
+            claude_today=0,
+            claude_cap=10,
+        ).engine
+
+    board = _labelled_board(3, "ready", 1)
+    lanes = EngineLanes(counts={"claude-code": 1, "deepseek": 1}, engine_for=engine_for)
+    by_engine = _engine_cycle(board, engine_lanes=lanes, max_concurrent=lanes.total())
+    assert by_engine == {"claude-code": ["1"], "deepseek": ["2"]}
+
+
+def test_without_engine_counts_the_loop_runs_running_at_once_lanes():
+    """Issue #2498 AC3: no per-engine counts keeps ``running_at_once`` lanes, whatever the labels."""
+    board = _labelled_board(3, "engine:claude-code", 1) + _labelled_board(3, "engine:deepseek", 10)
+    starts, started = _cycle_on(board, max_concurrent=2)
+    assert starts == 2
+    assert started == ["1", "2"]

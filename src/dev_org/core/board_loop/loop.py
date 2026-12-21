@@ -67,6 +67,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
 
     from dev_org.core.already_on_main import AlreadyOnMain
+    from dev_org.core.board_loop.engine_lanes import EngineLanes
     from dev_org.core.log import LoopLog
     from dev_org.core.review_retry import ReviewRetry
 
@@ -161,6 +162,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         writing_code: Callable[[BoardIssue], bool] | None = None,
         on_draining: Callable[[list[BoardIssue], list[str]], None] | None = None,
         held_lanes: Callable[[], Collection[str]] | None = None,
+        engine_lanes: EngineLanes | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -336,6 +338,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         self.writing_code, self.on_draining = writing_code, on_draining
         #: The lane letters a draining loop beside this one still holds (issue #2495).
         self.held_lanes, self._handing_off = held_lanes, False
+        #: Each engine's own lane count, and the engine of each running lane (issue #2498).
+        self.engine_lanes, self._lane_engines = engine_lanes, {}
         self._clock = clock if clock is not None else time.monotonic
         self._split_cadence = SplitCadence(self._clock)
         #: The open-board peers of the last look, reused to fill more lanes.
