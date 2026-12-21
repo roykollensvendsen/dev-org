@@ -19,6 +19,12 @@ def test_no_module_imports_a_quality_file_from_its_old_place() -> None:
     assert stale == []
 
 
+def test_no_test_imports_a_quality_file_from_its_old_place() -> None:
+    here = Path(__file__).resolve()
+    stale = [path.name for path in here.parent.rglob("test_*.py") if OLD_PATH.search(path.read_text())]
+    assert stale in ([], [here.name])
+
+
 def test_every_caller_of_the_quality_folder_imports() -> None:
     callers = [
         "dev_org.commands.quality",
