@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.log import DeliveryWork, delivery_work_line
 from dev_org.core.work_view import _describe as _describe_payload
 from dev_org.follow import text_fit
+from dev_org.follow.context import ENDS, told_by
 
 if TYPE_CHECKING:
     from dev_org.state.models import Event
@@ -128,27 +129,16 @@ def _follow_context(
     later refresh without its pick in the same batch still names its lane, node
     and PR (t-GH-607). A pick in this batch overrides it; a close clears it.
     """
-    context: dict[tuple[str, str | None], dict[str, str]] = {}
-    if prior:
-        context = {key: dict(value) for key, value in prior.items()}
+    context = {key: dict(value) for key, value in (prior or {}).items()}
     for event in events:
         if not event.task_id:
             continue
-        payload = event.payload if isinstance(event.payload, dict) else {}
-        key = (event.task_id, event.attempt_id)
-        state = context.setdefault(key, {})
-        if event.event_type == "loop.picked":
-            lane = payload.get("lane")
-            if isinstance(lane, str):
-                state["lane"] = lane
-        elif event.event_type in ("loop.delivered", "loop.failed"):
-            state.pop("lane", None)
-        elif event.event_type == "session.started":
-            node = payload.get("node")
-            if isinstance(node, str):
-                state["node"] = node
-        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
-            state["pr"] = str(payload["pr"])
+        held = context.setdefault((event.task_id, event.attempt_id), {})
+        # The model of a batch comes from ``_follow_model_map``, not from here.
+        held.update({name: value for name, value in told_by(event).items() if name != "model"})
+        if event.event_type in ENDS:
+            # An end forgets only the lane: the batch's rows still name the node and PR.
+            held.pop("lane", None)
     return context
 
 
@@ -219,7 +209,7 @@ def _step_lane(
     lane = payload.get("lane")
     if event.event_type == "loop.picked" and isinstance(lane, str):
         live_lanes[ekey] = lane
-    elif event.event_type in ("loop.delivered", "loop.failed"):
+    elif event.event_type in ENDS:
         step_lane = lane if isinstance(lane, str) else live_lanes.get(ekey)
         live_lanes[ekey] = None
         return step_lane

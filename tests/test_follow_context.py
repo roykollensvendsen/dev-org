@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.follow import context as follow_context
 from dev_org.follow import steps, watch
 from dev_org.state.models import Event
 
@@ -72,3 +75,22 @@ def test_a_batch_builds_on_an_earlier_refresh_without_changing_it() -> None:
     context = steps._follow_context(_events(_START, ("loop.delivered", {})), prior=prior)  # noqa: SLF001
     assert context == {_KEY: {"node": "local", "model": "m1"}}
     assert prior == {_KEY: {"lane": "a", "model": "m1"}}
+
+
+def test_both_views_learn_from_the_same_reader(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new fact taught to the shared table reaches both views at once."""
+    monkeypatch.setitem(follow_context._TOLD, "task.progress", {"node": (str,)})  # noqa: SLF001
+    events = _events(("task.progress", {"node": "far"}))
+    state = watch._FollowWatchState()  # noqa: SLF001
+    watch._merge_follow_context(state, events)  # noqa: SLF001
+    assert steps._follow_context(events) == state.lanes == {_KEY: {"node": "far"}}  # noqa: SLF001
+
+
+def test_neither_view_nor_the_shared_reader_is_over_ten() -> None:
+    counts: dict[str, int] = {}
+    for module in (follow_context, steps, watch):
+        path = Path(str(module.__file__))
+        facts = PythonAdapter().read(path.parents[2], path)
+        counts |= {function.name: function.complexity or 0 for function in facts.functions or ()}
+    names = ("told_by", "_follow_context", "_merge_follow_context")
+    assert {name: counts[name] for name in names if counts[name] > 10} == {}
