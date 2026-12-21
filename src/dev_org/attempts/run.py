@@ -393,7 +393,10 @@ def _run_claimed(run: _Run) -> int:
     # A stand-in forge may post no pictures (issue #1428).
     sink = _sinks.delivery_event_sink(durable=durable_sink, trace=seams.CONFIG_DIR / "follow.jsonl")
     after = getattr(adapter, "after_delivery", delivery_hooks.no_step)(run.workspace, sink)
-    return _deliver(run, runner, after, task_id)
+    if run.place is None:
+        return _deliver(run, runner, after, task_id)
+    with trajrl_place.stopped_by_signal():
+        return _deliver(run, runner, after, task_id)
 
 
 def run_delivery(

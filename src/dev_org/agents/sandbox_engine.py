@@ -152,9 +152,14 @@ class SandboxEngine:
         return commit
 
     def _exec_with_progress(self, room: str, task_id: str) -> ExecResult:
-        """Run the engine command, writing a progress row while it runs."""
+        """Run the engine command, writing a progress row while it runs.
+
+        A delivery that is stopped does not wait for the command: its caller
+        ends the machine, and the command with it.
+        """
         gap = self.times.progress_s
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        pool = ThreadPoolExecutor(max_workers=1)
+        try:
             running = pool.submit(
                 self.sandbox.exec, resource_id=room, argv=self.command, timeout_s=self.times.engine_s
             )
@@ -167,6 +172,8 @@ class SandboxEngine:
                     self.trace(
                         {"kind": "sandbox.progress", "task": task_id, "room": room, "waited_s": waited}
                     )
+        finally:
+            pool.shutdown(wait=False)
 
 
 __all__ = [

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
+import signal
 import subprocess
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -33,7 +35,7 @@ SETTINGS = {
 
 FAKE = '''#!/usr/bin/env python3
 """Keep machines as folders; the room script is played by a clone, a commit and a bundle."""
-import json, os, pathlib, shutil, subprocess, sys
+import json, os, pathlib, shutil, signal, subprocess, sys, time
 
 here = pathlib.Path(__file__).parent
 rooms = here / "rooms"
@@ -64,6 +66,10 @@ elif command == "rm":
 elif command == "cp":
     shutil.copy(place(rest[0]), place(rest[1]))
 elif command == "exec" and "room.sh" in rest:
+    if (here / "stop").exists():
+        os.kill(int((here / "stop").read_text()), signal.SIGTERM)
+        time.sleep(1)
+        sys.exit(3)
     if (here / "fail").exists():
         sys.exit(3)
     room = rooms / rest[0]
@@ -258,6 +264,16 @@ def test_the_machine_is_ended_and_its_cost_told_whatever_happened(rig: _Rig, *, 
     assert [row["cost"] for row in ended] == ["cost unknown"]
     [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
     assert held["status"] == "unknown"
+
+
+def test_a_delivery_told_to_stop_still_ends_its_machine(rig: _Rig) -> None:
+    before = signal.getsignal(signal.SIGTERM)
+    (rig.folder / "stop").write_text(str(os.getpid()))
+    with pytest.raises(SystemExit):
+        rig.deliver()
+    assert rig.machines() == []
+    assert [issue for issue, _ in rig.comments] == ["GH-349"]
+    assert signal.getsignal(signal.SIGTERM) is before
 
 
 def test_a_model_key_others_can_read_is_refused_by_its_path(
