@@ -22,8 +22,9 @@ delivery's tmux window. It is carried by:
 - `dev_org.core.views.overview`: the overview (`render_overview`,
   `overview_read_line`), moved out of `windows` by issue #1744.
 
-The old address `dev_org.core.log_view` re-exports its names. The old
-`dev_org.core.tmux_views` is gone: its callers import from
+The log page has one address, `dev_org.core.views.log_view`: the file that
+passed its names on from outside the views module is gone (issue #2248).
+The old `dev_org.core.tmux_views` is gone too: its callers import from
 `dev_org.core.views` (issue #1595).
 
 A consumer names it as `dev_org.core.views:views@1`. A change that breaks a

@@ -20,8 +20,8 @@ how to read the log or talk to tmux. That is the caller's job.
 - `windows.py`: the delivery window with its layout and give-way order, the
   overview, and the status line (TMUX-R5 to TMUX-R19).
 
-`dev_org/core/log_view.py` re-exports its names at the old address, so
-callers did not change.
+Callers import the log page from `dev_org.core.views.log_view`, its only
+address (issue #2248).
 
 ## What it may use
 
