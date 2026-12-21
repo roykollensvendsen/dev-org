@@ -63,22 +63,28 @@ def delivery_ending_evidence(
     is unfinished when the delivery left the work in a draft or a partial;
     the record may also name the criteria still unmet (``unmet``) and those
     only the owner can reach (``owner_run``). It is finished when it opened a
-    ready pull request; a failure before any pull request is skipped, as it
-    says nothing about size.
+    ready pull request. A failure before any pull request says nothing about
+    size and is skipped, unless it ended on a dev-org step: that ending is
+    kept, so a time-out read for the same issue is not made up (issue #2273).
     """
     records = follow_trace._read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[split_evidence.AttemptEnding]] = {}
     for record in records:
-        external_id = str(record.get("external_id") or "")
+        external_id = str(record.get("external_id") or "").removeprefix("GH-")
         if record.get("event_type") != "delivery.ended" or not external_id.isdigit():
             continue
         payload = record.get("payload")
         facts = payload if isinstance(payload, dict) else {}
+        reason = str(facts.get("reason") or "")
         unfinished = bool(facts.get("draft")) or bool(facts.get("partial"))
-        if not unfinished and not facts.get("pr_opened"):
+        on_step = not unfinished and split_evidence.names_dev_org_step(reason)
+        if not unfinished and not on_step and not facts.get("pr_opened"):
             continue
         ending = split_evidence.AttemptEnding(
-            finished=not unfinished, unmet=_ints(facts.get("unmet")), owner_run=_ints(facts.get("owner_run"))
+            finished=not (unfinished or on_step),
+            unmet=_ints(facts.get("unmet")),
+            owner_run=_ints(facts.get("owner_run")),
+            reason=reason,
         )
         endings.setdefault(external_id, []).append(ending)
     return endings
@@ -107,13 +113,17 @@ def with_time_outs(
     """The endings, with the last two attempts of each ``late`` issue read as time-outs.
 
     A time-out is an unfinished ending, so an issue that more time did not help
-    is asked for a split by the same note, instead of a third long attempt.
+    is asked for a split by the same note, instead of a third long attempt. An
+    issue whose last attempt ended on a dev-org step did not run out of time
+    on its own work, so no time-out is read for it (issue #2273).
     """
     merged = {external_id: list(history) for external_id, history in endings.items()}
-    time_out = split_evidence.AttemptEnding(finished=False)
+    time_out = split_evidence.AttemptEnding(finished=False, reason="it ran out of time")
     for external_id in late:
         history = merged.setdefault(external_id, [])
         if split_evidence.split_unfinished_reasons(history):
+            continue
+        if history and history[-1].on_dev_org_step:
             continue
         history.extend([time_out] * split_evidence.UNFINISHED_IN_A_ROW)
     return merged
