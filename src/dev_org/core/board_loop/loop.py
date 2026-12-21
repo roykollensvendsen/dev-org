@@ -637,7 +637,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
                     tick = None if self.tmux_tick is None else self._tick_tmux
-                    wake = partial(self._look_due, backoff.pause_s)  # a freed lane ends the pause
+                    # A freed lane, or a look one step short of too old, ends the pause (issue #2542).
+                    wake = partial(self._look_due, backoff.pause_s - tick_interval_s)
                     sleep_with_tick(sleep, backoff.pause_s, tick_interval_s, tick, wake=wake)
             # A stop is always written down, whether seen after a cycle or at the top of the
             # next one: a stop seen only at the top used to end the loop with no event, so a
