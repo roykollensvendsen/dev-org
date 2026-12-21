@@ -283,7 +283,10 @@ What is left for the large file, and where the service stands:
   as the seams of the one look, so `loop-control` never imports it. What
   stays beyond the entry facade `EntryService` is the engine dispatch
   (`_remote_engine`, `build_trajrl_sandbox`, `_delivery_lease`), which
-  belongs to `attempts` and may move later without a size reason.
+  belongs to `attempts` and may move later without a size reason. Issue
+  #2306 moved `_remote_engine` into `attempts/dispatch.py` (the service only
+  re-exports it) and removed `build_trajrl_sandbox`, which nothing called
+  any more.
 
 Slices that say `not filed yet` are opened on the board as children of
 epic #1026 before anyone builds them; this table is not a task list.
