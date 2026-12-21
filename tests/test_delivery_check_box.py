@@ -40,6 +40,18 @@ pathlib.Path("seen.json").write_text(json.dumps(seen))
 """
 
 
+@pytest.fixture(autouse=True)
+def _own_scratch_folder(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the box a scratch folder beside the test's settings folder, never around it.
+
+    The box shows a check the whole ``TMPDIR``. A delivery sets that to the
+    folder pytest builds ``tmp_path`` in, so the box would rightly refuse.
+    """
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setenv("TMPDIR", str(scratch))
+
+
 def _tree(tmp_path: pathlib.Path) -> pathlib.Path:
     """A delivery's working copy holding the hostile code."""
     tree = tmp_path / "tree"
