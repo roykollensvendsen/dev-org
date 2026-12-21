@@ -29,12 +29,12 @@ slices named here.
 Measured on main at commit `7c4e7c90` (21 Dec 2026), counting the lines of
 every `.py` file under `src/dev_org`. When the map was drawn at `41513a6`,
 sixteen files were over 800 lines, `service.py` alone at 6580. The slices
-below have brought fifteen of them under the limit; one is left
-(`service.py` went under with S13, issue #2303, at 768 lines):
+below have brought all sixteen under the limit (`service.py` went under with
+S13, issue #2303, at 768 lines, and the delivery runner with D8, issue #2281,
+at 728 lines), so the table has no rows left:
 
 | File | Lines | Goes to module |
 |---|---|---|
-| src/dev_org/core/delivery/__init__.py | 1145 | delivery, workspace |
 
 When a slice brings one of these under 800 lines, it removes its row here
 in the same pull request; the test above fails while the table and main
@@ -246,7 +246,7 @@ with the issue that delivered it, and `open` for one still to come.
 | D5 | Attempt endings | core/delivery/endings.py | D4 | done: issue #1812 |
 | D6 | The runner's remaining worktree, branch and push steps | core/delivery/workspace.py, core/delivery/ | D5 | open: issue #2227 |
 | D7 | The runner's git helpers into a mixin | core/delivery/git_steps.py, core/delivery/ | D6 | open: issue #2247 |
-| D8 | The runner core measured again and split until under 800 lines | core/delivery/ | D7 | open: not filed yet |
+| D8 | The runner core measured again and split until under 800 lines | core/delivery/attempt_steps.py, core/delivery/attempt_run.py | D7 | done: issues #2296, #2281 |
 | L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | done: issues #1054, #1513 |
 | L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | done: issue #1516 |
 | M1 | Merge model and conflicts into a folder | core/merge/, core/__init__.py | S0, L1 | done: issue #1550 |
@@ -269,7 +269,7 @@ with the issue that delivered it, and `open` for one still to come.
 
 What is left for the large file, and where the service stands:
 
-- **src/dev_org/core/delivery/__init__.py** (1145 lines): D6 (issue #2227)
+- **src/dev_org/core/delivery/__init__.py** (728 lines, no longer over the limit): D6 (issue #2227)
   moved the worktree, branch and push handling out of `DeliveryRunner`, and
   D7 (issue #2247) the git helpers. Measured after D7, the file had 1291
   lines; the largest methods were `_run_attempt` (212), `__init__` (130),
@@ -277,8 +277,12 @@ What is left for the large file, and where the service stands:
   of D8 (issue #2296) moved the steps `_run_attempt` calls in order (session
   usage, engine error, engine report, criterion evidence and its two branch
   probes, the split mark) into `core/delivery/attempt_steps.py`. What is left
-  is mostly `deliver`, `_deliver_claimed` and `_run_attempt` themselves; the
-  second half of D8 splits those.
+  is mostly `deliver`, `_deliver_claimed` and `_run_attempt` themselves.
+  Measured before the second half of D8 (issue #2281), the file had 993
+  lines; the largest methods were `_run_attempt` (212), `__init__` (130) and
+  `_deliver_claimed` (121). That half moved `_run_attempt` and
+  `_release_partial_if_capable`, which only it calls, into
+  `core/delivery/attempt_run.py`, leaving 728 lines.
 - **src/dev_org/service.py** (768 lines, no longer over the limit): S12
   (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
   #2303) moved `start_once`, `restart`, `update_engine` and the live drain
