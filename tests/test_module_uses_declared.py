@@ -24,7 +24,8 @@ from dev_org.commands import modules as module_map
 FIRST_RECORDED = frozenset({"dev_org.agents", "dev_org.gateway", "dev_org.gateway.board_read"})
 
 #: The modules still allowed to leave their uses undeclared. Only ever shrinks.
-NOT_YET_DECLARED = frozenset({"dev_org.gateway"})
+#: Empty since issue #2413 declared the gateway's uses.
+NOT_YET_DECLARED: frozenset[str] = frozenset()
 
 #: The command that prints a module's imports; ``{name}`` is the module.
 IMPORTS_COMMAND = "uv run python -m tests.test_module_uses_declared {name}"
@@ -93,7 +94,7 @@ def _sample(name: str, *, uses: tuple[module_map.Use, ...] | None) -> module_map
 
 def test_a_new_module_without_uses_is_refused_by_name_and_told_the_command() -> None:
     modules = [_sample("dev_org.gateway", uses=None), _sample("dev_org.newcomer", uses=None)]
-    problems = unlisted_problems(modules, NOT_YET_DECLARED)
+    problems = unlisted_problems(modules, frozenset({"dev_org.gateway"}))
     assert len(problems) == 1
     assert "dev_org.newcomer" in problems[0]
     assert IMPORTS_COMMAND.format(name="dev_org.newcomer") in problems[0]
