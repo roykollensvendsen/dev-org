@@ -201,6 +201,11 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     ambient credential (ADR-DEV-039). A node that cannot be dispatched
     releases the lease and ends the run, never runs locally instead.
     """
+    # A lane on a rented place brings the machine its engine works on (issue #2575).
+    rented = getattr(run.args, "rented", None)
+    if rented is not None:
+        run.node_id = rented.node
+        return rented.engine()
     seams = run.seams
     own_login = run.engine_spec.own_login
     engine = run.engine_spec.build(

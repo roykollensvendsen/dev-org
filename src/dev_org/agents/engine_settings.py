@@ -84,6 +84,12 @@ def lane_counts(lanes: Mapping[str, object]) -> dict[str, int]:
     return {engine: value for engine, value in lanes.items() if isinstance(value, int) and _lane_count(value)}
 
 
+def place_lane_counts(lanes: Mapping[str, object]) -> dict[str, dict[str, int]]:
+    """The ``[lanes.<place>]`` tables' lane count per engine, per place (issue #2575)."""
+    found = {place: lane_counts(table) for place, table in lanes.items() if isinstance(table, dict)}
+    return {place: counts for place, counts in found.items() if counts}
+
+
 def _lane_count(value: int) -> bool:
     return not isinstance(value, bool) and value > 0
 
@@ -118,5 +124,6 @@ __all__ = [
     "engine_setting",
     "lane_counts",
     "opencode_usd_per_day",
+    "place_lane_counts",
     "record_engine_attempt",
 ]

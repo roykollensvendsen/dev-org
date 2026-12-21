@@ -6,6 +6,9 @@ The ``[lanes]`` table names a lane count per engine, for example four for
 free lane of any engine, in the order the table names them. The
 ``[opencode]`` table's ``usd_per_day`` closes the OpenCode lanes once the
 day's spend reaches it, until the next Oslo day, and the trace says why.
+
+A ``[lanes.<place>]`` table inside it asks for lanes on a rented place, on
+top of the hub's own (issue #2575).
 """
 
 from __future__ import annotations
@@ -17,18 +20,23 @@ from typing import TYPE_CHECKING
 
 from dev_org import settings
 from dev_org.agents import engine_settings, engine_spend
+from dev_org.commands import rented_lanes
 from dev_org.core.board_loop.engine_lanes import EngineLanes
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sized
 
+    from dev_org.commands.rented_lanes import RentedLanes
     from dev_org.core.board import BoardIssue
+    from dev_org.core.limits import Places
 
 #: The engine a paid-by-token cap applies to.
 OPENCODE = "opencode"
 #: The label that pins an issue to Claude Code.
 CLAUDE_LABEL = "engine:claude-code"
+#: The hub's own lanes when the settings count no engine there: any engine, chosen as usual.
+HUB_LANE = "hub"
 
 
 def pinned_engine(issue: BoardIssue) -> str | None:
@@ -139,12 +147,38 @@ def lane_args(
     return argparse.Namespace(**{**vars(args), "engine": engine})
 
 
+def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
+    """The hub's lanes with the rented ones after them, each under its own rule.
+
+    An issue pinned to an engine keeps to the hub: only the owner's own login
+    is pinned, and it never leaves the hub (ADR-DEV-024).
+    """
+
+    def may_start(name: str) -> bool:
+        lane = rented.lanes.get(name)
+        # OpenCode's daily cap counts wherever it runs.
+        return hub.may_start(name if lane is None else lane.engine) and rented.may_start(name)
+
+    def on_assign(issue: BoardIssue, name: str) -> None:
+        rented.assign(str(issue.external_id), name)
+        if hub.on_assign is not None:
+            hub.on_assign(issue, name)
+
+    return EngineLanes(
+        counts={**hub.counts, **rented.counts()},
+        engine_for=hub.engine_for,
+        may_start=may_start,
+        on_assign=on_assign,
+    )
+
+
 @dataclass(frozen=True)
 class WiredLanes:
     """The loop's engine lanes, or None, and the engine each started issue got."""
 
     lanes: EngineLanes | None
     assignments: Assignments
+    rented: RentedLanes | None = None
 
     def width(self, otherwise: int) -> int:
         """The deliveries that run at once: every engine lane together, or ``otherwise``."""
@@ -152,18 +186,79 @@ class WiredLanes:
 
     def engine_of(self, issue: BoardIssue) -> str | None:
         """The engine the issue's lane named, or None to let the usual choice decide."""
-        return self.assignments.engine_of(issue)
+        name = self.assignments.engine_of(issue)
+        if self.rented is None or name is None:
+            return name
+        lane = self.rented.lanes.get(name)
+        if lane is not None:
+            return lane.engine
+        return None if name == HUB_LANE else name
+
+    def args_for(self, args: argparse.Namespace, issue: BoardIssue) -> argparse.Namespace:
+        """The delivery's arguments, naming the rented machine when its lane is on one."""
+        room = None if self.rented is None else self.rented.room_of(str(issue.external_id))
+        return args if room is None else argparse.Namespace(**{**vars(args), "rented": room})
+
+    def releasing[R](self, deliver: Callable[[BoardIssue], R]) -> Callable[[BoardIssue], R]:
+        """``deliver`` giving back the issue's room, on the hub or a machine, when it ends."""
+        rented = self.rented
+        if rented is None:
+            return deliver
+
+        def released(issue: BoardIssue) -> R:
+            try:
+                return deliver(issue)
+            finally:
+                rented.release(str(issue.external_id))
+
+        return released
+
+    def on_hub(self, everywhere: Callable[[], int]) -> Callable[[], int]:
+        """How many deliveries use the hub's own room; all of them without rented lanes."""
+        rented = self.rented
+        return everywhere if rented is None else lambda: len(rented.hub.running)
+
+    def places(self, hub: Callable[[], Places], held: Callable[[], Sized]) -> Callable[[], Places]:
+        """The loop's places: the hub's, plus the rented lanes when there are any."""
+        return hub if self.rented is None else self.rented.with_places(hub, held)
+
+    def ticking(self, tick: Callable[[], None]) -> Callable[[], None]:
+        """The loop's tick, also giving back idle machines."""
+        return tick if self.rented is None else self.rented.ticking(tick)
+
+    def closing[R](self, run: Callable[[], R]) -> R:
+        """Run the loop, and give back every rented machine however it ends."""
+        try:
+            return run()
+        finally:
+            if self.rented is not None:
+                self.rented.close()
 
 
 def from_settings(
     on_event: Callable[[str, dict[str, object]], None],
     trace_path: pathlib.Path,
+    *,
+    at_once: int = 2,
 ) -> WiredLanes:
-    """The engine lanes the project settings name; no lanes when they name no counts."""
+    """The lanes the project settings name; no lanes when they name no counts.
+
+    ``at_once`` is how many lanes the hub runs when only rented places are counted.
+    """
     tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE)}
     gate = spend_gate(tables[OPENCODE], lambda: engine_spend.read_events(trace_path), on_event)
     assignments = Assignments()
-    return WiredLanes(build_engine_lanes(tables, gate, assignments), assignments)
+    lanes = build_engine_lanes(tables, gate, assignments)
+    rented = rented_lanes.from_settings(on_event, lambda: engine_spend.read_events(trace_path))
+    if rented is None:
+        return WiredLanes(lanes, assignments)
+    hub = lanes or EngineLanes(
+        counts={HUB_LANE: at_once},
+        engine_for=lambda issue: HUB_LANE if pinned_engine(issue) else None,
+        may_start=gate.may_start,
+        on_assign=assignments.record,
+    )
+    return WiredLanes(with_rented(hub, rented), assignments, rented)
 
 
 __all__ = [
@@ -174,4 +269,5 @@ __all__ = [
     "from_settings",
     "pinned_engine",
     "spend_gate",
+    "with_rented",
 ]

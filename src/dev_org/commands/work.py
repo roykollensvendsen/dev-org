@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING
 
 from dev_org import (
@@ -95,7 +96,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.backlog_groom import GroomNeed
-    from dev_org.core.limits import Limits
+    from dev_org.core.limits import Limits, Places
 
 
 def disk_has_room() -> bool:
@@ -267,6 +268,18 @@ def _loop_writing_code(issue: service.BoardIssue) -> bool:
     return newest_open not in _RESTART_CLOSE_MARKERS
 
 
+def _loop_places(
+    wired: engine_lanes_wiring.WiredLanes, in_flight: InFlight, limits: Limits
+) -> Callable[[], Places]:
+    """The lanes the loop may fill: the hub's under its memory, the rented ones on top (issue #2575).
+
+    A draining loop's deliveries use the hub too, so their room is added back (issue #2550).
+    """
+    draining = partial(restart_handoff.held, ended=loop_drain.trace_ended)
+    on_hub = with_draining(wired.on_hub(in_flight.count), draining)
+    return wired.places(machine_places(forms.work_dir(), limits, on_hub), draining)
+
+
 def work(args: argparse.Namespace) -> int:
     """Choose the next clear issue from the board and deliver it.
 
@@ -333,7 +346,10 @@ def work(args: argparse.Namespace) -> int:
 
     def deliver_once(issue: service.BoardIssue) -> object:
         # A lane of a named engine runs on it (issue #2545); ``wired`` is set below.
-        return deliver_on_chosen_engine(args, issue, on_event=on_event, engine=wired.engine_of(issue))
+        # On a rented place the arguments also name its machine (issue #2575).
+        return deliver_on_chosen_engine(
+            wired.args_for(args, issue), issue, on_event=on_event, engine=wired.engine_of(issue)
+        )
 
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
@@ -359,23 +375,18 @@ def work(args: argparse.Namespace) -> int:
         service.CONFIG_DIR / "follow.jsonl",
     )
 
-    in_flight = InFlight()  # a running delivery's room is added back to the count (issue #1102)
-    deliver = in_flight.wrap(deliver)
-    # After its own lanes the loop fills each reachable ssh node's (issue #1729).
     # The settings' lane count per engine and OpenCode's daily dollar cap set the local lanes (issue #2545).
+    # A place's lanes come on top, on machines rented as they are needed (issue #2575).
+    wired = engine_lanes_wiring.from_settings(
+        on_event, service.CONFIG_DIR / "follow.jsonl", at_once=effective_concurrent
+    )
+    # A running delivery's room is added back to the count (issue #1102).
+    deliver = (in_flight := InFlight()).wrap(wired.releasing(deliver))
+    # After its own lanes the loop fills each reachable ssh node's (issue #1729).
     deliver, effective_concurrent = node_work.with_nodes(
-        deliver,
-        local_lanes=(
-            wired := engine_lanes_wiring.from_settings(on_event, service.CONFIG_DIR / "follow.jsonl")
-        ).width(effective_concurrent),
-        on_event=on_event,
+        deliver, local_lanes=wired.width(effective_concurrent), on_event=on_event
     )
-    # A draining loop's deliveries use the machine too, so their room is added back (issue #2550).
-    places = machine_places(
-        forms.work_dir(),
-        loop_limits,
-        with_draining(in_flight.count, lambda: restart_handoff.held(ended=loop_drain.trace_ended)),
-    )
+    places = _loop_places(wired, in_flight, loop_limits)
     # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
     hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
@@ -441,7 +452,7 @@ def work(args: argparse.Namespace) -> int:
         max_concurrent=effective_concurrent,
         engine_lanes=wired.lanes,
         measure_delivery=service._delivery_work_measure(args.repo),
-        tmux_tick=loop_tmux._tmux_tick,
+        tmux_tick=wired.ticking(loop_tmux._tmux_tick),
         # A single look still merges once in its cycle; the running loop leaves it to the timer.
         merge_pass=merge_step if merge_timer is None else None,
         # The flow watch runs beside the blockage check each cycle and reports a
@@ -475,12 +486,14 @@ def work(args: argparse.Namespace) -> int:
             return 1
         try:
             # The watch reads the exit code before it starts the next loop (issue #1826).
-            code = loop_stop_reason.exit_noted(lambda: _run_loop_merging(args, loop, merge_timer))
+            code = wired.closing(
+                lambda: loop_stop_reason.exit_noted(lambda: _run_loop_merging(args, loop, merge_timer))
+            )
         finally:
             on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
         hub.restart_on_new_code()
         return code
-    chosen = loop.run_once()
+    chosen = wired.closing(loop.run_once)
     if chosen is None:
         issues = fetch()
         reasons = [f"#{i.external_id}: {service.eligible(i)}" for i in issues]
