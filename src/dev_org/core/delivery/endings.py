@@ -346,22 +346,53 @@ def finalize_merged(
     issue = gateway.read_issue(external_id)
     changed: dict[str, object] = {"pr": pr, "closed": False, "dropped_ready": False, "ticked": 0}
     fields: dict[str, object] = {}
-    if str(issue.get("state") or "OPEN").upper() != "CLOSED":
-        fields["state"] = ISSUE_CLOSED_STATE
-        changed["closed"] = True
-    labels = _issue_labels(issue)
-    if LABEL_READY in labels:
-        fields["labels"] = tuple(label for label in labels if label != LABEL_READY)
-        changed["dropped_ready"] = True
-    body = str(issue.get("body") or "")
-    if outcome.evidence and evidence_reading.criteria_unchanged(body, outcome):
-        ticked = tick_criteria_in_body(body, evidence_reading.ticked_verdicts(outcome))
-        if ticked != body:
-            fields["body"] = ticked
-            changed["ticked"] = sum(1 for item in outcome.evidence if item.ticked)
+    changed["closed"] = _close_if_open(issue, fields)
+    changed["dropped_ready"] = _drop_ready(issue, fields)
+    changed["ticked"] = _tick_checked_criteria(issue, outcome, fields)
     if fields:
         gateway.update_issue(external_id, fields)
     return changed
+
+
+def _close_if_open(issue: Mapping[str, object], fields: dict[str, object]) -> bool:
+    """Ask to close the issue unless it is closed already; say whether it asked.
+
+    An issue with no state counts as open.
+    """
+    if str(issue.get("state") or "OPEN").upper() == "CLOSED":
+        return False
+    fields["state"] = ISSUE_CLOSED_STATE
+    return True
+
+
+def _drop_ready(issue: Mapping[str, object], fields: dict[str, object]) -> bool:
+    """Ask to remove the ``ready`` label when the issue has it; say whether it asked."""
+    labels = _issue_labels(issue)
+    if LABEL_READY not in labels:
+        return False
+    fields["labels"] = tuple(label for label in labels if label != LABEL_READY)
+    return True
+
+
+def _tick_checked_criteria(
+    issue: Mapping[str, object], outcome: AttemptOutcome, fields: dict[str, object]
+) -> int:
+    """Ask to tick the criteria the merged PR showed checked; return how many.
+
+    Nothing is ticked when the record has no evidence, when the issue's
+    criteria changed after dev-org wrote the body (GIT-R24 step 2), or when
+    ticking leaves the body as it was.
+    """
+    body = str(issue.get("body") or "")
+    if not outcome.evidence:
+        return 0
+    if not evidence_reading.criteria_unchanged(body, outcome):
+        return 0
+    ticked = tick_criteria_in_body(body, evidence_reading.ticked_verdicts(outcome))
+    if ticked == body:
+        return 0
+    fields["body"] = ticked
+    return sum(1 for item in outcome.evidence if item.ticked)
 
 
 def _approval_names(approved_by: tuple[str, ...], *, status_only: bool) -> str:
