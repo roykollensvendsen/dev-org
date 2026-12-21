@@ -141,21 +141,33 @@ def _is_test(path: pathlib.PurePath) -> bool:
     return path.name.startswith("test_") or "tests" in path.parts or path.name == "conftest.py"
 
 
+def _from_base(node: ast.ImportFrom, package: str) -> str:
+    """The module a ``from ... import`` names, with a relative one resolved against ``package``."""
+    base = node.module or ""
+    if not node.level:
+        return base
+    parts = package.split(".")
+    anchor = parts[: max(len(parts) - node.level + 1, 0)]
+    return ".".join([*anchor, *([base] if base else [])])
+
+
+def _names_of(node: ast.AST, package: str) -> set[str]:
+    """The module names one syntax node imports, or an empty set when it imports none."""
+    if isinstance(node, ast.Import):
+        return {alias.name for alias in node.names}
+    if isinstance(node, ast.ImportFrom):
+        base = _from_base(node, package)
+        return {base, *(f"{base}.{alias.name}" for alias in node.names)}
+    if isinstance(node, ast.Constant) and str(node.value).startswith("dev_org."):
+        return {str(node.value)}  # importlib.import_module("dev_org.x")
+    return set()
+
+
 def _imported_names(tree: ast.AST, package: str) -> set[str]:
     """Every module name a file imports, at load or inside a function, with relative names resolved."""
     found: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            found.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                anchor = package.split(".")[: max(len(package.split(".")) - node.level + 1, 0)]
-                base = ".".join([*anchor, *([base] if base else [])])
-            found.add(base)
-            found.update(f"{base}.{alias.name}" for alias in node.names)
-        elif isinstance(node, ast.Constant) and str(node.value).startswith("dev_org."):
-            found.add(str(node.value))  # importlib.import_module("dev_org.x")
+        found |= _names_of(node, package)
     return found
 
 
@@ -182,27 +194,51 @@ def unimported_modules(
     expected files name as an entry point (a command under
     ``src/dev_org/commands/``, or one a ``module.toml`` provides) is not reported.
     """
-    candidates = {
-        path: name for path in added if not _is_test(pathlib.PurePosixPath(path)) and (name := _dotted(path))
-    }
+    candidates = _new_modules(added)
     if not candidates:
         return ()
     named = {name.strip() for name in expected}
-    provided = _provided(root)
+    return _left_over(candidates, _imported_by_sources(root), _provided(root), named)
+
+
+def _new_modules(added: Iterable[str]) -> dict[str, str]:
+    """Step one: the added non-test source files under ``src/dev_org``, by path, with their dotted names."""
+    found: dict[str, str] = {}
+    for path in added:
+        name = _dotted(path)
+        if name and not _is_test(pathlib.PurePosixPath(path)):
+            found[path] = name
+    return found
+
+
+def _file_imports(root: pathlib.Path, source: pathlib.Path) -> set[str]:
+    """The module names one non-test source file imports, less its own; none for a test or bad file."""
+    if _is_test(source.relative_to(root)):
+        return set()
+    try:
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+    except OSError, SyntaxError, ValueError:
+        return set()
+    own = _dotted(source.relative_to(root).as_posix()) or ""
+    package = own if source.name == "__init__.py" else own.rpartition(".")[0]
+    return _imported_names(tree, package) - {own}
+
+
+def _imported_by_sources(root: pathlib.Path) -> set[str]:
+    """Step two: every module name a non-test source module imports, with the packages that loads."""
     imported: set[str] = set()
     for source in (root / "src" / "dev_org").rglob("*.py"):
-        relative = source.relative_to(root).as_posix()
-        if _is_test(source.relative_to(root)):
-            continue
-        try:
-            tree = ast.parse(source.read_text(encoding="utf-8"))
-        except OSError, SyntaxError, ValueError:
-            continue
-        own = _dotted(relative) or ""
-        package = own if source.name == "__init__.py" else own.rpartition(".")[0]
-        imported.update(_imported_names(tree, package) - {own})
+        imported |= _file_imports(root, source)
     # Importing ``a.b.c`` loads the packages ``a.b`` and ``a`` too.
-    imported |= {name.rsplit(".", depth)[0] for name in imported for depth in range(1, name.count(".") + 1)}
+    return imported | {
+        name.rsplit(".", depth)[0] for name in imported for depth in range(1, name.count(".") + 1)
+    }
+
+
+def _left_over(
+    candidates: dict[str, str], imported: set[str], provided: set[str], named: set[str]
+) -> tuple[str, ...]:
+    """Step three: the new modules nothing imports, less an entry point the expected files name."""
     unwired = []
     for path, name in sorted(candidates.items()):
         entry = path.startswith("src/dev_org/commands/") or name in provided
