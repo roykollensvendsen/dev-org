@@ -66,6 +66,14 @@ class _LeftOpen:
             self.running.remove(issue)
 
 
+def _left_open(records: Sequence[LogRecord]) -> _LeftOpen:
+    """Read the log from its oldest record and answer what it leaves open; writes nothing."""
+    left = _LeftOpen()
+    for record in records:
+        left.note(record)
+    return left
+
+
 class LoopLog:
     """The loop's own writer: every start it opens, it closes (LOG-R5, R6, R7).
 
@@ -160,11 +168,7 @@ class LoopLog:
         records written; none when every start already has its end.
         """
         records = self.store.read_all()
-        if not records:
-            return []
-        left = _LeftOpen()
-        for record in records:
-            left.note(record)
+        left = _left_open(records)
         if left.start is None and left.pause is None:
             return []
         stopped = make_record(

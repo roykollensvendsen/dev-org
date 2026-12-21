@@ -64,7 +64,8 @@ def test_no_function_in_the_journal_is_over_ten() -> None:
         assert "noqa: C901" not in path.read_text(encoding="utf-8"), path.name
         functions = PythonAdapter().read(folder.parents[1], path).functions or ()
         steps |= {f"{path.name}::{function.name}": function.complexity or 0 for function in functions}
-    assert {"loop_log.py::recover", "usage.py::delivery_work_line", "store.py::_parse_trace"} <= steps.keys()
+    assert {"loop_log.py::recover", "loop_log.py::_left_open"} <= steps.keys()
+    assert {"usage.py::delivery_work_line", "store.py::_parse_trace"} <= steps.keys()
     assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
 
 
