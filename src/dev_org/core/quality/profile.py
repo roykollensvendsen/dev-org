@@ -90,6 +90,8 @@ _CLEAN_MEMBERS = {
         "board_states",
         "lifecycle",
         "slice_parser",
+        # The expert line limit the board's readiness reads (issue #2525).
+        "expert_room",
         "verdicts",
         "actual_files",
         "dependency_graph",

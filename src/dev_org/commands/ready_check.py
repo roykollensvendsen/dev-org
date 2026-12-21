@@ -20,6 +20,7 @@ from dev_org.core.delivery import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_issue
 from dev_org.gateway import dependency_reads
+from dev_org.gateway.board_read.expert_reads import expert_lines
 
 if TYPE_CHECKING:
     import argparse
@@ -98,6 +99,8 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
             open_numbers=open_numbers,
             closed=_closed_issue_states(gh, repo, body, open_numbers=open_numbers),
         ),
+        # The loop's board read counts the same experts the same way (issue #2525).
+        expert_lines=expert_lines(gh, repo, body, run=gh_auth.run_gh),
     )
 
 

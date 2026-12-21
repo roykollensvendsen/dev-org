@@ -13,6 +13,7 @@ uses = [
     "dev_org.core.board_states",
     "dev_org.core.branches",
     "dev_org.core.delivery_error",
+    "dev_org.core.expert_room",
     "dev_org.core.labels",
     "dev_org.core.main_runs",
     "dev_org.core.red_runs",

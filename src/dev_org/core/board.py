@@ -31,6 +31,7 @@ from dev_org.core.board_files import (
     overlap_partners,
 )
 from dev_org.core.dependency_graph import DependencyGraph
+from dev_org.core.expert_room import full_expert_reasons
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
@@ -82,6 +83,8 @@ class BoardIssue:
     #: Whether the body or labels changed after the attempt started
     #: (BOARD-R42). The attempt keeps the text it started with.
     edited_by_other: bool = False
+    #: Expert file a criterion names -> its line count on main (issue #2525).
+    expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
 
 
 #: The state of a ``## Depends on`` number that neither the open nor the
@@ -565,6 +568,7 @@ def slice_reasons(
     if "needs:split" in issue.labels:
         reasons.append("it must be split first")
     reasons.extend(_dependency_reasons(parsed.depends_on, issue.dependencies))
+    reasons.extend(full_expert_reasons(issue.expert_lines))
     if issue.has_open_pr:
         reasons.append("it already has an open PR")
     if issue.has_branch:
