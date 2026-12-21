@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import stale_review
 from dev_org.core.stale_review import ask_again
 
+_LIMIT = 10
 _OLD, _NEW = "a" * 40, "b" * 40
 _BLOCKED = {"user": "roy", "state": "CHANGES_REQUESTED", "commit_id": _OLD}
 _GREEN = {"state": "blocked", "failed_checks": []}
@@ -89,3 +93,11 @@ def test_without_any_of_the_reasons_the_reviewer_is_asked() -> None:
     assert marked["review_stale"] is True
     assert asked == {_KEY}
     assert events == [("merge.review_asked_again", {"pr": "7", "reviewers": ["roy"], "head_sha": _NEW})]
+
+
+def test_no_function_in_the_stale_review_step_is_over_ten() -> None:
+    path = Path(stale_review.__file__)
+    facts = PythonAdapter().read(path.parents[2], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert {"ask_again", "stale_reviewers"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
