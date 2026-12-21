@@ -135,9 +135,40 @@ def variable_groups(units: list[Unit]) -> list[list[str]]:
     return [g for g in union.groups() if sum(size[n] for n in g) >= SMALL_GROUP]
 
 
-def _in_file(path: str, unit: Unit) -> Unit:
-    """``unit`` with its name and shared names marked by its file, so files never join by name alone."""
-    return Unit(f"{path}:{unit.name}", unit.lines, frozenset(f"{path}:{s}" for s in unit.shares))
+def _imported_names(item: FileFacts, by_name: dict[str, str]) -> dict[str, str | None]:
+    """Each name ``item`` imports, marked by the module file that defines it, or None from outside."""
+    out: dict[str, str | None] = {}
+    for target in item.imports or ():
+        source, _, name = target.rpartition(".")
+        out[name] = by_name.get(source)
+    return out
+
+
+def _in_file(path: str, unit: Unit, imported: dict[str, str | None]) -> Unit:
+    """``unit`` with its names marked by their file, so two files join only when one imports the other.
+
+    A name imported from another file of the module is marked by that file, so
+    a caller joins what it calls (issue #2574); one from outside is left out.
+    """
+    marked = (_mark(path, s, imported) for s in unit.shares)
+    return Unit(f"{path}:{unit.name}", unit.lines, frozenset(s for s in marked if s))
+
+
+def _mark(path: str, name: str, imported: dict[str, str | None]) -> str | None:
+    if name not in imported:
+        return f"{path}:{name}"
+    source = imported[name]
+    return f"{source}:{name}" if source else None
+
+
+def _module_units(facts: list[FileFacts], units: dict[str, list[Unit]]) -> list[Unit]:
+    """The units of a module's files, each name marked by the file that defines it."""
+    by_name = {_dotted(f.path): f.path for f in facts}
+    out: list[Unit] = []
+    for item in sorted(facts, key=lambda f: f.path):
+        imported = _imported_names(item, by_name)
+        out += [_in_file(item.path, u, imported) for u in units.get(item.path, ())]
+    return out
 
 
 def extra_jobs(*counts: int) -> int:
@@ -153,7 +184,7 @@ def module_jobs(inputs: JobInputs, profile: Profile = CLEAN) -> dict[str, dict[s
     out: dict[str, dict[str, Any]] = {}
     for mod, facts in sorted(by_mod.items()):
         paths = {f.path for f in facts}
-        units = [_in_file(p, u) for p in sorted(paths) for u in inputs.units.get(p, ())]
+        units = _module_units(facts, inputs.units)
         signs = {
             "by_imports": import_groups(facts),
             "by_changes": change_groups(paths, inputs.commits),

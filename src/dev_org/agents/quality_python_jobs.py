@@ -28,6 +28,9 @@ def _module_names(tree: ast.Module) -> set[str]:
             names |= {t.id for t in node.targets if isinstance(t, ast.Name)}
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             names.add(node.target.id)
+        elif isinstance(node, ast.ImportFrom):
+            # A name taken from another file, so the core can join a caller to it (issue #2574).
+            names |= {a.name for a in node.names if a.asname is None and a.name != "*"}
     return names
 
 
