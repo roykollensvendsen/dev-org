@@ -17,7 +17,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import jwt
 
@@ -60,25 +60,38 @@ def rebase_taking_main(folder: str, generated: frozenset[str], base: str = "orig
     if _git_in(folder, "rebase", base).returncode == 0:
         return
     for _step in range(_REBASE_STEP_LIMIT):
-        listed = _git_in(folder, "diff", "--name-only", "--diff-filter=U")
-        conflicted = {line.strip() for line in listed.stdout.splitlines() if line.strip()}
+        conflicted = _conflicted_paths(folder)
         if not conflicted or not conflicted <= generated:
-            _git_in(folder, "rebase", "--abort")
-            hand = ", ".join(sorted(conflicted - generated)) or "an unreadable step"
-            msg = f"the rebase stopped in a file no script writes: {hand}"
-            raise RuntimeError(msg)
-        for path in sorted(conflicted):
-            _git_in(folder, "checkout", "--ours", "--", path)
-            _git_in(folder, "add", "--", path)
-        if _git_in(folder, "diff", "--cached", "--quiet").returncode == 0:
-            done = _git_in(folder, "rebase", "--skip")
-        else:
-            done = _git_in(folder, "rebase", "--continue")
-        if done.returncode == 0:
+            _abort_rebase(folder, conflicted, generated)
+        if _take_main_side(folder, conflicted):
             return
     _git_in(folder, "rebase", "--abort")
     msg = "the rebase did not finish within its step limit"
     raise RuntimeError(msg)
+
+
+def _conflicted_paths(folder: str) -> set[str]:
+    """The paths the stopped rebase step left unmerged."""
+    listed = _git_in(folder, "diff", "--name-only", "--diff-filter=U")
+    return {line.strip() for line in listed.stdout.splitlines() if line.strip()}
+
+
+def _abort_rebase(folder: str, conflicted: set[str], generated: frozenset[str]) -> NoReturn:
+    """Abort the rebase and raise, naming the hand-written files that conflicted."""
+    _git_in(folder, "rebase", "--abort")
+    hand = ", ".join(sorted(conflicted - generated)) or "an unreadable step"
+    msg = f"the rebase stopped in a file no script writes: {hand}"
+    raise RuntimeError(msg)
+
+
+def _take_main_side(folder: str, conflicted: set[str]) -> bool:
+    """Resolve one step with the base's side of each path; True when the rebase finished."""
+    for path in sorted(conflicted):
+        _git_in(folder, "checkout", "--ours", "--", path)
+        _git_in(folder, "add", "--", path)
+    nothing_left = _git_in(folder, "diff", "--cached", "--quiet").returncode == 0
+    done = _git_in(folder, "rebase", "--skip" if nothing_left else "--continue")
+    return done.returncode == 0
 
 
 class GitHubClient:
