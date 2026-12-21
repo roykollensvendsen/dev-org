@@ -48,5 +48,5 @@ def test_sentence_segments_keep_old_answers(text: str, expected: list[str]) -> N
 
 
 @pytest.mark.parametrize(("token", "expected"), PATH_CASES)
-def test_looks_like_path_keeps_old_answers(token: str, expected: bool) -> None:
+def test_looks_like_path_keeps_old_answers(token: str, *, expected: bool) -> None:
     assert _looks_like_path(token) is expected
