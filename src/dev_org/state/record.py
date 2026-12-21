@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 #: The switch that grants protected classes autonomous merging (GEN-R46).
 #: It lives here, in the lower layer, so the generation lock imports it
@@ -106,49 +106,95 @@ class RecordError(ValueError):
 # ---------------------------------------------------------------------------
 
 
-def validate(twin: Mapping[str, object]) -> None:  # noqa: C901, PLR0912 - one list of refusals, in the page's order
+def validate(twin: Mapping[str, object]) -> None:
     """Raise :class:`RecordError` unless ``twin`` holds the shape of GEN-E15.
 
     Only what the stable words fix is checked: the schema name, the verdict,
     the generation number, and the kinds of the fields the printer reads. A
-    field the printer does not need is left as it stands.
+    field the printer does not need is left as it stands. The checks run in
+    the page's order, and the first refusal is the one raised.
     """
-    if twin.get("schema") != SCHEMA:
-        message = f"a record holds {SCHEMA!r}, not {twin.get('schema')!r}"
-        raise RecordError(message)
-    if twin.get("verdict") not in VERDICTS:
-        message = f"the verdict {twin.get('verdict')!r} is not one of {', '.join(VERDICTS)}"
-        raise RecordError(message)
+    for check in _FIELD_CHECKS:
+        refusal = check(twin)
+        if refusal is not None:
+            raise RecordError(refusal)
+
+
+def _schema_refusal(twin: Mapping[str, object]) -> str | None:
+    """The twin names the schema this module reads."""
+    if twin.get("schema") == SCHEMA:
+        return None
+    return f"a record holds {SCHEMA!r}, not {twin.get('schema')!r}"
+
+
+def _verdict_refusal(twin: Mapping[str, object]) -> str | None:
+    """The verdict is one of the four stable words."""
+    if twin.get("verdict") in VERDICTS:
+        return None
+    return f"the verdict {twin.get('verdict')!r} is not one of {', '.join(VERDICTS)}"
+
+
+def _generation_refusal(twin: Mapping[str, object]) -> str | None:
+    """The generation is a whole number from 1, never a truth value."""
     generation = twin.get("generation")
-    if not isinstance(generation, int) or isinstance(generation, bool) or generation < 1:
-        message = f"the generation {generation!r} is not a number from 1"
-        raise RecordError(message)
+    if isinstance(generation, int) and not isinstance(generation, bool) and generation >= 1:
+        return None
+    return f"the generation {generation!r} is not a number from 1"
+
+
+def _texts_refusal(twin: Mapping[str, object]) -> str | None:
+    """The head's text fields are each a string or null."""
     for field in ("written_at", "written_from", "say"):
         value = twin.get(field)
         if value is not None and not isinstance(value, str):
-            message = f"{field} is {value!r}, not a string or null"
-            raise RecordError(message)
+            return f"{field} is {value!r}, not a string or null"
+    return None
+
+
+def _scorecard_refusal(twin: Mapping[str, object]) -> str | None:
+    """The scorecard is null, or a list of rows that each name a tier and a measure."""
     scorecard = twin.get("scorecard")
-    if scorecard is not None:
-        if not isinstance(scorecard, list):
-            message = "the scorecard is not a list"
-            raise RecordError(message)
-        for row in scorecard:
-            if not isinstance(row, Mapping) or "tier" not in row or "measure" not in row:
-                message = f"a scorecard row holds no tier and measure: {row!r}"
-                raise RecordError(message)
+    if scorecard is None:
+        return None
+    if not isinstance(scorecard, list):
+        return "the scorecard is not a list"
+    for row in scorecard:
+        if not isinstance(row, Mapping) or "tier" not in row or "measure" not in row:
+            return f"a scorecard row holds no tier and measure: {row!r}"
+    return None
+
+
+def _needs_you_refusal(twin: Mapping[str, object]) -> str | None:
+    """The ``NEEDS YOU`` items are null or a list."""
     needs_you = twin.get("needs_you")
-    if needs_you is not None and not isinstance(needs_you, list):
-        message = "needs_you is not a list"
-        raise RecordError(message)
+    if needs_you is None or isinstance(needs_you, list):
+        return None
+    return "needs_you is not a list"
+
+
+def _next_refusal(twin: Mapping[str, object]) -> str | None:
+    """The ``NEXT`` block is null, or a string on a refused record (GEN-R39)."""
     next_text = twin.get("next")
-    if next_text is not None:
-        if not isinstance(next_text, str):
-            message = f"next is {next_text!r}, not a string or null"
-            raise RecordError(message)
-        if twin.get("verdict") != "refused":
-            message = "only a refused record has a NEXT block (GEN-R39)"
-            raise RecordError(message)
+    if next_text is None:
+        return None
+    if not isinstance(next_text, str):
+        return f"next is {next_text!r}, not a string or null"
+    if twin.get("verdict") != "refused":
+        return "only a refused record has a NEXT block (GEN-R39)"
+    return None
+
+
+#: The field checks :func:`validate` runs, in the page's order. Each returns
+#: the words of its refusal, or ``None`` when its field holds.
+_FIELD_CHECKS: tuple[Callable[[Mapping[str, object]], str | None], ...] = (
+    _schema_refusal,
+    _verdict_refusal,
+    _generation_refusal,
+    _texts_refusal,
+    _scorecard_refusal,
+    _needs_you_refusal,
+    _next_refusal,
+)
 
 
 def as_dict(value: object) -> Mapping[str, object]:
