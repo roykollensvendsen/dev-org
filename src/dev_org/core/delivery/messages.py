@@ -292,49 +292,102 @@ def message_faults(
     return faults
 
 
-def _subject_faults(message: str) -> list[str]:  # noqa: C901 - one branch per subject row of the message table
-    """The subject rows of the message table (type through line length).
+@dataclass(frozen=True)
+class _Subject:
+    """A message read once for the subject rows: its lines, first line and description.
 
-    Returns the faults and, from the shared subject parse, whatever the rest
-    of the table still needs: the type match (which decides ``type`` and
-    ``subject_capital``) and the body-aware flags that follow are all read
-    off the same subject, so the parse lives here, once.
+    ``description`` is the text after a known type and its colon, and empty
+    when the first line has no known type (the ``type`` row's fault).
     """
-    subject = message.strip("\n").splitlines()[0] if message.strip() else ""
-    lines = message.strip("\n").splitlines()
-    match = _TYPE_RE.match(subject)
-    if match is None or match.group(1) not in _ALLOWED_TYPES:
-        type_ok = False
-        description = ""
-    else:
-        type_ok = True
-        description = match.group(2)
-    faults: list[str] = []
 
-    if not type_ok:
-        faults.append("type: Start with a type, a colon and one space.")
-    if description and not description[0].isupper():
-        faults.append("subject_capital: Start the subject with a capital letter, after the type.")
-    if subject.rstrip().endswith("."):
-        faults.append("subject_full_stop: Not end the first line with a full stop.")
-    if len(subject.rstrip()) > _SUBJECT_LIMIT:
-        faults.append("subject_too_long: Keep the first line at 72 characters or fewer.")
-    if _imperative_offence(subject):
-        faults.append(
-            "not_imperative: Open the subject with an instruction, not a phrase, a past or a gerund."
-        )
-    if _NORWEGIAN.search(message):
-        faults.append("not_english: Hold none of the letters English never needs.")
-    if any(len(line) > _LINE_LIMIT for line in lines):
-        faults.append("line_too_long: Keep every line at 100 characters or fewer.")
-    lower = subject.lower()
-    if lower.startswith(("fixup!", "squash!", "amend!", "wip")) or lower.rstrip().endswith("wip"):
-        faults.append("fixup_or_wip: Be no fixup, squash, wip or merge commit.")
-    if len(lines) >= _BODY_FIRST and lines[1].strip():
-        faults.append("no_blank_line: Leave the first line's follower empty (a blank second line).")
-    if description and _IDENTIFIER_RE.search(description):
-        faults.append("identifier_in_subject: Keep identifiers out of the first line.")
-    return faults
+    message: str
+    lines: tuple[str, ...]
+    first: str
+    description: str
+
+    @classmethod
+    def read(cls, message: str) -> _Subject:
+        """Split a message into the parts the subject rows judge."""
+        lines = tuple(message.strip("\n").splitlines())
+        first = lines[0] if lines else ""
+        match = _TYPE_RE.match(first)
+        known = match is not None and match.group(1) in _ALLOWED_TYPES
+        return cls(message, lines, first, match.group(2) if known and match else "")
+
+
+def _no_type(subject: _Subject) -> bool:
+    """The ``type`` fault: the first line opens with no known type and colon."""
+    return not subject.description
+
+
+def _lower_case_start(subject: _Subject) -> bool:
+    """The ``subject_capital`` fault: the description after the type opens in lower case."""
+    return bool(subject.description) and not subject.description[0].isupper()
+
+
+def _full_stop(subject: _Subject) -> bool:
+    """The ``subject_full_stop`` fault: the first line ends with a full stop."""
+    return subject.first.rstrip().endswith(".")
+
+
+def _long_subject(subject: _Subject) -> bool:
+    """The ``subject_too_long`` fault: the first line passes 72 characters."""
+    return len(subject.first.rstrip()) > _SUBJECT_LIMIT
+
+
+def _not_imperative(subject: _Subject) -> bool:
+    """The ``not_imperative`` fault: the first word is a phrase, a past or a gerund."""
+    return bool(_imperative_offence(subject.first))
+
+
+def _not_english(subject: _Subject) -> bool:
+    """The ``not_english`` fault: the message holds a letter English never needs."""
+    return bool(_NORWEGIAN.search(subject.message))
+
+
+def _long_line(subject: _Subject) -> bool:
+    """The ``line_too_long`` fault: some line of the message passes 100 characters."""
+    return any(len(line) > _LINE_LIMIT for line in subject.lines)
+
+
+def _fixup_or_wip(subject: _Subject) -> bool:
+    """The ``fixup_or_wip`` fault: the first line marks a fixup, squash, amend or wip."""
+    lower = subject.first.lower()
+    return lower.startswith(("fixup!", "squash!", "amend!", "wip")) or lower.rstrip().endswith("wip")
+
+
+def _no_blank_line(subject: _Subject) -> bool:
+    """The ``no_blank_line`` fault: the second line of the message is not empty."""
+    return len(subject.lines) >= _BODY_FIRST and bool(subject.lines[1].strip())
+
+
+def _identifier(subject: _Subject) -> bool:
+    """The ``identifier_in_subject`` fault: the description names an issue or task number."""
+    return bool(_IDENTIFIER_RE.search(subject.description))
+
+
+#: The subject rows of the message table, in its order: the test and its fault.
+_SUBJECT_ROWS: tuple[tuple[Callable[[_Subject], bool], str], ...] = (
+    (_no_type, "type: Start with a type, a colon and one space."),
+    (_lower_case_start, "subject_capital: Start the subject with a capital letter, after the type."),
+    (_full_stop, "subject_full_stop: Not end the first line with a full stop."),
+    (_long_subject, "subject_too_long: Keep the first line at 72 characters or fewer."),
+    (
+        _not_imperative,
+        "not_imperative: Open the subject with an instruction, not a phrase, a past or a gerund.",
+    ),
+    (_not_english, "not_english: Hold none of the letters English never needs."),
+    (_long_line, "line_too_long: Keep every line at 100 characters or fewer."),
+    (_fixup_or_wip, "fixup_or_wip: Be no fixup, squash, wip or merge commit."),
+    (_no_blank_line, "no_blank_line: Leave the first line's follower empty (a blank second line)."),
+    (_identifier, "identifier_in_subject: Keep identifiers out of the first line."),
+)
+
+
+def _subject_faults(message: str) -> list[str]:
+    """The faults of the message table's subject rows, in the table's order."""
+    subject = _Subject.read(message)
+    return [fault for found, fault in _SUBJECT_ROWS if found(subject)]
 
 
 def _body(message: str) -> str:
