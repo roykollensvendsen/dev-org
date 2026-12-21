@@ -57,4 +57,13 @@ The first line runs only the view's own tests (`tests` in `module.toml`);
 add `-n auto` to spread them. `tests/test_tui_suite_time.py` sums their
 times in `.test_durations`, names the slowest five, and holds them under a
 ceiling that only falls, towards the goal of 60 s (issue #2446).
+Measured on the rig (12 cores) at commit 98b8a3ed, issue #2510:
+`uv run pytest src/dev_org/tui -n 0 -p no:randomly` took 513 s for 226
+passed and 1 xfailed, far over the 60 s goal. The time with `-n auto` was
+not finished inside that delivery. The slowest tests in `.test_durations`
+are the key-timing walks: `test_top_key_timing.py` (81 s),
+`test_tui_quality_modules.py` (61 s), the three `test_real_view_walk.py`
+cases (47-56 s each), `test_top_key_speed.py` (44 s and 28 s),
+`test_stats_merges.py` (38 s) and `test_top_real_data.py` (32 s).
+Each of these is over 5 s and waits for a follow-up issue under epic #1146.
 Set `UPDATE_SNAPSHOTS=1` to record the screens anew, then read the difference.
