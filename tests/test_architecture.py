@@ -180,15 +180,17 @@ def test_the_module_graph_has_no_import_cycles():
     assert not remaining, "import cycle in the module graph: " + ", ".join(sorted(remaining))
 
 
-#: The report modules whose cycle the quality measure found at ec02a454 (issue #1672).
-REPORT_CYCLE = {"core.report", "core.report_text"}
+#: The report module whose cycle the quality measure found at ec02a454 (issue #1672).
+#: Its old printed-page module is gone (issue #2249), so the report alone is named.
+REPORT_CYCLE = {"core.report"}
 
 
 def test_the_iteration_report_and_its_printed_page_form_no_cycle() -> None:
     """The quality measure finds no module cycle through the iteration report.
 
-    On 18 Dec the measure's ``module_cycles`` held core.report <-> core.report_text:
-    the printed page imported the report back (issue #1672, epic #1608). The split
+    On 18 Dec the measure's ``module_cycles`` held core.report and the old
+    printed-page module beside it: the printed page imported the report back
+    (issue #1672, epic #1608). The split
     into the core/report/ folder (issue #1541) moved the shared shape down into
     core.report.model, so text and totals import it and nothing imports upward.
     The test reads the same measure ``dev-org quality`` uses, so it sees a

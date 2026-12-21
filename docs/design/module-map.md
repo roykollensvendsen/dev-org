@@ -62,7 +62,7 @@ and all three are closed:
 
 | Cycle | Closing import | Issue |
 |---|---|---|
-| `core.report` <-> `core.report_text` | the printed page imported the report back; the shared shape moved down into `core.report.model` | issue #1672 |
+| `core.report` <-> its old printed page, now `core.report.text` | the printed page imported the report back; the shared shape moved down into `core.report.model` | issue #1672 |
 | `core.attempt_time` -> `service` | the attempt clock imported the service back | issue #1660 |
 | `gateway` <-> `gh_auth` | the gateway imported `run_gh` from `gh_auth`; it moved down into `gateway.gh_run` | issue #1659 (with issue #1679) |
 
@@ -83,7 +83,7 @@ The strongest couplings, counted as imported names per pair:
 | core.board_loop | core.board | 8 | board snapshot types | unchanged; the dependency is the right way round |
 | service | core.log | 7 | journal records from service events | moves to `sinks/` |
 | core.tmux_views | core.log_view | 7 | views read the log | both land in `core/views/` |
-| core.report_text | core.report | 7 | text of the report | both land in `core/report/` |
+| the old printed page, now core.report.text | core.report | 7 | text of the report | both land in `core/report/`; the old address is gone (issue #2249) |
 | service | core.board | 7 | board reads in the loop and attempts | split between `board-read` and `attempts` |
 | gateway.github | core.delivery, core.merge | 2 | `is_delivery_branch`, `GENERATED_FILES` | both constants move to core-common, so the GitHub adapter stops depending on the two largest core files |
 
