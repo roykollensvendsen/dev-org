@@ -284,13 +284,12 @@ What is left for the large file, and where the service stands:
   (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
   #2303) moved `start_once`, `restart`, `update_engine` and the live drain
   lines into `loop_control/start.py`. The start command hands the service in
-  as the seams of the one look, so `loop-control` never imports it. What
-  stays beyond the entry facade `EntryService` is the engine dispatch
-  (`_remote_engine`, `build_trajrl_sandbox`, `_delivery_lease`), which
-  belongs to `attempts` and may move later without a size reason. Issue
-  #2306 moved `_remote_engine` into `attempts/dispatch.py` (the service only
-  re-exports it) and removed `build_trajrl_sandbox`, which nothing called
-  any more.
+  as the seams of the one look, so `loop-control` never imports it. The
+  engine dispatch that once stayed beyond the entry facade `EntryService`
+  now lives in `attempts`: issue #2306 moved `_remote_engine` into
+  `attempts/dispatch.py` and removed `build_trajrl_sandbox`, which nothing
+  called any more, and issue #2420 moved `_delivery_lease` there too. The
+  service only re-exports the two.
 
 Slices that say `not filed yet` are opened on the board as children of
 epic #1026 before anyone builds them; this table is not a task list.
@@ -394,6 +393,7 @@ dev_org.attempts
   -> dev_org.core.tmux_ending [module]
   -> dev_org.core.board [module]
   -> dev_org.core.board_loop [module]
+  -> dev_org.core.branches [module]
   -> dev_org.core.delivery_error [module]
   -> dev_org.core.log [module]
   -> dev_org.core.slice_parser [module]
