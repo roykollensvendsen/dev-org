@@ -227,26 +227,61 @@ def _state_change_time(
     issue_records: Sequence[LogRecord], facts: _Facts, read_at: datetime
 ) -> datetime | None:
     """When the delivery entered the state row 1 names (TMUX-R15)."""
-    chosen: LogRecord | None = None
-    if facts.state == "done":
-        ended = [r for r in issue_records if r.event_type in {"pr.merged", "issue.closed"}]
-        chosen = ended[-1] if ended else None
-    elif facts.state == "quiet":
+    if facts.state == "quiet":
         sign_at = _last_sign_time(issue_records, facts.current_attempt, read_at)
         if sign_at is not None:
             return sign_at
-    elif facts.state == "checking":
-        opened = [r for r in issue_records if r.event_type == "pr.opened"]
-        chosen = opened[-1] if opened else facts.started
-    elif facts.state == "running":
-        chosen = facts.started
-    elif facts.state in {"needs you", "partial"}:
-        chosen = facts.open_ask or facts.finished
-    elif facts.state in {"failed", "waiting"}:
-        chosen = facts.finished
+    pick = _STATE_CHANGE_RECORD.get(facts.state)
+    chosen = pick(issue_records, facts) if pick is not None else None
     if chosen is None and issue_records:
         chosen = issue_records[-1]
     return _at(chosen, read_at) if chosen is not None else None
+
+
+def _last_of(issue_records: Sequence[LogRecord], event_types: frozenset[str]) -> LogRecord | None:
+    """The newest record of one of ``event_types``, or None."""
+    found = [record for record in issue_records if record.event_type in event_types]
+    return found[-1] if found else None
+
+
+def _ended_record(issue_records: Sequence[LogRecord], _facts: _Facts) -> LogRecord | None:
+    """A done delivery changed state at its newest merge or close."""
+    return _last_of(issue_records, frozenset({"pr.merged", "issue.closed"}))
+
+
+def _checking_record(issue_records: Sequence[LogRecord], facts: _Facts) -> LogRecord | None:
+    """A checking delivery changed state at its newest pull request, else its start."""
+    opened = _last_of(issue_records, frozenset({"pr.opened"}))
+    return opened if opened is not None else facts.started
+
+
+def _started_record(_issue_records: Sequence[LogRecord], facts: _Facts) -> LogRecord | None:
+    """A running delivery changed state when its attempt started."""
+    return facts.started
+
+
+def _asked_record(_issue_records: Sequence[LogRecord], facts: _Facts) -> LogRecord | None:
+    """A delivery that needs you changed state at its open question, else its finish."""
+    return facts.open_ask or facts.finished
+
+
+def _finished_record(_issue_records: Sequence[LogRecord], facts: _Facts) -> LogRecord | None:
+    """A failed or waiting delivery changed state when its attempt finished."""
+    return facts.finished
+
+
+#: The record each state of row 1 counts its ``since`` from (TMUX-R15). A
+#: state not named here, or a pick that finds nothing, falls back to the
+#: newest record.
+_STATE_CHANGE_RECORD = {
+    "done": _ended_record,
+    "checking": _checking_record,
+    "running": _started_record,
+    "needs you": _asked_record,
+    "partial": _asked_record,
+    "failed": _finished_record,
+    "waiting": _finished_record,
+}
 
 
 def _bar(prefix: str, width: int, *, utf8: bool) -> str:
