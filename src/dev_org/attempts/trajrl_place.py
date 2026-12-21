@@ -23,6 +23,7 @@ from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.providers.sandbox_io import SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
 from dev_org.providers.trajrl import PINNED_SHA256, PinnedProgram, ProgramRefused, admit
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -50,6 +51,7 @@ class Place:
     cap: Decimal
     size: str
     key_file: Path
+    passphrase_file: Path | None
     program: PinnedProgram
     model: str
     upstream: str
@@ -86,13 +88,18 @@ def _program(table: Mapping[str, object]) -> PinnedProgram:
     return program
 
 
-def _key_file() -> Path:
-    """The disposable model key's file, refused when missing or readable by others."""
-    path = Path.home() / ".config" / "dev-org-sandbox" / "key"
+def _private_file(path: Path, what: str) -> Path:
+    """The file holding a secret, refused when missing or readable by others."""
     if not path.is_file() or path.stat().st_mode & 0o077:
-        msg = f"the model key must be in {path}, readable by its owner only (mode 600)"
+        msg = f"the {what} must be in {path}, readable by its owner only (mode 600)"
         raise PlaceRefused(msg)
     return path
+
+
+def _passphrase_file(table: Mapping[str, object]) -> Path | None:
+    """The file with the disk key's passphrase, when ``passphrase_file`` names one."""
+    named = table.get("passphrase_file")
+    return _private_file(Path(str(named)).expanduser(), "disk key's passphrase") if named else None
 
 
 def open_place(table: Mapping[str, object], *, engine: str, model: str) -> Place:
@@ -112,7 +119,15 @@ def open_place(table: Mapping[str, object], *, engine: str, model: str) -> Place
     if not upstream:
         msg = f"no address is known for the model {model!r}: set model_url under [trajrl]"
         raise PlaceRefused(msg)
-    return Place(cap, size, _key_file(), _program(table), model, upstream)
+    return Place(
+        cap=cap,
+        size=size,
+        key_file=_private_file(forms.sandbox_key_path(), "model key"),
+        passphrase_file=_passphrase_file(table),
+        program=_program(table),
+        model=model,
+        upstream=upstream,
+    )
 
 
 class PaidSandbox(TrajrlAdapter):
@@ -212,7 +227,7 @@ def build_engine(
     # The guard reads its switch and cap from a mapping: the cap here is the settings' own.
     environ = {GO_SWITCH: os.environ.get(GO_SWITCH, ""), CAP_SETTING: str(place.cap)}
     sandbox = PaidSandbox(
-        TrajrlRun(program=place.program),
+        TrajrlRun(program=place.program, passphrase_file=place.passphrase_file),
         guard=SpendGuard(journal, environ=environ),
         rate=RATES[place.size],
         told=told,

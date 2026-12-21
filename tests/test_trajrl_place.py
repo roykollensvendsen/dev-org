@@ -17,6 +17,7 @@ from dev_org.agents import trajrl_adapter
 from dev_org.attempts import trajrl_place
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.sinks import loop_journal
+from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
 from dev_org.state.operation_journal import PostgresOperationJournal
 
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 KEY = "sk-disposable-model-key"
+DISK_WORDS = "the-disk-keys-own-words"
 SETTINGS = {
     "usd_per_day": 2,
     "launch_policies": ["rev17-generic-large"],
@@ -40,6 +42,8 @@ args = sys.argv[1:]
 with (here / "calls.jsonl").open("a") as log:
     log.write(json.dumps(args) + "\\n")
 command, rest = args[0], [a for a in args[1:] if a != "--json"]
+if rest and rest[0] == "-passphrase-file":
+    rest = rest[2:]
 
 
 def place(name):
@@ -167,6 +171,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> _Rig:
 
     monkeypatch.setattr(service.engine_registry, "opencode_adapter", lambda: local_engine)
     monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / ".config" / "dev-org"))
     monkeypatch.setattr(service, "DeliveryRunner", Runner)
     monkeypatch.setattr(service, "GitHubAdapter", lambda **_: made)
     monkeypatch.setattr(service, "_durable_operation_journal", lambda: made.journal)
@@ -175,7 +180,10 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> _Rig:
     digest = hashlib.sha256(program.read_bytes()).hexdigest()
     monkeypatch.setattr(trajrl_place, "ACCEPTED_SHA256", digest)
     monkeypatch.setenv("DEVORG_PAID_RUNS", "on")
-    _settings(monkeypatch, {**SETTINGS, "program": str(program)})
+    phrase = tmp_path / "passphrase"
+    phrase.write_text(DISK_WORDS)
+    phrase.chmod(0o600)
+    _settings(monkeypatch, {**SETTINGS, "program": str(program), "passphrase_file": str(phrase)})
     return made
 
 
@@ -195,8 +203,12 @@ def test_deliver_runs_on_a_trajrl_machine_and_the_key_goes_only_by_file(rig: _Ri
     assert (rig.folder / "key-seen").read_text() == KEY
     assert (rig.folder / "mandate-seen").read_text() == "the mandate"
     assert {"new", "cp", "exec", "rm"} <= {call[0] for call in rig.calls()}
-    assert KEY not in json.dumps(rig.calls())
-    assert KEY not in json.dumps(rig.rows, default=str)
+    for secret in (KEY, DISK_WORDS):
+        assert secret not in json.dumps(rig.calls())
+        assert secret not in json.dumps(rig.rows, default=str)
+        assert secret not in json.dumps(rig.comments)
+    [made] = [call for call in rig.calls() if call[0] == "new"]
+    assert made[2:4] == ["-passphrase-file", str(rig.folder.parent / "passphrase")]
     assert rig.local_engines == []
 
 
@@ -246,3 +258,14 @@ def test_the_machine_is_ended_and_its_cost_told_whatever_happened(rig: _Rig, *, 
     assert [row["cost"] for row in ended] == ["cost unknown"]
     [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
     assert held["status"] == "unknown"
+
+
+def test_a_model_key_others_can_read_is_refused_by_its_path(
+    rig: _Rig, capsys: pytest.CaptureFixture[str]
+) -> None:
+    key = forms.sandbox_key_path()
+    assert key == pathlib.Path.home() / ".config" / "dev-org-sandbox" / "key"
+    key.chmod(0o644)
+    assert rig.deliver() == 1
+    assert f"the model key must be in {key}" in capsys.readouterr().out
+    assert (rig.calls(), rig.local_engines, rig.delivered) == ([], [], [])
