@@ -20,7 +20,7 @@ from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from dev_org.core.log import LogRecord
 
@@ -522,3 +522,53 @@ def _waiting_on_issue(
             first = held_by[0]
             return first if isinstance(first, int) else None
     return None
+
+
+#: The journal events that open and clear a stall (epic #1605, issue #2469).
+STALL_OPENS = "flow.stalled"
+STALL_CLEARS = "flow.unstalled"
+
+
+def _stall_key(record: Mapping[str, object]) -> tuple[str, str] | None:
+    """The rule and subject a stall record is about, or None for any other record."""
+    if record.get("event_type") not in {STALL_OPENS, STALL_CLEARS}:
+        return None
+    payload = record.get("payload")
+    if not isinstance(payload, dict):
+        return None
+    return str(payload.get("rule") or ""), str(payload.get("subject") or "")
+
+
+def _age_minutes(when: object, read_at: datetime) -> int:
+    """Whole minutes from a journal time to ``read_at``; 0 for a time that cannot be read."""
+    try:
+        start = datetime.fromisoformat(str(when or ""))
+    except ValueError:
+        return 0
+    return max(0, int((read_at - start).total_seconds() // 60))
+
+
+def open_stall_rows(
+    records: Sequence[Mapping[str, object]], read_at: datetime, closed: Iterable[str] = ()
+) -> list[str]:
+    """One Needs you row per stall no later record cleared: rule, subject and age (issue #2469).
+
+    A ``flow.unstalled`` with the same rule and subject clears a stall; a subject in
+    ``closed`` (a pull request or issue that has closed) leaves too. One pass over
+    the records, so a long journal still draws at once.
+    """
+    opened: dict[tuple[str, str], object] = {}
+    for record in records:
+        key = _stall_key(record)
+        if key is None:
+            continue
+        if record.get("event_type") == STALL_CLEARS:
+            opened.pop(key, None)
+        elif key not in opened:
+            opened[key] = record.get("occurred_at")
+    gone = set(closed)
+    return [
+        f"{subject}  stalled: {rule}, {_age_minutes(when, read_at)} min"
+        for (rule, subject), when in opened.items()
+        if subject not in gone
+    ]
