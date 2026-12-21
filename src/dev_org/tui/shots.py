@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -104,13 +105,24 @@ def take_texts(world: World | None = None) -> dict[str, str]:
     return texts
 
 
+def write_texts(path: Path, world: World | None = None) -> dict[str, str]:
+    """Write :func:`take_texts` to ``path`` as JSON, for the likeness gate (issue #2332)."""
+    texts = take_texts(world)
+    path.write_text(json.dumps(texts, sort_keys=True), encoding="utf-8")
+    return texts
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Write the pictures to the one folder named on the command line."""
+    """Write the pictures to the folder named, or with ``--texts <file>`` the screens' text."""
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        sys.stderr.write("usage: python -m dev_org.tui.shots <folder>\n")
-        return 2
-    write(Path(args[0]))
+    match args:
+        case ["--texts", file]:
+            write_texts(Path(file))
+        case [folder]:
+            write(Path(folder))
+        case _:
+            sys.stderr.write("usage: python -m dev_org.tui.shots <folder> | --texts <file>\n")
+            return 2
     return 0
 
 
