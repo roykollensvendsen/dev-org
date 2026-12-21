@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
 __all__ = ["AttemptStepsMixin"]
 
+_PRICE_FIELDS = ("price_per_million_in", "price_per_million_out", "price_source", "price_currency")
+
 
 class AttemptStepsMixin:
     """The attempt's usage, report, criteria and split-marking steps (issue #2296)."""
@@ -70,38 +72,17 @@ class AttemptStepsMixin:
         tokens_out = _usage_part(usage, "tokens_out")
         latency_ms = _usage_part(usage, "latency_ms")
         request_id = found if isinstance(found := getattr(usage, "request_id", None), str) else None
-        tokens_per_s = None
-        if latency_ms is not None and latency_ms > 0 and tokens_in is not None and tokens_out is not None:
-            seconds = Decimal(latency_ms) / 1000
-            total = tokens_in + tokens_out
-            tokens_per_s = int((Decimal(total) / seconds).quantize(Decimal(1), rounding=ROUND_HALF_UP))
-        price = self.price
-        price_in = (
-            str(price.price_per_million_in)
-            if price is not None and price.price_per_million_in is not None
-            else None
-        )
-        price_out = (
-            str(price.price_per_million_out)
-            if price is not None and price.price_per_million_out is not None
-            else None
-        )
-        price_source: str | None = price.source if price is not None else None
-        price_currency: str | None = price.currency if price is not None else None
         payload: dict[str, object] = {
             "model": self.model,
             "provider": provider_of(self.model),
             "tokens_in": tokens_in,
             "tokens_out": tokens_out,
-            "tokens_per_s": tokens_per_s,
+            "tokens_per_s": _tokens_per_s(tokens_in, tokens_out, latency_ms),
             "latency_ms": latency_ms,
             "request_id": request_id,
             "retries": _usage_part(usage, "retries"),  # calls retried before they worked (t-GH-834)
             "phase": self.phase,
-            "price_per_million_in": price_in,
-            "price_per_million_out": price_out,
-            "price_source": price_source,
-            "price_currency": price_currency,
+            **_price_fields(self.price),
         }
         self._emit(
             {
@@ -176,6 +157,27 @@ class AttemptStepsMixin:
             not (range_end < start or range_start > end)
             for range_start, range_end in evidence_reading.changed_line_ranges(diff)
         )
+
+
+def _tokens_per_s(tokens_in: int | None, tokens_out: int | None, latency_ms: int | None) -> int | None:
+    """Tokens in and out per second of latency, rounded half up; ``None`` when a part is unknown."""
+    if latency_ms is None or latency_ms <= 0 or tokens_in is None or tokens_out is None:
+        return None
+    seconds = Decimal(latency_ms) / 1000
+    return int((Decimal(tokens_in + tokens_out) / seconds).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _price_fields(price: ModelPrice | None) -> dict[str, object]:
+    """The record's four price fields (LOG-R34); each stays ``None`` when it is not known."""
+    if price is None:
+        return dict.fromkeys(_PRICE_FIELDS)
+    per_in, per_out = price.price_per_million_in, price.price_per_million_out
+    return {
+        "price_per_million_in": str(per_in) if per_in is not None else None,
+        "price_per_million_out": str(per_out) if per_out is not None else None,
+        "price_source": price.source,
+        "price_currency": price.currency,
+    }
 
 
 def _usage_part(usage: object, name: str) -> int | None:
