@@ -1,9 +1,9 @@
 """The board loop's per-cycle caller steps that keep open work moving (issue #1936).
 
 The methods here are mixed into :class:`BoardLoop`. Each cycle the loop runs
-the caller-wired tmux tick and blockage check before the look, and the slow
-merge pass, split proposal and stuck detection after it (t-GH-462,
-t-GH-2467). Every step is
+the caller-wired tmux tick before the look, and the slow blockage check,
+merge pass, split proposal, stuck detection and backlog groom after it
+(t-GH-462, t-GH-2467, issue #2542). Every step is
 a plain callable, anonymous to the core (ADR-DEV-012), and best-effort: a
 raising step is journaled and the cycle carries on.
 """
@@ -12,9 +12,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.loop_cycle import SplitCadence
 
 
@@ -30,12 +33,15 @@ class TransitSteps:
     blockage_check: Callable[[], bool] | None
     propose_splits: Callable[[], object] | None
     escalate: Callable[[], object] | None
+    idle_groom: Propose | None
+    _empty_look: list[BoardIssue] | None
     _split_cadence: SplitCadence
     _clock: Callable[[], float]
 
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
         def _emit(self, event_type: str, payload: dict[str, object]) -> None: ...
+        def _can_fill_lane(self) -> bool: ...
 
     def _tick_tmux(self) -> None:
         """Run the caller-wired tmux reconcile once per cycle, best-effort.
@@ -135,11 +141,20 @@ class TransitSteps:
         stuck detection took six to eight minutes after a restart while
         ready issues waited for free lanes. They keep open work moving, but
         never decide what to pick, so the round picks first and runs them
-        after.
+        after. The blockage check and the groom join them, so neither holds
+        up a look at the board (issue #2542).
         """
+        self._run_blockage_check()
         self._run_merge_pass()
         self._run_propose_splits()
         self._run_escalate()
+        self._run_idle_groom()
+
+    def _run_idle_groom(self) -> None:
+        """Groom the backlog when the round's look picked nothing (issue #1224)."""
+        candidates = self._empty_look
+        if candidates is not None:
+            groom_after_empty_look(candidates, self.idle_groom, self._emit, lane_free=self._can_fill_lane())
 
     def _note_first_pick(self, round_start: float, started: int) -> None:
         """Trace how long a round took from its start to its first pick.

@@ -67,7 +67,8 @@ class LaneRunner:
     _handing_off: bool
     _clock: Callable[[], float]
     _threads: dict[str, threading.Thread]
-    _freed_at: list[float]
+    _freed_at: dict[str, float]
+    _last_look: float
     _lane_issues: dict[str, BoardIssue]
     _running_files: list[frozenset[str]]
     _running_issues: list[int]
@@ -151,10 +152,22 @@ class LaneRunner:
         self._start_lane(lane, chosen, number=number, files=files)
 
     def _note_lane_filled(self, lane: str) -> None:
-        """Trace how long the lane that freed first stood free before this fill (issue #2542)."""
-        if self._freed_at:
-            free_s = round(self._clock() - self._freed_at.pop(0), 3)
+        """Trace how long this lane stood free before the fill (issue #2542)."""
+        freed_at = self._freed_at.pop(lane, None)
+        if freed_at is not None:
+            free_s = round(self._clock() - freed_at, 3)
             self._emit("lane.filled", {"lane": lane, "free_s": free_s})
+
+    def _look_due(self, max_gap_s: float) -> bool:
+        """A lane can be filled, and one freed since the last look began or that look is old.
+
+        Asked every few seconds, so the cheap questions come first: whether
+        a lane can be filled reads the machine and the draining loop's list.
+        """
+        freed = any(at > self._last_look for at in list(self._freed_at.values()))
+        if not freed and self._clock() - self._last_look < max_gap_s:
+            return False
+        return len(self._threads) < self.max_concurrent and self._can_fill_lane()
 
     def _release_running(self, *, number: int | None, files: frozenset[str]) -> None:
         """Drop one delivery from the running account once it has finished.
@@ -219,10 +232,11 @@ class LaneRunner:
                 self._reset_checks_streak()
             finally:
                 self._release_running(number=number, files=files)
+                # The lane stands free from now; noted before it can be filled again (issue #2542).
+                self._freed_at[lane] = self._clock()
                 # Free the lane so the running account and the loop's capacity
                 # check both stop counting this finished delivery (t-GH-463).
                 self._threads.pop(lane, None)
-                self._freed_at.append(self._clock())  # the lane stands free from now (issue #2542)
                 # The lane is no longer in flight, so the restart-adoption probe
                 # no longer needs its issue (t-GH-878).
                 self._lane_issues.pop(lane, None)
