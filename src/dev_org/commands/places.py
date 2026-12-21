@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, settings
+from dev_org.agents import engine_settings, engine_spend
 from dev_org.commands import status as _status
 
 if TYPE_CHECKING:
@@ -125,6 +126,19 @@ def places_lines(places: list[Place]) -> list[str]:
     return lines
 
 
+def opencode_spend_line(spent_usd: float, cap_usd: float | None) -> str:
+    """OpenCode's spend today against its daily cap, beside the Claude Code spend (issue #2545)."""
+    cap = "no cap" if cap_usd is None else f"cap {cap_usd:.2f} USD a day"
+    return f"  opencode spent {spent_usd:.2f} USD today, {cap}"
+
+
+def hub_opencode_line(now: datetime) -> str:
+    """The hub's OpenCode spend line, read from the trace and the ``[opencode]`` settings."""
+    events = engine_spend.read_events(settings.CONFIG_DIR / "follow.jsonl")
+    cap = engine_settings.opencode_usd_per_day(settings.settings_table("opencode"))
+    return opencode_spend_line(engine_spend.opencode_spend(events, engine_spend.oslo_day(now)), cap)
+
+
 def places_document(overview: _status.Overview, places: list[Place]) -> dict[str, object]:
     """The places as one ``dev-org.view.v1`` document."""
     body = {
@@ -159,7 +173,9 @@ def places(args: argparse.Namespace) -> int:
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(places_document(overview, found)))
         return 0
-    for line in places_lines(found):
+    lines = places_lines(found)
+    lines.insert(3, hub_opencode_line(overview.now))  # under the hub's Claude Code spend
+    for line in lines:
         cli_shell.result(line)
     return 0
 
