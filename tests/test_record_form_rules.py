@@ -10,11 +10,16 @@ line and the scorecard's.
 from __future__ import annotations
 
 import copy
+import pathlib
 import re
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.state import record
+
+#: The most separate paths a function may have, as the quality view counts them.
+COMPLEXITY_LIMIT = 10
 
 #: One record with every field the middle block reads, and no scorecard.
 FULL: dict[str, object] = {
@@ -196,6 +201,17 @@ def test_a_budget_without_a_held_cap_says_the_cost_is_unknown():
 def test_one_capability_left_out_is_named_in_the_singular():
     body = _body(_twin(left_out=["web-dashboard"]))
     assert body[-1] == "Left out     1 capability that stays text: web-dashboard"
+
+
+def test_the_check_and_the_middle_block_writer_stay_within_the_complexity_limit():
+    """The quality view's own count, which is stricter than ruff's, holds both at 10 or less."""
+    root = pathlib.Path(record.__file__).parent.parent
+    facts = PythonAdapter().read(root, pathlib.Path(record.__file__))
+    counts = {func.name: func.complexity for func in facts.functions or ()}
+    assert counts["validate"] is not None
+    assert counts["validate"] <= COMPLEXITY_LIMIT
+    assert counts["_body"] is not None
+    assert counts["_body"] <= COMPLEXITY_LIMIT
 
 
 def test_a_long_left_out_list_wraps_onto_continuation_lines():
