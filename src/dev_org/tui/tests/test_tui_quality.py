@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import gc
 import json
 import time
 from pathlib import Path
@@ -22,7 +21,8 @@ from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import Explain, QualityTab
 from dev_org.tui.quality.table import QualityTable
-from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS
+from dev_org.tui.tests.key_rounds import best_of_rounds
+from dev_org.tui.tests.test_top_key_speed import LIMIT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -159,21 +159,7 @@ def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_o
         return took
 
     # Processor time, best of five rounds per key, as test_top_key_speed measures (issue #1624).
-    best: list[float] = []
-    # Twice the rounds of the other key checks: this walk has forty keys, and on a busy machine
-    # one stray stall in five rounds left a key a few milliseconds over. Early exit keeps it cheap.
-    for _ in range(ROUNDS * 2):
-        # Late in the whole suite the heap is large, and one garbage collection landing in a
-        # timed key costs more than the view's own work: collect first, then hold it off.
-        gc.collect()
-        gc.disable()
-        try:
-            took = asyncio.run(run())
-        finally:
-            gc.enable()
-        best = [min(a, b) for a, b in zip(best, took, strict=True)] if best else took
-        if all(t < LIMIT for t, step in zip(best, steps, strict=True) if step != "shift+tab"):
-            break
+    best = best_of_rounds(run, LIMIT, skip={i for i, step in enumerate(steps) if step == "shift+tab"})
     # Shift+Tab leaves for Stats and pays for drawing Stats, which test_top_key_timing
     # times; it is pressed so the Tab after it times coming back to this tab.
     slow = {
