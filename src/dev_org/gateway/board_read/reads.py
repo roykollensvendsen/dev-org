@@ -15,14 +15,14 @@ from dev_org.core.board import BoardIssue, dependency_states, pr_claims
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
-from dev_org.gateway import dependency_reads
+from dev_org.gateway.dependency_reads import closed_dependency_states as read_closed_dependency_states
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 
 if TYPE_CHECKING:
     # Each read takes ``run``, the caller's way to run ``gh`` with a token
     # (the token helper's ``run_gh`` in the service), so the gateway never
     # imports the token helper that itself imports the gateway (issue #1659).
-    from dev_org.gateway.dependency_reads import GhRunner
+    from dev_org.gateway.protocol import GhRunner
 
 
 def gh() -> str:
@@ -157,7 +157,7 @@ def closed_dependency_states(gh_path: str, repo: str, numbers: set[str], *, run:
     A dependency no read can show is left out, and ``dependency_states``
     marks it unreadable, which waits (issue #831, issue #1472).
     """
-    return dependency_reads.closed_dependency_states(gh_path, repo, numbers, run=run)
+    return read_closed_dependency_states(gh_path, repo, numbers, run=run)
 
 
 def fetch_local_issues(directory: str) -> list[BoardIssue]:
