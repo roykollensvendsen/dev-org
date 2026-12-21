@@ -300,17 +300,20 @@ class FileLogStore:
         for index, line in enumerate(lines):
             if not line.strip():
                 continue
-            try:
-                data = json.loads(line)
-            except ValueError:
-                if index != last_nonblank or ends_clean:
-                    _log_fail("the log store holds a line that cannot be read")
-                torn = True
+            data = self._line_data(line)
+            if data is not None:
+                records.append(data)
                 continue
-            if not isinstance(data, dict):
-                if index != last_nonblank or ends_clean:
-                    _log_fail("the log store holds a line that cannot be read")
-                torn = True
-                continue
-            records.append(data)
+            if index != last_nonblank or ends_clean:
+                _log_fail("the log store holds a line that cannot be read")
+            torn = True
         return records, torn
+
+    @staticmethod
+    def _line_data(line: str) -> dict[str, object] | None:
+        """One line's record data, or None when the line cannot be read as a record."""
+        try:
+            data = json.loads(line)
+        except ValueError:
+            return None
+        return data if isinstance(data, dict) else None
