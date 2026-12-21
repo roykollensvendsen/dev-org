@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.podman_needed import needs_podman, podman_missing
+from tests.podman_needed import CONTAINER_MARK, needs_podman, podman_missing
 from tests.test_delivery import _make_runner
 
 from dev_org import service
@@ -190,3 +190,11 @@ def test_a_container_test_is_skipped_only_inside_a_container(tmp_path: pathlib.P
     mark = tmp_path / "mark"
     mark.touch()
     assert "inside a container" in podman_missing(mark)
+
+
+@needs_podman
+def test_a_test_inside_the_box_can_tell_it_is_in_one(tmp_path: pathlib.Path) -> None:
+    """The tests that start a container skip there, for a box cannot start another."""
+    done = _box(tmp_path)(f"test -e {CONTAINER_MARK}", cwd=_tree(tmp_path), env=os.environ, timeout=60)
+
+    assert done.returncode == 0, done.stderr
