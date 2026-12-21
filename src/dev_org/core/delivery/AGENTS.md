@@ -31,6 +31,10 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `attempt_steps.py`: the steps one attempt calls in order: session usage,
   engine error, engine report, criterion evidence and the split mark
   (`AttemptStepsMixin`).
+- `live_session.py`: reading the trace for the live engine session the
+  night watch must not take down.
+- `merge_event.py`: the `pr.merged` record a merge leaves, the delivery's
+  author identity, and the mandate text a review asking for changes adds.
 
 ## What it may use
 
