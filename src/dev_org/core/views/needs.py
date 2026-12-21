@@ -545,18 +545,42 @@ def _age_minutes(when: object, read_at: datetime) -> int:
         start = datetime.fromisoformat(str(when or ""))
     except ValueError:
         return 0
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=read_at.tzinfo)
     return max(0, int((read_at - start).total_seconds() // 60))
+
+
+def open_stalls(
+    records: Sequence[Mapping[str, object]], read_at: datetime, closed: Iterable[str] = ()
+) -> list[dict[str, object]]:
+    """Each stall no later record cleared: ``rule``, ``subject`` and ``age_minutes`` (issue #2469).
+
+    A ``flow.unstalled`` with the same rule and subject clears a stall; a subject in
+    ``closed`` (a pull request or issue that has closed) leaves too. A repeated
+    ``flow.stalled`` keeps the first one's time. One pass over the records, so a
+    long journal still draws at once.
+    """
+    opened = _opened_stalls(records)
+    gone = set(closed)
+    return [
+        {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at)}
+        for (rule, subject), when in opened.items()
+        if subject not in gone
+    ]
 
 
 def open_stall_rows(
     records: Sequence[Mapping[str, object]], read_at: datetime, closed: Iterable[str] = ()
 ) -> list[str]:
-    """One Needs you row per stall no later record cleared: rule, subject and age (issue #2469).
+    """One Needs you row per open stall, naming its subject, rule and age in minutes."""
+    return [
+        f"{s['subject']}  stalled: {s['rule']}, {s['age_minutes']} min"
+        for s in open_stalls(records, read_at, closed)
+    ]
 
-    A ``flow.unstalled`` with the same rule and subject clears a stall; a subject in
-    ``closed`` (a pull request or issue that has closed) leaves too. One pass over
-    the records, so a long journal still draws at once.
-    """
+
+def _opened_stalls(records: Sequence[Mapping[str, object]]) -> dict[tuple[str, str], object]:
+    """The first open time of each stall that no later record cleared, by rule and subject."""
     opened: dict[tuple[str, str], object] = {}
     for record in records:
         key = _stall_key(record)
@@ -566,9 +590,4 @@ def open_stall_rows(
             opened.pop(key, None)
         elif key not in opened:
             opened[key] = record.get("occurred_at")
-    gone = set(closed)
-    return [
-        f"{subject}  stalled: {rule}, {_age_minutes(when, read_at)} min"
-        for (rule, subject), when in opened.items()
-        if subject not in gone
-    ]
+    return opened
