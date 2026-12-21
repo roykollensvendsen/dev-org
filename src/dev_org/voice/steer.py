@@ -206,6 +206,98 @@ def _loop_data(snapshot: dict[str, Any], action: str) -> dict[str, Any]:
     }
 
 
+def _needs_of(issue: dict[str, Any] | None) -> dict[str, Any] | None:
+    """What an issue waits on the operator for, or None."""
+    needs = issue.get("needs") if issue is not None else None
+    return needs if isinstance(needs, dict) else None
+
+
+def _question_of(issue: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The question an issue waits on, or None."""
+    needs = _needs_of(issue)
+    return needs if needs is not None and needs.get("kind") == "question" else None
+
+
+def _loop_already(action: str | None, snapshot: dict[str, Any]) -> bool:
+    """Whether the loop already is where the action would take it."""
+    state = (snapshot.get("loop") or {}).get("state")
+    return (action == "start" and state == "running") or (action == "stop" and state in ("stopped", "lost"))
+
+
+def _candidates(action: str, snapshot: dict[str, Any]) -> list[dict[str, Any] | None]:
+    """The issues a step one without a number could have meant."""
+    if action == "say":
+        return [_issue_context(issue) for issue in _running(snapshot)]
+    return [_issue_context(issue) for issue in _issues(snapshot) if _question_of(issue) is not None]
+
+
+def _bad_input(
+    action: str, args: dict[str, Any], number: int | None, snapshot: dict[str, Any]
+) -> tuple[str, dict[str, Any]] | None:
+    """The reason and fields of a step one whose input is unusable, or None."""
+    text = args.get("text")
+    if number is None:
+        return "bad_input", {
+            "action": action,
+            "issue": args.get("issue"),
+            "candidates": _candidates(action, snapshot),
+        }
+    if not isinstance(text, str) or not text.strip():
+        return "text_empty", {
+            "action": action,
+            "issue": number,
+            "text": text if isinstance(text, str) else "",
+        }
+    if len(text.strip()) > MAX_TEXT_LENGTH:
+        return "text_too_long", {"action": action, "issue": number, "text": text}
+    return None
+
+
+#: The outcome, reason and fields an issue step one ends in.
+Verdict = tuple[str, str | None, dict[str, Any]]
+
+
+def _answer_verdict(found: dict[str, Any], base: dict[str, Any], snapshot: dict[str, Any]) -> Verdict:
+    """Answer, step one: a question to answer, a decision, or nothing waiting."""
+    needs = _needs_of(found)
+    if needs is not None and needs.get("kind") == "question":
+        since = needs.get("since") or found.get("since")
+        return "needs_yes", None, {**base, "question": needs.get("asks"), "question_since": since}
+    if needs is not None:
+        return "not_allowed", "decide_class", base
+    return "refused", "no_question", {**base, "question_waiting": _first_question(snapshot)}
+
+
+def _say_verdict(found: dict[str, Any], base: dict[str, Any], snapshot: dict[str, Any]) -> Verdict:
+    """Say, step one: only a running delivery can be told something."""
+    if found.get("state") in _RUNNING_STATES:
+        return "needs_yes", None, base
+    running = [_issue_context(issue) for issue in _running(snapshot)]
+    return "refused", "not_running", {**base, "running": running}
+
+
+def _issue_changed(opened: OpenCode, snapshot: dict[str, Any]) -> dict[str, Any] | None:
+    """The fields of a refused yes when its issue no longer fits, or None."""
+    found = _find(snapshot, opened.issue)
+    if opened.action == "answer":
+        fits = _question_of(found) is not None
+    else:
+        fits = found is not None and found.get("state") in _RUNNING_STATES
+    if fits:
+        return None
+    return {
+        "action": opened.action,
+        "issue": opened.issue,
+        "text": opened.text,
+        "issue_object": _issue_context(found) or {"issue": opened.issue},
+        "state_after": (found or {}).get("state") or "gone",
+    }
+
+
+#: How step two answers a code it cannot redeem, by the code's status.
+_REDEEM_REFUSALS = {"used": ("nothing", "code_used"), "expired": ("refused", "code_expired")}
+
+
 class SteerService:
     """Answers the three steer tools from the same records as the look tools."""
 
@@ -333,7 +425,7 @@ class SteerService:
             return requested if requested in _LOOP_ACTIONS else "start"
         return STEP1_ACTIONS[tool]
 
-    def _issue_step_one(  # noqa: PLR0911 - one refusal per way a step one can miss
+    def _issue_step_one(
         self,
         tool: str,
         args: dict[str, Any],
@@ -344,107 +436,27 @@ class SteerService:
         """Answer or say, step one: validate, then read back."""
         action = STEP1_ACTIONS[tool]
         number = parse_issue(args.get("issue"))
-        if number is None:
-            if action == "say":
-                candidates = [_issue_context(issue) for issue in _running(snapshot)]
-            else:
-                candidates = [
-                    _issue_context(issue)
-                    for issue in _issues(snapshot)
-                    if isinstance(issue.get("needs"), dict)
-                    and (issue.get("needs") or {}).get("kind") == "question"
-                ]
-            return self._answer(
-                tool,
-                "bad_input",
-                "bad_input",
-                {"action": action, "issue": args.get("issue"), "candidates": candidates},
-                now=now,
-                sources=sources,
-            )
+        bad = _bad_input(action, args, number, snapshot)
+        if bad is not None:
+            reason, data = bad
+            return self._answer(tool, "bad_input", reason, data, now=now, sources=sources)
         text = args.get("text")
-        if not isinstance(text, str) or not text.strip():
-            return self._answer(
-                tool,
-                "bad_input",
-                "text_empty",
-                {"action": action, "issue": number, "text": text if isinstance(text, str) else ""},
-                now=now,
-                sources=sources,
-            )
-        if len(text.strip()) > MAX_TEXT_LENGTH:
-            return self._answer(
-                tool,
-                "bad_input",
-                "text_too_long",
-                {"action": action, "issue": number, "text": text},
-                now=now,
-                sources=sources,
-            )
         found = _find(snapshot, number)
-        running = [_issue_context(issue) for issue in _running(snapshot)]
         if found is None:
-            return self._answer(
-                tool,
-                "refused",
-                "no_such_issue",
-                {
-                    "action": action,
-                    "issue": number,
-                    "text": text,
-                    "running": running,
-                    "question_waiting": _first_question(snapshot),
-                },
-                now=now,
-                sources=sources,
-            )
-        context = _issue_context(found)
-        if action == "answer":
-            needs = found.get("needs") if isinstance(found.get("needs"), dict) else None
-            if needs is not None and needs.get("kind") == "question":
-                data = {
-                    "action": action,
-                    "issue": number,
-                    "text": text,
-                    "issue_object": context,
-                    "question": needs.get("asks"),
-                    "question_since": needs.get("since") or found.get("since"),
-                }
-                return self._needs_yes(tool, data, snapshot, now, sources)
-            if needs is not None:
-                return self._answer(
-                    tool,
-                    "not_allowed",
-                    "decide_class",
-                    {"action": action, "issue": number, "text": text, "issue_object": context},
-                    now=now,
-                    sources=sources,
-                )
-            return self._answer(
-                tool,
-                "refused",
-                "no_question",
-                {
-                    "action": action,
-                    "issue": number,
-                    "text": text,
-                    "issue_object": context,
-                    "question_waiting": _first_question(snapshot),
-                },
-                now=now,
-                sources=sources,
-            )
-        if found.get("state") in _RUNNING_STATES:
-            data = {"action": action, "issue": number, "text": text, "issue_object": context}
+            data = {
+                "action": action,
+                "issue": number,
+                "text": text,
+                "running": [_issue_context(issue) for issue in _running(snapshot)],
+                "question_waiting": _first_question(snapshot),
+            }
+            return self._answer(tool, "refused", "no_such_issue", data, now=now, sources=sources)
+        base = {"action": action, "issue": number, "text": text, "issue_object": _issue_context(found)}
+        verdict = _answer_verdict if action == "answer" else _say_verdict
+        outcome, why, data = verdict(found, base, snapshot)
+        if outcome == "needs_yes":
             return self._needs_yes(tool, data, snapshot, now, sources)
-        return self._answer(
-            tool,
-            "refused",
-            "not_running",
-            {"action": action, "issue": number, "text": text, "issue_object": context, "running": running},
-            now=now,
-            sources=sources,
-        )
+        return self._answer(tool, outcome, why, data, now=now, sources=sources)
 
     def _loop_data_for(self, snapshot: dict[str, Any], action: str) -> dict[str, Any]:
         """The loop fields for one loop answer."""
@@ -468,9 +480,7 @@ class SteerService:
                 now=now,
                 sources=sources,
             )
-        loop = snapshot.get("loop") or {}
-        state = loop.get("state")
-        if (action == "start" and state == "running") or (action == "stop" and state in ("stopped", "lost")):
+        if _loop_already(action, snapshot):
             return self._answer(
                 tool, "nothing", None, self._loop_data_for(snapshot, str(action)), now=now, sources=sources
             )
@@ -506,88 +516,43 @@ class SteerService:
         code_value = args.get("code")
         code_text = code_value if isinstance(code_value, str) else None
         open_payload = self.codes.open_code
-        payload_action = (
-            open_payload.action if open_payload is not None and open_payload.tool == tool else None
-        )
-
-        def guess_action() -> str:
-            if payload_action is not None:
-                return payload_action
-            return STEP1_ACTIONS.get(tool, "start")
-
+        mine = open_payload if open_payload is not None and open_payload.tool == tool else None
+        action = mine.action if mine is not None else STEP1_ACTIONS.get(tool, "start")
         if not self.voice_marked:
-            data: dict[str, Any] = {"action": guess_action()}
-            if open_payload is not None and open_payload.tool == tool:
-                data["issue"] = open_payload.issue
-                data["text"] = open_payload.text
-                found = _find(snapshot, open_payload.issue)
-                if found is not None:
-                    data["issue_object"] = _issue_context(found)
-            data.update(
-                {
-                    key: value
-                    for key, value in self._loop_data_for(snapshot, guess_action()).items()
-                    if key not in data
-                }
-            )
+            data = self._not_voice_data(mine, action, snapshot)
             return self._answer(tool, "not_allowed", "not_voice", data, now=now, sources=sources)
-
         redeemed = self.codes.redeem(code_text, tool=tool, now=now)
-        if redeemed.status == "used":
-            return self._answer(
-                tool,
-                "nothing",
-                "code_used",
-                {"action": guess_action(), "issue": None},
-                now=now,
-                sources=sources,
-            )
-        if redeemed.status == "expired":
-            return self._answer(
-                tool, "refused", "code_expired", {"action": guess_action()}, now=now, sources=sources
-            )
-        if redeemed.status != "open" or redeemed.opened is None:
-            return self._answer(
-                tool, "refused", "code_unknown", {"action": guess_action()}, now=now, sources=sources
-            )
-        opened = redeemed.opened
-        fresh, fresh_now = self.service.records()
-        return self._carry_out(tool, opened, fresh, fresh_now)
+        if redeemed.status == "open" and redeemed.opened is not None:
+            fresh, fresh_now = self.service.records()
+            return self._carry_out(tool, redeemed.opened, fresh, fresh_now)
+        outcome, reason = _REDEEM_REFUSALS.get(redeemed.status, ("refused", "code_unknown"))
+        data = {"action": action, "issue": None} if redeemed.status == "used" else {"action": action}
+        return self._answer(tool, outcome, reason, data, now=now, sources=sources)
+
+    def _not_voice_data(self, mine: OpenCode | None, action: str, snapshot: dict[str, Any]) -> dict[str, Any]:
+        """The fields of a step two the bridge has not marked as the voice's."""
+        data: dict[str, Any] = {"action": action}
+        if mine is not None:
+            data["issue"] = mine.issue
+            data["text"] = mine.text
+            found = _find(snapshot, mine.issue)
+            if found is not None:
+                data["issue_object"] = _issue_context(found)
+        loop = self._loop_data_for(snapshot, action)
+        return {**data, **{key: value for key, value in loop.items() if key not in data}}
 
     def _carry_out(
         self, tool: str, opened: OpenCode, snapshot: dict[str, Any], now: datetime
     ) -> dict[str, Any]:
         """Re-validate against fresh state, then apply and wait to see it."""
         sources = _source_states(snapshot)
-        action = opened.action
         if tool in ("devorg_answer", "devorg_say"):
-            found = _find(snapshot, opened.issue)
-            context = _issue_context(found)
-            base: dict[str, Any] = {
-                "action": action,
-                "issue": opened.issue,
-                "text": opened.text,
-                "issue_object": context or {"issue": opened.issue},
-            }
-            if action == "answer":
-                needs = (
-                    found.get("needs") if found is not None and isinstance(found.get("needs"), dict) else None
-                )
-                if found is None or needs is None or needs.get("kind") != "question":
-                    base["state_after"] = (found or {}).get("state") or "gone"
-                    return self._answer(tool, "refused", "changed", base, now=now, sources=sources)
-            elif found is None or found.get("state") not in _RUNNING_STATES:
-                base["state_after"] = (found or {}).get("state") or "gone"
-                return self._answer(tool, "refused", "changed", base, now=now, sources=sources)
-        else:
-            loop = snapshot.get("loop") or {}
-            state = loop.get("state")
-            if (action == "start" and state == "running") or (
-                action == "stop" and state in ("stopped", "lost")
-            ):
-                return self._answer(
-                    tool, "nothing", None, self._loop_data_for(snapshot, action), now=now, sources=sources
-                )
+            changed = _issue_changed(opened, snapshot)
+            if changed is not None:
+                return self._answer(tool, "refused", "changed", changed, now=now, sources=sources)
+        elif _loop_already(opened.action, snapshot):
+            data = self._loop_data_for(snapshot, opened.action)
+            return self._answer(tool, "nothing", None, data, now=now, sources=sources)
 
         event_name = self._event_name(opened, snapshot)
         event = self._event(opened, event_name, now)
