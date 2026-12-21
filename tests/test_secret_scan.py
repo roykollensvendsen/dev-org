@@ -58,6 +58,18 @@ def test_the_old_store_password_from_issue_270_is_allowed() -> None:
     assert any(re.search(p, "password=devorg") for p in patterns)
 
 
+def test_the_redaction_tests_sample_token_is_allowed_by_its_exact_value() -> None:
+    """The sample from issue #2642 passes; a longer value that holds it does not."""
+    config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+    entry = next(e for e in config["allowlists"] if "transcript" in e["description"])
+    assert entry["regexTarget"] == "secret"
+
+    sample = "abc123def456"
+    assert any(re.search(p, sample) for p in entry["regexes"])
+    for other in (f"{sample}7", f"x{sample}"):
+        assert not any(re.search(p, other) for p in entry["regexes"]), other
+
+
 def test_the_workflow_runs_the_seeded_key_self_test() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "scripts/secret_scan_selftest.sh" in text
