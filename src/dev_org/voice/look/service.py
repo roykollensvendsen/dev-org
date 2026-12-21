@@ -31,14 +31,13 @@ from dev_org.voice.look.data import (
     _issue_object,
     _needs_count,
     _needs_items,
-    _needs_object,
     _next_data,
-    _recap_bounds,
     _sorted_needs_issues,
     _status_data,
     _timeout_data,
     _whats_new_groups,
 )
+from dev_org.voice.look.recap import recap_answer
 from dev_org.voice.look.records import (
     FIRST_COVERAGE,
     GROUP_PRIORITY,
@@ -274,7 +273,7 @@ class LookService:
             return self._needs_me(snapshot, now, args)
         if tool == "devorg_whats_new":
             return self._whats_new(snapshot, now)
-        return self._recap(snapshot, now, args)
+        return recap_answer(snapshot, now, args)
 
     def _delivery(
         self, snapshot: dict[str, Any], now: datetime, args: dict[str, Any]
@@ -415,111 +414,6 @@ class LookService:
             "unreachable": [],
         }
         return ("nothing", None, data) if count == 0 else ("ok", None, data)
-
-    def _recap(
-        self, snapshot: dict[str, Any], now: datetime, args: dict[str, Any]
-    ) -> tuple[str, str | None, dict[str, Any]]:
-        """A day, a night or yesterday: what was worked on, by state."""
-        raw = args.get("period")
-        period = "today" if raw is None else raw
-        if period not in ("today", "night", "yesterday"):
-            return (
-                "bad_input",
-                "bad_input",
-                {
-                    "period": raw,
-                    "worked_on": None,
-                    "worked_on_details": [],
-                    "by_state": {},
-                    "failed": [],
-                    "done_details": [],
-                    "loop_ran": None,
-                    "needs_you_count": None,
-                    "needs_items": [],
-                    "unreachable": [],
-                },
-            )
-        start, end = _recap_bounds(str(period), now)
-        issues = [issue for issue in _effective_issues(snapshot) if issue.get("state") != "epic"]
-        by_number = _by_number(_effective_issues(snapshot))
-        worked: list[int] = []
-        failed: list[int] = []
-        for event in snapshot.get("events") or []:
-            at = parse_time(event.get("at"))
-            number = event.get("issue")
-            if at is None or not (start <= at < end) or not isinstance(number, int):
-                continue
-            if (
-                event.get("group") in ("started", "retried", "done", "opened", "failed", "needs_you")
-                and number not in worked
-            ):
-                worked.append(number)
-            if event.get("group") == "failed" and number not in failed:
-                failed.append(number)
-        worked.sort()
-        failed.sort()
-        details: list[dict[str, Any]] = []
-        for number in worked:
-            issue = by_number.get(number)
-            if issue:
-                object_ = _issue_object(snapshot, issue, now)
-                details.append(
-                    {
-                        "issue": number,
-                        "short_name": issue.get("short_name"),
-                        "title": issue.get("title"),
-                        "state": issue.get("state"),
-                        "needs": _needs_object(issue),
-                        "object": object_,
-                    }
-                )
-        by_state: dict[str, int] = {}
-        for detail in details:
-            state = str(detail.get("state"))
-            by_state[state] = by_state.get(state, 0) + 1
-        loop_ran = any(
-            start <= (parse_time(event.get("at")) or start) < end and event.get("group") == "loop"
-            for event in snapshot.get("events") or []
-        ) or (
-            parse_time((snapshot.get("loop") or {}).get("since")) is not None
-            and start <= (parse_time((snapshot.get("loop") or {}).get("since")) or start) < end
-        )
-        needs_items = [
-            {
-                "issue": issue.get("issue"),
-                "short_name": issue.get("short_name"),
-                "title": issue.get("title"),
-                "kind": (issue.get("needs") or {}).get("kind"),
-            }
-            for issue in _sorted_needs_issues(issues)
-        ]
-        done_details = [
-            {
-                "issue": detail.get("issue"),
-                "short_name": detail.get("short_name"),
-                "title": detail.get("title"),
-            }
-            for detail in details
-            if detail.get("state") == "done"
-        ]
-        data = {
-            "period": period,
-            "from": _iso(start),
-            "to": _iso(end),
-            "worked_on": worked,
-            "worked_on_details": details,
-            "by_state": by_state,
-            "failed": failed,
-            "done_details": done_details,
-            "loop_ran": loop_ran,
-            "needs_you_count": _needs_count(snapshot, issues),
-            "needs_items": needs_items,
-            "ready_count": sum(1 for issue in issues if issue.get("state") == "ready"),
-            "short_names": {str(detail.get("issue")): detail.get("short_name") for detail in details},
-            "loop": snapshot.get("loop") or {},
-            "unreachable": _lost_list(snapshot),
-        }
-        return ("nothing", None, data) if not worked else ("ok", None, data)
 
 
 __all__ = [
