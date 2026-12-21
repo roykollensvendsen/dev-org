@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import log
 from dev_org.core.log import (
     DeliveryDiff,
     DeliveryWork,
@@ -19,9 +21,7 @@ from dev_org.core.log import (
 )
 from dev_org.core.log_catalogue import EVENT_CATALOGUE
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
+_LIMIT = 10
 _PROJECT = "example/shop"
 _BEGAN = datetime(2026, 12, 2, 8, 0, tzinfo=UTC)
 _NOW = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
@@ -55,6 +55,17 @@ def _tell(place: Path, story: list[_Event]) -> list[str]:
             )
         )
     return [record.event_id for record in store.read_all()]
+
+
+def test_no_function_in_the_journal_is_over_ten() -> None:
+    folder = Path(log.__file__).parent
+    steps: dict[str, int] = {}
+    for path in folder.glob("*.py"):
+        assert "noqa: C901" not in path.read_text(encoding="utf-8"), path.name
+        functions = PythonAdapter().read(folder.parents[1], path).functions or ()
+        steps |= {f"{path.name}::{function.name}": function.complexity or 0 for function in functions}
+    assert {"loop_log.py::recover", "usage.py::delivery_work_line", "store.py::_parse_trace"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
 
 
 @dataclass(frozen=True)
