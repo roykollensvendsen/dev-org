@@ -31,7 +31,6 @@ from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
     opencode_session_store,
-    redact_strict,
     transcript_entries,
     transcript_supported,
 )
@@ -719,7 +718,6 @@ __all__ = [
     "hub_credentialed",
     "opencode_session_store",
     "psycopg",
-    "redact_strict",
     "start_loop",
     "stop_loop",
     "transcript_entries",

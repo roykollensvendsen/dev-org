@@ -36,12 +36,13 @@ a thin adapter over a connection object so tests can inject a double.
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
+
+from dev_org.agents.redaction import redact, redact_strict
 
 #: A session's parts, grouped under the id of the message each belongs to.
 type _PartsByMessage = dict[str, list[dict[str, object]]]
@@ -245,69 +246,6 @@ def _tool_line(data: dict[str, object]) -> str:
 #: How much of one tool input survives in the scrollback (keeps it scannable).
 _TOOL_INPUT_LIMIT = 90
 
-#: What a redacted value is replaced by; a reader never sees the raw secret.
-_REDACTED = "[REDACTED]"
-
-#: Dict keys whose value is a secret and is never shown in a transcript.
-_SENSITIVE_KEYS = frozenset(
-    {
-        "api_key",
-        "apikey",
-        "access_token",
-        "client_secret",
-        "credential",
-        "credentials",
-        "token",
-        "refresh_token",
-        "session_key",
-        "password",
-        "passwd",
-        "secret",
-        "cookie",
-        "authorization",
-        "private_key",
-        "auth",
-    }
-)
-
-#: Secret shapes embedded in free text, masked before a transcript is shown.
-_SECRET_IN_TEXT = (
-    re.compile(r"(?i)\b(authorization|bearer)\s+[A-Za-z0-9._\-]+"),
-    re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd)\s*=\s*['\"]?[A-Za-z0-9._\-/+]+"),
-    re.compile(r"(?i)\bsk-[A-Za-z0-9_\-]{16,}\b"),
-    re.compile(r"openai-[A-Za-z0-9_\-]+"),
-)
-
-
-def redact(value: object) -> object:
-    """Return a copy with any secret value or embedded secret removed.
-
-    A dict key whose name is sensitive is replaced wholesale by
-    ``[REDACTED]``; a string is scanned for secret shapes and each is masked;
-    lists are redacted elementwise; other values pass through untouched. The
-    result is what a transcript reader may show — never the raw secret.
-    """
-    if isinstance(value, dict):
-        return {k: (_REDACTED if _is_sensitive(k) else redact(v)) for k, v in value.items()}
-    if isinstance(value, list):
-        return [redact(item) for item in value]
-    if isinstance(value, str):
-        return _redact_text(value)
-    return value
-
-
-def _is_sensitive(key: object) -> bool:
-    """Whether a dict key names a value that must never be shown."""
-    return isinstance(key, str) and key.lower() in _SENSITIVE_KEYS
-
-
-def _redact_text(text: str) -> str:
-    """Mask every secret shape embedded in a piece of text."""
-    masked = text
-    for pattern in _SECRET_IN_TEXT:
-        masked = pattern.sub(_REDACTED, masked)
-    return masked
-
 
 # --------------------------------------------------------------------------
 # The transcript's entries: the engine's account in the vocabulary's kinds
@@ -335,46 +273,6 @@ class Entry:
 #: query, a URL, a command — and never the tool's content: a file's
 #: content, an edit's strings and a tool's output never reach the page.
 _TOOL_NAMING_FIELDS = ("path", "file", "pattern", "query", "url", "command")
-
-#: Shapes masked whole by the strict reader: a token or a connection
-#: string that is the secret itself.
-_MASK_WHOLE = (
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}\b"),
-    re.compile(r"(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?)://\S+"),
-    re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/:@]+@[^\s]+"),
-)
-
-#: Shapes whose name survives and whose value is masked by the strict
-#: reader: a key-ish name with its value, and an environment assignment
-#: whose value is never shown (CLI-R23).
-_MASK_VALUE: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
-        re.compile(
-            r"(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key"
-            r"|private[_-]?key|client[_-]?secret|credential)(\s*[:=]\s*)['\"]?[A-Za-z0-9._\-/+]+"
-        ),
-        r"\1\2" + _REDACTED,
-    ),
-    (re.compile(r"(?<![A-Za-z0-9_])([A-Z][A-Z0-9_]{1,})=[^\s]*"), r"\1=" + _REDACTED),
-)
-
-
-def redact_strict(text: str) -> str:
-    """Mask every secret, connection string and environment value in text.
-
-    The transcript's gate (CLI-R23): whatever a source handed the view,
-    nothing that looks like a password, token, key or connection string,
-    and nothing that is the value of an environment variable, reaches the
-    page; ``[REDACTED]`` stands in its place. The name of an environment
-    assignment survives; its value does not.
-    """
-    masked = _redact_text(text)
-    for pattern in _MASK_WHOLE:
-        masked = pattern.sub(_REDACTED, masked)
-    for pattern, replacement in _MASK_VALUE:
-        masked = pattern.sub(replacement, masked)
-    return masked
 
 
 def _one_line(text: str) -> str:
@@ -580,8 +478,6 @@ __all__ = [
     "claude_code_projects_path",
     "opencode_session_store",
     "opencode_store_path",
-    "redact",
-    "redact_strict",
     "transcript_entries",
     "transcript_supported",
 ]
