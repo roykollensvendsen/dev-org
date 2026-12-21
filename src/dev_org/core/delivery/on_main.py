@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.board_files import expected_files
+from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -118,15 +119,48 @@ def ending(result: dict[str, object]) -> dict[str, str]:
     return {"reason": opened, "step": "opened"}
 
 
+@runtime_checkable
+class LabelGateway(Protocol):
+    """Take one label off an issue."""
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Remove ``label`` from the issue."""
+        ...
+
+
+def _close(gateway: object, external_id: str, comment: str) -> str:
+    """Comment on and close the issue; empty when done, else why it stays open (issue #2388)."""
+    if not isinstance(gateway, IssueCloseGateway):
+        return "this gateway cannot comment on or close an issue"
+    try:
+        gateway.add_issue_comment(external_id, comment)
+        gateway.update_issue(external_id, {"state": "closed"})
+    except (RuntimeError, OSError) as exc:
+        return str(exc) or type(exc).__name__
+    return ""
+
+
+def _unready(gateway: object, external_id: str) -> str:
+    """Take ``ready`` off an issue that stays open, so the loop does not pick it again."""
+    if not isinstance(gateway, LabelGateway):
+        return "and its ready label could not be removed"
+    try:
+        gateway.remove_issue_label(external_id, READY_LABEL)
+    except RuntimeError, OSError:
+        return "and its ready label could not be removed"
+    return "so its ready label was removed"
+
+
 def end_on_main(git: Git, gateway: object, branch: Branch) -> dict[str, object] | None:
     """Close the issue when the branch adds nothing to main; the delivery's summary, or None."""
     if branch.cut_short or not nothing_ahead(git, branch.name):
         return None
     sha = carrier_commit(git, branch)
     pr = gateway.merged_pr_for_commit(sha) if sha and isinstance(gateway, CommitPullGateway) else None
-    if isinstance(gateway, IssueCloseGateway):
-        gateway.add_issue_comment(branch.external_id, closing_comment(pr, sha))
-        gateway.update_issue(branch.external_id, {"state": "closed"})
+    failed = _close(gateway, branch.external_id, closing_comment(pr, sha))
+    unclosed = (
+        f"; the issue was not closed ({failed}), {_unready(gateway, branch.external_id)}" if failed else ""
+    )
     named = f" in pull request #{pr}" if pr else ""
     return {
         "external_id": branch.external_id,
@@ -137,5 +171,6 @@ def end_on_main(git: Git, gateway: object, branch: Branch) -> dict[str, object] 
         "complete": True,
         "draft": False,
         "partial": False,
-        "reason": f"already on main{named}: the branch had no commits of its own",
+        "closed": not failed,
+        "reason": f"already on main{named}: the branch had no commits of its own{unclosed}",
     }
