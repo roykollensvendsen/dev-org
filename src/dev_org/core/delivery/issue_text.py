@@ -24,28 +24,41 @@ def issue_why(issue: dict[str, object]) -> str:
     metadata block. A body with no meaningful paragraph falls back to the
     title, never to an invented reason.
     """
+    title = str(issue.get("title") or "Deliver the requested change.")
     body = str(issue.get("body") or "").strip()
     if not body:
-        return str(issue.get("title") or "Deliver the requested change.")
-
+        return title
     paragraphs = body.split("\n\n")
-    # The intent under an explicit "## Why" heading wins: scan forward from
-    # that heading and use the first real paragraph before the next section.
+    # The intent under an explicit "## Why" heading wins; without one, the
+    # first real paragraph is it, skipping the slice metadata of split issues.
+    return _why_under_heading(paragraphs) or _first_real_text(paragraphs) or title
+
+
+def _why_under_heading(paragraphs: list[str]) -> str:
+    """The first real paragraph under a ``## Why`` heading, or empty."""
     for index, paragraph in enumerate(paragraphs):
-        if _strip_comments(paragraph).strip().lower().startswith("## why"):
-            for later in paragraphs[index + 1 :]:
-                if _is_section(later):
-                    break
-                candidate = _real_why_text(later)
-                if candidate:
-                    return candidate
-    # No heading: the first real paragraph that mentions the work is it,
-    # skipping the slice metadata that opens split issues.
+        if not _strip_comments(paragraph).strip().lower().startswith("## why"):
+            continue
+        candidate = _section_text(paragraphs[index + 1 :])
+        if candidate:
+            return candidate
+    return ""
+
+
+def _section_text(paragraphs: list[str]) -> str:
+    """The first real paragraph before the next section heading, or empty."""
     for paragraph in paragraphs:
+        if _is_section(paragraph):
+            return ""
         candidate = _real_why_text(paragraph)
         if candidate:
             return candidate
-    return str(issue.get("title") or "Deliver the requested change.")
+    return ""
+
+
+def _first_real_text(paragraphs: list[str]) -> str:
+    """The first paragraph that carries mandate text, or empty."""
+    return next((text for paragraph in paragraphs if (text := _real_why_text(paragraph))), "")
 
 
 def _real_why_text(paragraph: str) -> str:
