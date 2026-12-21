@@ -12,7 +12,7 @@ parent's lock (GEN-R31, GEN-R33).
 
 The lock and the forms live under :mod:`dev_org.core.loop_lock` and
 :mod:`dev_org.state.forms`; the start refusal and the stop command route
-through them (commands/start.py, commands/stop.py, service.start_once).
+through them (commands/start.py, commands/stop.py, loop_start.start_once).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from dev_org import service
 from dev_org.core import loop_lock
 from dev_org.core.loop_lock import LoopLock
+from dev_org.loop_control import start as loop_start
 from dev_org.state import forms
 from dev_org.state.generations import generation_of_version
 
@@ -88,7 +89,7 @@ def test_the_refusal_names_the_generation_in_the_start_commands_exit_1(tmp_path,
     loop_lock.write("2.0.0", root=forms.state_dir(), pid=os.getpid())
     # a development checkout (version "unknown") belongs to generation 1 (GEN-R13)
     args = type("A", (), {"once": True, "dry_run": False, "repo": "x", "workspace": None})()
-    code = service.start_once(args)
+    code = loop_start.start_once(args, service)
     assert code == 1
     out = capsys.readouterr().out
     assert "generation 2 still has a delivery running" in out

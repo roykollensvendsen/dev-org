@@ -1,0 +1,286 @@
+"""The loop's one look, its restart and its drain lines (issue #2303, slice S13b).
+
+``dev-org start --once`` looks once at the board, ``dev-org update`` and
+``dev-org restart`` wait for a clean drain, and the drain lines say what is
+still live. These moved here from the service, which keeps the delivery run
+and the board reads. The caller hands the service in as ``seams`` and the
+default look reads them off it at call time, as the attempts' engine run
+does, so this module never imports the service and a test that replaces a
+seam on the service still reaches it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from typing import TYPE_CHECKING, Any
+
+from dev_org import settings, workspace_wiring
+from dev_org.attempts.finish import _advance_checking, _finish_attempt
+from dev_org.attempts.records import _load_attempts
+from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
+from dev_org.core import loop_lock as _loop_lock
+from dev_org.core.delivery import delivery_identity, live_engine_session_from_trace
+from dev_org.core.limits import LimitsError
+from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
+from dev_org.gateway.clock import Clock
+from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine, ScriptError
+from dev_org.gateway.github_dir import GITHUB_DIR_ENV, GitHubDirAdapter, GitHubDirError
+from dev_org.loop_control import restart as _restart
+from dev_org.settings import load_limits as _load_limits
+from dev_org.state import forms, generations
+
+if TYPE_CHECKING:
+    import argparse
+    import types
+    from collections.abc import Callable
+
+    from dev_org.core.board import BoardIssue
+
+
+# -- the GEN-R44 seams: one look with the board folder, the scripted engine,
+# -- the GitHub folder and the clock (CLI-R39, BOARD-R27)
+
+
+def _refuse_start(locked: _loop_lock.Refusal) -> int:
+    """Print a GEN-R36 refusal (GEN-E8's shape) and exit with code 1.
+
+    ``locked`` is the :class:`~dev_org.core.loop_lock.Refusal` naming the
+    generation that stands in the way. The message names that generation and,
+    when a delivery is known to be in flight, the attempt. A refusal exits 1,
+    like every refusal (DEL-E8).
+    """
+    print(f"error: generation {locked.generation} still has a delivery running")  # noqa: T201
+    if locked.running:
+        print(f"  why:  {locked.running}; two loops never work the same board")  # noqa: T201
+    else:
+        print(  # noqa: T201
+            "  why:  a live loop of generation "
+            f"{locked.generation} runs the board; two loops never work the same board"
+        )
+    print("  next: dev-org status")  # noqa: T201
+    return 1
+
+
+def _attempts_running_line() -> Callable[[], str | None]:
+    """A line naming a delivery still in flight in the shared state folder, or None.
+
+    ``dev-org start`` reads the same ``attempts.json`` the seamed loop keeps in
+    the state folder of DEL-R28 (GEN-R37). A delivery that is not ``done`` is
+    still running; its line feeds the GEN-R36 refusal's ``why`` (GEN-E8) and
+    names the attempt another generation's loop is on.
+    """
+    state_dir = forms.state_dir()
+    attempts = _load_attempts(state_dir)
+
+    def running() -> str | None:
+        for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
+            state = attempts[number]
+            if state.get("phase") == "done":
+                continue
+            attempt = state.get("attempt") or 1
+            since = state.get("started_at") or "unknown"
+            title = state.get("title") or ""
+            return f"#{number}, attempt {attempt}, since {since}{f' ({title})' if title else ''}"
+        return None
+
+    return running
+
+
+def start_once(args: argparse.Namespace, seams: types.ModuleType) -> int:
+    """``dev-org start --once``: one look at the board, then stop (CLI-R39).
+
+    ``seams`` is the service the default look reads its delivery run, board
+    read, loop and merge pass off at call time.
+
+    With the seams of GEN-R44 set — ``DEVORG_BOARD_DIR``, ``DEVORG_ENGINE_SCRIPT``
+    and ``DEVORG_GITHUB_DIR`` — the look reads the board folder, plays every
+    scripted step due by the clock's time (``DEVORG_CLOCK``), finishes, merges
+    and cleans up what the clock allows, and exits; the next call with a
+    later clock goes on from the state it left. Without the seams the real
+    board and the real engine remain the default, and the look is one pass
+    of the loop ``work`` runs.
+    """
+    if getattr(args, "dry_run", False):
+        print("dev-org start: dry run — the loop would look once at the board and stop.")  # noqa: T201
+        return 0
+    # GEN-R36: two loops never work the same board. A start refuses while the
+    # one loop lock, shared by every generation (DEL-R28), names a live loop of
+    # another generation, or an attempt of it still runs: it names that
+    # generation and exits with code 1, as refusals do (GEN-E8).
+    refusal = _loop_lock.refuse(
+        generations.program_version(),
+        attempts_running=_attempts_running_line(),
+    )
+    if refusal is not None:
+        return _refuse_start(refusal)
+    board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
+    if not board_dir:
+        return _start_once_default(args, seams)
+    script = os.environ.get(SCRIPT_ENV, "").strip()
+    github_dir = os.environ.get(GITHUB_DIR_ENV, "").strip()
+    missing = [name for name, value in ((SCRIPT_ENV, script), (GITHUB_DIR_ENV, github_dir)) if not value]
+    if missing:
+        named = ", ".join(missing)
+        message = "dev-org start: the board folder seam also needs the engine and GitHub seams; "
+        message += f"missing: {named}"
+        print(message)  # noqa: T201
+        return 1
+    return _start_once_seamed(args, _look_seams(Clock(), board_dir, github_dir, script))
+
+
+def _look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Seams:
+    """Build the outside world of one seamed look; the attempt steps know only its shape."""
+    board = BoardDirAdapter(board_dir, clock)
+    github = GitHubDirAdapter(github_dir, clock)
+
+    def finish(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        _finish_attempt(number, state, look, github=github)
+
+    def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        _advance_checking(number, state, look, board=board, github=github)
+
+    return Seams(
+        board=board,
+        github=github,
+        engine=ScriptedEngine(script, clock),
+        clock=clock.now,
+        stops=(ScriptError, BoardDirError, GitHubDirError),
+        identity=delivery_identity(),
+        finish=finish,
+        check=check,
+    )
+
+
+def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> int:
+    """One look with the real board and the real engine: the default (GEN-R44).
+
+    The seams exist so a test can stand in for the outside world; with no
+    seam set, the look is the same one pass ``work`` runs: fetch the open
+    issues from the real board, choose, and deliver with the real engine.
+    The delivery run, the board read and the loop come off the service.
+    """
+    print("dev-org start: the loop looked once and stopped")  # noqa: T201
+
+    # At start the loop removes scratch a dead attempt left, and pauses instead
+    # of starting when the work folder's disk or /tmp is too full (t-GH-823
+    # AC2/AC3), so a full mount never spends a delivery budget.
+    service._loop_startup_cleanup()  # noqa: SLF001 - the service's start-up seam
+    pause = service._loop_disk_pause_reason()  # noqa: SLF001 - the service's disk seam
+    if pause is not None:
+        print(f"dev-org start: {pause}")  # noqa: T201
+        return 1
+
+    def deliver(issue: BoardIssue) -> object:
+        # The loop's ``loop.delivered`` names the pull request when one was
+        # opened (t-GH-851 AC3): return the runner's result so the loop reads
+        # the PR off it, while ``_run_delivery`` keeps its exit-code contract.
+        holder: list[object] = []
+
+        def _capture(result: dict[str, object]) -> None:
+            holder.append(result)
+
+        run = service._run_delivery  # noqa: SLF001 - the service's delivery run
+        code = run(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+        return holder[0] if holder else code
+
+    # The number of deliveries that run at once is a ``[limits]`` setting
+    # (DEL-R11); an explicit ``--max-concurrent`` overrides it, and a bad
+    # settings file stops the look before it starts anything (AC2).
+    try:
+        start_limits = _load_limits()
+    except LimitsError as error:
+        print(f"dev-org start: {error}")  # noqa: T201
+        return 1
+    concurrent = (
+        int(args.max_concurrent)
+        if getattr(args, "max_concurrent", None) is not None
+        else start_limits.running_at_once
+    )
+    loop = service.BoardLoop(
+        fetch=lambda: service._fetch_open_issues(args.repo),  # noqa: SLF001 - the service's board read
+        deliver=deliver,
+        on_event=service._merge_pass.loop_event_sink(),  # noqa: SLF001 - the service's merge pass
+        max_concurrent=concurrent,
+        measure_delivery=service._delivery_work_measure(args.repo),  # noqa: SLF001 - the service's measure
+    )
+    chosen = loop.run_once()
+    if chosen is None:
+        print("dev-org start: no clear eligible issue to deliver right now.")  # noqa: T201
+        return 0
+    return 0
+
+
+# -- the loop's switches: start, stop, one look, and one issue's stop
+def live_session_count() -> int:
+    """How many engine sessions dev-org itself runs right now.
+
+    A session is live when dev-org owns an ``opencode acp`` process (one it
+    put its owner mark on), or the durable trace still records an open engine
+    session, or the shared attempts folder names a delivery that is not done.
+    Any one of the three means an engine is mid-delivery, so an upgrade must
+    wait. The operator's own interactive OpenCode session carries no owner
+    mark, so it is never counted (2026-12-08 decision).
+    """
+    count = 0
+    with contextlib.suppress(Exception):  # an unreadable process table is no session
+        count += len(workspace_wiring.engine_processes())
+    with contextlib.suppress(Exception):  # an unreadable trace is no live session
+        session = live_engine_session_from_trace(settings.CONFIG_DIR / "follow.jsonl")
+        if session is not None:
+            count += 1
+    with contextlib.suppress(Exception):  # an unreadable attempts folder is no session
+        running = _attempts_running_line()()
+        if running is not None:
+            count += 1
+    return count
+
+
+def _live_drain_detail() -> str:
+    """What keeps dev-org from a clean drain, as a ``not yet`` line, or ``""``.
+
+    The safe moment is: no dev-org-owned ``opencode acp``/``serve`` engine
+    process and no live delivery in the shared attempts or the follow trace —
+    the same three sources ``live_session_count`` counts, so the wait and the
+    count can never disagree. A stale ``devorg-`` tmux view is never live: a
+    finished delivery leaves its view behind (TMUX-R8) and the next
+    reconciliation removes it, so an empty process/attempt/trace means the
+    drain is clean even while the view lingers. The line names the delivery
+    and how old it is, for the ``not yet — <delivery> is running (attempt
+    <id>, <age>)`` report.
+    """
+    with contextlib.suppress(Exception):  # an unreadable trace is no detail
+        session = live_engine_session_from_trace(settings.CONFIG_DIR / "follow.jsonl")
+        if session is not None:
+            task = str(session.get("task_id") or "?")
+            attempt = str(session.get("attempt_id") or "?")
+            age = _restart.age_s(session.get("started_epoch"))
+            return f"{task} is running (attempt {attempt}, {age})"
+    with contextlib.suppress(Exception):  # an unreadable attempts folder is no detail
+        running = _attempts_running_line()()
+        if running is not None:
+            return f"{running} still runs"
+    with contextlib.suppress(Exception):  # an unreadable process table is no detail
+        processes = workspace_wiring.engine_processes()
+        if processes:
+            word = "process" if len(processes) == 1 else "processes"
+            return f"{len(processes)} engine {word} still live"
+    return ""
+
+
+def update_engine(args: argparse.Namespace) -> int:
+    """``dev-org update``, with this module's count of live sessions handed in."""
+    return _restart.update_engine(args, live_count=live_session_count)
+
+
+def restart(args: argparse.Namespace) -> int:
+    """``dev-org restart``, with this module's live checks handed in."""
+    return _restart.restart(args, live_count=live_session_count, live_detail=_live_drain_detail)
+
+
+__all__ = [
+    "live_session_count",
+    "restart",
+    "start_once",
+    "update_engine",
+]
