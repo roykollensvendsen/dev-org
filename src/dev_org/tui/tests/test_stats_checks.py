@@ -266,8 +266,8 @@ def test_a_timed_out_stats_command_says_so_and_after_how_long(monkeypatch: Any) 
     async def spawn(*_argv: object, **_kw: object) -> Quiet:
         return Quiet()
 
-    monkeypatch.setattr(stats_tab.asyncio, "create_subprocess_exec", spawn)
-    monkeypatch.setattr(stats_tab.asyncio, "wait_for", too_slow)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(asyncio, "wait_for", too_slow)
     doc = asyncio.run(stats_tab.read_stats("24h"))
     assert doc == {stats_tab.TIMED_OUT: stats_tab.READ_TIMEOUT_S}
     note = stats_tab.empty_note(doc)
