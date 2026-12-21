@@ -7,8 +7,13 @@ change what the merge decision sees.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core.merge import model
 from dev_org.core.merge.model import PullRequest, pull_request_from_mapping
 
 CASES: list[tuple[str, dict[str, object], PullRequest]] = [
@@ -88,3 +93,14 @@ CASES: list[tuple[str, dict[str, object], PullRequest]] = [
 @pytest.mark.parametrize(("data", "expected"), [(d, e) for _, d, e in CASES], ids=[n for n, _, _ in CASES])
 def test_mapping_gives_the_same_record(data: dict[str, object], expected: PullRequest) -> None:
     assert pull_request_from_mapping(data) == expected
+
+
+def test_the_reader_and_its_helpers_stay_under_complexity_ten() -> None:
+    package = pathlib.Path(model.__file__).parent
+    measured: dict[str, int] = {}
+    for name in ("model.py", "model_fields.py"):
+        tree = ast.parse((package / name).read_text(encoding="utf-8"))
+        funcs = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+        measured.update({f"{name}:{f.name}": complexity(f) for f in funcs})
+    assert measured["model.py:pull_request_from_mapping"] <= 10
+    assert all(measured[f"model_fields.py:{n}"] <= 10 for n in ("first", "text", "flag"))
