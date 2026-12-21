@@ -238,7 +238,8 @@ def _failed_stage(error: BaseException, cycle: Callable[[], int]) -> str:
 
     The step is the function the cycle itself called, read from the
     traceback, such as ``_select_candidate``; ``cycle`` when the cycle
-    raised in its own body.
+    raised in its own body. A helper whose name starts with the cycle's
+    name, such as ``_cycle_pick``, counts as the cycle's body (t-GH-2467).
     """
     cycle_name = getattr(cycle, "__name__", "cycle")
     frames = []
@@ -246,8 +247,7 @@ def _failed_stage(error: BaseException, cycle: Callable[[], int]) -> str:
     while tb is not None:
         frames.append(tb.tb_frame.f_code.co_name)
         tb = tb.tb_next
-    if cycle_name in frames:
-        position = frames.index(cycle_name)
-        if position + 1 < len(frames):
-            return frames[position + 1].lstrip("_")
+    body = [n for n, name in enumerate(frames) if name.startswith(cycle_name)]
+    if body and body[-1] + 1 < len(frames):
+        return frames[body[-1] + 1].lstrip("_")
     return "cycle"
