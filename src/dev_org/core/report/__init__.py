@@ -17,7 +17,7 @@ and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
 
 This folder owns the shape (:mod:`.model`), the fold of the log into the
 delivery numbers (:mod:`.totals`), the printed page (:mod:`.text`), and,
-here, the reading and writing of the files. :mod:`dev_org.core.iteration_close`
+here, the reading and writing of the files. :mod:`.iteration_close`
 decides when it is written. It is core policy over dev-org's own records:
 it reads the log record type and the defect and proposal contracts, never
 a board, GitHub or an engine. Every name callers used from the old single

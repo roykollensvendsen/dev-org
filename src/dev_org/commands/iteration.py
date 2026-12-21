@@ -12,14 +12,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, hub_repo, settings
-from dev_org.core.iteration_close import (
+from dev_org.core.log import LogError
+from dev_org.core.report.iteration_close import (
     SLICE_DONE,
     SLICE_MOVED_OUT,
     IterationSources,
     SliceStatus,
     build_report,
 )
-from dev_org.core.log import LogError
 from dev_org.core.report_text import render
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.sinks.records import log_store
