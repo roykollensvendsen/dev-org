@@ -9,15 +9,18 @@ whose files do not overlap, and the split proposal runs at most once per
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import threading
 import time
+from datetime import UTC, datetime
 
 from tests.test_board_loop import issue
 
 from dev_org import engine_choice
+from dev_org.commands import loop_drain
 from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.engine_lanes import EngineLanes
@@ -195,7 +198,7 @@ def test_overlap_search_skips_issues_without_a_number():
     assert overlapping_issues([no_number, no_files, overlapping], running) == [13]
 
 
-def _fresh_cycle(board, tmp_path, *, max_concurrent: int) -> list[str]:
+def _fresh_cycle(board, tmp_path, *, max_concurrent: int, ended=None) -> list[str]:
     """One cycle of a fresh loop beside the hand-off at ``tmp_path``; the lanes it picked on."""
     release = threading.Event()
     lanes: list[str] = []
@@ -209,8 +212,8 @@ def _fresh_cycle(board, tmp_path, *, max_concurrent: int) -> list[str]:
         deliver=lambda _chosen: release.wait(timeout=5),
         on_event=on_event,
         max_concurrent=max_concurrent,
-        held_issues=lambda: restart_handoff.held(root=tmp_path),
-        held_lanes=lambda: restart_handoff.held_lanes(root=tmp_path),
+        held_issues=lambda: restart_handoff.held(root=tmp_path, ended=ended),
+        held_lanes=lambda: restart_handoff.held_lanes(root=tmp_path, ended=ended),
     )
     threading.Timer(0.3, release.set).start()
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
@@ -372,3 +375,66 @@ def test_without_engine_counts_the_loop_runs_running_at_once_lanes():
     starts, started = _cycle_on(board, max_concurrent=2)
     assert starts == 2
     assert started == ["1", "2"]
+
+
+def test_a_draining_loop_that_finishes_one_of_three_lists_two(tmp_path):
+    """Issue #2523 AC1: the drain hook rewrites the entry as soon as one delivery ends."""
+    gates = {n: threading.Event() for n in ("1", "2", "3")}
+    started: list[str] = []
+
+    def deliver(chosen):
+        started.append(chosen.external_id)
+        gates[chosen.external_id].wait(timeout=5)
+
+    draining = BoardLoop(
+        fetch=lambda: _board(3, first=1),
+        deliver=deliver,
+        max_concurrent=3,
+        stop_requested=lambda: "dev-org restart" if len(started) == 3 else None,
+        on_draining=loop_drain.DrainHandOff(
+            lambda _k, _p: None,
+            lambda: None,
+            lambda issues, lanes: restart_handoff.announce(issues, root=tmp_path, lanes=lanes),
+        ),
+    )
+    drain = threading.Thread(
+        target=lambda: draining.run(max_cycles=None, interval_s=0.01, sleep=lambda _s: time.sleep(0.01)),
+        daemon=True,
+    )
+    drain.start()
+    deadline = time.monotonic() + 5
+    while len(restart_handoff.held(root=tmp_path)) != 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    gates["2"].set()
+    while len(restart_handoff.held(root=tmp_path)) != 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert set(restart_handoff.held(root=tmp_path)) == {"1", "3"}
+    assert len(restart_handoff.held_lanes(root=tmp_path)) == 2
+    for gate in gates.values():
+        gate.set()
+    drain.join(timeout=5)
+
+
+def _trace_ended(trace, external_id: str) -> None:
+    record = {
+        "event_type": "loop.delivered",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"external_id": external_id, "lane": "a"},
+    }
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write("not json\n" + json.dumps(record) + "\n")
+
+
+def test_a_stale_entry_holds_no_lane_for_a_delivery_the_trace_shows_ended(tmp_path):
+    """Issue #2523 AC2: an entry never rewritten after #1 ended leaves its lane to the fresh loop."""
+    _drain(tmp_path, ["1", "2", "3"])
+    trace = tmp_path / "follow.jsonl"
+    _trace_ended(trace, "1")
+
+    def ended() -> dict[str, str]:
+        return loop_drain.ended_on_trace(trace)
+
+    assert set(restart_handoff.held(root=tmp_path, ended=ended)) == {"2", "3"}
+    assert restart_handoff.held_lanes(root=tmp_path, ended=ended) == {"b", "c"}
+    assert set(restart_handoff.held(root=tmp_path)) == {"1", "2", "3"}
+    assert _fresh_cycle(_board(5), tmp_path, max_concurrent=4, ended=ended) == ["a", "d"]

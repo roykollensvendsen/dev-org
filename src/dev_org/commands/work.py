@@ -442,8 +442,9 @@ def work(args: argparse.Namespace) -> int:
         ),
         escalate=loop_escalation.loop_escalate(args.repo, loop_merge_pass.loop_merge_snapshots),
         writing_code=_loop_writing_code,
-        held_issues=restart_handoff.held,
-        held_lanes=restart_handoff.held_lanes,
+        # A delivery the trace shows ended holds no lane, even if still listed (issue #2523).
+        held_issues=lambda: restart_handoff.held(ended=loop_drain.trace_ended),
+        held_lanes=lambda: restart_handoff.held_lanes(ended=loop_drain.trace_ended),
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
     wire_steps(loop, args.repo)

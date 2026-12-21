@@ -12,13 +12,16 @@ never saw its stop and kept picking on old code (17 Dec).
 
 from __future__ import annotations
 
+import json
 import os
 from typing import TYPE_CHECKING
 
 from dev_org.core import restart_handoff
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
     from dev_org.core.board import BoardIssue
 
@@ -51,4 +54,41 @@ class DrainHandOff:
         self._emit(DRAINING_EVENT, {"pid": os.getpid(), "issues": running})
 
 
-__all__ = ["DRAINING_EVENT", "DrainHandOff"]
+#: The trace events that end a delivery, whichever loop ran it (issue #2523).
+ENDED_EVENTS = frozenset({"loop.delivered", "loop.failed"})
+#: How much of the trace's tail is read: a draining loop's deliveries end within hours.
+TRACE_TAIL_BYTES = 4_000_000
+
+
+def _tail_lines(trace: Path) -> list[str]:
+    try:
+        with trace.open("rb") as handle:
+            handle.seek(max(0, trace.stat().st_size - TRACE_TAIL_BYTES))
+            return handle.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+
+
+def ended_on_trace(trace: Path) -> dict[str, str]:
+    """When each issue's delivery last ended on the trace, issue to ISO time (issue #2523).
+
+    The fresh loop hands this to the hand-off reader, so an issue a draining
+    loop still lists but has finished holds no lane.
+    """
+    ended: dict[str, str] = {}
+    for line in _tail_lines(trace):
+        try:
+            record = json.loads(line)
+            if record["event_type"] in ENDED_EVENTS:
+                ended[str(record["payload"]["external_id"])] = str(record["occurred_at"])
+        except ValueError, KeyError, TypeError:
+            continue
+    return ended
+
+
+def trace_ended() -> dict[str, str]:
+    """When each issue's delivery last ended on the loop's own trace."""
+    return ended_on_trace(forms.config_dir() / "follow.jsonl")
+
+
+__all__ = ["DRAINING_EVENT", "ENDED_EVENTS", "DrainHandOff", "ended_on_trace", "trace_ended"]
