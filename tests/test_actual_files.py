@@ -81,7 +81,7 @@ def test_a_gateway_that_cannot_rewrite_an_issue_is_skipped() -> None:
 
 
 def test_the_delivery_records_the_files_right_after_its_pull_request_opens() -> None:
-    source = pathlib.Path("src/dev_org/core/delivery/__init__.py").read_text(encoding="utf-8")
+    source = pathlib.Path("src/dev_org/core/delivery/attempt_run.py").read_text(encoding="utf-8")  # #2281
     opened = source.index("pr_number, body = open_reviewed_pr(")  # opens after its review (issue #1453)
     recorded = source.index("record_actual_files(self.gateway, external_id, self._changed_paths(branch))")
     assert opened < recorded < source.index('self._step = "opened"', opened)
