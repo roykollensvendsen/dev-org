@@ -3,17 +3,20 @@
 The caller chooses the adapter (ADR-DEV-012), and the attempts are the caller
 that starts an engine, so the choice of dispatch node lives beside them
 (issue #2226). The builder of the concrete remote adapter, ``_remote_engine``,
-lives here too (issue #2306); the service only re-exports it, so the attempts
-reach it through the seams and tests can still replace it on the service.
+lives here too (issue #2306), as does the delivery's durable lease,
+``_delivery_lease`` (issue #2468). The attempts call both at call time from
+this module, so a test replaces them here.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
+from dev_org.core.branches import delivery_branch
 from dev_org.core.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
@@ -66,6 +69,45 @@ def _remote_dispatch_enabled() -> bool:
     explicit ``DEVORG_REMOTE_DISPATCH=on`` in the environment of the command.
     """
     return os.environ.get(REMOTE_DISPATCH_SWITCH, "") == "on"
+
+
+def _delivery_lease(
+    *, external_id: str, run_token: str, slug: str | None = None
+) -> tuple[str, dict[str, object]]:
+    """The delivery's durable lease: its stable claim key and claim.
+
+    One stable claim per issue, acquired once at the delivery entry so a
+    concurrent worker or a restart cannot start a second delivery for the same
+    issue (issue #168). ``run_token`` is this run's fencing value; ownership
+    of every external action is decided by the same durable lease. The claim
+    is an operation in the journal, the same surface as ``start``/``open_pr``.
+
+    ``claimed_at`` is the moment this run took the lease. A delivery killed
+    mid-run (a connection drop, a crash) never releases its claim, so the
+    store's ``try_claim_operation`` treats a claim older than the lease TTL
+    as stale: a later, genuinely new run may take it over (issue #253). The
+    timestamp is written here with the claim so the expiry is decided by the
+    same durable record, never by an in-memory guess.
+    """
+    task_id = f"t-{external_id}"
+    # The lease names the delivery branch it will make (delivery_branch,
+    # GIT-E8), so dev-org's own record of the branch matches the branch the
+    # runner creates: one issue, one branch, and dev-org pushes or deletes
+    # only that branch (GIT-R2). The caller passes the issue's slug when it
+    # has read the issue; otherwise the fallback ``issue`` still yields a
+    # valid delivery branch name.
+    claim_key = f"start-{task_id}"
+    claim: dict[str, object] = {
+        "operation_key": claim_key,
+        "actor": "worker-1",
+        "operation": "start",
+        "payload": {"task_id": task_id, "branch": delivery_branch(external_id, slug=slug)},
+        "status": "pending",
+        "external_ref": None,
+        "token": run_token,
+        "claimed_at": datetime.now(UTC).isoformat(),
+    }
+    return claim_key, claim
 
 
 def _remote_engine(*, delegate: object, node_id: str) -> RemoteEngine | None:

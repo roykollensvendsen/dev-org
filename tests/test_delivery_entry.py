@@ -25,7 +25,7 @@ import subprocess
 import pytest
 
 from dev_org import cli, service, settings
-from dev_org.cli import _delivery_lease
+from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal

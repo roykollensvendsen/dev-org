@@ -29,7 +29,7 @@ from dev_org.agents.remote_engine import (
     build_remote_stop_line,
 )
 from dev_org.attempts import dispatch
-from dev_org.cli import _delivery_lease
+from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.loop_wiring import tmux as loop_tmux
@@ -319,7 +319,7 @@ def test_a_named_unavailable_node_is_a_blockage_not_a_silent_local_run(
     monkeypatch.setattr(settings, "PEM_FILE", pem)
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
-    monkeypatch.setattr(cli, "_remote_engine", staticmethod(lambda **_: None))  # no dispatch possible
+    monkeypatch.setattr(dispatch, "_remote_engine", staticmethod(lambda **_: None))  # no dispatch possible
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(
         cli,
@@ -360,7 +360,7 @@ def test_a_switched_off_remote_node_is_refused_and_not_run_locally(
     monkeypatch.setattr(settings, "PEM_FILE", pem)
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
-    monkeypatch.setattr(cli, "_remote_engine", staticmethod(remote_engine))
+    monkeypatch.setattr(dispatch, "_remote_engine", staticmethod(remote_engine))
     monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
     monkeypatch.setattr(
         cli,

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 
 from dev_org import cli, settings
+from dev_org.attempts import dispatch
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.gateway.service import OperationJournal
 
@@ -142,7 +143,7 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
     # this one (the durable claim persists across tests in a shared database).
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(OperationJournal))
     monkeypatch.setattr(
-        cli,
+        dispatch,
         "_remote_engine",
         staticmethod(lambda *, delegate, node_id: _RemoteMarker(node_id)),  # noqa: ARG005 - signature must match the entry's call
     )
