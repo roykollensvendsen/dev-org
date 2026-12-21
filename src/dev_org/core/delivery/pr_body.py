@@ -221,7 +221,7 @@ class PrBodyMixin:
         return rebuilt
 
     def _opens_as_draft(self, *, draft: bool) -> bool:
-        """Whether the PR opens as a draft: as decided, or for a path the mend left (issue #1426)."""
+        """Whether the PR opens as a draft: as decided, or for faults the mend left (issue #2263)."""
         return draft or bool(self._path_faults)
 
     def _pr_body_faults(self, body: str) -> list[str]:

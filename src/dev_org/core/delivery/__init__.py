@@ -832,7 +832,7 @@ class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin, WorkspaceSteps
             attempt=attempt,
             issue_body=issue_text,
         )
-        draft = self._opens_as_draft(draft=draft)  # only a path in the intent was left (issue #1426)
+        draft = self._opens_as_draft(draft=draft)  # dev-org's own text still failed (issue #2263)
         stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)  # issue #1409
         opening = Opening(self.gateway, self.engine, self._git, self._emit, self._active_dir())  # #1453
         fields = {"actor": DEV_ORG_ACTOR, "branch": branch, "body": body, "draft": draft, "labels": labels}
