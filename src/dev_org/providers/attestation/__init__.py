@@ -20,6 +20,8 @@ refused outright.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from dev_org.providers.attestation.amd import (
     ARK_FINGERPRINTS,
     KDS,
@@ -37,6 +39,9 @@ from dev_org.providers.attestation.common import AttestationError, VerificationL
 from dev_org.providers.attestation.intel_tdx import parse as parse_tdx
 from dev_org.providers.attestation.intel_tdx import verify_quote
 from dev_org.providers.attestation.nvidia import verify_gpu
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: The TEE families dev-org accepts.
 FAMILIES = frozenset({"amd-snp", "intel-tdx", "nvidia-cc"})
@@ -61,25 +66,12 @@ def verify(
     ``level``.
     """
     if family == "amd-snp":
-        getter = options.get("get", fetch) if options else fetch
-        if not callable(getter):
-            message = "amd-snp option 'get' must be callable"
-            raise AttestationError(message)
-        fingerprints = options.get("expected_fingerprints") if options else None
-        if fingerprints is not None and not isinstance(fingerprints, dict):
-            message = "amd-snp option 'expected_fingerprints' must be a dict"
-            raise AttestationError(message)
+        getter, fingerprints = _amd_options(options or {})
         return verify_amd(evidence, expected, aux, getter, fingerprints)
     if family == "intel-tdx":
         return verify_quote(evidence, expected)
     if family == "nvidia-cc":
-        if options is None or not isinstance(options.get("gpu"), dict):
-            message = "nvidia-cc verification needs the GPU record fields"
-            raise AttestationError(message)
-        gpu = options["gpu"]
-        if not isinstance(gpu, dict):
-            message = "nvidia-cc GPU record must be a dict"
-            raise AttestationError(message)
+        gpu = _gpu_record(options or {})
         return verify_gpu(
             arch=str(gpu["arch"]),
             certificate_b64=str(gpu["certificate_b64"]),
@@ -87,6 +79,28 @@ def verify(
         )
     message = f"unknown TEE family {family!r}; expected one of {sorted(FAMILIES)}"
     raise AttestationError(message)
+
+
+def _amd_options(options: dict[str, object]) -> tuple[Callable[[str], bytes], dict[str, str] | None]:
+    """The certificate fetcher and pinned roots for amd-snp, refused when either is malformed."""
+    getter = options.get("get", fetch)
+    if not callable(getter):
+        message = "amd-snp option 'get' must be callable"
+        raise AttestationError(message)
+    fingerprints = options.get("expected_fingerprints")
+    if fingerprints is not None and not isinstance(fingerprints, dict):
+        message = "amd-snp option 'expected_fingerprints' must be a dict"
+        raise AttestationError(message)
+    return getter, fingerprints
+
+
+def _gpu_record(options: dict[str, object]) -> dict[str, object]:
+    """The GPU record nvidia-cc checks, refused when the caller gave none."""
+    gpu = options.get("gpu")
+    if not isinstance(gpu, dict):
+        message = "nvidia-cc verification needs the GPU record fields"
+        raise AttestationError(message)
+    return gpu
 
 
 __all__ = [
