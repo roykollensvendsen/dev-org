@@ -220,6 +220,8 @@ class FileFacts:
     imports: tuple[str, ...] | None
     #: Complexity rules switched off by hand in the file (issue #2085); None when not counted.
     noqa: int | None = None
+    #: The line of each entry of ``imports``, in the same order (issue #2509); None when not known.
+    import_lines: tuple[int, ...] | None = None
 
 
 @runtime_checkable

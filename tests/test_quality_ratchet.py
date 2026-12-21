@@ -131,6 +131,38 @@ def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
     assert "module state: upward_imports rose from 0 to 1" in str(refused.value)
 
 
+def test_the_report_names_each_upward_import_by_file_line_target_and_layers(repo: pathlib.Path) -> None:
+    """Each module record lists its upward imports, as many as ``upward_imports`` counts (issue #2509)."""
+    _commit(repo, {"state/__init__.py": "import json\n\nfrom dev_org.core import a\n"}, "upward")
+    doc = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+    state = next(m for m in doc["modules"] if m["module"] == "state")
+    assert state["upward_lines"] == [
+        {
+            "file": "state/__init__.py",
+            "line": 3,
+            "name": "core.a",
+            "to": "core.a",
+            "from_layer": "state",
+            "to_layer": "core",
+        }
+    ]
+    assert all(m["upward_imports"] == len(m["upward_lines"]) for m in doc["modules"])
+
+
+def test_a_refused_upward_import_names_its_file_line_and_target(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """The ratchet's message says which new import to fix, and leaves out one main already held."""
+    held = "from dev_org.core import a\n"
+    _commit(repo, {"state/__init__.py": held}, "main holds one upward import")
+    _git(repo, "checkout", "-q", "-b", "upward")
+    _commit(repo, {"state/__init__.py": held + "\n\nimport dev_org.core.b\n"}, "one more")
+    _commit(repo, {"core/b.py": SIMPLE}, "the imported module")
+    message = _refusal(repo, tmp_path)
+    rose = "module state: upward_imports rose from 1 to 2"
+    assert f"{rose} (fix: state/__init__.py:4 imports core.b)" in message
+
+
 def test_an_import_cycle_is_a_worsening(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(repo, "checkout", "-q", "-b", "cycle")
     _commit(

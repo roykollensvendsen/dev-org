@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import stability
+from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
@@ -357,6 +358,7 @@ def _document(
     module_cycles = cycles(adjacency)
     in_cycle = {m for c in module_cycles for m in c}
     upward = graph.upward(place.rank())
+    named = _upward_lines(read, set(tallies), place, profile)
     fan_in: dict[str, int] = defaultdict(int)
     for targets in adjacency.values():
         for t in targets:
@@ -370,6 +372,7 @@ def _document(
             "fan_in": fan_in[name],
             "fan_out": None if blind else len(adjacency.get(name, ())),
             "upward_imports": None if blind else upward[name],
+            upward_import.FIELD: None if blind else named[name],
             "in_cycle": name in in_cycle,
             **held[name].record(),
             "complex": _complex(tally),
@@ -385,6 +388,22 @@ def _document(
         "sdp": stability.breaks(held),
         **_layer_imports(graph, place),
     }
+
+
+def _upward_lines(
+    read: dict[str, list[FileFacts]], known: set[str], place: _Placement, profile: Profile
+) -> dict[str, list[dict[str, Any]]]:
+    """Each module's upward imports by file and line, the ones ``upward_imports`` counts (issue #2509)."""
+    rank = place.rank()
+
+    def target(name: str) -> str | None:
+        return target_module(name, known, profile)
+
+    def of(mod: str) -> list[dict[str, Any]]:
+        found = upward_import.found_in
+        return [e for f in read.get(mod, []) for e in found(f, mod, target, place.layer, rank)]
+
+    return {mod: of(mod) for mod in known}
 
 
 def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str, Any]]]:
@@ -571,9 +590,19 @@ def describe(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] |
     lines = []
     for mod, name, old, new in worsenings(base, head, moved):
         line = f"module {mod}: {name} rose from {old} to {new}"
-        named = causes(base, head, mod, name, moved)
-        lines.append(line + (f" (split: {', '.join(named)})" if named else ""))
+        verb, named = _named(base, head, mod, name, moved or {})
+        lines.append(line + (f" ({verb}: {', '.join(named)})" if named else ""))
     return "\n".join(lines)
+
+
+def _named(
+    base: dict[str, Any], head: dict[str, Any], mod: str, name: str, moved: dict[str, str]
+) -> tuple[str, list[str]]:
+    """What a worsening asks: the new upward imports to fix (issue #2509), or the functions to split."""
+    if name != "upward_imports":
+        return "split", causes(base, head, mod, name, moved)
+    held = upward_import.listed(base, _sources(head, mod, moved))
+    return "fix", upward_import.new_imports(held, upward_import.listed(head, {mod}))
 
 
 def read_history(path: Path) -> list[dict[str, Any]]:
