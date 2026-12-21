@@ -49,6 +49,43 @@ def _when(event: Event) -> tuple[datetime, datetime]:
     return (event.occurred_at, event.recorded_at)
 
 
+def _note_ci_wait(event: Event, started: dict[str, datetime]) -> None:
+    """Remember when a task began waiting, if the wait names CI."""
+    condition = str(event.payload.get("wait_condition", ""))
+    if condition.startswith("ci:") and event.task_id is not None:
+        started[event.task_id] = event.occurred_at
+
+
+def _ci_wait_seconds(event: Event, started: dict[str, datetime]) -> float | None:
+    """A ``ci.result``'s measured duration, or ``None`` when no wait matches it."""
+    explicit = event.payload.get("duration_seconds")
+    if isinstance(explicit, int | float) and not isinstance(explicit, bool):
+        return float(explicit)
+    begin = started.pop(str(event.task_id), None)
+    if begin is None:
+        return None
+    return (event.occurred_at - begin).total_seconds()
+
+
+def _ci_samples(events: Iterable[Event]) -> list[tuple[datetime, float]]:
+    """Each completed CI wait as ``(result time, seconds)``, in log order."""
+    started: dict[str, datetime] = {}
+    samples: list[tuple[datetime, float]] = []
+    for event in sorted(events, key=_when):
+        if event.task_id is None:
+            continue
+        if event.event_type == "task.waiting":
+            _note_ci_wait(event, started)
+            continue
+        if event.event_type != "ci.result":
+            continue
+        seconds = _ci_wait_seconds(event, started)
+        if seconds is None or seconds < 0:
+            continue
+        samples.append((event.occurred_at, seconds))
+    return samples
+
+
 def check_time(events: Iterable[Event]) -> CheckTime:
     """Measure each completed CI wait in the event log.
 
@@ -58,29 +95,7 @@ def check_time(events: Iterable[Event]) -> CheckTime:
     is the measurement. Results with no matching wait are ignored, and a
     negative span (a clock moving backwards) is not evidence of a duration.
     """
-    started: dict[str, datetime] = {}
-    samples: list[tuple[datetime, float]] = []
-    for event in sorted(events, key=_when):
-        if event.task_id is None:
-            continue
-        if event.event_type == "task.waiting":
-            condition = str(event.payload.get("wait_condition", ""))
-            if condition.startswith("ci:"):
-                started[event.task_id] = event.occurred_at
-            continue
-        if event.event_type != "ci.result":
-            continue
-        explicit = event.payload.get("duration_seconds")
-        if isinstance(explicit, int | float) and not isinstance(explicit, bool):
-            seconds = float(explicit)
-        else:
-            begin = started.pop(event.task_id, None)
-            if begin is None:
-                continue
-            seconds = (event.occurred_at - begin).total_seconds()
-        if seconds < 0:
-            continue
-        samples.append((event.occurred_at, seconds))
+    samples = _ci_samples(events)
     if not samples:
         return CheckTime(waits=0, median_seconds=None, p90_seconds=None, latest_seconds=None)
     durations = [seconds for _, seconds in samples]
@@ -191,45 +206,56 @@ class FlowView:
             for key, _label, _types in _STAGES
         }
         for task_id, timeline in entries.items():
-            for index, (entered, stage) in enumerate(timeline[:-1]):
-                dwell = (timeline[index + 1][0] - entered).total_seconds()
-                if dwell < 0:
-                    continue  # a clock moving backwards is not a stay
-                if since <= timeline[index + 1][0] <= self._now:
-                    rows[stage]["dwells"].append(dwell)
-            entered, stage = timeline[-1]
-            if stage in _TERMINAL_STAGES:
-                continue  # the issue left the flow here; nobody waits in the end stage
-            if entered <= self._now:
-                row = rows[stage]
-                row["count_now"] += 1
-                if row["oldest_at"] is None or entered < row["oldest_at"]:
-                    row["oldest_at"] = entered
-                    row["oldest_id"] = task_id
+            self._add_dwells(rows, timeline, since)
+            self._count_now(rows, task_id, timeline[-1])
         external = {task.id: task.external_id or task.id for task in self.store.all_tasks()}
-        stages_list: list[dict[str, object]] = []
-        for key, label, _types in _STAGES:
-            row = rows[key]
-            oldest: dict[str, object] | None = None
-            if row["oldest_id"] is not None and row["oldest_at"] is not None:
-                oldest = {
-                    "external_id": external.get(row["oldest_id"], row["oldest_id"]),
-                    "seconds": int(max((self._now - row["oldest_at"]).total_seconds(), 0)),
-                    "entered_at": row["oldest_at"],
-                }
-            stages_list.append(
-                {
-                    "key": key,
-                    "label": label,
-                    "median_seconds": round(median(row["dwells"])) if row["dwells"] else None,
-                    "count_now": row["count_now"],
-                    "oldest": oldest,
-                }
-            )
+        stages_list = [self._stage_row(key, label, rows[key], external) for key, label, _types in _STAGES]
         return {
             "period": since,
             "merged": self._merged(self.store.all_events(), since),
             "stages": stages_list,
+        }
+
+    def _add_dwells(
+        self, rows: dict[str, _StageTotals], timeline: list[tuple[datetime, str]], since: datetime
+    ) -> None:
+        """Add each finished stay of one timeline that ended in ``[since, now]``."""
+        for index, (entered, stage) in enumerate(timeline[:-1]):
+            left = timeline[index + 1][0]
+            dwell = (left - entered).total_seconds()
+            if dwell < 0:
+                continue  # a clock moving backwards is not a stay
+            if since <= left <= self._now:
+                rows[stage]["dwells"].append(dwell)
+
+    def _count_now(self, rows: dict[str, _StageTotals], task_id: str, last: tuple[datetime, str]) -> None:
+        """Count an issue in the stage it sits in now, and keep the oldest."""
+        entered, stage = last
+        if stage in _TERMINAL_STAGES or entered > self._now:
+            return  # the issue left the flow here, or entered after now
+        row = rows[stage]
+        row["count_now"] += 1
+        if row["oldest_at"] is None or entered < row["oldest_at"]:
+            row["oldest_at"] = entered
+            row["oldest_id"] = task_id
+
+    def _stage_row(
+        self, key: str, label: str, row: _StageTotals, external: dict[str, str]
+    ) -> dict[str, object]:
+        """One stage's report row: median stay, count now and the oldest."""
+        oldest: dict[str, object] | None = None
+        if row["oldest_id"] is not None and row["oldest_at"] is not None:
+            oldest = {
+                "external_id": external.get(row["oldest_id"], row["oldest_id"]),
+                "seconds": int(max((self._now - row["oldest_at"]).total_seconds(), 0)),
+                "entered_at": row["oldest_at"],
+            }
+        return {
+            "key": key,
+            "label": label,
+            "median_seconds": round(median(row["dwells"])) if row["dwells"] else None,
+            "count_now": row["count_now"],
+            "oldest": oldest,
         }
 
     def _merged(self, events: list[Event], since: datetime | None) -> int:
@@ -347,38 +373,16 @@ class FlowView:
         measure the gateway did not return is never read as zero work.
         """
         deliveries = 0
-        commits: int | None = None
-        files: int | None = None
-        additions: int | None = None
-        deletions: int | None = None
+        totals: dict[str, int | None] = dict.fromkeys(("commits", *_DIFF_PARTS))
         for event in events:
             if event.event_type != "loop.delivered":
                 continue
             deliveries += 1
-            payload = event.payload if isinstance(event.payload, dict) else {}
-            work = payload.get("work")
-            if not isinstance(work, dict):
-                continue
-            part = work.get("commits")
-            if isinstance(part, int) and not isinstance(part, bool):
-                commits = (commits or 0) + part
-            diff = work.get("diff")
-            if not isinstance(diff, dict):
-                continue
-            _ints = {
-                "files": files,
-                "additions": additions,
-                "deletions": deletions,
-            }
-            for key, value in diff.items():
-                if key not in _ints or not isinstance(value, int) or isinstance(value, bool):
-                    continue
-                _ints[key] = (_ints[key] or 0) + value
-            files, additions, deletions = _ints["files"], _ints["additions"], _ints["deletions"]
+            _add_delivery_work(totals, event.payload)
         return {
             "deliveries": deliveries,
-            "commits": commits,
-            "diff": {"files": files, "additions": additions, "deletions": deletions},
+            "commits": totals["commits"],
+            "diff": {key: totals[key] for key in _DIFF_PARTS},
         }
 
     def _ci_waits(self, conditions: list[CiWaitCondition], events: list[Event]) -> dict[str, object]:
@@ -390,25 +394,18 @@ class FlowView:
         the wait being created to that result. If no resolved wait shows a
         ``ci.result`` event the total is unknown (``None``), never zero.
         """
-        result_by_task: dict[str, datetime] = {}
-        for e in events:
-            if e.event_type == "ci.result" and e.task_id is not None:
-                timepoint = e.recorded_at or e.occurred_at
-                if timepoint is not None:
-                    prev = result_by_task.get(e.task_id)
-                    if prev is None or timepoint > prev:
-                        result_by_task[e.task_id] = timepoint
+        result_by_task = _latest_ci_results(events)
         currently = 0
         resolved = 0
         durations: list[float] = []
         for c in conditions:
-            if c.resolved:
-                resolved += 1
-                end = result_by_task.get(c.task_id)
-                if end is not None and c.task_id in result_by_task:
-                    durations.append(max((end - c.created_at).total_seconds(), 0))
-            else:
+            if not c.resolved:
                 currently += 1
+                continue
+            resolved += 1
+            end = result_by_task.get(c.task_id)
+            if end is not None:
+                durations.append(max((end - c.created_at).total_seconds(), 0))
         return {
             "currently_waiting": currently,
             "resolved": resolved,
@@ -419,6 +416,44 @@ class FlowView:
         """Stuck work: waits that ended red after the automatic retry."""
         stuck = [c for c in conditions if c.stuck]
         return {"count": len(stuck), "task_ids": [c.task_id for c in stuck]}
+
+
+#: The parts of a delivered PR's diff the flow view sums (t-GH-501).
+_DIFF_PARTS = ("files", "additions", "deletions")
+
+
+def _add_count(totals: dict[str, int | None], key: str, value: object) -> None:
+    """Add a measured count to its total; anything but a plain int is not a measure."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        totals[key] = (totals[key] or 0) + value
+
+
+def _add_delivery_work(totals: dict[str, int | None], payload: object) -> None:
+    """Add one ``loop.delivered`` payload's commits and diff to the totals."""
+    work = payload.get("work") if isinstance(payload, dict) else None
+    if not isinstance(work, dict):
+        return
+    _add_count(totals, "commits", work.get("commits"))
+    diff = work.get("diff")
+    if not isinstance(diff, dict):
+        return
+    for key in _DIFF_PARTS:
+        _add_count(totals, key, diff.get(key))
+
+
+def _latest_ci_results(events: list[Event]) -> dict[str, datetime]:
+    """The time of each task's latest ``ci.result`` event."""
+    result_by_task: dict[str, datetime] = {}
+    for e in events:
+        if e.event_type != "ci.result" or e.task_id is None:
+            continue
+        timepoint = e.recorded_at or e.occurred_at
+        if timepoint is None:
+            continue
+        prev = result_by_task.get(e.task_id)
+        if prev is None or timepoint > prev:
+            result_by_task[e.task_id] = timepoint
+    return result_by_task
 
 
 def _max_overlap(intervals: list[tuple[datetime, datetime]]) -> int:
