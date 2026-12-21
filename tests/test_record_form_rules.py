@@ -214,6 +214,16 @@ def test_the_check_and_the_middle_block_writer_stay_within_the_complexity_limit(
     assert counts["_body"] <= COMPLEXITY_LIMIT
 
 
+def test_each_rule_the_check_runs_stays_within_the_complexity_limit() -> None:
+    """Every field rule :func:`record.validate` runs is held to 10 or less, by the quality view's count."""
+    facts = PythonAdapter().read(pathlib.Path(record.__file__).parent.parent, pathlib.Path(record.__file__))
+    rules = {
+        func.name: func.complexity or 0 for func in facts.functions or () if func.name.endswith("_refusal")
+    }
+    assert len(rules) == 7
+    assert max(rules.values()) <= COMPLEXITY_LIMIT
+
+
 def test_a_long_left_out_list_wraps_onto_continuation_lines():
     names = [f"capability-number-{index}" for index in range(6)]
     body = _body(_twin(left_out=names))
