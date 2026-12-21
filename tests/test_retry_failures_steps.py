@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import retry_failures
 from dev_org.core.junit_results import JUNIT_FAILED
 from dev_org.core.lifecycle import AttemptOutcome, criterion_evidence
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
+_LIMIT = 10
 _OPENING = (
     "\n\n## What failed last time\n\n"
     "This attempt continues a draft whose checks failed. Fix these first, "
@@ -148,3 +147,12 @@ def test_the_retry_gets_exactly_these_failures_and_this_text(case: _Case, tmp_pa
     kept = retry_failures.load(git, "devorg/1-x")
     assert kept == [{"kind": kind, "name": name, "error": error} for kind, name, error in case.failures]
     assert retry_failures.prompt(kept) == case.text
+
+
+def test_reading_and_choosing_are_steps_of_their_own_and_none_is_over_ten() -> None:
+    """AC2: the two jobs have their own function, and every function in the file stays within the limit."""
+    path = Path(retry_failures.__file__)
+    functions = PythonAdapter().read(path.parents[2], path).functions or ()
+    steps = {function.name: function.complexity or 0 for function in functions}
+    assert {"_check_failures", "_shown_and_skipped", "failures", "prompt"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
