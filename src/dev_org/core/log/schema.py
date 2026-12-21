@@ -632,66 +632,74 @@ class LogRecord:
         """
         payload_raw = data.get("payload")
         payload = dict(payload_raw) if isinstance(payload_raw, Mapping) else {}
-        ids_raw = data.get("ids")
-        ids: dict[str, object] = dict.fromkeys(_ID_KEYS)
-        if isinstance(ids_raw, Mapping):
-            ids.update(cast("dict[str, object]", dict(ids_raw)))
-        event_type_raw = data.get("event_type")
-        event_type = event_type_raw if isinstance(event_type_raw, str) else ""
-        word_raw = data.get("word")
-        word = word_raw if isinstance(word_raw, str) and word_raw else word_for(event_type, payload)
-        text_raw = data.get("text")
-        if isinstance(text_raw, str) and text_raw:
-            text = text_raw
-        elif event_type in EVENT_CATALOGUE:
-            text = ""
-        else:
-            text = event_type
-        claimed_raw = data.get("claimed")
-        claimed = (
-            tuple(item for item in claimed_raw if isinstance(item, str))
-            if isinstance(claimed_raw, Sequence) and not isinstance(claimed_raw, str)
-            else ()
-        )
-        details_raw = data.get("details")
-        details = (
-            tuple(item for item in details_raw if isinstance(item, str))
-            if isinstance(details_raw, Sequence) and not isinstance(details_raw, str)
-            else ()
-        )
-        seq_raw = data.get("seq")
-        issue_raw = data.get("issue")
-        attempt_raw = data.get("attempt")
-        event_id_raw = data.get("event_id")
-        event_id = (
-            event_id_raw
-            if isinstance(event_id_raw, str) and _EVENT_ID.match(event_id_raw)
-            else f"ev-{secrets.token_hex(6)}"
-        )
-        schema_raw = data.get("schema")
-        source_raw = data.get("source")
-        causation_raw = data.get("causation_id")
-        project_raw = data.get("project")
+        event_type = _read_text(data, "event_type", "")
         return cls(
-            schema=schema_raw if isinstance(schema_raw, str) and schema_raw else SCHEMA,
-            seq=seq_raw if _is_int(seq_raw) and seq_raw >= 1 else None,
-            event_id=event_id,
+            schema=_read_text(data, "schema", SCHEMA),
+            seq=_read_count(data, "seq"),
+            event_id=_read_event_id(data),
             event_type=event_type,
             occurred_at=_coerce_timestamp(data.get("occurred_at")) or "",
             recorded_at=_coerce_timestamp(data.get("recorded_at")),
-            project=project_raw if isinstance(project_raw, str) else "",
-            issue=issue_raw if _is_int(issue_raw) and issue_raw >= 1 else None,
-            attempt=attempt_raw if _is_int(attempt_raw) and attempt_raw >= 1 else None,
-            source=source_raw if isinstance(source_raw, str) and source_raw else "dev-org",
-            claimed=claimed,
-            causation_id=causation_raw if isinstance(causation_raw, str) and causation_raw else None,
+            project=_read_text(data, "project", ""),
+            issue=_read_count(data, "issue"),
+            attempt=_read_count(data, "attempt"),
+            source=_read_text(data, "source", "dev-org"),
+            claimed=_read_lines(data, "claimed"),
+            causation_id=_read_text(data, "causation_id", "") or None,
             payload=payload,
-            ids=ids,
-            word=word,
-            text=text,
-            details=details,
-            extra={key: value for key, value in data.items() if key not in _RECORD_FIELDS},
+            ids=_read_ids(data),
+            word=_read_text(data, "word", "") or word_for(event_type, payload),
+            text=_read_text(data, "text", _fallback_text(event_type)),
+            details=_read_lines(data, "details"),
+            extra=_read_extra(data),
         )
+
+
+def _read_text(data: Mapping[str, object], key: str, default: str) -> str:
+    """One text field as read, or the default when it is missing or empty."""
+    raw = data.get(key)
+    return raw if isinstance(raw, str) and raw else default
+
+
+def _read_count(data: Mapping[str, object], key: str) -> int | None:
+    """One number from 1 as read, or None when it is missing or out of range."""
+    raw = data.get(key)
+    return raw if _is_int(raw) and raw >= 1 else None
+
+
+def _read_lines(data: Mapping[str, object], key: str) -> tuple[str, ...]:
+    """The text items of one list field; anything else is left out."""
+    raw = data.get(key)
+    if not isinstance(raw, Sequence) or isinstance(raw, str):
+        return ()
+    return tuple(item for item in raw if isinstance(item, str))
+
+
+def _read_event_id(data: Mapping[str, object]) -> str:
+    """The record's event id as read, or a fresh one when it is not well formed."""
+    raw = data.get("event_id")
+    if isinstance(raw, str) and _EVENT_ID.match(raw):
+        return raw
+    return f"ev-{secrets.token_hex(6)}"
+
+
+def _read_ids(data: Mapping[str, object]) -> dict[str, object]:
+    """The internal names as read, every name of the field table present."""
+    ids: dict[str, object] = dict.fromkeys(_ID_KEYS)
+    raw = data.get("ids")
+    if isinstance(raw, Mapping):
+        ids.update(cast("dict[str, object]", dict(raw)))
+    return ids
+
+
+def _fallback_text(event_type: str) -> str:
+    """The text of a record that carries none: an unknown event shows its name (LOG-R3)."""
+    return "" if event_type in EVENT_CATALOGUE else event_type
+
+
+def _read_extra(data: Mapping[str, object]) -> dict[str, object]:
+    """The fields a tolerant reader does not know, kept to be written back (LOG-R22)."""
+    return {key: value for key, value in data.items() if key not in _RECORD_FIELDS}
 
 
 def validate_record(record: LogRecord) -> None:
