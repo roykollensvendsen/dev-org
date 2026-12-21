@@ -42,6 +42,53 @@ class _ActorTotals:
     completed: int = 0
     failed_or_interrupted: int = 0
 
+    def count_outcome(self, status: str) -> None:
+        """Count a finished attempt as a success or a failure; running work is neither."""
+        if status == "completed":
+            self.completed += 1
+        elif status in ("failed", "interrupted"):
+            self.failed_or_interrupted += 1
+
+    def count_task(self, task: Task, attempt: Attempt) -> None:
+        """Count the task's priority, and how long it queued when both ends are known."""
+        if task.priority in self.by_priority:
+            self.by_priority[task.priority] += 1
+        if task.created_at is not None and attempt.started_at is not None:
+            self.wait_seconds.append(max((attempt.started_at - task.created_at).total_seconds(), 0))
+
+
+@dataclass
+class _Load:
+    """Mutable workload counts for one role and agent pair (issue #97)."""
+
+    statuses: dict[str, int] = field(
+        default_factory=lambda: {"running": 0, "waiting": 0, "completed": 0, "failed": 0, "interrupted": 0}
+    )
+    handed_over: int = 0
+    total: int = 0
+
+    def count(self, status: str, *, handed_over: bool) -> None:
+        """Count one attempt under its status, and as handed over when it was."""
+        if status in self.statuses:
+            self.statuses[status] += 1
+        self.total += 1
+        self.handed_over += int(handed_over)
+
+    def row(self, role: str, agent: str) -> dict[str, object]:
+        """The workload row for this pair, in the shape the readers expect."""
+        return {
+            "role": role,
+            "agent_id": agent,
+            "statuses": self.statuses,
+            "handed_over": self.handed_over,
+            "total": self.total,
+        }
+
+
+def _identity(attempt: Attempt) -> tuple[str, str]:
+    """The attempt's role and agent, with the defaults shown for unknown identity."""
+    return (attempt.role or "worker", attempt.agent_id or "worker-1")
+
 
 class WorkView:
     """A read-only, deterministic view of active work from the event log.
@@ -100,51 +147,23 @@ class WorkView:
         role or agent's load at a glance; unknown identity keeps its
         defaults (worker/worker-1) and is shown as such, never guessed.
         """
-        groups: dict[tuple[str, str], dict[str, object]] = {}
+        loads: dict[tuple[str, str], _Load] = {}
         for attempt in self._attempts():
-            role = attempt.role or "worker"
-            agent = attempt.agent_id or "worker-1"
-            key = (role, agent)
-            if key not in groups:
-                groups[key] = {
-                    "role": role,
-                    "agent_id": agent,
-                    "statuses": {
-                        "running": 0,
-                        "waiting": 0,
-                        "completed": 0,
-                        "failed": 0,
-                        "interrupted": 0,
-                    },
-                    "handed_over": 0,
-                    "total": 0,
-                }
-            group = groups[key]
-            group_statuses = group["statuses"]
-            if isinstance(group_statuses, dict):
-                status = attempt.status
-                if status in group_statuses:
-                    group_statuses[status] += 1
-            total = group["total"]
-            group["total"] = (total + 1) if isinstance(total, int) else 1
-            # A later attempt of the same task means this one was handed
-            # over: compare by the attempt's start time, which is always
-            # present on a stored attempt (issue #97).
-            later = [
-                a
-                for t in self.store.all_tasks()
-                if t.id == attempt.task_id
-                for a in self.store.attempts_for_task(t.id)
-                if a.started_at is not None
-                and attempt.started_at is not None
-                and a.started_at > attempt.started_at
-            ]
-            if later:
-                handed = group["handed_over"]
-                group["handed_over"] = (handed + 1) if isinstance(handed, int) else 1
-        rows = list(groups.values())
-        rows.sort(key=lambda r: (str(r["role"]), str(r["agent_id"])))
-        return rows
+            load = loads.setdefault(_identity(attempt), _Load())
+            load.count(attempt.status, handed_over=self._was_handed_over(attempt))
+        return [load.row(role, agent) for (role, agent), load in sorted(loads.items())]
+
+    def _was_handed_over(self, attempt: Attempt) -> bool:
+        """Whether a later attempt of the same task took this one's work over.
+
+        A handover creates a new attempt of the task, so a sibling that started
+        after this one means this one was handed over (issue #97).
+        """
+        started = attempt.started_at
+        if started is None:
+            return False
+        siblings = self.store.attempts_for_task(attempt.task_id)
+        return any(a.started_at is not None and a.started_at > started for a in siblings)
 
     def compare(self) -> list[dict[str, object]]:
         """Compare actors by workload measures, with the basis stated (issue #98).
@@ -197,28 +216,15 @@ class WorkView:
 
     def _accumulate_actor(self, actors: dict[str, _ActorTotals], attempt: Attempt) -> None:
         """Add one attempt's measures to its actor's totals (issue #98)."""
-        agent = attempt.agent_id or "worker-1"
+        role, agent = _identity(attempt)
         actor = actors.setdefault(agent, _ActorTotals())
-        actor.roles.add(attempt.role or "worker")
+        actor.roles.add(role)
         actor.volume += 1
-        if attempt.status == "completed":
-            actor.completed += 1
-        elif attempt.status in ("failed", "interrupted"):
-            actor.failed_or_interrupted += 1
+        actor.count_outcome(attempt.status)
         task = self.store.get_task(attempt.task_id)
         if task is not None:
-            priority = task.priority
-            if priority in actor.by_priority:
-                actor.by_priority[priority] += 1
-            if task.created_at is not None and attempt.started_at is not None:
-                actor.wait_seconds.append(max((attempt.started_at - task.created_at).total_seconds(), 0))
-        for event in self.store.events_for_attempt(attempt.id):
-            if event.event_type != "task.progress":
-                continue
-            payload = event.payload if isinstance(event.payload, dict) else {}
-            count = payload.get("files_changed")
-            if isinstance(count, int) and count > 0:
-                actor.files_per_issue.append(count)
+            actor.count_task(task, attempt)
+        actor.files_per_issue.extend(_files_claimed(self.store.events_for_attempt(attempt.id)))
 
     def _attempts(self) -> list[Attempt]:
         """Every stored attempt, most recent first (any project)."""
@@ -267,24 +273,14 @@ class WorkView:
         no agent-flagged progress carries no fabricated progress. A session
         that only just started shows "starting" rather than nothing.
         """
-        agent = [e for e in events if e.event_type == "task.progress" and _agent_reported(e)]
-        if not agent:
-            started = [e for e in events if e.event_type == "session.started" and _agent_reported(e)]
-            if started:
-                last = started[-1]
-                return {
-                    "progress": "starting session",
-                    "agent_reported": True,
-                    "recorded_at": (last.recorded_at or last.occurred_at).isoformat(),
-                }
-            return {"progress": None, "agent_reported": False, "recorded_at": None}
-        last = agent[-1]
-        payload = last.payload if isinstance(last.payload, dict) else {}
-        return {
-            "progress": _describe(payload),
-            "agent_reported": True,
-            "recorded_at": (last.recorded_at or last.occurred_at).isoformat(),
-        }
+        claims = _claims(events, "task.progress")
+        if claims:
+            last = claims[-1]
+            return _claimed(_describe(_payload(last)), last)
+        started = _claims(events, "session.started")
+        if started:
+            return _claimed("starting session", started[-1])
+        return {"progress": None, "agent_reported": False, "recorded_at": None}
 
     def _in_state(self, attempt: Attempt, events: list[Event]) -> timedelta:
         """How long the issue has been idle: since its last activity.
@@ -314,8 +310,32 @@ def _agent_reported(event: Event) -> bool:
     a source with no such flag (a gateway, board, or CI service) is a
     verified result, not an agent's word.
     """
-    payload = event.payload if isinstance(event.payload, dict) else {}
-    return payload.get("agent_reported") is True
+    return _payload(event).get("agent_reported") is True
+
+
+def _payload(event: Event) -> dict[str, object]:
+    """The event's payload, or an empty one when it is not a mapping."""
+    return event.payload if isinstance(event.payload, dict) else {}
+
+
+def _claims(events: list[Event], event_type: str) -> list[Event]:
+    """The events of one type that the engine marked as its own claim, oldest first."""
+    return [e for e in events if e.event_type == event_type and _agent_reported(e)]
+
+
+def _claimed(progress: str, event: Event) -> dict[str, object]:
+    """The row's progress fields for one claim the engine made, stamped with its time."""
+    return {
+        "progress": progress,
+        "agent_reported": True,
+        "recorded_at": (event.recorded_at or event.occurred_at).isoformat(),
+    }
+
+
+def _files_claimed(events: list[Event]) -> list[int]:
+    """The files-changed counts the engine's progress events report, zero and junk left out."""
+    counts = (_payload(e).get("files_changed") for e in events if e.event_type == "task.progress")
+    return [c for c in counts if isinstance(c, int) and c > 0]
 
 
 def _describe(payload: dict[str, object]) -> str:
@@ -325,24 +345,36 @@ def _describe(payload: dict[str, object]) -> str:
     then files touched), then any free text, then a file count; never passes
     a number off as a statement of work.
     """
-    commit = payload.get("commit_subject")
-    if isinstance(commit, str) and commit.strip():
-        return f"committed: {commit.strip()[:140]}"
-    files = payload.get("files")
-    if isinstance(files, list):
-        names = [str(f) for f in files[:3]]
-        if names:
-            return f"touched {', '.join(names)}"
-    text = payload.get("text")
-    if isinstance(text, str) and text.strip():
-        return text.strip()[:160]
-    prompt = payload.get("prompt")
-    if isinstance(prompt, str) and prompt.strip():
-        return f"asked: {prompt.strip()[:120]}"
+    phrase = _work_done(payload) or _engine_words(payload)
+    if phrase:
+        return phrase
     count = payload.get("files_changed")
-    if isinstance(count, int):
-        return f"{count} file(s) changed"
-    return ""
+    return f"{count} file(s) changed" if isinstance(count, int) else ""
+
+
+def _work_done(payload: dict[str, object]) -> str:
+    """The concrete work the engine recorded: the commit it made, else the files it touched."""
+    commit = _text(payload, "commit_subject")
+    if commit:
+        return f"committed: {commit[:140]}"
+    files = payload.get("files")
+    names = [str(f) for f in files[:3]] if isinstance(files, list) else []
+    return f"touched {', '.join(names)}" if names else ""
+
+
+def _engine_words(payload: dict[str, object]) -> str:
+    """What the engine said about its work, else what it was asked, when nothing concrete is on file."""
+    text = _text(payload, "text")
+    if text:
+        return text[:160]
+    prompt = _text(payload, "prompt")
+    return f"asked: {prompt[:120]}" if prompt else ""
+
+
+def _text(payload: dict[str, object], key: str) -> str:
+    """A payload field as trimmed text, empty when it is missing, blank or not text."""
+    value = payload.get(key)
+    return value.strip() if isinstance(value, str) else ""
 
 
 __all__ = ["STALE_AFTER", "WorkView"]
