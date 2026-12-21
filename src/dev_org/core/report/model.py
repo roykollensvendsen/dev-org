@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING, Final
 from dev_org.core.proposals import Proposal
 
 if TYPE_CHECKING:
-    from dev_org.core.defects import Defect
+    from dev_org.core.report.defects import Defect
 
 #: The report document's schema, fixed by the generations page (GEN-R6).
 REPORT_SCHEMA: Final = "dev-org.iteration-report.v1"
@@ -578,7 +578,7 @@ def _blind_in(data: object) -> BlindTest:
 def _defects_in(data: object) -> Defects:
     if not isinstance(data, Mapping):
         return Defects()
-    from dev_org.core.defects import Defect  # noqa: PLC0415 - only needed when reading items
+    from dev_org.core.report.defects import Defect  # noqa: PLC0415 - only needed when reading items
 
     raw = data.get("items")
     items: list[Defect] = []

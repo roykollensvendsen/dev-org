@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.defects import DefectStore
 from dev_org.core.log import LogRecord
 from dev_org.core.proposals import Proposal
 from dev_org.core.report import (
@@ -38,6 +37,7 @@ from dev_org.core.report import (
     report_before,
     write_report,
 )
+from dev_org.core.report.defects import DefectStore
 from dev_org.core.report.iteration_close import (
     BUSY_DELIVERY_STATES,
     CloseResult,
