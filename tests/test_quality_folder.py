@@ -1,0 +1,32 @@
+"""The quality code lives in its own folder, and nothing reaches for its old paths (issue #2020)."""
+
+from __future__ import annotations
+
+import importlib
+import re
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+OLD_PATH = re.compile(r"dev_org\.core\.quality_\w+|from dev_org\.core import quality\b")
+
+
+def test_no_quality_file_is_left_at_the_top_of_the_core() -> None:
+    assert sorted(path.name for path in (SRC / "core").glob("quality*.py")) == []
+
+
+def test_no_module_imports_a_quality_file_from_its_old_place() -> None:
+    stale = [str(path.relative_to(SRC)) for path in SRC.rglob("*.py") if OLD_PATH.search(path.read_text())]
+    assert stale == []
+
+
+def test_every_caller_of_the_quality_folder_imports() -> None:
+    callers = [
+        "dev_org.commands.quality",
+        "dev_org.commands.work",
+        "dev_org.quality_refresh",
+        "dev_org.quality_backfill",
+        "dev_org.tui.quality.screen",
+        "dev_org.tui.quality.hotspots",
+    ]
+    for name in callers:
+        importlib.import_module(name)
