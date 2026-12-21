@@ -320,87 +320,107 @@ def _tier_text(tier: str, scorecard: list[Mapping[str, object]]) -> str:
     return fewer[0] if fewer else "kept"
 
 
-def _body(twin: Mapping[str, object]) -> list[str]:  # noqa: C901, PLR0912 - the middle block is one fixed sequence of writes
+def _body(twin: Mapping[str, object]) -> list[str]:
     """The middle block: what was built, by whom, under what budget, judged by what."""
-    lines: list[str] = []
-
-    built_from = as_dict(twin.get("built_from"))
-    specification = built_from.get("specification")
-    commit = built_from.get("commit")
-    if specification:
-        value = (
-            f"specification {specification} at {str(commit)[:7]}"
-            if commit
-            else f"specification {specification}"
-        )
-    else:
-        value = "no frozen specification"
-    lines.append(_label("Built from", value))
-
-    built_by = as_dict(twin.get("built_by"))
-    if built_by:
-        lines.append(
-            _label("Built by", f"generation {built_by.get('generation')} (program {built_by.get('program')})")
-        )
-        tools = ", ".join(str(built_by.get(key)) for key in ("engine", "model") if built_by.get(key))
-        if built_by.get("node"):
-            tools = f"{tools}, node {built_by['node']}" if tools else f"node {built_by['node']}"
-        lines.append(_continuation(tools))
-
-    program = as_dict(twin.get("program"))
-    if program.get("version"):
-        place = f" in {program['installed_in']}" if program.get("installed_in") else ""
-        lines.append(_label("Program", f"{program['version']}{place}"))
-
     build = as_dict(twin.get("build"))
-    if build:
-        lines.append(
-            _label(
-                "Build",
-                f"iteration {build.get('iteration')}: {build.get('slices_done')} slices done, "
-                f"{build.get('slices_moved_out')} moved out, {build.get('attempts')} attempts",
-            )
-        )
-        lines.append(
-            _continuation(
-                f"{build.get('step_ins')} step-ins, {build.get('defects')} specification defects recorded"
-            )
-        )
+    return [
+        _built_from(as_dict(twin.get("built_from"))),
+        *_built_by(as_dict(twin.get("built_by"))),
+        *_program(as_dict(twin.get("program"))),
+        *_build(build),
+        *_slices(build),
+        *_budget(as_dict(twin.get("budget")), build),
+        *_judged_by(as_dict(twin.get("judged_by"))),
+        *_kept_apart(twin),
+        *_left_out(as_list(twin.get("left_out"))),
+    ]
 
-    if build.get("slices_written_by") is not None:
-        written = f"written by a session of {build['slices_written_by']}"
-        lines.append(_label("Slices", f"{written}; {build.get('slices_rewritten', 0)} rewritten"))
 
-    budget = as_dict(twin.get("budget"))
-    if budget:
-        used = f"{build.get('attempts')} of {budget.get('attempts')} attempts"
-        days = f"{build.get('days')} of {budget.get('days')} days"
-        lines.append(_label("Budget", f"{used}, {days}"))
-        if budget.get("money_cap_held"):
-            lines.append(_continuation("money cap enforced"))
-        else:
-            lines.append(_continuation("money cap set, not enforced: cost unknown"))
+def _built_from(built_from: Mapping[str, object]) -> str:
+    """The ``Built from`` line: the frozen specification, and its commit when known."""
+    specification = built_from.get("specification")
+    if not specification:
+        return _label("Built from", "no frozen specification")
+    commit = built_from.get("commit")
+    if not commit:
+        return _label("Built from", f"specification {specification}")
+    return _label("Built from", f"specification {specification} at {str(commit)[:7]}")
 
-    judged_by = as_dict(twin.get("judged_by"))
-    if judged_by:
-        judged = f"the suite of {judged_by.get('specification')}"
-        runner = f"run by generation {judged_by.get('runner_generation')}'s runner"
-        lines.append(_label("Judged by", f"{judged}, {runner}"))
 
-    lines.extend(_kept_apart(twin))
+def _built_by(built_by: Mapping[str, object]) -> list[str]:
+    """The ``Built by`` lines: the building generation, then its engine, model and node."""
+    if not built_by:
+        return []
+    names = [str(built_by.get(key)) for key in ("engine", "model", "node") if built_by.get(key)]
+    if built_by.get("node"):
+        names[-1] = f"node {names[-1]}"
+    return [
+        _label("Built by", f"generation {built_by.get('generation')} (program {built_by.get('program')})"),
+        _continuation(", ".join(names)),
+    ]
 
-    left_out = as_list(twin.get("left_out"))
-    if left_out:
-        one = (
-            "1 capability that stays text"
-            if len(left_out) == 1
-            else f"{len(left_out)} capabilities that stay text"
-        )
-        joined = ", ".join(str(item) for item in left_out)
-        lines.extend(_wrapped("Left out", f"{one}: {joined}"))
-    else:
-        lines.append(_label("Left out", "nothing on purpose"))
-    return lines
+
+def _program(program: Mapping[str, object]) -> list[str]:
+    """The ``Program`` line: the version, and where it is installed when known."""
+    if not program.get("version"):
+        return []
+    place = f" in {program['installed_in']}" if program.get("installed_in") else ""
+    return [_label("Program", f"{program['version']}{place}")]
+
+
+def _build(build: Mapping[str, object]) -> list[str]:
+    """The ``Build`` lines: the iteration's slices and attempts, then its step-ins and defects."""
+    if not build:
+        return []
+    return [
+        _label(
+            "Build",
+            f"iteration {build.get('iteration')}: {build.get('slices_done')} slices done, "
+            f"{build.get('slices_moved_out')} moved out, {build.get('attempts')} attempts",
+        ),
+        _continuation(
+            f"{build.get('step_ins')} step-ins, {build.get('defects')} specification defects recorded"
+        ),
+    ]
+
+
+def _slices(build: Mapping[str, object]) -> list[str]:
+    """The ``Slices`` line: who wrote the slices and how many were rewritten."""
+    if build.get("slices_written_by") is None:
+        return []
+    written = f"written by a session of {build['slices_written_by']}"
+    return [_label("Slices", f"{written}; {build.get('slices_rewritten', 0)} rewritten")]
+
+
+def _budget(budget: Mapping[str, object], build: Mapping[str, object]) -> list[str]:
+    """The ``Budget`` lines: attempts and days used of the budget, then the money cap."""
+    if not budget:
+        return []
+    used = f"{build.get('attempts')} of {budget.get('attempts')} attempts"
+    days = f"{build.get('days')} of {budget.get('days')} days"
+    cap = "money cap enforced"
+    if not budget.get("money_cap_held"):
+        cap = "money cap set, not enforced: cost unknown"
+    return [_label("Budget", f"{used}, {days}"), _continuation(cap)]
+
+
+def _judged_by(judged_by: Mapping[str, object]) -> list[str]:
+    """The ``Judged by`` line: whose suite, run by whose runner."""
+    if not judged_by:
+        return []
+    judged = f"the suite of {judged_by.get('specification')}"
+    runner = f"run by generation {judged_by.get('runner_generation')}'s runner"
+    return [_label("Judged by", f"{judged}, {runner}")]
+
+
+def _left_out(left_out: list[object]) -> list[str]:
+    """The ``Left out`` lines: the capabilities that stay text, or none on purpose."""
+    if not left_out:
+        return [_label("Left out", "nothing on purpose")]
+    count = len(left_out)
+    one = "1 capability that stays text" if count == 1 else f"{count} capabilities that stay text"
+    joined = ", ".join(str(item) for item in left_out)
+    return _wrapped("Left out", f"{one}: {joined}")
 
 
 def _kept_apart(twin: Mapping[str, object]) -> list[str]:
