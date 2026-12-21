@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.board import BoardIssue
-from dev_org.core.split import SplitFlag, SplitPart, SplitProposal, flag_split_needs
+from dev_org.core.split import SplitFlag, SplitPart, SplitProposal, carry_out, flag_split_needs
 from dev_org.core.split.proposal import ANSWERED_MARKER, SPLIT_MARKER
 from dev_org.core.split.render import render_ask_split_note, render_renamed_title_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+_LIMIT = 10
 _LONG = "The orders page needs an export that also totals by customer and day"
 _SHORT = "The orders page has an export"
 _FOUR = "## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n- [ ] Three.\n- [ ] Four.\n"
@@ -154,3 +157,12 @@ def test_each_way_an_issue_is_flagged_is_kept(name: str) -> None:
     flags = flag_split_needs(board, [issue], propose=case.propose, shorten_title=case.shorten)
     assert flags == list(case.flags)
     assert board.writes == list(case.writes)
+
+
+def test_no_function_that_carries_out_a_split_is_over_ten() -> None:
+    path = Path(carry_out.__file__)
+    facts = PythonAdapter().read(path.parents[3], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert {"flag_split_needs", "carry_out_split"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
+    assert "noqa" not in path.read_text(encoding="utf-8")

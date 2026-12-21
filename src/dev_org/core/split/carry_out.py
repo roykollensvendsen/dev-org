@@ -152,6 +152,17 @@ def large_slice_reasons(*, title: str, body: str) -> tuple[str, ...]:
     return tuple(reasons)
 
 
+def _already_offered(board: CommentBoard, external_id: str) -> bool:
+    """Whether a split note or its answer already stands on the issue."""
+    comments = board.issue_comments(external_id)
+    return any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments)
+
+
+def _is_epic_or_in_flight(issue: BoardIssue) -> bool:
+    """Whether the issue is an epic, or has a delivery under way."""
+    return "type:epic" in issue.labels or issue.has_open_pr or issue.has_branch
+
+
 def propose_a_split(
     board: CommentBoard,
     issue: int,
@@ -169,8 +180,7 @@ def propose_a_split(
     dev-org never asks the same question twice. ``needs:split`` lands on the
     issue in the same step as the note (BOARD-R23).
     """
-    comments = board.issue_comments(str(issue))
-    if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
+    if _already_offered(board, str(issue)):
         return PostResult(posted=False, kind=SPLIT, reason="already_offered")
     proposal = propose()
     if proposal is not None:
@@ -193,15 +203,9 @@ def splits_to_offer(board: CommentBoard, issues: Sequence[BoardIssue]) -> list[L
     """
     offered: list[LargeSlice] = []
     for issue in issues:
-        labels = set(issue.labels)
-        if "type:epic" in labels:
+        if NEEDS_SPLIT_LABEL in issue.labels or _is_epic_or_in_flight(issue):
             continue
-        if NEEDS_SPLIT_LABEL in labels:
-            continue
-        if issue.has_open_pr or issue.has_branch:
-            continue
-        comments = board.issue_comments(str(issue.external_id))
-        if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
+        if _already_offered(board, str(issue.external_id)):
             continue
         reasons = large_slice_reasons(title=issue.title, body=issue.body)
         if reasons:
@@ -290,49 +294,69 @@ def flag_split_needs(
     offered_ids = {slice_offer.external_id for slice_offer in splits_to_offer(board, issues)}
     flags: list[SplitFlag] = []
     for issue in issues:
-        labels = set(issue.labels)
-        if "type:epic" in labels or issue.has_open_pr or issue.has_branch:
+        if not _can_be_flagged(board, issue):
             continue
-        external_id = issue.external_id
-        if not external_id.isdigit():
-            continue
-        comments = board.issue_comments(str(external_id))
-        if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
-            continue
-        number = int(external_id)
-        reasons = large_slice_reasons(title=issue.title, body=issue.body)
-        self_flag = external_id in offered_ids
-        operator_ask = NEEDS_SPLIT_LABEL in labels
-        if not self_flag and not operator_ask:
-            continue  # the operator kept it whole; dev-org never offers a split
-        if self_flag and not operator_ask:
-            shortened = _try_shorten_title(board, issue, reasons, shorten_title)
-            if shortened is not None:
-                flags.append(SplitFlag(external_id=external_id, status="renamed", reasons=reasons))
-                continue
-        if self_flag:
-            board.add_issue_label(external_id, NEEDS_SPLIT_LABEL)
-        paragraph = _operator_ask_paragraph(number) if operator_ask else _offer_paragraph(number, reasons)
-        if propose is not None:
-            paragraph = paragraph + (
-                f" Read the proposed split below, then say yes with `dev-org approve {number}`."
-            )
-            result = propose_a_split(
-                board,
-                number,
-                propose=functools.partial(propose, external_id),
-                first_paragraph=paragraph,
-            )
-            status = "proposed" if result.posted else "flagged"
-        else:
-            post_split_note(
-                board,
-                number,
-                body=render_ask_split_note(number, proposal=None, first_paragraph=paragraph),
-            )
-            status = "flagged"
-        flags.append(SplitFlag(external_id=external_id, status=status, reasons=reasons))
+        if NEEDS_SPLIT_LABEL in issue.labels:
+            flags.append(_flag_for_operator(board, issue, propose))
+        elif issue.external_id in offered_ids:
+            flags.append(_flag_or_rename(board, issue, propose, shorten_title))
     return flags
+
+
+def _can_be_flagged(board: CommentBoard, issue: BoardIssue) -> bool:
+    """Whether a split note may be written on the issue at all."""
+    if _is_epic_or_in_flight(issue) or not issue.external_id.isdigit():
+        return False
+    return not _already_offered(board, issue.external_id)
+
+
+def _flag_for_operator(
+    board: CommentBoard,
+    issue: BoardIssue,
+    propose: Callable[[str], SplitProposal | None] | None,
+) -> SplitFlag:
+    """Write the note the operator's own ``needs:split`` label asks for."""
+    reasons = large_slice_reasons(title=issue.title, body=issue.body)
+    status = _write_split_note(board, issue, _operator_ask_paragraph(int(issue.external_id)), propose)
+    return SplitFlag(external_id=issue.external_id, status=status, reasons=reasons)
+
+
+def _flag_or_rename(
+    board: CommentBoard,
+    issue: BoardIssue,
+    propose: Callable[[str], SplitProposal | None] | None,
+    shorten_title: Callable[[str], str | None] | None,
+) -> SplitFlag:
+    """Mend a large issue's title when that is enough, else label it and write the note."""
+    reasons = large_slice_reasons(title=issue.title, body=issue.body)
+    if _try_shorten_title(board, issue, reasons, shorten_title) is not None:
+        return SplitFlag(external_id=issue.external_id, status="renamed", reasons=reasons)
+    board.add_issue_label(issue.external_id, NEEDS_SPLIT_LABEL)
+    status = _write_split_note(board, issue, _offer_paragraph(int(issue.external_id), reasons), propose)
+    return SplitFlag(external_id=issue.external_id, status=status, reasons=reasons)
+
+
+def _write_split_note(
+    board: CommentBoard,
+    issue: BoardIssue,
+    paragraph: str,
+    propose: Callable[[str], SplitProposal | None] | None,
+) -> str:
+    """Write the one split note, asking the engine when there is one; return the status."""
+    number = int(issue.external_id)
+    if propose is None:
+        body = render_ask_split_note(number, proposal=None, first_paragraph=paragraph)
+        post_split_note(board, number, body=body)
+        return "flagged"
+    result = propose_a_split(
+        board,
+        number,
+        propose=functools.partial(propose, issue.external_id),
+        first_paragraph=(
+            f"{paragraph} Read the proposed split below, then say yes with `dev-org approve {number}`."
+        ),
+    )
+    return "proposed" if result.posted else "flagged"
 
 
 def _offer_paragraph(issue: int, reasons: Sequence[str]) -> str:
