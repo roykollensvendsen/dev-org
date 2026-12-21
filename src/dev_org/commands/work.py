@@ -64,7 +64,7 @@ from dev_org.core.flow import rate as flow_rate
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer
-from dev_org.core.quality_deliveries import read_trace
+from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
