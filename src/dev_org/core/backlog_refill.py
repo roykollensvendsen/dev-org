@@ -73,6 +73,8 @@ class RefillPlan:
     passed_over: tuple[tuple[Candidate, str], ...] = field(default=())
     #: Each draft sent back once, with the ready-check fault its first draft had.
     redrafted: tuple[tuple[Candidate, str], ...] = field(default=())
+    #: The titles of the chosen slices that are cleanups from the quality hotspot list (issue #2343).
+    from_hotspots: tuple[str, ...] = ()
 
 
 def _with_depends(body: str, numbers: Sequence[int]) -> str:
@@ -291,6 +293,7 @@ def refill(
             "passed_over": [{"epic": c.epic, "title": c.title, "why": why} for c, why in plan.passed_over],
             "already_done": [{"epic": c.epic, "title": c.title} for c in already_done],
             "redrafted": [{"epic": c.epic, "title": c.title, "fault": fault} for c, fault in plan.redrafted],
+            "from_hotspots": list(plan.from_hotspots),
         },
     )
     return filed
