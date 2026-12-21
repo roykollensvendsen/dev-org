@@ -146,6 +146,9 @@ def test_a_dependency_read_uses_the_runner_it_is_given(monkeypatch) -> None:
             return subprocess.CompletedProcess(command, 0, json.dumps(closed), "")
         if command[1:3] == ["pr", "view"]:
             return subprocess.CompletedProcess(command, 0, json.dumps({"state": "MERGED"}), "")
+        if command[3] == "4":
+            view = {"state": "MERGED", "stateReason": "", "url": "https://github.com/o/r/pull/4"}
+            return subprocess.CompletedProcess(command, 0, json.dumps(view), "")
         return subprocess.CompletedProcess(command, 0, json.dumps({"state": "OPEN"}), "")
 
     states = dependency_reads.closed_dependency_states("gh", "o/r", {"3", "4"}, run=fake_run)
@@ -153,12 +156,87 @@ def test_a_dependency_read_uses_the_runner_it_is_given(monkeypatch) -> None:
     closed_list = ["gh", "issue", "list", "-R", "o/r", "--state", "closed", "--limit", "500"]
     assert calls == [
         ([*closed_list, "--json", "number,stateReason"], "o/r"),
+        (["gh", "issue", "view", "4", "-R", "o/r", "--json", "state,stateReason,url"], "o/r"),
         (["gh", "pr", "view", "4", "-R", "o/r", "--json", "state"], "o/r"),
     ]
 
     calls.clear()
     assert GhCaseWatch("o/r", fake_run).observe("9").outcome == "pending"
     assert calls == [([calls[0][0][0], "issue", "view", "9", "--repo", "o/r", "--json", ISSUE_FIELDS], "o/r")]
+
+
+NEITHER = "GraphQL: Could not resolve to an issue or pull request with the number of 347. (repository.issue)"
+NOT_A_PR = "GraphQL: Could not resolve to a PullRequest with the number of 347. (repository.pullRequest)"
+
+
+def _issue_view(state: str, reason: str, kind: str = "issues") -> tuple[int, str, str]:
+    view = {"state": state, "stateReason": reason, "url": f"https://github.com/o/r/{kind}/347"}
+    return 0, json.dumps(view), ""
+
+
+def _states_of_347(
+    issue_view: tuple[int, str, str], pr_view: tuple[int, str, str] = (1, "", NOT_A_PR)
+) -> dict[str, str]:
+    """The state read for #347 when the newest 500 closed issues leave it out."""
+    newest = [{"number": number, "stateReason": "COMPLETED"} for number in range(2500, 2000, -1)]
+    answers = {
+        ("issue", "list"): (0, json.dumps(newest), ""),
+        ("issue", "view"): issue_view,
+        ("pr", "view"): pr_view,
+    }
+
+    def fake_run(command: list[str], *, repo: str) -> subprocess.CompletedProcess[str]:
+        del repo
+        return subprocess.CompletedProcess(command, *answers[(command[1], command[2])])
+
+    return dependency_reads.closed_dependency_states("gh", "o/r", {"347"}, run=fake_run)
+
+
+def test_an_old_closed_issue_the_list_leaves_out_is_found() -> None:
+    """A dependency older than the newest 500 closed issues is done, not missing (issue #2610)."""
+    assert _states_of_347(_issue_view("CLOSED", "COMPLETED")) == {"347": "completed"}
+    assert _states_of_347(_issue_view("CLOSED", "NOT_PLANNED")) == {"347": "not_planned"}
+    assert _states_of_347(_issue_view("OPEN", "")) == {"347": "open"}
+
+
+def test_the_loop_and_ready_check_both_see_an_old_closed_issue_as_done(monkeypatch) -> None:
+    """Both readers of the board ask for #4 on its own when the closed list lacks it (issue #2610)."""
+    dependent = {
+        "number": 7,
+        "title": "dependent",
+        "labels": [],
+        "body": BODY_HEAD + "- #4\n",
+        "state": "OPEN",
+    }
+    old = {"state": "CLOSED", "stateReason": "COMPLETED", "url": "https://github.com/owner/repo/issues/4"}
+    listed = _fake_gh([dependent], (0, json.dumps([{"number": 5, "stateReason": "COMPLETED"}])))
+
+    def fake_run(cmd, **kwargs):
+        if "issue" in cmd and "view" in cmd:
+            return _result(0, json.dumps(old if "4" in cmd else dependent))
+        return listed(cmd, **kwargs)
+
+    monkeypatch.setattr(cli, "_gh", lambda: "gh")
+    monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
+    monkeypatch.setattr(gh_run.subprocess, "run", fake_run)
+    seen_by_loop = vars(cli)["_fetch_open_issues"]("owner/repo")[0]
+    seen_by_ready_check = vars(ready_check_module)["_read_one_issue"]("owner/repo", "7")
+    assert seen_by_loop.dependencies == {"4": "completed"}
+    assert seen_by_ready_check.dependencies == {"4": "completed"}
+
+
+def test_a_pull_request_closed_without_merging_is_not_read_as_a_closed_issue() -> None:
+    """``gh issue view`` answers for a pull request too, so its address decides."""
+    closed_pr = (0, json.dumps({"state": "CLOSED"}), "")
+    assert _states_of_347(_issue_view("CLOSED", "", "pull"), closed_pr) == {"347": "not_planned"}
+
+
+def test_neither_is_not_found_and_a_failed_read_stays_unreadable() -> None:
+    assert _states_of_347((1, "", NEITHER)) == {"347": "not_found"}
+    # The issue read failed, so "no pull request" alone must not call it missing.
+    assert _states_of_347((1, "", "connection reset")) == {}
+    assert _states_of_347((0, "not json", "")) == {}
+    assert _states_of_347((1, "", NEITHER), (1, "", "connection reset")) == {}
 
 
 def test_no_gateway_file_imports_the_app_credentials() -> None:

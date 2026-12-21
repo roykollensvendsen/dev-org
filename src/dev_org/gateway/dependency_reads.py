@@ -1,8 +1,9 @@
 """Read the board state of ``## Depends on`` numbers that are not open issues.
 
 A number under ``## Depends on`` may name a closed issue or a pull request.
-The closed issues are read in one list; a number that list does not show is
-asked as a pull request, one by one. A merged pull request counts as
+The closed issues are read in one list, which holds only the newest 500. A
+number that list does not show is asked on its own, first as an issue and
+then as a pull request (issue #2610). A merged pull request counts as
 ``completed``, an open one as ``open``, and one closed without merging as
 ``not_planned``. A number GitHub says is no pull request either is
 ``not_found``. A read that fails leaves the number out, so the caller marks
@@ -15,7 +16,7 @@ app's credentials and the two modules form no cycle (issue #1679).
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import collections.abc
@@ -27,6 +28,9 @@ PULL_REQUEST_STATES = {"MERGED": "completed", "OPEN": "open", "CLOSED": "not_pla
 
 #: The words GitHub uses when a number is no pull request.
 _NOT_A_PULL_REQUEST = "Could not resolve to a PullRequest"
+
+#: The words, in lower case, GitHub uses when a number is no issue.
+_NOT_AN_ISSUE = "could not resolve to an issue"
 
 
 def closed_dependency_states(
@@ -47,13 +51,35 @@ def closed_dependency_states(
     for item in json.loads(probe.stdout):
         number = str(item.get("number"))
         if number in numbers:
-            reason = str(item.get("stateReason") or "").upper()
-            states[number] = "not_planned" if reason == "NOT_PLANNED" else "completed"
+            states[number] = _closed_state(item)
     for number in sorted(numbers - states.keys()):
-        state = pull_request_state(gh, repo, number, run=run)
+        state = issue_state(gh, repo, number, run=run)
+        if state is None:
+            state = pull_request_state(gh, repo, number, run=run)
         if state:
             states[number] = state
     return states
+
+
+def issue_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str | None:
+    """The board state of one issue, "" when unreadable, or None when it is no issue.
+
+    ``gh issue view`` answers for a pull request too, and only the address
+    tells the two apart. A pull request closed without merging would
+    otherwise read as a completed issue.
+    """
+    probe = run([gh, "issue", "view", number, "-R", repo, "--json", "state,stateReason,url"], repo=repo)
+    if probe.returncode != 0:
+        return None if _NOT_AN_ISSUE in str(probe.stderr or "").lower() else ""
+    answer = _json_object(probe.stdout)
+    if answer is None:
+        return ""
+    if "/issues/" not in str(answer.get("url") or ""):
+        return None
+    state = str(answer.get("state") or "").upper()
+    if state == "CLOSED":
+        return _closed_state(answer)
+    return "open" if state == "OPEN" else ""
 
 
 def pull_request_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str:
@@ -61,10 +87,22 @@ def pull_request_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str
     probe = run([gh, "pr", "view", number, "-R", repo, "--json", "state"], repo=repo)
     if probe.returncode != 0:
         return "not_found" if _NOT_A_PULL_REQUEST in str(probe.stderr or "") else ""
-    try:
-        answer = json.loads(probe.stdout)
-    except json.JSONDecodeError:
-        return ""
-    if not isinstance(answer, dict):
+    answer = _json_object(probe.stdout)
+    if answer is None:
         return ""
     return PULL_REQUEST_STATES.get(str(answer.get("state") or "").upper(), "")
+
+
+def _closed_state(issue: dict[str, Any]) -> str:
+    """The board state a closed issue's reason means."""
+    reason = str(issue.get("stateReason") or "").upper()
+    return "not_planned" if reason == "NOT_PLANNED" else "completed"
+
+
+def _json_object(text: str) -> dict[str, Any] | None:
+    """The JSON object ``gh`` printed, or None when it printed anything else."""
+    try:
+        answer = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return answer if isinstance(answer, dict) else None
