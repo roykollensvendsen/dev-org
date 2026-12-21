@@ -4,8 +4,8 @@
 reads the engine's report, judges each acceptance criterion against the
 checks, and marks a timed-out issue for splitting. :class:`AttemptStepsMixin` holds those
 steps, unchanged, so ``DeliveryRunner`` inherits them the way it inherits
-``GitStepsMixin`` and ``PrBodyMixin``; ``deliver`` and ``_run_attempt`` stay
-in the runner.
+``GitStepsMixin`` and ``PrBodyMixin``; ``_run_attempt`` itself sits in
+``attempt.py`` (issue #2326).
 """
 
 from __future__ import annotations
