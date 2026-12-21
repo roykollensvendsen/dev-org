@@ -357,7 +357,7 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 19
+MODULES 20
 dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   provides remote-engine@1 (python): dev_org.agents.remote_engine
@@ -540,6 +540,9 @@ dev_org.loop_wiring
   -> dev_org.sinks [module]
   -> dev_org.state.store [module]
   -> dev_org.workspace_wiring [module]
+dev_org.settings
+  -> dev_org.core.limits [module]
+  -> dev_org.state.forms [module]
 dev_org.sinks
   -> dev_org.core.log [module]
   -> dev_org.follow.trace [module]

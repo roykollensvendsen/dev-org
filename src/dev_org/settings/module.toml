@@ -1,0 +1,13 @@
+# Operator settings (slice S1, issue #1038, docs/design/module-map.md): reads
+# the operator's settings, keys, delivery pin and limits. The module map lets
+# it use only the state layer. It also imports dev_org.core.limits today, for
+# the limits' shape and parser; issue #2459 names that edge and issue #2474
+# moves it out. tests/test_architecture.py refuses an import from this
+# folder's code into any dev_org module not listed.
+
+[module]
+name = "dev_org.settings"
+uses = [
+    "dev_org.core.limits",
+    "dev_org.state.forms",
+]
