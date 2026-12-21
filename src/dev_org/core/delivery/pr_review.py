@@ -194,34 +194,66 @@ def review_delivery(
     the caller wires it. A reworded message is kept only when ``flags``
     passes it. The step writes ``pr.reviewed`` to the trace either way.
     """
-    flagged = {sha: found for sha, msg in given.commits.items() if (found := flags(msg))}
+    flagged = _flagged_commits(given.commits, flags)
     try:
         answer = _parse(engine.review_text(review_prompt(given, flagged), given.cwd))
     except (RuntimeError, OSError, ValueError, TimeoutError) as exc:  # a failed session opens the draft
-        outcome = ReviewOutcome(body=_factual_body(given), labels=[REVIEW_MISSING_LABEL], missing=True)
-        _emit_reviewed(emit, where, outcome, error=str(exc) or type(exc).__name__)
-        return outcome
-    body, parts = given.body, list[str]()
-    for heading, key in ((INTENT, "intent"), (CHANGED, "changed"), (PUSH_ON, "push_on")):
-        lines = _sentences(answer.get(key))
-        if lines:
-            shaped = [f"- {line}" for line in lines] if key == "push_on" else lines
-            mended = replace_part(body, heading, shaped)
-            if mended != body:
-                body, parts = mended, [*parts, heading.removeprefix("## ")]
-    raw = answer.get("commits")
-    offered = raw if isinstance(raw, dict) else {}
-    reworded = {
-        sha: str(msg)
-        for sha, msg in offered.items()
-        if sha in flagged and isinstance(msg, str) and msg.strip() and not flags(msg)
-    }
+        return _missing_review(given, str(exc) or type(exc).__name__, emit=emit, where=where)
+    body, parts = _mended_body(given.body, answer)
+    reworded = _accepted_rewordings(answer.get("commits"), flagged, flags)
     findings = _sentences(answer.get("findings"))
     outcome = ReviewOutcome(body=_factual_body(ReviewInput(given.issue, given.diff, given.commits, body)))
     outcome.reworded, outcome.changed_parts = reworded, parts
     outcome.comment = review_comment(findings, parts, sorted(reworded))
     _emit_reviewed(emit, where, outcome, findings=findings)
     return outcome
+
+
+def _flagged_commits(commits: dict[str, str], flags: Callable[[str], list[str]]) -> dict[str, list[str]]:
+    """The commits whose message the message check refuses, with what it found."""
+    return {sha: found for sha, msg in commits.items() if (found := flags(msg))}
+
+
+def _missing_review(
+    given: ReviewInput,
+    error: str,
+    *,
+    emit: Callable[[dict[str, object]], None],
+    where: dict[str, str],
+) -> ReviewOutcome:
+    """The outcome when the review session failed: the factual body, marked missing."""
+    outcome = ReviewOutcome(body=_factual_body(given), labels=[REVIEW_MISSING_LABEL], missing=True)
+    _emit_reviewed(emit, where, outcome, error=error)
+    return outcome
+
+
+def _mended_body(body: str, answer: dict[str, object]) -> tuple[str, list[str]]:
+    """The body with the review's rewritten parts, and the names of the parts it changed."""
+    parts: list[str] = []
+    for heading, key in ((INTENT, "intent"), (CHANGED, "changed"), (PUSH_ON, "push_on")):
+        lines = _sentences(answer.get(key))
+        if not lines:
+            continue
+        shaped = [f"- {line}" for line in lines] if key == "push_on" else lines
+        mended = replace_part(body, heading, shaped)
+        if mended != body:
+            body, parts = mended, [*parts, heading.removeprefix("## ")]
+    return body, parts
+
+
+def _accepted_rewordings(
+    raw: object, flagged: dict[str, list[str]], flags: Callable[[str], list[str]]
+) -> dict[str, str]:
+    """The reworded messages kept: only for a flagged commit, and only when the check passes them."""
+    offered = raw if isinstance(raw, dict) else {}
+    return {sha: str(msg) for sha, msg in offered.items() if sha in flagged and _passes(msg, flags)}
+
+
+def _passes(msg: object, flags: Callable[[str], list[str]]) -> bool:
+    """Whether an offered message is a non-empty text the message check passes."""
+    if not isinstance(msg, str):
+        return False
+    return bool(msg.strip()) and not flags(msg)
 
 
 def review_comment(findings: list[str], parts: list[str], reworded: list[str]) -> str:
