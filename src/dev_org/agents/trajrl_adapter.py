@@ -151,6 +151,8 @@ class TrajrlAdapter:
     def __init__(self, run: TrajrlRun) -> None:
         """Bind the adapter to the pinned program and its run settings."""
         self.run = run
+        #: Machines told to end, so a command still followed there is given up.
+        self._ended: set[str] = set()
 
     # -- the admission gate ---------------------------------------------
 
@@ -287,7 +289,7 @@ class TrajrlAdapter:
             return started
         deadline = time.monotonic() + timeout_s
         while self._exec_once(resource_id, ["test", "-f", f"{folder}/exit"], timeout_s=60).exit_code != 0:
-            if time.monotonic() >= deadline:
+            if resource_id in self._ended or time.monotonic() >= deadline:
                 return ExecResult(exit_code=124, timed_out=True, output_tail="")
             time.sleep(POLL_S)
         ending = 'tail -c 4000 "$0/out"; exit "$(cat "$0/exit")"'
@@ -336,6 +338,7 @@ class TrajrlAdapter:
         """Remove the machine; its cost is unknown (never zero)."""
         if not resource_id:
             return None
+        self._ended.add(resource_id)
         self._run("rm", resource_id)
         return None
 
