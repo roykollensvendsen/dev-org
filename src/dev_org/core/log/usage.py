@@ -357,23 +357,22 @@ def delivery_work_line(work: DeliveryWork | None) -> str:
     """
     if work is None:
         return "work unknown"
-    commits = work.commits
-    diff = work.diff
-    if commits is None and (
-        diff is None or all(getattr(diff, p) is None for p in ("files", "additions", "deletions"))
-    ):
-        return "work unknown"
-    parts: list[str] = []
-    if commits is not None:
-        parts.append(f"{commits} commit{'s' if commits != 1 else ''}")
-    if diff is not None and diff.files is not None:
-        parts.append(f"{diff.files} file{'s' if diff.files != 1 else ''}")
-    additions = diff.additions if diff is not None else None
-    deletions = diff.deletions if diff is not None else None
-    if additions is not None and deletions is not None:
-        parts.append(f"+{additions}/-{deletions}")
-    elif additions is not None:
-        parts.append(f"+{additions}")
-    elif deletions is not None:
-        parts.append(f"-{deletions}")
-    return ", ".join(parts)
+    parts = _counted(work.commits, "commit")
+    if work.diff is not None:
+        parts += _counted(work.diff.files, "file")
+        parts += _changed_lines(work.diff)
+    return ", ".join(parts) or "work unknown"
+
+
+def _counted(count: int | None, noun: str) -> list[str]:
+    """One count with its noun, such as ``2 commits``; nothing when the count is unknown."""
+    if count is None:
+        return []
+    return [f"{count} {noun}" if count == 1 else f"{count} {noun}s"]
+
+
+def _changed_lines(diff: DeliveryDiff) -> list[str]:
+    """The lines added and removed, such as ``+120/-30``; nothing when both are unknown."""
+    signed = (("+", diff.additions), ("-", diff.deletions))
+    known = [f"{sign}{lines}" for sign, lines in signed if lines is not None]
+    return ["/".join(known)] if known else []
