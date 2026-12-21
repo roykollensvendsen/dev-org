@@ -1,12 +1,18 @@
 # The loop's board reads (issue #1867, slice S6 of docs/design/module-map.md):
 # open issues, open pull requests and dependency states.
 #
-# By the module map it may use only board, core-common and state. Written
-# down but not checked yet: its code also reaches dev_org.gh_auth,
-# dev_org.core.delivery.errors and the gateway siblings
-# dev_org.gateway.local and dev_org.gateway.dependency_reads. Those siblings
-# are internals of dev_org.gateway, so a checked `uses` list would be refused
-# until they move behind a contract, as for dev_org.gateway.github.
+# What it uses, read from its imports (issue #2338). The four core modules
+# are core-common in dev_org.core.quality.profile. The local board, the
+# dependency reads and the gh runner are reached only through the names of
+# the gateway contract. tests/test_architecture.py refuses an import from
+# this folder's code into any dev_org module not listed under uses.
 
 [module]
 name = "dev_org.gateway.board_read"
+uses = [
+    "dev_org.core.board",
+    "dev_org.core.delivery_error",
+    "dev_org.core.labels",
+    "dev_org.core.slice_parser",
+    "dev_org.gateway:gateway@1",
+]
