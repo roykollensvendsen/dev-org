@@ -119,3 +119,58 @@ def test_look_all_judges_each_draft_once() -> None:
     gh = FakeGitHub({"tests": "success"})
     _, emit = _events()
     assert ready_on_ci.look_all(gh, (_draft(),), emit) == {"1300": ready_on_ci.READY}
+
+
+_INTENT = "## Intent\n\nA draft turned ready keeps the words its delivery wrote.\n"
+_CHANGED = "## What changed\n\n- The ready step replaces only the criteria.\n"
+
+
+class OpenDraftGitHub(FakeGitHub):
+    """A fake gateway that also tells the pull request's state, head and text now (issue #2293)."""
+
+    def __init__(self, checks: dict[str, str], body: str) -> None:
+        super().__init__(checks)
+        self.body = body
+
+    def pr_head(self, *, pr: str) -> dict[str, object]:
+        del pr
+        return {"state": "open", "merged": False, "head": "abc123", "body": self.body}
+
+
+def test_ready_on_ci_keeps_intent_and_what_changed_word_for_word() -> None:
+    old = f"{_INTENT}\n{_CHANGED}\n## Acceptance criteria\n\n- [ ] 1. not met locally\n\nCloses #1199\n"
+    gh = OpenDraftGitHub({"tests": "success"}, old)
+    _, emit = _events()
+    assert look(gh, _draft(), emit) == ready_on_ci.READY
+    assert gh.body.startswith(f"{_INTENT}\n{_CHANGED}\n## Acceptance criteria\n")
+    assert "not met locally" not in gh.body
+    assert "- [x] 1. `tests/test_x.py::test_one` (checked by CI on abc123)" in gh.body
+    assert "tests/test_other.py::test_flaky" in gh.body
+    assert gh.body.count("Closes #1199") == 1
+
+
+def test_ready_on_ci_keeps_sections_after_the_criteria() -> None:
+    push_on = "## What a reviewer should push on\n\n- The heading match.\n"
+    old = f"{_INTENT}\n## Criteria\n\n- [ ] 1. old\n\n{push_on}\nCloses #1199\n"
+    body = ready_on_ci.ready_body(_draft(), old)
+    assert body.startswith(f"{_INTENT}\n## Criteria\n\n- [x] 1.")
+    assert f"\n{push_on}\nCloses #1199\n" in body
+    assert "- [ ] 1. old" not in body
+
+
+def test_text_without_criteria_gets_them_above_the_closing_line_once() -> None:
+    old = f"{_INTENT}\n{_CHANGED}\nCloses #1199\n"
+    gh = OpenDraftGitHub({"tests": "success"}, old)
+    _, emit = _events()
+    assert look(gh, _draft(), emit) == ready_on_ci.READY
+    assert gh.body.startswith(f"{_INTENT}\n{_CHANGED}\n## Acceptance criteria\n")
+    assert gh.body.count("Closes #1199") == 1
+    assert gh.body.index("checked by CI") < gh.body.index("Closes #1199")
+    assert gh.body.rstrip().endswith("Closes #1199")
+
+
+def test_text_without_closing_line_gets_it_once_at_the_end() -> None:
+    body = ready_on_ci.ready_body(_draft(), _INTENT)
+    assert body.startswith(_INTENT)
+    assert body.count("Closes #1199") == 1
+    assert body.rstrip().endswith("Closes #1199")
