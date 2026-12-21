@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from dev_org import cli_shell
 from dev_org.commands import flow as flow_cmd
 from dev_org.core.flow import FlowView
+from dev_org.core.flow.events import CheckTime, check_time
 from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -386,3 +387,60 @@ def test_merged_counts_prs_merged_in_the_period_only() -> None:
     view = FlowView(store=store, now=STAGES_NOW)
     assert view.report(since=base)["merged"] == 1
     assert view.report()["merged"] == 2  # no period: every merge counts
+
+
+def _recorded_trace_store() -> InMemoryStore:
+    """One recorded issue: picked, PR opened, a CI wait, checks, delivered, merged."""
+    store = InMemoryStore()
+    base = datetime(2026, 12, 2, 8, 0, tzinfo=UTC)
+    store.save_task(_task("21", status="Completed", created_at=base))
+    store.save_task(_task("22", status="Waiting", created_at=base))
+    store.save_wait_condition(_wait("21", created_at=base + timedelta(minutes=20), resolved=True))
+    store.save_wait_condition(_wait("22", created_at=base + timedelta(minutes=50), resolved=False))
+    store.append_event(_stage_event("21", "delivery.picked", at=base))
+    store.append_event(_stage_event("21", "pr.opened", at=base + timedelta(minutes=15)))
+    waiting = _stage_event("21", "task.waiting", at=base + timedelta(minutes=20))
+    waiting.payload["wait_condition"] = "ci:checks"
+    store.append_event(waiting)
+    store.append_event(_ci_result("21", at=base + timedelta(minutes=32)))
+    store.append_event(_stage_event("21", "pr.checks", at=base + timedelta(minutes=33)))
+    store.append_event(
+        _delivered("21", work={"commits": 3, "diff": {"files": 4, "additions": 40, "deletions": 6}})
+    )
+    store.append_event(_stage_event("21", "pr.merged", at=base + timedelta(minutes=40)))
+    store.append_event(_stage_event("22", "delivery.picked", at=base + timedelta(minutes=30)))
+    store.append_event(_stage_event("22", "task.waiting", at=base + timedelta(minutes=50)))
+    return store
+
+
+def test_a_recorded_trace_keeps_the_stage_and_wait_sums_it_always_gave() -> None:
+    """The sums for one recorded trace are pinned at what the code gave before its split (issue #2557)."""
+    store = _recorded_trace_store()
+    view = FlowView(store=store, now=STAGES_NOW)
+    report = view.report()
+    assert report["ci"] == {"currently_waiting": 1, "resolved": 1, "total_wait_seconds": 720}
+    assert report["delivery"] == {
+        "deliveries": 1,
+        "commits": 3,
+        "diff": {"files": 4, "additions": 40, "deletions": 6},
+    }
+    assert check_time(store.all_events()) == CheckTime(
+        waits=1, median_seconds=720.0, p90_seconds=720.0, latest_seconds=720.0
+    )
+    stages = view.stages(STAGES_SINCE)
+    assert stages["merged"] == 1
+    rows = {row["key"]: row for row in stages["stages"]}
+    assert [rows[key]["median_seconds"] for key in ("ready", "picked", "pr_opened", "checks", "waiting")] == [
+        None,
+        1050,
+        300,
+        420,
+        780,
+    ]
+    assert rows["waiting"]["count_now"] == 1
+    assert rows["waiting"]["oldest"] == {
+        "external_id": "22",
+        "seconds": 11400,
+        "entered_at": datetime(2026, 12, 2, 8, 50, tzinfo=UTC),
+    }
+    assert rows["merged"]["count_now"] == 0
