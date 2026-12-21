@@ -86,7 +86,7 @@ from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
-from dev_org.runtime.capacity import InFlight, machine_places
+from dev_org.runtime.capacity import InFlight, machine_places, with_draining
 from dev_org.runtime.disk_guard import disk_guard
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -370,7 +370,12 @@ def work(args: argparse.Namespace) -> int:
         ).width(effective_concurrent),
         on_event=on_event,
     )
-    places = machine_places(forms.work_dir(), loop_limits, in_flight.count)
+    # A draining loop's deliveries use the machine too, so their room is added back (issue #2550).
+    places = machine_places(
+        forms.work_dir(),
+        loop_limits,
+        with_draining(in_flight.count, lambda: restart_handoff.held(ended=loop_drain.trace_ended)),
+    )
     # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
     hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).

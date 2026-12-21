@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from dev_org.runtime.places import Places, parse_limits
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Sequence, Sized
 
     from dev_org.runtime.places import Limits
 
@@ -163,6 +163,15 @@ class InFlight:
                     self._count -= 1
 
         return counted
+
+
+def with_draining(own: Callable[[], int], draining: Callable[[], Sized]) -> Callable[[], int]:
+    """The deliveries using the machine now: this loop's own and a draining loop's (issue #2550).
+
+    After a restart the draining loop's deliveries still use memory and disk,
+    so their room is added back too, or the fresh loop counts them twice.
+    """
+    return lambda: own() + len(draining())
 
 
 def machine_places(
