@@ -90,16 +90,8 @@ class MainWatchStep:
     def look(self) -> bool:
         """Run the watch once; True while main is red."""
         runs = list(self.gateway.main_runs())
-        merges = list(self.gateway.main_merges())
         self.just_filed = False
         self.watch_issue = self.gateway.open_issue_titled(main_watch.TITLE_MARK)
-        action = main_watch.decide(
-            runs,
-            merges,
-            self.now(),
-            issue_open=self.watch_issue is not None,
-            revert_open=self.gateway.revert_pr_open(),
-        )
         last_green, red = main_watch.red_stretch(runs)
         was_red, self.red = self.red, bool(red)
         if not red:
@@ -107,6 +99,15 @@ class MainWatchStep:
             if was_red or closed:
                 self.on_event("main.green", {"held": False, "closed": closed})
             return False
+        # Only a red main needs the merges, a read of half a minute a look waits for (issue #2542).
+        merges = list(self.gateway.main_merges())
+        action = main_watch.decide(
+            runs,
+            merges,
+            self.now(),
+            issue_open=self.watch_issue is not None,
+            revert_open=self.gateway.revert_pr_open(),
+        )
         since = main_watch.merges_since(merges, last_green)
         failing = list(red[-1].failing_tests)
         culprit = main_watch.suspect(since, failing)
