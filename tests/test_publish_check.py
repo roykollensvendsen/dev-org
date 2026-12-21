@@ -7,12 +7,12 @@ from types import SimpleNamespace
 import pytest
 
 from dev_org.core.delivery import make_policy
-from dev_org.core.delivery.workspace import WorkspaceStepsMixin
+from dev_org.core.delivery.git_steps import GitStepsMixin
 from dev_org.gateway.service import GatewayService
 from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 
 #: The runner's push step, called on a small stand-in for the runner.
-PUSH = vars(WorkspaceStepsMixin)["_push"]
+PUSH = vars(GitStepsMixin)["_push"]
 
 
 def _runner(policy: PolicyEngine) -> tuple[SimpleNamespace, list[tuple[str, ...]]]:

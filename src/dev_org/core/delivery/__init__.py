@@ -55,6 +55,7 @@ from dev_org.core.delivery.checks import run_check as run_check
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
+from dev_org.core.delivery.git_steps import GitStepsMixin
 from dev_org.core.delivery.messages import (
     TRAILER_KEYS,
     apply_delivery_trailers,
@@ -84,8 +85,7 @@ from dev_org.core.delivery.scratch import directory_usage as directory_usage
 from dev_org.core.delivery.scratch import scratch_pause_reason as scratch_pause_reason
 from dev_org.core.delivery.scratch import scratch_warning as scratch_warning
 from dev_org.core.delivery.session_model import read_session_usage, session_model
-from dev_org.core.delivery.workspace import DEV_ORG_ACTOR as DEV_ORG_ACTOR
-from dev_org.core.delivery.workspace import WorkspaceStepsMixin
+from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.engine_error import engine_error_record as error_record
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
@@ -299,7 +299,7 @@ class DeliveryRefusedError(DeliveryError):
         super().__init__(error)
 
 
-class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMixin):
+class DeliveryRunner(AttemptClaimMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMixin, GitStepsMixin):
     """Run one issue through a real engine to a real PR."""
 
     def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root, the event sink and the delivery identity
