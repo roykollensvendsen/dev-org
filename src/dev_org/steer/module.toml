@@ -8,11 +8,11 @@
 [module]
 name = "dev_org.steer"
 uses = [
+    "dev_org.access_levels",
     "dev_org.cli_errors",
     "dev_org.follow.watch",
     "dev_org.identity",
     "dev_org.issued_tokens",
-    "dev_org.mcp.registry",
     "dev_org.profile",
     "dev_org.state",
 ]

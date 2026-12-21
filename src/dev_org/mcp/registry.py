@@ -17,23 +17,14 @@ tool profile grants no right).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 from typing import TYPE_CHECKING
+
+# The levels are about who may do what, not about MCP, so they live in a lower
+# module the steering module shares; re-exported here by their old names.
+from dev_org.access_levels import AccessLevel, role_access_level
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-
-class AccessLevel(Enum):
-    """The access levels an MCP client can hold (specification 3.2, A75).
-
-    A higher level sees everything a lower level can: read < work <
-    administrator.
-    """
-
-    READ = "read"
-    WORK = "work"
-    ADMIN = "administrator"
 
 
 #: Rank per level, used to compare them (read < work < administrator).
@@ -47,23 +38,6 @@ _ACCESS_RANK = {
 def _at_least(level: AccessLevel, required: AccessLevel) -> bool:
     """Whether ``level`` reaches ``required`` (levels are ordered)."""
     return _ACCESS_RANK[level] >= _ACCESS_RANK[required]
-
-
-def role_access_level(role: str) -> AccessLevel:
-    """The access a verified role reaches, used to filter the tool profile.
-
-    Administrator access is the ``owner`` role. Work access covers the roles
-    that execute or review work: ``operator``, ``approver``, and the worker's
-    own role. Read access is the observer lane (a human analysis conversation,
-    specification section 4). An unknown role falls back to the least
-    privilege so a mis-typed role can never widen the advertised profile; the
-    ``PolicyEngine`` still decides every actual call.
-    """
-    if role == "owner":
-        return AccessLevel.ADMIN
-    if role in ("operator", "approver", "worker"):
-        return AccessLevel.WORK
-    return AccessLevel.READ
 
 
 @dataclass(frozen=True)
