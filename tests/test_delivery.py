@@ -3379,6 +3379,46 @@ def test_the_message_table_refuses_the_same_past_tenses_as_the_imperative_hook(p
     assert any(fault.startswith("not_imperative:") for fault in message_faults(f"docs: {past} the change"))
 
 
+@pytest.mark.parametrize(
+    ("message", "rows"),
+    [
+        ("docs: Add a guide to the loop", []),
+        ("feat(cli)!: Add a flag for the board", []),
+        ("add a guide", ["type"]),
+        ("Docs: Add a guide", ["type"]),
+        ("chores: Add a guide", ["type"]),
+        ("docs: add a guide", ["subject_capital"]),
+        ("docs: Add a guide.", ["subject_full_stop"]),
+        ("docs: Add " + "x" * 70, ["subject_too_long"]),
+        ("docs: Added a guide", ["not_imperative"]),
+        ("docs: The guide for the loop", ["not_imperative"]),
+        ("docs: Add a gu\u00e5ide", ["not_english"]),
+        ("docs: Add a guide\n\n" + "y" * 101, ["line_too_long"]),
+        ("fixup! docs: Add a guide", ["type", "fixup_or_wip"]),
+        ("docs: Add a guide wip", ["fixup_or_wip"]),
+        ("WIP: Add a guide", ["type", "fixup_or_wip"]),
+        ("docs: Add a guide\nsecond line", ["no_blank_line"]),
+        ("docs: Add the guide for #12", ["identifier_in_subject"]),
+        ("docs: Add the guide for GH-12", ["identifier_in_subject"]),
+        ("", ["type"]),
+        ("add the guides.", ["type", "subject_full_stop"]),
+        (
+            "docs: added the guide for #12.",
+            ["subject_capital", "subject_full_stop", "not_imperative", "identifier_in_subject"],
+        ),
+    ],
+)
+def test_the_subject_rows_name_the_same_faults_for_a_table_of_subjects(message: str, rows: list[str]) -> None:
+    """Issue #2342 AC1: the subject check names these faults, in this order.
+
+    The table was taken from the check before its rework, so a rework that
+    drops, adds or reorders a subject fault fails here. The trailers row is
+    left out: none of these messages carries trailers.
+    """
+    faults = [fault.split(":", 1)[0] for fault in message_faults(message)]
+    assert [row for row in faults if row != "trailers"] == rows
+
+
 # --------------------------------------------------------------------------
 # t-GH-615: a refused delivery carries its full why-and-next to the trace
 # and the health view (the 2026-12-10 hour when the trace carried only
