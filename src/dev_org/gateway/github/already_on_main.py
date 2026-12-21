@@ -56,6 +56,12 @@ class GitHubAlreadyOnMainMixin:
             body={"state": "closed", "state_reason": "duplicate"},
         )
 
+    def merged_pr_for_commit(self, sha: str) -> str | None:
+        """The merged pull request that brought ``sha`` onto main, or None (issue #2335)."""
+        pulls = self._api_list("GET", f"/repos/{self.repo}/commits/{sha}/pulls?per_page=10")
+        merged = [pull for pull in pulls if pull.get("merged_at")]
+        return str(merged[0]["number"]) if merged else None
+
     def merged_work(self) -> Iterator[tuple[int, int, frozenset[str]]]:
         """The recent merged pull requests as (closed issue, PR, files touched)."""
         pulls = self._api_list("GET", f"/repos/{self.repo}/pulls?state=closed&per_page={RECENT_PRS}")
