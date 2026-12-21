@@ -235,17 +235,17 @@ with the issue that delivered it, and `open` for one still to come.
 | S7 | Worktree and branch housekeeping of the service | core/workspace/, service.py | S6 | done: issue #1924 |
 | S8 | Event sinks into journal records | sinks/, service.py | S7 | done: issue #1935 |
 | S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | done: issues #2011, #1974, #2049, #2195 |
-| S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`; the issue is still open) |
+| S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`) |
 | S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
-| S12 | The loop's journal helpers into sinks | sinks/loop_journal.py, service.py, commands/work.py | S8 | open: issue #2267 |
+| S12 | The loop's journal helpers into sinks | sinks/loop_journal.py, service.py, commands/work.py | S8 | done: issue #2267 (landed in commit `95857414`) |
 | S13 | The service's last helpers: engine dispatch, start and restart | attempts/, loop_control/, service.py | S12 | done: issue #2303 (start, restart and drain lines; the engine dispatch helpers stay in the service, now under 800 lines) |
 | D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/, core/delivery/pr_body.py | S0 | done: issue #1041 |
 | D2 | Commit messages, trailers and changelog expunge | core/delivery/messages.py | D1 | done: issue #1512 |
 | D3 | Evidence: engine report, JUnit, criteria | core/delivery/evidence.py | D2 | done: issue #1743 |
 | D4 | The runner's worktree setup into workspace | core/workspace/, core/delivery/ | D3, S7 | done: issue #1986 |
 | D5 | Attempt endings | core/delivery/endings.py | D4 | done: issue #1812 |
-| D6 | The runner's remaining worktree, branch and push steps | core/delivery/workspace.py, core/delivery/ | D5 | open: issue #2227 |
-| D7 | The runner's git helpers into a mixin | core/delivery/git_steps.py, core/delivery/ | D6 | open: issue #2247 |
+| D6 | The runner's remaining worktree, branch and push steps | core/delivery/workspace.py, core/delivery/ | D5 | done: issue #2227 (landed in commit `8287f09a`) |
+| D7 | The runner's git helpers into a mixin | core/delivery/git_steps.py, core/delivery/ | D6 | done: issue #2247 (landed in commit `c8985721`) |
 | D8 | The runner core measured again and split until under 800 lines | core/delivery/, core/delivery/attempt_steps.py, core/delivery/attempt.py | D7 | done: issues #2296, #2326 |
 | L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | done: issues #1054, #1513 |
 | L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | done: issue #1516 |
