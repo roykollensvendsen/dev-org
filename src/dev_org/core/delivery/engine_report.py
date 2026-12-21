@@ -73,15 +73,24 @@ def parse_engine_report(data: object) -> EngineReport | None:
         sentences[name], readable = report_lines(data.get(name))
         if not readable:
             unread.append(name)
-    criteria_raw = data.get("criteria")
-    if criteria_raw is not None and not isinstance(criteria_raw, dict):
-        unread.append("criteria")
-    if not isinstance(criteria_raw, dict):
-        criteria_raw = {}
-    criteria = {str(key): value for key, value in criteria_raw.items() if isinstance(value, str)}
-    if len(criteria) != len(criteria_raw):
+    criteria, readable = report_criteria(data.get("criteria"))
+    if not readable:
         unread.append("criteria")
     return EngineReport(**sentences, criteria=criteria, unread=tuple(unread))
+
+
+def report_criteria(value: object) -> tuple[dict[str, str], bool]:
+    """The criteria map's string entries, and whether its shape was readable.
+
+    A missing field is an empty map and readable; a value that is not a map,
+    or a map with an entry that is not a string, is not readable.
+    """
+    if value is None:
+        return {}, True
+    if not isinstance(value, dict):
+        return {}, False
+    criteria = {str(key): item for key, item in value.items() if isinstance(item, str)}
+    return criteria, len(criteria) == len(value)
 
 
 def unread_record(
