@@ -114,13 +114,39 @@ def _state_dir(arguments: argparse.Namespace) -> Path:
     return forms.state_dir()
 
 
-def _clock(arguments: argparse.Namespace) -> datetime | None:
-    """The set clock, from the flag or the environment, or None."""
-    raw = arguments.clock or os.environ.get("DEVORG_CLOCK")
+def _moment(raw: str | None) -> datetime | None:
+    """An ISO 8601 time with its zone, or None when none was given."""
     if not raw:
         return None
     moment = datetime.fromisoformat(raw)
     return moment if moment.tzinfo is not None else moment.astimezone(UTC)
+
+
+def _records_dir(arguments: argparse.Namespace) -> Path:
+    """The folder of records to read: a flag, then the environment, then the reference fixture."""
+    raw = (
+        arguments.fixture
+        or arguments.records_dir
+        or os.environ.get("DEVORG_VOICE_FIXTURE")
+        or os.environ.get("DEVORG_VOICE_RECORDS_DIR")
+    )
+    return Path(raw) if raw else _default_fixture()
+
+
+def _token_check(arguments: argparse.Namespace) -> TokenValid:
+    """How the caller's token is checked: a named file, nothing when simulated, or the login's token."""
+    token_file = arguments.voice_token_file or os.environ.get("DEVORG_VOICE_TOKEN_FILE")
+    if token_file:
+        return lambda: voice_token_valid(Path(token_file))
+    return None if arguments.simulate is not None else voice_token_valid
+
+
+def _voice_marked(arguments: argparse.Namespace) -> bool:
+    """Whether calls count as the voice's: the flag, then the environment, then simulate mode."""
+    if arguments.voice_marked is not None:
+        return bool(arguments.voice_marked)
+    env_marked = _env_marked()
+    return env_marked if env_marked is not None else arguments.simulate is not None
 
 
 def _now_utc() -> datetime:
@@ -417,44 +443,23 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _plugin_from(argv: list[str] | None) -> VoicePlugin:
+    """The plug-in the command line and the environment ask for; a flag wins over the environment."""
+    arguments = _parser().parse_args(argv)
+    service = LookService(
+        fixture_dir=_records_dir(arguments),
+        variant=arguments.variant or arguments.simulate or None,
+        clock=_moment(arguments.clock or os.environ.get("DEVORG_CLOCK")),
+        state_dir=_state_dir(arguments),
+        last_asked=_moment(arguments.last_asked or os.environ.get("DEVORG_VOICE_LAST_ASKED")),
+        simulated=arguments.simulate is not None,
+    )
+    return VoicePlugin(service, token_valid=_token_check(arguments), voice_marked=_voice_marked(arguments))
+
+
 def main(argv: list[str] | None = None) -> None:
     """Start the plug-in on standard input and output, as the bridge does."""
-    arguments = _parser().parse_args(argv)
-    simulated = arguments.simulate is not None
-    variant = arguments.variant or (arguments.simulate or None)
-    fixture_raw = (
-        arguments.fixture
-        or arguments.records_dir
-        or os.environ.get("DEVORG_VOICE_FIXTURE")
-        or os.environ.get("DEVORG_VOICE_RECORDS_DIR")
-    )
-    fixture_dir = Path(fixture_raw) if fixture_raw else _default_fixture()
-    last_asked_raw = arguments.last_asked or os.environ.get("DEVORG_VOICE_LAST_ASKED")
-    last_asked = None
-    if last_asked_raw:
-        last_asked = datetime.fromisoformat(str(last_asked_raw))
-        if last_asked.tzinfo is None:
-            last_asked = last_asked.astimezone(UTC)
-    service = LookService(
-        fixture_dir=fixture_dir,
-        variant=variant,
-        clock=_clock(arguments),
-        state_dir=_state_dir(arguments),
-        last_asked=last_asked,
-        simulated=simulated,
-    )
-    token_file = arguments.voice_token_file or os.environ.get("DEVORG_VOICE_TOKEN_FILE")
-    if token_file:
-        token_valid: TokenValid = lambda: voice_token_valid(Path(token_file))  # noqa: E731 - one short check
-    elif simulated:
-        token_valid = None
-    else:
-        token_valid = voice_token_valid
-    marked = arguments.voice_marked
-    if marked is None:
-        env_marked = _env_marked()
-        marked = env_marked if env_marked is not None else simulated
-    server = build_server(VoicePlugin(service, token_valid=token_valid, voice_marked=marked))
+    server = build_server(_plugin_from(argv))
     asyncio.run(server.run_stdio_async())
 
 
