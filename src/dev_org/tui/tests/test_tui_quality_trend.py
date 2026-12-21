@@ -97,6 +97,18 @@ def test_the_trend_draws_the_demos_chart_and_small_table() -> None:
     assert "no history yet" in _plain(quality_trend.table(one))
 
 
+def test_the_trend_builds_its_chart_once_for_the_same_days_and_size() -> None:
+    doc = {"history": [_day("2026-11-01", 40), _day("2026-11-02", 41)]}
+    first = quality_trend.chart(doc, 100, 18)
+    hits = quality_trend.drawn.cache_info().hits
+    again = quality_trend.chart(doc, 100, 18)
+    assert quality_trend.drawn.cache_info().hits == hits + 1
+    assert again.plain == first.plain
+    # A new day draws a new chart.
+    doc["history"].append(_day("2026-11-03", 39))
+    assert "Last 3 days" in quality_trend.chart(doc, 100, 18).plain
+
+
 def test_the_coverage_view_lists_the_least_covered_layers_first() -> None:
     doc = {
         "system": {"coverage": 77.0},
