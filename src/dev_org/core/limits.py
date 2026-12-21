@@ -154,9 +154,15 @@ def split_for_time(
     )
 
 
-def lanes_line(places: Places | None, running_at_once: int) -> str:
-    """Name the lane count and what set it, for the loop's start line and ``dev-org flow``."""
+def lanes_line(places: Places | None, running_at_once: int, *, held: int = 0) -> str:
+    """Name the lane count and what set it, for the loop's start line and ``dev-org flow``.
+
+    ``held`` is how many of those lanes a draining loop's deliveries still hold
+    (issue #2550), named so the trace shows why a lane is not used.
+    """
     lanes = lanes_for(places, running_at_once)
     if places is None or places.count >= running_at_once:
-        return f"{lanes} lane(s), set by running_at_once"
-    return f"{lanes} lane(s), set by {places.short} ({places.free} free)"
+        line = f"{lanes} lane(s), set by running_at_once"
+    else:
+        line = f"{lanes} lane(s), set by {places.short} ({places.free} free)"
+    return f"{line}; {held} held by the draining loop" if held else line

@@ -634,7 +634,8 @@ def _run_loop(args: argparse.Namespace, loop: service.BoardLoop) -> int:
     # The loop names the delivery version it starts with (t-GH-852, AC1): the
     # pinned known-good commit, or the running checkout's HEAD when unpinned,
     # so a human at the console can tell which dev-org code this loop runs.
-    lanes = lanes_line(None if loop.places is None else loop.places(), loop.max_concurrent)
+    held = len(loop.held_issues()) if loop.held_issues is not None else 0  # issue #2550
+    lanes = lanes_line(None if loop.places is None else loop.places(), loop.max_concurrent, held=held)
     print(f"dev-org work: loop starting on {checkout_staleness._pin_startup_line()}; {lanes}")  # noqa: T201
     try:
         delivered = reasons.run(lambda: loop.run(max_cycles=args.max_cycles, interval_s=args.interval))
