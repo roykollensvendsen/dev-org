@@ -21,7 +21,7 @@ refusals and failed answers).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dev_org.voice.say.common import (
     MAX_FIRST_SAY,
@@ -46,6 +46,32 @@ from dev_org.voice.say.delivery import _delivery_say, _next_say, _recap_say
 from dev_org.voice.say.status import _needs_me_say, _status_say, _whats_new_say
 from dev_org.voice.say.steer import _failure_say, _steer_answer_say
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+#: The tools that steer the loop; their answers are spoken by the steer builder.
+_STEER_TOOLS = frozenset(("devorg_answer", "devorg_say", "devorg_loop"))
+#: An outcome that means the tool built nothing to read from.
+_FAILED_OUTCOMES = frozenset(("not_built", "bad_input"))
+#: The phrasing of each kind of look question, keyed by the tool that asks it.
+_BUILDERS: dict[str, Callable[[dict[str, Any], dict[str, Any], _Opts], str]] = {
+    "devorg_status": _status_say,
+    "devorg_whats_new": _whats_new_say,
+    "devorg_needs_me": _needs_me_say,
+    "devorg_delivery": _delivery_say,
+    "devorg_next": _next_say,
+    "devorg_recap": _recap_say,
+}
+#: What to leave out, in order, while a look answer is too long to speak.
+_ATTEMPTS = (
+    _Opts(),
+    _Opts(drop_counts=True),
+    _Opts(drop_counts=True, drop_quotes=True),
+    _Opts(drop_counts=True, drop_quotes=True, max_needs=2),
+    _Opts(drop_counts=True, drop_quotes=True, max_needs=1),
+)
+
 
 def build_say(answer: dict[str, Any]) -> str:
     """The ``say`` of one whole answer, built again from its fields (VOICE-R3).
@@ -54,52 +80,53 @@ def build_say(answer: dict[str, Any]) -> str:
     (or with it; it is rebuilt either way). Simulate mode puts its
     prefix in front, and the result fits its limits with that prefix.
     """
-    simulated = bool(answer.get("simulated"))
+    prefix = SIMULATED_PREFIX if answer.get("simulated") else ""
+    fixed = _fixed_say(answer)
+    if fixed is not None:
+        return f"{prefix}{fixed}"
     ctx: dict[str, Any] = {
         "now": parse_time(answer.get("read_at")) or datetime.now().astimezone(),
         "sources": answer.get("sources") or {},
     }
-    data = answer.get("data")
+    builder = _BUILDERS[str(answer.get("tool"))]
+    return _fitted_say(builder, answer["data"], ctx, prefix)
+
+
+def _fixed_say(answer: dict[str, Any]) -> str | None:
+    """The ``say`` of a steer or failed answer, or None for a look answer."""
     if answer.get("reason") == "timeout":
-        say = _failure_say(answer)
-        return f"{SIMULATED_PREFIX}{say}" if simulated else say
+        return _failure_say(answer)
+    if str(answer.get("tool")) in _STEER_TOOLS or answer.get("reason") == "no_token":
+        return _steer_answer_say(answer)
     if (
-        str(answer.get("tool")) in ("devorg_answer", "devorg_say", "devorg_loop")
-        or answer.get("reason") == "no_token"
+        not isinstance(answer.get("data"), dict)
+        or str(answer.get("tool")) not in _BUILDERS
+        or answer.get("outcome") in _FAILED_OUTCOMES
     ):
-        say = _steer_answer_say(answer)
-        return f"{SIMULATED_PREFIX}{say}" if simulated else say
-    if not isinstance(data, dict):
-        say = _failure_say(answer)
-        return f"{SIMULATED_PREFIX}{say}" if simulated else say
-    builders = {
-        "devorg_status": _status_say,
-        "devorg_whats_new": _whats_new_say,
-        "devorg_needs_me": _needs_me_say,
-        "devorg_delivery": _delivery_say,
-        "devorg_next": _next_say,
-        "devorg_recap": _recap_say,
-    }
-    builder = builders.get(str(answer.get("tool")))
-    if builder is None or answer.get("outcome") in ("not_built", "bad_input"):
-        say = _failure_say(answer)
-        return f"{SIMULATED_PREFIX}{say}" if simulated else say
-    attempts = [
-        _Opts(),
-        _Opts(drop_counts=True),
-        _Opts(drop_counts=True, drop_quotes=True),
-        _Opts(drop_counts=True, drop_quotes=True, max_needs=2),
-        _Opts(drop_counts=True, drop_quotes=True, max_needs=1),
-    ]
+        return _failure_say(answer)
+    return None
+
+
+def _fitted_say(
+    builder: Callable[[dict[str, Any], dict[str, Any], _Opts], str],
+    data: dict[str, Any],
+    ctx: dict[str, Any],
+    prefix: str,
+) -> str:
+    """The first attempt that fits its limits, or else the shortest one."""
     best = ""
-    for opts in attempts:
-        say = builder(data, ctx, opts)
-        candidate = f"{SIMULATED_PREFIX}{say}" if simulated else say
-        if len(candidate) <= MAX_TOTAL and (not check_say(candidate) or _first_fits(candidate)):
+    for opts in _ATTEMPTS:
+        candidate = f"{prefix}{builder(data, ctx, opts)}"
+        if _fits(candidate):
             return candidate
         if not best or len(candidate) < len(best):
             best = candidate
     return best
+
+
+def _fits(say: str) -> bool:
+    """Whether a ``say`` is short enough, and passes its check or its first sentence fits."""
+    return len(say) <= MAX_TOTAL and (not check_say(say) or _first_fits(say))
 
 
 def _first_fits(say: str) -> bool:
