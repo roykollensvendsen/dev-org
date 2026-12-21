@@ -1,11 +1,11 @@
 """The steps one delivery attempt calls in order, in a file of their own (issue #2296).
 
-``DeliveryRunner._run_attempt`` runs the engine, records the session's usage,
+``AttemptRunMixin._run_attempt`` runs the engine, records the session's usage,
 reads the engine's report, judges each acceptance criterion against the
 checks, and marks a timed-out issue for splitting. :class:`AttemptStepsMixin` holds those
 steps, unchanged, so ``DeliveryRunner`` inherits them the way it inherits
-``GitStepsMixin`` and ``PrBodyMixin``; ``deliver`` and ``_run_attempt`` stay
-in the runner.
+``GitStepsMixin`` and ``PrBodyMixin``; ``_run_attempt`` itself lives in
+``attempt_run.py``.
 """
 
 from __future__ import annotations
