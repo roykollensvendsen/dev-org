@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import shutil
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board import BoardIssue, dependency_states, pr_claims
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
+from dev_org.gateway.board_read.expert_reads import expert_lines
 from dev_org.gateway.dependency_reads import closed_dependency_states as read_closed_dependency_states
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 
@@ -104,7 +106,8 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     needed = {str(number) for form in parsed.values() for number in form.depends_on}
     closed = closed_dependency_states(gh_path, repo, needed - open_numbers, run=run)
     held, ready = pr_claims(open_prs(gh_path, repo, run=run), branch_issue=branch_issue_number)
-    return [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
+    board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
+    return [replace(issue, expert_lines=expert_lines(gh_path, repo, issue.body, run=run)) for issue in board]
 
 
 def _board_issue(

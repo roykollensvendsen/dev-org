@@ -490,6 +490,7 @@ dev_org.gateway
   -> dev_org.core.board_states [module]
   -> dev_org.core.branches [module]
   -> dev_org.core.delivery_error [module]
+  -> dev_org.core.expert_room [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.main_runs [module]
   -> dev_org.core.red_runs [module]
@@ -502,6 +503,7 @@ dev_org.gateway
 dev_org.gateway.board_read
   -> dev_org.core.board [module]
   -> dev_org.core.delivery_error [module]
+  -> dev_org.core.expert_room [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.slice_parser [module]
   -> dev_org.gateway [gateway@1]
