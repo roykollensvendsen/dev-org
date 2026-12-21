@@ -102,52 +102,67 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         """The serialized body of one pass."""
         if not self.state.enabled:
             return MergeDecision("disabled", "automatic merging is switched off")
-        raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
-        open_prs = [_coerce_pr(raw) for raw in raw_prs]
-        open_prs = drop_dead_drafts(self.gateway, [pr for pr in open_prs if not pr.merged], self._record)
-
+        open_prs = self._gather_open_prs(prs)
         main_sha = self._main_sha(open_prs)
-        merged_since = False
 
         # A PR armed by an earlier pass is in flight: it is tended, and while it
         # waits no release or repair runs, but the gated PRs behind it are armed.
         waiting, stuck, merged_since = self._tend_in_flight(open_prs)
-
-        if main_sha and self.state.last_main_sha and main_sha != self.state.last_main_sha:
-            merged_since = True
+        merged_since = merged_since or self._main_moved(main_sha)
 
         decisions = [(pr, self.evaluate(pr)) for pr in open_prs]
+        if waiting is None:
+            acted = self._first_release(decisions) or self._first_repair(decisions)
+            if acted is not None:
+                return acted
 
-        # A draft or partial delivery is not a merge candidate, but it must not
-        # freeze its own issue: the release decision (BH3, BL5) tags the work on
-        # origin, closes the draft PR, and removes the branch claim so the issue
-        # is eligible again. A release is performed before any arming, and one
-        # release per pass keeps promotion one action at a time.
-        # A release that fails (a 403 on a tag whose commit changes a workflow,
-        # 12.12) is recorded and passed over: it must never keep the next
-        # release, or the arming below, from happening on every later pass.
-        for pr, decision in decisions if waiting is None else ():
+        # Every PR that clears the gates is armed in this pass (issue #1376);
+        # an armed PR still in flight no longer holds the ones behind it.
+        return self._arm_every(decisions, (waiting, stuck, merged_since), main_sha)
+
+    def _gather_open_prs(self, prs: Sequence[PullRequest | Mapping[str, object]] | None) -> list[PullRequest]:
+        """The open, unmerged PRs of this pass, with dead drafts dropped."""
+        raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
+        open_prs = [pr for pr in map(_coerce_pr, raw_prs) if not pr.merged]
+        return drop_dead_drafts(self.gateway, open_prs, self._record)
+
+    def _main_moved(self, main_sha: str | None) -> bool:
+        """Whether main moved since the last pass saw it."""
+        last = self.state.last_main_sha
+        return bool(main_sha and last and main_sha != last)
+
+    def _first_release(self, decisions: Sequence[tuple[PullRequest, MergeDecision]]) -> MergeDecision | None:
+        """Release the first draft or partial delivery that can be released, if any.
+
+        A draft or partial delivery is not a merge candidate, but it must not
+        freeze its own issue: the release decision (BH3, BL5) tags the work on
+        origin, closes the draft PR, and removes the branch claim so the issue
+        is eligible again. One release per pass, before any arming. A release
+        that fails (a 403 on a tag whose commit changes a workflow, 12.12) is
+        recorded and passed over, so it never keeps the next release or the
+        arming from happening on every later pass.
+        """
+        for pr, decision in decisions:
             if decision.action != "release":
                 continue
             released = self._perform_release(pr, decision)
             if released.action == "release":
                 return released
+        return None
 
-        # A conflicted own PR is not armed either, but it need not be left for a
-        # person either (t-GH-868): the pass classifies each dirty PR's conflict
-        # and, when a capable gateway can repair it, repairs one per pass before
-        # any candidate is armed -- regenerating a conflict that is only in files
-        # a script generates, or closing under a partial tag one that touches
-        # code main removed. A repair that fails is recorded and passed over, so
-        # it never holds the next repair or the arming below on every later pass.
-        for pr, decision in decisions if waiting is None else ():
+    def _first_repair(self, decisions: Sequence[tuple[PullRequest, MergeDecision]]) -> MergeDecision | None:
+        """Repair the first conflicted own PR that can be repaired, if any.
+
+        A conflicted own PR need not be left for a person (t-GH-868): the pass
+        classifies each dirty PR's conflict and repairs one per pass before any
+        candidate is armed. A repair that fails is recorded and passed over, so
+        it never holds the next repair or the arming on every later pass.
+        """
+        for pr, decision in decisions:
             repair = self._tend_conflict(pr, decision)
             if repair is not None and repair.action != "skip":
                 return repair
-
-        # Every PR that clears the gates is armed in this pass (issue #1376);
-        # an armed PR still in flight no longer holds the ones behind it.
-        return self._arm_every(decisions, (waiting, stuck, merged_since), main_sha)
+        return None
 
     def _no_candidate(
         self,
@@ -247,26 +262,43 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         under strict protection waits for an update nobody else makes.
         """
         stuck: set[str] = set()
-        merged_since = False
-        if self.state.armed_pr:
-            previous = next((pr for pr in open_prs if pr.number == self.state.armed_pr), None)
-            if previous is None:
-                merged_since = self._tend_ended(self.state.armed_pr)
-            elif previous.auto_merge_armed:
-                waiting = self._tend_armed(previous)
-                if waiting is not None:
-                    return waiting, stuck, merged_since
-                stuck.add(previous.number)
-            # Otherwise it is open but disarmed elsewhere; it may be evaluated
-            # again below like any other candidate.
-            self.state.armed_pr = None
+        waiting, merged_since = self._tend_tracked(open_prs, stuck)
+        if waiting is not None:
+            return waiting, stuck, merged_since
+        return self._tend_other_armed(open_prs, stuck), stuck, merged_since
+
+    def _tend_tracked(
+        self, open_prs: Sequence[PullRequest], stuck: set[str]
+    ) -> tuple[MergeDecision | None, bool]:
+        """Tend the PR an earlier pass armed: its wait decision, and whether it merged since.
+
+        A tracked PR no longer open has ended; one still armed is tended and,
+        when it is stuck, added to ``stuck``. The tracked PR is cleared unless
+        it is still waiting; one disarmed elsewhere is evaluated again like any
+        other candidate.
+        """
+        armed = self.state.armed_pr
+        if not armed:
+            return None, False
+        previous = next((pr for pr in open_prs if pr.number == armed), None)
+        merged_since = previous is None and self._tend_ended(armed)
+        if previous is not None and previous.auto_merge_armed:
+            waiting = self._tend_armed(previous)
+            if waiting is not None:
+                return waiting, False
+            stuck.add(previous.number)
+        self.state.armed_pr = None
+        return None, merged_since
+
+    def _tend_other_armed(self, open_prs: Sequence[PullRequest], stuck: set[str]) -> MergeDecision | None:
+        """Tend every other armed PR until one waits; that one becomes the tracked PR."""
         for armed_pr in [pr for pr in open_prs if pr.auto_merge_armed and pr.number not in stuck]:
             waiting = self._tend_armed(armed_pr)
             if waiting is not None:
                 self.state.armed_pr = armed_pr.number
-                return waiting, stuck, merged_since
+                return waiting
             stuck.add(armed_pr.number)
-        return None, stuck, merged_since
+        return None
 
     def _merge_status(self, pr: PullRequest) -> MergeStatus | None:
         """GitHub's view of whether one PR can merge, or None when unreadable.
