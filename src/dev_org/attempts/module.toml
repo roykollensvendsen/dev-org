@@ -11,7 +11,12 @@
 [module]
 name = "dev_org.attempts"
 uses = [
+    "dev_org.agents:engine@1",
     "dev_org.agents:remote-engine@1",
+    "dev_org.agents:sandbox-engine@1",
+    "dev_org.providers.sandbox_io",
+    "dev_org.providers.spend",
+    "dev_org.providers.trajrl",
     "dev_org.attempt_time",
     "dev_org.gh_auth",
     "dev_org.hub_facts",

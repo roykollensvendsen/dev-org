@@ -126,6 +126,10 @@ _ENGINE = Option(
     ("--engine",),
     "deliver/work: run this delivery with this engine (opencode|claude-code)",
 )
+_PLACE = Option(
+    ("--place",),
+    "run this delivery's engine on this rented place (local|trajrl); a paid place needs its daily cap",
+)
 _TASK = Option(("--task",), "the task id this command works on: t-GH- and the issue number", dest="task_id")
 _ATTEMPT = Option(
     ("--attempt",),
@@ -210,6 +214,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _NODE,
         _MODEL,
         _ENGINE,
+        _PLACE,
         _WORKSPACE,
         _DRY_RUN,
         Option(

@@ -1,0 +1,248 @@
+"""``dev-org deliver <issue> --place trajrl``, against a fake ``trajrl`` program (issue #349)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+import subprocess
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+import pytest
+from tests.test_limits import _wire_delivery_entry
+
+from dev_org import cli, service, settings
+from dev_org.agents import trajrl_adapter
+from dev_org.attempts import trajrl_place
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.sinks import loop_journal
+from dev_org.state.models import Attempt, Task
+from dev_org.state.operation_journal import PostgresOperationJournal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+KEY = "sk-disposable-model-key"
+SETTINGS = {
+    "usd_per_day": 2,
+    "launch_policies": ["rev17-generic-large"],
+}
+
+FAKE = '''#!/usr/bin/env python3
+"""Keep machines as folders; the room script is played by a clone, a commit and a bundle."""
+import json, os, pathlib, shutil, subprocess, sys
+
+here = pathlib.Path(__file__).parent
+rooms = here / "rooms"
+rooms.mkdir(exist_ok=True)
+args = sys.argv[1:]
+with (here / "calls.jsonl").open("a") as log:
+    log.write(json.dumps(args) + "\\n")
+command, rest = args[0], [a for a in args[1:] if a != "--json"]
+
+
+def place(name):
+    room, colon, path = name.partition(":")
+    return rooms / room / path.removeprefix("/root/") if colon else pathlib.Path(name)
+
+
+def git(*words):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *words], check=True)
+
+
+if command == "status":
+    print(json.dumps([{"name": room.name} for room in rooms.iterdir()]))
+elif command == "new":
+    (rooms / rest[0]).mkdir()
+elif command == "rm":
+    shutil.rmtree(rooms / rest[0])
+elif command == "cp":
+    shutil.copy(place(rest[0]), place(rest[1]))
+elif command == "exec" and "room.sh" in rest:
+    if (here / "fail").exists():
+        sys.exit(3)
+    room = rooms / rest[0]
+    shutil.copy(room / "model.key", here / "key-seen")
+    shutil.copy(room / "mandate.md", here / "mandate-seen")
+    git("clone", "--quiet", str(room / "in.bundle"), str(room / "work"))
+    (room / "work" / "made.txt").write_text("made in the machine")
+    git("-C", str(room / "work"), "add", "made.txt")
+    git("-C", str(room / "work"), "commit", "--quiet", "-m", "feat: Made")
+    git("-C", str(room / "work"), "bundle", "create", "--quiet", str(room / "out.bundle"), "HEAD")
+    (room / "report.json").write_text("{}")
+'''
+
+
+class _SharedJournal(PostgresOperationJournal):
+    """The durable journal's surface over a list, so no database is needed."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, dict[str, object]] = {}
+        self.spent = Decimal(0)
+
+    def claim(self, operation: dict[str, object]) -> bool:
+        return bool(operation)
+
+    def release(self, operation_key: str) -> None:
+        self.rows.pop(operation_key, None)
+
+    def record(self, operation: object) -> None:
+        assert isinstance(operation, dict)
+        self.rows[str(operation["operation_key"])] = operation
+
+    def reserve_within_cap(
+        self, operation: dict[str, object], *, cap: Decimal
+    ) -> tuple[dict[str, object] | None, Decimal]:
+        if self.spent + Decimal(str(operation["charge_usd"])) > cap:
+            return None, self.spent
+        self.record(operation)
+        return operation, self.spent
+
+
+class _Rig:
+    """The delivery command with its outside world replaced; the fake program is real."""
+
+    def __init__(self, tmp_path: pathlib.Path) -> None:
+        self.folder = tmp_path / "program"
+        self.checkout = tmp_path / "checkout"
+        self.journal = _SharedJournal()
+        self.rows: list[dict[str, object]] = []
+        self.comments: list[tuple[str, str]] = []
+        self.local_engines: list[object] = []
+        self.delivered: list[str] = []
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+    def calls(self) -> list[list[str]]:
+        log = self.folder / "calls.jsonl"
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def machines(self) -> list[pathlib.Path]:
+        return list((self.folder / "rooms").iterdir())
+
+    def deliver(self) -> int:
+        words = ["deliver", "349", "--engine", "opencode", "--place", "trajrl", "--repo", "owner/repo"]
+        args = cli.build_parser().parse_args([*words, "--workspace", str(self.checkout)])
+        return vars(service)["_run_delivery"](args, external_id="GH-349")
+
+
+def _checkout(where: pathlib.Path) -> None:
+    where.mkdir()
+    for words in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
+        named = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "-C", str(where), *named, *words], check=True)
+
+
+@pytest.fixture
+def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> _Rig:
+    made = _Rig(tmp_path)
+    _checkout(made.checkout)
+    made.folder.mkdir()
+    program = made.folder / "trajrl"
+    program.write_text(FAKE)
+    program.chmod(0o755)
+    key = tmp_path / ".config" / "dev-org-sandbox" / "key"
+    key.parent.mkdir(parents=True)
+    key.write_text(KEY)
+    key.chmod(0o600)
+
+    class Runner(DeliveryRunner):
+        """Asks the engine for its commit as the real runner does; publishes nothing."""
+
+        def deliver(self, *, external_id: str, **_: object) -> dict[str, object]:
+            task = Task(id=f"t-{external_id}", organization_id="o", project_id="p", title="t")
+            attempt = Attempt(id="a-1", task_id=task.id)
+            made.delivered.append(
+                self.engine.deliver_issue(task, attempt, "the mandate", "60s", str(made.checkout))
+            )
+            return {"external_id": external_id, "pr": "1", "branch": "b"}
+
+    _wire_delivery_entry(monkeypatch, tmp_path)
+
+    def local_engine(**_: object) -> object:
+        made.local_engines.append(object())
+        return made.local_engines[-1]
+
+    monkeypatch.setattr(service.engine_registry, "opencode_adapter", lambda: local_engine)
+    monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(service, "DeliveryRunner", Runner)
+    monkeypatch.setattr(service, "GitHubAdapter", lambda **_: made)
+    monkeypatch.setattr(service, "_durable_operation_journal", lambda: made.journal)
+    monkeypatch.setattr(loop_journal, "journal_trace_record", made.rows.append)
+    monkeypatch.setattr(trajrl_adapter, "POLL_S", 0.01)
+    digest = hashlib.sha256(program.read_bytes()).hexdigest()
+    monkeypatch.setattr(trajrl_place, "ACCEPTED_SHA256", digest)
+    monkeypatch.setenv("DEVORG_PAID_RUNS", "on")
+    _settings(monkeypatch, {**SETTINGS, "program": str(program)})
+    return made
+
+
+def _settings(monkeypatch: pytest.MonkeyPatch, table: dict[str, object]) -> None:
+    lines = ['[project]\nmodel = "engy/deepseek-v4-flash-0731"\n[trajrl]']
+    lines += [f"{name} = {json.dumps(value)}" for name, value in table.items()]
+    lines += ["sign_in_expires_at = 2999-01-01T00:00:00Z"]
+    path = pathlib.Path.home() / "config.toml"
+    path.write_text("\n".join(lines))
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", path)
+
+
+def test_deliver_runs_on_a_trajrl_machine_and_the_key_goes_only_by_file(rig: _Rig) -> None:
+    assert rig.deliver() == 0
+    assert (rig.checkout / "made.txt").read_text() == "made in the machine"
+    assert len(rig.delivered) == 1
+    assert (rig.folder / "key-seen").read_text() == KEY
+    assert (rig.folder / "mandate-seen").read_text() == "the mandate"
+    assert {"new", "cp", "exec", "rm"} <= {call[0] for call in rig.calls()}
+    assert KEY not in json.dumps(rig.calls())
+    assert KEY not in json.dumps(rig.rows, default=str)
+    assert rig.local_engines == []
+
+
+def _switch_off(rig: _Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    del rig
+    monkeypatch.delenv("DEVORG_PAID_RUNS")
+
+
+def _no_cap(rig: _Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    _settings(monkeypatch, {"program": str(rig.folder / "trajrl"), "launch_policies": ["p"]})
+
+
+def _cap_spent(rig: _Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    del monkeypatch
+    rig.journal.spent = Decimal(2)
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [(_switch_off, "DEVORG_PAID_RUNS=on"), (_no_cap, "usd_per_day"), (_cap_spent, "already reserved 2 USD")],
+)
+def test_a_run_without_go_cap_or_money_left_is_refused_and_runs_nowhere(
+    rig: _Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    change: Callable[[_Rig, pytest.MonkeyPatch], None],
+    words: str,
+) -> None:
+    change(rig, monkeypatch)
+    assert rig.deliver() == 1
+    said = capsys.readouterr().out
+    assert words in said
+    assert "nothing runs locally instead" in said
+    assert (rig.calls(), rig.local_engines, rig.delivered) == ([], [], [])
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_machine_is_ended_and_its_cost_told_whatever_happened(rig: _Rig, *, fails: bool) -> None:
+    if fails:
+        (rig.folder / "fail").touch()
+    assert rig.deliver() == int(fails)
+    assert rig.machines() == []
+    [(issue, body)] = rig.comments
+    assert issue == "GH-349"
+    assert "cost unknown" in body
+    ended = [row for row in rig.rows if row.get("kind") == "sandbox.ended"]
+    assert [row["cost"] for row in ended] == ["cost unknown"]
+    [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
+    assert held["status"] == "unknown"
