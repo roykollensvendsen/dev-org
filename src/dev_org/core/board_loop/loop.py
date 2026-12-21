@@ -660,15 +660,22 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
 
         Returns how many deliveries the cycle started (t-GH-1070). The
         selection skips candidates whose files overlap an in-flight lane
-        (issue #335); a full loop refuses a further start loudly (AC2).
+        (issue #335); a full loop refuses a further start loudly (AC2). The
+        slow upkeep runs after the pick, so a free lane never waits on it
+        (t-GH-2467).
         """
+        round_start = self._clock()
         self._tick_tmux()
-        # The transit steps keep open deliveries moving before the look starts
-        # new work (t-GH-462); best-effort and anonymous to the core (ADR-DEV-012).
-        self._run_merge_pass()
         self._run_blockage_check()
-        self._run_propose_splits()
-        self._run_escalate()
+        try:
+            started = self._cycle_pick()
+            self._note_first_pick(round_start, started)
+        finally:
+            self._run_upkeep()
+        return started
+
+    def _cycle_pick(self) -> int:
+        """Fill the free lanes once and return how many deliveries started."""
         low = None if self.disk_low is None else self.disk_low()
         if low is not None:  # the work or temporary disk is full: start nothing (issue #1882)
             self._emit("disk.low", dict(low))

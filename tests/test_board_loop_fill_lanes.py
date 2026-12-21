@@ -126,6 +126,60 @@ def test_the_split_cadence_is_due_first_and_then_after_the_interval():
     assert cadence.due()
 
 
+def test_a_free_lane_is_filled_before_the_slow_upkeep_runs():
+    """t-GH-2467: the round picks first; merge, split and escalation follow in the same round."""
+    now = [0.0]
+    order: list[str] = []
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def slow(name: str):
+        def step() -> str:
+            order.append(name)
+            now[0] += 120.0  # each upkeep step takes two minutes
+            return ""
+
+        return step
+
+    def deliver(chosen) -> None:
+        order.append(f"deliver {chosen.external_id}")
+
+    def on_event(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+        if kind == "loop.picked":
+            order.append("picked")
+
+    board = [issue("1", labels=("prio:1",), body="## Expected files\n- src/m1.py\n")]
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=deliver,
+        on_event=on_event,
+        merge_pass=slow("merge"),
+        propose_splits=slow("split"),
+        escalate=slow("escalate"),
+        clock=lambda: now[0],
+    )
+    assert loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0) == 1
+    upkeep = [step for step in order if step in {"merge", "split", "escalate"}]
+    assert upkeep == ["merge", "split", "escalate"]
+    assert order.index("picked") < order.index("merge")
+    first = [payload for kind, payload in events if kind == "loop.first_pick"]
+    assert first == [{"seconds": 0.0, "started": 1}]
+
+
+def test_a_round_that_picks_nothing_writes_no_first_pick_but_still_runs_upkeep():
+    merged: list[str] = []
+    events: list[str] = []
+    loop = BoardLoop(
+        fetch=list,
+        deliver=lambda _issue: None,
+        on_event=lambda kind, _payload: events.append(kind),
+        merge_pass=lambda: merged.append("merge"),
+    )
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    assert merged == ["merge"]
+    assert "loop.first_pick" not in events
+
+
 def test_overlap_search_skips_issues_without_a_number():
     no_number = issue("draft-1", body="- src/held.py\n")
     no_files = issue("12", body="## Why\n\nNeeded.\n")

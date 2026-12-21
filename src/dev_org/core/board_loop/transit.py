@@ -1,8 +1,9 @@
 """The board loop's per-cycle caller steps that keep open work moving (issue #1936).
 
-The methods here are mixed into :class:`BoardLoop`. Each cycle, before the
-look starts new work, the loop runs the caller-wired tmux tick, merge pass,
-blockage check, split proposal and stuck detection (t-GH-462). Every step is
+The methods here are mixed into :class:`BoardLoop`. Each cycle the loop runs
+the caller-wired tmux tick and blockage check before the look, and the slow
+merge pass, split proposal and stuck detection after it (t-GH-462,
+t-GH-2467). Every step is
 a plain callable, anonymous to the core (ADR-DEV-012), and best-effort: a
 raising step is journaled and the cycle carries on.
 """
@@ -30,6 +31,7 @@ class TransitSteps:
     propose_splits: Callable[[], object] | None
     escalate: Callable[[], object] | None
     _split_cadence: SplitCadence
+    _clock: Callable[[], float]
 
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
@@ -125,6 +127,31 @@ class TransitSteps:
             self._emit("loop.escalation_failed", {"error": str(error)})
         else:
             self._emit("loop.escalation", {"outcome": str(result)})
+
+    def _run_upkeep(self) -> None:
+        """Run the slow upkeep steps of a round, after its pick (t-GH-2467).
+
+        The merge pass with its waits on CI, the split proposal and the
+        stuck detection took six to eight minutes after a restart while
+        ready issues waited for free lanes. They keep open work moving, but
+        never decide what to pick, so the round picks first and runs them
+        after.
+        """
+        self._run_merge_pass()
+        self._run_propose_splits()
+        self._run_escalate()
+
+    def _note_first_pick(self, round_start: float, started: int) -> None:
+        """Trace how long a round took from its start to its first pick.
+
+        Written only for a round that started a delivery, as
+        ``loop.first_pick`` with the seconds since the round began, so the
+        gap after a restart can be read from the trace (t-GH-2467).
+        """
+        if started <= 0:
+            return
+        seconds = round(self._clock() - round_start, 3)
+        self._emit("loop.first_pick", {"seconds": seconds, "started": started})
 
 
 __all__ = ["TransitSteps"]
