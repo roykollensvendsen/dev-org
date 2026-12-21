@@ -157,43 +157,53 @@ def hold_for_likeness(
     path = state_path or LIKENESS_STATE_PATH
     memory = _load(path)
     announced: set[str] = set(memory["announced"])
-    shaped: list[dict[str, object]] = []
-    for raw in snapshots:
-        snapshot = dict(raw)
-        number = str(snapshot.get("number") or snapshot.get("pr") or "")
-        drawing = _drawing_file(gateway, number)
-        if drawing is None:
-            memory["labelled_at"].pop(number, None)
-            memory["view_diffs"].pop(number, None)
-            announced.discard(number)
-            shaped.append(snapshot)
-            continue
-        head = str(snapshot.get("head_sha") or snapshot.get("headRefOid") or "")
-        if likeness_refusal.refused(snapshot, memory, gateway, record):
-            announced.discard(number)  # issue #2191: after the next push it waits anew
-            shaped.append(_held(snapshot, gateway, drawing))
-            continue
-        if _approved(snapshot, head, memory, gateway, record):
-            announced.discard(number)
-            shaped.append(snapshot)
-            continue
-        if number not in announced:
-            if _draws_the_same(gateway, number, record):
-                memory["labelled_at"][number] = head
-                shaped.append({**snapshot, "labels": [*_as_list(snapshot.get("labels")), LIKENESS_LABEL]})
-                continue
-            announced.add(number)
-            _emit(record, "merge.waits_for_likeness", {"pr": number, "file": drawing})
-        shaped.append(_held(snapshot, gateway, drawing))
+    shaped = [_shape(dict(raw), gateway, record, memory, announced) for raw in snapshots]
     memory["announced"] = sorted(announced)
     _save(path, memory)
     return shaped
 
 
+def _shape(
+    snapshot: dict[str, object],
+    gateway: object,
+    record: Callable[[str, dict[str, object]], None] | None,
+    memory: dict[str, Any],
+    announced: set[str],
+) -> dict[str, object]:
+    """One snapshot as the merge gates should see it: passed, labelled or held."""
+    number = _number(snapshot)
+    drawing = _drawing_file(gateway, number)
+    if drawing is None:
+        memory["labelled_at"].pop(number, None)
+        memory["view_diffs"].pop(number, None)
+        announced.discard(number)
+        return snapshot
+    head = str(snapshot.get("head_sha") or snapshot.get("headRefOid") or "")
+    if likeness_refusal.refused(snapshot, memory, gateway, record):
+        announced.discard(number)  # issue #2191: after the next push it waits anew
+        return _held(snapshot, gateway, drawing)
+    if _approved(snapshot, head, memory, gateway, record):
+        announced.discard(number)
+        return snapshot
+    if number in announced:
+        return _held(snapshot, gateway, drawing)
+    if _draws_the_same(gateway, number, record):
+        memory["labelled_at"][number] = head
+        return {**snapshot, "labels": [*_as_list(snapshot.get("labels")), LIKENESS_LABEL]}
+    announced.add(number)
+    _emit(record, "merge.waits_for_likeness", {"pr": number, "file": drawing})
+    return _held(snapshot, gateway, drawing)
+
+
+def _number(snapshot: Mapping[str, object]) -> str:
+    """The snapshot's PR number as text, or empty when it names none."""
+    return str(snapshot.get("number") or snapshot.get("pr") or "")
+
+
 def _held(snapshot: Mapping[str, object], gateway: object, drawing: str) -> dict[str, object]:
     """The snapshot handed to the merge gates as held, its auto-merge disarmed."""
     if snapshot.get("auto_merge_armed"):
-        _call(gateway, "disarm_auto_merge", pr=str(snapshot.get("number") or snapshot.get("pr") or ""))
+        _call(gateway, "disarm_auto_merge", pr=_number(snapshot))
     # The merge message names the view wait, not needs:human, unless the operator's own
     # hold is also on the PR (issue #1341).
     by_hand = bool(snapshot.get("needs_human")) or _NEEDS_HUMAN in _labels(snapshot)
@@ -216,7 +226,7 @@ def _approved(
     """
     labelled_at: dict[str, str] = memory["labelled_at"]
     view_diffs: dict[str, str] = memory["view_diffs"]
-    number = str(snapshot.get("number") or snapshot.get("pr") or "")
+    number = _number(snapshot)
     if LIKENESS_LABEL not in _labels(snapshot):
         labelled_at.pop(number, None)
         view_diffs.pop(number, None)
@@ -295,17 +305,29 @@ def view_diff_digest(gateway: object, number: str) -> str | None:
     except (RuntimeError, OSError, ValueError) as error:  # fail closed: an unread diff may change the view
         _LOG.warning("diff of PR #%s unreadable: %s", number, error)
         return None
+    parts = _view_parts(changes)
+    if parts is None:
+        return None
+    return hashlib.sha256("\n\0\n".join(sorted(parts)).encode("utf-8")).hexdigest()
+
+
+def _view_parts(changes: object) -> list[str] | None:
+    """One hashable line per changed view file, or None when a change is not a mapping."""
     parts: list[str] = []
     for change in _as_list(changes):
         if not isinstance(change, Mapping):
             return None
         name = str(change.get("filename") or "")
-        if not draws_screen(name):
-            continue
-        patch = str(change.get("patch") or "")
-        body = _HUNK_HEADER.sub("@@", patch) if patch else f"blob {change.get('sha') or ''}"
-        parts.append(f"{name}\0{change.get('status') or ''}\0{body}")
-    return hashlib.sha256("\n\0\n".join(sorted(parts)).encode("utf-8")).hexdigest()
+        if draws_screen(name):
+            parts.append(_view_part(name, change))
+    return parts
+
+
+def _view_part(name: str, change: Mapping[str, object]) -> str:
+    """A view file's path, status and patch without hunk line numbers (or its blob)."""
+    patch = str(change.get("patch") or "")
+    body = _HUNK_HEADER.sub("@@", patch) if patch else f"blob {change.get('sha') or ''}"
+    return f"{name}\0{change.get('status') or ''}\0{body}"
 
 
 def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
@@ -346,20 +368,30 @@ def _as_list(value: object) -> list[object]:
 
 def _load(path: Path) -> dict[str, Any]:
     """The likeness memory; missing or unreadable starts empty (labels re-seen)."""
+    data = _read_object(path)
+    announced = data.get("announced")
+    return {
+        "refused_at": _text_map(data.get("refused_at")),
+        "labelled_at": _text_map(data.get("labelled_at")),
+        "view_diffs": _text_map(data.get("view_diffs")),
+        "announced": [str(n) for n in announced] if isinstance(announced, list) else [],
+    }
+
+
+def _read_object(path: Path) -> dict[str, Any]:
+    """The JSON object stored at ``path``; missing, unreadable or not an object reads as empty."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
-        data = {}
-    labelled = data.get("labelled_at") if isinstance(data, dict) else None
-    diffs = data.get("view_diffs") if isinstance(data, dict) else None
-    announced = data.get("announced") if isinstance(data, dict) else None
-    refused = data.get("refused_at") if isinstance(data, dict) else None
-    return {
-        "refused_at": {str(k): str(v) for k, v in refused.items()} if isinstance(refused, dict) else {},
-        "labelled_at": {str(k): str(v) for k, v in labelled.items()} if isinstance(labelled, dict) else {},
-        "view_diffs": {str(k): str(v) for k, v in diffs.items()} if isinstance(diffs, dict) else {},
-        "announced": [str(n) for n in announced] if isinstance(announced, list) else [],
-    }
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _text_map(value: object) -> dict[str, str]:
+    """A mapping with its keys and values as text; anything but a dict is empty."""
+    if not isinstance(value, dict):
+        return {}
+    return {str(k): str(v) for k, v in value.items()}
 
 
 def _save(path: Path, memory: Mapping[str, object]) -> None:
@@ -416,15 +448,28 @@ def _superseded_stop(git: Callable[..., tuple[int, str]], base: str, cut: str) -
     stopped = stopped.strip()
     _, listed = git("diff-tree", "--no-commit-id", "--name-only", "-r", stopped)
     paths = [line.strip() for line in listed.splitlines() if line.strip()]
-    if not paths or not all(is_test_path(path) for path in paths):
+    if not _tests_only(paths):
         return None
+    newest = _newest_on_main(git, f"{cut}..{base}", paths)
+    if newest is None:
+        return None
+    return {"commit": stopped, "superseded_by": newest}
+
+
+def _tests_only(paths: list[str]) -> bool:
+    """Whether a commit touched some files and every one of them is a test."""
+    return bool(paths) and all(is_test_path(path) for path in paths)
+
+
+def _newest_on_main(git: Callable[..., tuple[int, str]], span: str, paths: list[str]) -> str | None:
+    """The newest main commit in ``span`` for the first path, or None if main skipped any path."""
     newest = ""
     for path in paths:
-        _, log = git("log", "-1", "--format=%H", f"{cut}..{base}", "--", path)
+        _, log = git("log", "-1", "--format=%H", span, "--", path)
         if not log.strip():
             return None  # main never touched this test: the conflict is the PR's own
         newest = newest or log.strip()
-    return {"commit": stopped, "superseded_by": newest}
+    return newest
 
 
 @dataclass(frozen=True)
