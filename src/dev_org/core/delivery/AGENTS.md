@@ -28,6 +28,9 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   the runner's own worktree and branch steps (`WorkspaceStepsMixin`).
 - `git_steps.py`: the runner's push, head, partial tag, leftover processes
   and its `git` helpers (`GitStepsMixin`).
+- `attempt_steps.py`: the steps one attempt calls in order: session usage,
+  engine error, engine report, criterion evidence and the split mark
+  (`AttemptStepsMixin`).
 
 ## What it may use
 
