@@ -3,13 +3,22 @@
 The design note in docs/design/module-map.md plans how dev-org's large files
 split into modules. These tests read its tables: every source file over 800
 lines is mapped, the proposed modules form no cycle and name only each
-other, and the slices wait only for slices the note names, in an order that
-can finish.
+other, the slices wait only for slices the note names, in an order that
+can finish, and no slice is called open once its issue is closed.
 """
 
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 NOTE = ROOT / "docs" / "design" / "module-map.md"
@@ -103,6 +112,59 @@ def test_core_modules_use_no_adapter_or_composition_module() -> None:
         if row[0] in core:
             bad = set(_names(row[3])) & (outer - allowed_outer)
             assert not bad, f"core module {row[0]} uses {sorted(bad)}"
+
+
+def _open_rows(rows: list[list[str]]) -> list[tuple[str, int]]:
+    """Return (slice, issue) for every row whose Issue column says open."""
+    found: list[tuple[str, int]] = []
+    for row in rows:
+        match = re.fullmatch(r"open: issue #(\d+)", row[4])
+        if match:
+            found.append((row[0], int(match.group(1))))
+    return found
+
+
+def _stale_open_rows(rows: list[list[str]], state_of: Callable[[int], str]) -> list[str]:
+    """Name each slice still called open whose issue is closed (issue #2445)."""
+    return [
+        f"slice {name} says open, but issue #{number} is closed"
+        for name, number in _open_rows(rows)
+        if state_of(number) == "CLOSED"
+    ]
+
+
+def _gh_issue_state(number: int) -> str:
+    out = subprocess.run(
+        ["gh", "issue", "view", str(number), "--json", "state", "--jq", ".state"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if out.returncode != 0:
+        pytest.skip(f"gh could not read issue #{number}: {out.stderr.strip()}")
+    return out.stdout.strip()
+
+
+def test_stale_open_row_is_named_with_its_slice_and_issue() -> None:
+    rows = [
+        ["S12", "m", "f", "S8", "open: issue #2267"],
+        ["S13", "m", "f", "S12", "open: issue #2303"],
+        ["D8", "m", "f", "D7", "done: issue #2326"],
+    ]
+    states = {2267: "CLOSED", 2303: "OPEN"}
+    found = _stale_open_rows(rows, states.__getitem__)
+    assert found == ["slice S12 says open, but issue #2267 is closed"]
+
+
+def test_no_slice_says_open_for_a_closed_issue() -> None:
+    """The table is the plan epic #1026 follows, so it agrees with the board."""
+    rows = _table("Slices in delivery order")
+    if _open_rows(rows) and shutil.which("gh") is None:
+        pytest.skip("gh is not installed, so the issues' states cannot be read")
+    stale = _stale_open_rows(rows, _gh_issue_state)
+    assert not stale, "; ".join(stale)
 
 
 def test_slices_wait_only_for_named_slices_in_an_order_that_finishes() -> None:
