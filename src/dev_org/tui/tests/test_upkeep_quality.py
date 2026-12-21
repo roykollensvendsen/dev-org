@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from textual.app import App
 from textual.widgets import DataTable, Static
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.tui import upkeep
 from dev_org.tui.upkeep import UpkeepTab, runs_text
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult
+
+#: The most paths one function may have, as ``dev-org quality`` counts them.
+LIMIT = 10
 
 
 def _job(name: str, state: str, did: str, **facts: Any) -> dict[str, Any]:
@@ -152,3 +157,11 @@ def test_the_tab_draws_the_same_text(
 )
 def test_a_job_opened_from_the_tab_reads_the_same(job: dict[str, Any], text: str) -> None:
     assert runs_text(job).plain == text
+
+
+def test_no_function_that_draws_the_tab_is_over_ten() -> None:
+    path = Path(upkeep.__file__)
+    facts = PythonAdapter().read(path.parents[1], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert {"draw", "columns", "row", "note", "runs_text"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > LIMIT} == {}
