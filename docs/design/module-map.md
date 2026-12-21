@@ -199,9 +199,10 @@ already left `service.py` for `checkout_staleness.py`, issue #1712):
   Hermes), and the old file is gone (issue #1835). Every caller imports
   `AcpAdapter` from `dev_org.agents.acp`. The adapter's own split (slice
   A2) has brought `adapter.py` under 800 lines.
-- **core/tmux_views.py and core/log_view.py** become `core/views/`:
+- **The tmux views and the log page** have become `core/views/`:
   `log_view.py`, `needs.py` (facts, needs, next row), `windows.py` (the
-  delivery window and the overview).
+  delivery window and the overview). Both old files are gone, and every
+  caller imports from `dev_org.core.views` (issues #1595 and #2248).
 - **core/report.py** becomes `core/report/`, with `report_text.py`,
   `defects.py`, `proposals.py` and `iteration_close.py` moved beside it.
 - **core/comments.py** becomes `core/comments/`: the done comment and the
