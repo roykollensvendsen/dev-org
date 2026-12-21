@@ -66,12 +66,24 @@ def _section_lines(body: str, heading: str) -> list[str]:
 def _looks_like_path(token: str) -> bool:
     """Whether one word could be a path as BOARD-R4 reads one (a guide only)."""
     path = token.strip().strip("`").strip(",.;:\"'")
-    if not path or path.startswith(("/", "-", "#")) or " " in path or "\\" in path:
+    if _refused_path_form(path):
         return False
-    if any(character in path for character in "*?["):
+    parts = path.removesuffix("/").split("/")
+    if not _plain_parts(parts):
         return False
-    parts = path[:-1].split("/") if path.endswith("/") else path.split("/")
-    return all(part not in {"", ".", ".."} for part in parts) and ("/" in path or "." in path)
+    return "/" in path or "." in path
+
+
+def _refused_path_form(path: str) -> bool:
+    """Whether a word is empty, absolute, a flag, a number, or holds a space or pattern."""
+    if not path or path.startswith(("/", "-", "#")):
+        return True
+    return any(character in path for character in " \\*?[")
+
+
+def _plain_parts(parts: list[str]) -> bool:
+    """Whether no part of a path is empty, the current folder, or the parent folder."""
+    return all(part not in {"", ".", ".."} for part in parts)
 
 
 def _paths_in(lines: Iterable[str]) -> list[str]:
@@ -178,22 +190,7 @@ def _files_guidance(code: str, *, issue: int, body: str) -> list[str]:
     """What to mend for no_files and bad_file, naming the paths the body names."""
     section = _section_lines(body, "## Expected files")
     paths = _paths_in(section)
-    prose = [line.strip() for line in section if not line.strip().startswith("- ")]
-    bad_items = [
-        line.strip()
-        for line in section
-        if line.strip().startswith("- ") and not _looks_like_path(line.strip()[2:])
-    ]
-    quoted: list[str] = []
-    if code == "no_files" and prose:
-        sentence = "Under `## Expected files` it has one line of prose, not one path on each line:"
-        lines = comments.wrap_paragraph(sentence)
-        quoted = _quoted(prose[0])
-    elif bad_items:
-        lines = comments.wrap_paragraph("Under `## Expected files` each line should be one path:")
-        quoted = _quoted(bad_items[0])
-    else:
-        lines = comments.wrap_paragraph("It has no `## Expected files` section with one path on each line:")
+    lines, quoted = _files_opening(code, section)
     lines.extend(quoted)
     if not quoted:
         lines.append("")
@@ -204,6 +201,26 @@ def _files_guidance(code: str, *, issue: int, body: str) -> list[str]:
     lines.append("")
     lines.extend(comments.wrap_paragraph("Add one line for each further file."))
     return lines
+
+
+def _files_opening(code: str, section: list[str]) -> tuple[list[str], list[str]]:
+    """The sentence that names what is wrong, and the issue's line it quotes."""
+    prose = [line.strip() for line in section if not line.strip().startswith("- ")]
+    if code == "no_files" and prose:
+        sentence = "Under `## Expected files` it has one line of prose, not one path on each line:"
+        return comments.wrap_paragraph(sentence), _quoted(prose[0])
+    bad_items = _bad_file_items(section)
+    if bad_items:
+        sentence = "Under `## Expected files` each line should be one path:"
+        return comments.wrap_paragraph(sentence), _quoted(bad_items[0])
+    sentence = "It has no `## Expected files` section with one path on each line:"
+    return comments.wrap_paragraph(sentence), []
+
+
+def _bad_file_items(section: list[str]) -> list[str]:
+    """The list items of a section that do not look like one path each."""
+    items = [line.strip() for line in section if line.strip().startswith("- ")]
+    return [item for item in items if not _looks_like_path(item[2:])]
 
 
 def _depends_guidance(code: str, words: str, *, issue: int, body: str) -> list[str]:
