@@ -170,7 +170,8 @@ def criterion_evidence_lines(
     rests on the checks alone. A named test is read from the JUnit file
     and the diff; a named file and phrase from the branch head.
     """
-    criteria = parse_slice(str(issue.get("body") or "")).criteria
+    form = parse_slice(str(issue.get("body") or ""))
+    criteria = form.criteria
     if not criteria:
         return ()
     checks_passed = _checks_passed(verification)
@@ -193,7 +194,11 @@ def criterion_evidence_lines(
             local_checks_passed=checks_passed,
             read_file=branch_file_reader(head.git, head.name),
         )
-        evidence.append(with_doc_evidence(line, git=head.git, branch=head.name, passed=checks_passed))
+        evidence.append(
+            with_doc_evidence(
+                line, git=head.git, branch=head.name, passed=checks_passed, expected=form.expected_files
+            )
+        )
     return tuple(evidence)
 
 
