@@ -10,6 +10,7 @@ on the first day. The line under the view says whether the ratchet held.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from itertools import pairwise
 from typing import Any
 
@@ -96,18 +97,29 @@ def chart(doc: dict[str, Any], width: int, height: int) -> Text:
     points = days(doc.get("history") or [])
     if not points:
         return Text("No history kept yet: the chart starts with the first day measured on main.", style="dim")
-    xs = list(range(len(points)))
+    labels = tuple(short(p["day"]) for p in points)
+    series = tuple(tuple(p[key] or 0 for p in points) for key, _, _ in LINES)
+    return drawn(labels, series, (width, height)).copy()
+
+
+@lru_cache(maxsize=8)
+def drawn(labels: tuple[str, ...], series: tuple[tuple[float, ...], ...], size: tuple[int, int]) -> Text:
+    """The chart of these days' lines at this size, built once.
+
+    Building it took most of the key that opens the view, up to 0.09 s on a busy
+    machine against TUI-17's 0.1 s; the chart only changes with the history or the size.
+    """
+    xs = list(range(len(labels)))
     plotext.clear_figure()
     plotext.theme("clear")
-    plotext.plotsize(width, height)
-    top = 1
-    for key, label, colour in LINES:
-        ys = [p[key] or 0 for p in points]
+    plotext.plotsize(*size)
+    top: float = 1
+    for (_, label, colour), ys in zip(LINES, series, strict=True):
         top = max(top, *ys)
-        plotext.plot(xs, ys, marker="braille", label=label, color=colour)
-    plotext.xticks(xs, [short(p["day"]) for p in points])
+        plotext.plot(xs, list(ys), marker="braille", label=label, color=colour)
+    plotext.xticks(xs, list(labels))
     plotext.ylim(0, top * 1.15)
-    plotext.title(f"Last {len(points)} days on main, one commit per day (its last)")
+    plotext.title(f"Last {len(labels)} days on main, one commit per day (its last)")
     return Text.from_ansi(plotext.build())
 
 
