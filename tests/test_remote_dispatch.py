@@ -29,7 +29,7 @@ from dev_org.agents.remote_engine import (
     build_remote_stop_line,
 )
 from dev_org.attempts import dispatch
-from dev_org.cli import _delivery_lease
+from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core.delivery import DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.loop_wiring import tmux as loop_tmux

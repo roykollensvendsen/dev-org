@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.remote_engine import RemoteEngine
 from dev_org.attempts import dispatch
-from dev_org.attempts.dispatch import _remote_engine
+from dev_org.attempts.dispatch import _delivery_lease, _remote_engine
+from dev_org.service import _delivery_lease as service_lease
 from dev_org.service import _remote_engine as service_builder
 
 if TYPE_CHECKING:
@@ -43,3 +44,17 @@ def test_a_transport_that_raises_gives_none_never_a_local_engine(monkeypatch: py
 
 def test_the_service_reexports_the_attempts_builder() -> None:
     assert service_builder is _remote_engine
+
+
+def test_the_service_reexports_the_attempts_delivery_lease() -> None:
+    assert service_lease is _delivery_lease
+
+
+def test_the_delivery_lease_claims_the_issue_once_under_this_run_token() -> None:
+    run = "run-1"
+    claim_key, claim = _delivery_lease(external_id="GH-7", run_token=run, slug="fix-it")
+
+    assert claim_key == "start-t-GH-7"
+    assert claim["operation_key"] == claim_key
+    assert claim["token"] == run
+    assert claim["payload"] == {"task_id": "t-GH-7", "branch": "devorg/7-fix-it"}
