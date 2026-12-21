@@ -13,7 +13,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.tui.dialogs import Help
 from dev_org.tui.keybar import KeyBar
-from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Session, World, mk
+from dev_org.tui.world import AMBER, ATTENTION, GREEN, HELD, MAG, RED, YEL, Hub, Issue, Session, World, mk
 
 if TYPE_CHECKING:
     from textual.widgets.data_table import CursorType
@@ -284,34 +284,46 @@ def hub_health(h: Hub, short: bool = False, tight: bool = False) -> Text:
 def held_line(world: World, project: str | None, w: int) -> Text:
     """Why nothing more is picked, most common reason first, and lanes standing free."""
     t = Text()
+    _add_pauses(t, world, project, w)
+    t.append(" Not picked  ", style="bold")
+    _add_reasons(t, world.held(project), w)
+    _add_free_lanes(t, world, project, w)
+    t.append("\n  yellow waits for you · Flow in a project lists them", style="grey50")
+    return t
+
+
+def _add_pauses(t: Text, world: World, project: str | None, w: int) -> None:
+    """One row for each paused hub shown, with what frees it where there is room."""
     for h in world.hubs:
-        if h.pause and (project is None or h.project == project):
+        if h.pause and project in (None, h.project):
             t.append(" ⏸ PAUSED ", style=f"bold {RED} reverse")
             t.append(f" {h.project}: {h.pause}", style=f"bold {RED}")
-            t.append(
-                (f"  ·  {h.pause_frees}" if w >= 140 else "  · Flow says what frees it") + "\n",
-                style="grey70",
-            )
-    t.append(" Not picked  ", style="bold")
-    held = world.held(project)
+            frees = f"  ·  {h.pause_frees}" if w >= 140 else "  · Flow says what frees it"
+            t.append(frees + "\n", style="grey70")
+
+
+def _add_reasons(t: Text, held: dict[str, list[Issue]], w: int) -> None:
+    """How many are held for each reason, yellow where the owner must act."""
     if not held:
         t.append("nothing held back", style="grey62")
     parts = [h for h in HELD if h[0] in held]
     for k, (reason, short, frees) in enumerate(parts):
-        n = len(held[reason])
+        if k:
+            t.append(" · ", style="grey35")
         t.append(
-            f"{n} {reason if w >= 200 else short}",
+            f"{len(held[reason])} {reason if w >= 200 else short}",
             style=f"bold {YEL}" if frees.startswith("you") else "grey85",
         )
-        if k < len(parts) - 1:
-            t.append(" · ", style="grey35")
-    idle = [(p, m) for p, m in world.idle.items() if m >= 5 and (project is None or p == project)]
-    if idle:
-        t.append("     lane free  ", style="grey62")
-        for p, m in sorted(idle, key=lambda x: -x[1])[: 3 if w >= 100 else 1]:
-            t.append(f"{p} {m}m  ", style=f"bold {RED}" if m >= 30 else "grey85")
-    t.append("\n  yellow waits for you · Flow in a project lists them", style="grey50")
-    return t
+
+
+def _add_free_lanes(t: Text, world: World, project: str | None, w: int) -> None:
+    """The projects whose lanes have stood free for five minutes or more, longest first."""
+    idle = [(p, m) for p, m in world.idle.items() if m >= 5 and project in (None, p)]
+    if not idle:
+        return
+    t.append("     lane free  ", style="grey62")
+    for p, m in sorted(idle, key=lambda x: -x[1])[: 3 if w >= 100 else 1]:
+        t.append(f"{p} {m}m  ", style=f"bold {RED}" if m >= 30 else "grey85")
 
 
 def attention_first(sessions: list[Session]) -> list[Session]:
