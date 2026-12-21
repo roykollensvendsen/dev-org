@@ -167,6 +167,37 @@ def test_no_slice_says_open_for_a_closed_issue() -> None:
     assert not stale, "; ".join(stale)
 
 
+MODULE_LIST = "### Where the modules sit inside the large files"
+
+
+def _module_list_text() -> str:
+    """Return the section that says where each module sits on main."""
+    text = NOTE.read_text(encoding="utf-8")
+    start = text.index(MODULE_LIST)
+    end = text.find("\n## ", start)
+    return text[start:] if end == -1 else text[start:end]
+
+
+def _missing_paths(section: str, root: Path) -> list[str]:
+    """Name each `src/dev_org/...` path in the section that is not on disk."""
+    paths = re.findall(r"`(src/dev_org/[^`\s]*)`", section)
+    return sorted({p for p in paths if not (root / p).exists()})
+
+
+def test_a_missing_path_in_the_module_list_is_named(tmp_path: Path) -> None:
+    (tmp_path / "src" / "dev_org" / "follow").mkdir(parents=True)
+    section = "`src/dev_org/follow/` and `src/dev_org/gone.py`"
+    assert _missing_paths(section, tmp_path) == ["src/dev_org/gone.py"]
+
+
+def test_the_module_list_names_only_paths_that_exist() -> None:
+    """The list sends readers to real places on this checkout (issue #2536)."""
+    section = _module_list_text()
+    assert "src/dev_org/" in section
+    missing = _missing_paths(section, ROOT)
+    assert not missing, f"the module list names missing paths: {missing}"
+
+
 def test_slices_wait_only_for_named_slices_in_an_order_that_finishes() -> None:
     rows = _table("Slices in delivery order")
     graph = {row[0]: _names(row[3]) for row in rows}
