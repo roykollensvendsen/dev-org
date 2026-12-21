@@ -136,13 +136,7 @@ class IssueSelection:
             return None, None
         issues = reopened(self.review_retry, issues, self._started, self._running_issues, self._emit)
         self._notice_edits(issues)
-        self._round += 1
-        for issue in issues:
-            if issue.external_id not in self._first_seen:
-                self._first_seen[issue.external_id] = self._round
-        age = {
-            external_id: self._round - first_round for external_id, first_round in self._first_seen.items()
-        }
+        age = self._count_round(issues)
         candidates = [issue for issue in issues if self._pickable(issue)]
         # A live delivery session already owns some issues (issue #406): before
         # a pick the loop must not start a second owner, so each held candidate
@@ -174,25 +168,10 @@ class IssueSelection:
                 {"external_id": issue.external_id, "title": issue.title, "reason": reason},
             )
 
-        blocking = self._engine_blocking()
-        if blocking is not None:
-            # An engine went unhealthy: deliveries on it failed in a row, so
-            # the loop starts nothing new on it while it still merges and
-            # reports. Each eligible issue waits with the engine named, so the
-            # stop is visible in the flow rather than a silent idle (t-GH-754).
+        wait = self._board_wide_wait()
+        if wait is not None:
             for issue in held_filtered:
-                report_skip(issue, f"the model engine {blocking!r} is still down")
-            return candidates, None
-
-        checks_blocking = self._checks_blocking()
-        if checks_blocking is not None:
-            # The local checks failed the same way for two issues in a row: the
-            # loop paused on broken checks, so it starts nothing new until the
-            # wait passes or the owner restarts it. Each eligible issue waits
-            # with the failing test named, so the stop is visible in the flow
-            # rather than a silent idle (t-GH-846, DEL-R64).
-            for issue in held_filtered:
-                report_skip(issue, f"the local checks are broken on test {checks_blocking!r}")
+                report_skip(issue, wait)
             return candidates, None
 
         chosen = self.select_fn(
@@ -204,6 +183,43 @@ class IssueSelection:
         )
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _count_round(self, issues: list[BoardIssue]) -> dict[str, int]:
+        """Start a new round, note each issue's first round, and return every issue's age.
+
+        An issue's age is how many rounds have passed since the loop first saw
+        it; the selector uses it to keep an old issue from waiting forever.
+        """
+        self._round += 1
+        for issue in issues:
+            self._first_seen.setdefault(issue.external_id, self._round)
+        return {external_id: self._round - first for external_id, first in self._first_seen.items()}
+
+    def _board_wide_wait(self) -> str | None:
+        """The reason the whole loop starts nothing new at this look, or None.
+
+        Two waits hold every eligible issue at once, checked in this order so
+        the first that holds names the skip and the next is not asked:
+
+        - An engine went unhealthy: deliveries on it failed in a row, so the
+          loop starts nothing new on it while it still merges and reports
+          (t-GH-754).
+        - The local checks failed the same way for two issues in a row: the
+          loop paused on broken checks until the wait passes or the owner
+          restarts it (t-GH-846, DEL-R64).
+
+        Each eligible issue then waits with the cause named, so the stop is
+        visible in the flow rather than a silent idle.
+        """
+        waits: tuple[tuple[Callable[[], str | None], str], ...] = (
+            (self._engine_blocking, "the model engine {!r} is still down"),
+            (self._checks_blocking, "the local checks are broken on test {!r}"),
+        )
+        for check, reason in waits:
+            cause = check()
+            if cause is not None:
+                return reason.format(cause)
+        return None
 
     def _next_pick(self, candidates: list[BoardIssue]) -> BoardIssue | None:
         """Choose once more from this cycle's look, against the lanes now running."""
