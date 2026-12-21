@@ -9,6 +9,7 @@ still going.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.board import READY_LABEL
@@ -187,26 +188,55 @@ def red_partials_released_on(
         github = gateway()
         released: list[tuple[str, str]] = []
         for pr in github.list_open_prs():
-            branch = str(pr.get("branch") or "")
-            labels = pr.get("labels")
-            if not (isinstance(labels, list) and PARTIAL_LABEL in labels and is_delivery_branch(branch)):
-                continue
-            issue = branch.removeprefix("devorg/").split("-", 1)[0]
-            number = str(pr.get("number") or "")
-            head = str(pr.get("head_sha") or "")
-            if (running is not None and running(issue)) or github.checks_in_progress(pr=number):
-                continue
-            checks = _red_checks(github, number, head)
-            if not checks or not _ready(github, issue):
-                continue
-            comment = partial_release_comment(number, checks)
-            github.add_issue_comment(number, comment)
-            github.release_partial_pr(pr=number, branch=branch, head_sha=head, issue=issue)
-            github.add_issue_comment(issue, comment)
-            released.append((issue, number))
+            partial = partial_pr(pr)
+            if partial is not None and _release_if_red(github, partial, running):
+                released.append((partial.issue, partial.number))
         return released
 
     return release
+
+
+@dataclass(frozen=True)
+class PartialPr:
+    """A delivery pull request labelled ``partial``: its issue, number, branch and head."""
+
+    issue: str
+    number: str
+    branch: str
+    head: str
+
+
+def partial_pr(pr: dict[str, object]) -> PartialPr | None:
+    """The PR as a ``partial`` delivery PR, or None when it is not one (issue #2387)."""
+    branch = str(pr.get("branch") or "")
+    labels = pr.get("labels")
+    if not (isinstance(labels, list) and PARTIAL_LABEL in labels and is_delivery_branch(branch)):
+        return None
+    issue = branch.removeprefix("devorg/").split("-", 1)[0]
+    return PartialPr(issue, str(pr.get("number") or ""), branch, str(pr.get("head_sha") or ""))
+
+
+def releases(*, held: bool, red_checks: list[str], ready: bool) -> bool:
+    """Whether a ``partial`` PR is closed: not held, red on its head, and its issue ready (issue #2387)."""
+    return not held and bool(red_checks) and ready
+
+
+def _release_if_red(
+    github: PartialReleaser, partial: PartialPr, running: Callable[[str], bool] | None
+) -> bool:
+    """Close ``partial`` when it is red and its issue ready; GitHub is asked only as far as needed."""
+    held = (running is not None and running(partial.issue)) or github.checks_in_progress(pr=partial.number)
+    checks = [] if held else _red_checks(github, partial.number, partial.head)
+    ready = bool(checks) and _ready(github, partial.issue)
+    if not releases(held=held, red_checks=checks, ready=ready):
+        return False
+    comment = partial_release_comment(partial.number, checks)
+    github.add_issue_comment(partial.number, comment)
+    github.release_partial_pr(
+        pr=partial.number, branch=partial.branch, head_sha=partial.head, issue=partial.issue
+    )
+    github.add_issue_comment(partial.issue, comment)
+    return True
 
 
 def _red_checks(github: CiReader, pr: str, head: str) -> list[str]:
