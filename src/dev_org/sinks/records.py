@@ -181,22 +181,31 @@ def durable_event_sink() -> Callable[[dict[str, object]], None] | None:
         # A durable-log write never fails the delivery.
         with contextlib.suppress(Exception):
             task_id = str(record.get("task_id") or "")
-            if task_id and store.get_task(task_id) is None:
-                store.save_task(
-                    Task(
-                        id=task_id,
-                        organization_id=str(record.get("organization_id") or ""),
-                        project_id=str(record.get("project_id") or ""),
-                        title=str(record.get("title") or task_id),
-                    )
-                )
-            # Attribute the event to the run identity the record names (issue
-            # #193), so the durable log keeps each attempt's history separate
-            # from the task's other attempts; an event with no attempt stays
-            # task-scoped.
             attempt_id = str(record.get("attempt_id") or "")
-            if task_id and attempt_id and store.get_attempt(attempt_id) is None:
-                store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
+            if task_id:
+                _ensure_task_and_attempt(store, record, task_id, attempt_id)
             store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
 
     return sink
+
+
+def _ensure_task_and_attempt(
+    store: PostgresStore, record: dict[str, object], task_id: str, attempt_id: str
+) -> None:
+    """Save the task, and the attempt the record names, if the store lacks them.
+
+    The event is attributed to the run identity the record names (issue #193),
+    so the durable log keeps each attempt's history separate from the task's
+    other attempts; an event with no attempt stays task-scoped.
+    """
+    if store.get_task(task_id) is None:
+        store.save_task(
+            Task(
+                id=task_id,
+                organization_id=str(record.get("organization_id") or ""),
+                project_id=str(record.get("project_id") or ""),
+                title=str(record.get("title") or task_id),
+            )
+        )
+    if attempt_id and store.get_attempt(attempt_id) is None:
+        store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
