@@ -1,0 +1,96 @@
+"""What runs inside a rented machine to deliver one issue (issue #349, ADR-DEV-024).
+
+Two small programs are sent into the machine as files. The room script runs
+as root: it makes an unprivileged user, starts the proxy, and runs the engine
+as that user on a clone of the sent bundle. The proxy holds the model key,
+which the engine's user cannot read, and adds it to each request it passes on
+to the model's host. The key is only ever named here by its path.
+"""
+
+from __future__ import annotations
+
+#: Where each sent and returned file sits, below the machine's root home.
+KEY_FILE = "model.key"
+PROXY_FILE = "proxy.py"
+ROOM_FILE = "room.sh"
+MANDATE_FILE = "mandate.md"
+REPORT_FILE = "report.json"
+
+PROXY_SCRIPT = '''"""Pass model requests on with the key added; only root can read the key."""
+import http.server, os, sys, urllib.error, urllib.request
+
+KEY = open(sys.argv[1]).read().strip()
+os.unlink(sys.argv[1])
+UPSTREAM = sys.argv[2].rstrip("/")
+
+
+class Proxy(http.server.BaseHTTPRequestHandler):
+    def _pass(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or None
+        request = urllib.request.Request(UPSTREAM + self.path, data=body, method=self.command)
+        request.add_header("Authorization", "Bearer " + KEY)
+        request.add_header("Content-Type", self.headers.get("Content-Type", "application/json"))
+        request.add_header("User-Agent", "dev-org")
+        try:
+            answer = urllib.request.urlopen(request, timeout=600)
+        except urllib.error.HTTPError as error:
+            answer = error
+        self.send_response(answer.status)
+        self.send_header("Content-Type", answer.headers.get("Content-Type", "application/json"))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        while chunk := answer.read1(65536):
+            self.wfile.write(chunk)
+            self.wfile.flush()
+
+    do_GET = do_POST = _pass
+
+    def log_message(self, *args):
+        pass
+
+
+http.server.ThreadingHTTPServer(("127.0.0.1", 8377), Proxy).serve_forever()
+'''
+
+#: Arguments: the model, its provider, the provider's address, the engine's seconds.
+ROOM_SCRIPT = """#!/bin/bash
+set -euo pipefail
+model=$1 provider=$2 upstream=$3 seconds=$4
+cd /root
+chmod 700 /root
+chmod 600 model.key
+command -v git >/dev/null && command -v curl >/dev/null || {
+    apt-get update -qq && apt-get install -y -qq git curl python3 ca-certificates
+}
+id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
+home=/home/agent
+tools=$home/.opencode/bin:$home/.local/bin:/usr/bin:/bin
+as_agent() { runuser -u agent -- env -i HOME=$home PATH=$tools "$@"; }
+as_agent bash -c 'cd && curl -fsSL https://opencode.ai/install | bash' >/dev/null
+as_agent bash -c 'cd && curl -LsSf https://astral.sh/uv/install.sh | sh' >/dev/null
+setsid python3 proxy.py model.key "$upstream" </dev/null >/dev/null 2>&1 &
+proxy=$!
+trap 'kill $proxy 2>/dev/null || true' EXIT
+install -o agent -m 600 in.bundle mandate.md $home/
+as_agent git clone --quiet $home/in.bundle $home/work
+as_agent git -C $home/work config user.name dev-org
+as_agent git -C $home/work config user.email dev-org@localhost
+options='{"baseURL":"http://127.0.0.1:8377","apiKey":"held-by-the-proxy"}'
+printf '{"provider":{"%s":{"options":%s}},"permission":"allow"}' "$provider" "$options" >/tmp/opencode.json
+chmod 644 /tmp/opencode.json
+as_agent OPENCODE_CONFIG=/tmp/opencode.json timeout "$seconds" bash -c \\
+    'cd ~/work && opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model"
+as_agent git -C $home/work bundle create --quiet $home/out.bundle HEAD
+as_agent cat $home/out.bundle >out.bundle
+as_agent cat $home/work/.devorg/report.json >report.json 2>/dev/null || echo '{}' >report.json
+"""
+
+__all__ = [
+    "KEY_FILE",
+    "MANDATE_FILE",
+    "PROXY_FILE",
+    "PROXY_SCRIPT",
+    "REPORT_FILE",
+    "ROOM_FILE",
+    "ROOM_SCRIPT",
+]
