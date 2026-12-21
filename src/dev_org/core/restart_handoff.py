@@ -10,6 +10,10 @@ left by a loop that died is ignored rather than holding issues forever.
 Main can advance again while an old loop still drains, so the file keeps one
 entry per draining loop (t-GH-1297): a second loop that drains never wipes the
 first one's issues, and a loop that ends clears only its own entry.
+
+Each entry also names the lane letters its deliveries run on (issue #2495),
+so the fresh loop counts them against the shared lane cap and never shows a
+second delivery under a letter the draining loop still holds.
 """
 
 from __future__ import annotations
@@ -39,15 +43,21 @@ def _alive(pid: int) -> bool:
 
 def _entries(path: Path) -> list[tuple[int, list[str]]]:
     """Every (pid, issues) entry the file holds; the one-loop form is read too."""
+    return [(pid, issues) for pid, issues, _lanes in _full_entries(path)]
+
+
+def _full_entries(path: Path) -> list[tuple[int, list[str], list[str]]]:
+    """Every (pid, issues, lanes) entry; an entry written before lanes has none."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError, ValueError:
         return []
     raw = data.get("loops", [data]) if isinstance(data, dict) else []
-    found: list[tuple[int, list[str]]] = []
+    found: list[tuple[int, list[str], list[str]]] = []
     for entry in raw if isinstance(raw, list) else []:
         try:
-            found.append((int(entry["pid"]), [str(issue) for issue in entry["issues"]]))
+            issues = [str(issue) for issue in entry["issues"]]
+            found.append((int(entry["pid"]), issues, [str(lane) for lane in entry.get("lanes", [])]))
         except KeyError, TypeError, ValueError:
             continue
     return found
@@ -62,18 +72,24 @@ def _locked(path: Path) -> Iterator[None]:
         yield
 
 
-def announce(issues: Sequence[str], *, root: Path | None = None, pid: int | None = None) -> None:
-    """Name the issues this loop still finishes; an empty list clears its own entry."""
+def announce(
+    issues: Sequence[str],
+    *,
+    root: Path | None = None,
+    pid: int | None = None,
+    lanes: Sequence[str] = (),
+) -> None:
+    """Name the issues and lanes this loop still finishes; an empty list clears its own entry."""
     own = pid if pid is not None else os.getpid()
     path = forms.loop_draining_path(root)
     with _locked(path):
-        kept = [(p, held) for p, held in _entries(path) if p != own and _alive(p)]
+        kept = [entry for entry in _full_entries(path) if entry[0] != own and _alive(entry[0])]
         if issues:
-            kept.append((own, list(issues)))
+            kept.append((own, list(issues), list(lanes)))
         if not kept:
             path.unlink(missing_ok=True)
             return
-        payload = {"loops": [{"pid": p, "issues": held} for p, held in kept]}
+        payload = {"loops": [{"pid": p, "issues": held, "lanes": used} for p, held, used in kept]}
         tmp = path.with_name(f"{path.name}.{own}.tmp")
         tmp.write_text(json.dumps(payload) + "\n", encoding="utf-8")
         tmp.replace(path)
@@ -88,4 +104,10 @@ def held(*, root: Path | None = None) -> Mapping[str, str]:
     return found
 
 
-__all__ = ["announce", "held"]
+def held_lanes(*, root: Path | None = None) -> frozenset[str]:
+    """The lane letters the live draining loops' deliveries still run on; empty when none."""
+    path = forms.loop_draining_path(root)
+    return frozenset(lane for pid, _issues, lanes in _full_entries(path) if _alive(pid) for lane in lanes)
+
+
+__all__ = ["announce", "held", "held_lanes"]

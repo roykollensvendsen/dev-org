@@ -20,7 +20,7 @@ from dev_org.core.board_loop.selection import issue_number
 from dev_org.core.limits import Places, lanes_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Collection, Iterable, Mapping
 
     from dev_org.core.log import LoopLog
 
@@ -59,6 +59,9 @@ class LaneRunner:
     post_delivery: Callable[[object], object] | None
     measure_delivery: Callable[[BoardIssue], object] | None
     writing_code: Callable[[BoardIssue], bool] | None
+    on_draining: Callable[[list[BoardIssue], list[str]], None] | None
+    held_lanes: Callable[[], Collection[str]] | None
+    _handing_off: bool
     _clock: Callable[[], float]
     _threads: dict[str, threading.Thread]
     _lane_issues: dict[str, BoardIssue]
@@ -81,14 +84,58 @@ class LaneRunner:
         ) -> None: ...
         def _reset_engine_health(self) -> None: ...
         def _reset_checks_streak(self) -> None: ...
+        def _held(self) -> Mapping[str, str] | None: ...
 
     def _can_fill_lane(self) -> bool:
-        """A lane is free and no stop, engine stop or checks pause came up meanwhile."""
+        """A lane is free and no stop, engine stop or checks pause came up meanwhile.
+
+        The deliveries a draining loop beside this one still finishes take
+        lanes too (issue #2495), so the two loops together never run more
+        than the configured number at once.
+        """
         paused = bool(self._engine_resumes_at) or self._checks_paused_until is not None
-        return len(self._threads) < self._lanes() and not paused and not self._stopping()
+        busy = len(self._threads) + self._draining_busy()
+        return busy < self._lanes() and not paused and not self._stopping()
+
+    def _draining_busy(self) -> int:
+        """How many lanes a draining loop beside this one still fills (issue #2495).
+
+        The count is the larger of its announced lanes and the held issues
+        this loop is not running itself, so an entry written without lanes
+        still counts. An unreadable hand-off fills every lane: a quiet round
+        costs less than running past the cap.
+        """
+        held = self._held()
+        if held is None:
+            return self._lanes()
+        mine = {issue.external_id for issue in self._lane_issues.values()}
+        others = len(set(held) - mine)
+        return max(others, len(self._draining_lanes()))
+
+    def _draining_lanes(self) -> frozenset[str]:
+        """The lane letters a draining loop still holds; empty when none."""
+        return frozenset() if self.held_lanes is None else frozenset(self.held_lanes())
 
     def _lanes(self) -> int:
         return lanes_for(None if self.places is None else self.places(), self.max_concurrent)
+
+    def _drain_handing_off(self) -> None:
+        """Name the running issues and lanes, re-name them as each finishes, then clear them.
+
+        A delivery the draining loop finishes frees its lane for the fresh
+        loop in the next round (issue #2495), not only when the last one ends.
+        """
+        self._handing_off = True
+        self._announce_draining()
+        self._join_lanes()
+        self._handing_off = False
+        if self.on_draining is not None:
+            self.on_draining([], [])
+
+    def _announce_draining(self) -> None:
+        if self.on_draining is not None:
+            running = dict(self._lane_issues)
+            self.on_draining(list(running.values()), list(running))
 
     def _start_picked(self, chosen: BoardIssue) -> None:
         lane = self._free_lane()
@@ -111,11 +158,12 @@ class LaneRunner:
             self._running_issues = [n for n in self._running_issues if n != number]
 
     def _free_lane(self) -> str:
-        """A lane name not currently in flight (``a``, ``b``, ...)."""
+        """A lane name not in flight here nor held by a draining loop (``a``, ``b``, ...)."""
+        taken = set(self._threads) | self._draining_lanes()
         index = 0
         while True:
             label = chr(ord("a") + index) if index < _LANE_LETTERS else f"lane-{index}"
-            if label not in self._threads:
+            if label not in taken:
                 return label
             index += 1
 
@@ -163,6 +211,10 @@ class LaneRunner:
                 # The lane is no longer in flight, so the restart-adoption probe
                 # no longer needs its issue (t-GH-878).
                 self._lane_issues.pop(lane, None)
+                if self._handing_off and self._lane_issues:
+                    # A draining loop frees this lane for the fresh loop now (issue #2495);
+                    # the last lane's release is the drain's own closing call.
+                    self._announce_draining()
 
         thread = threading.Thread(target=worker, name=f"dev-org-lane-{lane}", daemon=True)
         self._threads[lane] = thread

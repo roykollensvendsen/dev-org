@@ -64,7 +64,7 @@ def test_a_stop_request_leaves_a_free_lane_and_a_ready_issue_unpicked(tmp_path: 
     hand_off = loop_drain.DrainHandOff(
         record.on_event,
         lambda: consumed.append(True),
-        lambda issues: restart_handoff.announce(issues, root=tmp_path),
+        lambda issues, lanes=(): restart_handoff.announce(issues, root=tmp_path, lanes=lanes),
     )
     loop = BoardLoop(
         fetch=lambda: list(board),

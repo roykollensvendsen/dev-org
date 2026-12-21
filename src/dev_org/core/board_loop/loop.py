@@ -64,7 +64,7 @@ from dev_org.core.loop_cycle import CycleBackoff, SplitCadence, fill_free_lanes,
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.log import LoopLog
@@ -159,7 +159,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         escalate: Callable[[], object] | None = None,
         clock: Callable[[], float] | None = None,
         writing_code: Callable[[BoardIssue], bool] | None = None,
-        on_draining: Callable[[list[BoardIssue]], None] | None = None,
+        on_draining: Callable[[list[BoardIssue], list[str]], None] | None = None,
+        held_lanes: Callable[[], Collection[str]] | None = None,
     ) -> None:
         """Bind the loop to its fetch, selection, delivery, and event sink.
 
@@ -333,6 +334,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         #: journaled, never a reason the loop stops picking or delivering.
         self.escalate = escalate
         self.writing_code, self.on_draining = writing_code, on_draining
+        #: The lane letters a draining loop beside this one still holds (issue #2495).
+        self.held_lanes, self._handing_off = held_lanes, False
         self._clock = clock if clock is not None else time.monotonic
         self._split_cadence = SplitCadence(self._clock)
         #: The open-board peers of the last look, reused to fill more lanes.
@@ -645,9 +648,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         # A restart stop with a hand-off names its in-flight issues for a fresh loop, then finishes
         # them (t-GH-1098); without one only lanes still writing code drain (t-GH-878).
         if self._remote_author is not None and self.on_draining is not None:
-            self.on_draining(list(self._lane_issues.values()))
-            self._join_lanes()
-            self.on_draining([])
+            self._drain_handing_off()
         elif self._remote_author is not None:
             self._drain_restart(sleep=sleep, poll=RESTART_DRAIN_POLL_S)
         else:
