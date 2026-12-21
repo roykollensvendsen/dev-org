@@ -14,6 +14,7 @@ off and the ceiling with it.
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -98,6 +99,13 @@ def test_the_views_guide_names_the_command_for_its_own_tests() -> None:
     guide = (ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8")
     assert "uv run pytest src/dev_org/tui" in guide
     assert "tests/test_tui_suite_time.py" in guide
+
+
+def test_the_views_guide_records_both_measured_times_with_their_commits() -> None:
+    """Issue #2510: the guide states each measured time and its commit."""
+    guide = " ".join((ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split())
+    for mode in ("-n 0", "-n auto"):
+        assert re.search(rf"\d+ s with `{mode}` at commit [0-9a-f]{{7,}}", guide), mode
 
 
 def test_a_quick_suite_passes() -> None:
