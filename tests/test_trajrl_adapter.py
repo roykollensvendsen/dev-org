@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun, _said
 from dev_org.providers.sandbox_io import SandboxSpec, UnsupportedOperation
 from dev_org.providers.trajrl import PinnedProgram, ProgramRefused
 
@@ -134,6 +134,26 @@ def fake(tmp_path, monkeypatch) -> tuple[Path, Callable[[], list[list[str]]], Ca
     monkeypatch.setenv("FAKE_STATE", str(state))
     monkeypatch.setenv("FAKE_LOG", str(log))
     return program, call_log, saw_token
+
+
+def test_flags_go_ahead_of_the_name_and_only_where_the_program_takes_them(fake, tmp_path):
+    """Behind ``--`` a flag would reach the machine's command; ``rm`` and ``status`` take none."""
+    program, _, _ = fake
+    run = TrajrlRun(
+        program=pinned_for(program), key_file=tmp_path / "ssh", passphrase_file=tmp_path / "phrase"
+    )
+    ssh, phrase = ["-i", str(tmp_path / "ssh")], ["-passphrase-file", str(tmp_path / "phrase")]
+    argv = TrajrlAdapter(run)._argv  # noqa: SLF001 - the one place the flags are placed
+    assert argv("new", "web", "-y")[1:] == ["new", "--json", *phrase, *ssh, "web", "-y"]
+    assert argv("exec", "web", "--", "true")[1:] == ["exec", "--json", *ssh, "web", "--", "true"]
+    assert argv("rm", "web")[1:] == ["rm", "--json", "web"]
+
+
+def test_what_a_command_wrote_is_read_out_of_the_programs_json_lines():
+    """``exec --json`` answers in base64 lines; a failure must be readable in the report."""
+    lines = [{"stdout": "aGVs"}, {"stderr": "bG8="}, {"exit_code": 3}]
+    assert _said("\n".join(map(json.dumps, lines))) == "hello"
+    assert _said("plain words") == "plain words"
 
 
 # 1. No argument list holds a secret (A68) ------------------------------------
