@@ -13,7 +13,12 @@ import pytest
 
 from dev_org.agents.acp import OpenCodeApcAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE, count_whole_suite_runs, is_whole_suite_run
+from dev_org.agents.test_scope import (
+    AFFECTED_TESTS_RULE,
+    _targets_a_path,
+    count_whole_suite_runs,
+    is_whole_suite_run,
+)
 
 
 def test_both_engines_briefs_carry_the_rule() -> None:
@@ -53,6 +58,34 @@ def test_a_whole_suite_run_is_recognised(command: str) -> None:
 def test_a_scoped_run_is_not_counted(command: str) -> None:
     """A run that names a file, a node or a ``-k`` filter is allowed, and so is any other command."""
     assert not is_whole_suite_run(command)
+
+
+@pytest.mark.parametrize(
+    ("segment", "scoped"),
+    [
+        ("uv run pytest tests/test_a.py", True),
+        ("pytest test_a.py", True),
+        ("pytest tests/test_a.py::test_one", True),
+        ("pytest test_a.py::test_one", True),
+        ("pytest tests/", True),
+        ("pytest src/dev_org", True),
+        ("pytest tests", False),
+        ("pytest", False),
+        ("pytest -q", False),
+        ("pytest -q --tb=short", False),
+        ("pytest -x/y", False),
+        ("pytest -k report", True),
+        ("pytest -kreport", True),
+        ("pytest --pyargs dev_org", True),
+        ("python -m pytest -q tests/test_a.py", True),
+        ("py.test tests/test_a.py", True),
+        ("uv run tests/test_a.py", False),
+        ("pytest 'tests/test_a.py", True),
+    ],
+)
+def test_each_kind_of_argument_decides_the_scope(segment: str, *, scoped: bool) -> None:
+    """A file, a node, a folder path or ``-k`` scopes a run; a flag or bare folder name does not."""
+    assert _targets_a_path(segment) is scoped
 
 
 def test_a_session_counts_its_whole_suite_runs() -> None:
