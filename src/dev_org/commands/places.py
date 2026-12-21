@@ -132,6 +132,11 @@ def read_rented(places: list[Place], events: list[dict[str, object]]) -> list[Re
     return [_rented(name, sum(counts.values()), places, events) for name, counts in asked.items()]
 
 
+def rented_now(places: list[Place]) -> list[Rented]:
+    """The rented places as the hub's own trace has them now, for every view that shows them."""
+    return read_rented(places, engine_spend.read_events(settings.CONFIG_DIR / "follow.jsonl"))
+
+
 def _rented(name: str, asked: int, places: list[Place], events: list[dict[str, object]]) -> Rented:
     machines = dict.fromkeys(rented_lanes.open_machines(events, name), 0)
     for place in places:
@@ -224,7 +229,7 @@ def places(args: argparse.Namespace) -> int:
     """
     overview = _status.read_overview([])
     found = read_places(overview, spend=hub_spend(overview.now))
-    rented = read_rented(found, engine_spend.read_events(settings.CONFIG_DIR / "follow.jsonl"))
+    rented = rented_now(found)
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(places_document(overview, found, rented)))
         return 0
@@ -248,5 +253,6 @@ __all__ = [
     "read_places",
     "read_rented",
     "rented_lines",
+    "rented_now",
     "where_of",
 ]

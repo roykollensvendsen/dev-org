@@ -11,6 +11,7 @@ import argparse
 import json
 import subprocess
 import threading
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,7 @@ from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendRe
 from dev_org.runtime import capacity, rented_pool
 from dev_org.runtime.places import Places
 from dev_org.state.models import Attempt, Task
+from dev_org.tui import command
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -200,6 +202,30 @@ def test_the_hub_keeps_its_memory_rule_and_places_shows_each_place(rig, tmp_path
         "trajrl  4 of 4 lanes running, 2 machines",
         "  fake-1  3 running",
         "  fake-2  1 running",
+    ]
+
+
+def test_the_terminal_view_reads_the_rented_machines_too(rig, tmp_path, monkeypatch) -> None:
+    """The terminal view's places document is the one ``places --json`` prints, machines and all."""
+    built = rig("[lanes.trajrl]\nopencode = 1")
+    built.cycle(3, until=3)
+    now = datetime(2026, 12, 21, 12, tzinfo=UTC)
+    overview = argparse.Namespace(now=now, repo="o/r", blocks={"running": []})
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(status_view, "read_overview", lambda _blocks: overview)
+    monkeypatch.setattr(status_view, "overview_document", lambda _overview: {})
+    monkeypatch.setattr(places_view, "hub_spend", lambda _now: places_view.Spend(0.0, None))
+    shown: list[str] = []
+    monkeypatch.setattr(places_view.cli_shell, "result", shown.append)
+    assert places_view.places(argparse.Namespace(json=True)) == 0
+    _status, document = command.read_documents()
+    assert document == json.loads(shown[0])
+    assert document["rented"] == [
+        {
+            "name": "trajrl",
+            "lanes": {"asked": 1, "running": 0},
+            "machines": [{"name": "fake-1", "running": 0}],
+        }
     ]
 
 
