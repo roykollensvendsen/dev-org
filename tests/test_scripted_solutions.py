@@ -1,0 +1,66 @@
+"""An issue names its prepared change, whatever number it was filed with (issue #2593)."""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+
+import pytest
+
+from dev_org.agents.protocol import EngineError
+from dev_org.agents.scripted_engine import ScriptedEngine, solution_branch
+from dev_org.state.models import Attempt, Task
+
+
+def _git(cwd: pathlib.Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def _keep_solution(repo: pathlib.Path, key: str) -> None:
+    """Keep a change on ``solutions/<key>`` that writes the key to a file."""
+    _git(repo, "switch", "--quiet", "-c", f"solutions/{key}", "main")
+    (repo / "answer.txt").write_text(f"{key}\n")
+    _git(repo, "add", "answer.txt")
+    _git(repo, "commit", "--quiet", "-m", f"the change {key}")
+
+
+@pytest.fixture
+def project(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A test project with one change kept by name and one kept by issue number."""
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init", "--quiet", "--initial-branch=main")
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "commit", "--quiet", "--allow-empty", "-m", "start")
+    _keep_solution(repo, "plain")
+    _keep_solution(repo, "7")
+    _git(repo, "switch", "--quiet", "-c", "work", "main")
+    return repo
+
+
+@pytest.mark.parametrize(
+    ("number", "body", "applied"),
+    [
+        (7, "Short name: add\nSolution: plain\n\n## Why\n\nBecause.\n", "plain"),
+        (412, "Short name: add\nSolution: plain\n\n## Why\n\nBecause.\n", "plain"),
+        (7, "Short name: add\n\n## Why\n\nBecause.\n", "7"),
+    ],
+)
+def test_the_engine_applies_the_named_change_or_the_numbered_one(
+    project: pathlib.Path, number: int, body: str, applied: str
+) -> None:
+    task = Task(id=f"t-GH-{number}", organization_id="o", project_id="p", title="Add an answer")
+    attempt = Attempt(id=f"a-{number}-1", task_id=task.id)
+    engine = ScriptedEngine()
+    engine.deliver_issue(task, attempt, body, "60s", str(project))
+    assert (project / "answer.txt").read_text() == f"{applied}\n"
+    assert engine.report is not None
+    assert f"solutions/{applied} " in engine.report.summary
+
+
+@pytest.mark.parametrize("line", ["Solution:", "Solution: ../main", "Solution: two words"])
+def test_a_line_without_a_usable_key_is_refused(line: str) -> None:
+    with pytest.raises(EngineError, match="bad Solution key"):
+        solution_branch(f"{line}\nplain\n", "7")
