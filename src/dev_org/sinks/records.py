@@ -16,9 +16,10 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org import hub_log, settings
-from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
+from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.follow.trace import _event_from_trace
 from dev_org.profile import hub_credentialed, require_hub_dsn
+from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 from dev_org.state import trace_file
 from dev_org.state.models import Attempt, Task
 from dev_org.state.pg_store import PostgresStore
@@ -46,39 +47,6 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     return hub_log.log_store(place)
 
 
-#: The one project the log store records are written for. The log page shows
-#: one project (OD-LOG-6); dev-org delivers on its own repository.
-_LOGGED_PROJECT = "roykollensvendsen/dev-org"
-
-#: How a followed event becomes a log event: the catalogue name. Progress
-#: rows (``task.progress``) have no log line (LOG-R16), and an event with no
-#: entry here is left to the trace and the durable store, not the log page.
-#: The per-look ``loop.skipped`` bookkeeping of every waiting issue is left
-#: out too: the log page names silence in one ``idle`` line, not one refused
-#: line per waiting issue each look (LOG-R7).
-_LOG_EVENT_MAP: dict[str, str] = {
-    "loop.picked": "delivery.picked",
-    "loop.failed": "delivery.finished",
-    "delivery.ended": "delivery.finished",
-    "pr.opened": "pr.opened",
-    "pr.checks": "pr.checks",
-    "pr.merged": "pr.merged",
-    "branch.pushed": "branch.pushed",
-    "session.usage": "session.usage",
-}
-
-#: A finished reason the trace gives that is also a catalogue code; anything
-#: else falls back, so a translated ``delivery.finished`` stays readable.
-_FINISHED_REASONS = {
-    "no_change",
-    "engine_died",
-    "local_checks_failed",
-    "pr_checks_failed",
-    "conflict",
-    "out_of_time",
-}
-
-
 def _issue_from_task(task_id: str) -> int | None:
     """The issue number a ``t-GH-<n>`` task id names, or None."""
     match = re.match(r"^t-GH-(\d+)$", task_id.strip())
@@ -93,7 +61,7 @@ def record_moment(value: object) -> datetime | None:
         return None
 
 
-def log_record_for(record: dict[str, object]) -> LogRecord | None:  # noqa: C901, PLR0911, PLR0912 - one branch per catalogue event
+def log_record_for(record: dict[str, object]) -> LogRecord | None:
     """One followed event as the log page's catalogue event, or None to leave out.
 
     The loop and the deliveries journal in the follow vocabulary; the log page
@@ -103,162 +71,20 @@ def log_record_for(record: dict[str, object]) -> LogRecord | None:  # noqa: C901
     event with no catalogue equivalent (a progress row, a lookalike dev-org
     bookkeeping event) is left out: the log gives a step no line for its
     progress (LOG-R16), and these events stay in the trace and the durable
-    store that other readers use. ``None`` leaves the event out.
+    store that other readers use. ``None`` leaves the event out. Each event
+    name has one small builder in :data:`RECORD_BUILDERS` (issue #2529).
     """
-    event_type = str(record.get("event_type") or "")
-    target = _LOG_EVENT_MAP.get(event_type)
-    if target is None or event_type == "task.progress":
+    builder = RECORD_BUILDERS.get(str(record.get("event_type") or ""))
+    if builder is None:
         return None
     raw_payload = record.get("payload")
-    payload: dict[str, object] = raw_payload if isinstance(raw_payload, dict) else {}
-    issue = _issue_from_task(str(record.get("task_id") or ""))
-    at = record_moment(record.get("occurred_at"))
-    if target == "delivery.picked":
-        title = payload.get("title")
-        if not isinstance(title, str):
-            title = str(record.get("title") or "")
-        priority = payload.get("priority")
-        if not isinstance(priority, int):
-            priority = 0
-        return make_record(
-            "delivery.picked",
-            _LOGGED_PROJECT,
-            {"title": title, "priority": priority, "reason": "highest_priority"},
-            issue=issue,
-            occurred_at=at,
-            text=title,
-            details=(f"why: priority {priority}, ready, depends on nothing open",),
-        )
-    if target == "delivery.finished" and event_type == "delivery.ended":
-        # The delivery's own one ``delivery.ended`` line (t-GH-851): every way a
-        # delivery ended is journaled here in plain words, carrying the step, the
-        # reason, the attempt and the PR (or that none was opened). The log page
-        # draws it as one ``delivery.finished`` line naming the reason and, when
-        # there is a pull request, that PR — so the watch shows that the delivery
-        # gave up and, when it got further, what it left.
-        reason = payload.get("reason")
-        if not isinstance(reason, str) or not reason:
-            reason = "delivery ended"
-        pr = payload.get("pr")
-        step = payload.get("step")
-        attempt = payload.get("attempt")
-        details: list[str] = []
-        if isinstance(pr, int):
-            details.append(f"pull request #{pr}")
-        if isinstance(step, str) and step:
-            details.append(f"stopped at {step}")
-        return make_record(
-            "delivery.finished",
-            _LOGGED_PROJECT,
-            {
-                "outcome": "done" if payload.get("pr_opened") is True or pr is not None else "failed",
-                "reason": reason,
-                "duration_s": None,
-                "used": {"engine_s": None, "tokens": None, "money": None},
-                "kept": None,
-                "next": None,
-            },
-            issue=issue,
-            attempt=int(attempt) if isinstance(attempt, int) else None,
-            occurred_at=at,
-            details=tuple(details),
-            claimed=("used",),
-        )
-    if target == "delivery.finished":
-        reason = payload.get("reason")
-        if not isinstance(reason, str) or reason not in _FINISHED_REASONS:
-            reason = "no_change"
-        return make_record(
-            "delivery.finished",
-            _LOGGED_PROJECT,
-            {
-                "outcome": "failed",
-                "reason": reason,
-                "duration_s": None,
-                "used": {"engine_s": None, "tokens": None, "money": None},
-                "kept": None,
-                "next": None,
-            },
-            issue=issue,
-            occurred_at=at,
-            claimed=("used",),
-        )
-    if target == "pr.opened":
-        pr = payload.get("pr")
-        if not isinstance(pr, int):
-            return None
-        return make_record(
-            "pr.opened",
-            _LOGGED_PROJECT,
-            {"pr": pr, "url": payload.get("url"), "draft": None, "labels": []},
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "pr.checks":
-        pr = payload.get("pr")
-        outcome = payload.get("outcome")
-        if not isinstance(pr, int) or not isinstance(outcome, str):
-            return None
-        return make_record(
-            "pr.checks",
-            _LOGGED_PROJECT,
-            {
-                "pr": pr,
-                "outcome": outcome,
-                "passed": payload.get("passed"),
-                "total": payload.get("total"),
-                "duration_s": None,
-                "failed": [],
-                "commit": None,
-            },
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "pr.merged":
-        pr = payload.get("pr")
-        # The loop's own merge pass hands the number as text, the delivery as
-        # an integer; both are kept as a number when numeric, never guessed.
-        if isinstance(pr, str):
-            number = pr.removeprefix("GH-").removeprefix("#")
-            pr = int(number) if number.isdigit() else pr
-        commit = payload.get("merge_commit")
-        if not isinstance(pr, int) or not isinstance(commit, str):
-            return None
-        return make_record(
-            "pr.merged",
-            _LOGGED_PROJECT,
-            {"pr": pr, "merge_commit": commit, "by": "dev-org", "rule": "green_complete_unprotected"},
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "branch.pushed":
-        branch = payload.get("branch")
-        if not isinstance(branch, str):
-            return None
-        return make_record(
-            "branch.pushed",
-            _LOGGED_PROJECT,
-            {"branch": branch, "commit": None, "rebased_at": None},
-            issue=issue,
-            occurred_at=at,
-        )
-    if target == "session.usage":
-        return make_record(
-            "session.usage",
-            _LOGGED_PROJECT,
-            {
-                "model": payload.get("model"),
-                "provider": payload.get("provider"),
-                "tokens_in": payload.get("tokens_in"),
-                "tokens_out": payload.get("tokens_out"),
-                "tokens_per_s": payload.get("tokens_per_s"),
-                "latency_ms": payload.get("latency_ms"),
-                "request_id": payload.get("request_id"),
-            },
-            issue=issue,
-            occurred_at=at,
-        )
-    return None
+    event = FollowedEvent(
+        record=record,
+        payload=raw_payload if isinstance(raw_payload, dict) else {},
+        issue=_issue_from_task(str(record.get("task_id") or "")),
+        at=record_moment(record.get("occurred_at")),
+    )
+    return builder(event)
 
 
 def log_store_writer() -> Callable[[dict[str, object]], None]:
