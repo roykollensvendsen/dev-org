@@ -19,12 +19,14 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from dev_org import cli, loop_control
 from dev_org.commands import next as next_cmd_module
 from dev_org.commands import status as status_module
+from dev_org.commands.status import gather
 from dev_org.core.board import BoardIssue
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
@@ -456,3 +458,64 @@ def test_next_is_a_command_of_the_parser(capsys: pytest.CaptureFixture[str]) -> 
     assert "next" in cli.COMMANDS
     assert cli.main(["next"]) == 0
     capsys.readouterr()
+
+
+# --------------------------------------------------------------------------
+# CLI-R11: every state the sorting gives, one row each (issue #2513)
+# --------------------------------------------------------------------------
+
+_YESTERDAY = NOW - timedelta(days=1)
+
+
+def _sort_attempt(
+    status: str, *, ended: datetime | None = None, age: timedelta = timedelta(minutes=5)
+) -> object:
+    """An attempt the sorting reads: its status, start and end."""
+    return SimpleNamespace(id="a-1", status=status, started_at=NOW - age, ended_at=ended)
+
+
+_READY = ("ready",)
+
+#: One row per state: labels, PR, attempt, lane live, last sign, died, then
+#: the block and state word the sorting must give.
+SORT_CASES = [
+    ((), False, _sort_attempt("waiting"), True, None, False, "needs_you", "question"),
+    ((), False, _sort_attempt("interrupted"), True, None, False, "needs_you", "stopped"),
+    (("partial",), False, None, True, None, False, "needs_you", "split"),
+    (("needs:split",), False, None, True, None, False, "needs_you", "split"),
+    (("needs:human",), False, None, True, None, False, "needs_you", "question"),
+    (("needs:decision",), False, None, True, None, False, "needs_you", "question"),
+    (_READY, False, _sort_attempt("running"), True, None, False, "running", "running"),
+    (_READY, False, _sort_attempt("running"), True, NOW - timedelta(minutes=30), False, "running", "quiet"),
+    (_READY, False, _sort_attempt("running"), True, NOW - timedelta(minutes=1), False, "running", "running"),
+    (_READY, False, _sort_attempt("running"), False, None, False, "next", "stale"),
+    (_READY, False, _sort_attempt("running", age=timedelta(hours=2)), True, None, False, "next", "stale"),
+    (_READY, False, _sort_attempt("running"), True, None, True, "next", "died"),
+    (_READY, False, _sort_attempt("failed"), True, None, False, "next", "failed"),
+    (_READY, True, _sort_attempt("completed", ended=NOW), True, None, False, "checking", "checking"),
+    (_READY, False, _sort_attempt("completed", ended=NOW), True, None, False, "today", "done"),
+    (_READY, False, _sort_attempt("completed", ended=_YESTERDAY), True, None, False, "next", "ready"),
+    ((), False, _sort_attempt("completed", ended=_YESTERDAY), True, None, False, "next", "waiting"),
+    (_READY, False, None, True, None, False, "next", "ready"),
+    ((), False, None, True, None, False, "next", "waiting"),
+]
+
+
+@pytest.mark.parametrize("row", SORT_CASES)
+def test_every_sorting_state_lands_in_its_block(
+    monkeypatch: pytest.MonkeyPatch, row: tuple[Any, ...]
+) -> None:
+    """Each state the sorting gives puts the issue in one block with one word."""
+    labels, pr, attempt, live, seen, died, block, state = row
+    issue = _issue("20", "One issue", labels=labels, pr=pr)
+    epic = _issue("21", "An epic", labels=("type:epic",))
+    ended = SimpleNamespace(id="a-1", status="failed", started_at=NOW, ended_at=NOW)
+    facts = (live, None, None, None, None, None)
+    monkeypatch.setattr(status_module, "_board", lambda _repo: [epic, issue])
+    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: attempt)
+    monkeypatch.setattr(gather, "_settle", lambda _store, held, **_when: ((ended if died else held), True))
+    monkeypatch.setattr(status_module, "_lane_facts", lambda _store, _held: facts)
+    monkeypatch.setattr(status_module, "_last_sign", lambda _store, _held: seen)
+    blocks = gather.read_overview([], repo="owner/shop").blocks
+    placed = [(name, entry[2]) for name, entries in blocks.items() for entry in entries]
+    assert placed == [(block, state)]
