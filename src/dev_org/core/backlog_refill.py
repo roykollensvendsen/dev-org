@@ -14,9 +14,10 @@ and how an issue is created are the caller's callables (ADR-DEV-012).
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
 from dev_org.core.labels import TYPE_DELIVERY_LABEL
@@ -29,6 +30,13 @@ REFILL_EVENT = "backlog.refilled"
 
 Emit = Callable[[str, dict[str, object]], None]
 FileIssue = Callable[["Candidate"], str]
+#: The issue a ``## Depends on`` number stands for: itself for an issue, the
+#: issue a pull request closes, or None for a pull request that closes none.
+IssueFor = Callable[[int], "int | None"]
+#: Hands a failing draft and the ready-check's fault text back to the drafting session.
+Redraft = Callable[["Candidate", str], "Candidate | None"]
+
+_DEPENDS_SECTION = re.compile(r"^## Depends on[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -63,6 +71,69 @@ class RefillPlan:
     free: int
     chosen: tuple[Candidate, ...] = ()
     passed_over: tuple[tuple[Candidate, str], ...] = field(default=())
+    #: Each draft sent back once, with the ready-check fault its first draft had.
+    redrafted: tuple[tuple[Candidate, str], ...] = field(default=())
+
+
+def _with_depends(body: str, numbers: Sequence[int]) -> str:
+    listed = "\n".join(f"- #{n}" for n in numbers) or "- nothing"
+    section = f"## Depends on\n\n{listed}\n"
+    if _DEPENDS_SECTION.search(body):
+        return _DEPENDS_SECTION.sub(lambda _: section + "\n", body, count=1).rstrip() + "\n"
+    return f"{body.rstrip()}\n\n{section}"
+
+
+def _mapped(numbers: Sequence[int], strays: Sequence[int], issue_for: IssueFor) -> list[int]:
+    found = {n: issue_for(n) for n in strays}
+    mapped = [found.get(n, n) for n in numbers]
+    return list(dict.fromkeys(n for n in mapped if n is not None))
+
+
+def mend_depends(
+    candidate: Candidate, issues: Iterable[BoardIssue], issue_for: IssueFor | None = None
+) -> Candidate:
+    """The draft with its ``## Depends on`` list mended before the ready-check judges it.
+
+    Issue #2291: on 21 December every draft failed on this list and none was
+    filed. A missing or garbled list is rewritten (``- nothing`` when it names
+    no number), and a number that is a pull request becomes the issue it
+    closes, or is dropped when it closes none. ``issue_for`` is the caller's
+    board read; without it only the list's form is mended.
+    """
+    parsed = parse_body(candidate.body)
+    malformed = any(fault.code == "no_depends" for fault in parsed.faults)
+    known = {issue.external_id.removeprefix("GH-") for issue in issues}
+    strays = [n for n in parsed.depends_on if str(n) not in known] if issue_for else []
+    numbers = _mapped(parsed.depends_on, strays, issue_for) if issue_for else list(parsed.depends_on)
+    if not malformed and numbers == list(parsed.depends_on):
+        return candidate
+    return replace(candidate, body=_with_depends(candidate.body, numbers))
+
+
+@dataclass(frozen=True)
+class DraftMend:
+    """The caller's means to mend a failing draft: the board read and the drafting session."""
+
+    issue_for: IssueFor | None = None
+    redraft: Redraft | None = None
+
+    def judge(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> tuple[Candidate, list[str], str]:
+        """The draft to judge, its ready-check reasons, and the first draft's fault when sent back.
+
+        A draft still failing after the mend goes back to the drafting
+        session once with the check's own fault text; the second draft is
+        mended and judged the same way, and never sent back again.
+        """
+        mended = mend_depends(candidate, issues, self.issue_for)
+        unready = slice_reasons(mended.as_issue(), issues)
+        if not unready or self.redraft is None:
+            return mended, unready, ""
+        fault = "; ".join(unready)
+        second = self.redraft(mended, fault)
+        if second is None:
+            return mended, unready, fault
+        second = mend_depends(second, issues, self.issue_for)
+        return second, slice_reasons(second.as_issue(), issues), fault
 
 
 def triage_holds(candidate: Candidate) -> str | None:
@@ -122,8 +193,34 @@ def plan_refill(
     in_flight_files: Iterable[str] = (),
     pr_files: Sequence[Iterable[str]] = (),
 ) -> RefillPlan:
-    """Choose the slices that bring the free ready stock up to twice the lanes."""
-    busy = frozenset(in_flight_files)
+    """Choose the slices that bring the free ready stock up to twice the lanes.
+
+    Only the list's form is mended here; :func:`plan_mended` also takes the
+    caller's board read and drafting session.
+    """
+    return _plan(issues, candidates, lanes, (frozenset(in_flight_files), pr_files), DraftMend())
+
+
+def plan_mended(
+    issues: Sequence[BoardIssue],
+    candidates: Sequence[Candidate],
+    *,
+    lanes: int,
+    in_flight_files: Iterable[str] = (),
+    mend: DraftMend,
+) -> RefillPlan:
+    """:func:`plan_refill`, with each draft mended and sent back once if it still fails (issue #2291)."""
+    return _plan(issues, candidates, lanes, (frozenset(in_flight_files), ()), mend)
+
+
+def _plan(
+    issues: Sequence[BoardIssue],
+    candidates: Sequence[Candidate],
+    lanes: int,
+    overlaps: tuple[frozenset[str], Sequence[Iterable[str]]],
+    mend: DraftMend,
+) -> RefillPlan:
+    busy, pr_files = overlaps
     free = free_ready(issues, busy)
     target = STOCK_PER_LANE * lanes
     if len(free) >= target:
@@ -132,14 +229,17 @@ def plan_refill(
     taken: set[str] = set().union(*(expected_files(issue.body) for issue in free))
     chosen: list[Candidate] = []
     passed: list[tuple[Candidate, str]] = []
-    for candidate in _order(candidates, contention(issues, pr_files)):
+    redrafted: list[tuple[Candidate, str]] = []
+    for draft in _order(candidates, contention(issues, pr_files)):
         if len(free) + len(chosen) >= target:
             break
+        candidate, unready, first = mend.judge(draft, issues)
+        if first:
+            redrafted.append((candidate, first))
         files = candidate.files
-        unready = slice_reasons(candidate.as_issue(), issues)
         held = triage_holds(candidate)
         if unready:
-            passed.append((candidate, f"it fails ready-check: {unready[0]}"))
+            passed.append((candidate, _unready_words(first, unready)))
         elif held:
             passed.append((candidate, f"the triage would hold it: {held}"))
         elif files & busy:
@@ -151,7 +251,19 @@ def plan_refill(
         else:
             chosen.append(candidate)
             taken |= files
-    return RefillPlan(target=target, free=len(free), chosen=tuple(chosen), passed_over=tuple(passed))
+    return RefillPlan(
+        target=target,
+        free=len(free),
+        chosen=tuple(chosen),
+        passed_over=tuple(passed),
+        redrafted=tuple(redrafted),
+    )
+
+
+def _unready_words(first: str, unready: Sequence[str]) -> str:
+    if not first:
+        return f"it fails ready-check: {unready[0]}"
+    return f"it fails ready-check: {first}; sent back once, it still fails: {'; '.join(unready)}"
 
 
 def refill(
@@ -164,7 +276,7 @@ def refill(
     names the slices the source dropped because main already holds their
     target (issue #1531).
     """
-    if not plan.chosen and not plan.passed_over and not already_done:
+    if not plan.chosen and not plan.passed_over and not already_done and not plan.redrafted:
         return []
     filed = [file_issue(candidate) for candidate in plan.chosen]
     emit(
@@ -178,6 +290,7 @@ def refill(
             ],
             "passed_over": [{"epic": c.epic, "title": c.title, "why": why} for c, why in plan.passed_over],
             "already_done": [{"epic": c.epic, "title": c.title} for c in already_done],
+            "redrafted": [{"epic": c.epic, "title": c.title, "fault": fault} for c, fault in plan.redrafted],
         },
     )
     return filed
