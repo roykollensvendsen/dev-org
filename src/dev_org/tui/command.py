@@ -42,7 +42,8 @@ def read_documents() -> tuple[dict[str, object], dict[str, object]]:
     overview = _status.read_overview([])
     spend = _places.hub_spend(datetime.now().astimezone())
     found = _places.read_places(overview, spend=spend)
-    return _status.overview_document(overview), _places.places_document(overview, found)
+    places = _places.places_document(overview, found, _places.rented_now(found))
+    return _status.overview_document(overview), places
 
 
 _GB = 1024**3
