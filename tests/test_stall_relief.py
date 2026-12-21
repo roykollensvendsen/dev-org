@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
+import ast
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
+from dev_org.agents import quality_python
 from dev_org.core import merge_pass
 from dev_org.core.stall import relief as stall_relief
 from dev_org.core.stall import watch as stall_watch
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 BLOCKER = {"number": 1187, "checks": "SUCCESS", "mergeable": "CONFLICTING"}
@@ -117,6 +116,15 @@ def test_the_18_dec_queue_stall_is_relieved_within_15_minutes(tmp_path: Path) ->
     assert merged_at is not None
     assert merged_at - 16 <= 15
     assert stalled_at < next(i for i, (e, _) in enumerate(events) if e == "flow.relieved")
+
+
+def test_every_function_of_the_relief_stays_within_complexity_ten() -> None:
+    """Each function is measured the way the quality report measures it."""
+    tree = ast.parse(Path(stall_relief.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+    measured = {node.name: quality_python.complexity(node) for node in functions}
+    assert "relieve" in measured
+    assert {name: value for name, value in measured.items() if value > 10} == {}
 
 
 def test_a_rule_with_no_relief_gets_none_and_is_journalled(caplog) -> None:  # type: ignore[no-untyped-def]
