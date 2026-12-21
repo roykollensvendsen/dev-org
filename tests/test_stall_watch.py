@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import needs
 from dev_org.core import merge_pass
 from dev_org.core.stall import watch as stall_watch
@@ -245,6 +247,15 @@ def test_watch_error_never_stops_the_pass(tmp_path: Path, monkeypatch) -> None: 
         raise RuntimeError
 
     assert stall_watch.watch_pass(snaps, "pass", broken_sink, T0 + timedelta(minutes=20)) == "pass"
+
+
+def test_no_function_in_the_watch_is_over_complexity_ten() -> None:
+    """Every function in the watch's file stays within complexity 10 (issue #2554)."""
+    tree = ast.parse(Path(stall_watch.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+    over = {node.name: complexity(node) for node in functions if complexity(node) > 10}
+    assert functions
+    assert over == {}
 
 
 def test_each_rule_in_the_table_is_checked_once_per_pass(monkeypatch) -> None:
