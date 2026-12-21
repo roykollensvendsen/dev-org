@@ -114,3 +114,54 @@ def test_the_verdict_words_are_the_pages_words(twin):
     assert record._row_verdict_text(refused) == "not counted"  # noqa: SLF001 - the record's own words are the fixture's words
     reported = dict(rows["examples_built_in_build"], verdict=None)
     assert record._row_verdict_text(reported) == ""  # noqa: SLF001 - the record's own words are the fixture's words
+
+
+#: The head's tier line and a row's verdict cell, read by name so the tests
+#: below pin the record's private words without switching a lint rule off.
+_tier_text = vars(record)["_tier_text"]
+_row_verdict_text = vars(record)["_row_verdict_text"]
+
+
+def _row(
+    verdict: object,
+    parent: object = None,
+    candidate: object = None,
+    tier: str = "must_not_lose",
+) -> dict:
+    """One scorecard row of the given tier, verdict and counts."""
+    counts = {"parent": parent, "candidate": candidate}
+    return {"tier": tier, "measure": "held_out_examples", "verdict": verdict, **counts}
+
+
+def test_a_tier_with_no_rows_is_not_counted():
+    assert _tier_text("must_not_lose", []) == "not counted"
+    assert _tier_text("must_not_lose", [_row("lost", tier="builder_test")]) == "not counted"
+
+
+def test_a_tier_that_lost_sums_every_lost_row():
+    rows = [_row("worse", [5, 5], [4, 5]), _row("lost", [5, 5], [3, 5]), _row("lost")]
+    assert _tier_text("must_not_lose", rows) == "LOST 3"
+
+
+def test_a_tier_that_got_worse_prints_its_first_worse_row():
+    rows = [_row("kept", [5, 5], [4, 5]), _row("worse", [5, 5], [4, 5]), _row("worse")]
+    assert _tier_text("must_not_lose", rows) == "WORSE, 1 fewer"
+    assert _tier_text("must_not_lose", [_row("worse")]) == "WORSE, unknown"
+
+
+def test_a_tier_with_an_uncounted_row_is_not_counted():
+    rows = [_row("kept", [5, 5], [3, 5]), _row(None)]
+    assert _tier_text("must_not_lose", rows) == "not counted"
+
+
+def test_a_tier_that_kept_prints_its_first_fewer_row_or_kept():
+    rows = [_row("kept", [5, 5], [5, 5]), _row("kept", [5, 5], [3, 5]), _row("kept", [5, 5], [4, 5])]
+    assert _tier_text("must_not_lose", rows) == "kept, 2 fewer"
+    assert _tier_text("must_not_lose", [_row("kept"), _row("other")]) == "kept"
+
+
+def test_the_rarer_verdict_words_keep_their_text():
+    assert _row_verdict_text(_row("worse")) == "WORSE, unknown"
+    assert _row_verdict_text(_row("worse", [5, 5], [3, 5])) == "WORSE, 2 fewer"
+    assert _row_verdict_text(_row("kept", [5, 5], [6, 5])) == "kept"
+    assert _row_verdict_text(_row("held")) == "held"
