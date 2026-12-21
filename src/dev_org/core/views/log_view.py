@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -469,37 +469,71 @@ def _details(record: LogRecord) -> list[str]:
     report, formatted and never estimated (LOG-R23). It stands before
     ``kept:``, ``left alone:``, ``then:`` and ``next:`` (LOG-R15).
     """
-    claimed_used = USED_FIELD in record.claimed and _used_reported(record.payload)
+    printer = _DETAIL_PRINTERS.get(record.event_type, _plain_details)
+    return printer(record)
+
+
+def _claims_used(record: LogRecord) -> bool:
+    """Whether the record claims its ``used`` report and the engine reported one."""
+    return USED_FIELD in record.claimed and _used_reported(record.payload)
+
+
+def _used_details(record: LogRecord) -> list[str]:
+    """An attempt's end or ``closed``: the ``used:`` line rebuilt from the report."""
     used = record.payload.get(USED_FIELD)
-    if record.event_type in USED_LINE_EVENTS and isinstance(used, Mapping):
-        base = [detail for detail in record.details if not detail.startswith(f"{USED_FIELD}:")]
-        line = f"{USED_FIELD}: {used_line([used])}"
-        if claimed_used and CLAIMED_MARK not in line:
-            line = f"{line} {CLAIMED_MARK}"
-        at = next(
-            (
-                index
-                for index, detail in enumerate(base)
-                if detail.startswith(("kept:", "left alone:", "then:", "next:"))
-            ),
-            len(base),
-        )
-        base.insert(at, line)
-        return base
-    if record.event_type == "session.usage":
-        line = f"usage: {usage_line(record.payload)}"
-        if CLAIMED_MARK not in line:
-            line = f"{line} {CLAIMED_MARK}"
-        base = [detail for detail in record.details if not detail.startswith("usage:")]
-        base.append(line)
-        return base
-    out = []
-    for detail in record.details:
-        if claimed_used and detail.startswith(f"{USED_FIELD}:") and CLAIMED_MARK not in detail:
-            out.append(f"{detail} {CLAIMED_MARK}")
-        else:
-            out.append(detail)
-    return out
+    if not isinstance(used, Mapping):
+        return _plain_details(record)
+    base = [detail for detail in record.details if not detail.startswith(f"{USED_FIELD}:")]
+    base.insert(_before_closing_details(base), _used_detail_line(record, used))
+    return base
+
+
+def _used_detail_line(record: LogRecord, used: Mapping[str, object]) -> str:
+    """The ``used:`` line as the engine reported it, marked when claimed."""
+    line = f"{USED_FIELD}: {used_line([used])}"
+    if _claims_used(record) and CLAIMED_MARK not in line:
+        line = f"{line} {CLAIMED_MARK}"
+    return line
+
+
+def _before_closing_details(base: Sequence[str]) -> int:
+    """Where the ``used:`` line goes: before ``kept:``, ``left alone:``, ``then:`` and ``next:``."""
+    closing = ("kept:", "left alone:", "then:", "next:")
+    for index, detail in enumerate(base):
+        if detail.startswith(closing):
+            return index
+    return len(base)
+
+
+def _usage_details(record: LogRecord) -> list[str]:
+    """A session's usage: the ``usage:`` line last, always marked claimed."""
+    line = f"usage: {usage_line(record.payload)}"
+    if CLAIMED_MARK not in line:
+        line = f"{line} {CLAIMED_MARK}"
+    base = [detail for detail in record.details if not detail.startswith("usage:")]
+    base.append(line)
+    return base
+
+
+def _plain_details(record: LogRecord) -> list[str]:
+    """Any other record: its details as written, a claimed ``used:`` line marked."""
+    if not _claims_used(record):
+        return list(record.details)
+    return [_mark_claimed_used(detail) for detail in record.details]
+
+
+def _mark_claimed_used(detail: str) -> str:
+    """A ``used:`` detail line with the claimed mark added once."""
+    if detail.startswith(f"{USED_FIELD}:") and CLAIMED_MARK not in detail:
+        return f"{detail} {CLAIMED_MARK}"
+    return detail
+
+
+#: The detail printer for each kind of record; any other kind prints plainly.
+_DETAIL_PRINTERS: dict[str, Callable[[LogRecord], list[str]]] = {
+    **dict.fromkeys(USED_LINE_EVENTS, _used_details),
+    "session.usage": _usage_details,
+}
 
 
 def _detail_lines(detail: str, room: int, *, indent: str) -> list[str]:
