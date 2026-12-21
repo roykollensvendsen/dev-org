@@ -487,7 +487,19 @@ dev_org.core.workspace
   -> dev_org.state [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
-  uses (not yet declared)
+  -> dev_org.core.board [module]
+  -> dev_org.core.board_states [module]
+  -> dev_org.core.branches [module]
+  -> dev_org.core.delivery_error [module]
+  -> dev_org.core.labels [module]
+  -> dev_org.core.main_runs [module]
+  -> dev_org.core.red_runs [module]
+  -> dev_org.core.sent_back [module]
+  -> dev_org.core.slice_parser [module]
+  -> dev_org.policy.engine [module]
+  -> dev_org.state.models [module]
+  -> dev_org.state.operation_journal [module]
+  -> dev_org.state.store [module]
 dev_org.gateway.board_read
   -> dev_org.core.board [module]
   -> dev_org.core.delivery_error [module]
