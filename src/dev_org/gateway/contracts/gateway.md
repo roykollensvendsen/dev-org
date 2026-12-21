@@ -9,5 +9,13 @@ The scenario run reads one issue through `dev_org.gateway.scenario_contract`:
 `CaseObservation` and `CaseWatch` (issue #2159). Adding that module raised the
 minor version to 1.1; nothing a consumer relied on changed.
 
+The loop's board reads (issue #2338) use three more names: the file-based
+board `dev_org.gateway.local.LocalBoard` with its adapter
+`dev_org.gateway.local.LocalBoardAdapter`, and
+`dev_org.gateway.dependency_reads.closed_dependency_states`, the state of each
+dependency that is no open issue. The `gh` runner such a read takes is
+`GhRunner` in `dev_org.gateway.protocol`. Adding them raised the minor
+version to 1.2; nothing a consumer relied on changed.
+
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
