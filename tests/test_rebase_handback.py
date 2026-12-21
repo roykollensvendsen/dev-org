@@ -19,6 +19,7 @@ import pytest
 from tests.test_delivery import FakeBoard, FakeGateway, FakeGit
 
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.attempt_run import AttemptRun
 from dev_org.core.rebase_handback import files_with_markers, handback_mandate
 from dev_org.core.workspace import rebase
 
@@ -152,7 +153,7 @@ def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
             step()
         raise _StopAfterRepublishError
 
-    delivery = "dev_org.core.delivery"
+    delivery = "dev_org.core.delivery.attempt_run"
     monkeypatch.setattr(f"{delivery}.hand_back_red_checks", fake_hand_back)
     monkeypatch.setattr(f"{delivery}.refuse_strays", lambda *_a, **_k: None)
     monkeypatch.setattr(f"{delivery}.rewrite_generated", lambda *_a, **_k: [])
@@ -161,15 +162,9 @@ def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
         monkeypatch.setattr(runner, name, lambda *_a, **_k: {})
     task, attempt = _identity()
     with pytest.raises(_StopAfterRepublishError):
-        methodcaller(
-            "_run_attempt",
-            external_id="GH-2152",
-            title="Catch up",
-            issue={"body": "b"},
-            task=task,
-            attempt=attempt,
-            branch=BRANCH,
-        )(runner)
+        methodcaller("_run_attempt", AttemptRun("GH-2152", "Catch up", {"body": "b"}, task, attempt, BRANCH))(
+            runner
+        )
     assert _git(work, "rev-parse", "HEAD").strip() != seen["late"]
     assert _git(work, "merge-base", seen["late"], "HEAD").strip() == seen["late"]
 

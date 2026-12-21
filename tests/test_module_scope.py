@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.attempt_run import AttemptRun
 from dev_org.core.module_scope import (
     ModuleScope,
     ModuleScopeError,
@@ -167,7 +168,7 @@ def _attempt_that_changes(
 
     def run() -> object:
         return runner._run_attempt(  # noqa: SLF001 - the test drives one attempt through the guard
-            external_id="GH-1029", title="t", issue=dict(TUI_ISSUE), task=task, attempt=attempt, branch=branch
+            AttemptRun("GH-1029", "t", dict(TUI_ISSUE), task, attempt, branch)
         )
 
     return run, engine

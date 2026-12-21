@@ -12,6 +12,7 @@ import pytest
 from dev_org.commands import who
 from dev_org.core import maintainers
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.attempt_run import AttemptRun, AttemptRunMixin
 from dev_org.core.workspace import rebase
 from dev_org.state.models import Attempt, Task
 
@@ -183,16 +184,11 @@ def _mandate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str]) 
 
     monkeypatch.setattr(runner, "_retrail", reached)
     task = Task(id="t-GH-7", organization_id="o", project_id="p", external_id="GH-7", title="t")
-    run_attempt = vars(DeliveryRunner)["_run_attempt"]
+    run_attempt = vars(AttemptRunMixin)["_run_attempt"]
     with pytest.raises(_ReachedError):
         run_attempt(
             runner,
-            external_id="GH-7",
-            title="t",
-            issue=issue,
-            task=task,
-            attempt=Attempt(id="a-1", task_id=task.id),
-            branch="devorg-t-GH-7-x",
+            AttemptRun("GH-7", "t", issue, task, Attempt(id="a-1", task_id=task.id), "devorg-t-GH-7-x"),
         )
     return engine.mandate
 
