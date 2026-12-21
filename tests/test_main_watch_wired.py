@@ -105,3 +105,12 @@ def test_a_red_main_holds_the_pick_until_main_is_green() -> None:
     gateway.runs.append(MainRun("h" * 40, T0 + dt.timedelta(minutes=20), green=True))
     assert [i.external_id for i in fetch()] == ["5", "900"]
     assert events[-1][0] == "main.green"
+
+
+def test_a_green_main_is_never_asked_for_its_merges() -> None:
+    """Issue #2542: the merges take half a minute to read and only a red main needs them."""
+    gateway, events, step = _setup(10)
+    gateway.runs = [MainRun("g" * 40, T0, green=True)]
+    gateway.main_merges = lambda: 1 / 0
+    assert [i.external_id for i in step.guard(lambda: [Issue("5")])()] == ["5"]
+    assert not events
