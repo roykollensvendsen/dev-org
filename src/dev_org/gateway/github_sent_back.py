@@ -74,7 +74,7 @@ class ConflictReturnMixin:
 
     def conflict_hunks(self: _Writer, *, pr: str) -> list[str]:
         """PR ``pr``'s real conflicting hunks against main, by a trial rebase in a scratch clone."""
-        found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
+        found = _open_pr(self, pr)
         remote = getattr(self, "_authed_remote", None)
         if found is None or not callable(remote):
             return []
@@ -82,25 +82,42 @@ class ConflictReturnMixin:
 
     def return_to_engine(self: _Writer, *, pr: str, hunks: Sequence[object]) -> bool:
         """Send PR ``pr`` back to the engine that wrote it; False when nothing could."""
-        found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
-        if found is None:
+        found = _open_pr(self, pr)
+        issue = _returnable_issue(found)
+        if found is None or not issue:
             return False
-        issue = _issue_of(str(found.get("branch") or ""))
         head = str(found.get("head_sha") or "")
-        labels = found.get("labels")
-        if not issue or (isinstance(labels, list) and NEEDS_HUMAN_LABEL in labels):
-            return False
         marks = _marks(self.issue_comments(pr))
         if marks and marks[-1] == head:
             return True  # already sent back on this head; the engine has not answered yet
         if len(marks) >= SEND_BACK_LIMIT:
-            self.add_issue_comment(pr, _give_up_note(len(marks)))
-            self.add_issue_label(pr, NEEDS_HUMAN_LABEL)
-            self.add_issue_label(f"GH-{issue}", NEEDS_HUMAN_LABEL)
+            _give_up(self, pr, issue, len(marks))
             return False
         self.add_issue_comment(pr, conflict_note(head, hunks))
         self.add_issue_label(f"GH-{issue}", READY_LABEL)
         return True
+
+
+def _open_pr(writer: _Writer, pr: str) -> dict[str, object] | None:
+    """The open pull request numbered ``pr``, or None."""
+    return next((p for p in writer.list_open_prs() if str(p.get("number")) == str(pr)), None)
+
+
+def _returnable_issue(found: dict[str, object] | None) -> str:
+    """The issue a pull request goes back to; ``""`` with no delivery branch or when it waits for a person."""
+    if found is None:
+        return ""
+    labels = found.get("labels")
+    if isinstance(labels, list) and NEEDS_HUMAN_LABEL in labels:
+        return ""
+    return _issue_of(str(found.get("branch") or ""))
+
+
+def _give_up(writer: _Writer, pr: str, issue: str, rounds: int) -> None:
+    """Stop sending PR ``pr`` back: say why, and put it and its issue in Needs you."""
+    writer.add_issue_comment(pr, _give_up_note(rounds))
+    writer.add_issue_label(pr, NEEDS_HUMAN_LABEL)
+    writer.add_issue_label(f"GH-{issue}", NEEDS_HUMAN_LABEL)
 
 
 def conflict_note(head: str, hunks: Sequence[object]) -> str:
@@ -186,20 +203,26 @@ def unasking_on(gateway: Callable[[], _Releaser]) -> Callable[[str], None]:
 def _sent_back(reader: PullRequestReader, pr: dict[str, object]) -> SentBack | None:
     number = str(pr.get("number") or "")
     head = str(pr.get("head_sha") or "")
-    on_head = [
-        Review(
-            state=str(raw.get("state") or ""),
-            submitted_at=str(raw.get("submitted_at") or ""),
-            body=str(raw.get("body") or ""),
-            author=str(raw.get("user") or ""),
-        )
-        for raw in reader.pr_reviews(pr=number)
-        if head and raw.get("commit_id") == head
-    ]
+    on_head = _reviews_on_head(reader, number, head)
     review = changes_requested(draft=bool(pr.get("draft")), reviews=on_head, last_push_at="", on_head=True)
     if review is not None:
         return SentBack(pr=number, review=review)
     return _conflict_sent_back(reader, number, head)
+
+
+def _reviews_on_head(reader: PullRequestReader, number: str, head: str) -> list[Review]:
+    """The pull request's reviews made on its head commit; none when the head is unknown."""
+    return [_review_of(raw) for raw in reader.pr_reviews(pr=number) if head and raw.get("commit_id") == head]
+
+
+def _review_of(raw: dict[str, object]) -> Review:
+    """One review as GitHub reported it, in the core's shape."""
+    return Review(
+        state=str(raw.get("state") or ""),
+        submitted_at=str(raw.get("submitted_at") or ""),
+        body=str(raw.get("body") or ""),
+        author=str(raw.get("user") or ""),
+    )
 
 
 def _conflict_sent_back(reader: PullRequestReader, number: str, head: str) -> SentBack | None:
