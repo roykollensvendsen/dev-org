@@ -142,6 +142,21 @@ def skipped_here_line(shown: str, reason: str) -> str:
     return f"{SKIPPED_HERE} `{shown}` was skipped: {reason}; CI decides."
 
 
+def ci_waiting_line(lines: Sequence[tuple[int, str]]) -> str | None:
+    """The body line naming the criteria a skip left for CI, or None when there are none (issue #2461).
+
+    ``lines`` holds each criterion's number and evidence line. A skipped
+    criterion stays unticked, and this line says it waits on CI rather than failed.
+    """
+    waiting = [str(n) for n, line in lines if line.startswith(SKIPPED_HERE)]
+    if not waiting:
+        return None
+    word = "criterion" if len(waiting) == 1 else "criteria"
+    return (
+        f"Waiting on CI: {word} {', '.join(waiting)}, skipped on this machine; a retry does not count them."
+    )
+
+
 def unchanged_passed_line(shown: str) -> str:
     """The line for a named test that passed although the branch left it alone (issue #1689).
 
@@ -368,6 +383,7 @@ __all__ = [
     "MeasuredLimit",
     "NamedDocument",
     "VerdictKind",
+    "ci_waiting_line",
     "display_test_name",
     "document_evidence_line",
     "engine_unmet_line",
