@@ -120,44 +120,81 @@ def render_answered_comment(  # noqa: PLR0913 - the answered-comment fields; key
 ) -> str:
     """The ``answered`` comment a carried-out split writes (BOARD-E10)."""
     if proposal.kind == "finish":
-        lead = f"**Answered.** The operator approved finishing #{issue} on {_when(when)}."
-        sentences = [lead]
+        sentences = [f"**Answered.** The operator approved finishing #{issue} on {_when(when)}."]
     else:
-        lead = f"**Answered.** The operator approved the split of #{issue} on {_when(when)}."
-        clauses: list[str] = []
-        for part in proposal.parts:
-            numbers = criteria_numbers_text(part.criteria)
-            if part.part == kept_part:
-                clauses.append(f"#{issue} keeps criteria {numbers}")
-            else:
-                clauses.append(f"the new #{created[part.part]} takes criteria {numbers}")
-        sentences = [
-            lead,
-            ", ".join(clauses[:-1]) + (", and " if len(clauses) > 1 else "") + clauses[-1] + "."
-            if clauses
-            else lead,
-        ]
-    lines = [*sentences, ""]
-    if kept_part is not None:
-        keeps_pr = next((part.keeps_pr for part in proposal.parts if part.part == kept_part), None)
-        shown_pr = keeps_pr if keeps_pr is not None else (pr if proposal.kind == "split" else None)
-        if shown_pr is not None:
-            lines.append(
-                f"The next attempt on #{issue} goes on from the branch of draft pull request #{shown_pr}."
-            )
-    for part in proposal.parts:
-        if part.part == kept_part or part.part not in created:
-            continue
-        waited_on = [created[dep] for dep in part.depends_on_parts if dep in created]
-        waited_on.extend(number for number in part.depends_on)
-        lines.extend(
-            f"#{created[part.part]} depends on #{number}, so it waits until #{number} is merged."
-            for number in waited_on
-        )
+        sentences = _split_sentences(proposal, issue=issue, created=created, kept_part=kept_part, when=when)
+    lines = [
+        *sentences,
+        "",
+        *_kept_branch_lines(proposal, issue=issue, kept_part=kept_part, pr=pr),
+        *_waiting_lines(proposal, created=created, kept_part=kept_part),
+    ]
     if lines[-1] != "":
         lines.append("")
     lines.append(ANSWERED_MARKER)
     return "\n".join(lines) + "\n"
+
+
+def _split_sentences(
+    proposal: SplitProposal, *, issue: int, created: Mapping[int, int], kept_part: int | None, when: datetime
+) -> list[str]:
+    """The approved split's lead, then one sentence naming where each part went."""
+    lead = f"**Answered.** The operator approved the split of #{issue} on {_when(when)}."
+    clauses = [
+        _part_clause(part, issue=issue, created=created, kept_part=kept_part) for part in proposal.parts
+    ]
+    if not clauses:
+        return [lead, lead]
+    return [lead, _joined_with_and(clauses, final=", and ") + "."]
+
+
+def _part_clause(part: SplitPart, *, issue: int, created: Mapping[int, int], kept_part: int | None) -> str:
+    """One part in the answered sentence: the issue keeps it, or a new slice takes it."""
+    numbers = criteria_numbers_text(part.criteria)
+    if part.part == kept_part:
+        return f"#{issue} keeps criteria {numbers}"
+    return f"the new #{created[part.part]} takes criteria {numbers}"
+
+
+def _joined_with_and(items: Sequence[str], *, final: str) -> str:
+    """Items joined by commas, the last one after ``final``: ``a, b and c``."""
+    if len(items) == 1:
+        return items[0]
+    return ", ".join(items[:-1]) + final + items[-1]
+
+
+def _kept_branch_lines(
+    proposal: SplitProposal, *, issue: int, kept_part: int | None, pr: int | None
+) -> list[str]:
+    """The line naming the draft pull request the kept issue goes on from, if any."""
+    if kept_part is None:
+        return []
+    keeps_pr = next((part.keeps_pr for part in proposal.parts if part.part == kept_part), None)
+    shown_pr = keeps_pr if keeps_pr is not None else (pr if proposal.kind == "split" else None)
+    if shown_pr is None:
+        return []
+    return [f"The next attempt on #{issue} goes on from the branch of draft pull request #{shown_pr}."]
+
+
+def _waiting_lines(
+    proposal: SplitProposal, *, created: Mapping[int, int], kept_part: int | None
+) -> list[str]:
+    """One line for each issue a newly created part waits on."""
+    lines: list[str] = []
+    for part in proposal.parts:
+        if part.part != kept_part and part.part in created:
+            lines.extend(_waits_of(part, created=created))
+    return lines
+
+
+def _waits_of(part: SplitPart, *, created: Mapping[int, int]) -> list[str]:
+    """What one new part waits on: its sibling parts first, then the board's issues."""
+    waited_on = [created[dep] for dep in part.depends_on_parts if dep in created]
+    waited_on.extend(part.depends_on)
+    number_of = created[part.part]
+    return [
+        f"#{number_of} depends on #{number}, so it waits until #{number} is merged." for number in waited_on
+    ]
 
 
 # -- the time-out reaction: the split note of BOARD-E8 ---------------------
@@ -214,25 +251,41 @@ def _verdict_lines(verdicts: Sequence[CriterionVerdict]) -> list[str]:
 
 def _part_lines(part: SplitPart, *, issue: int, pr: int | None, priority: int | None) -> list[str]:
     """One proposed part as BOARD-E8 lists it: kept issue, or a new slice."""
-    numbers = criteria_numbers_text(part.criteria)
     if part.issue == issue:
-        lines = _wrap_lines(f"#{issue} keeps criteria {numbers}.", initial="- ", subsequent="  ")
-        shown_pr = part.keeps_pr if part.keeps_pr is not None else pr
-        if shown_pr is not None:
-            lines.extend(
-                _wrap_lines(
-                    f"Its next attempt goes on from the branch of pull request #{shown_pr}.",
-                    initial="  ",
-                    subsequent="  ",
-                )
+        return _kept_part_lines(part, issue=issue, pr=pr)
+    return _new_part_lines(part, priority=priority)
+
+
+def _kept_part_lines(part: SplitPart, *, issue: int, pr: int | None) -> list[str]:
+    """The part the issue keeps, and the pull request its next attempt goes on from."""
+    lines = _wrap_lines(
+        f"#{issue} keeps criteria {criteria_numbers_text(part.criteria)}.", initial="- ", subsequent="  "
+    )
+    shown_pr = part.keeps_pr if part.keeps_pr is not None else pr
+    if shown_pr is not None:
+        lines.extend(
+            _wrap_lines(
+                f"Its next attempt goes on from the branch of pull request #{shown_pr}.",
+                initial="  ",
+                subsequent="  ",
             )
-        return lines
+        )
+    return lines
+
+
+def _depends_text(part: SplitPart) -> str:
+    """What a new part depends on, as a trailing clause, or nothing."""
     depends: list[str] = [f"#{number}" for number in part.depends_on]
     depends.extend(f"part {number}" for number in part.depends_on_parts)
-    depends_text = ""
-    if depends:
-        joined = depends[0] if len(depends) == 1 else ", ".join(depends[:-1]) + f" and {depends[-1]}"
-        depends_text = f", and depends on {joined}"
+    if not depends:
+        return ""
+    return f", and depends on {_joined_with_and(depends, final=' and ')}"
+
+
+def _new_part_lines(part: SplitPart, *, priority: int | None) -> list[str]:
+    """A new slice of the proposal: its criteria, priority, dependencies, title and files."""
+    numbers = criteria_numbers_text(part.criteria)
+    depends_text = _depends_text(part)
     priority_text = f", with priority {priority}" if priority is not None else ""
     lines = _wrap_lines(
         f"- A new slice takes criteria {numbers}{priority_text}{depends_text}:", subsequent="  "
@@ -285,49 +338,66 @@ def render_timeout_split_note(  # noqa: PLR0913 - the note's own facts; keyword-
     BOARD-E16 object rides in a ``json`` fence before the hidden line,
     which is how ``dev-org approve`` reads the newest proposal back.
     """
-    total = len(verdicts)
+    lines = [
+        *_timeout_opening_lines(issue, verdicts=verdicts, proposal=proposal, checks_note=checks_note),
+        "",
+        *_timeout_attempt_lines(issue, pr=pr, attempt=attempt, when=when),
+    ]
+    if verdicts:
+        lines.extend(["", *_verdict_lines(verdicts)])
+    lines.append("")
+    lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=priority))
+    lines.extend(_closing_lines(proposal, issue=issue))
+    return "\n".join(lines) + "\n"
+
+
+def _met_text(verdicts: Sequence[CriterionVerdict]) -> str:
+    """How many criteria were met, marked ``(claimed)`` when none was checked."""
     checked = sum(1 for verdict in verdicts if verdict.kind == "checked")
     claimed = sum(1 for verdict in verdicts if verdict.kind == "claimed")
-    met = checked + claimed
     suffix = " (claimed)" if claimed and not checked else ""
-    opening = f"**Needs you: a split.** #{issue} ran out of time, with {met} of {total} criteria met{suffix}."
-    sentences = [opening]
+    return f"{checked + claimed} of {len(verdicts)} criteria met{suffix}"
+
+
+def _timeout_opening_lines(
+    issue: int,
+    *,
+    verdicts: Sequence[CriterionVerdict],
+    proposal: SplitProposal | None,
+    checks_note: str | None,
+) -> list[str]:
+    """The note's first paragraph: how far the attempt came, and how to answer."""
+    sentences = [f"**Needs you: a split.** #{issue} ran out of time, with {_met_text(verdicts)}."]
     if checks_note:
         sentences.append(_with_full_stop(checks_note))
     if proposal is not None:
         sentences.append(f"Read the proposed split below, then say yes with `dev-org approve {issue}`.")
-    lines = _wrap_lines(" ".join(sentences))
+    return _wrap_lines(" ".join(sentences))
 
-    attempt_sentences: list[str] = []
-    if attempt is not None and when is not None:
-        attempt_sentences.append(f"Attempt {attempt} ran out of time on {_when(when)}.")
-    elif when is not None:
-        attempt_sentences.append(f"It ran out of time on {_when(when)}.")
+
+def _timeout_attempt_lines(
+    issue: int, *, pr: int | None, attempt: int | None, when: datetime | None
+) -> list[str]:
+    """The second paragraph: when the attempt ran out, where its work is kept."""
+    sentences: list[str] = []
+    if when is not None:
+        who = f"Attempt {attempt}" if attempt is not None else "It"
+        sentences.append(f"{who} ran out of time on {_when(when)}.")
     if pr is not None:
-        attempt_sentences.append(f"Its work is kept in draft pull request #{pr}.")
-    attempt_sentences.append(f"Nothing runs on #{issue} before you answer.")
-    lines.append("")
-    lines.extend(_wrap_lines(" ".join(attempt_sentences)))
+        sentences.append(f"Its work is kept in draft pull request #{pr}.")
+    sentences.append(f"Nothing runs on #{issue} before you answer.")
+    return _wrap_lines(" ".join(sentences))
 
-    if verdicts:
-        lines.append("")
-        lines.extend(_verdict_lines(verdicts))
 
-    lines.append("")
-    lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=priority))
-
-    lines.append("")
-    lines.extend(_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`."))
+def _closing_lines(proposal: SplitProposal | None, *, issue: int) -> list[str]:
+    """A split note's end: the other way to split, how to say yes, the JSON, the marker."""
+    lines = ["", *_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`.")]
     if proposal is not None:
-        lines.append("")
-        lines.append("Say yes on the hub:")
-        lines.append("")
-        lines.append(f"    dev-org approve {issue}")
-        lines.append("")
         block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
+        lines.extend(["", "Say yes on the hub:", "", f"    dev-org approve {issue}", ""])
         lines.extend(["```json", *block.splitlines(), "```", ""])
     lines.append(SPLIT_MARKER)
-    return "\n".join(lines) + "\n"
+    return lines
 
 
 def render_ask_split_note(
@@ -350,17 +420,7 @@ def render_ask_split_note(
     lines.extend(_wrap_lines(f"Nothing runs on #{issue} before you answer."))
     lines.append("")
     lines.extend(_proposal_lines(proposal, issue=issue, pr=None, priority=priority))
-    lines.append("")
-    lines.extend(_wrap_lines("To split another way: edit the issues yourself, then take off `needs:split`."))
-    if proposal is not None:
-        lines.append("")
-        lines.append("Say yes on the hub:")
-        lines.append("")
-        lines.append(f"    dev-org approve {issue}")
-        lines.append("")
-        block = json.dumps(proposal_to_dict(proposal), indent=2, ensure_ascii=False)
-        lines.extend(["```json", *block.splitlines(), "```", ""])
-    lines.append(SPLIT_MARKER)
+    lines.extend(_closing_lines(proposal, issue=issue))
     return "\n".join(lines) + "\n"
 
 
