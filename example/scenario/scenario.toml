@@ -3,7 +3,9 @@
 # One issue per fault class the rig met in December, each with the outcome a
 # healthy rig reaches on it. `dev-org scenario reset --repo R --file F` files
 # them in this order. A body may name an earlier case as {issue:<key>}; reset
-# writes that case's issue number there.
+# writes that case's issue number there. A case that should merge names its own
+# key on a `Solution: <key>` line: the scripted engine applies the test
+# project's branch solutions/<key>, whatever number the issue gets.
 #
 # outcome: merged | split | refused | merged-after-retry
 # reason:  required when the outcome is refused; the fault the rig must name.
@@ -17,6 +19,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: add
+Solution: plain
 
 ## Why
 
@@ -44,6 +47,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: subtract
+Solution: same-file-a
 
 ## Why
 
@@ -71,6 +75,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: multiply
+Solution: same-file-b
 
 ## Why
 
@@ -98,6 +103,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: parse
+Solution: chain-first
 
 ## Why
 
@@ -125,6 +131,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: add-text
+Solution: chain-second
 
 ## Why
 
@@ -206,6 +213,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: greet
+Solution: long-title
 
 ## Why
 
@@ -233,6 +241,7 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged"
 body = """
 Short name: build-check
+Solution: ci-only-test
 
 ## Why
 
@@ -260,6 +269,8 @@ labels = ["type:delivery", "prio:2", "ready"]
 outcome = "merged-after-retry"
 body = """
 Short name: cents
+Solution: first-attempt-fails
+Scripted: fail-first
 
 ## Why
 
