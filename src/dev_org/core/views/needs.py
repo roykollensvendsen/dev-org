@@ -186,66 +186,81 @@ def _needs_for(
     return _Needs(bar=f"-- #{issue} needs nothing from you")
 
 
+_Commands = tuple[tuple[str | None, str], ...]
+
+#: How the bar names each kind of need; another kind reads ``a <kind>``.
+_NEED_PHRASES = {
+    "question": "a question",
+    "approval": "an approval",
+    "split": "a split",
+    "stopped": "it stopped",
+}
+
+
+def _ask_field(ask: LogRecord | None, key: str) -> str | None:
+    """One text field of the open ask; None when there is no ask or no such text."""
+    return _payload_str(ask, key) if ask is not None else None
+
+
+def _ask_or(ask: LogRecord | None, kind: str, fallback: str) -> str:
+    """What the open ask asks, or ``fallback`` when nothing is open."""
+    return _ask_sentence(ask, kind) if ask is not None else fallback
+
+
+def _read_first_then(ask: LogRecord | None, label: str, answer: str) -> _Commands:
+    """The ask's own read-first command when it names one, then the answer."""
+    first = _ask_field(ask, "read_first")
+    then: _Commands = ((label, _ask_field(ask, "answer_with") or answer),)
+    return (("read first", first), *then) if first is not None else then
+
+
+def _split_needs(facts: _Facts, issue: int) -> tuple[str, _Commands]:
+    """A proposed split: read it, then say yes."""
+    ask = facts.open_ask
+    sentences = _ask_sentence(ask, "split") if ask is not None else _split_sentence(facts)
+    read_first = _ask_field(ask, "read_first") or f"dev-org show {issue}"
+    answer = _ask_field(ask, "answer_with") or f"dev-org approve {issue}"
+    return sentences, (("read the proposed split", read_first), ("then say yes", answer))
+
+
+def _question_needs(facts: _Facts, issue: int) -> tuple[str, _Commands]:
+    """An open question: answer it, and read what led to it."""
+    ask = facts.open_ask
+    answer = _ask_field(ask, "answer_with") or f'dev-org answer {issue} "<your answer>"'
+    first = _ask_field(ask, "read_first")
+    read: tuple[str | None, str] = ("read what led to it", f"dev-org transcript {issue}")
+    if first is not None:
+        read = ("read first", first)
+    return _ask_or(ask, "question", ""), (("answer with", answer), read)
+
+
+def _approval_needs(facts: _Facts, issue: int) -> tuple[str, _Commands]:
+    """An approval: read first when the ask says so, then approve."""
+    ask = facts.open_ask
+    return _ask_or(ask, "approval", ""), _read_first_then(ask, "then approve", f"dev-org approve {issue}")
+
+
+def _stopped_needs(facts: _Facts, issue: int) -> tuple[str, _Commands]:
+    """Stopped: the attempts are used up, or the operator stopped the delivery."""
+    ask = facts.open_ask
+    kind = facts.need_kind or "question"
+    sentences = _ask_or(ask, kind, f"{facts.failures} of {facts.of_limit} attempts failed.")
+    return sentences, _read_first_then(ask, "deliver it again", f"dev-org deliver {issue}")
+
+
+_NEED_STEPS = {
+    "split": _split_needs,
+    "question": _question_needs,
+    "approval": _approval_needs,
+}
+
+
 def _needs_you(facts: _Facts, issue: int) -> _Needs:
     """The needs block of a delivery that waits on the operator."""
     kind = facts.need_kind or "question"
-    phrase = {
-        "question": "a question",
-        "approval": "an approval",
-        "split": "a split",
-        "stopped": "it stopped",
-    }.get(kind, f"a {kind}")
-    bar = f"-- #{issue} needs you: {phrase}"
-    ask = facts.open_ask
-    if kind == "split":
-        sentences = _ask_sentence(ask, kind) if ask is not None else _split_sentence(facts)
-        read_first = (_payload_str(ask, "read_first") if ask is not None else None) or f"dev-org show {issue}"
-        answer = (_payload_str(ask, "answer_with") if ask is not None else None) or f"dev-org approve {issue}"
-        return _Needs(
-            bar=bar,
-            sentences=sentences,
-            commands=(("read the proposed split", read_first), ("then say yes", answer)),
-        )
-    if kind == "question":
-        sentences = _ask_sentence(ask, kind) if ask is not None else ""
-        answer = (_payload_str(ask, "answer_with") if ask is not None else None) or (
-            f'dev-org answer {issue} "<your answer>"'
-        )
-        question_first = _payload_str(ask, "read_first") if ask is not None else None
-        read_command = (
-            ("read first", question_first)
-            if question_first is not None
-            else ("read what led to it", f"dev-org transcript {issue}")
-        )
-        return _Needs(
-            bar=bar,
-            sentences=sentences,
-            commands=(
-                ("answer with", answer),
-                read_command,
-            ),
-        )
-    if kind == "approval":
-        sentences = _ask_sentence(ask, kind) if ask is not None else ""
-        answer = (_payload_str(ask, "answer_with") if ask is not None else None) or f"dev-org approve {issue}"
-        commands: list[tuple[str | None, str]] = []
-        approval_first = _payload_str(ask, "read_first") if ask is not None else None
-        if approval_first is not None:
-            commands.append(("read first", approval_first))
-        commands.append(("then approve", answer))
-        return _Needs(bar=bar, sentences=sentences, commands=tuple(commands))
-    # stopped: the attempts are used up, or the operator stopped the delivery.
-    if ask is not None:
-        sentences = _ask_sentence(ask, kind)
-    else:
-        sentences = f"{facts.failures} of {facts.of_limit} attempts failed."
-    answer = (_payload_str(ask, "answer_with") if ask is not None else None) or f"dev-org deliver {issue}"
-    stopped_commands: list[tuple[str | None, str]] = []
-    stopped_first = _payload_str(ask, "read_first") if ask is not None else None
-    if stopped_first is not None:
-        stopped_commands.append(("read first", stopped_first))
-    stopped_commands.append(("deliver it again", answer))
-    return _Needs(bar=bar, sentences=sentences, commands=tuple(stopped_commands))
+    bar = f"-- #{issue} needs you: {_NEED_PHRASES.get(kind, f'a {kind}')}"
+    sentences, commands = _NEED_STEPS.get(kind, _stopped_needs)(facts, issue)
+    return _Needs(bar=bar, sentences=sentences, commands=commands)
 
 
 def _split_sentence(facts: _Facts) -> str:
