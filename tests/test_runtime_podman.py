@@ -15,11 +15,11 @@ tests always run.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.podman_needed import needs_podman
 
 from dev_org.runtime import ExecutionBackend, PodmanBackend, RuntimeProfile
 from dev_org.runtime.podman import PodmanError
@@ -29,8 +29,6 @@ if TYPE_CHECKING:
 
 WS = "/tmp/ws"  # noqa: S108 - a test workspace value
 IMAGE = "mirror.gcr.io/library/alpine:latest"
-
-needs_podman = pytest.mark.skipif(shutil.which("podman") is None, reason="podman is not installed")
 
 
 @pytest.fixture(scope="module")
