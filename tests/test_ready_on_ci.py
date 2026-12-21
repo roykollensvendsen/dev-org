@@ -95,6 +95,17 @@ def test_red_ci_keeps_the_draft_and_names_failing_checks() -> None:
     assert events[0][0] == "delivery.ci_red"
 
 
+def test_red_ci_keeps_status_lines_that_say_the_draft_is_not_ready() -> None:
+    old = f"Status: waiting on CI.\n\n{_INTENT}\nCloses #1199\n"
+    gh = OpenDraftGitHub({"tests": "failure"}, old)
+    _, emit = _events()
+    assert look(gh, _draft(), emit) == ready_on_ci.KEPT_DRAFT
+    assert gh.draft
+    assert gh.body.startswith("Status: checks failed.")
+    assert "the change is not ready" in gh.body
+    assert "Kept as a draft" in gh.body
+
+
 def test_unproven_criterion_is_left_alone() -> None:
     reason = waiting_reason(
         criteria={"1": "tests/test_x.py::test_one", "2": None}, local_run_passed=False, changed_files=()
