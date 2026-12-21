@@ -151,29 +151,30 @@ def _loop_context(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 def _needs_count(snapshot: dict[str, Any]) -> int:
     """How many things need the operator in these records."""
-    count = sum(
-        1
-        for issue in _issues(snapshot)
-        if issue.get("state") != "epic" and isinstance(issue.get("needs"), dict)
-    )
+    count = len(_waiting(snapshot))
     if (snapshot.get("loop") or {}).get("needs_operator"):
         count += 1
     return count
 
 
-def _first_need(snapshot: dict[str, Any]) -> dict[str, Any] | None:
-    """The oldest thing that needs the operator, with its kind."""
-    waiting = [
+def _waiting(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    """The issues, epics left out, that have a need waiting on the operator."""
+    return [
         issue
         for issue in _issues(snapshot)
         if issue.get("state") != "epic" and isinstance(issue.get("needs"), dict)
     ]
-    waiting.sort(
-        key=lambda issue: (
-            parse_time((issue.get("needs") or {}).get("since") or issue.get("since")) is None,
-            str((issue.get("needs") or {}).get("since") or issue.get("since")),
-        )
-    )
+
+
+def _need_age_key(issue: dict[str, Any]) -> tuple[bool, str]:
+    """Sort key for a waiting issue: timed needs first, then oldest first."""
+    since = (issue.get("needs") or {}).get("since") or issue.get("since")
+    return (parse_time(since) is None, str(since))
+
+
+def _first_need(snapshot: dict[str, Any]) -> dict[str, Any] | None:
+    """The oldest thing that needs the operator, with its kind."""
+    waiting = sorted(_waiting(snapshot), key=_need_age_key)
     if not waiting:
         return None
     issue = waiting[0]
@@ -296,6 +297,45 @@ def _issue_changed(opened: OpenCode, snapshot: dict[str, Any]) -> dict[str, Any]
 
 #: How step two answers a code it cannot redeem, by the code's status.
 _REDEEM_REFUSALS = {"used": ("nothing", "code_used"), "expired": ("refused", "code_expired")}
+
+
+def _append_log_event(log_path: Path, event: dict[str, Any]) -> None:
+    """Add one event to the log file, starting a fresh log if it is missing or malformed."""
+    log_data: dict[str, Any] = {"events": []}
+    if log_path.exists():
+        loaded = json.loads(log_path.read_text())
+        if isinstance(loaded, dict) and isinstance(loaded.get("events"), list):
+            log_data = loaded
+    log_data["events"] = [*log_data["events"], event]
+    log_path.write_text(json.dumps(log_data, indent=2) + "\n")
+
+
+def _loop_after(action: str, snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The loop as a start or stop leaves it, with nothing waiting on the operator."""
+    new_loop = copy.deepcopy(snapshot.get("loop") or {})
+    new_loop.update(
+        {
+            "state": "running" if action == "start" else "stopped",
+            "since": _iso(now),
+            "at": _iso(now),
+            "needs_operator": False,
+            "needs_asks": None,
+            "cause_spoken": None,
+            "cause_detail": None,
+        }
+    )
+    return new_loop
+
+
+def _write_loop_file(loop_path: Path, new_loop: dict[str, Any]) -> None:
+    """Lay the new loop over what the loop file holds, and write it back."""
+    base_loop: dict[str, Any] = {}
+    if loop_path.exists():
+        loaded_loop = json.loads(loop_path.read_text())
+        if isinstance(loaded_loop, dict):
+            base_loop = loaded_loop
+    base_loop.update(new_loop)
+    loop_path.write_text(json.dumps(base_loop, indent=2) + "\n")
 
 
 class SteerService:
@@ -653,42 +693,15 @@ class SteerService:
         cannot undo them on the next read.
         """
         fixture_dir = self.service.fixture_dir
-        log_path = fixture_dir / "log.json"
-        log_data: dict[str, Any] = {"events": []}
-        if log_path.exists():
-            loaded = json.loads(log_path.read_text())
-            if isinstance(loaded, dict) and isinstance(loaded.get("events"), list):
-                log_data = loaded
-        log_data["events"] = [*log_data["events"], event]
-        log_path.write_text(json.dumps(log_data, indent=2) + "\n")
-
+        _append_log_event(fixture_dir / "log.json", event)
         overlay: dict[str, Any] = {"issues": {}, "loop": None}
         if opened.action == "answer" and opened.issue is not None:
             patch: dict[str, Any] = {"state": "ready", "needs": None, "since": _iso(now)}
             self._patch_issue_file(fixture_dir, opened.issue, patch)
             overlay["issues"][str(opened.issue)] = patch
         if opened.action in ("start", "stop"):
-            loop = snapshot.get("loop") or {}
-            new_loop = copy.deepcopy(loop)
-            new_loop.update(
-                {
-                    "state": "running" if opened.action == "start" else "stopped",
-                    "since": _iso(now),
-                    "at": _iso(now),
-                    "needs_operator": False,
-                    "needs_asks": None,
-                    "cause_spoken": None,
-                    "cause_detail": None,
-                }
-            )
-            loop_path = fixture_dir / "loop.json"
-            if loop_path.exists():
-                loaded_loop = json.loads(loop_path.read_text())
-                base_loop = loaded_loop if isinstance(loaded_loop, dict) else {}
-            else:
-                base_loop = {}
-            base_loop.update(new_loop)
-            loop_path.write_text(json.dumps(base_loop, indent=2) + "\n")
+            new_loop = _loop_after(opened.action, snapshot, now)
+            _write_loop_file(fixture_dir / "loop.json", new_loop)
             overlay["loop"] = new_loop
         if overlay["issues"] or overlay["loop"] is not None:
             self.service.apply_steer_overlay(overlay)
