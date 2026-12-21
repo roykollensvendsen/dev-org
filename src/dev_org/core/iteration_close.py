@@ -40,7 +40,7 @@ from dev_org.core.report import (
     delivery_totals,
     write_report,
 )
-from dev_org.core.report_text import pull_request_body
+from dev_org.core.report.text import pull_request_body
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

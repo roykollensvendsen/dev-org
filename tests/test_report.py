@@ -51,7 +51,7 @@ from dev_org.core.report import (
     report_before,
     write_report,
 )
-from dev_org.core.report_text import (
+from dev_org.core.report.text import (
     ReportTextError,
     pull_request_body,
     render,
