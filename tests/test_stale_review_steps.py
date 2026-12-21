@@ -13,8 +13,8 @@ from dev_org.core.stale_review import ask_again
 
 _LIMIT = 10
 _OLD, _NEW = "a" * 40, "b" * 40
-_BLOCKED = {"user": "roy", "state": "CHANGES_REQUESTED", "commit_id": _OLD}
-_GREEN = {"state": "blocked", "failed_checks": []}
+_BLOCKED: dict[str, object] = {"user": "roy", "state": "CHANGES_REQUESTED", "commit_id": _OLD}
+_GREEN: dict[str, object] = {"state": "blocked", "failed_checks": []}
 _KEY = ("7", _NEW, "roy")
 _REVIEWS, _STATUS, _REQUEST = "pr_reviews", "pr_merge_status", "request_reviewers"
 
@@ -69,6 +69,10 @@ _CASES = {
 }
 
 
+def _refuse(**_: object) -> None:
+    raise OSError
+
+
 def _run(case: _Case) -> tuple[_Gateway, dict[str, object], set[tuple[str, str, str]], list[object]]:
     gateway = _Gateway([_BLOCKED | case.review], _GREEN | case.status, case.refuses)
     snapshot = {"number": "7", "head_sha": _NEW, "blocking_findings": 1} | case.snapshot
@@ -101,3 +105,19 @@ def test_no_function_in_the_stale_review_step_is_over_ten() -> None:
     steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
     assert {"ask_again", "stale_reviewers"} <= steps.keys()
     assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
+
+
+@pytest.mark.parametrize(
+    ("missing", "calls"),
+    [(_REVIEWS, []), (_STATUS, [_REVIEWS]), (_REQUEST, [_REVIEWS, _STATUS])],
+)
+@pytest.mark.parametrize("broken", [None, _refuse])
+def test_a_gateway_that_cannot_answer_asks_nobody(missing: str, calls: list[str], broken: object) -> None:
+    gateway = _Gateway([_BLOCKED], _GREEN, refuses=False)
+    setattr(gateway, missing, broken)
+    asked = set[tuple[str, str, str]]()
+    snapshot: dict[str, object] = {"number": "7", "head_sha": _NEW, "blocking_findings": 1}
+    (after,) = ask_again([snapshot], gateway, None, asked)
+    assert gateway.calls == calls
+    assert after.get("review_stale", False) is (_REVIEWS in calls)
+    assert asked == set()
