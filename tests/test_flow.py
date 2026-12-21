@@ -9,12 +9,16 @@ is reported as unknown and rendered as such, not as a zero.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 import types
 from datetime import UTC, datetime, timedelta
 
 from dev_org import cli_shell
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import flow as flow_cmd
 from dev_org.core.flow import FlowView
+from dev_org.core.flow import events as events_module
 from dev_org.core.flow.events import CheckTime, check_time
 from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
 from dev_org.state.store import InMemoryStore
@@ -444,3 +448,11 @@ def test_a_recorded_trace_keeps_the_stage_and_wait_sums_it_always_gave() -> None
         "entered_at": datetime(2026, 12, 2, 8, 50, tzinfo=UTC),
     }
     assert rows["merged"]["count_now"] == 0
+
+
+def test_no_flow_event_function_is_over_complexity_ten() -> None:
+    """Every function that sums the flow view stays at complexity 10 or less (issue #2557)."""
+    source = pathlib.Path(events_module.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    over = [node.name for node in functions if complexity(node) > 10]
+    assert over == []
