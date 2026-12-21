@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.views.issue_state import issue_state, local_time
+from dev_org.core.views.issue_state import local_time
+from dev_org.core.views.needs_facts import _facts, _issue_records, _payload_str
 from dev_org.core.views.text import clean_text
 from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
@@ -23,32 +24,13 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
     from dev_org.core.log import LogRecord
+    from dev_org.core.views.needs_facts import _Facts
 
 #: A pause with one of these reasons needs the operator (TMUX-R17, TMUX-R22).
 PAUSE_NEEDS_OPERATOR = frozenset({"no_credit", "no_access"})
 
 _FAILED_TEXT = re.compile(r"^attempt \d+ after [^:]+: (.*)$")
-_PR_TEXT = re.compile(r"#(\d+)")
 _WHEN_MERGES = re.compile(r"when #(\d+) merges")
-
-
-@dataclass(frozen=True)
-class _Facts:
-    """What one issue's records, and the loop's, say about the delivery."""
-
-    state: str
-    need_kind: str | None
-    started: LogRecord | None
-    finished: LogRecord | None
-    open_ask: LogRecord | None
-    current_attempt: int | None
-    failures: int
-    of_limit: int
-    pr_number: int | None
-    protected: bool
-    engine_done: bool
-    pause: LogRecord | None
-    loop_stopped: bool
 
 
 @dataclass(frozen=True)
@@ -60,168 +42,9 @@ class _Needs:
     commands: tuple[tuple[str | None, str], ...] = ()
 
 
-def _payload_str(record: LogRecord, key: str) -> str | None:
-    """One payload field as text, cleaned; None when it is not text or is empty."""
-    value = record.payload.get(key)
-    if not isinstance(value, str):
-        return None
-    text = clean_text(value).strip()
-    return text or None
-
-
-def _payload_int(record: LogRecord, key: str) -> int | None:
-    """One payload field as a whole number; None when it is not one."""
-    value = record.payload.get(key)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
 def _at(record: LogRecord, read_at: datetime) -> datetime | None:
     """A record's time in the zone the window names."""
     return local_time(record.occurred_at, read_at.tzinfo)
-
-
-def _issue_records(records: Sequence[LogRecord], issue: int) -> list[LogRecord]:
-    """One issue's own records, in log order."""
-    return [record for record in records if record.issue == issue]
-
-
-def _open_ask(issue_records: Sequence[LogRecord]) -> LogRecord | None:
-    """The newest unanswered ``NEEDS YOU`` of the issue, if one waits."""
-    answered = {
-        record.payload.get("asked_event")
-        for record in issue_records
-        if record.event_type == "operator.answered"
-    }
-    open_asks = [
-        record
-        for record in issue_records
-        if record.event_type == "operator.asked" and record.event_id not in answered
-    ]
-    return open_asks[-1] if open_asks else None
-
-
-def _loop_pause(records: Sequence[LogRecord]) -> LogRecord | None:
-    """The open ``LOOP PAUSED`` record, if the loop stands paused."""
-    pause: LogRecord | None = None
-    for record in records:
-        if record.event_type == "loop.paused":
-            pause = record
-        elif record.event_type in {"loop.resumed", "loop.stopped"}:
-            pause = None
-    return pause
-
-
-def _loop_stopped(records: Sequence[LogRecord]) -> bool:
-    """Whether the loop stands stopped, as the operator asked."""
-    stopped = False
-    for record in records:
-        if record.event_type == "loop.started":
-            stopped = False
-        elif record.event_type == "loop.stopped":
-            stopped = True
-    return stopped
-
-
-def _pr_number(issue_records: Sequence[LogRecord]) -> int | None:
-    """The pull request number the newest ``PR opened`` names."""
-    for record in reversed(issue_records):
-        if record.event_type != "pr.opened":
-            continue
-        number = _payload_int(record, "pr")
-        if number is not None:
-            return number
-        match = _PR_TEXT.search(record.text)
-        return int(match.group(1)) if match is not None else None
-    return None
-
-
-def _is_protected(issue_records: Sequence[LogRecord]) -> bool:
-    """Whether a pull request of the issue waits on a protected class."""
-    for record in issue_records:
-        if record.event_type == "pr.blocked" and _payload_str(record, "reason") == "protected":
-            return True
-        labels = record.payload.get("labels") if record.event_type == "pr.opened" else None
-        if isinstance(labels, list) and any(
-            isinstance(label, str) and "protected" in label for label in labels
-        ):
-            return True
-    return False
-
-
-def _failures_of(
-    started: LogRecord | None, issue_records: Sequence[LogRecord], current: int | None
-) -> tuple[int, int]:
-    """The failed attempts counted apart, and the limit they count against.
-
-    The count is the failures the current attempt's start recorded, plus
-    its own failed end when it has one; the finished records of the whole
-    delivery say the same, and the larger reading stands so a fixture that
-    carries only the start still counts right (the vocabulary).
-    """
-    of_limit = _payload_int(started, "of") if started is not None else None
-    finished = [record for record in issue_records if record.event_type == "delivery.finished"]
-    latest = finished[-1] if finished else None
-    base = (_payload_int(started, "failures") or 0) if started is not None else 0
-    own = (
-        1
-        if latest is not None and latest.payload.get("outcome") == "failed" and latest.attempt == current
-        else 0
-    )
-    counted = sum(1 for record in finished if record.payload.get("outcome") == "failed")
-    return max(base + own, counted), of_limit or 3
-
-
-def _facts(records: Sequence[LogRecord], issue_records: Sequence[LogRecord], *, read_at: datetime) -> _Facts:
-    """The state of one delivery, from its records and the loop's."""
-    started_records = [record for record in issue_records if record.event_type == "delivery.started"]
-    started = started_records[-1] if started_records else None
-    current = started.attempt if started is not None else None
-    if current is None:
-        attempts = [record.attempt for record in issue_records if record.attempt is not None]
-        current = attempts[-1] if attempts else None
-    finished_records = [record for record in issue_records if record.event_type == "delivery.finished"]
-    finished = finished_records[-1] if finished_records else None
-    failures, of_limit = _failures_of(started, issue_records, current)
-    ask = _open_ask(issue_records)
-    engine_done = any(
-        record.event_type == "session.ended" and record.attempt == current for record in issue_records
-    )
-    base = issue_state(issue_records, read_at=read_at) if issue_records else "ready"
-    need_kind: str | None = None
-    if any(record.event_type in {"pr.merged", "issue.closed"} for record in issue_records):
-        state = "done"
-    elif ask is not None:
-        need_kind = _payload_str(ask, "kind") or "question"
-        state = "partial" if need_kind == "split" else "needs you"
-    elif finished is not None and finished.payload.get("outcome") == "partial":
-        state, need_kind = "partial", "split"
-    elif (
-        base == "failed"
-        and failures >= of_limit
-        and finished is not None
-        and finished.payload.get("outcome") == "failed"
-    ):
-        # Three of three failed: needs you, of the kind stopped (the vocabulary).
-        state, need_kind = "needs you", "stopped"
-    elif base == "partial":
-        state, need_kind = "partial", "split"
-    else:
-        state = base
-    return _Facts(
-        state=state,
-        need_kind=need_kind,
-        started=started,
-        finished=finished,
-        open_ask=ask,
-        current_attempt=current,
-        failures=failures,
-        of_limit=of_limit,
-        pr_number=_pr_number(issue_records),
-        protected=_is_protected(issue_records),
-        engine_done=engine_done,
-        pause=_loop_pause(records),
-        loop_stopped=_loop_stopped(records),
-    )
 
 
 def needs_kind(records: Sequence[LogRecord], issue: int, *, read_at: datetime) -> str | None:
