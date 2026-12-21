@@ -14,6 +14,7 @@ and the pull request is told the pictures are missing.
 from __future__ import annotations
 
 import base64
+import json
 import re
 import shlex
 import subprocess
@@ -239,6 +240,56 @@ class AfterDelivery:
                         self.trace({"event": "pr_shots_tree_left", "pr": pr, "path": str(tree)})
 
 
+def side_texts(checkout: Path, out: Path, runner: Runner) -> dict[str, str]:
+    """The text of each screen as drawn by the code in ``checkout``, from the same fixed demo trace."""
+    runner([*PYTHON, "-m", "dev_org.tui.shots", "--texts", str(out)], checkout)
+    loaded = json.loads(out.read_text(encoding="utf-8"))
+    if not isinstance(loaded, dict):
+        msg = "the screens' text is not a mapping"
+        raise TypeError(msg)
+    return {str(name): str(text) for name, text in loaded.items()}
+
+
+@dataclass(frozen=True)
+class ScreenTexts:
+    """Render every screen on main and on a PR's head, in a throwaway clone (issue #2332).
+
+    The merge pass compares the two sides; a PR whose screens draw the same
+    text needs no person's likeness check. Any failure raises, and the
+    caller then keeps the PR held.
+    """
+
+    remote: str
+    git: Callable[..., None]
+    git_in: Callable[..., None]
+    run: Runner
+
+    def __call__(self, pr: str) -> dict[str, dict[str, str]]:
+        """``{"main": {screen: text}, "head": {screen: text}}`` for pull request ``pr``.
+
+        Every failure, a timed-out render included, is raised as a RuntimeError,
+        which the merge pass reads as "not rendered" and keeps the hold.
+        """
+        try:
+            return self._render(pr.removeprefix("#"))
+        except FAILURES as error:
+            msg = f"screens of PR #{pr} not rendered: {type(error).__name__}: {error}"
+            raise RuntimeError(msg) from error
+
+    def _render(self, number: str) -> dict[str, dict[str, str]]:
+        with tempfile.TemporaryDirectory(prefix="dev-org-likeness-") as tmp:
+            root = Path(tmp)
+            clone = str(root / "repo")
+            self.git("clone", "--no-checkout", self.remote, clone)
+            self.git_in(clone, "fetch", "origin", "main", f"pull/{number}/head:likeness-head")
+            sides: dict[str, dict[str, str]] = {}
+            for side, ref in (("main", "origin/main"), ("head", "likeness-head")):
+                tree = root / side
+                self.git_in(clone, "worktree", "add", "--detach", str(tree), ref)
+                sides[side] = side_texts(tree, root / f"{side}.json", self.run)
+            return sides
+
+
 class GitHubShotsHost:
     """Put a picture on the pictures branch through GitHub's contents API."""
 
@@ -284,6 +335,16 @@ class GitHubShotsMixin:
 
         def pr_file_changes(self, *, pr: str) -> list[dict[str, str]]:
             """Each changed file of a pull request."""
+
+        def _authed_remote(self) -> str: ...
+        @staticmethod
+        def _run_git(*args: str) -> None: ...
+        @staticmethod
+        def _run_git_in(folder: str, *args: str) -> None: ...
+
+    def screen_texts(self, *, pr: str) -> dict[str, dict[str, str]]:
+        """The text of every screen on main and on ``pr``'s head, for the likeness gate (issue #2332)."""
+        return ScreenTexts(self._authed_remote(), self._run_git, self._run_git_in, self._run_quoted)(pr)
 
     def after_delivery(self, checkout: Path, trace: Trace) -> AfterDelivery:
         """The step that posts the pictures after a delivery from ``checkout``."""
