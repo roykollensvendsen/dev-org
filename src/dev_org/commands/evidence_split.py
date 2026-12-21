@@ -74,20 +74,25 @@ def delivery_ending_evidence(
         if record.get("event_type") != "delivery.ended" or not external_id.isdigit():
             continue
         payload = record.get("payload")
-        facts = payload if isinstance(payload, dict) else {}
-        reason = str(facts.get("reason") or "")
-        unfinished = bool(facts.get("draft")) or bool(facts.get("partial"))
-        on_step = not unfinished and split_evidence.names_dev_org_step(reason)
-        if not unfinished and not on_step and not facts.get("pr_opened"):
-            continue
-        ending = split_evidence.AttemptEnding(
-            finished=not (unfinished or on_step),
-            unmet=_ints(facts.get("unmet")),
-            owner_run=_ints(facts.get("owner_run")),
-            reason=reason,
-        )
-        endings.setdefault(external_id, []).append(ending)
+        ending = _ending_of(payload if isinstance(payload, dict) else {})
+        if ending is not None:
+            endings.setdefault(external_id, []).append(ending)
     return endings
+
+
+def _ending_of(facts: Mapping[str, object]) -> split_evidence.AttemptEnding | None:
+    """One ``delivery.ended`` payload as an ending, or ``None`` when it says nothing about size."""
+    reason = str(facts.get("reason") or "")
+    unfinished = bool(facts.get("draft")) or bool(facts.get("partial"))
+    on_step = not unfinished and split_evidence.names_dev_org_step(reason)
+    if not (unfinished or on_step or facts.get("pr_opened")):
+        return None
+    return split_evidence.AttemptEnding(
+        finished=not (unfinished or on_step),
+        unmet=_ints(facts.get("unmet")),
+        owner_run=_ints(facts.get("owner_run")),
+        reason=reason,
+    )
 
 
 def time_split_issues(
