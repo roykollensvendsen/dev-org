@@ -198,31 +198,38 @@ def _lane_facts(
     identity), the attempt keeps the historical reading: a ``running`` attempt
     is treated as live, so an unreadable log never silently hides running work.
     """
-    if store is None or attempt is None:
-        return True, None, None, None, None, None
-    try:
-        events = store.events_for_attempt(attempt.id)
-    except Exception:  # noqa: BLE001 - an unreadable log falls back to "running"
-        return True, None, None, None, None, None
+    events = _events_or_none(store, attempt)
     if not events:
         return True, None, None, None, None, None
     live, lane = _newest_lane(events)
-    agent: str | None = None
-    node: str | None = None
-    model: str | None = None
-    pr: str | None = None
+    found: dict[str, str | None] = {"agent": None, "node": None, "model": None, "pr": None}
     for event in events:
-        payload = event.payload if isinstance(event.payload, dict) else {}
-        if event.event_type == "session.started":
-            if event.source:
-                agent = str(event.source)
-            if isinstance(payload.get("model"), str):
-                model = str(payload["model"])
-            if isinstance(payload.get("node"), str):
-                node = str(payload["node"])
-        elif event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
-            pr = str(payload["pr"])
-    return live, lane, agent, node, model, pr
+        _read_event(event, found)
+    return live, lane, found["agent"], found["node"], found["model"], found["pr"]
+
+
+def _events_or_none(store: Store | None, attempt: Attempt | None) -> list[Event] | None:
+    """The attempt's logged events, or None when the log cannot say."""
+    if store is None or attempt is None:
+        return None
+    try:
+        return store.events_for_attempt(attempt.id)
+    except Exception:  # noqa: BLE001 - an unreadable log falls back to "running"
+        return None
+
+
+def _read_event(event: Event, found: dict[str, str | None]) -> None:
+    """Note what one event says about where its lane runs, newest last."""
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    if event.event_type == "pr.opened" and isinstance(payload.get("pr"), (int, str)):
+        found["pr"] = str(payload["pr"])
+    if event.event_type != "session.started":
+        return
+    if event.source:
+        found["agent"] = str(event.source)
+    for key in ("model", "node"):
+        if isinstance(payload.get(key), str):
+            found[key] = str(payload[key])
 
 
 def _settle(store: Store | None, attempt: Attempt, *, now: datetime) -> tuple[Attempt, bool]:
