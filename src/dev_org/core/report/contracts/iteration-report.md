@@ -1,4 +1,7 @@
-# Contract `iteration-report`, version 1
+# Contract `iteration-report`, version 1.1
+
+Version 1.1 drops the printed page's old address, `report_text` beside
+this folder (issue #2249); the names and their behaviour are unchanged.
 
 Provided by `dev_org.core.report` (MOD-R9). Form: a Python module.
 
