@@ -138,34 +138,33 @@ class IssueFacts:
         return self.attempt_stopped and "needs:human" in self.labels and self.ask is None
 
 
-def state_of(facts: IssueFacts, *, now: datetime) -> str | None:  # noqa: C901, PLR0911 - the twelve rows of BOARD-R18 in order
+#: The rows of BOARD-R18 in order: a test of the facts and the state it gives.
+#: A state of None means the issue has no card (BOARD-R2).
+_STATE_RULES: tuple[tuple[Callable[[IssueFacts, datetime], bool], str | None], ...] = (
+    (lambda f, _now: f.is_epic, None),
+    (lambda f, _now: f.closed and not f.closed_by_merge, None),
+    (lambda f, _now: f.closed_by_merge, "done"),
+    (lambda f, now: f.attempt_under_way and _is_fresh(f.last_life, now), "running"),
+    (lambda f, _now: f.attempt_under_way, "quiet"),
+    (lambda f, _now: "needs:split" in f.labels, "partial"),
+    (lambda f, _now: "needs:human" in f.labels, "needs you"),
+    (lambda f, _now: f.pr_open and not f.pr_draft and not f.pr_checks_failed, "checking"),
+    (lambda f, _now: f.attempt_stopped and f.loop_paused_or_stopped, "waiting"),
+    (lambda f, _now: f.ready and f.attempt_failed and f.attempts_left, "failed"),
+    (lambda f, _now: f.ready, "ready"),
+)
+
+
+def state_of(facts: IssueFacts, *, now: datetime) -> str | None:
     """The issue's state: the first row of BOARD-R18 that holds, or None.
 
     None means the issue has no card: an epic, or an issue closed without a
-    merge (BOARD-R2). The order of the checks is the order of the table.
+    merge (BOARD-R2). The rows are tried in the order of the table, and an
+    issue no row holds for is waiting.
     """
-    if facts.is_epic:
-        return None
-    if facts.closed and not facts.closed_by_merge:
-        return None
-    if facts.closed_by_merge:
-        return "done"
-    if facts.attempt_under_way and _is_fresh(facts.last_life, now):
-        return "running"
-    if facts.attempt_under_way:
-        return "quiet"
-    if "needs:split" in facts.labels:
-        return "partial"
-    if "needs:human" in facts.labels:
-        return "needs you"
-    if facts.pr_open and not facts.pr_draft and not facts.pr_checks_failed:
-        return "checking"
-    if facts.attempt_stopped and facts.loop_paused_or_stopped:
-        return "waiting"
-    if facts.ready and facts.attempt_failed and facts.attempts_left:
-        return "failed"
-    if facts.ready:
-        return "ready"
+    for holds, state in _STATE_RULES:
+        if holds(facts, now):
+            return state
     return "waiting"
 
 
@@ -219,55 +218,95 @@ def _ask(ask: str | None) -> str:
     return words[: ASK_LIMIT - 1].rstrip() + "…"
 
 
-def now_of(  # noqa: C901, PLR0911, PLR0912 - one branch per form of BOARD-R19
-    facts: IssueFacts, state: str, *, now: datetime, next_pick: bool = False
-) -> str:
+def _when(moment: datetime | None, now: datetime) -> str:
+    """A time as BOARD-R19 writes it, or ``?`` when it is unknown."""
+    return clock_at(moment, now=now) if moment is not None else "?"
+
+
+def _pr(number: str | None, *, missing: str) -> str:
+    """``PR #N``, or ``missing`` when there is no number."""
+    return f"PR #{number}" if number else missing
+
+
+def _running_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
+    """Running: since its start, or on after the loop was stopped."""
+    if facts.loop_stopped:
+        return "on after the stop,", f"attempt {facts.attempt}"
+    return "since", f"{_when(facts.started_at, now)}, attempt {facts.attempt}"
+
+
+def _quiet_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
+    """Quiet: since the last sign of life."""
+    return "since", f"{_when(facts.last_life, now)}, attempt {facts.attempt}"
+
+
+def _checking_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
+    """Checking: since when, and which pull request."""
+    return "since", f"{_when(facts.started_at, now)}, {_pr(facts.pr_number, missing='a pull request')}"
+
+
+def _needs_you_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
+    """Needs you: the question, or that the operator stopped the attempt."""
+    ask = facts.ask
+    if ask is None and facts.stopped_by_operator():
+        ask = f"stopped by you at {_when(facts.failed_at, now)}"
+    return ":", _ask(ask)
+
+
+def _partial_line(facts: IssueFacts, _now: datetime) -> tuple[str, str]:
+    """Partial: the issue must be split, with its pull request if any."""
+    pr = f", PR #{facts.partial_pr}" if facts.partial_pr else ""
+    return ":", f"must be split{pr}"
+
+
+def _failed_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
+    """Failed: when, and the cause."""
+    return "at", f"{_when(facts.failed_at, now)}: {facts.failure_cause or 'the attempt failed'}"
+
+
+def _ready_line(facts: IssueFacts, _now: datetime) -> tuple[str, str]:
+    """Ready: what holds it, else its priority, else just ready."""
+    if facts.priority is None:
+        return ",", facts.hold or "ready"
+    return ",", facts.hold if facts.hold is not None else f"priority {facts.priority}"
+
+
+def _waiting_line(facts: IssueFacts, _now: datetime) -> tuple[str, str]:
+    """Waiting: for an issue or the loop, or on a gate's words."""
+    reason = facts.wait_reason
+    if reason is None:
+        reason = "the loop to start again" if facts.loop_paused_or_stopped else "its turn"
+    if reason.startswith(("#", "the ")):
+        return "for", reason
+    return ":", reason
+
+
+def _done_line(facts: IssueFacts, now: datetime) -> tuple[str, str]:
+    """Done: the merged pull request and when it merged."""
+    return ":", f"{_pr(facts.merged_pr, missing='its pull request')} merged at {_when(facts.merged_at, now)}"
+
+
+#: One form of BOARD-R19 per state: the words after the state word, and the rest.
+_NOW_FORMS: dict[str, Callable[[IssueFacts, datetime], tuple[str, str]]] = {
+    "running": _running_line,
+    "quiet": _quiet_line,
+    "checking": _checking_line,
+    "needs you": _needs_you_line,
+    "partial": _partial_line,
+    "failed": _failed_line,
+    "ready": _ready_line,
+    "waiting": _waiting_line,
+    "done": _done_line,
+}
+
+
+def now_of(facts: IssueFacts, state: str, *, now: datetime, next_pick: bool = False) -> str:
     """The ``Now`` line of one state, in the forms and limit of BOARD-R19."""
-    mark = STATE_MARK[state]
-    word = state
-    if state == "running":
-        if facts.loop_stopped:
-            return fit_now(f"{mark} {word} on after the stop,", f"attempt {facts.attempt}")
-        when = clock_at(facts.started_at, now=now) if facts.started_at else "?"
-        return fit_now(f"{mark} {word} since", f"{when}, attempt {facts.attempt}")
-    if state == "quiet":
-        when = clock_at(facts.last_life, now=now) if facts.last_life else "?"
-        return fit_now(f"{mark} {word} since", f"{when}, attempt {facts.attempt}")
-    if state == "checking":
-        when = clock_at(facts.started_at, now=now) if facts.started_at else "?"
-        pr = f"PR #{facts.pr_number}" if facts.pr_number else "a pull request"
-        return fit_now(f"{mark} {word} since", f"{when}, {pr}")
-    if state == "needs you":
-        ask = facts.ask
-        if ask is None and facts.attempt_stopped and facts.stopped_by_operator():
-            when = clock_at(facts.failed_at, now=now) if facts.failed_at else "?"
-            ask = f"stopped by you at {when}"
-        return fit_now(f"{mark} {word}:", _ask(ask))
-    if state == "partial":
-        pr = f", PR #{facts.partial_pr}" if facts.partial_pr else ""
-        return fit_now(f"{mark} {word}:", f"must be split{pr}")
-    if state == "failed":
-        when = clock_at(facts.failed_at, now=now) if facts.failed_at else "?"
-        cause = facts.failure_cause or "the attempt failed"
-        return fit_now(f"{mark} {word} at", f"{when}: {cause}")
-    if state == "ready":
-        what = f"priority {facts.priority}" if facts.priority is not None else facts.hold or "ready"
-        if facts.hold is not None and facts.priority is not None:
-            what = facts.hold
-        if next_pick:
-            what = f"{what}, next to be picked"
-        return fit_now(f"{mark} {word},", what)
-    if state == "waiting":
-        reason = facts.wait_reason
-        if reason is None:
-            reason = "the loop to start again" if facts.loop_paused_or_stopped else "its turn"
-        if reason.startswith(("#", "the ")):
-            return fit_now(f"{mark} {word} for", reason)
-        return fit_now(f"{mark} {word}:", reason)
-    # done
-    pr = f"PR #{facts.merged_pr}" if facts.merged_pr else "its pull request"
-    when = clock_at(facts.merged_at, now=now) if facts.merged_at else "?"
-    return fit_now(f"{mark} {word}:", f"{pr} merged at {when}")
+    joint, rest = _NOW_FORMS[state](facts, now)
+    if next_pick and state == "ready":
+        rest = f"{rest}, next to be picked"
+    separator = "" if joint in (":", ",") else " "
+    return fit_now(f"{STATE_MARK[state]} {state}{separator}{joint}", rest)
 
 
 # --------------------------------------------------------------------------
