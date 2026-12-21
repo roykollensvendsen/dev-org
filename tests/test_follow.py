@@ -12,13 +12,19 @@ start and end lines with the reason on each, and no progress line.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from dev_org import cli
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.follow.trace_tail import TraceTail
 from dev_org.loop_wiring import merge_pass
 from dev_org.sinks.records import log_store
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _picked(issue: int, title: str) -> dict[str, object]:
@@ -151,3 +157,41 @@ def test_the_loop_merge_pass_reaches_the_log_store(tmp_path, monkeypatch) -> Non
     assert [record.event_type for record in records] == ["pr.merged"]
     assert records[0].payload["pr"] == 733
     assert records[0].payload["merge_commit"] == "abcdef0123456789abcdef0123456789abcdef01"
+
+
+def _trace_line(kind: str, issue: int, at: datetime) -> bytes:
+    """One trace line, as the loop writes it, ending in a newline."""
+    record = {"event_type": kind, "task_id": f"t-GH-{issue}", "occurred_at": at.isoformat()}
+    return (json.dumps(record) + "\n").encode()
+
+
+def _kinds(records: list[dict[str, object]]) -> list[tuple[object, object]]:
+    """Each record's kind and task, in order."""
+    return [(r["event_type"], r["task_id"]) for r in records]
+
+
+def test_trace_tail_reads_only_new_whole_records(tmp_path: Path) -> None:
+    """The view's trace read sees growth, rotation and a cut-off last line (issue #2437).
+
+    A read after the trace grows adds only the new records; a line still being
+    written waits for the read after it is finished; a rotated trace is read
+    again from the top, so nothing from the old file stays behind.
+    """
+    now = datetime(2026, 12, 21, 12, tzinfo=UTC)
+    trace = tmp_path / "trace.jsonl"
+    trace.write_bytes(_trace_line("task.progress", 1, now))
+    tail = TraceTail(trace)
+    assert _kinds(tail.read(now)) == [("task.progress", "t-GH-1")]
+
+    whole = _trace_line("task.progress", 2, now)
+    with trace.open("ab") as handle:
+        handle.write(whole + whole[:10])  # the trace grew, and its last line is cut off
+    assert _kinds(tail.read(now)) == [("task.progress", "t-GH-1"), ("task.progress", "t-GH-2")]
+
+    with trace.open("ab") as handle:
+        handle.write(whole[10:])  # the cut-off line is finished
+    assert _kinds(tail.read(now))[-1] == ("task.progress", "t-GH-2")
+    assert len(tail.read(now)) == 3
+
+    trace.write_bytes(_trace_line("loop.picked", 3, now))  # rotated: a new, shorter file
+    assert _kinds(tail.read(now)) == [("loop.picked", "t-GH-3")]

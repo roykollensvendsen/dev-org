@@ -103,49 +103,75 @@ class TraceTail:
                     self.open[number] = record
                 else:
                     self.open.pop(number, None)
-        moment = _moment(record)
-        if moment is not None and moment >= midnight:
+        if _since(record, midnight):
             self.today.append(record)
 
     def read(self, now: datetime) -> list[Record]:
         """Today's records plus the start of each delivery still running, oldest first."""
         midnight = _midnight(now)
-        if self.midnight is not None and midnight != self.midnight:
-            self.today = [r for r in self.today if (m := _moment(r)) is not None and m >= midnight]
-        self.midnight = midnight
+        self._turn_day(midnight)
         try:
             size = self.path.stat().st_size
         except OSError:
             self._restart()
             return []
         if size < self.offset:
-            self._restart()
+            self._restart()  # the trace was rotated or cut short: read it again from the top
         if size > self.offset:
-            with self.path.open("rb") as handle:
-                handle.seek(self.offset)
-                chunk = handle.read(size - self.offset)
-            end = chunk.rfind(b"\n") + 1  # a line still being written waits for the next read
-            self.offset += end
-            dates = _dates(midnight, now)
-            for line in chunk[:end].splitlines():
-                # Most of a long trace is older days; only lines that may matter are parsed.
-                if (
-                    b"delivery." not in line
-                    and b"loop.picked" not in line
-                    and not any(d in line for d in dates)
-                ):
-                    continue
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError, UnicodeDecodeError:
-                    continue
-                if isinstance(record, dict):
-                    self._keep(record, midnight)
+            self._take(self._whole_lines(size), midnight, _dates(midnight, now))
+        return [*self._running(now), *self.today]
+
+    def _turn_day(self, midnight: datetime) -> None:
+        """Drop the records of a day that has ended since the last read."""
+        if self.midnight is not None and midnight != self.midnight:
+            self.today = [r for r in self.today if _since(r, midnight)]
+        self.midnight = midnight
+
+    def _whole_lines(self, size: int) -> list[bytes]:
+        """The whole lines appended since the last read; a line still being written waits."""
+        with self.path.open("rb") as handle:
+            handle.seek(self.offset)
+            chunk = handle.read(size - self.offset)
+        end = chunk.rfind(b"\n") + 1
+        self.offset += end
+        return chunk[:end].splitlines()
+
+    def _take(self, lines: list[bytes], midnight: datetime, dates: tuple[bytes, ...]) -> None:
+        """Keep each line that parses to a record the screens may need."""
+        for line in lines:
+            record = _parse(line, dates)
+            if record is not None:
+                self._keep(record, midnight)
+
+    def _running(self, now: datetime) -> list[Record]:
+        """The start of each delivery still open, recent enough, and not already in today's."""
         today = {id(r) for r in self.today}
         since = now - STALE_START
-        older = [
-            r
-            for r in self.open.values()
-            if id(r) not in today and (m := _moment(r)) is not None and m >= since
-        ]
-        return [*older, *self.today]
+        return [r for r in self.open.values() if id(r) not in today and _since(r, since)]
+
+
+def _since(record: Record, moment: datetime) -> bool:
+    """Whether a record carries a time at or after a moment."""
+    found = _moment(record)
+    return found is not None and found >= moment
+
+
+def _may_matter(line: bytes, dates: tuple[bytes, ...]) -> bool:
+    """Whether a line can be a delivery's start or end, or a record from today.
+
+    Most of a long trace is older days; only lines that may matter are parsed.
+    """
+    if b"delivery." in line or b"loop.picked" in line:
+        return True
+    return any(d in line for d in dates)
+
+
+def _parse(line: bytes, dates: tuple[bytes, ...]) -> Record | None:
+    """The record one trace line holds, or None for a line that cannot matter or parse."""
+    if not _may_matter(line, dates):
+        return None
+    try:
+        record = json.loads(line)
+    except json.JSONDecodeError, UnicodeDecodeError:
+        return None
+    return record if isinstance(record, dict) else None
