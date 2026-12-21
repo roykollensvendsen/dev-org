@@ -29,9 +29,13 @@ def _module_names(tree: ast.Module) -> set[str]:
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             names.add(node.target.id)
         elif isinstance(node, ast.ImportFrom):
-            # A name taken from another file, so the core can join a caller to it (issue #2574).
-            names |= {a.name for a in node.names if a.asname is None and a.name != "*"}
+            names |= _from_names(node)
     return names
+
+
+def _from_names(node: ast.ImportFrom) -> set[str]:
+    """The names taken from another file, so the core can join a caller to it (issue #2574)."""
+    return {a.name for a in node.names if a.asname is None and a.name != "*"}
 
 
 def _unit(func: _Func, own: str, cls: str | None, module_names: set[str]) -> Unit:
