@@ -1,8 +1,24 @@
-# The engine adapters (MOD-R9, issue #1462). The module states the contract it
-# provides; its own uses are not declared yet, so they are not checked yet.
+# The engine adapters (MOD-R9, issue #1462). The module states the contracts it
+# provides and, since issue #2330, the dev-org modules its code imports outside
+# its own folder, found from the imports on main.
+# tests/test_architecture.py refuses an import from this folder's code into any
+# dev_org module not listed.
 
 [module]
 name = "dev_org.agents"
+uses = [
+    "dev_org.core.backlog_groom",
+    "dev_org.core.backlog_refill",
+    "dev_org.core.board",
+    "dev_org.core.labels",
+    "dev_org.core.released_split",
+    "dev_org.core.slice_parser",
+    "dev_org.providers.contracts",
+    "dev_org.providers.sandbox_io",
+    "dev_org.providers.trajrl",
+    "dev_org.state.forms",
+    "dev_org.state.models",
+]
 provides = [
     { contract = "engine", version = 1, form = "protocol", names = ["dev_org.agents.protocol"], file = "contracts/engine.md" },
     { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
