@@ -8,8 +8,14 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
+from dev_org.commands import needs as needs_command
 from dev_org.core.views.needs import open_stall_rows
+
+if TYPE_CHECKING:
+    import pytest
 
 READ_AT = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
@@ -61,6 +67,41 @@ def test_a_stall_whose_pull_request_closed_leaves() -> None:
 def test_a_repeated_stall_keeps_its_first_age() -> None:
     journal = [_stalled("red-ready-pr", "PR #1573", 60), _stalled("red-ready-pr", "PR #1573", 10)]
     assert open_stall_rows(journal, READ_AT) == ["PR #1573  stalled: red-ready-pr, 60 min"]
+
+
+def test_a_journal_time_without_a_zone_still_gets_its_age() -> None:
+    journal = [
+        {
+            "event_type": "flow.stalled",
+            "occurred_at": "2026-12-18T11:30:00",
+            "payload": {"rule": "red-ready-pr", "subject": "PR #1573"},
+        }
+    ]
+    assert open_stall_rows(journal, READ_AT) == ["PR #1573  stalled: red-ready-pr, 30 min"]
+
+
+def _needs_text(monkeypatch: pytest.MonkeyPatch, journal: list[dict[str, object]]) -> list[str]:
+    """What ``dev-org needs`` prints for ``journal``, with the stall watch's memory holding one stall."""
+    remembered = [{"rule": "green-not-armed", "subject": "PR #1590", "age_minutes": 30}]
+    monkeypatch.setattr("dev_org.core.stall.watch.open_stalls", lambda _now: remembered)
+    monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
+    overview = SimpleNamespace(trace_records=journal, now=READ_AT, blocks={"needs_you": []})
+    return needs_command.needs_lines(overview, [])  # type: ignore[arg-type]
+
+
+def test_dev_org_needs_shows_each_journal_stall_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = _needs_text(monkeypatch, EPIC_STALLS)
+    assert lines[0] == "STALLED 4"
+    assert "PR #1573  red-ready-pr, stalled 3h" in lines
+    assert sum("PR #1590" in line for line in lines) == 1
+
+
+def test_dev_org_needs_drops_a_cleared_stall_on_the_next_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    journal = [
+        _stalled("red-ready-pr", "PR #1573", 60),
+        _record("flow.unstalled", "red-ready-pr", "PR #1573", 5),
+    ]
+    assert _needs_text(monkeypatch, journal) == ["STALLED 1", "PR #1590  green-not-armed, stalled 30m"]
 
 
 def test_a_thousand_stalls_draw_in_under_a_fifth_of_a_second() -> None:
