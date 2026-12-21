@@ -61,6 +61,25 @@ def read_merge_events(trace: Path, since: datetime) -> list[datetime]:
     return out
 
 
+_OCCURRED = b'"occurred_at": "'
+
+
+def _before(line: bytes, since: datetime) -> bool:
+    """Whether the line's own time, read without parsing the line, is before ``since``.
+
+    The trace writes ``occurred_at`` ahead of the payload, so its first
+    mention is the event's time. A line whose time cannot be found is kept
+    for the full parse, which decides it as before.
+    """
+    at = line.find(_OCCURRED)
+    if at < 0:
+        return False
+    start = at + len(_OCCURRED)
+    end = line.find(b'"', start)
+    when = _when(line[start:end].decode("ascii", "replace")) if end > 0 else None
+    return when is not None and when.tzinfo is not None and when < since
+
+
 def read_events(trace: Path, since: datetime) -> list[dict[str, object]]:
     """The trace's events the Stats charts are drawn from, after ``since``."""
     wanted = [f'"{kind}"'.encode() for kind in stats_series.WANTED]
@@ -71,7 +90,7 @@ def read_events(trace: Path, since: datetime) -> list[dict[str, object]]:
         return out
     with handle:
         for line in handle:
-            if not any(w in line[:80] for w in wanted):
+            if not any(w in line[:80] for w in wanted) or _before(line, since):
                 continue
             try:
                 record = json.loads(line)
