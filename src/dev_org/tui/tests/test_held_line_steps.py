@@ -7,6 +7,11 @@ or a line break is caught here.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import widgets
 from dev_org.tui.widgets import held_line
 from dev_org.tui.world import HELD, RED, YEL, Hub, Issue, World
 
@@ -33,6 +38,27 @@ def _pieces(world: World, project: str | None, w: int) -> list[Piece]:
     """The line as the pieces it was put together from: each text with its style."""
     line = held_line(world, project, w)
     return [(line.plain[span.start : span.end], str(span.style)) for span in line.spans]
+
+
+def _steps(start: str) -> dict[str, int]:
+    """The complexity of ``start`` and of each function of its module it reaches."""
+    tree = ast.parse(pathlib.Path(widgets.__file__).read_text(encoding="utf-8"))
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    found: dict[str, int] = {}
+    left = [start]
+    while left:
+        name = left.pop()
+        if name in functions and name not in found:
+            found[name] = complexity(functions[name])
+            left += [node.id for node in ast.walk(functions[name]) if isinstance(node, ast.Name)]
+    return found
+
+
+def test_no_step_of_the_held_line_is_over_ten() -> None:
+    """The line and each step it is built from count at most 10, as the quality ratchet counts."""
+    steps = _steps("held_line")
+    assert len(steps) > 1, "the line is built in steps"
+    assert not {name: n for name, n in steps.items() if n > 10}, steps
 
 
 def test_the_held_line_reads_the_same_as_before() -> None:
