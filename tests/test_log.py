@@ -30,7 +30,6 @@ import pytest
 from dev_org import cli
 from dev_org.commands import log as log_cmd
 from dev_org.core import log as log_core
-from dev_org.core import log_view
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.log import (
@@ -54,6 +53,7 @@ from dev_org.core.log import (
     word_for,
 )
 from dev_org.core.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.views import log_view
 from dev_org.sinks.records import log_store
 
 ROOT = pathlib.Path(__file__).parent.parent
