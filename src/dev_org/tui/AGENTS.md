@@ -60,5 +60,12 @@ The first line runs only the view's own tests, the folder `module.toml`
 lists under `tests`; add `-n auto` to spread them over the processors.
 Their summed time in `.test_durations` must stay under 60 s:
 `tests/test_tui_suite_time.py` fails past that and names the slowest five.
+
+Measured on the rig on 21 December (issue #2446), 12 processors, while
+other deliveries loaded it to a load average between 13 and 33:
+
+- serial: 742 s wall clock
+- `-n auto`: 207 s wall clock
+
 Set `UPDATE_SNAPSHOTS=1` to record the screens
 anew, then read the difference before you commit it.
