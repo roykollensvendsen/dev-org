@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import ast
 import json
-from typing import TYPE_CHECKING
+from pathlib import Path
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import merge_pass
 from dev_org.core.merge_pass import _load
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 _EMPTY: dict[str, object] = {"refused_at": {}, "labelled_at": {}, "view_diffs": {}, "announced": []}
+
+
+def test_no_merge_pass_function_is_over_complexity_10() -> None:
+    tree = ast.parse(Path(merge_pass.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    over = {node.name: complexity(node) for node in functions if complexity(node) > 10}
+    assert functions
+    assert over == {}
 
 
 def test_load_missing_file_starts_empty(tmp_path: Path) -> None:
