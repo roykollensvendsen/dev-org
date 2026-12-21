@@ -15,9 +15,10 @@ depends on contracts, never on concrete adapters), as
 
 The state of the split was last measured on main at commit `b99a70c6`
 (21 Dec 2026), the commit issue #2445 was checked against: the table of
-large files and the slice table below describe main at that commit. The section on the import graph and the list of where
-the modules sit inside the large files still describe `41513a6`, the
-starting point the slices worked from.
+large files and the slice table below describe main at that commit. The section on the import graph still describes `41513a6`, the
+starting point the slices worked from. The list of where each module
+sits was rewritten from main on 21 Dec 2026 (issue #2536), once every
+slice had landed.
 
 `tests/test_module_map.py` reads the tables below: it checks that the
 table of large files names exactly the source files over 800 lines, that
@@ -143,77 +144,79 @@ anything above it.
 | status-commands | src/dev_org/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py |
 | doctor | src/dev_org/commands/doctor/ | Diagnoses the machine and prints what to fix. | service, workspace, settings, state | test_doctor*.py |
 
-Where the modules sit inside the large files (the checkout-behind-main
-check, `_MAIN_REF` to `checkout_staleness` with `_pin_startup_line`, has
-already left `service.py` for `checkout_staleness.py`, issue #1712):
+### Where the modules sit inside the large files
 
-- **service.py**: `settings` takes `_read_key`, `_project_settings`, the pin
-  functions from `_pinned_code` on, `_load_limits`,
-  `_engine_model`, `_engine_setting`, `EngineKey`, `_resolve_engine_key` and
-  the `_claude_code_*` budget readers. `engine-registry` takes
-  `EngineChoice`, `choose_engine`, the attempts ledger and
-  `loop_engine_choice`. `follow` takes lines 1700 to 2016 and 2319 to 2937
-  (watch state, cursor, recovery, steps, trace ingest, model map). `steer`
-  takes `_can_steer` to `_in_task_scope`. `board-read` takes `_gh`,
-  `_ensure_loop_labels`, `_fetch_open_issues`, `_open_prs`,
-  `_closed_dependency_states`, `_fetch_local_issues`. `workspace` takes
-  `_delivery_branches` to `_kill_process`. `sinks` takes `log_store`,
-  `_log_record_for`, `_log_store_writer`, `_delivery_event_sink`,
-  `_durable_event_sink`. `loop-control` takes `_loop_stop_marker` to
-  `_install_loop_stop_signals` and `_loop_run_state` to `_end_attempt_stopped`.
-  `attempts` takes `_delivery_lease` to `_run_delivery_followed` and
-  `_issue_records` to `_clean_up`. `loop-wiring` takes `_loop_event_sink` to
-  `_alarm_age` (the escalation glue included), `_compose_reconcilers` and
-  `_apply_tmux_view` to `_record_session_start`. `EntryService` and
-  `_guard_deliverable` stay.
-- **core/delivery.py** becomes the folder `core/delivery/`: `pr_body.py`
-  (`_check_pr_body`, `_mended_pr_body`, `_pr_body_faults`, `_pr_title`,
-  `_pr_body`, `_details_part`, `_commit_subjects`), `messages.py`
-  (trailers, message faults, changelog expunge), `evidence.py` (engine
-  report, JUnit results, criterion evidence, ticked verdicts),
-  `endings.py` (`finish_merged`, `finalize_merged`, partial release, split
-  wait, the ended event), and `runner.py` (`deliver`, `_run_attempt`).
-  The worktree methods (`_ensure_clean_workspace` to `_push`, `issue_slug`,
-  `_worktree_entries`, `ensure_delivery_workspace`, the scratch helpers) go to
-  `workspace`.
-- **core/log.py** becomes `core/log/`: `schema.py` (envelope, `LogRecord`,
-  `make_record`), `usage.py` (usage lines, `DeliveryWork`), `store.py`
-  (`FileLogStore`), `loop_log.py` (`LoopLog`).
-- **core/merge.py** becomes `core/merge/`: `model.py` (status, pull request,
-  policy, state and its store), `conflicts.py` (`classify_conflict`,
-  `ConflictResolutionGateway`), `service.py` (`MergeService`, split into its
-  gate checks and its conflict pass so each file stays under 800 lines).
-- **core/board_loop.py** becomes `core/board_loop/`: `selection.py` (held
-  issues, `_select_candidate`, waiting reasons, the pick record),
-  `accounting.py` (failures, test streaks, broken checks, parking),
-  `lanes.py` (lanes, drain and restart), and `loop.py` (`run`, `_cycle`).
-- **core/split.py** becomes `core/split/`: `proposal.py` (parse, validate,
-  build), `render.py` (the `render_*` functions), `carry_out.py`
-  (`flag_split_needs`, `carry_out_split`).
-- **gateway/github.py** becomes `gateway/github/`: `client.py` (token,
-  REST, GraphQL, git and gh calls), `board.py` (read, place, columns,
-  cards), `pulls.py` (open, list, reviews, merge status, merge),
-  `conflicts.py` (conflict, regenerate, close removed code).
-- **agents/acp_adapter.py** has become `agents/acp/`: `client.py`
-  (`_Client`), `adapter.py` (`AcpAdapter`), `variants.py` (OpenCode and
-  Hermes), and the old file is gone (issue #1835). Every caller imports
-  `AcpAdapter` from `dev_org.agents.acp`. The adapter's own split (slice
-  A2) has brought `adapter.py` under 800 lines.
-- **The tmux views and the log page** have become `core/views/`:
-  `log_view.py`, `needs.py` (facts, needs, next row), `windows.py` (the
-  delivery window and the overview). Both old files are gone, and every
-  caller imports from `dev_org.core.views` (issues #1595 and #2248).
-- **core/report.py** becomes `core/report/`, with `report_text.py`,
-  `defects.py`, `proposals.py` and `iteration_close.py` moved beside it.
-- **core/comments.py** becomes `core/comments/`: the done comment and the
-  guidance text apart from the shared sentence helpers.
-- **voice/say.py** splits into `voice/say/` (status, news and steer
-  phrasing); **voice/look.py** into the snapshot data builders and
-  `LookService`. Voice imports nothing outside voice, so these slices
-  collide with no other slice.
-- **commands/status.py, health.py, show.py** become `commands/status/`,
-  each split into what it gathers and how it renders. **commands/doctor.py**
-  becomes `commands/doctor/` with its checks apart from the report.
+Every slice has landed, so no large file is left to cut into: each
+module below has its own folder or file on main, read on 21 Dec 2026.
+The list names folders and files, never line ranges, so it stays true
+while the code inside a file moves. `tests/test_module_map.py` fails when
+it names a `src/dev_org` path that is missing.
+
+- **settings** sits in `src/dev_org/settings/__init__.py`: keys, project
+  settings, the pin, limits, the engine key and the budget readers.
+- **engine-registry** sits in `src/dev_org/agents/registry.py`, with the
+  engine choice and the attempts ledger in `src/dev_org/engine_choice.py`.
+- **follow** sits in `src/dev_org/follow/`: `watch.py` (watch state and
+  cursor), `steps.py`, `trace.py` and `trace_tail.py` (trace ingest),
+  `needs.py` and `text_fit.py`.
+- **steer** sits in `src/dev_org/steer/__init__.py`.
+- **board-read** sits in `src/dev_org/gateway/board_read/`: `reads.py`
+  reads the open issues, pull requests and dependency states.
+- **workspace** sits in `src/dev_org/core/workspace/`: `worktrees.py`,
+  `housekeeping.py`, `preserve.py` and `rebase.py`. The runner's own
+  worktree steps are in `src/dev_org/core/delivery/workspace.py` and
+  `src/dev_org/core/delivery/scratch.py`.
+- **sinks** sits in `src/dev_org/sinks/`: `records.py`,
+  `record_builders.py` and `loop_journal.py`.
+- **loop-control** sits in `src/dev_org/loop_control/`: `start.py` and
+  `restart.py`.
+- **attempts** sits in `src/dev_org/attempts/`: `dispatch.py`, `run.py`,
+  `steps.py`, `settle.py`, `finish.py` and `records.py`.
+- **loop-wiring** sits in `src/dev_org/loop_wiring/`: `escalation.py`,
+  `merge_pass.py`, `groom_split.py` and `tmux.py`.
+- **checkout-staleness** sits in `src/dev_org/checkout_staleness.py`
+  (issue #1712).
+- **service** sits in `src/dev_org/service.py`, which keeps only
+  `EntryService` and its small helpers.
+- **delivery** sits in `src/dev_org/core/delivery/`. Its `__init__.py`
+  keeps `DeliveryRunner` and the workspace entry; `attempt.py` and
+  `attempt_steps.py` run the attempt; `pr_body.py`, `messages.py`,
+  `evidence.py`, `engine_report.py` and `endings.py` hold the pull request
+  body, the commit messages, the evidence, the engine report and the
+  endings.
+- **log** sits in `src/dev_org/core/log/`: `schema.py`, `usage.py`,
+  `store.py`, `loop_log.py` and `payload_fields.py`.
+- **merge** sits in `src/dev_org/core/merge/`: `model.py`, `gates.py`,
+  `service.py`, `conflicts.py` and the `conflict_*.py` files of the
+  conflict pass.
+- **board-loop** sits in `src/dev_org/core/board_loop/`: `selection.py`,
+  `accounting.py`, `lanes.py`, `engine_lanes.py`, `loop.py`, `policy.py`
+  and `transit.py`.
+- **split** sits in `src/dev_org/core/split/`: `proposal.py`, `render.py`,
+  `fit.py`, `carry_out.py` and `carry_steps.py`.
+- **github-gateway** sits in `src/dev_org/gateway/github/`: `client.py`,
+  `pulls.py`, `conflicts.py`, `ci.py`, `ci_checks.py` and the smaller
+  files beside them.
+- **acp** sits in `src/dev_org/agents/acp/`: `client.py`, `adapter.py`,
+  `variants.py` and the helpers beside them (issue #1835).
+- **views** sits in `src/dev_org/core/views/`: `log_view.py`, `needs.py`,
+  `windows.py`, `delivery_window.py` and `overview.py` (issues #1595 and
+  #2248).
+- **report** sits in `src/dev_org/core/report/`: `model.py`, `text.py`,
+  `totals.py` and `iteration_close.py`. `src/dev_org/core/report_text.py`
+  only re-exports the page for old callers, and
+  `src/dev_org/core/defects.py` and `src/dev_org/core/proposals.py` still
+  sit beside the folder.
+- **comments** sits in `src/dev_org/core/comments/`: `done.py`,
+  `guidance.py` and the shared sentence helpers in `__init__.py`.
+- **voice** sits in `src/dev_org/voice/`, with the spoken phrasing in
+  `src/dev_org/voice/say/` and the snapshot builders and `LookService` in
+  `src/dev_org/voice/look/`.
+- **status-commands** sits in `src/dev_org/commands/status/`:
+  `gather.py`, `render.py`, `health_gather.py`, `health_render.py`,
+  `show_gather.py` and `show_render.py`.
+- **doctor** sits in `src/dev_org/commands/doctor/`: `checks.py` and
+  `report.py`.
 
 ## Slices in delivery order
 
@@ -345,8 +348,8 @@ What became of the issues that existed when the map was drawn:
   from the measured size, not from this map, as A2 had done for
   `AcpAdapter`.
 - The map was drawn from main at `41513a6` and last measured at
-  `b99a70c6`. A slice that starts later re-reads its line ranges before
-  moving anything.
+  `b99a70c6`. A change that starts later re-reads the files it names
+  before moving anything.
 
 ## The module graph
 
