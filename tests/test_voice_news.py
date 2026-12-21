@@ -12,14 +12,19 @@ of the facts lane reads it (issue #413).
 
 from __future__ import annotations
 
+import ast
 import json
 import pathlib
 import shutil
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
+from dev_org.agents.quality_python import complexity
+from dev_org.voice import news as news_module
 from dev_org.voice.look import LookService, load_snapshot
-from dev_org.voice.news import MAX_SENTENCES, NEWS_LEAD, NewsStore, news_item
+from dev_org.voice.news import MAX_SENTENCES, NEWS_LEAD, NewsStore, build_news, news_item
 
 ROOT = pathlib.Path(__file__).parent.parent
 FIXTURE = ROOT / "example" / "shop"
@@ -195,3 +200,55 @@ def test_look_service_hands_news_when_a_need_begins(tmp_path: pathlib.Path) -> N
     # The news mark lives in the state directory the bridge reads.
     mark = json.loads((state_dir / "voice" / "news.json").read_text())
     assert set(mark) == {"until", "item"}
+
+
+@pytest.mark.parametrize(
+    ("loop", "told"),
+    [
+        ({}, "the loop is paused. the loop is paused."),
+        ({"cause_spoken": "the engine stopped"}, "the loop is paused. the engine stopped."),
+        (
+            {"cause_spoken": "Claude refused", "cause_detail": "no credit"},
+            "the loop is paused. Claude has no credit.",
+        ),
+        ({"cause_spoken": "the engine stopped", "cause_detail": "it hung"}, "the loop is paused. it hung."),
+        (
+            {"cause_detail": "it hung", "needs_asks": "Start it again"},
+            "the loop is paused. it hung. Start it again.",
+        ),
+        (
+            {"cause_detail": "it hung", "needs_asks": "add credit, then start it"},
+            "the loop is paused. it hung. Add credit, then you can start the loop again by voice.",
+        ),
+    ],
+)
+def test_a_paused_loop_is_told_with_its_cause_and_its_step(loop: dict[str, Any], told: str) -> None:
+    """Each cause and step the records can hold keeps its spoken words (VOICE-E19)."""
+    assert build_news({"issue": None, "kind": "stopped"}, {"loop": loop}) == f"{NEWS_LEAD} {told}"
+
+
+def test_only_an_issue_that_asks_something_begins_a_need() -> None:
+    """An epic, a broken record and an issue that asks nothing are passed over (VOICE-R15)."""
+    since = "2026-12-02T08:50:00Z"
+    asking = {"kind": "question", "asks": "Which one?"}
+    snapshot = {
+        "issues": [
+            "broken",
+            {"issue": 1, "state": "epic", "needs": asking, "since": "2026-12-02T09:10:00Z"},
+            {"issue": 2, "needs": {"kind": ""}, "since": "2026-12-02T09:10:00Z"},
+            {"issue": 3, "needs": asking},
+            {"issue": 4, "needs": asking, "since": since},
+        ],
+        "loop": {"needs_operator": True, "at": "2026-12-02T08:40:00Z"},
+    }
+    item = news_item(snapshot, NewsStore(None, until=BASENOW))
+    assert item is not None
+    assert (item["issue"], item["since"]) == (4, since)
+
+
+def test_no_news_function_is_over_complexity_ten() -> None:
+    """Every function that words the news stays at complexity 10 or less (issue #2487)."""
+    source = pathlib.Path(news_module.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    over = [node.name for node in functions if complexity(node) > 10]
+    assert over == []
