@@ -32,7 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.defects import DefectError, DefectStore
+from dev_org.core.report.defects import DefectError, DefectStore
 from dev_org.core.report.model import (
     ITERATIONS_DIR,
     NARROW,
@@ -249,7 +249,7 @@ def read_open_decisions(root: Path) -> Count:
 def read_defects(root: Path, iteration: int) -> Defects:
     """The iteration's specification defects, from the one defects store.
 
-    The store is :class:`dev_org.core.defects.DefectStore`, which owns
+    The store is :class:`dev_org.core.report.defects.DefectStore`, which owns
     ``iterations/<n>/defects.json`` (GEN-R10, GEN-R11). The store reads an
     absent file as an empty list, so no defects is a known zero; a file that
     exists but cannot be read leaves the count unknown.

@@ -6,7 +6,6 @@
 [module]
 name = "dev_org.core.report"
 uses = [
-    "dev_org.core.defects",
     "dev_org.core.log",
     "dev_org.core.proposals",
 ]

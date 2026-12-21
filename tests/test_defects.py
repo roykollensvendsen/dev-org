@@ -1,6 +1,6 @@
 """The defect record: what the text did not give, kept and numbered on.
 
-src/dev_org/core/defects.py models one defect as GEN-R11 names it and keeps
+src/dev_org/core/report/defects.py models one defect as GEN-R11 names it and keeps
 an iteration's list in ``iterations/<n>/defects.json`` (GEN-R10). These tests
 drive the record directly: the seven sources, the numbering running on from
 the report before, the open/fixed states, and the file round trip. Recording
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.defects import (
+from dev_org.core.report.defects import (
     DEFECTS_SCHEMA,
     MISSING,
     Defect,
