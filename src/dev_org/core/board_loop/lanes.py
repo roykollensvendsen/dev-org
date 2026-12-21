@@ -22,6 +22,7 @@ from dev_org.core.limits import Places, lanes_for
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
 
+    from dev_org.core.board_loop.engine_lanes import EngineLanes
     from dev_org.core.log import LoopLog
 
 #: How long a graceful restart waits for a delivery that is still writing code
@@ -61,6 +62,8 @@ class LaneRunner:
     writing_code: Callable[[BoardIssue], bool] | None
     on_draining: Callable[[list[BoardIssue], list[str]], None] | None
     held_lanes: Callable[[], Collection[str]] | None
+    engine_lanes: EngineLanes | None
+    _lane_engines: dict[str, str]
     _handing_off: bool
     _clock: Callable[[], float]
     _threads: dict[str, threading.Thread]
@@ -139,6 +142,8 @@ class LaneRunner:
 
     def _start_picked(self, chosen: BoardIssue) -> None:
         lane = self._free_lane()
+        if self.engine_lanes is not None:  # the lane counts against its engine (issue #2498)
+            self._lane_engines[lane] = self.engine_lanes.engine_for(chosen)
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
 
@@ -211,6 +216,7 @@ class LaneRunner:
                 # The lane is no longer in flight, so the restart-adoption probe
                 # no longer needs its issue (t-GH-878).
                 self._lane_issues.pop(lane, None)
+                self._lane_engines.pop(lane, None)
                 if self._handing_off and self._lane_issues:
                     # A draining loop frees this lane for the fresh loop now (issue #2495);
                     # the last lane's release is the drain's own closing call.
