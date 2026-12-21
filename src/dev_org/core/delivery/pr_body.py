@@ -32,6 +32,7 @@ from dev_org.core.delivery.unwired import (
     wired_in_line,
 )
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
+from dev_org.core.verdicts import ci_waiting_line
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -381,6 +382,8 @@ class PrBodyMixin:
             box = "x" if item.ticked else " "
             parts.append(f"- [{box}] {item.n}. {_whole_sentence(_unnumbered(item.text))}")
             parts.append(f"      {item.evidence}")
+        waiting = ci_waiting_line([(item.n, item.evidence) for item in outcome.evidence])
+        parts.extend(["", waiting] if waiting else [])
         parts.append("")
         return parts
 
