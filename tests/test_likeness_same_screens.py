@@ -8,13 +8,20 @@ from dev-org with a comment, differing ones stay held with both pictures.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import functools
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
 
 from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
+from dev_org.gateway.pr_shots import GitHubShotsMixin
+from dev_org.tui import shots
 from dev_org.tui.shots import screen_text
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
 
 class FakeGitHub:
@@ -73,6 +80,92 @@ def test_a_pr_whose_screens_cannot_be_rendered_stays_held(tmp_path: Path) -> Non
     assert held["needs_human"]
     assert github.labels == []
     assert github.comments == []
+
+
+class RenderingGitHub(GitHubShotsMixin):
+    """The real adapter's ``screen_texts`` on a PR that changes one view file (issue #2332).
+
+    Git is recorded, never run; each side's render runs the real screenshot
+    tool in this process. ``head_edit`` changes what the head's code draws.
+    """
+
+    repo = "o/r"
+    git_calls: ClassVar[list[tuple[str, ...]]] = []
+
+    def __init__(self, head_edit: str = "", *, broken: bool = False) -> None:
+        self.head_edit = head_edit
+        self.broken = broken
+        self.labels: list[tuple[str, tuple[str, ...]]] = []
+        self.comments: list[tuple[str, str]] = []
+        RenderingGitHub.git_calls.clear()
+
+    def _authed_remote(self) -> str:
+        return "file:///nowhere"
+
+    @staticmethod
+    def _run_git(*args: str) -> None:
+        RenderingGitHub.git_calls.append(args)
+
+    @staticmethod
+    def _run_git_in(folder: str, *args: str) -> None:
+        RenderingGitHub.git_calls.append((folder, *args))
+
+    def _run_quoted(self, cmd: Sequence[str], cwd: Path) -> None:
+        if self.broken:
+            raise subprocess.TimeoutExpired(cmd, 300)
+        texts = _rendered()
+        if cwd.name == "head" and self.head_edit:
+            texts = {**texts, "needs@80": texts["needs@80"] + self.head_edit}
+        Path(cmd[-1]).write_text(json.dumps(texts), encoding="utf-8")
+
+    def pr_files(self, pr: str) -> list[str]:
+        del pr
+        return ["src/dev_org/tui/needs.py"]
+
+    def add_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
+        self.labels.append((pr, labels))
+
+    def comment_pr(self, pr: str, body: str) -> None:
+        self.comments.append((pr, body))
+
+
+@functools.cache
+def _rendered() -> dict[str, str]:
+    """The real text of every screen, rendered once by the screenshot tool's ``--texts`` mode."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "texts.json"
+        assert shots.main(["--texts", str(out)]) == 0
+        return dict(json.loads(out.read_text(encoding="utf-8")))
+
+
+def test_an_import_only_view_pr_is_labelled_by_the_merge_pass(tmp_path: Path) -> None:
+    github = RenderingGitHub()
+    shaped = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert not shaped.get("needs_human")
+    assert github.labels == [("1762", (LIKENESS_LABEL,))]
+    assert "identical" in github.comments[0][1]
+    assert any("pull/1762/head:likeness-head" in call for call in github.git_calls)
+    wanted = {f"{name}@{width}" for name in shots.SCREENS for width in shots.LIKENESS_WIDTHS}
+    assert wanted <= set(_rendered())
+
+
+def test_a_view_pr_with_a_changed_screen_stays_held_with_both_pictures(tmp_path: Path) -> None:
+    github = RenderingGitHub(head_edit="\nA NEW ROW")
+    held = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert held["needs_human"]
+    assert github.labels == []
+    body = github.comments[0][1]
+    assert "needs@80" in body
+    assert "main:" in body
+    assert "this PR:" in body
+    assert "A NEW ROW" in body
+
+
+def test_a_render_that_fails_keeps_the_pr_held(tmp_path: Path) -> None:
+    github = RenderingGitHub(broken=True)
+    held = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert held["needs_human"]
+    assert github.labels == []
 
 
 def test_screen_text_reads_the_words_of_a_picture() -> None:
