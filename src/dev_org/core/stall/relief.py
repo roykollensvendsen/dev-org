@@ -11,13 +11,16 @@ the rule holds, the stall closes, and the blocker keeps its own place.
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 #: The stall rule this relief acts on, as the stall watch names it.
 RULE = "green-behind-blocker"
+
+_LOG = logging.getLogger(__name__)
 
 
 def _name(snapshot: Mapping[str, object]) -> str:
@@ -25,14 +28,64 @@ def _name(snapshot: Mapping[str, object]) -> str:
     return f"PR #{snapshot.get('number') or snapshot.get('pr')}"
 
 
-def _passed_over(stalls: Sequence[Mapping[str, object]]) -> dict[str, list[str]]:
-    """Each blocker of an open stall, with the green PRs stalled behind it."""
+def _blocker_of(stall: Mapping[str, object]) -> str:
+    """The PR a stall waits behind, or empty when it names none."""
+    return str(stall.get("blocked_by") or "")
+
+
+def _pass_over_blockers(stalls: Sequence[Mapping[str, object]]) -> dict[str, list[str]]:
+    """Each blocker of the given open stalls, with the green PRs stalled behind it."""
     behind: dict[str, list[str]] = {}
     for stall in stalls:
-        blocker = str(stall.get("blocked_by") or "")
-        if stall.get("rule") == RULE and stall.get("stalled") and blocker:
+        blocker = _blocker_of(stall)
+        if blocker:
             behind.setdefault(blocker, []).append(str(stall.get("subject") or ""))
     return behind
+
+
+#: The relief for each stall rule: from that rule's open stalls to the blockers to pass over.
+RELIEFS: dict[str, Callable[[Sequence[Mapping[str, object]]], dict[str, list[str]]]] = {
+    RULE: _pass_over_blockers,
+}
+
+
+def _open_by_rule(stalls: Sequence[Mapping[str, object]]) -> dict[str, list[Mapping[str, object]]]:
+    """The open stalls, grouped by the rule each one breaks."""
+    by_rule: dict[str, list[Mapping[str, object]]] = {}
+    for stall in stalls:
+        if stall.get("stalled"):
+            by_rule.setdefault(str(stall.get("rule") or ""), []).append(stall)
+    return by_rule
+
+
+def _passed_over(stalls: Sequence[Mapping[str, object]]) -> dict[str, list[str]]:
+    """Each blocker the table's reliefs pass over; a rule with no relief is journalled and skipped."""
+    behind: dict[str, list[str]] = {}
+    for rule, open_stalls in _open_by_rule(stalls).items():
+        relief = RELIEFS.get(rule)
+        if relief is None:
+            _LOG.info("stall rule %s has no relief; nothing is passed over for it", rule)
+            continue
+        for blocker, greens in relief(open_stalls).items():
+            behind.setdefault(blocker, []).extend(greens)
+    return behind
+
+
+def _reordered(
+    snapshots: Sequence[Mapping[str, object]], behind: Mapping[str, list[str]]
+) -> list[dict[str, object]]:
+    """The greens behind a blocker first, then the rest, then each blocker held at the end."""
+    greens = {green for names in behind.values() for green in names}
+    first, middle, last = [], [], []
+    for snap in snapshots:
+        name = _name(snap)
+        if name in greens:
+            first.append(dict(snap))
+        if name in behind:
+            last.append({**snap, "needs_human": True, "relief_hold": True})
+        if name not in greens and name not in behind:
+            middle.append(dict(snap))
+    return first + middle + last
 
 
 def relieve(
@@ -46,10 +99,4 @@ def relieve(
     blocker that can merge again is never passed over, so it keeps its place.
     """
     behind = {b: greens for b, greens in _passed_over(stalls).items() if b in still_blocking}
-    if not behind:
-        return [dict(s) for s in snapshots], {}
-    greens = {green for names in behind.values() for green in names}
-    first = [dict(s) for s in snapshots if _name(s) in greens]
-    middle = [dict(s) for s in snapshots if _name(s) not in greens and _name(s) not in behind]
-    last = [{**s, "needs_human": True, "relief_hold": True} for s in snapshots if _name(s) in behind]
-    return first + middle + last, behind
+    return _reordered(snapshots, behind), behind
