@@ -137,6 +137,32 @@ def read_machine(folders: Sequence[Path]) -> Machine:
     return Machine(cores=_cores(), free_memory=_free_memory(), free_disk=free_disk)
 
 
+#: What a rented machine is asked, so its room is read as the hub reads its own (issue #2575).
+MEASURE_ARGV = ("sh", "-c", "nproc && grep MemAvailable /proc/meminfo && df -Pk / | tail -n 1")
+#: The lines that answer takes, and where ``df -P`` puts the free kilobytes.
+_MEASURE_LINES = 3
+_DF_AVAILABLE = 3
+
+
+def parse_machine(answer: str) -> Machine:
+    """The machine :data:`MEASURE_ARGV` described; an answer it cannot read is a ``ValueError``.
+
+    A rented machine that cannot be read holds nothing: unlike the hub, it
+    costs money, so its room is never guessed.
+    """
+    lines = [line.split() for line in answer.strip().splitlines()]
+    if len(lines) != _MEASURE_LINES:
+        msg = f"a machine's measurement has {_MEASURE_LINES} lines, not {len(lines)}"
+        raise ValueError(msg)
+    (cores, *_), memory, disk = lines
+    try:
+        free = {"/": int(disk[_DF_AVAILABLE]) * 1024}
+        return Machine(cores=int(cores), free_memory=int(memory[1]) * 1024, free_disk=free)
+    except IndexError as error:
+        msg = "a machine's measurement names no free memory or disk"
+        raise ValueError(msg) from error
+
+
 class InFlight:
     """Counts the deliveries running now, by wrapping the loop's deliver call (issue #1102)."""
 
