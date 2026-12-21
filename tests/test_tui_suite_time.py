@@ -73,5 +73,12 @@ def test_a_slow_suite_is_refused_with_its_slowest_five_named() -> None:
     assert named == [f"src/dev_org/tui/tests/test_x.py::test_{n}" for n in (12, 11, 10, 9, 8)]
 
 
+def test_the_views_guide_records_its_tests_time_serially_and_in_parallel() -> None:
+    guide = (ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8")
+    assert "uv run pytest src/dev_org/tui" in guide
+    assert "- serial: " in guide
+    assert "- `-n auto`: " in guide
+
+
 def test_a_quick_suite_passes() -> None:
     assert over_limit_message({"src/dev_org/tui/tests/test_x.py::test_a": 59.0}) is None
