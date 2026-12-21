@@ -18,15 +18,16 @@ from __future__ import annotations
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as StillRunning
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import EngineError
+from dev_org.agents.report_place import REPORT_PATH
 from dev_org.agents.sandbox_quarantine import git, take_bundle
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.providers.sandbox_io import ExecResult, SandboxIO, SandboxSpec
     from dev_org.state.models import Attempt, Task
@@ -64,6 +65,21 @@ class SandboxTimes:
             raise ValueError(msg)
 
 
+@dataclass(frozen=True)
+class RoomFiles:
+    """The files a room needs beside the bundle, by their names in the room.
+
+    ``sent`` are files of the hub, so a key goes in by file and never by
+    argument; ``written`` are texts. ``mandate`` and ``report`` name where the
+    engine reads its mandate and leaves its report; empty means neither.
+    """
+
+    sent: Mapping[str, Path] = field(default_factory=dict)
+    written: Mapping[str, str] = field(default_factory=dict)
+    mandate: str = ""
+    report: str = ""
+
+
 class SandboxEngine:
     """Deliver an issue by running an engine command inside a sandbox."""
 
@@ -81,23 +97,44 @@ class SandboxEngine:
         """Keep the sandbox, the room's spec, the command, its times and the trace."""
         self.sandbox, self.spec, self.command = sandbox, spec, tuple(command)
         self.times, self.trace = times, trace
+        #: The caller names a room's files here when it needs more than the bundle.
+        self.files = RoomFiles()
 
     def session_usage(self) -> None:
         """A sandbox run reports no token usage of its own."""
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
         """Run the engine in a sandbox and move ``workspace`` onto its commit."""
-        del mandate, budget
+        del budget
         here = Path(workspace)
         base = git(here, "rev-parse", "HEAD")
         room = self.sandbox.create(spec=self.spec, idempotency_key=f"devorg-{attempt.id}")
         try:
             with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
+                self._send_files(room, Path(scratch), mandate)
                 commit = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
         finally:
             self.sandbox.end(room)
         git(here, "merge", "--ff-only", "--quiet", commit)
         return commit
+
+    def _send_files(self, room: str, scratch: Path, mandate: str) -> None:
+        """Send the room's files in, the mandate among them."""
+        texts = dict(self.files.written)
+        if self.files.mandate:
+            texts[self.files.mandate] = mandate
+        for name, text in texts.items():
+            (scratch / name).write_text(text, encoding="utf-8")
+        files = {name: scratch / name for name in texts} | dict(self.files.sent)
+        for name, local in files.items():
+            self.sandbox.put(resource_id=room, local=local, remote=name)
+
+    def _take_report(self, room: str, here: Path) -> None:
+        """Put the engine's report where the delivery reads it; it is the engine's claim only."""
+        if self.files.report:
+            place = here / REPORT_PATH
+            place.parent.mkdir(parents=True, exist_ok=True)
+            self.sandbox.get(resource_id=room, remote=self.files.report, local=place)
 
     def _run_in(self, room: str, here: Path, scratch: Path, *, base: str, task_id: str) -> str:
         """Send the bundle in, run the engine, take the bundle back."""
@@ -110,7 +147,9 @@ class SandboxEngine:
             raise EngineError(msg)
         back = scratch / OUT_BUNDLE
         self.sandbox.get(resource_id=room, remote=OUT_BUNDLE, local=back)
-        return take_bundle(here, back, base=base, quarantine=f"refs/quarantine/{task_id}")
+        commit = take_bundle(here, back, base=base, quarantine=f"refs/quarantine/{task_id}")
+        self._take_report(room, here)
+        return commit
 
     def _exec_with_progress(self, room: str, task_id: str) -> ExecResult:
         """Run the engine command, writing a progress row while it runs."""
@@ -135,6 +174,7 @@ __all__ = [
     "MAX_PROGRESS_GAP_S",
     "OUT_BUNDLE",
     "PROGRESS_EVERY_S",
+    "RoomFiles",
     "SandboxEngine",
     "SandboxTimes",
 ]
