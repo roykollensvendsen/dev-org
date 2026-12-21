@@ -44,6 +44,7 @@ from dev_org.core import (
     ready_pr_guard,
     restart_handoff,
     same_failure,
+    stranded_drafts,
 )
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import (
@@ -376,14 +377,19 @@ def work(args: argparse.Namespace) -> int:
         lambda: _pr_gateway(args.repo),
         on_event,
         # A red partial PR is closed so its ready issue is picked again (issue #1504).
-        sweep=RedPrSweep(
-            red_prs_on(lambda: _groom_board(args.repo)),
+        # An open draft no list names for an hour is then adopted onto the CI list (issue #2317).
+        sweep=stranded_drafts.adopting(
+            RedPrSweep(
+                red_prs_on(lambda: _groom_board(args.repo)),
+                on_event,
+                # A draft whose issue a live delivery holds is left for it (issue #2196).
+                release=red_partials_released_on(lambda: _groom_board(args.repo), delivery_running),
+                # A PR red only from main is brought up to date, not handed back (issue #2019).
+                from_main=red_from_main_on(lambda: _groom_board(args.repo)),
+                update=branch_update_on(lambda: _groom_board(args.repo)),
+            ),
+            lambda: _pr_gateway(args.repo),
             on_event,
-            # A draft whose issue a live delivery holds is left for it (issue #2196).
-            release=red_partials_released_on(lambda: _groom_board(args.repo), delivery_running),
-            # A PR red only from main is brought up to date, not handed back (issue #2019).
-            from_main=red_from_main_on(lambda: _groom_board(args.repo)),
-            update=branch_update_on(lambda: _groom_board(args.repo)),
         ),
     )
     # The running loop merges on its own two-minute timer, busy lanes or not (issue #1572).
