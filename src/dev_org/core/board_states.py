@@ -536,24 +536,25 @@ def plan_repairs(
         Repair("remove", issue=number) for number in sorted(actual, key=_number) if number not in wanted
     )
     for card in expected:
-        held = actual.get(card.number)
-        position = _expected_position(expected, card)
-        if held is None:
-            repairs.append(
-                Repair("add", issue=card.number, column=card.column, now=card.now, position=position)
-            )
-            continue
-        if held.column != card.column:
-            repairs.append(Repair("move", issue=card.number, column=card.column, position=position))
-        elif held.now != card.now:
-            repairs.append(Repair("now", issue=card.number, now=card.now))
-            if _actual_position(snapshot, card) != position:
-                repairs.append(Repair("move", issue=card.number, column=card.column, position=position))
-        elif _actual_position(snapshot, card) != position:
-            repairs.append(Repair("move", issue=card.number, column=card.column, position=position))
+        repairs.extend(
+            _card_repairs(card, actual.get(card.number), snapshot, _expected_position(expected, card))
+        )
 
     if stamp_text is not None and snapshot.short_description != stamp_text:
         repairs.append(Repair("stamp", text=stamp_text))
+    return repairs
+
+
+def _card_repairs(card: Card, held: BoardCard | None, snapshot: BoardSnapshot, position: int) -> list[Repair]:
+    """The writes that put one expected card where it belongs, with its ``Now``."""
+    move = Repair("move", issue=card.number, column=card.column, position=position)
+    if held is None:
+        return [Repair("add", issue=card.number, column=card.column, now=card.now, position=position)]
+    if held.column != card.column:
+        return [move]
+    repairs = [Repair("now", issue=card.number, now=card.now)] if held.now != card.now else []
+    if _actual_position(snapshot, card) != position:
+        repairs.append(move)
     return repairs
 
 
@@ -635,16 +636,19 @@ class BoardKeeper:
 
     def _apply(self, repair: Repair) -> None:
         """Perform one repair through the board contract."""
-        if repair.kind == "create_column":
-            self.board.create_column(repair.column or "")
-        elif repair.kind == "add":
-            self.board.add_card(repair.issue or "", repair.column or "", repair.now or "", repair.position)
-        elif repair.kind == "remove":
-            self.board.remove_card(repair.issue or "")
-        elif repair.kind == "move":
-            self.board.move_card(repair.issue or "", repair.column or "", repair.position)
-        elif repair.kind == "now":
-            self.board.set_now(repair.issue or "", repair.now or "")
+        write = _WRITES.get(repair.kind)
+        if write is not None:
+            write(self.board, repair)
+
+
+#: How each kind of card repair is written through the board contract.
+_WRITES: dict[str, Callable[[ProjectBoard, Repair], None]] = {
+    "create_column": lambda board, r: board.create_column(r.column or ""),
+    "add": lambda board, r: board.add_card(r.issue or "", r.column or "", r.now or "", r.position),
+    "remove": lambda board, r: board.remove_card(r.issue or ""),
+    "move": lambda board, r: board.move_card(r.issue or "", r.column or "", r.position),
+    "now": lambda board, r: board.set_now(r.issue or "", r.now or ""),
+}
 
 
 __all__ = [
