@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.cli_shell import failed
+from dev_org.commands.check_speed import left_out_note, speed_selection
 from dev_org.core.delivery.generators import GENERATORS
 from dev_org.state import forms, trace_file
 
@@ -79,9 +80,11 @@ def check(args: argparse.Namespace) -> int:
         # (pytest-split, #839): when DEVORG_TEST_SPLITS and DEVORG_TEST_GROUP
         # name a group, the gate runs only that group's share of the tests, so
         # an aggregate check can still run the whole suite across the jobs.
+        # Off CI the wall-clock speed tests are left out: on a loaded
+        # delivery machine they measured the load, not the change (#2294).
         gates.append(
             "mkdir -p .devorg && uv run pytest -q "
-            f"-n {_test_workers()} {split_args()} --junitxml={_JUNIT_XML}"
+            f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
         )
     trace = service.CONFIG_DIR / "follow.jsonl"
     backup: pathlib.Path | None = None
@@ -101,6 +104,7 @@ def check(args: argparse.Namespace) -> int:
     home = tempfile.TemporaryDirectory(prefix="dev-org-check-")
     try:
         gate_env = gate_environment(os.environ, pathlib.Path(home.name))
+        notes: list[str] = []
         for gate in gates:
             result = subprocess.run(  # noqa: S602
                 gate, shell=True, capture_output=True, text=True, check=False, env=gate_env
@@ -130,7 +134,8 @@ def check(args: argparse.Namespace) -> int:
                 print(replay)  # noqa: T201
             elif seed_line:
                 print(seed_line)  # noqa: T201
-        print("All checks passed!")  # noqa: T201
+            notes.append(left_out_note(gate, result.stdout))
+        print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
         return 0
     finally:
         home.cleanup()
