@@ -36,7 +36,6 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
-from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
 from dev_org.attempts import run as _run
 from dev_org.attempts.dispatch import _remote_engine
 from dev_org.attempts.records import (
@@ -115,7 +114,6 @@ if TYPE_CHECKING:
 
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
-    from dev_org.providers.trajrl import PinnedProgram
     from dev_org.state.store import Store
 
 
@@ -596,33 +594,6 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
         return PostgresOperationJournal(store=PostgresStore(conn))
     except Exception:  # noqa: BLE001 - no durable lease reachable; fall back
         return OperationJournal()
-
-
-def build_trajrl_sandbox(
-    *,
-    program: PinnedProgram,
-    token: str = "",
-    key_file: pathlib.Path | None = None,
-    passphrase_file: pathlib.Path | None = None,
-) -> TrajrlAdapter:
-    """A TrajRL ``SandboxIO`` for the pinned program (issue #348).
-
-    The caller (here, the hub's service layer) supplies the pinned copy and
-    the secret-carrying paths; the adapter never invents them. ``program`` is
-    dev-org's own copy of the vendor CLI; ``token`` is the sign-in token that
-    reaches the program by environment only; ``key_file`` and
-    ``passphrase_file`` are paths the program reads itself. Choosing the
-    adapter is the caller's job (ADR-DEV-012): the core knows only
-    ``SandboxIO``.
-    """
-    return TrajrlAdapter(
-        TrajrlRun(
-            program=program,
-            token=token,
-            key_file=key_file,
-            passphrase_file=passphrase_file,
-        )
-    )
 
 
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
