@@ -32,22 +32,34 @@ _DEVORG_CHECK = re.compile(r"(?:dev-org|dev_org)\s+check(?:\s|$)")
 _SEPARATORS = re.compile(r"&&|\|\||;|\|")
 
 
+def _words(segment: str) -> list[str]:
+    """A command's words as the shell splits them, or by spaces when a quote is left open."""
+    try:
+        return shlex.split(segment)
+    except ValueError:
+        return segment.split()
+
+
+def _runner_arguments(words: list[str]) -> list[str]:
+    """The words after the first one that starts pytest, or none when pytest never starts."""
+    for index, word in enumerate(words):
+        if word.endswith("pytest") or word == "py.test":
+            return words[index + 1 :]
+    return []
+
+
+def _names_a_target(word: str) -> bool:
+    """Whether one pytest argument is a ``-k`` filter, ``--pyargs``, or a file, folder or node path."""
+    if word == "--pyargs" or word.startswith("-k"):
+        return True
+    if word.startswith("-"):
+        return False
+    return "/" in word or word.endswith(".py") or "::" in word
+
+
 def _targets_a_path(segment: str) -> bool:
     """Whether a pytest invocation names a test file, folder or node, or filters by ``-k``."""
-    try:
-        words = shlex.split(segment)
-    except ValueError:
-        words = segment.split()
-    after = False
-    for word in words:
-        if not after:
-            after = word.endswith("pytest") or word == "py.test"
-            continue
-        if word in {"-k", "--pyargs"} or word.startswith("-k"):
-            return True
-        if not word.startswith("-") and ("/" in word or word.endswith(".py") or "::" in word):
-            return True
-    return False
+    return any(_names_a_target(word) for word in _runner_arguments(_words(segment)))
 
 
 def is_whole_suite_run(command: str) -> bool:
