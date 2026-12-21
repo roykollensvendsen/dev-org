@@ -5,4 +5,5 @@
 name = "dev_org.agents"
 provides = [
     { contract = "engine", version = 1, form = "protocol", names = ["dev_org.agents.protocol"], file = "contracts/engine.md" },
+    { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
 ]

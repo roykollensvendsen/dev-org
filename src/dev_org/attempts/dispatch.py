@@ -2,16 +2,18 @@
 
 The caller chooses the adapter (ADR-DEV-012), and the attempts are the caller
 that starts an engine, so the choice of dispatch node lives beside them
-(issue #2226). The concrete remote adapter is still built by the service, the
-composition root: this module receives that builder and never imports an
-engine adapter itself, as the attempts' declared uses require.
+(issue #2226). The builder of the concrete remote adapter, ``_remote_engine``,
+lives here too (issue #2306); the service only re-exports it, so the attempts
+reach it through the seams and tests can still replace it on the service.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 from typing import TYPE_CHECKING
 
+from dev_org.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.core.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
@@ -64,6 +66,20 @@ def _remote_dispatch_enabled() -> bool:
     explicit ``DEVORG_REMOTE_DISPATCH=on`` in the environment of the command.
     """
     return os.environ.get(REMOTE_DISPATCH_SWITCH, "") == "on"
+
+
+def _remote_engine(*, delegate: object, node_id: str) -> RemoteEngine | None:
+    """Wrap an engine adapter so its session runs on a remote node (issue #201).
+
+    Returns a ``RemoteEngine`` bound to the given delegate engine and node, or
+    None when the node cannot be dispatched (no usable ssh transport), so the
+    delivery entry can report a concrete blockage instead of silently running
+    locally. ``_dispatched_engine`` receives it as its builder.
+    """
+    # An unavailable transport is a blockage, never a silent local fallback.
+    with contextlib.suppress(Exception):
+        return RemoteEngine(delegate=delegate, transport=SSHRemoteTransport(), node_id=node_id)
+    return None
 
 
 def _dispatched_engine(
