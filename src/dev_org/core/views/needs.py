@@ -15,13 +15,13 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.views.issue_state import local_time
-from dev_org.core.views.needs_facts import _facts, _issue_records, _payload_str
+from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
 from dev_org.core.views.text import clean_text
 from dev_org.core.views.text import moment_short as _moment_short
 from dev_org.core.views.text import record_text as _clean_text
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from dev_org.core.log import LogRecord
     from dev_org.core.views.needs_facts import _Facts
@@ -303,71 +303,110 @@ def _loop_needs(facts: _Facts, issue: int) -> _Needs:
     return _Needs(bar="-- the loop needs you: it is paused", sentences=sentences, commands=commands)
 
 
-def _next_row(  # noqa: C901, PLR0911, PLR0912 - one branch per row of the state table
+@dataclass(frozen=True)
+class _Delivery:
+    """What a next step is worded from: the facts, and the records behind them."""
+
+    facts: _Facts
+    issue: int
+    records: Sequence[LogRecord]
+    issue_records: Sequence[LogRecord]
+
+
+def _next_running(delivery: _Delivery) -> str:
+    """Running: the engine's turn or the checks after it, also when the loop has stopped."""
+    if delivery.facts.loop_stopped:
+        return "runs on after the stop; no merge"
+    return "local checks, then push" if delivery.facts.engine_done else "engine turn, then local checks"
+
+
+def _next_checking(delivery: _Delivery) -> str:
+    """Checking: the pull request's checks, then the merge or the operator's approval."""
+    facts = delivery.facts
+    if facts.loop_stopped:
+        return "no merge until dev-org start"
+    checks = f"checks on PR #{facts.pr_number}" if facts.pr_number is not None else "checks"
+    return f"{checks}, then your approval" if facts.protected else f"{checks}, then merge"
+
+
+def _following_attempt(facts: _Facts) -> str:
+    """The attempt that comes after the current one, as ``attempt 2``."""
+    return f"attempt {(facts.current_attempt or 1) + 1}"
+
+
+def _next_failed(delivery: _Delivery) -> str:
+    """Failed, with attempts left: the next one, and how many have failed."""
+    facts = delivery.facts
+    return f"{_following_attempt(facts)} follows, {facts.failures} of {facts.of_limit} failed"
+
+
+def _next_waiting(delivery: _Delivery) -> str:
+    """Waiting: on the paused loop, on another issue, or on a stopped loop."""
+    facts = delivery.facts
+    following = _following_attempt(facts)
+    if facts.pause is not None:
+        return f"{following} when the loop resumes"
+    merges = _waiting_on_issue(delivery)
+    if merges is not None:
+        return f"{following} when #{merges} merges"
+    if facts.loop_stopped:
+        return f"{following} when the loop resumes"
+    return _said_next(facts.finished) or "unknown"
+
+
+#: The next step by what the delivery needs of the operator (TMUX-R17).
+_NEXT_BY_NEED: dict[str | None, str] = {
+    "question": "nothing until you answer",
+    "approval": "nothing until you approve",
+    "split": "nothing until you approve",
+    "stopped": "nothing until you deliver it again",
+}
+
+#: The next step by state when no need above holds: fixed words, or how to word them (TMUX-R17).
+_NEXT_BY_STATE: dict[str, str | Callable[[_Delivery], str]] = {
+    "running": _next_running,
+    "quiet": "wait for a sign of life",
+    "checking": _next_checking,
+    "partial": "nothing until you approve",
+    "failed": _next_failed,
+    "waiting": _next_waiting,
+    "done": "nothing: the delivery has ended",
+}
+
+
+def _next_row(
     records: Sequence[LogRecord], issue_records: Sequence[LogRecord], facts: _Facts, issue: int
 ) -> str:
     """Row 7: what dev-org does next by itself, per its state (TMUX-R17)."""
-    state = facts.state
-    if state == "running":
-        if facts.loop_stopped:
-            return "runs on after the stop; no merge"
-        return "local checks, then push" if facts.engine_done else "engine turn, then local checks"
-    if state == "quiet":
-        return "wait for a sign of life"
-    if state == "checking":
-        if facts.loop_stopped:
-            return "no merge until dev-org start"
-        tail = "then your approval" if facts.protected else "then merge"
-        return (
-            f"checks on PR #{facts.pr_number}, {tail}" if facts.pr_number is not None else f"checks, {tail}"
-        )
-    if facts.need_kind == "question":
-        return "nothing until you answer"
-    if facts.need_kind in {"approval", "split"} or state == "partial":
-        return "nothing until you approve"
-    if facts.need_kind == "stopped":
-        return "nothing until you deliver it again"
-    if state == "failed":
-        following = (facts.current_attempt or 1) + 1
-        return f"attempt {following} follows, {facts.failures} of {facts.of_limit} failed"
-    if state == "waiting":
-        following = (facts.current_attempt or 1) + 1
-        if facts.pause is not None:
-            return f"attempt {following} when the loop resumes"
-        merges = _waiting_on_issue(records, issue_records, issue)
-        if merges is not None:
-            return f"attempt {following} when #{merges} merges"
-        if facts.loop_stopped:
-            return f"attempt {following} when the loop resumes"
-        following_text = _payload_str(facts.finished, "next") if facts.finished is not None else None
-        return following_text or "unknown"
-    if state == "done":
-        return "nothing: the delivery has ended"
-    return "unknown"
+    step = _NEXT_BY_NEED.get(facts.need_kind) or _NEXT_BY_STATE.get(facts.state, "unknown")
+    if isinstance(step, str):
+        return step
+    return step(_Delivery(facts=facts, issue=issue, records=records, issue_records=issue_records))
 
 
-def _waiting_on_issue(
-    records: Sequence[LogRecord], issue_records: Sequence[LogRecord], issue: int
-) -> int | None:
+def _said_next(finished: LogRecord | None) -> str | None:
+    """What the end of an attempt says follows, when it says so."""
+    return _payload_str(finished, "next") if finished is not None else None
+
+
+def _waiting_on_issue(delivery: _Delivery) -> int | None:
     """The issue a waiting delivery waits on, when the log names it."""
-    finished = None
-    for record in issue_records:
-        if record.event_type == "delivery.finished":
-            finished = record
-    if finished is not None:
-        words = _payload_str(finished, "next")
-        if words is not None:
-            match = _WHEN_MERGES.search(words)
-            if match is not None:
-                return int(match.group(1))
+    words = _said_next(_last_of(delivery.issue_records, "delivery.finished"))
+    match = _WHEN_MERGES.search(words or "")
+    if match is not None:
+        return int(match.group(1))
+    return _held_by(delivery.records, delivery.issue)
+
+
+def _held_by(records: Sequence[LogRecord], issue: int) -> int | None:
+    """The issue the idle loop last said holds this one back."""
     for record in reversed(records):
         if record.event_type != "loop.idle":
             continue
         waiting = record.payload.get("waiting")
         held_by = record.payload.get("held_by")
         if isinstance(waiting, list) and issue in waiting and isinstance(held_by, list) and held_by:
-            first = held_by[0]
-            return first if isinstance(first, int) else None
+            return held_by[0] if isinstance(held_by[0], int) else None
     return None
 
 

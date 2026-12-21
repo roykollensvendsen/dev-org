@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import inspect
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -10,7 +11,7 @@ import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.views import needs
-from dev_org.core.views.needs import _Needs, _needs_you
+from dev_org.core.views.needs import _NEXT_BY_STATE, _Needs, _needs_you, _next_row
 from dev_org.core.views.needs_facts import _Facts
 
 if TYPE_CHECKING:
@@ -129,13 +130,18 @@ def test_each_kind_of_need_gives_the_same_line_as_before(facts: _Facts, expected
     assert _needs_you(facts, 7) == expected
 
 
-def _is_step(name: str) -> bool:
-    return name.startswith(("_needs_you", "_split_", "_question_", "_approval_", "_stopped_", "_ask_"))
+def test_the_next_step_is_looked_up_by_state_with_no_limit_switched_off() -> None:
+    """The table is what the window reads: another entry gives another line (issue #2598)."""
+    facts = replace(_facts("", None), state="quiet")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(_NEXT_BY_STATE, "quiet", "from the table")
+        assert _next_row([], [], facts, 7) == "from the table"
+    assert "noqa" not in inspect.getsource(_next_row)
 
 
-def test_no_function_that_builds_needs_you_is_over_ten() -> None:
+def test_no_function_in_the_needs_module_is_over_ten() -> None:
     path = Path(needs.__file__)
     facts = PythonAdapter().read(path.parents[3], path)
-    steps = {f.name: f.complexity or 0 for f in facts.functions or () if _is_step(f.name)}
-    assert "_needs_you" in steps
+    steps = {f.name: f.complexity or 0 for f in facts.functions or ()}
+    assert {"_needs_you", "_needs_for", "_next_row", "_waiting_on_issue"} <= set(steps)
     assert {name: cc for name, cc in steps.items() if cc > _LIMIT} == {}
