@@ -119,7 +119,7 @@ class _DrainRun:
         """A restart is asked for once the lane started, so the cycle still fills it."""
         return "dev-org restart" if self.started else None
 
-    def hand_off(self, issues: list[BoardIssue]) -> None:
+    def hand_off(self, issues: list[BoardIssue], _lanes: list[str]) -> None:
         self.handed.append([item.external_id for item in issues])
 
     def run(self, path: str, *, dry_run: bool = False) -> _DrainRun:

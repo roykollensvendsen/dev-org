@@ -443,6 +443,7 @@ def work(args: argparse.Namespace) -> int:
         escalate=loop_escalation.loop_escalate(args.repo, loop_merge_pass.loop_merge_snapshots),
         writing_code=_loop_writing_code,
         held_issues=restart_handoff.held,
+        held_lanes=restart_handoff.held_lanes,
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
     wire_steps(loop, args.repo)

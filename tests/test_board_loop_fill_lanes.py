@@ -9,10 +9,15 @@ whose files do not overlap, and the split proposal runs at most once per
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import threading
+import time
 
 from tests.test_board_loop import issue
 
+from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.lanes import overlapping_issues
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
@@ -186,3 +191,99 @@ def test_overlap_search_skips_issues_without_a_number():
     overlapping = issue("13", body="- src/held.py\n")
     running = [frozenset(), frozenset({"src/held.py"})]
     assert overlapping_issues([no_number, no_files, overlapping], running) == [13]
+
+
+def _fresh_cycle(board, tmp_path, *, max_concurrent: int) -> list[str]:
+    """One cycle of a fresh loop beside the hand-off at ``tmp_path``; the lanes it picked on."""
+    release = threading.Event()
+    lanes: list[str] = []
+
+    def on_event(kind: str, payload: dict[str, object]) -> None:
+        if kind == "loop.picked":
+            lanes.append(str(payload["lane"]))
+
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda _chosen: release.wait(timeout=5),
+        on_event=on_event,
+        max_concurrent=max_concurrent,
+        held_issues=lambda: restart_handoff.held(root=tmp_path),
+        held_lanes=lambda: restart_handoff.held_lanes(root=tmp_path),
+    )
+    threading.Timer(0.3, release.set).start()
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    return lanes
+
+
+def _board(count: int, *, first: int = 10):
+    return [
+        issue(str(n), labels=("prio:1",), body=f"## Expected files\n- src/m{n}.py\n")
+        for n in range(first, first + count)
+    ]
+
+
+def _drain(tmp_path, issues: list[str], *, pid: int | None = None) -> None:
+    own = pid if pid is not None else os.getpid()
+    restart_handoff.announce(issues, root=tmp_path, pid=own, lanes=["a", "b", "c"][: len(issues)])
+
+
+def test_a_draining_loop_holding_three_leaves_one_lane_of_four(tmp_path):
+    """Issue #2495 AC1: cap four, three held by a draining loop, so the fresh loop picks one."""
+    _drain(tmp_path, ["1", "2", "3"])
+    assert len(_fresh_cycle(_board(5), tmp_path, max_concurrent=4)) == 1
+
+
+def test_a_draining_loop_holding_three_leaves_three_lanes_of_six(tmp_path):
+    """Issue #2495 AC1: the cap is the configured one, so a cap of six leaves three."""
+    _drain(tmp_path, ["1", "2", "3"])
+    assert len(_fresh_cycle(_board(5), tmp_path, max_concurrent=6)) == 3
+
+
+def test_a_dead_draining_loop_frees_its_lanes(tmp_path):
+    """Issue #2495 AC2: the lanes of a draining loop that died are free in the next round."""
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    _drain(tmp_path, ["1", "2", "3"], pid=gone.pid)
+    assert _fresh_cycle(_board(5), tmp_path, max_concurrent=4) == ["a", "b", "c", "d"]
+
+
+def test_a_delivery_the_draining_loop_finishes_frees_its_lane(tmp_path):
+    """Issue #2495 AC2: the draining loop re-names what it holds as each delivery ends."""
+    gates = {n: threading.Event() for n in ("1", "2")}
+    started: list[str] = []
+
+    def deliver(chosen):
+        started.append(chosen.external_id)
+        gates[chosen.external_id].wait(timeout=5)
+
+    draining = BoardLoop(
+        fetch=lambda: _board(2, first=1),
+        deliver=deliver,
+        max_concurrent=2,
+        stop_requested=lambda: "dev-org restart" if len(started) == 2 else None,
+        on_draining=lambda issues, lanes: restart_handoff.announce(
+            [i.external_id for i in issues], root=tmp_path, lanes=lanes
+        ),
+    )
+    drain = threading.Thread(
+        target=lambda: draining.run(max_cycles=None, interval_s=0.01, sleep=lambda _s: time.sleep(0.01)),
+        daemon=True,
+    )
+    drain.start()
+    deadline = time.monotonic() + 5
+    while set(restart_handoff.held(root=tmp_path)) != {"1", "2"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+    gates["1"].set()
+    while set(restart_handoff.held(root=tmp_path)) != {"2"} and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(restart_handoff.held_lanes(root=tmp_path)) == 1
+    assert len(_fresh_cycle(_board(5), tmp_path, max_concurrent=4)) == 3
+    gates["2"].set()
+    drain.join(timeout=5)
+    assert restart_handoff.held(root=tmp_path) == {}
+
+
+def test_the_fresh_loop_takes_the_letters_the_draining_loop_does_not_hold(tmp_path):
+    """Issue #2495 AC3: a draining loop on a, b and c leaves the fresh loop's delivery on d."""
+    _drain(tmp_path, ["1", "2", "3"])
+    assert _fresh_cycle(_board(5), tmp_path, max_concurrent=4) == ["d"]

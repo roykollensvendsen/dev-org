@@ -33,17 +33,17 @@ class DrainHandOff:
         self,
         emit: Callable[[str, dict[str, object]], None],
         consume_stop: Callable[[], None],
-        announce: Callable[[Sequence[str]], None] = restart_handoff.announce,
+        announce: Callable[..., None] = restart_handoff.announce,
     ) -> None:
         """Bind the trace, the stop request's removal and the hand-off file."""
         self._emit, self._consume_stop, self._announce = emit, consume_stop, announce
         #: True once this loop has begun draining and taken its stop request.
         self.handed_off = False
 
-    def __call__(self, issues: list[BoardIssue]) -> None:
-        """Name the running issues; the first call also takes the stop and writes the event."""
+    def __call__(self, issues: list[BoardIssue], lanes: Sequence[str] = ()) -> None:
+        """Name the running issues and lanes; the first call also takes the stop and writes the event."""
         running = [issue.external_id for issue in issues]
-        self._announce(running)
+        self._announce(running, lanes=list(lanes))
         if self.handed_off:
             return  # the end of draining: the entry above is cleared, nothing else
         self.handed_off = True

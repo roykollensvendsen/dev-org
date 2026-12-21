@@ -44,8 +44,8 @@ def test_fresh_loop_fills_free_lanes_while_the_old_delivery_runs(tmp_path: Path)
     old = Recorded()
     stop_author: list[str | None] = [None]
 
-    def hand_off(issues: list[BoardIssue]) -> None:
-        restart_handoff.announce([i.external_id for i in issues], root=tmp_path)
+    def hand_off(issues: list[BoardIssue], lanes: list[str]) -> None:
+        restart_handoff.announce([i.external_id for i in issues], root=tmp_path, lanes=lanes)
 
     old_loop = BoardLoop(
         fetch=lambda: board[:1],
@@ -70,7 +70,8 @@ def test_fresh_loop_fills_free_lanes_while_the_old_delivery_runs(tmp_path: Path)
         fetch=lambda: board,
         deliver=fresh.deliver,
         on_event=fresh.on_event,
-        max_concurrent=3,
+        # Four lanes shared with the draining loop's one delivery leave three (issue #2495).
+        max_concurrent=4,
         held_issues=lambda: restart_handoff.held(root=tmp_path),
     )
     fresh_thread = threading.Thread(target=lambda: fresh_loop.run(max_cycles=1, interval_s=0), daemon=True)
