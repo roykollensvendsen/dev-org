@@ -37,11 +37,12 @@ class GitHubCiChecksMixin:
         return checks
 
     def pr_head(self, *, pr: str) -> dict[str, object]:
-        """Whether pull request ``pr`` is open, merged, and which commit its head is."""
+        """Whether pull request ``pr`` is open, merged, which commit its head is, and its text."""
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         head = data.get("head")
         return {
             "state": str(data.get("state") or ""),
             "merged": bool(data.get("merged") or data.get("merged_at")),
             "head": str(head.get("sha") or "") if isinstance(head, dict) else "",
+            "body": str(data.get("body") or ""),
         }
