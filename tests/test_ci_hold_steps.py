@@ -7,15 +7,14 @@ is proven to keep the same answers.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.core import ci_hold
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 HEAD = "aaa111"
 OLD = "old000"
@@ -116,7 +115,7 @@ CASES = {
 
 
 @pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
-def test_the_hold_answers_remembers_and_calls_the_same(case: _Case, tmp_path: Path) -> None:
+def test_the_hold_answers_remembers_and_calls_the_same(case: _Case, tmp_path: pathlib.Path) -> None:
     memory = ci_hold.HoldMemory(tmp_path / "ci-hold.json")
     if case.held_before:
         memory.hold("1529", case.held_before)
@@ -132,3 +131,12 @@ def test_the_hold_answers_remembers_and_calls_the_same(case: _Case, tmp_path: Pa
     assert snapshot == before
     assert (memory.held_at("1529"), memory.released_at("1529")) == (case.held, case.released)
     assert github.calls == case.calls
+
+
+def test_each_step_of_the_hold_is_its_own_function_within_complexity_ten() -> None:
+    """Reading the facts, putting the hold in place and judging a review stand on their own."""
+    tree = ast.parse(pathlib.Path(ci_hold.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+    assert {"_read_facts", "_put_in_place", "_approves"} <= found.keys()
+    assert {name: score for name, score in found.items() if score > 10} == {}
