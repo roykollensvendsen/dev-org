@@ -9,19 +9,6 @@ from pathlib import Path
 import pytest
 
 from dev_org.core.defects import DefectStore
-from dev_org.core.iteration_close import (
-    BUSY_DELIVERY_STATES,
-    CloseResult,
-    DeliveryStatus,
-    IterationCloser,
-    IterationNotReadyError,
-    IterationSources,
-    SliceStatus,
-    blocking_reasons,
-    build_report,
-    is_over,
-    ready_to_report,
-)
 from dev_org.core.log import LogRecord
 from dev_org.core.proposals import Proposal
 from dev_org.core.report import (
@@ -50,6 +37,19 @@ from dev_org.core.report import (
     read_report,
     report_before,
     write_report,
+)
+from dev_org.core.report.iteration_close import (
+    BUSY_DELIVERY_STATES,
+    CloseResult,
+    DeliveryStatus,
+    IterationCloser,
+    IterationNotReadyError,
+    IterationSources,
+    SliceStatus,
+    blocking_reasons,
+    build_report,
+    is_over,
+    ready_to_report,
 )
 from dev_org.core.report_text import (
     ReportTextError,
