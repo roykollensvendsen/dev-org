@@ -31,3 +31,5 @@ A consumer names it as `dev_org.core.views:views@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
 Version 1.1 added `dev_org.core.views.overview`, a new place for names that
 were already offered, so it breaks no consumer (issue #1744).
+Version 1.2 records that the log page has only its address inside the views
+module; the names this contract offers are unchanged (issue #2248).
