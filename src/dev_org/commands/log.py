@@ -1,6 +1,6 @@
 """The ``log`` command: the log page, its filters, its follow and its JSON.
 
-The page itself is built by :mod:`dev_org.core.log_view` from the records
+The page itself is built by :mod:`dev_org.core.views.log_view` from the records
 of the one store (LOG-R10 to LOG-R23). This module is the command's own
 argument handling and the few facts the page needs from the world: where
 the store is, the terminal's width, the moment of reading, and whether
@@ -27,8 +27,8 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
-from dev_org.core import log_view
 from dev_org.core.log import FileLogStore, LogError, LogRecord
+from dev_org.core.views import log_view
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
