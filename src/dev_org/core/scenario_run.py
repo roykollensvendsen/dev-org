@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.comments import SPLIT, comment_kind
+from dev_org.core.comments import FAULT_WORDS, SPLIT, comment_kind, newest_not_a_slice_codes
 from dev_org.core.scenario import reset
 from dev_org.gateway.scenario_contract import PENDING, CaseObservation, CaseWatch
 
@@ -60,6 +60,8 @@ class CaseRow:
     pick_to_pr: float | None
     pr_to_green: float | None
     green_to_merge: float | None
+    #: The fault a refused case was refused for; empty for any other outcome.
+    actual_reason: str = ""
 
 
 def _span(start: float | None, end: float | None) -> float | None:
@@ -74,13 +76,22 @@ def _judged(seen: CaseObservation) -> CaseObservation:
 
     A split note decides first: an issue that carries one was split, whatever
     became of it afterwards. A merge after more than one ended attempt is a
-    merge after a retry.
+    merge after a retry. A refused issue stays open, so there the note that
+    names its fault is the end.
     """
     if any(comment_kind(body) == SPLIT for body in seen.comments):
         return replace(seen, outcome="split")
     if seen.outcome == "merged" and seen.attempts_ended > 1:
         return replace(seen, outcome="merged-after-retry")
+    if seen.outcome == PENDING and _fault_named(seen):
+        return replace(seen, outcome="refused")
     return seen
+
+
+def _fault_named(seen: CaseObservation) -> str:
+    """The faults dev-org's newest refusal note names, in the words ``issue-check`` uses, or nothing."""
+    codes = newest_not_a_slice_codes(seen.comments) or ()
+    return "; ".join(FAULT_WORDS.get(code, code) for code in codes)
 
 
 def _row(key: str, issue: str, expected: str, seen: CaseObservation) -> CaseRow:
@@ -94,6 +105,7 @@ def _row(key: str, issue: str, expected: str, seen: CaseObservation) -> CaseRow:
         pick_to_pr=_span(seen.picked, seen.pr_opened),
         pr_to_green=_span(seen.pr_opened, seen.ci_green),
         green_to_merge=_span(seen.ci_green, seen.merged),
+        actual_reason=_fault_named(seen) if seen.outcome == "refused" else "",
     )
 
 
@@ -135,13 +147,19 @@ def _seconds(value: float | None) -> str:
     return "-" if value is None else f"{value:g}s"
 
 
+def _with_reason(outcome: str, reason: str) -> str:
+    """An outcome for the text report, with the reason behind it when there is one."""
+    return f"{outcome} ({reason})" if reason else outcome
+
+
 def report_text(rows: list[CaseRow]) -> list[str]:
     """The report as lines: one per case, then the count of passes."""
     lines = []
     for row in rows:
         verdict = "pass" if row.passed else "FAIL"
         lines.append(
-            f"{verdict} #{row.issue} {row.key}: expected {row.expected}, actual {row.actual}"
+            f"{verdict} #{row.issue} {row.key}: expected {row.expected},"
+            f" actual {_with_reason(row.actual, row.actual_reason)}"
             f" | pick->PR {_seconds(row.pick_to_pr)}, PR->green {_seconds(row.pr_to_green)},"
             f" green->merge {_seconds(row.green_to_merge)}"
         )
