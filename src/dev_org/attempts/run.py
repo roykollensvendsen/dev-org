@@ -21,6 +21,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_time, gh_auth, hub_facts, settings
+from dev_org.attempts import dispatch
 from dev_org.attempts.records import _issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
@@ -121,7 +122,7 @@ def _gate_model(run: _Run) -> None:
     seams = run.seams
     run.model = getattr(run.args, "model", None) or seams._engine_model()
     try:
-        seams._validate_dispatch(run.node_id or "local", run.model)
+        dispatch._validate_dispatch(run.node_id or "local", run.model)
     except DeliveryError as error:
         raise _fail(seams, run.args, run.external_id, error) from error
     if not run.model:
@@ -216,7 +217,9 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     )
     if not run.node_id or run.node_id == "local":
         return engine
-    dispatched = seams._dispatched_engine(run.args, delegate=engine, node_id=run.node_id)
+    dispatched = dispatch._dispatched_engine(
+        run.args, delegate=engine, node_id=run.node_id, remote_engine=seams._remote_engine
+    )
     if dispatched is None:
         run.journal.release(run.claim_key)
         loop_journal.journal_delivery_ended(
