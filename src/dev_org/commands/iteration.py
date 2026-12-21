@@ -20,7 +20,7 @@ from dev_org.core.iteration_close import (
     build_report,
 )
 from dev_org.core.log import LogError
-from dev_org.core.report_text import render
+from dev_org.core.report.text import render
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.sinks.records import log_store
 

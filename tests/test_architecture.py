@@ -180,14 +180,15 @@ def test_the_module_graph_has_no_import_cycles():
     assert not remaining, "import cycle in the module graph: " + ", ".join(sorted(remaining))
 
 
-#: The report modules whose cycle the quality measure found at ec02a454 (issue #1672).
-REPORT_CYCLE = {"core.report", "core.report_text"}
+#: The prefix of the report modules whose cycle the quality measure found at ec02a454
+#: (issue #1672); the old printed-page module was removed by issue #2249.
+REPORT_PREFIX = "core.report"
 
 
 def test_the_iteration_report_and_its_printed_page_form_no_cycle() -> None:
     """The quality measure finds no module cycle through the iteration report.
 
-    On 18 Dec the measure's ``module_cycles`` held core.report <-> core.report_text:
+    On 18 Dec the measure's ``module_cycles`` held core.report and its old printed-page module:
     the printed page imported the report back (issue #1672, epic #1608). The split
     into the core/report/ folder (issue #1541) moved the shared shape down into
     core.report.model, so text and totals import it and nothing imports upward.
@@ -195,7 +196,7 @@ def test_the_iteration_report_and_its_printed_page_form_no_cycle() -> None:
     cycle at module grain that a per-file graph would miss.
     """
     doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
-    back = [c for c in doc["system"]["module_cycles"] if REPORT_CYCLE & set(c)]
+    back = [c for c in doc["system"]["module_cycles"] if any(m.startswith(REPORT_PREFIX) for m in c)]
     assert not back, f"the iteration report is in an import cycle again: {back}"
 
 
