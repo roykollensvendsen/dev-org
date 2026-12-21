@@ -149,3 +149,22 @@ def test_an_open_refused_issue_is_reported_with_its_fault(report: Callable[..., 
     _, row, text = report(_with_note(OPEN, _refusal("no_files")), "refused", "no list of files")
     assert (row["actual"], row["actual_reason"]) == ("refused", "no list of files")
     assert "actual refused (no list of files)" in text
+
+
+def test_a_refused_case_passes_only_for_its_own_reason(report: Callable[..., Report]) -> None:
+    code, row, _ = report(_with_note(OPEN, _refusal("no_files")), "refused", "no list of files")
+    assert (code, row["passed"]) == (0, True)
+
+    code, row, text = report(_with_note(OPEN, _refusal("no_why")), "refused", "no list of files")
+    assert (code, row["passed"]) == (1, False)
+    assert (row["expected_reason"], row["actual_reason"]) == ("no list of files", "does not say why")
+    assert "FAIL #1 one: expected refused (no list of files), actual refused (does not say why)" in text
+
+
+def test_a_case_refused_for_more_or_for_nothing_fails(report: Callable[..., Report]) -> None:
+    _, row, _ = report(_with_note(OPEN, _refusal("no_why", "no_files")), "refused", "no list of files")
+    assert (row["passed"], row["actual_reason"]) == (False, "does not say why; no list of files")
+
+    closed = {**OPEN, "state": "CLOSED", "stateReason": "NOT_PLANNED", "closedAt": "2026-12-17T10:05:00Z"}
+    _, row, _ = report(closed, "refused", "no list of files")
+    assert (row["passed"], row["actual_reason"]) == (False, "no reason named")

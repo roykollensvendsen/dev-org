@@ -17,7 +17,7 @@ from dev_org.gateway.scenario_contract import PENDING, CaseObservation, CaseWatc
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.scenario import Scenario, ScenarioBoard
+    from dev_org.core.scenario import Scenario, ScenarioBoard, ScenarioCase
 
 __all__ = [
     "PENDING",
@@ -34,6 +34,9 @@ __all__ = [
 
 #: The actual outcome a case has when the time limit passed first.
 TIMED_OUT = "timed-out"
+
+#: The actual reason of a refused case whose issue carries no note naming a fault.
+NO_REASON = "no reason named"
 
 
 class ScenarioLoop(Protocol):
@@ -60,7 +63,8 @@ class CaseRow:
     pick_to_pr: float | None
     pr_to_green: float | None
     green_to_merge: float | None
-    #: The fault a refused case was refused for; empty for any other outcome.
+    #: The fault a refused case should name, and the one it named; empty for any other outcome.
+    expected_reason: str = ""
     actual_reason: str = ""
 
 
@@ -94,18 +98,21 @@ def _fault_named(seen: CaseObservation) -> str:
     return "; ".join(FAULT_WORDS.get(code, code) for code in codes)
 
 
-def _row(key: str, issue: str, expected: str, seen: CaseObservation) -> CaseRow:
-    """The report row for one case."""
+def _row(case: ScenarioCase, issue: str, seen: CaseObservation) -> CaseRow:
+    """The report row for one case; a refused one passes only for the reason it expects."""
+    expected_reason = case.reason if case.outcome == "refused" else ""
+    actual_reason = (_fault_named(seen) or NO_REASON) if seen.outcome == "refused" else ""
     return CaseRow(
-        key=key,
+        key=case.key,
         issue=issue,
-        expected=expected,
+        expected=case.outcome,
         actual=seen.outcome,
-        passed=seen.outcome == expected,
+        passed=(seen.outcome, actual_reason) == (case.outcome, expected_reason),
         pick_to_pr=_span(seen.picked, seen.pr_opened),
         pr_to_green=_span(seen.pr_opened, seen.ci_green),
         green_to_merge=_span(seen.ci_green, seen.merged),
-        actual_reason=_fault_named(seen) if seen.outcome == "refused" else "",
+        expected_reason=expected_reason,
+        actual_reason=actual_reason,
     )
 
 
@@ -138,7 +145,7 @@ def run(
         obs = seen.get(case.key, CaseObservation())
         if obs.outcome == PENDING:
             obs = replace(obs, outcome=TIMED_OUT)
-        rows.append(_row(case.key, filed[case.key], case.outcome, obs))
+        rows.append(_row(case, filed[case.key], obs))
     return rows
 
 
@@ -158,7 +165,7 @@ def report_text(rows: list[CaseRow]) -> list[str]:
     for row in rows:
         verdict = "pass" if row.passed else "FAIL"
         lines.append(
-            f"{verdict} #{row.issue} {row.key}: expected {row.expected},"
+            f"{verdict} #{row.issue} {row.key}: expected {_with_reason(row.expected, row.expected_reason)},"
             f" actual {_with_reason(row.actual, row.actual_reason)}"
             f" | pick->PR {_seconds(row.pick_to_pr)}, PR->green {_seconds(row.pr_to_green)},"
             f" green->merge {_seconds(row.green_to_merge)}"
