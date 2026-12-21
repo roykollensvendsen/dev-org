@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import quality
+from dev_org.core.quality.measure import measure
 from dev_org.voice.look.data import _next_data, _status_data
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
@@ -118,7 +118,7 @@ def test_empty_board_next_answer_is_unchanged() -> None:
 def test_the_status_and_next_builders_stay_at_complexity_ten_or_lower() -> None:
     """The two builders and every part split out of them stay under the quality limit."""
     root = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
-    measured = quality.measure(root, adapter=PythonAdapter())
+    measured = measure(root, adapter=PythonAdapter())
     over = [
         entry["function"]
         for module in measured["modules"]
