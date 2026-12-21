@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.follow import watch
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+_LIMIT = 10
 _BASE = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 _KEY = ("t-GH-1", "a-1")
 
@@ -77,6 +80,14 @@ def test_live_and_one_time_output_are_the_same_as_before(capsys: pytest.CaptureF
     assert live([_progress(9, "a.py")]) == f"\r{same}    \r"
     new = _row("09:00:12", "task.progress", "  touched a.py, b.py")
     assert live([_progress(12, "a.py", "b.py")]) == f"{new}\n"
+
+
+def test_no_function_in_the_follow_watch_is_over_ten() -> None:
+    path = Path(watch.__file__)
+    facts = PythonAdapter().read(path.parents[2], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert {"_print_follow_batch", "_follow_once", "_merge_follow_context"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
 
 
 @pytest.mark.parametrize(
