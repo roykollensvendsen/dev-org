@@ -60,6 +60,11 @@ _REFUSED = re.compile(r"\brefused\b", re.IGNORECASE)
 #: not the engine, so it is no early-stop lesson (issue #2015).
 _OS_ERROR = re.compile(r"\[Errno \d+\]")
 
+#: How dev-org ends a delivery whose issue closed or merged meanwhile (issue
+#: #1409). dev-org stopped it, not the engine, so it is no early-stop lesson
+#: either (issue #2638).
+_DONE_ELSEWHERE = re.compile(r"^no new PR for issue #.+; the work stays on its branch$")
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -168,9 +173,11 @@ def _issue(record: Mapping[str, object]) -> int | None:
 
 
 def _outcome(payload: Mapping[str, object]) -> str:
-    """How an attempt ended: ``ready``, ``draft``, ``not-started`` or ``no-pr``."""
+    """How an attempt ended: ``ready``, ``draft``, ``not-started``, ``done-elsewhere`` or ``no-pr``."""
     if payload.get("step") == "start":
         return "not-started"
+    if _DONE_ELSEWHERE.search(str(payload.get("reason") or "")):
+        return "done-elsewhere"
     if payload.get("pr_opened") and not payload.get("draft") and not payload.get("partial"):
         return "ready"
     if payload.get("pr_opened"):
