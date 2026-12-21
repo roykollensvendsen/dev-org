@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
+from dev_org import settings
 from dev_org.agents import engine_spend
+from dev_org.commands import places
 from dev_org.commands.engine_lanes_wiring import SpendGate
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
@@ -56,3 +59,13 @@ def test_spend_counts_only_opencode_attempts_of_the_oslo_day():
     events.append({**events[1], "attempt_id": "other"})
     events.append({**events[1], "occurred_at": "2026-12-20T12:00:00+00:00"})
     assert engine_spend.opencode_spend(events, "2026-12-21") == 1.5
+
+
+def test_places_shows_the_opencode_spend_against_its_cap(tmp_path, monkeypatch):
+    """Issue #2545 AC3: ``dev-org places`` names today's OpenCode spend and its daily cap."""
+    config = tmp_path / "config.toml"
+    config.write_text("[opencode]\nusd_per_day = 2.0\n")
+    (tmp_path / "follow.jsonl").write_text("\n".join(json.dumps(event) for event in _trace(1.25)) + "\n")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", config)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
+    assert places.hub_opencode_line(NOW) == "  opencode spent 1.25 USD today, cap 2.00 USD a day"
