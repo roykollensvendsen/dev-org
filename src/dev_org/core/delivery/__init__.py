@@ -24,7 +24,6 @@ import shutil
 import subprocess
 import time
 import uuid
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -55,6 +54,9 @@ from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
 from dev_org.core.delivery.git_steps import GitStepsMixin
 from dev_org.core.delivery.live_session import live_engine_session_from_trace
+from dev_org.core.delivery.merge_event import DELIVERY_AUTHOR_EMAIL as DELIVERY_AUTHOR_EMAIL
+from dev_org.core.delivery.merge_event import DELIVERY_AUTHOR_NAME as DELIVERY_AUTHOR_NAME
+from dev_org.core.delivery.merge_event import pr_merged_event, review_mandate_amendment
 from dev_org.core.delivery.messages import (
     TRAILER_KEYS,
     apply_delivery_trailers,
@@ -99,7 +101,7 @@ from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
 
 #: The default durable root for per-delivery worktrees (ADR-DEV-020).
@@ -199,14 +201,6 @@ def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:
 #: needs:split); 30 min covers the measured M range with headroom for a
 #: slow session start, so a delivery finishes instead of timing out.
 ENGINE_BUDGET_S = 30 * 60
-
-#: The GitHub identity every delivery commit and every merge carries
-#: (GIT-R9, GIT-R21). dev-org is a GitHub App installation whose token
-#: performs the push and the merge; the commits it creates must carry the
-#: same identity, never whatever ``user.name``/``user.email`` the host
-#: machine happens to have configured (an operator shell, for example).
-DELIVERY_AUTHOR_NAME = "dev-org"
-DELIVERY_AUTHOR_EMAIL = "dev-org@users.noreply.github.com"
 
 
 def delivery_identity() -> tuple[str, str]:
@@ -966,81 +960,6 @@ def new_attempt_id(task_id: str) -> str:
     with the same external issue number in different projects.
     """
     return f"a-{task_id}-{uuid.uuid4().hex[:10]}"
-
-
-def pr_merged_event(
-    *,
-    pr: str,
-    merged_by: str,
-    rule: str,
-    approved_by: tuple[str, ...] = (),
-    status_only: bool = False,
-) -> dict[str, object]:
-    """The one ``pr.merged`` event a merge leaves (GIT-R17/R23).
-
-    Names who merged, the rule that let it merge, and who approved the change
-    -- the approving reviewers' logins when there are any, or ``status_only``
-    when the merge rested on the checks alone (no independent review was
-    required). ``who_merged`` short-circuits to ``dev-org`` so the record can
-    never be read as a person's merge.
-    """
-    normalized = merged_by or DELIVERY_AUTHOR_NAME
-    number = str(pr).removeprefix("GH-").removeprefix("#")
-    # A PR number is an integer for the record, but a test double or a
-    # non-numeric id is kept as-is rather than guessed at a number.
-    if number.isdigit():
-        recorded: object = int(number)
-    else:
-        recorded = number
-    return {
-        "pr": recorded,
-        "merged_by": normalized,
-        "rule": str(rule),
-        "approved_by": [str(name) for name in approved_by] or (["status_only"] if status_only else []),
-        "status_only": bool(status_only),
-        "who": normalized,
-    }
-
-
-def review_mandate_amendment(
-    reviews: Sequence[dict[str, object]],
-    *,
-    operator_login: str | None = None,
-) -> str:
-    """The mandate text a changes-requested review adds to the next attempt.
-
-    GIT-R28: a review by the operator's login that requests changes starts a
-    new attempt on the same branch with the review's text and line comments.
-    The newest such review's body, and each of its line comments as
-    ``<path>:<line> <comment>``, are appended to the delivery mandate so the
-    engine answers the review on the same branch. Anything else -- no review,
-    a review by someone else, or one that did not request changes -- amends
-    nothing.
-    """
-    requested: list[dict[str, object]] = []
-    for review in reviews:
-        if str(review.get("state") or "").upper() != "CHANGES_REQUESTED":
-            continue
-        author = review.get("user")
-        if operator_login is not None and str(author or "") != str(operator_login):
-            continue
-        requested.append(review)
-    if not requested:
-        return ""
-    newest = requested[-1]
-    lines = [str(newest.get("body") or "").strip()]
-    comments = newest.get("line_comments")
-    if isinstance(comments, list):
-        for comment in comments:
-            if not isinstance(comment, Mapping):
-                continue
-            path = str(comment.get("path") or "")
-            line = comment.get("line")
-            text = str(comment.get("body") or "").strip()
-            if text:
-                location = f"{path}:{line}" if path and line is not None else path or ""
-                lines.append(f"- {location} {text}" if location else f"- {text}")
-    return "\n".join(line for line in lines if line)
 
 
 __all__ = [
