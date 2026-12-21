@@ -13,11 +13,12 @@ from pathlib import Path
 
 import pytest
 
+from dev_org.core.expert_room import EXPERT_LIMIT
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 EXPERTS = ROOT / "experts"
 SKILL_LIMIT = 120
-EXPERT_LIMIT = 60
 DOMAINS = (
     "github-and-merge",
     "ci-and-checks",
