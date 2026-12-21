@@ -14,6 +14,7 @@ import threading
 from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_loop.lanes import overlapping_issues
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
 
 
@@ -123,3 +124,11 @@ def test_the_split_cadence_is_due_first_and_then_after_the_interval():
     assert not cadence.due()
     now[0] = 110.0
     assert cadence.due()
+
+
+def test_overlap_search_skips_issues_without_a_number():
+    no_number = issue("draft-1", body="- src/held.py\n")
+    no_files = issue("12", body="## Why\n\nNeeded.\n")
+    overlapping = issue("13", body="- src/held.py\n")
+    running = [frozenset(), frozenset({"src/held.py"})]
+    assert overlapping_issues([no_number, no_files, overlapping], running) == [13]
