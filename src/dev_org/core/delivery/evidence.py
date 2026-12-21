@@ -21,7 +21,7 @@ from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.junit_results import junit_result_for, results_by_name
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, criterion_evidence
 from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind
+from dev_org.core.verdicts import CriterionVerdict, VerdictKind, judged_line, unmet_by_engine
 
 if TYPE_CHECKING:
     import pathlib
@@ -175,6 +175,7 @@ def criterion_evidence_lines(
     if not criteria:
         return ()
     checks_passed = _checks_passed(verification)
+    engine_unmet = unmet_by_engine(engine_words(report))
     evidence: list[CriterionEvidence] = []
     for criterion in criteria:
         named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
@@ -194,12 +195,19 @@ def criterion_evidence_lines(
             local_checks_passed=checks_passed,
             read_file=branch_file_reader(head.git, head.name),
         )
-        evidence.append(
-            with_doc_evidence(
-                line, git=head.git, branch=head.name, passed=checks_passed, expected=form.expected_files
-            )
+        read = with_doc_evidence(
+            line, git=head.git, branch=head.name, passed=checks_passed, expected=form.expected_files
         )
+        judged = judged_line(read.n, read.text, read.evidence, engine_unmet)
+        evidence.append(CriterionEvidence(n=read.n, text=read.text, evidence=judged))
     return tuple(evidence)
+
+
+def engine_words(report: EngineReport | None) -> tuple[str, ...]:
+    """The engine's own sentences: its intent, what changed, and the reviewer's points."""
+    if report is None:
+        return ()
+    return (*report.intent, *report.changed, *report.weak_points)
 
 
 def changed_line_ranges(diff: str) -> list[tuple[int, int]]:

@@ -221,6 +221,100 @@ def document_evidence_line(
     return f"Checked: {shown} is in {document.path}."
 
 
+_ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+_ORDINAL_REF = re.compile(r"\b(" + "|".join(_ORDINALS) + r")\s+(?:acceptance\s+)?criterion\b", re.IGNORECASE)
+_NUMBER_REF = re.compile(
+    r"\b(?:acceptance\s+)?criteri(?:on|a)\s+(?:no\.\s*|number\s+|#)?(\d+)\b", re.IGNORECASE
+)
+_NOT_MET = re.compile(r"\bnot\s+(?:yet\s+|fully\s+)?met\b|\bunmet\b|\bnot\s+satisfied\b", re.IGNORECASE)
+_CLAUSE_END = re.compile(r"(?<=[.;!?])\s+|\n+")
+
+
+def _criteria_named(clause: str) -> set[int]:
+    """The criterion numbers one clause names, by ordinal or by number."""
+    named = {_ORDINALS.index(match.group(1).lower()) + 1 for match in _ORDINAL_REF.finditer(clause)}
+    named.update(int(match.group(1)) for match in _NUMBER_REF.finditer(clause))
+    return named
+
+
+def unmet_by_engine(texts: Sequence[str]) -> frozenset[int]:
+    """The criterion numbers the engine's own words say are not met (issue #2430).
+
+    ``texts`` are the engine's sentences: its report's intent, what changed,
+    and the points the reviewer should push on. A sentence that names a
+    criterion ("the first criterion", "criterion 1") and says it is not met
+    marks that criterion, so dev-org never ticks what the engine disowns.
+    """
+    unmet: set[int] = set()
+    for text in texts:
+        for clause in _CLAUSE_END.split(text):
+            if _NOT_MET.search(clause):
+                unmet.update(_criteria_named(clause))
+    return frozenset(unmet)
+
+
+def engine_unmet_line(n: int) -> str:
+    """The evidence line for a criterion the engine itself says is not met."""
+    return f"Not met: the engine's report says criterion {n} is not met."
+
+
+_LIMIT_WORD = r"(?:under|within|below|less\s+than|at\s+most|no\s+more\s+than|faster\s+than|<=?)"
+_TIME_UNITS = r"(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|h|hours?)"
+_SIZE_UNITS = r"(?:bytes?|[kmgt]i?b|kilobytes?|megabytes?|gigabytes?)"
+_TIME_LIMIT = re.compile(rf"{_LIMIT_WORD}\s*(\d+(?:\.\d+)?)\s*{_TIME_UNITS}\b", re.IGNORECASE)
+_SIZE_LIMIT = re.compile(rf"{_LIMIT_WORD}\s*(\d+(?:\.\d+)?)\s*{_SIZE_UNITS}\b", re.IGNORECASE)
+_TIME_MEASURE = re.compile(
+    rf"\d+(?:\.\d+)?[\s_]*{_TIME_UNITS}(?![a-z])|elapsed|duration|wall[\s_-]?(?:clock|time)|latency|runtime|timing",
+    re.IGNORECASE,
+)
+_SIZE_MEASURE = re.compile(rf"\d+(?:\.\d+)?[\s_]*{_SIZE_UNITS}(?![a-z])|size|footprint", re.IGNORECASE)
+_SHOWN_EVIDENCE = re.compile(r"`([^`]+)`|\"([^\"]+)\"")
+
+
+@dataclass(frozen=True)
+class MeasuredLimit:
+    """A limit a criterion states, such as "under 20 seconds", and how to see it measured."""
+
+    phrase: str
+    measure: re.Pattern[str]
+
+
+def measured_limit(text: str) -> MeasuredLimit | None:
+    """The time or size limit a criterion's words state, or None when it states none."""
+    for limit, measure in ((_TIME_LIMIT, _TIME_MEASURE), (_SIZE_LIMIT, _SIZE_MEASURE)):
+        match = limit.search(text)
+        if match is not None:
+            return MeasuredLimit(phrase=" ".join(match.group(0).split()), measure=measure)
+    return None
+
+
+def names_measured_value(line: str, limit: MeasuredLimit) -> bool:
+    """Whether the evidence an evidence line names (a test, a phrase) speaks of the measure."""
+    shown = [first or second for first, second in _SHOWN_EVIDENCE.findall(line)]
+    return any(limit.measure.search(item) for item in shown)
+
+
+def measured_limit_line(line: str, text: str) -> str:
+    """A ``Checked:`` line downgraded when its evidence never measures the stated limit (issue #2430).
+
+    A criterion that states a measured limit is ticked only by evidence that
+    names the measured value; a passing test about something else is not
+    enough. Any other line comes back unchanged.
+    """
+    limit = measured_limit(text)
+    if limit is None or not line.startswith("Checked:") or names_measured_value(line, limit):
+        return line
+    shown = line.removeprefix("Checked:").strip().rstrip(".")
+    return f'Not met: {shown}, but no evidence names the measured value for "{limit.phrase}".'
+
+
+def judged_line(n: int, text: str, line: str, engine_unmet: frozenset[int]) -> str:
+    """The evidence line after the engine's own word and the measured limit have their say."""
+    if n in engine_unmet:
+        return line if line.startswith("Not met:") else engine_unmet_line(n)
+    return measured_limit_line(line, text)
+
+
 def verdicts_for(
     criteria: Sequence[Criterion],
     evidence_by_n: Mapping[int, CriterionEvidence],
@@ -271,13 +365,20 @@ __all__ = [
     "SKIPPED_HERE",
     "CriterionEvidence",
     "CriterionVerdict",
+    "MeasuredLimit",
     "NamedDocument",
     "VerdictKind",
     "display_test_name",
     "document_evidence_line",
+    "engine_unmet_line",
+    "judged_line",
+    "measured_limit",
+    "measured_limit_line",
     "named_document",
+    "names_measured_value",
     "skipped_here_line",
     "tick_criteria_in_body",
+    "unmet_by_engine",
     "unreported_line",
     "verdict_for",
     "verdicts_for",
