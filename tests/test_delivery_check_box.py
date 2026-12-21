@@ -6,12 +6,12 @@ import argparse
 import json
 import operator
 import os
-import shutil
 import subprocess
 import time
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.podman_marks import CONTAINER_MARK, needs_podman
 from tests.test_delivery import _make_runner
 
 from dev_org import service
@@ -21,7 +21,6 @@ from dev_org.runtime.check_box import BOX_FAILED, CheckBox
 if TYPE_CHECKING:
     import pathlib
 
-needs_podman = pytest.mark.skipif(shutil.which("podman") is None, reason="podman is not installed")
 
 #: What hostile engine-written code would try; it writes what it got to the working copy.
 _ATTACK = """
@@ -180,3 +179,11 @@ def test_a_hub_without_podman_fails_the_check_and_never_runs_it(tmp_path: pathli
     assert done.returncode == BOX_FAILED
     assert "could not be made" in done.stderr
     assert not (tree / "ran").exists()
+
+
+@needs_podman
+def test_a_test_inside_the_box_can_tell_it_is_in_one(tmp_path: pathlib.Path) -> None:
+    """The tests that start a container skip there, for a box cannot start another."""
+    done = _box(tmp_path)(f"test -e {CONTAINER_MARK}", cwd=_tree(tmp_path), env=os.environ, timeout=60)
+
+    assert done.returncode == 0, done.stderr
