@@ -201,38 +201,71 @@ class ReviewRetry:
         for issue in issues:
             key = issue.external_id
             if (key not in started and not issue.has_open_pr) or key in busy:
-                self.unreadable.pop(key, None)
-                self.refusals.pop(key, None)
-                self._released(key, emit)  # a closed PR leaves nothing for a person (issue #1822)
-                holds_ready_pr(issue, self.answered)
-                continue
-            read, sent = self._read(issue, emit)
-            if not read:
-                continue  # an unreadable or rate-limited pull request leaves the issue waiting
-            self.unreadable.pop(key, None)
-            self._released(key, emit)
-            if issue.has_ready_pr and (sent is None or sent.event not in READY_RELEASES):
-                holds_ready_pr(issue, self.answered)  # a change request or a red run releases a ready PR
-                if sent is not None:
-                    self.withheld[key] = ready_withheld(sent.pr, sent.review.state)
-                continue
-            if sent is None:
-                continue
-            if issue.has_ready_pr and _conflict_tried(self.conflicts_tried, key, sent):
-                holds_ready_pr(issue, self.answered)
-                self.withheld[key] = (
-                    f"PR #{sent.pr} is ready and its conflict was already tried; it awaits a push"
-                )
-                continue
-            if (key, sent.pr, _review_key(sent.review)) in self._seen:
-                self.withheld[key] = f"PR #{sent.pr}'s review was already sent back; it awaits a push"
-                continue
-            self._seen.add((key, sent.pr, _review_key(sent.review)))
-            self.answered[key] = sent
-            started.discard(key)
-            emit(sent.event, _payload(issue, sent))
+                self._forget(issue, emit)
+            else:
+                self._look(issue, started, emit)
         answered = self.answered
         return [with_review(i, answered[i.external_id]) if i.external_id in answered else i for i in issues]
+
+    def _look(
+        self, issue: BoardIssue, started: set[str], emit: Callable[[str, dict[str, object]], None]
+    ) -> None:
+        """Read one issue's pull request, and release the issue when it was sent back."""
+        read, sent = self._read(issue, emit)
+        if not read:
+            return  # an unreadable or rate-limited pull request leaves the issue waiting
+        self.unreadable.pop(issue.external_id, None)
+        self._released(issue.external_id, emit)
+        if sent is None:
+            holds_ready_pr(issue, self.answered)
+        elif self._may_go_back(issue, sent):
+            self._send_back(issue, sent, started, emit)
+
+    def _forget(self, issue: BoardIssue, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Drop the failed reads of an issue that has no pull request to ask about now."""
+        key = issue.external_id
+        self.unreadable.pop(key, None)
+        self.refusals.pop(key, None)
+        self._released(key, emit)  # a closed PR leaves nothing for a person (issue #1822)
+        holds_ready_pr(issue, self.answered)
+
+    def _may_go_back(self, issue: BoardIssue, sent: SentBack) -> bool:
+        """Whether this send-back releases the issue; when not, the reason is kept in ``withheld``."""
+        key = issue.external_id
+        why = self._ready_pr_waits(key, sent) if issue.has_ready_pr else None
+        if why is not None:
+            holds_ready_pr(issue, self.answered)
+        elif _seen_key(key, sent) in self._seen:
+            why = f"PR #{sent.pr}'s review was already sent back; it awaits a push"
+        if why is None:
+            return True
+        self.withheld[key] = why
+        return False
+
+    def _ready_pr_waits(self, key: str, sent: SentBack) -> str | None:
+        """Why a send-back leaves a ready pull request waiting, or None when it releases it.
+
+        Asking about a conflict records it as tried, so its head is released only once.
+        """
+        if sent.event not in READY_RELEASES:
+            return ready_withheld(sent.pr, sent.review.state)
+        if _conflict_tried(self.conflicts_tried, key, sent):
+            return f"PR #{sent.pr} is ready and its conflict was already tried; it awaits a push"
+        return None
+
+    def _send_back(
+        self,
+        issue: BoardIssue,
+        sent: SentBack,
+        started: set[str],
+        emit: Callable[[str, dict[str, object]], None],
+    ) -> None:
+        """Release the issue so it may be picked again, and remember the review as answered."""
+        key = issue.external_id
+        self._seen.add(_seen_key(key, sent))
+        self.answered[key] = sent
+        started.discard(key)
+        emit(sent.event, _payload(issue, sent))
 
 
 def reopened(
@@ -267,6 +300,11 @@ def _conflict_tried(tried: set[tuple[str, str, str]], key: str, sent: SentBack) 
 
 def _review_key(review: Review) -> str:
     return review.review_id or review.submitted_at
+
+
+def _seen_key(key: str, sent: SentBack) -> tuple[str, str, str]:
+    """What makes a review the same one as before: its issue, its pull request and itself."""
+    return key, sent.pr, _review_key(sent.review)
 
 
 def _payload(issue: BoardIssue, sent: SentBack) -> dict[str, object]:
