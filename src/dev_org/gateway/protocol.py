@@ -14,7 +14,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    import subprocess
+    from collections.abc import Callable, Mapping, Sequence
+
+    #: Runs one ``gh`` command for ``repo``, never raising on its exit code.
+    #: The caller hands it in, so the gateway never imports the app's
+    #: credentials (issue #1679); the board reads take it too (issue #2338).
+    GhRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 
 @runtime_checkable

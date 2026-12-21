@@ -19,10 +19,8 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import collections.abc
-    import subprocess
 
-    #: Runs one ``gh`` command for ``repo``, never raising on its exit code.
-    GhRunner = collections.abc.Callable[..., subprocess.CompletedProcess[str]]
+    from dev_org.gateway.protocol import GhRunner
 
 #: A pull request's state as GitHub reports it, and the board state it means.
 PULL_REQUEST_STATES = {"MERGED": "completed", "OPEN": "open", "CLOSED": "not_planned"}
