@@ -8,15 +8,19 @@ holds, one ready issue, and one whose dependency is still open.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from dataclasses import replace
+from types import SimpleNamespace
 
-from dev_org.core.board import BoardIssue
+import pytest
+
+from dev_org.core.board import BoardIssue, pr_claims
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop import loop as loop_module
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
-
-if TYPE_CHECKING:
-    import pytest
+from dev_org.core.ci_handback import DONE_ELSEWHERE_EVENT
+from dev_org.core.delivery import DeliveryRunner
+from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.labels import PARTIAL_LABEL
 
 SELECTION_RULES = (
     "_held",
@@ -108,3 +112,61 @@ def test_a_down_engine_outranks_broken_checks_in_the_skip_reason(monkeypatch: py
     ]
     engine_reason = "the model engine 'claude' is still down"
     assert skipped == [("2", engine_reason), ("3", engine_reason)]
+
+
+def _kept_draft(*, draft: bool) -> dict[str, object]:
+    return {"headRefName": "dev-org/2-b", "body": "", "isDraft": draft, "labels": [{"name": PARTIAL_LABEL}]}
+
+
+def _board_with(pr: dict[str, object]) -> list[BoardIssue]:
+    held, ready = pr_claims([pr], branch_issue=lambda branch: "2" if branch == "dev-org/2-b" else "")
+    issue = _slice("2", path="src/b.py")
+    return [replace(issue, has_open_pr="2" in held, has_ready_pr="2" in ready)]
+
+
+def test_a_kept_draft_marked_ready_holds_its_issue_from_a_retry() -> None:
+    kept = _board_with(_kept_draft(draft=True))
+    assert not kept[0].has_open_pr  # a kept draft leaves its issue pickable (issue #942)
+    events: list[tuple[str, dict[str, object]]] = []
+    delivered: list[str] = []
+    loop = BoardLoop(
+        fetch=lambda: _board_with(_kept_draft(draft=False)),
+        deliver=lambda chosen: delivered.append(chosen.external_id),
+        on_event=lambda kind, payload: events.append((kind, payload)),
+    )
+
+    assert loop.run_once() is None
+    assert delivered == []
+    skipped = {str(p["external_id"]): str(p["reason"]) for kind, p in events if kind == "loop.skipped"}
+    assert "it already has an open PR" in skipped["2"]
+
+
+class _StopGateway:
+    def __init__(self) -> None:
+        self.git = self
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return {"external_id": external_id, "state": "open"}
+
+    def pull_request_v1(self, _external_id: str) -> dict[str, object]:
+        return {"number": 2462, "state": "merged"}
+
+
+def test_a_retry_whose_pr_merged_after_the_pick_stops_in_its_first_step() -> None:
+    emitted: list[dict[str, object]] = []
+    ended: list[dict[str, object]] = []
+    runner = SimpleNamespace(
+        gateway=_StopGateway(),
+        _emit=emitted.append,
+        _branch_for=lambda _task, _issue: "dev-org/2-b",
+        _ensure_clean_workspace=lambda *_a, **_k: pytest.fail("the workspace step ran"),
+        _emit_delivery_ended=lambda external_id, **kw: ended.append({"issue": external_id, **kw}),
+    )
+    task = SimpleNamespace(id="t-2", external_id="2")
+    attempt = SimpleNamespace(id="a-2")
+
+    with pytest.raises(DeliveryError, match="PR #2462 has merged"):
+        vars(DeliveryRunner)["_prepare_claimed"](runner, {}, task, attempt)
+
+    assert [event["event_type"] for event in emitted] == [DONE_ELSEWHERE_EVENT]
+    assert ended[0]["step"] == "prepare"

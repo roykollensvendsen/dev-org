@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import attempt_count, draft_end, draft_retry, stranded_drafts
 from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
+from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import endings, on_main
 from dev_org.core.delivery.attempt import AttemptMixin
 from dev_org.core.delivery.checks import last_check_time_from as last_check_time_from
@@ -558,6 +559,8 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         branch = self._branch_for(task, issue)
         # Aborted work is kept before any checkout (issue #1103); preserved work is reapplied (t-GH-459).
         try:
+            # A retry whose PR merged or whose issue closed since the pick stops here (issue #2470).
+            stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)
             self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
         except DeliveryError as error:  # a stop before the engine still ends in the trace (issue #1103)
             self._emit_delivery_ended(
