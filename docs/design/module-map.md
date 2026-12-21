@@ -13,20 +13,20 @@ ADR-DEV-011 (placement follows responsibility) and ADR-DEV-012 (the core
 depends on contracts, never on concrete adapters), as
 `tests/test_architecture.py` enforces them.
 
-The state of the split was measured again on main at commit `7c4e7c90`
-(21 Dec 2026): the table of large files and the slice table below describe
+The state of the split was last measured on main at commit `a1e5f4e8`
+(21 Dec 2026), the commit issue #2445 was checked against: the table of large files and the slice table below describe
 main at that commit. The section on the import graph and the list of where
 the modules sit inside the large files still describe `41513a6`, the
 starting point the slices worked from.
 
 `tests/test_module_map.py` reads the tables below: it checks that the
 table of large files names exactly the source files over 800 lines, that
-the proposed modules form no cycle, and that the slices wait only for
-slices named here.
+the proposed modules form no cycle, that the slices wait only for
+slices named here, and that no slice says `open` once its issue is closed.
 
 ## Files over 800 lines
 
-Measured on main at commit `78f67653` (21 Dec 2026), counting the lines of
+Measured on main at commit `a1e5f4e8` (21 Dec 2026), counting the lines of
 every `.py` file under `src/dev_org`. When the map was drawn at `41513a6`,
 sixteen files were over 800 lines, `service.py` alone at 6580. The slices
 below have brought all sixteen under the limit, so the table has no rows
@@ -269,7 +269,7 @@ with the issue that delivered it, and `open` for one still to come.
 
 What is left for the large file, and where the service stands:
 
-- **src/dev_org/core/delivery/__init__.py** (731 lines, no longer over the limit): D6 (issue #2227)
+- **src/dev_org/core/delivery/__init__.py** (729 lines at `a1e5f4e8`, no longer over the limit): D6 (issue #2227)
   moved the worktree, branch and push handling out of `DeliveryRunner`, and
   D7 (issue #2247) the git helpers. Measured after D7, the file had 1291
   lines; the largest methods were `_run_attempt` (212), `__init__` (130),
@@ -280,7 +280,7 @@ What is left for the large file, and where the service stands:
   half of D8 (issue #2326) moved `_run_attempt` itself, with the partial
   release only it calls, into `core/delivery/attempt.py` (`AttemptMixin`),
   which brought the file to 731 lines; `__init__` did not have to move.
-- **src/dev_org/service.py** (768 lines, no longer over the limit): S12
+- **src/dev_org/service.py** (727 lines at `a1e5f4e8`, no longer over the limit): S12
   (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
   #2303) moved `start_once`, `restart`, `update_engine` and the live drain
   lines into `loop_control/start.py`. The start command hands the service in
@@ -347,7 +347,7 @@ What became of the issues that existed when the map was drawn:
   from the measured size, not from this map, as A2 had done for
   `AcpAdapter`.
 - The map was drawn from main at `41513a6` and last measured at
-  `7c4e7c90`. A slice that starts later re-reads its line ranges before
+  `a1e5f4e8`. A slice that starts later re-reads its line ranges before
   moving anything.
 
 ## The module graph
