@@ -6,6 +6,11 @@ only while the engine chosen for it runs fewer deliveries than its count, so
 an issue for a full engine waits for a lane of that engine. Which engine an
 issue runs on is the caller's decision, passed in as ``engine_for``: the core
 knows only the engine's name, never how it works (ADR-DEV-012).
+
+``engine_for`` may answer ``None``: the issue then takes a free lane of any
+engine, in the order the counts name them (issue #2545). ``may_start`` lets
+the caller close an engine for now, for example at a daily dollar cap, and
+``on_assign`` tells the caller which engine a started issue got.
 """
 
 from __future__ import annotations
@@ -19,26 +24,47 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
 
 
+def _always(_engine: str) -> bool:
+    return True
+
+
 @dataclass(frozen=True)
 class EngineLanes:
     """The lane count per engine name, and the caller's choice of engine per issue."""
 
     counts: Mapping[str, int]
-    engine_for: Callable[[BoardIssue], str]
+    engine_for: Callable[[BoardIssue], str | None]
+    may_start: Callable[[str], bool] = _always
+    on_assign: Callable[[BoardIssue, str], None] | None = None
 
     def total(self) -> int:
         """Every engine's lanes together: the most deliveries that run at once."""
         return sum(max(0, count) for count in self.counts.values())
 
-    def has_lane(self, issue: BoardIssue, running: Iterable[str]) -> bool:
-        """Whether the engine chosen for ``issue`` runs fewer deliveries than its count.
+    def lane_for(self, issue: BoardIssue, running: Iterable[str]) -> str | None:
+        """The engine ``issue`` would start on now, or None when none has a free lane.
 
         ``running`` names the engine of every delivery in flight. An engine
         the settings give no count has no lane, so its issue waits.
         """
-        engine = self.engine_for(issue)
-        busy = sum(1 for name in running if name == engine)
-        return busy < self.counts.get(engine, 0)
+        busy = list(running)
+        pinned = self.engine_for(issue)
+        engines = list(self.counts) if pinned is None else [pinned]
+        for engine in engines:
+            if busy.count(engine) < self.counts.get(engine, 0) and self.may_start(engine):
+                return engine
+        return None
+
+    def has_lane(self, issue: BoardIssue, running: Iterable[str]) -> bool:
+        """Whether some engine allowed for ``issue`` has a free lane."""
+        return self.lane_for(issue, running) is not None
+
+    def assign(self, issue: BoardIssue, running: Iterable[str]) -> str | None:
+        """Choose the engine ``issue`` starts on, and tell the caller."""
+        engine = self.lane_for(issue, running)
+        if engine is not None and self.on_assign is not None:
+            self.on_assign(issue, engine)
+        return engine
 
 
 __all__ = ["EngineLanes"]

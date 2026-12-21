@@ -143,7 +143,8 @@ class LaneRunner:
     def _start_picked(self, chosen: BoardIssue) -> None:
         lane = self._free_lane()
         if self.engine_lanes is not None:  # the lane counts against its engine (issue #2498)
-            self._lane_engines[lane] = self.engine_lanes.engine_for(chosen)
+            engine = self.engine_lanes.assign(chosen, self._lane_engines.values())
+            self._lane_engines[lane] = engine or ""
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
 

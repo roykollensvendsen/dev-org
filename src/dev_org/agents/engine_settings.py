@@ -75,6 +75,27 @@ def claude_code_attempts_per_day(claude_code: Mapping[str, object]) -> int:
         return DEFAULT_CLAUDE_CODE_ATTEMPTS_PER_DAY
 
 
+def lane_counts(lanes: Mapping[str, object]) -> dict[str, int]:
+    """The ``[lanes]`` table's lane count per engine, in the order it names them (issue #2545).
+
+    A count that is not a whole number of at least one is left out, so that
+    engine gets no lane rather than a guessed one.
+    """
+    return {engine: value for engine, value in lanes.items() if isinstance(value, int) and _lane_count(value)}
+
+
+def _lane_count(value: int) -> bool:
+    return not isinstance(value, bool) and value > 0
+
+
+def opencode_usd_per_day(opencode: Mapping[str, object]) -> float | None:
+    """The ``[opencode]`` table's ``usd_per_day`` cap, or None when it names none (issue #2545)."""
+    value = opencode.get("usd_per_day")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        return None
+    return float(value)
+
+
 def engine_env(key: _Key | None) -> dict[str, str]:
     """The environment the settings add to a spawned engine session.
 
@@ -95,5 +116,7 @@ __all__ = [
     "engine_attempts_ledger",
     "engine_env",
     "engine_setting",
+    "lane_counts",
+    "opencode_usd_per_day",
     "record_engine_attempt",
 ]
