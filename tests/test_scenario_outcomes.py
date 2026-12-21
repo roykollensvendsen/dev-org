@@ -17,6 +17,7 @@ from dev_org import gh_auth, service
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
+from dev_org.core.comments import FAULT_WORDS, render_not_a_slice_comment
 from dev_org.core.split.render import render_ask_split_note
 
 if TYPE_CHECKING:
@@ -138,3 +139,13 @@ def test_a_first_attempt_that_merges_is_no_retry(report: Callable[..., Report]) 
     trace = (*others, _ended("a-only", soon), _ended("a-only", soon))
     _, row, _ = report(MERGED, "merged-after-retry", trace=trace)
     assert (row["actual"], row["passed"]) == ("merged", False)
+
+
+def _refusal(*codes: str) -> str:
+    return render_not_a_slice_comment(1, [(code, FAULT_WORDS[code]) for code in codes])
+
+
+def test_an_open_refused_issue_is_reported_with_its_fault(report: Callable[..., Report]) -> None:
+    _, row, text = report(_with_note(OPEN, _refusal("no_files")), "refused", "no list of files")
+    assert (row["actual"], row["actual_reason"]) == ("refused", "no list of files")
+    assert "actual refused (no list of files)" in text
