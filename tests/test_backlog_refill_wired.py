@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import threading
 from typing import TYPE_CHECKING, Any
 
 from dev_org import service
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
-from dev_org.commands import work
+from dev_org.commands import refill_wiring, work
 from dev_org.core import loop_handover
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, DraftMend
 from dev_org.core.board import BoardIssue
@@ -230,8 +231,30 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
         dry_run=False, repo="owner/repo", loop=True, interval=0, max_concurrent=None, max_cycles=1
     )
     work.work(args)
+    for thread in threading.enumerate():
+        if thread.name == "dev-org-refill":  # the draft runs beside the loop (issue #2542)
+            thread.join(timeout=5)
 
     assert built
     assert "Epic #7: An epic" in briefs[0]
     assert [c["title"] for c in created] == ["First slice"]
     assert any(kind == REFILL_EVENT for kind, _ in events)
+
+
+def test_a_slow_refill_never_holds_up_the_pick() -> None:
+    """Issue #2542: the pick returns while the draft still runs, and only one draft runs at once."""
+    release, done = threading.Event(), threading.Event()
+    calls: list[list[str]] = []
+
+    def slow_step(_issues: object, files: list[str]) -> None:
+        calls.append(files)
+        release.wait(timeout=5)
+        done.set()
+
+    step = refill_wiring.in_background(slow_step)
+    step([], ["a.py"])
+    step([], ["b.py"])
+    assert not done.is_set()
+    release.set()
+    assert done.wait(timeout=5)
+    assert calls == [["a.py"]]
