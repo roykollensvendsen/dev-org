@@ -178,6 +178,15 @@ def store_dsn_path() -> Path:
     return config_dir() / "store-dsn"
 
 
+def sandbox_key_path() -> Path:
+    """The file holding the disposable model key a rented machine is given (issue #349).
+
+    It lies beside the settings folder, not in it, so the key with its own
+    small cap is never mixed with the hub's keys. The owner makes it, mode 600.
+    """
+    return config_dir().parent / "dev-org-sandbox" / "key"
+
+
 def loop_lock_path(root: Path | str | None = None) -> Path:
     """The one loop lock: which loop runs, named by process id, start and version."""
     return _root(root) / "loop.lock"
@@ -346,6 +355,7 @@ __all__ = [
     "loop_lock_path",
     "loop_stop_path",
     "repos_dir",
+    "sandbox_key_path",
     "scratch_dir",
     "state_dir",
     "work_dir",
