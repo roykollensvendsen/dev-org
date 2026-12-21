@@ -141,7 +141,19 @@ def split(picked: datetime, opened: datetime, merged: datetime, local_min: float
     return Split(before - local, local, in_ci, after - in_ci)
 
 
-def local_minutes(events: list[Event], task: str, picked: datetime, opened: datetime) -> float:
+#: Each task's measured local checks, in trace order: when, and the minutes.
+LocalIndex = dict[str, list[tuple[datetime, float]]]
+
+
+def local_index(events: Iterable[Event]) -> LocalIndex:
+    """The local checks read once and filed by task, so each delivery looks up only its own."""
+    out: LocalIndex = {}
+    for task, when, minutes in local_checks(events):
+        out.setdefault(task, []).append((when, minutes))
+    return out
+
+
+def local_minutes(local: LocalIndex, task: str, picked: datetime, opened: datetime) -> float:
     """The newest local check of ``task`` measured between its pick and its PR."""
-    got = [m for t, when, m in local_checks(events) if t == task and picked <= when <= opened]
+    got = [m for when, m in local.get(task, ()) if picked <= when <= opened]
     return got[-1] if got else 0.0
