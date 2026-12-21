@@ -472,11 +472,11 @@ dev_org.sinks
   -> dev_org.settings [module]
   -> dev_org.state [module]
 dev_org.steer
+  -> dev_org.access_levels [module]
   -> dev_org.cli_errors [module]
   -> dev_org.follow.watch [module]
   -> dev_org.identity [module]
   -> dev_org.issued_tokens [module]
-  -> dev_org.mcp.registry [module]
   -> dev_org.profile [module]
   -> dev_org.state [module]
 dev_org.tui

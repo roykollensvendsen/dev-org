@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from dev_org import cli_errors, issued_tokens
+from dev_org.access_levels import AccessLevel, role_access_level
 from dev_org.follow.watch import _durable_events
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.profile import hub_credentialed, require_hub_dsn
@@ -45,11 +46,6 @@ def _can_steer(role: str) -> bool:
     operator, approver, or worker) may steer; a role with only read access
     (an observer, or an unknown role) is refused before any engine write.
     """
-    # Imported lazily: ``dev_org.mcp`` re-exports the MCP service, which
-    # imports the service facade, which imports this module, so a top-level
-    # import would close a cycle.
-    from dev_org.mcp.registry import AccessLevel, role_access_level  # noqa: PLC0415
-
     return role_access_level(role) in (AccessLevel.WORK, AccessLevel.ADMIN)
 
 
