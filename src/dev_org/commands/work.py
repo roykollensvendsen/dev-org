@@ -526,7 +526,9 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         return _groom_board(repo)
 
     # A look that picks nothing refills the ready stock from the open epics (issue #1531).
-    loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.idle_refill_step(loop, board))
+    # It drafts beside the loop, so a pick never waits for it (issue #2542).
+    refill = refill_wiring.in_background(refill_wiring.idle_refill_step(loop, board))
+    loop.select_fn = refill_wiring.refilling(loop.select_fn, refill)
 
     # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
     red_ci = CiHandback(
