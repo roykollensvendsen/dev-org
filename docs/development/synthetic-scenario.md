@@ -62,6 +62,20 @@ $ dev-org scenario reset --file example/scenario/scenario.toml
 dev-org scenario: name the test project and the scenario: reset --repo <owner/name> --file <file>
 ```
 
+## How a run decides what became of a case
+
+`dev-org scenario run` compares each case's expected outcome with the actual
+one:
+
+- `split`: the issue carries dev-org's split note, whatever happened later;
+- `merged-after-retry`: the issue merged, and the hub's own trace shows more
+  than one attempt on it that ended since the run began;
+- `merged`: the issue merged after one attempt;
+- `refused`: the issue is open with dev-org's note that it is not a slice, or
+  it was closed as not planned. The case passes only when the note names
+  exactly the case's `reason`; the report shows both reasons;
+- `timed-out`: none of these before the time limit.
+
 ## Where the code is
 
 - `dev_org.core.scenario` reads and checks the file and runs the reset
