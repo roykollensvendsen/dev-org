@@ -462,6 +462,24 @@ def test_rebase_taking_main_refuses_a_conflict_in_hand_written_code(tmp_path: pa
     assert _git_out(repo, "rev-parse", "HEAD") == before
 
 
+def test_rebase_taking_main_leaves_the_branch_as_it_was_after_a_later_hand_conflict(
+    tmp_path: pathlib.Path,
+) -> None:
+    # The first branch step conflicts only in the generated file and is
+    # resolved; the second stops in hand-written code, so the whole rebase
+    # is undone rather than left half-applied.
+    repo = _diverged_repo(tmp_path, branch_touches="new.py")
+    (repo / "code.py").write_text("x = 2\n")
+    _git(repo, "commit", "-am", "hand edit")
+    before = _git_out(repo, "rev-parse", "HEAD")
+    with pytest.raises(RuntimeError, match=r"code\.py"):
+        rebase_taking_main(str(repo), frozenset({"spec/README.md"}), base="main")
+    assert _git_out(repo, "rev-parse", "HEAD") == before
+    assert _git_out(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "work"
+    assert _git_out(repo, "status", "--porcelain") == ""
+    assert (repo / "code.py").read_text() == "x = 2\n"
+
+
 def test_pr_conflict_narrows_to_files_both_sides_changed(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = GitHubAdapter(app_id=1, private_key_path="/nonexistent", repo="o/r")
     replies: dict[str, dict[str, Any]] = {
