@@ -184,6 +184,35 @@
       "properties": {
         "read_at": {"$ref": "#/$defs/moment"},
         "project": {"type": "string"},
+        "rented": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "lanes", "machines"],
+            "properties": {
+              "name": {"type": "string"},
+              "lanes": {
+                "type": "object",
+                "required": ["asked", "running"],
+                "properties": {
+                  "asked": {"type": "integer", "minimum": 1},
+                  "running": {"type": "integer", "minimum": 0}
+                }
+              },
+              "machines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "running"],
+                  "properties": {
+                    "name": {"type": "string"},
+                    "running": {"type": "integer", "minimum": 0}
+                  }
+                }
+              }
+            }
+          }
+        },
         "places": {
           "type": "array",
           "minItems": 1,
