@@ -133,26 +133,45 @@ def _running_clause(issue: dict[str, Any], now: datetime) -> str:
 
 def _status_counts(data: dict[str, Any]) -> list[str]:
     """The counts of what is not running, in a fixed order (VOICE-R5)."""
-    counts: list[str] = []
-    checking = data.get("checking", {}).get("count") if isinstance(data.get("checking"), dict) else None
-    following = data.get("next", {}) if isinstance(data.get("next"), dict) else {}
-    if checking:
-        counts.append(_is_are(checking, "checking"))
-    if following.get("ready"):
-        counts.append(_is_are(following["ready"], "ready"))
-    waiting = sum(
-        1
-        for item in following.get("issues", [])
-        if item.get("state") == "waiting" and item.get("waiting_reason") != "loop"
-    )
+    checking = _dict_field(data, "checking").get("count")
+    following = _dict_field(data, "next")
+    counts = [
+        _is_are(checking, "checking") if checking else "",
+        _is_are(following["ready"], "ready") if following.get("ready") else "",
+        _waiting_count(following),
+        _failed_count(following),
+    ]
+    return [count for count in counts if count]
+
+
+def _dict_field(data: dict[str, Any], key: str) -> dict[str, Any]:
+    """One field of an answer when it is a mapping, else an empty one."""
+    value = data.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _waiting_count(following: dict[str, Any]) -> str:
+    """How many wait for something other than the loop, as a count phrase."""
+    issues = following.get("issues", [])
+    waiting = sum(1 for item in issues if _waits_not_for_loop(item))
     if waiting:
-        counts.append(_is_are(waiting, "waiting"))
-    elif not following.get("issues") and following.get("waiting"):
-        counts.append(_is_are(following["waiting"], "waiting"))
+        return _is_are(waiting, "waiting")
+    if not issues and following.get("waiting"):
+        return _is_are(following["waiting"], "waiting")
+    return ""
+
+
+def _waits_not_for_loop(item: dict[str, Any]) -> bool:
+    """Whether a next issue waits, and for something other than the loop."""
+    return item.get("state") == "waiting" and item.get("waiting_reason") != "loop"
+
+
+def _failed_count(following: dict[str, Any]) -> str:
+    """How many next issues failed, as a count phrase."""
     failed = sum(1 for item in following.get("issues", []) if item.get("state") == "failed")
-    if failed:
-        counts.append(f"{failed} {'has' if failed == 1 else 'have'} failed")
-    return counts
+    if not failed:
+        return ""
+    return f"{failed} {'has' if failed == 1 else 'have'} failed"
 
 
 def _status_first_sentences(
@@ -188,29 +207,38 @@ def _status_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str:
     lost = _lost_details(data)
     if lost and lost[0].get("source") == "log":
         return _status_log_down_say(data, now, opts)
-    running = data.get("running", {}) if isinstance(data.get("running"), dict) else {}
+    running = _dict_field(data, "running")
     sentences = _status_first_sentences(
         loop, needs_words(data.get("needs_you_count")), running.get("count"), now
     )
     sentences.extend(_status_running_sentences(data, now, state))
-    if not opts.drop_counts:
-        counts = _status_counts(data)
-        if counts and state == "paused":
-            sentences.append(f"Of the rest, {_join(counts)}.")
-        elif counts:
-            sentences.append(f"Not running: {_join(counts)}.")
+    sentences.extend(_status_counts_sentences(data, opts, state))
     sentences.extend(_status_unknown_sentences(data, now))
-    if data.get("open_count") == 0:
-        sentences.extend(
-            [
-                "No issue is ready, so nothing can start.",
-                "Nothing has happened yet in this project.",
-            ]
-        )
-    needs_sentence = _status_needs(data, opts)
-    if needs_sentence:
-        sentences.append(needs_sentence)
-    return " ".join(sentences)
+    sentences.extend(_status_empty_sentences(data))
+    sentences.append(_status_needs(data, opts))
+    return " ".join(sentence for sentence in sentences if sentence)
+
+
+def _status_counts_sentences(data: dict[str, Any], opts: _Opts, state: object) -> list[str]:
+    """The counts of the rest as one sentence, unless the answer drops them."""
+    if opts.drop_counts:
+        return []
+    counts = _status_counts(data)
+    if not counts:
+        return []
+    if state == "paused":
+        return [f"Of the rest, {_join(counts)}."]
+    return [f"Not running: {_join(counts)}."]
+
+
+def _status_empty_sentences(data: dict[str, Any]) -> list[str]:
+    """What a project with no open issue says, before the needs."""
+    if data.get("open_count") != 0:
+        return []
+    return [
+        "No issue is ready, so nothing can start.",
+        "Nothing has happened yet in this project.",
+    ]
 
 
 def _status_running_sentences(data: dict[str, Any], now: datetime, state: object) -> list[str]:
@@ -286,47 +314,67 @@ def _whats_new_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> st
         opening = _lost_opening(data, now, "So I do not know what is new.")
         return f"{opening} {_board_marks_sentence(data, opts)}" if data.get("needs_you_count") else opening
     count = data.get("count") or 0
-    needs_count = data.get("needs_you_count")
     if count == 0:
-        if needs_count:
-            noun = "thing" if needs_count == 1 else "things"
-            verb = "needs" if needs_count == 1 else "need"
-            still = f"{needs_count} {noun} still {verb} you"
-        else:
-            still = "nothing needs you"
-        first = f"Nothing is new since you last asked, {_ago_from(now, data.get('since'))}, and {still}."
-        loop_sentence = _loop_sentence(data.get("loop") or {}, now, data.get("running_count"))
-        return f"{first} {loop_sentence}"
+        return _nothing_new_say(data, now)
     sentences = [
         (
             f"Since you last asked, {_ago_from(now, data.get('since'))}, "
-            f"{count} {'thing is' if count == 1 else 'things are'} new, and {needs_words(needs_count)}."
+            f"{count} {'thing is' if count == 1 else 'things are'} new, "
+            f"and {needs_words(data.get('needs_you_count'))}."
         )
     ]
-    labels = {
-        "done": "Done",
-        "opened": "Pull request opened",
-        "started": "Started",
-        "failed": "Failed",
-        "retried": "Retried",
-        "needs_you": "Needs you",
-    }
     items = data.get("items") or []
+    sentences.extend(_new_item_sentences(data, items, opts))
+    sentences.extend(_still_waiting_sentences(data, items))
+    return " ".join(sentence.strip() for sentence in sentences)
+
+
+_NEW_LABELS = {
+    "done": "Done",
+    "opened": "Pull request opened",
+    "started": "Started",
+    "failed": "Failed",
+    "retried": "Retried",
+    "needs_you": "Needs you",
+}
+
+
+def _nothing_new_say(data: dict[str, Any], now: datetime) -> str:
+    """Nothing is new: what still needs the operator, then the loop."""
+    needs_count = data.get("needs_you_count")
+    still = "nothing needs you"
+    if needs_count:
+        noun = "thing" if needs_count == 1 else "things"
+        verb = "needs" if needs_count == 1 else "need"
+        still = f"{needs_count} {noun} still {verb} you"
+    first = f"Nothing is new since you last asked, {_ago_from(now, data.get('since'))}, and {still}."
+    loop_sentence = _loop_sentence(data.get("loop") or {}, now, data.get("running_count"))
+    return f"{first} {loop_sentence}"
+
+
+def _new_item_sentences(data: dict[str, Any], items: list[dict[str, Any]], opts: _Opts) -> list[str]:
+    """One sentence per new item up to the limit, then how many more."""
     short_names = data.get("short_names") or {}
     titles = data.get("titles") or {}
+    sentences: list[str] = []
     for item in items[: opts.max_needs]:
         number = item.get("issue")
         phrase = issue_phrase(number, short_names.get(str(number)), title=titles.get(str(number)))
-        sentences.append(f"{labels.get(item.get('group'), 'New')}: {phrase}. ")
+        sentences.append(f"{_NEW_LABELS.get(str(item.get('group')), 'New')}: {phrase}. ")
     if len(items) > opts.max_needs:
         sentences.append(f"And {len(items) - opts.max_needs} more are new.")
-    new_needs = {item.get("issue") for item in items if item.get("group") == "needs_you"}
+    return sentences
+
+
+def _still_waiting_sentences(data: dict[str, Any], items: list[dict[str, Any]]) -> list[str]:
+    """What still waits on the operator, marked as before when none is new."""
     needs_items = data.get("needs_items") or []
-    if needs_items:
-        names = [issue_phrase(item) for item in needs_items]
-        before = ", as before" if not (new_needs & {item.get("issue") for item in needs_items}) else ""
-        sentences.append(f"Still waiting on you{before}: {_join(names, final=', and ')}.")
-    return " ".join(sentence.strip() for sentence in sentences)
+    if not needs_items:
+        return []
+    new_needs = {item.get("issue") for item in items if item.get("group") == "needs_you"}
+    names = [issue_phrase(item) for item in needs_items]
+    before = ", as before" if not (new_needs & {item.get("issue") for item in needs_items}) else ""
+    return [f"Still waiting on you{before}: {_join(names, final=', and ')}."]
 
 
 def _kind_noun(kind: str | None, count: int = 1) -> str:
@@ -457,25 +505,30 @@ def _needs_me_say(data: dict[str, Any], ctx: dict[str, Any], opts: _Opts) -> str
     items = data.get("items") or []
     if not items:
         return "Nothing needs you."
-    kinds: list[tuple[Any, int]] = []
-    for item in items:
-        kind = (item.get("needs") or {}).get("kind") or item.get("kind")
-        for index, (known, amount) in enumerate(kinds):
-            if known == kind:
-                kinds[index] = (known, amount + 1)
-                break
-        else:
-            kinds.append((kind, 1))
-    count = data.get("count") or len(items)
-    noun = "thing" if count == 1 else "things"
-    verb = "needs" if count == 1 else "need"
-    kind_turns = [_kind_noun(kind, amount) for kind, amount in kinds]
-    sentences = [f"{count} {noun} {verb} you: {_join(kind_turns)}."]
+    sentences = [_needs_count_sentence(data, items)]
     for item in items[: opts.max_needs]:
         sentences.extend(_needs_item_sentences(item, now, opts, with_issue=False))
     if len(items) > opts.max_needs:
         sentences.append(f"And {len(items) - opts.max_needs} more need you.")
     return " ".join(sentences)
+
+
+def _needs_count_sentence(data: dict[str, Any], items: list[dict[str, Any]]) -> str:
+    """How many things need the operator, then how many of each kind."""
+    count = data.get("count") or len(items)
+    noun = "thing" if count == 1 else "things"
+    verb = "needs" if count == 1 else "need"
+    kind_turns = [_kind_noun(kind, amount) for kind, amount in _kind_counts(items)]
+    return f"{count} {noun} {verb} you: {_join(kind_turns)}."
+
+
+def _kind_counts(items: list[dict[str, Any]]) -> list[tuple[Any, int]]:
+    """How many items of each needs kind, in the order each kind first shows."""
+    kinds: dict[Any, int] = {}
+    for item in items:
+        kind = (item.get("needs") or {}).get("kind") or item.get("kind")
+        kinds[kind] = kinds.get(kind, 0) + 1
+    return list(kinds.items())
 
 
 def _needs_me_one_say(data: dict[str, Any], now: datetime, opts: _Opts) -> str:
