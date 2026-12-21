@@ -1,0 +1,95 @@
+"""Each reason the stop guard gives for refusing a stop, pinned one case at a time (issue #2357)."""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import TYPE_CHECKING
+
+from dev_org.agents.stop_guard import StopGuard
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+BUDGET = 1200.0
+
+
+class _Heads:
+    """A head commit that moves only when a test makes a commit."""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def __call__(self, _workspace: str) -> str:
+        return f"sha{self.count}"
+
+
+def _guard(tmp_path: Path, *, left: float | None, criteria: tuple[str, ...] = ("1", "2")) -> StopGuard:
+    deadline = None if left is None else time.monotonic() + left
+    return StopGuard(
+        workspace=str(tmp_path), criteria=list(criteria), deadline=deadline, head=_Heads(), budget_s=BUDGET
+    )
+
+
+def _prove_all(tmp_path: Path) -> None:
+    (tmp_path / "proof.py").write_text("def test_a(): ...\ndef test_b(): ...\n")
+    (tmp_path / ".devorg").mkdir()
+    report = {"criteria": {"1": "proof.py::test_a", "2": "proof.py::test_b"}}
+    (tmp_path / ".devorg" / "report.json").write_text(json.dumps(report))
+
+
+def test_a_guard_without_a_deadline_never_blocks(tmp_path: Path) -> None:
+    assert _guard(tmp_path, left=None).block_reason() is None
+
+
+def test_open_criteria_block_the_first_stop(tmp_path: Path) -> None:
+    reason = _guard(tmp_path, left=1000).block_reason()
+    assert reason is not None
+    assert reason.startswith("Acceptance criteria 1, 2 still have no evidence")
+
+
+def test_open_criteria_block_a_stalled_early_stop_with_the_again_reason(tmp_path: Path) -> None:
+    guard = _guard(tmp_path, left=1000)
+    guard.block_reason()
+    reason = guard.block_reason()
+    assert reason is not None
+    assert reason.startswith("You stopped again with no new commit, but criteria 1, 2")
+
+
+def test_a_stalled_stop_past_half_the_time_may_end(tmp_path: Path) -> None:
+    guard = _guard(tmp_path, left=500)
+    assert guard.block_reason() is not None
+    assert guard.block_reason() is None
+
+
+def test_a_stop_under_five_minutes_left_may_end(tmp_path: Path) -> None:
+    assert _guard(tmp_path, left=200).block_reason() is None
+
+
+def test_a_proven_report_lets_the_stop_end(tmp_path: Path) -> None:
+    _prove_all(tmp_path)
+    assert _guard(tmp_path, left=1000).block_reason("All done.") is None
+
+
+def test_a_proven_report_with_an_early_admission_blocks_with_the_admitted_reason(tmp_path: Path) -> None:
+    _prove_all(tmp_path)
+    reason = _guard(tmp_path, left=1000).block_reason("I have not verified the last step.")
+    assert reason is not None
+    assert reason.startswith('Your last message says "have not verified"')
+
+
+def test_a_proven_report_with_a_late_admission_may_end(tmp_path: Path) -> None:
+    _prove_all(tmp_path)
+    assert _guard(tmp_path, left=500).block_reason("I have not verified the last step.") is None
+
+
+def test_a_turn_without_criteria_is_sent_on_once_early(tmp_path: Path) -> None:
+    guard = _guard(tmp_path, left=1000, criteria=())
+    reason = guard.block_reason()
+    assert reason is not None
+    assert reason.startswith("You stopped with no new commit and about 16 minutes left")
+    assert guard.block_reason() is None
+
+
+def test_a_turn_without_criteria_may_end_late(tmp_path: Path) -> None:
+    assert _guard(tmp_path, left=500, criteria=()).block_reason() is None
