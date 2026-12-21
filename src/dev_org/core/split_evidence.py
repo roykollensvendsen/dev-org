@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.comments import CommentBoard, post_split_note
+from dev_org.core.flow.step_failures import step_of
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import Criterion, parse_slice
 from dev_org.core.split import (
@@ -52,12 +53,33 @@ class AttemptEnding:
     delivery's machine -- a second machine, or the owner's hands -- so
     dev-org can ask the owner to do that part (BOARD-R49). The caller
     builds these from the concrete log records; this module never reads a
-    log file (ADR-DEV-012).
+    log file (ADR-DEV-012). ``reason`` is the ending's own reason in plain
+    words, which the split note repeats as it was.
     """
 
     finished: bool
     unmet: tuple[int, ...] = ()
     owner_run: tuple[int, ...] = ()
+    reason: str = ""
+
+    @property
+    def on_dev_org_step(self) -> bool:
+        """Whether the attempt ended on one of dev-org's own steps, not on its size (issue #2273)."""
+        return not self.finished and names_dev_org_step(self.reason)
+
+
+#: A check dev-org runs on its own text refused it, as ``fails the pr-body check``.
+_CHECK_REFUSED = re.compile(r"\bfails the [\w-]+ check\b", re.IGNORECASE)
+
+
+def names_dev_org_step(reason: str) -> bool:
+    """Whether an end reason names a dev-org step, such as a refused text or a failed rewrite.
+
+    Such an end says nothing about the issue's size, so it never counts toward
+    a split (issue #2273): on 20 December issue #2235 lost two finished
+    attempts to dev-org's own pull-request text check.
+    """
+    return step_of(reason) is not None or bool(_CHECK_REFUSED.search(reason))
 
 
 #: How many times the same issue must end unfinished in a row before dev-org
@@ -78,21 +100,19 @@ def split_unfinished_reasons(endings: Sequence[AttemptEnding]) -> tuple[str, ...
     issue has not ended unfinished two in a row, so a delivery that finished,
     or that only failed once, is never asked to split on this evidence.
     """
-    if len(endings) < UNFINISHED_IN_A_ROW:
+    counted = [ending for ending in endings if not ending.on_dev_org_step]
+    if len(counted) < UNFINISHED_IN_A_ROW:
         return ()
-    last_two = endings[-UNFINISHED_IN_A_ROW:]
+    last_two = counted[-UNFINISHED_IN_A_ROW:]
     if any(ending.finished for ending in last_two):
         return ()
-    count = 0
-    for ending in reversed(endings):
+    run: list[AttemptEnding] = []
+    for ending in reversed(counted):
         if ending.finished:
             break
-        count += 1
+        run.append(ending)
     reasons = [
-        (
-            f"it ended unfinished {_word_number(count)} times in a row, "
-            f"the last {_word_number(UNFINISHED_IN_A_ROW)} attempts each left the work in a draft"
-        )
+        f"it ended unfinished {_word_number(len(run))} times in a row: " + _endings_as_they_were(run[::-1])
     ]
     newest = last_two[-1]
     if newest.unmet:
@@ -125,6 +145,12 @@ def owner_run_criteria(criteria: Sequence[Criterion]) -> tuple[int, ...]:
     already done and never named.
     """
     return tuple(c.n for c in criteria if not c.ticked and _OWNER_RUN_WORDS.search(c.text))
+
+
+def _endings_as_they_were(run: Sequence[AttemptEnding]) -> str:
+    """Each counted ending's own reason, oldest first, never a claim the trace did not make."""
+    told = [ending.reason.strip().rstrip(".") or "no reason recorded" for ending in run]
+    return "; ".join(f"attempt {n}: {text}" for n, text in enumerate(told, start=1))
 
 
 def _list_criteria(numbers: Sequence[int]) -> str:
@@ -273,13 +299,14 @@ def _write_evidence_ask(
 
 def _evidence_paragraph(issue: int, reasons: Sequence[str]) -> str:
     """The opening of an evidence split note: the repeated unfinished endings."""
-    return f"**Needs you: a split.** #{issue} ran out of time again and again. {reasons[0]}."
+    return f"**Needs you: a split.** #{issue} ended unfinished again and again. {reasons[0]}."
 
 
 __all__ = [
     "UNFINISHED_IN_A_ROW",
     "AttemptEnding",
     "flag_split_on_evidence",
+    "names_dev_org_step",
     "owner_run_criteria",
     "render_evidence_split_note",
     "split_unfinished_reasons",

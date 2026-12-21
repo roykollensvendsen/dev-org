@@ -10,12 +10,14 @@ of BOARD-R4.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from dev_org.core import comments, delivery, labels, merge, split
+from dev_org.commands import evidence_split
+from dev_org.core import comments, delivery, labels, merge, split, split_evidence
 from dev_org.core.board import READY_LABEL as BOARD_READY_LABEL
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.slice_parser import parse_slice, rewrite_after_split
@@ -747,3 +749,44 @@ def test_the_rename_comment_keeps_the_old_title_for_the_undo():
     assert "To undo: set the title back to the old one above." in comment
     assert comment.rstrip().endswith("<!-- devorg:renamed -->")
     assert all(len(line) <= 80 for line in comment.splitlines())
+
+
+def _ended(tmp_path, *payloads):  # type: ignore[no-untyped-def]
+    """A trace holding one ``delivery.ended`` record of issue #2235 per payload."""
+    trace = tmp_path / "follow.jsonl"
+    lines = [{"event_type": "delivery.ended", "external_id": "GH-2235", "payload": p} for p in payloads]
+    trace.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    return trace
+
+
+def test_two_refused_texts_of_issue_2235_ask_no_split(tmp_path):
+    """Issue #2273 AC1: endings on dev-org's own text check never ask for a split.
+
+    The two real endings of issue #2235, read as the loop reads them, even
+    with the time-outs its long durations would add, count for nothing.
+    """
+    refused = {"step": "work", "reason": "the pull request body fails the pr-body check", "pr_opened": False}
+    endings = evidence_split.delivery_ending_evidence(_ended(tmp_path, refused, refused))
+    assert all(ending.on_dev_org_step for ending in endings["2235"])
+    history = evidence_split.with_time_outs(endings, ["2235"])["2235"]
+    assert split_evidence.split_unfinished_reasons(history) == ()
+    rewrite = split_evidence.AttemptEnding(finished=False, reason="could not rewrite the changelog: no match")
+    assert split_evidence.split_unfinished_reasons([rewrite, rewrite]) == ()
+
+
+def test_the_split_note_states_each_counted_ending_as_it_was(tmp_path):
+    """Issue #2273 AC2: the note repeats each reason and claims no draft it did not see."""
+    trace = _ended(
+        tmp_path,
+        {"reason": "the engine stopped with criterion 2 open", "draft": True},
+        {"reason": "the pull request body fails the pr-body check"},
+        {"reason": "it ran out of time at 40 minutes", "partial": True},
+    )
+    reasons = split_evidence.split_unfinished_reasons(evidence_split.delivery_ending_evidence(trace)["2235"])
+    assert "two times in a row" in reasons[0]
+    assert "attempt 1: the engine stopped with criterion 2 open" in reasons[0]
+    assert "attempt 2: it ran out of time at 40 minutes" in reasons[0]
+    assert "pr-body" not in reasons[0]
+    note = split_evidence.render_evidence_split_note(2235, reasons=reasons)
+    assert "draft" not in note.replace("criterion 2 open", "")
+    assert "ran out of time again" not in note
