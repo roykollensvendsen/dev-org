@@ -3539,13 +3539,12 @@ def test_a_delivery_commits_under_dev_orgs_identity(workspace: pathlib.Path) -> 
     assert committer_line == "dev-org <dev-org@users.noreply.github.com>"
 
 
-def test_a_delivery_that_touches_a_changelog_opens_no_pr(workspace: pathlib.Path) -> None:
-    """No delivery edits a changelog file (GIT-R25): the work is not merged.
+def test_a_delivery_that_adds_a_changelog_opens_its_pr_without_it(workspace: pathlib.Path) -> None:
+    """No delivery edits a changelog file (GIT-R25), nor adds one main lacks.
 
-    Even a delivery that would otherwise close cleanly is refused when its
-    branch changes a changelog file, and no pull request is opened, so the
-    shared ``CHANGELOG.md`` that converges on main by the operator's hand is
-    never claimed by a delivery.
+    The changelog converges on main by the operator's hand, so a changelog the
+    engine added is taken out of every commit before the push (t-GH-2235), and
+    the pull request carries the rest of the work only.
     """
 
     class _ChangelogEngine:
@@ -3567,10 +3566,12 @@ def test_a_delivery_that_touches_a_changelog_opens_no_pr(workspace: pathlib.Path
         engine_budget_s=30,
     )
 
-    with pytest.raises(DeliveryError):
-        runner.deliver(external_id="GH-77")
+    runner.deliver(external_id="GH-77")
 
-    assert git.bodies == {}  # no pull request was opened
+    [branch] = git.bodies  # one pull request was opened
+    files = _git_out(workspace, "ls-tree", "-r", "--name-only", branch).split()
+    assert "docs/note.md" in files
+    assert "CHANGELOG.md" not in files
 
 
 class _FinishGateway:
