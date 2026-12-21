@@ -291,32 +291,38 @@ def _sentence_segments(text: str) -> list[str]:
     start = 0
     index = 0
     while index < len(text):
-        char = text[index]
-        if char in ".!?":
-            if (
-                char == "."
-                and index > 0
-                and text[index - 1].isdigit()
-                and index + 1 < len(text)
-                and text[index + 1].isdigit()
-            ):
-                index += 1
-                continue
-            end = index + 1
-            if end < len(text) and text[end] in "\"'":
-                end += 1
-            if end >= len(text) or text[end] == " ":
-                piece = text[start:end].strip()
-                if piece:
-                    segments.append(piece)
-                start = end + 1
-                index = end + 1
-                continue
-        index += 1
-    tail = text[start:].strip()
-    if tail:
-        segments.append(tail)
+        end = _sentence_end(text, index)
+        if end is None:
+            index += 1
+            continue
+        _append_piece(segments, text[start:end])
+        start = index = end + 1
+    _append_piece(segments, text[start:])
     return segments
+
+
+def _is_decimal_point(text: str, index: int) -> bool:
+    """Whether the dot at index sits between two digits, as in 1.2."""
+    if text[index] != "." or not 0 < index < len(text) - 1:
+        return False
+    return text[index - 1].isdigit() and text[index + 1].isdigit()
+
+
+def _sentence_end(text: str, index: int) -> int | None:
+    """Where a sentence ending at index stops, a closing quote included."""
+    if text[index] not in ".!?" or _is_decimal_point(text, index):
+        return None
+    end = index + 1
+    if end < len(text) and text[end] in "\"'":
+        end += 1
+    return end if end >= len(text) or text[end] == " " else None
+
+
+def _append_piece(segments: list[str], piece: str) -> None:
+    """Keep a piece of text, trimmed, unless nothing is left of it."""
+    trimmed = piece.strip()
+    if trimmed:
+        segments.append(trimmed)
 
 
 def wrap_words(text: str, first_prefix: str, continuation: str) -> list[str]:
@@ -376,22 +382,33 @@ def item_lines(prefix: str, text: str) -> list[str]:
 
 def _quote_lines(spoken: str) -> list[str]:
     """Engine words in quotation marks, one colon clause to a line (BOARD-R24)."""
-    text = " ".join(spoken.split()).strip()
-    if len(text) > 1 and text.startswith('"') and text.endswith('"'):
-        text = text[1:-1].strip()
-    clauses = [clause.strip() for clause in re.split(r"(?<=:)\s+", text) if clause.strip()] or [text]
+    text = _without_outer_quotes(" ".join(spoken.split()).strip())
+    clauses = _colon_clauses(text)
     lines: list[str] = []
     for index, clause in enumerate(clauses):
-        quoted = clause
-        if index == 0:
-            quoted = f'"{quoted}'
-        if index == len(clauses) - 1:
-            quoted = f'{quoted}"'
-        if len(quoted) <= MAX_LINE_LENGTH:
-            lines.append(quoted)
-        else:
-            lines.extend(wrap_words(quoted, "", ""))
+        quoted = _quote_clause(clause, first=index == 0, last=index == len(clauses) - 1)
+        lines.extend([quoted] if len(quoted) <= MAX_LINE_LENGTH else wrap_words(quoted, "", ""))
     return lines
+
+
+def _without_outer_quotes(text: str) -> str:
+    """The text with one pair of surrounding quotation marks taken off."""
+    if len(text) > 1 and text.startswith('"') and text.endswith('"'):
+        return text[1:-1].strip()
+    return text
+
+
+def _colon_clauses(text: str) -> list[str]:
+    """The text cut after each colon, or the whole text when nothing is left."""
+    clauses = [clause.strip() for clause in re.split(r"(?<=:)\s+", text)]
+    return [clause for clause in clauses if clause] or [text]
+
+
+def _quote_clause(clause: str, *, first: bool, last: bool) -> str:
+    """One clause with the opening and closing quotation marks it carries."""
+    opening = '"' if first else ""
+    closing = '"' if last else ""
+    return f"{opening}{clause}{closing}"
 
 
 def _answer_block(command: str) -> list[str]:
