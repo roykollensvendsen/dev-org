@@ -54,6 +54,7 @@ from dev_org.core.ci_handback import (
     releasing,
     review_or_ci,
 )
+from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.delivery.claim import delivery_running
@@ -63,6 +64,7 @@ from dev_org.core.flow import rate as flow_rate
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.quality_deliveries import read_trace
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
@@ -511,6 +513,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).
         unreachable=UnreachableReruns(),
         stuck=asking_on(board),
+        # Tests the delivery already saw fail locally go back without a rerun (issue #2283).
+        local_failures=local_failures_on(lambda: read_trace(service.CONFIG_DIR / "follow.jsonl")),
     )
     # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
     loop.fetch = same_failure.remembering(

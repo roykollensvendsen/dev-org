@@ -17,6 +17,7 @@ from dev_org.core.ci_handback import (
     failing_tests,
     main_failures_from,
 )
+from dev_org.core.ci_rerun_skip import RERUN_REFUSED_EVENT, RERUN_SKIPPED_EVENT, local_failures_on
 from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github_ci_handback import main_logs_on, rerun_on
 
@@ -183,3 +184,89 @@ def test_main_s_failed_tests_and_the_rerun_go_through_github() -> None:
     red = RedRun(pr="1366", check="tests", run_id="77", head_sha=HEAD, log=LOG)
     rerun_on(lambda: github)(red)
     assert github.reruns == ["77"]
+
+
+class ForbiddenError(OSError):
+    """GitHub's answer to a rerun the app has no ``actions: write`` for: a bare 403."""
+
+    code = 403
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.headers: dict[str, str] = {}
+
+    def __str__(self) -> str:
+        return "HTTP Error 403: Forbidden"
+
+
+def test_a_rerun_github_refuses_for_lack_of_permission_is_handed_back_at_once() -> None:
+    pr = Pr()
+    events: Events = []
+
+    def refused(_red: RedRun) -> None:
+        raise ForbiddenError
+
+    step = CiHandback(
+        source=pr.source,
+        give_up=lambda _red: None,
+        rerun=refused,
+        emit=lambda kind, payload: events.append((kind, payload)),
+    )
+    sent = step(_issue())
+    assert sent is not None
+    assert sent.event == CI_EVENT
+    assert [kind for kind, _ in events] == [RERUN_REFUSED_EVENT]
+    assert "403" in str(events[0][1]["reason"])
+
+
+def test_a_burst_limited_rerun_still_waits_for_the_next_look() -> None:
+    pr = Pr()
+
+    def limited(_red: RedRun) -> None:
+        error = ForbiddenError()
+        error.headers = {"retry-after": "60"}
+        raise error
+
+    step = CiHandback(source=pr.source, give_up=lambda _red: None, rerun=limited)
+    with contextlib.suppress(OSError):
+        step(_issue())
+    assert step.turns == {}
+
+
+def test_tests_the_delivery_already_failed_locally_are_handed_back_without_a_rerun() -> None:
+    pr = Pr()
+    events: Events = []
+    trace = [
+        {
+            "event_type": "delivery.ended",
+            "payload": {"pr": 1366, "failing_tests": ["tests/test_x.py::test_y"]},
+        },
+        {"event_type": "delivery.ended", "payload": {"pr": 9, "failing_tests": []}},
+    ]
+    step = CiHandback(
+        source=pr.source,
+        give_up=lambda _red: None,
+        rerun=pr.rerun,
+        emit=lambda kind, payload: events.append((kind, payload)),
+        local_failures=local_failures_on(lambda: trace),
+    )
+    sent = step(_issue())
+    assert sent is not None
+    assert sent.event == CI_EVENT
+    assert pr.reruns == []
+    assert [kind for kind, _ in events] == [RERUN_SKIPPED_EVENT]
+
+
+def test_a_test_the_delivery_did_not_fail_locally_is_still_rerun() -> None:
+    pr = Pr()
+    trace = [
+        {"event_type": "delivery.ended", "payload": {"pr": "1366", "failing_tests": ["tests/test_z.py::t"]}}
+    ]
+    step = CiHandback(
+        source=pr.source,
+        give_up=lambda _red: None,
+        rerun=pr.rerun,
+        local_failures=local_failures_on(lambda: trace),
+    )
+    assert step(_issue()) is None
+    assert pr.reruns == ["77"]
