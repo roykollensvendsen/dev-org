@@ -111,6 +111,13 @@ def decided_first(mandate: str) -> str:
     return "\n".join([DECIDED_HEADING, *lines, DECIDED_RULE, "", mandate])
 
 
+#: On 17 December issue #1243 was released after three attempts: the engine named
+#: a file and a sentence as evidence, and each read as a missing test (issue #2504).
+EVIDENCE_RULE: Final = (
+    "Each acceptance criterion's evidence in the report is one test function, "
+    "written `path::name`; never a file alone and never a sentence."
+)
+
 MECHANICAL_FAULTS_RULE: Final = (
     f"Keep every commit subject, type included, at most {SUBJECT_LIMIT} "
     "characters long. Never stage a tool's cache folder: "
@@ -125,4 +132,6 @@ MECHANICAL_FAULTS_RULE: Final = (
     + EDITING_RULE
     + " "
     + PYTHON_ENV_RULE
+    + " "
+    + EVIDENCE_RULE
 )
