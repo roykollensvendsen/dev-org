@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from dev_org.core.log import LogError
+from dev_org.sinks.record_builders import RECORD_BUILDERS
 from dev_org.sinks.records import log_record_for
 
 AT = "2026-12-01T10:00:00+00:00"
@@ -173,6 +174,19 @@ NONE_CASES: dict[str, dict[str, object]] = {
     "pr_merged_no_commit": {"event_type": "pr.merged", "payload": {"pr": 41}},
     "branch_no_branch": {"event_type": "branch.pushed", "payload": {}},
 }
+
+
+def test_the_builder_table_holds_every_event_the_old_branch_handled() -> None:
+    assert set(RECORD_BUILDERS) == {
+        "loop.picked",
+        "loop.failed",
+        "delivery.ended",
+        "pr.opened",
+        "pr.checks",
+        "pr.merged",
+        "branch.pushed",
+        "session.usage",
+    }
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
