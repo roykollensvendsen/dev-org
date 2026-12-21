@@ -26,7 +26,7 @@ from dev_org.core import (
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.checks_handback import hand_back_red_checks
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import endings
+from dev_org.core.delivery import endings, on_main
 from dev_org.core.delivery import messages as msg
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
@@ -47,6 +47,14 @@ if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Task
 
 __all__ = ["AttemptMixin"]
+
+
+def _a_check_failed(verification: dict[str, object]) -> bool:
+    """True when any of the local checks' results did not pass."""
+    raw_results = verification.get("results", [])
+    if not isinstance(raw_results, list):
+        return False
+    return any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
 
 
 class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMixin, GitStepsMixin):
@@ -136,7 +144,16 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         catch_up = partial(
             rebase.rebase_onto_main, host, branch=branch, task=task, attempt=attempt, budget=engine_budget
         )
+        before = self._head(branch=branch)
         catch_up()
+        # A finished engine's branch with nothing ahead of main closes its issue, never asks for a PR
+        # (issue #2335); a run cut short keeps its draft path.
+        facts = on_main.Branch(
+            external_id, branch, before, str(issue.get("body") or ""), cut_short=partial_reason
+        )
+        if (ended_on_main := on_main.end_on_main(self._git, self.gateway, facts)) is not None:
+            self._step = on_main.ON_MAIN
+            return {"task_id": task.id, "commit": commit, **ended_on_main}
         # Changelog edits out (t-GH-868), strays refused (#1029), trailers on (GIT-R7, GIT-R3).
         msg.expunge_changelog_edits(self._history(), branch)
         refuse_strays(issue, self._changed_paths(branch), error=DeliveryError)
@@ -162,10 +179,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             task=task, attempt=attempt, external_id=external_id, verification=verification
         )
         # A partial delivery, or a failed check (issue #251), is always a draft.
-        verify_failed = False
-        raw_results = verification.get("results", [])
-        if isinstance(raw_results, list):
-            verify_failed = any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
+        verify_failed = _a_check_failed(verification)
         # The one record of how this attempt ended (GIT-R15): evidence from the engine's report
         # and the JUnit results; draft flag, labels, ticks, status and last line all derive from
         # the outcome below, so they cannot disagree. A criterion not Checked, a failed check
