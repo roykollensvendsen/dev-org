@@ -190,6 +190,129 @@ def test_merge_and_delivery_findings_rank_together() -> None:
     assert minutes == sorted(minutes, reverse=True)
 
 
+def _sixteenth_whole() -> list[dict[str, object]]:
+    """The 16 December streak with its lane, merge and verdict records, touching all eight steps."""
+    refused = {"step": "opened", "reason": "Issue is only partly done", "pr_opened": True, "draft": True}
+    unchecked = [{"why": "Not met: no test"}, {"why": "Not met: red"}, {"why": "Claimed: says so"}]
+    late = {"step": "opened", "reason": "timed out", "pr_opened": False}
+    return [
+        *_sixteenth(),
+        *_attempt(430, SINCE + timedelta(minutes=60), 2, **refused, unchecked_criteria=unchecked),
+        *_attempt(431, SINCE + timedelta(minutes=65), 21, **late),
+        _event("loop.no_place", 432, SINCE + timedelta(minutes=70), resource="disk"),
+        _record("loop.restart_wait", SINCE + timedelta(minutes=75), waited_for_s="300"),
+        _record("loop.restart_wait", SINCE + timedelta(minutes=76), waited_for_s="soon"),
+        _stalled("green-not-armed", "PR #1597", SINCE + timedelta(minutes=20), 10),
+        _stalled("green-not-armed", "PR #1597", SINCE + timedelta(minutes=40), 5),
+        *_passes(*["passed over #1187 (a PR the operator holds back; protected)"] * 3),
+    ]
+
+
+def test_the_whole_sixteenth_streak_keeps_its_steps_and_findings() -> None:
+    """Issue #2312: the full step list and findings of one recorded streak, pinned before the rework."""
+    result = diagnose(_sixteenth_whole(), since=SINCE, until=NOW)
+    assert [(s.number, s.name, s.state, s.note) for s in result.steps] == PINNED_STEPS
+    found = [(f.kind, f.issues, f.subjects, f.minutes, f.summary, dict(f.evidence)) for f in result.findings]
+    assert found == PINNED_FINDINGS
+
+
+_A = "a-t-GH-"
+PINNED_STEPS = [
+    (1, "ends", "found", "9 attempts ended"),
+    (2, "durations", "found", "9 unfinished attempts timed"),
+    (3, "same test", "found", "1 failing tests named"),
+    (4, "transcripts", "missing", "no transcript found for the attempts that stopped early"),
+    (5, "re-picks", "found", "1 picks read"),
+    (6, "guard", "clear", "no delivery ended on a refusal"),
+    (7, "lanes", "found", "lanes idle: 1 picks found no place, 2 restart waits"),
+    (8, "merge", "found", "2 merge-side causes"),
+]
+PINNED_FINDINGS = [
+    (
+        "merge-green-not-armed",
+        (),
+        ("PR #1597",),
+        110,
+        "PR #1597 stalled on green not armed",
+        {"rule": "green-not-armed", "stalled_minutes": {"PR #1597": 110}},
+    ),
+    (
+        "merge-skipped-again",
+        (),
+        ("PR #1187",),
+        110,
+        'PR #1187 stalled on skipped again: PR #1187 "a PR the operator holds back; protected"',
+        {
+            "rule": "skipped-again",
+            "stalled_minutes": {"PR #1187": 110},
+            "reasons": {"PR #1187": "a PR the operator holds back; protected"},
+        },
+    ),
+    (
+        "same-test-fails",
+        (501, 502, 503),
+        (),
+        45,
+        f"{TEST} failed on 3 issues; run it on main",
+        {"test": TEST, "count": 3},
+    ),
+    (
+        "ran-out-of-time",
+        (431,),
+        (),
+        21,
+        "1 attempts ran to the engine's time",
+        {"count": 1, "budget_s": 1320, "durations_s": {f"{_A}431-1797419100": 1260}},
+    ),
+    (
+        "engine-stops-early",
+        (419, 420, 421, 422),
+        (),
+        12,
+        "4 attempts ended unfinished well under the engine's 22 minutes",
+        {
+            "count": 4,
+            "budget_s": 1320,
+            "durations_s": {
+                f"{_A}419-1797417600": 180,
+                f"{_A}420-1797417900": 180,
+                f"{_A}421-1797418200": 180,
+                f"{_A}422-1797418500": 180,
+            },
+            "last_words": {},
+        },
+    ),
+    (
+        "lanes-idle",
+        (432,),
+        (),
+        5,
+        "lanes idle: 1 picks found no place, 2 restart waits",
+        {"no_place": 1, "resources": {"disk": 1}, "restart_waits": 2, "restart_waited_s": 300},
+    ),
+    (
+        "criteria-not-met",
+        (430,),
+        (),
+        2,
+        "1 attempts ended with criteria the verdict left not met",
+        {
+            "count": 1,
+            "verdict": "not-met",
+            "why": {f"{_A}430-1797418800": ["Not met: no test", "Not met: red", "Claimed: says so"]},
+        },
+    ),
+    (
+        "repicked-with-ready-pr",
+        (1116,),
+        (),
+        0,
+        "issue #1116 picked again with a ready PR",
+        {"picks": ["picked 2026-12-16T11:10:00+00:00 with PR #1112 ready"]},
+    ),
+]
+
+
 def test_empty_trace_says_every_step_is_missing() -> None:
     result = diagnose([], since=SINCE, until=NOW)
     assert not result.findings
