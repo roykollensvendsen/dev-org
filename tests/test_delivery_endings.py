@@ -514,6 +514,18 @@ def test_settling_an_issue_whose_criteria_changed_closes_without_ticking() -> No
     assert gateway.updates == [("GH-7", {"state": "closed"})]
 
 
+def test_a_refused_tick_still_closes_and_drops_ready_in_one_call() -> None:
+    """When ticking is refused, the other two steps still land together."""
+    issue: dict[str, object] = {
+        "state": "OPEN",
+        "labels": ["ready", "x"],
+        "body": "## Acceptance criteria\n- [ ] other\n",
+    }
+    changed, gateway = _finalize(issue, _checked_outcome())
+    assert changed == {"pr": "PR-9", "closed": True, "dropped_ready": True, "ticked": 0}
+    assert gateway.updates == [("GH-7", {"state": "closed", "labels": ("x",)})]
+
+
 def test_settling_through_a_gateway_that_cannot_update_fails() -> None:
     """A gateway without the update step is refused before anything is read."""
     with pytest.raises(DeliveryError, match="cannot finalize"):
