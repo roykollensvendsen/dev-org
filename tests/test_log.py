@@ -17,6 +17,7 @@ slice (LOG-R8, R16 to R21, R23): the step durations, the folds, the
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import pathlib
@@ -2441,3 +2442,28 @@ def test_session_usage_renders_a_usage_detail_line_in_the_log_view() -> None:
     joined = " ".join(usage_lines)
     assert "92k tokens in, 8k tokens out, 50 tok/s" in joined
     assert joined.endswith("(claimed)")
+
+
+#: One broken envelope field per rule, and the exact refusal it earns (issue #2466).
+_ENVELOPE_REFUSALS = [
+    ({"schema": "dev-org.event.v0"}, "record schema must be 'dev-org.event.v1'"),
+    ({"event_id": "ev-123"}, "event_id must be 'ev-' and 12 hex digits"),
+    ({"occurred_at": "yesterday"}, "occurred_at must be a UTC time"),
+    ({"recorded_at": "today"}, "recorded_at must be a UTC time or null"),
+    ({"seq": 0}, "seq must be a number from 1 or null"),
+    ({"seq": True}, "seq must be a number from 1 or null"),
+    ({"project": "  "}, "project must name the project as owner/name"),
+    ({"issue": 0}, "issue must be an issue number from 1 or null, never 0"),
+    ({"attempt": -1}, "attempt must be a number from 1 or null"),
+    ({"source": "robot"}, "source must be one of dev-org, engine, operator"),
+    ({"causation_id": "ev-nope"}, "causation_id must name an event by its id or be null"),
+]
+
+
+@pytest.mark.parametrize(("broken", "message"), _ENVELOPE_REFUSALS)
+def test_each_envelope_rule_refuses_with_its_own_message(broken, message):
+    """Every envelope rule still refuses, word for word, so the table loses none."""
+    record = dataclasses.replace(_picked(), **broken)
+    with pytest.raises(InvalidRecordError) as refused:
+        validate_record(record)
+    assert str(refused.value) == message
