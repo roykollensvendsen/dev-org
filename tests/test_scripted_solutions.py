@@ -8,8 +8,12 @@ import subprocess
 import pytest
 
 from dev_org.agents.protocol import EngineError
-from dev_org.agents.scripted_engine import ScriptedEngine, solution_branch
+from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode, solution_branch
+from dev_org.core.scenario import load_scenario
 from dev_org.state.models import Attempt, Task
+
+ROOT = pathlib.Path(__file__).parent.parent
+SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
 
 
 def _git(cwd: pathlib.Path, *args: str) -> str:
@@ -64,3 +68,15 @@ def test_the_engine_applies_the_named_change_or_the_numbered_one(
 def test_a_line_without_a_usable_key_is_refused(line: str) -> None:
     with pytest.raises(EngineError, match="bad Solution key"):
         solution_branch(f"{line}\nplain\n", "7")
+
+
+def test_every_case_that_should_merge_names_its_own_change() -> None:
+    cases = {case.key: case for case in load_scenario(SCENARIO_FILE).cases}
+    merging = [case for case in cases.values() if case.outcome in {"merged", "merged-after-retry"}]
+    assert merging
+    for case in merging:
+        assert solution_branch(case.body, "0") == f"solutions/{case.key}"
+        expected = "fail-first" if case.outcome == "merged-after-retry" else "apply"
+        assert scripted_mode(case.body) == expected
+    assert cases["first-attempt-fails"] in merging
+    assert scripted_mode(cases["first-attempt-fails"].body) == "fail-first"
