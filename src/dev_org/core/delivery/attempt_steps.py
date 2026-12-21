@@ -1,0 +1,192 @@
+"""The steps one delivery attempt calls in order, in a file of their own (issue #2296).
+
+``DeliveryRunner._run_attempt`` runs the engine, records the session's usage,
+reads the engine's report, judges each acceptance criterion against the
+checks, and marks a timed-out issue for splitting. :class:`AttemptStepsMixin` holds those
+steps, unchanged, so ``DeliveryRunner`` inherits them the way it inherits
+``GitStepsMixin`` and ``PrBodyMixin``; ``deliver`` and ``_run_attempt`` stay
+in the runner.
+"""
+
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING
+
+from dev_org.core.delivery import endings
+from dev_org.core.delivery import evidence as evidence_reading
+from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.pricing import provider_of
+from dev_org.core.delivery.session_model import read_session_usage, session_model
+from dev_org.core.engine_error import engine_error_record as error_record
+from dev_org.core.refactor_evidence import only_moves
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
+    from datetime import datetime
+
+    from dev_org.core.delivery.engine_report import EngineReport
+    from dev_org.core.delivery.ports import DeliveryGateway, EngineAdapter
+    from dev_org.core.delivery.pricing import ModelPrice
+    from dev_org.core.lifecycle import CriterionEvidence
+    from dev_org.state.models import Attempt, Task
+
+__all__ = ["AttemptStepsMixin"]
+
+
+class AttemptStepsMixin:
+    """The attempt's usage, report, criteria and split-marking steps (issue #2296)."""
+
+    if TYPE_CHECKING:
+        engine: EngineAdapter
+        gateway: DeliveryGateway
+        model: str
+        phase: str
+        price: ModelPrice | None
+        _now: Callable[[], datetime]
+
+        def _emit(self, record: dict[str, object]) -> None: ...
+        def _git(self, *args: str) -> str: ...
+        def _active_dir(self) -> pathlib.Path: ...
+
+    def _emit_engine_error(self, error: Exception, *, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Journal one ``session.engine_error`` for a failed engine call (LOG-R25), best-effort."""
+        run = {"task_id": task.id, "attempt_id": attempt.id, "external_id": external_id}
+        run["occurred_at"] = self._now().isoformat()
+        self._emit(error_record(error, model=self.model, provider=provider_of(self.model), envelope=run))
+
+    def _record_session_usage(self, *, task: Task, attempt: Attempt, external_id: str) -> None:
+        """Journal one ``session.usage`` record for the session that just ended.
+
+        One record per engine session (LOG-R24): the tokens its adapter reported, its phase,
+        and the price per million tokens in and out that held for its model, with the price's
+        source (LOG-R34). What the engine did not report stays unknown, never 0. The record
+        goes through the best-effort sink, so a logging failure never changes the delivery (A28).
+        """
+        usage = read_session_usage(self.engine)  # a usage read never fails the delivery
+        self.model = session_model(usage, self.model)  # the model the session ran on (issue #1445)
+        tokens_in = _usage_part(usage, "tokens_in")
+        tokens_out = _usage_part(usage, "tokens_out")
+        latency_ms = _usage_part(usage, "latency_ms")
+        request_id = found if isinstance(found := getattr(usage, "request_id", None), str) else None
+        tokens_per_s = None
+        if latency_ms is not None and latency_ms > 0 and tokens_in is not None and tokens_out is not None:
+            seconds = Decimal(latency_ms) / 1000
+            total = tokens_in + tokens_out
+            tokens_per_s = int((Decimal(total) / seconds).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        price = self.price
+        price_in = (
+            str(price.price_per_million_in)
+            if price is not None and price.price_per_million_in is not None
+            else None
+        )
+        price_out = (
+            str(price.price_per_million_out)
+            if price is not None and price.price_per_million_out is not None
+            else None
+        )
+        price_source: str | None = price.source if price is not None else None
+        price_currency: str | None = price.currency if price is not None else None
+        payload: dict[str, object] = {
+            "model": self.model,
+            "provider": provider_of(self.model),
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "tokens_per_s": tokens_per_s,
+            "latency_ms": latency_ms,
+            "request_id": request_id,
+            "retries": _usage_part(usage, "retries"),  # calls retried before they worked (t-GH-834)
+            "phase": self.phase,
+            "price_per_million_in": price_in,
+            "price_per_million_out": price_out,
+            "price_source": price_source,
+            "price_currency": price_currency,
+        }
+        self._emit(
+            {
+                "event_type": "session.usage",
+                "task_id": task.id,
+                "attempt_id": attempt.id,
+                "external_id": external_id,
+                "source": "dev-org",
+                "occurred_at": self._now().isoformat(),
+                "payload": payload,
+            }
+        )
+
+    def _mark_waiting_for_split(self, *, external_id: str, task: Task, attempt: Attempt) -> None:
+        """Mark a timed-out issue ``needs:split`` (:func:`endings.mark_waiting_for_split`)."""
+        run = endings.Run(external_id, task.id, attempt.id, self._emit)
+        endings.mark_waiting_for_split(run, self.gateway)
+
+    def _read_engine_report(self) -> EngineReport | None:
+        """The engine's report (GIT-R27), or None for no report; see ``evidence_reading``."""
+        return evidence_reading.read_engine_report(self._active_dir())
+
+    def _note_report_unread(
+        self, report: EngineReport | None, *, task: Task, attempt: Attempt, external_id: str
+    ) -> None:
+        """Name in the trace each report field of a shape dev-org cannot read (issue #1431)."""
+        evidence_reading.note_report_unread(report, ids=(task.id, attempt.id, external_id), emit=self._emit)
+
+    def _criterion_evidence(
+        self,
+        issue: dict[str, object],
+        *,
+        branch: str,
+        report: EngineReport | None,
+        verification: dict[str, object],
+    ) -> tuple[CriterionEvidence, ...]:
+        """One evidence line per criterion of the issue (GIT-R14); see ``evidence_reading``."""
+        head = evidence_reading.BranchHead(
+            git=self._git,
+            name=branch,
+            test_changed=lambda test: self._test_changed_on_branch(branch, test) or self._only_moves(branch),
+        )
+        junit = evidence_reading.read_junit_results(self._active_dir())
+        return evidence_reading.criterion_evidence_lines(
+            issue, report=report, verification=verification, junit=junit, head=head
+        )
+
+    def _only_moves(self, branch: str) -> bool:
+        """Whether the branch only moves code, so unchanged tests are its proof (t-GH-1086)."""
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            return only_moves(self._git("log", "--format=%s", f"{base}..{branch}"))
+        except DeliveryError:
+            return False
+
+    def _test_changed_on_branch(self, branch: str, nodeid: str) -> bool:
+        """Whether the branch's diff changes a line inside ``<path>::<test>`` (GIT-R27)."""
+        path, sep, test_ref = nodeid.partition("::")
+        test_name = test_ref.rsplit("::", 1)[-1].strip() if sep else ""
+        if not path or not test_name:
+            return False
+        base = "origin/main" if self._git("remote").strip() else "main"
+        try:
+            diff = self._git("diff", "--unified=0", f"{base}...{branch}", "--", path)
+        except DeliveryError:
+            return False
+        test_range = evidence_reading.named_test_range(self._active_dir() / path, test_name)
+        if test_range is None:
+            return False
+        start, end = test_range
+        return any(
+            not (range_end < start or range_start > end)
+            for range_start, range_end in evidence_reading.changed_line_ranges(diff)
+        )
+
+
+def _usage_part(usage: object, name: str) -> int | None:
+    """One integer part of an engine's usage report, ``None`` when it did not report it.
+
+    A usage report that is missing, or that names the part as something other
+    than a whole number, contributes nothing to the record (unknown, never 0).
+    """
+    if usage is None:
+        return None
+    value = getattr(usage, name, None)
+    if isinstance(value, bool):
+        return None
+    return value if isinstance(value, int) else None
