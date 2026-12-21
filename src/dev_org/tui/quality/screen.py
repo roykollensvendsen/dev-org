@@ -190,15 +190,22 @@ class QualityTab(Vertical, can_focus=True):
         self.query_one("#quality_chart", Static).display = False
 
     def draw_chart(self) -> bool:
-        """On the trend, hide the table and draw the chart with its small table; False on any other view."""
+        """On the trend, fold the table away and draw the chart with its small table; False on any other view.
+
+        The table keeps its place and its focus at no height: hiding it moved the focus
+        to the tab and back, and each move restyled the screen, which put the arrow
+        into and out of the trend over a tenth of a second (TUI-17).
+        """
         chart = self.query_one("#quality_chart", Static)
         chart.display = self.view == quality_trend.VIEW
-        if not chart.display:
-            return False
-        self.query_one("#quality_t", DataTable).display = False
-        width, height = max(self.size.width - 2, 40), max(self.size.height - 12, 10)
-        chart.update(quality_trend.body(self.doc, width, height))
-        return True
+        self.query_one("#quality_t", DataTable).styles.height = 0 if chart.display else "1fr"
+        if chart.display:
+            chart.update(quality_trend.body(self.doc, *self.chart_size()))
+        return chart.display
+
+    def chart_size(self) -> tuple[int, int]:
+        """The trend chart's width and height in the tab's present size."""
+        return max(self.size.width - 2, 40), max(self.size.height - 12, 10)
 
     def shown(self) -> None:
         """The tab came into view: focus the tree, and read the document once, in the background."""
@@ -222,6 +229,8 @@ class QualityTab(Vertical, can_focus=True):
         self.doc = doc
         self.draw_head()
         self.draw()
+        # Draw the trend chart ahead, so the key that shows it only shows it (TUI-17).
+        await asyncio.to_thread(quality_trend.chart, doc, *self.chart_size())
 
     def draw_head(self) -> None:
         """The line of views with the chosen one marked, and the chosen view's title."""
@@ -333,10 +342,7 @@ class QualityTab(Vertical, can_focus=True):
             table.add_row(*cells, key=key)
         self.keys = [key for key, _ in rows]
         self.place_cursor(table, here)
-        if self.draw_chart():
-            if table.has_focus:
-                self.focus()
-        elif rows and not table.display:
+        if not self.draw_chart() and rows and not table.display:
             # An empty document has no rows: showing the table would only lay out
             # and draw its empty lines, which put the Tab onto the tab near 0.2 s.
             table.display = True

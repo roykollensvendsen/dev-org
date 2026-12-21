@@ -10,6 +10,8 @@ on the first day. The line under the view says whether the ratchet held.
 
 from __future__ import annotations
 
+import functools
+import threading
 from itertools import pairwise
 from typing import Any
 
@@ -92,22 +94,39 @@ def short(day: str) -> str:
 
 
 def chart(doc: dict[str, Any], width: int, height: int) -> Text:
-    """The demo's line chart of the history's days: three lines in the demo's colours."""
+    """The demo's line chart of the history's days: three lines in the demo's colours.
+
+    plotext takes about a tenth of a second to draw it, more than a key may cost
+    (TUI-17), so each chart is drawn once per history and size, and the tab draws
+    it ahead in the background when the document arrives.
+    """
     points = days(doc.get("history") or [])
     if not points:
         return Text("No history kept yet: the chart starts with the first day measured on main.", style="dim")
-    xs = list(range(len(points)))
+    lines = tuple((p["day"], *(p[key] or 0 for key, _, _ in LINES)) for p in points)
+    with _DRAWING:
+        return _drawn(lines, width, height).copy()
+
+
+#: plotext keeps one figure for the whole process, so two charts may not be drawn at once.
+_DRAWING = threading.Lock()
+
+
+@functools.lru_cache(maxsize=8)
+def _drawn(lines: tuple[tuple[Any, ...], ...], width: int, height: int) -> Text:
+    """The chart of each day's values in the order of LINES, drawn by plotext."""
+    xs = list(range(len(lines)))
     plotext.clear_figure()
     plotext.theme("clear")
     plotext.plotsize(width, height)
     top = 1
-    for key, label, colour in LINES:
-        ys = [p[key] or 0 for p in points]
+    for column, (_, label, colour) in enumerate(LINES, start=1):
+        ys = [line[column] for line in lines]
         top = max(top, *ys)
         plotext.plot(xs, ys, marker="braille", label=label, color=colour)
-    plotext.xticks(xs, [short(p["day"]) for p in points])
+    plotext.xticks(xs, [short(line[0]) for line in lines])
     plotext.ylim(0, top * 1.15)
-    plotext.title(f"Last {len(points)} days on main, one commit per day (its last)")
+    plotext.title(f"Last {len(lines)} days on main, one commit per day (its last)")
     return Text.from_ansi(plotext.build())
 
 

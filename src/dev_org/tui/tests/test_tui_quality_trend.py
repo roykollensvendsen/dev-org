@@ -137,12 +137,15 @@ def test_the_tab_reaches_coverage_and_then_the_trend() -> None:
             table = view.screen.query_one("#quality_t", DataTable)
             chart = view.screen.query_one("#quality_chart", Static)
             assert tab.view == quality_trend.VIEW
-            assert not table.display
+            # The table folds to no lines but keeps the focus, so the way back moves no focus.
+            assert table.size.height == 0
+            assert table.has_focus
             assert chart.display
             assert "Ratchet" in str(view.screen.query_one("#quality_why").render()) or not DOC.get("history")
             await pilot.press("left")
             await pilot.pause()
-            assert table.display
+            assert table.size.height > 0
+            assert table.has_focus
             assert not chart.display
 
     asyncio.run(run())
