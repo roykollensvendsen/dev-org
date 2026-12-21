@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from xml.etree.ElementTree import Element, XMLPullParser
 
-from dev_org.core.checks_handback import hand_back_red_checks
+from dev_org.core.checks_handback import Room, hand_back_red_checks
 from dev_org.core.junit_results import junit_result_for, results_by_name
 from dev_org.core.lifecycle import criterion_evidence
 
@@ -51,7 +51,7 @@ def test_a_red_type_check_goes_back_to_a_stand_in_engine_with_time_left() -> Non
     steps: list[str] = []
     out = hand_back_red_checks(
         _RED,
-        budget=(1000, 150.0),
+        budget=Room(1000, 150.0),
         engine_turn=lambda prompt, left: prompts.append((prompt, left)),
         republish=(lambda: steps.append("trailers"), lambda: steps.append("push")),
         reverify=lambda: _GREEN,
@@ -63,11 +63,11 @@ def test_a_red_type_check_goes_back_to_a_stand_in_engine_with_time_left() -> Non
     assert steps == ["trailers", "push"]
 
 
-def test_no_turn_when_less_than_a_quarter_of_the_budget_is_left() -> None:
+def test_no_turn_when_too_little_of_the_delivery_is_left() -> None:
     prompts: list[str] = []
     out = hand_back_red_checks(
         _RED,
-        budget=(1000, 800.0),
+        budget=Room(1000, 800.0, 100.0),
         engine_turn=lambda prompt, _left: prompts.append(prompt),
         republish=(),
         reverify=lambda: _GREEN,
@@ -80,7 +80,7 @@ def test_green_checks_never_call_the_engine() -> None:
     prompts: list[str] = []
     out = hand_back_red_checks(
         _GREEN,
-        budget=(1000, 10.0),
+        budget=Room(1000, 10.0),
         engine_turn=lambda prompt, _left: prompts.append(prompt),
         republish=(),
         reverify=lambda: _RED,
