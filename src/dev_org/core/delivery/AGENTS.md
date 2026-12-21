@@ -25,7 +25,9 @@ responsibility at a time out of `__init__.py` into a small file of its own.
   scratch.
 - `workspace.py`: removing a closed issue's worktree, its loose work kept
   under a `partial/GH-N/<time>` tag, the nightly sweep (`work.swept`), and
-  the runner's own worktree, branch and push steps (`WorkspaceStepsMixin`).
+  the runner's own worktree and branch steps (`WorkspaceStepsMixin`).
+- `git_steps.py`: the runner's push, head, partial tag, leftover processes
+  and its `git` helpers (`GitStepsMixin`).
 
 ## What it may use
 
