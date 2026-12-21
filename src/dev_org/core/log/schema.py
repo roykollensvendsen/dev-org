@@ -298,14 +298,19 @@ def _check_used(event_type: str, field_name: str, value: object) -> None:
     if unknown:
         _invalid(f"{event_type} payload field {field_name!r} has unknown part(s): {', '.join(unknown)}")
     for part in ("engine_s", "tokens"):
-        if part in value and value[part] is not None and not _is_int(value[part]):
+        if value.get(part) is not None and not _is_int(value[part]):
             _invalid(f"{event_type} payload field {field_name!r} part {part!r} must be an integer")
-    money = value.get("money")
-    if money is not None:
-        if not isinstance(money, Mapping) or set(money) != {"amount", "currency"}:
-            _invalid(f"{event_type} payload field {field_name!r} money must name amount and currency")
-        if not all(isinstance(money[key], str) for key in ("amount", "currency")):
-            _invalid(f"{event_type} payload field {field_name!r} money must hold text")
+    _check_money(event_type, field_name, value.get("money"))
+
+
+def _check_money(event_type: str, field_name: str, money: object) -> None:
+    """Check the ``money`` part of a ``used`` payload: null, or amount and currency as text."""
+    if money is None:
+        return
+    if not isinstance(money, Mapping) or set(money) != {"amount", "currency"}:
+        _invalid(f"{event_type} payload field {field_name!r} money must name amount and currency")
+    if not all(isinstance(money[key], str) for key in ("amount", "currency")):
+        _invalid(f"{event_type} payload field {field_name!r} money must hold text")
 
 
 def _check_counted(event_type: str, field_name: str, value: object, parts: tuple[str, ...]) -> None:
@@ -522,28 +527,43 @@ def _validate_claims(record: LogRecord) -> None:
         _invalid(f"{record.event_type} is checked by dev-org; source cannot be 'engine'")
 
 
-def _validate_envelope(record: LogRecord) -> None:  # noqa: C901, PLR0912
+def _from_one_or_none(value: object) -> bool:
+    """Whether a value is null or a whole number from 1."""
+    return value is None or (_is_int(value) and value >= 1)
+
+
+def _names_project(value: object) -> bool:
+    """Whether a value is text that is not blank."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+#: The envelope's rules in the order they are checked: a test every
+#: writable record passes, and the refusal when one does not.
+_ENVELOPE_RULES: tuple[tuple[Callable[[LogRecord], bool], str], ...] = (
+    (lambda r: r.schema == SCHEMA, f"record schema must be {SCHEMA!r}"),
+    (lambda r: _EVENT_ID.match(r.event_id) is not None, "event_id must be 'ev-' and 12 hex digits"),
+    (lambda r: _is_timestamp(r.occurred_at), "occurred_at must be a UTC time"),
+    (
+        lambda r: r.recorded_at is None or _is_timestamp(r.recorded_at),
+        "recorded_at must be a UTC time or null",
+    ),
+    (lambda r: _from_one_or_none(r.seq), "seq must be a number from 1 or null"),
+    (lambda r: _names_project(r.project), "project must name the project as owner/name"),
+    (lambda r: _from_one_or_none(r.issue), "issue must be an issue number from 1 or null, never 0"),
+    (lambda r: _from_one_or_none(r.attempt), "attempt must be a number from 1 or null"),
+    (lambda r: r.source in SOURCE_VALUES, f"source must be one of {', '.join(sorted(SOURCE_VALUES))}"),
+    (
+        lambda r: r.causation_id is None or _EVENT_ID.match(r.causation_id) is not None,
+        "causation_id must name an event by its id or be null",
+    ),
+)
+
+
+def _validate_envelope(record: LogRecord) -> None:
     """Check one record's envelope and payload for writing (the strict path)."""
-    if record.schema != SCHEMA:
-        _invalid(f"record schema must be {SCHEMA!r}")
-    if _EVENT_ID.match(record.event_id) is None:
-        _invalid("event_id must be 'ev-' and 12 hex digits")
-    if not _is_timestamp(record.occurred_at):
-        _invalid("occurred_at must be a UTC time")
-    if record.recorded_at is not None and not _is_timestamp(record.recorded_at):
-        _invalid("recorded_at must be a UTC time or null")
-    if record.seq is not None and (not _is_int(record.seq) or record.seq < 1):
-        _invalid("seq must be a number from 1 or null")
-    if not isinstance(record.project, str) or not record.project.strip():
-        _invalid("project must name the project as owner/name")
-    if record.issue is not None and (not _is_int(record.issue) or record.issue < 1):
-        _invalid("issue must be an issue number from 1 or null, never 0")
-    if record.attempt is not None and (not _is_int(record.attempt) or record.attempt < 1):
-        _invalid("attempt must be a number from 1 or null")
-    if record.source not in SOURCE_VALUES:
-        _invalid(f"source must be one of {', '.join(sorted(SOURCE_VALUES))}")
-    if record.causation_id is not None and _EVENT_ID.match(record.causation_id) is None:
-        _invalid("causation_id must name an event by its id or be null")
+    for passes, message in _ENVELOPE_RULES:
+        if not passes(record):
+            _invalid(message)
     unknown_claimed = [name for name in record.claimed if name not in record.payload]
     if unknown_claimed:
         _invalid(f"claimed field(s) not in the payload: {', '.join(unknown_claimed)}")
