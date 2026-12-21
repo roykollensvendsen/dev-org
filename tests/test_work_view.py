@@ -381,3 +381,42 @@ def test_compare_shows_missing_data_as_unknown_not_zero() -> None:
     row = WorkView(store=store).compare()[0]
     assert row["files_per_issue"] is None  # no progress events: unknown, not 0
     assert row["wait_seconds"] is not None  # the task's creation is known
+
+
+def test_workload_answer_is_pinned_row_for_row() -> None:
+    """The whole workload answer for a mixed store, pinned before any rework.
+
+    One agent's attempt is handed over, statuses are mixed, and blank
+    identities fall back to their defaults; the rows must come back
+    exactly as they did before the method was reworked (issue #2292).
+    """
+    now = datetime.now(UTC)
+    first = _attempt("t-1", status="failed", agent_id="worker-1", started_at=now - timedelta(minutes=9))
+    first.id = "a-t-1-first"
+    second = _attempt("t-1", status="running", role="maintainer", agent_id="node-9", started_at=now)
+    second.id = "a-t-1-second"
+    waiting = _attempt("t-2", status="waiting", started_at=now - timedelta(minutes=3))
+    unnamed = Attempt(id="a-t-3", task_id="t-3", status="completed", role="", agent_id="", started_at=now)
+    store = _store_with([(first, []), (second, []), (waiting, []), (unnamed, [])])
+
+    def counts(**given: int) -> dict[str, int]:
+        """The status counts with every unnamed status at zero."""
+        base = {"running": 0, "waiting": 0, "completed": 0, "failed": 0, "interrupted": 0}
+        return base | given
+
+    assert WorkView(store=store).workload() == [
+        {
+            "role": "maintainer",
+            "agent_id": "node-9",
+            "statuses": counts(running=1),
+            "handed_over": 0,
+            "total": 1,
+        },
+        {
+            "role": "worker",
+            "agent_id": "worker-1",
+            "statuses": counts(failed=1, waiting=1, completed=1),
+            "handed_over": 1,
+            "total": 3,
+        },
+    ]
