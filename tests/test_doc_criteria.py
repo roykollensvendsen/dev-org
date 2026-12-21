@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.doc_criteria import doc_target, with_doc_evidence
+from dev_org.core.doc_criteria import asks_for_test, doc_target, with_doc_evidence
 from dev_org.core.lifecycle import CriterionEvidence, criterion_evidence
 
 if TYPE_CHECKING:
@@ -30,6 +30,8 @@ def _fake_git(diffs: dict[str, str]) -> Callable[..., str]:
     def git(*args: str) -> str:
         if args == ("remote",):
             return "origin\n"
+        if args[0] == "cat-file":
+            return ""
         assert args[:3] == ("diff", "--unified=0", "origin/main...feature")
         return diffs.get(args[-1], "")
 
@@ -151,3 +153,69 @@ def test_documentation_criterion_reads_a_real_branch_diff(tmp_path: Path) -> Non
     )
 
     assert line.ticked
+
+
+ISSUE_2235_CRITERION = (
+    "Only changelog documents count as changelogs: names such as `CHANGELOG`, `CHANGELOG.md`, "
+    "`CHANGES.rst`, `HISTORY.txt` or `NEWS` do, and source files such as `history.py`, "
+    "`changes.py` or `news.py` do not. A test checks both kinds of name against the changelog pattern."
+)
+
+
+def _git_without_main_files(*args: str) -> str:
+    """A git where main holds none of the named files and no diff is read."""
+    if args == ("remote",):
+        return "origin\n"
+    if args[0] == "cat-file":
+        msg = f"main has no {args[-1]}"
+        raise RuntimeError(msg)
+    msg = "an example file name never reads the diff"
+    raise AssertionError(msg)
+
+
+def test_example_file_names_of_issue_2235_get_no_documentation_verdict() -> None:
+    line = _no_test_evidence(ISSUE_2235_CRITERION)
+    expected = ("src/dev_org/core/delivery/messages.py", "tests/test_merge_conflicts.py")
+
+    judged = with_doc_evidence(
+        line, git=_git_without_main_files, branch="feature", passed=True, expected=expected
+    )
+
+    assert judged == line
+    assert "gains no" not in judged.evidence
+
+
+def test_a_document_neither_expected_nor_on_main_is_an_example() -> None:
+    criterion = "Names such as `HISTORY.txt` hold the word `History`."
+    line = _no_test_evidence(criterion)
+
+    assert with_doc_evidence(line, git=_git_without_main_files, branch="feature", passed=True) == line
+
+
+def test_an_expected_document_is_still_judged_by_the_diff() -> None:
+    git = _fake_git({"docs/new-guide.md": "+++ b/docs/new-guide.md\n+## Guide\n"})
+    criterion = "`docs/new-guide.md` gains the section `Guide`."
+
+    def fake(*args: str) -> str:
+        if args[0] == "cat-file":
+            msg = "main has no such file"
+            raise RuntimeError(msg)
+        return git(*args)
+
+    line = with_doc_evidence(
+        _no_test_evidence(criterion), git=fake, branch="feature", passed=True, expected=("docs/new-guide.md",)
+    )
+
+    assert line.evidence == "Checked: `docs/new-guide.md` adds `Guide`."
+
+
+def test_a_criterion_asking_for_a_test_is_judged_by_that_test() -> None:
+    criterion = "`dev-org-specification.md` gains the rule `GIT-R31`. A test checks the rule is read."
+    line = _no_test_evidence(criterion)
+    git = _fake_git({"dev-org-specification.md": SPEC_DIFF})
+
+    judged = with_doc_evidence(line, git=git, branch="feature", passed=True)
+
+    assert judged == line
+    assert asks_for_test(criterion)
+    assert not asks_for_test(DOC_CRITERION)
