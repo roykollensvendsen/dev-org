@@ -263,22 +263,26 @@ def split_sentences(text: str) -> list[str]:
     for index, char in enumerate(text):
         if char == '"':
             quoted = not quoted
-            if (
-                not quoted
-                and index > 0
-                and text[index - 1] in ".?"
-                and (index + 1 == len(text) or text[index + 1] == " ")
-            ):
-                sentences.append(text[start : index + 1].strip())
-                start = index + 1
-            continue
-        if char in ".?" and not quoted and (index + 1 == len(text) or text[index + 1] == " "):
+        if _ends_sentence(text, index, quoted=quoted):
             sentences.append(text[start : index + 1].strip())
             start = index + 1
     tail = text[start:].strip()
     if tail:
         sentences.append(tail)
     return sentences
+
+
+def _ends_sentence(text: str, index: int, *, quoted: bool) -> bool:
+    """Whether a sentence ends at this character, outside quotes and before a space.
+
+    A full stop or question mark ends one outside quotes; a closing quote
+    ends one when the quoted words end with either mark.
+    """
+    if quoted or not (index + 1 == len(text) or text[index + 1] == " "):
+        return False
+    if text[index] == '"':
+        return index > 0 and text[index - 1] in ".?"
+    return text[index] in ".?"
 
 
 def check_say(say: str) -> list[str]:
@@ -288,22 +292,41 @@ def check_say(say: str) -> list[str]:
     limits with any prefix, only the allowed marks outside quotes, no
     clock time, and at most one question, last.
     """
+    sentences = split_sentences(say)
+    return [
+        *_length_problems(say, sentences),
+        *_mark_problems(outside_quotes(say)),
+        *_question_problems(sentences),
+    ]
+
+
+def _length_problems(say: str, sentences: list[str]) -> list[str]:
+    """A ``say`` on more than one line, too long, or with a long first sentence."""
     problems: list[str] = []
     if "\n" in say or "\r" in say:
         problems.append("more than one line")
     if len(say) > MAX_TOTAL:
         problems.append("over 400 characters")
-    sentences = split_sentences(say)
     if sentences and len(sentences[0]) > MAX_FIRST_SAY:
         problems.append("first sentence over 119 characters")
-    outside = outside_quotes(say)
+    return problems
+
+
+def _mark_problems(outside: str) -> list[str]:
+    """A mark the ear cannot take, or a clock time, in the text outside quotes."""
+    problems: list[str] = []
     if any(not (char.isalnum() or char in _ALLOWED_PUNCT) for char in outside):
         problems.append("a mark outside quotes that VOICE-R10 does not allow")
     if _CLOCK.search(outside):
         problems.append("a clock time")
+    return problems
+
+
+def _question_problems(sentences: list[str]) -> list[str]:
+    """More than one question, or one question that is not the last sentence."""
     questions = [text for text in sentences if "?" in outside_quotes(text)]
     if len(questions) > 1:
-        problems.append("more than one question")
-    elif questions and questions[0] is not sentences[-1]:
-        problems.append("a question that is not last")
-    return problems
+        return ["more than one question"]
+    if questions and questions[0] is not sentences[-1]:
+        return ["a question that is not last"]
+    return []
