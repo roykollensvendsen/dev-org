@@ -7,12 +7,15 @@ reason in the pass's message as before the reasons were split into steps.
 
 from __future__ import annotations
 
+import pathlib
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
+from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -111,6 +114,14 @@ def test_each_pull_request_is_named_with_its_reason(number: str, named: str) -> 
         assert named in decision.reason
     else:
         assert f"#{number} (" not in decision.reason
+
+
+def test_no_arming_function_is_over_complexity_ten() -> None:
+    source = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+    report = quality.measure(source, adapter=PythonAdapter())
+    merge = next(module for module in report["modules"] if module["module"] == "core.merge")
+    over = [entry["function"] for entry in merge["complex"]["over_10"]]
+    assert not [name for name in over if name.startswith("core/merge/arm_every.py")]
 
 
 def test_the_pass_message_is_unchanged() -> None:
