@@ -43,6 +43,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol, cast
 
+#: A session's parts, grouped under the id of the message each belongs to.
+type _PartsByMessage = dict[str, list[dict[str, object]]]
+
 
 class Store(Protocol):
     """The read-only session store the reader needs (testable)."""
@@ -147,32 +150,33 @@ class SessionHistory:
         """
         if not self._store.session_exists(session_id):
             return [f"dev-org session: no history for session {session_id}."]
-        title = self._store.session_title(session_id)
-        lines: list[str] = []
-        if title:
-            lines.append(f"session: {title}")
-        lines.append(f"session id: {session_id}")
+        lines = self._heading(session_id)
         # Parts belong to messages; group them once so an assistant message
         # with several parts is not re-rendered per part.
-        by_message: dict[str, list[dict[str, object]]] = {}
-        for part in self._store.parts(session_id):
-            message_id = str(part.get("message_id") or "")
-            by_message.setdefault(message_id, []).append(part)
+        by_message = _parts_by_message(self._store.parts(session_id))
         for message in self._store.messages(session_id):
-            mtype = str(message["type"])
-            data = self._load(message["data"])
-            message_id = str(message.get("id") or "")
-            if mtype == "user" and isinstance(data, dict):
-                text = data.get("text")
-                if isinstance(text, str) and text.strip():
-                    lines.append(f"user> {redact(text.strip())}")
-            elif mtype == "assistant":
-                lines.extend(self._assistant_parts(by_message.get(message_id, [])))
-            elif mtype == "system" and isinstance(data, dict):
-                text = data.get("text")
-                if isinstance(text, str) and text.strip():
-                    lines.append(f"system> {cast('str', redact(text.strip()))[:200]}")
+            lines.extend(self._message_lines(message, by_message))
         return lines
+
+    def _heading(self, session_id: str) -> list[str]:
+        """The lines a session's log opens with: its title when known, then its id."""
+        title = self._store.session_title(session_id)
+        named = [f"session: {title}"] if title else []
+        return [*named, f"session id: {session_id}"]
+
+    def _message_lines(self, message: dict[str, object], by_message: _PartsByMessage) -> list[str]:
+        """The log lines one message gives: a user's or system's words, or an assistant's parts."""
+        mtype = str(message["type"])
+        if mtype == "assistant":
+            return self._assistant_parts(by_message.get(str(message.get("id") or ""), []))
+        text = _stripped_text(self._load(message["data"]))
+        if text is None:
+            return []
+        if mtype == "user":
+            return [f"user> {redact(text)}"]
+        if mtype == "system":
+            return [f"system> {cast('str', redact(text))[:200]}"]
+        return []
 
     def _assistant_parts(self, parts: list[dict[str, object]]) -> list[str]:
         """The assistant's parts for one message: text and tool calls.
@@ -181,29 +185,25 @@ class SessionHistory:
         ``[tool:name] input`` line so the scrollback shows what the engine
         actually did.
         """
-        lines: list[str] = []
-        for part in parts:
-            ptype = str(part["type"])
-            data = self._load(part["data"])
-            if not isinstance(data, dict):
-                continue
-            if ptype == "text":
-                text = data.get("text")
-                if isinstance(text, str) and text.strip():
-                    lines.append(f"  {redact(text.strip())}")
-            elif ptype == "reasoning":
-                text = data.get("text")
-                if isinstance(text, str) and text.strip():
-                    lines.append(f"  [reasoning] {cast('str', redact(text.strip()))[:160]}")
-            elif ptype == "tool":
-                name = data.get("name")
-                state = data.get("state")
-                summary = ""
-                input_value = state.get("input") if isinstance(state, dict) else None
-                if isinstance(input_value, dict):
-                    summary = _compact_tool_input(cast("dict[str, object]", redact(input_value)))
-                lines.append(f"  [tool:{name}] {summary}".rstrip())
-        return lines
+        lines = (self._assistant_part_line(part) for part in parts)
+        return [line for line in lines if line is not None]
+
+    def _assistant_part_line(self, part: dict[str, object]) -> str | None:
+        """The one log line an assistant part gives, or None when it shows nothing."""
+        data = self._load(part["data"])
+        if not isinstance(data, dict):
+            return None
+        ptype = str(part["type"])
+        if ptype == "tool":
+            return _tool_line(data)
+        text = _stripped_text(data)
+        if text is None:
+            return None
+        if ptype == "text":
+            return f"  {redact(text)}"
+        if ptype == "reasoning":
+            return f"  [reasoning] {cast('str', redact(text))[:160]}"
+        return None
 
     @staticmethod
     def _load(raw: object) -> object:
@@ -214,6 +214,32 @@ class SessionHistory:
             return json.loads(raw)
         except ValueError:
             return None
+
+
+def _parts_by_message(parts: list[dict[str, object]]) -> _PartsByMessage:
+    """Which parts belong to which message, so each message unfolds only its own."""
+    by_message: _PartsByMessage = {}
+    for part in parts:
+        by_message.setdefault(str(part.get("message_id") or ""), []).append(part)
+    return by_message
+
+
+def _stripped_text(data: object) -> str | None:
+    """The words a message or part carries, trimmed; None when it carries none."""
+    text = data.get("text") if isinstance(data, dict) else None
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return text.strip()
+
+
+def _tool_line(data: dict[str, object]) -> str:
+    """A tool call as one log line: its name, then its masked input cut short."""
+    state = data.get("state")
+    input_value = state.get("input") if isinstance(state, dict) else None
+    said = f"  [tool:{data.get('name')}]"
+    if not isinstance(input_value, dict):
+        return said
+    return f"{said} {_compact_tool_input(cast('dict[str, object]', redact(input_value)))}"
 
 
 #: How much of one tool input survives in the scrollback (keeps it scannable).
@@ -409,13 +435,13 @@ def _load_part(raw: object) -> object:
 def _user_entry(message: dict[str, object], *, first_user: bool) -> Entry | None:
     """One user message as an entry: the mandate first, the operator's words after."""
     data = _load_part(message["data"])
-    text = data.get("text") if isinstance(data, dict) else None
-    if not isinstance(text, str) or not text.strip():
+    text = _stripped_text(data)
+    if text is None:
         return None
     return Entry(
         at=_moment(_created_ms(data)),
         kind="asked" if first_user else "you",
-        text=redact_strict(_one_line(text.strip())),
+        text=redact_strict(_one_line(text)),
     )
 
 
@@ -431,10 +457,10 @@ def _part_entry(part: dict[str, object], message_at: datetime | None) -> Entry |
         return None
     at = _moment(_created_ms(data)) or message_at
     if ptype in _PART_TEXT_KINDS:
-        text = data.get("text")
-        if isinstance(text, str) and text.strip():
-            return Entry(at=at, kind=_PART_TEXT_KINDS[ptype], text=redact_strict(_one_line(text.strip())))
-        return None
+        text = _stripped_text(data)
+        if text is None:
+            return None
+        return Entry(at=at, kind=_PART_TEXT_KINDS[ptype], text=redact_strict(_one_line(text)))
     if ptype == "tool":
         summary = _one_line(_tool_summary(data.get("name"), data.get("state")))
         return Entry(at=at, kind="does", text=redact_strict(summary))
@@ -458,26 +484,28 @@ def transcript_entries(store: Store, session_id: str) -> list[Entry]:
     """
     if not store.session_exists(session_id):
         return []
-    by_message: dict[str, list[dict[str, object]]] = {}
-    for part in store.parts(session_id):
-        by_message.setdefault(str(part.get("message_id") or ""), []).append(part)
+    by_message = _parts_by_message(store.parts(session_id))
     entries: list[Entry] = []
-    saw_user_message = False
     for message in store.messages(session_id):
         mtype = str(message["type"])
-        data = _load_part(message["data"])
-        message_at = _moment(_created_ms(data))
         if mtype == "user":
-            entry = _user_entry(message, first_user=not saw_user_message)
-            if entry is not None:
-                saw_user_message = True
-                entries.append(entry)
+            entry = _user_entry(message, first_user=not _mandate_seen(entries))
+            entries.extend([entry] if entry is not None else [])
         elif mtype == "assistant":
-            for part in by_message.get(str(message.get("id") or ""), []):
-                entry = _part_entry(part, message_at)
-                if entry is not None:
-                    entries.append(entry)
+            entries.extend(_assistant_entries(message, by_message))
     return entries
+
+
+def _mandate_seen(entries: list[Entry]) -> bool:
+    """Whether the mandate is already among the entries, so a later user message is the operator's."""
+    return any(entry.kind == "asked" for entry in entries)
+
+
+def _assistant_entries(message: dict[str, object], by_message: _PartsByMessage) -> list[Entry]:
+    """The entries an assistant message's parts give; a part without its own moment takes the message's."""
+    message_at = _moment(_created_ms(_load_part(message["data"])))
+    found = (_part_entry(part, message_at) for part in by_message.get(str(message.get("id") or ""), []))
+    return [entry for entry in found if entry is not None]
 
 
 #: The engines whose own session store this reader can open read-only.
