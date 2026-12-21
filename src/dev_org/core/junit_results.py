@@ -8,6 +8,7 @@ read as unmet.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 
@@ -86,6 +87,35 @@ def with_failed_cases(verification: dict[str, object], folder: pathlib.Path) -> 
     return verification if found is None else verification | {JUNIT_FAILED: found}
 
 
+def collection_skip(case: Element) -> tuple[str, str] | None:
+    """A whole test file skipped while pytest collected it, as ``(path, skipped: <reason>)``.
+
+    ``pytest.importorskip`` or a module-level ``pytest.skip`` skips every
+    test in the file at once, and pytest then writes one case with no
+    class, the dotted module as its name, and the reason only in the
+    element's text, as ``('<file>', <line>, 'Skipped: <reason>')``
+    (issue #2419).
+    """
+    skipped = case.find("skipped")
+    name = case.get("name") or ""
+    if skipped is None or case.get("classname") or not name:
+        return None
+    found = _COLLECTION_REASON.search(skipped.text or "")
+    reason = " ".join((found.group(1) if found else skipped.get("message") or "").split())
+    return f"{name.replace('.', '/')}.py", f"{SKIPPED_PREFIX} {reason or 'no reason given'}"
+
+
+#: The reason inside the text pytest writes for a file skipped at collection.
+_COLLECTION_REASON = re.compile(r"Skipped: (.*?)['\"]\)\s*$", re.DOTALL)
+
+
+def module_skip_for(name: str, results: Mapping[str, str]) -> str | None:
+    """The skip recorded for the file of ``path::test`` when pytest skipped it whole, else None."""
+    path, sep, _ = name.partition("::")
+    found = results.get(path) if sep else None
+    return found if skip_reason(found) is not None else None
+
+
 def results_by_name(root: Element) -> dict[str, str]:
     """Each case's result under its bare name and its full ``path::name`` (t-GH-1330).
 
@@ -95,18 +125,24 @@ def results_by_name(root: Element) -> dict[str, str]:
     """
     results: dict[str, str] = {}
     for case in root.iter("testcase"):
-        name = case.get("name") or ""
-        if not name:
-            continue
-        failed = case.find("failure") is not None or case.find("error") is not None
-        for key in (name, _test_id(case)):
-            if results.get(key) == "failed":
-                continue
-            if failed:
-                results[key] = "failed"
-            elif case.find("skipped") is None or key not in results:
-                results[key] = case_result(case)
+        module_skip = collection_skip(case)
+        if module_skip is not None:
+            results.setdefault(*module_skip)
+        elif case.get("name"):
+            _record_case(results, case)
     return results
+
+
+def _record_case(results: dict[str, str], case: Element) -> None:
+    """Record one named case under its bare and full names; a recorded failure stands."""
+    failed = case.find("failure") is not None or case.find("error") is not None
+    for key in (case.get("name") or "", _test_id(case)):
+        if results.get(key) == "failed":
+            continue
+        if failed:
+            results[key] = "failed"
+        elif case.find("skipped") is None or key not in results:
+            results[key] = case_result(case)
 
 
 def junit_result_for(name: str, results: Mapping[str, str] | None) -> str | None:
@@ -127,7 +163,7 @@ def junit_result_for(name: str, results: Mapping[str, str] | None) -> str | None
         return exact
     runs = [result for key, result in results.items() if key.startswith(f"{name}[")]
     if not runs:
-        return None
+        return module_skip_for(name, results)
     if "failed" in runs:
         return "failed"
     if "passed" in runs:
