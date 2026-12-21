@@ -21,6 +21,7 @@ description = "Made-up tokens the transcript and session tests plant on purpose,
 regexTarget = "secret"
 regexes = [
   '''^ghp_abcdefghij12345678901234567890$''',
+  '''^abc123def456$''',
   '''^abc123def456ghi789jkl012mno345$''',
   '''^sk-live-1234567890123456$''',
   '''^sk-abcdef1234567890$''',
