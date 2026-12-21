@@ -661,7 +661,11 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   `grades` (`complexity`, `coupling`, `coverage`, `size`, each A to E) and
   `grade`, the mean of those letters with a half rounded toward worse.
 - A module record adds `module`, `layer`, `fan_in`, `fan_out` and
-  `in_cycle`; a layer record adds `layer`, `rank`, `modules` and
+  `in_cycle`, and `upward_lines`, one entry per import that `upward_imports`
+  counts (issue #2509): `file` and `line` of the import, the dotted `name`
+  it imports, the module `to` it lands in, and `from_layer` and `to_layer`.
+  The list is as long as the count, and `null` when the imports were not
+  measured. A layer record adds `layer`, `rank`, `modules` and
   `modules_in_cycles`; the system record adds `modules`,
   `modules_in_cycles` and `module_cycles`.
 - Coverage is read from `coverage.json` (coverage.py's JSON report) at the
@@ -696,7 +700,9 @@ measures `src/dev_org` on the checkout and at the merge-base with `main`
 with the same `dev_org.core.quality.measure`, and fails when a module's
 `over_10`, `over_20`, `files_over_800`, `upward_imports` or `in_cycle`
 rose. The message names the module, the measure, and the old and new value,
-as in `module core.a: over_10 rose from 0 to 1`. A new module sets its own
+as in `module core.a: over_10 rose from 0 to 1`. A rise in complexity adds
+the functions to split; a rise in `upward_imports` adds each new upward
+import, as in `(fix: state/__init__.py:4 imports core.b)`. A new module sets its own
 bar, and an improvement is the next branch's bar; no record file is shared
 between branches, as for the complexity ratchet (ADR-DEV-035). The test runs
 in the normal suite, so CI refuses a worsening with no job of its own.
