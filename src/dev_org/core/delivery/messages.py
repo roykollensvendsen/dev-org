@@ -143,7 +143,13 @@ _TYPE_RE = re.compile(r"^([a-z]+)(?:\([^)]*\))?!?: (.+)$")
 _IDENTIFIER_RE = re.compile(r"#[0-9]+|\b(t-)?GH-[0-9]+\b")
 _CLOSING_RE = re.compile(r"(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\b:?\s+([\w.-]+/[\w.-]+)?#[0-9]+")
 _TRAILER_LINE_RE = re.compile(r"^[A-Za-z-]+: ")
-_CHANGELOG_RE = re.compile(r"^(changelog|changes|history|news)(\.[^/]*)?$", re.IGNORECASE)
+#: A changelog document: the bare name, or the name with a document suffix.
+#: A source file such as ``history.py`` or ``news.py`` is code, never a
+#: changelog (t-GH-2235), so only text formats count.
+_CHANGELOG_RE = re.compile(
+    r"^(changelog|changes|history|news)(\.(md|markdown|rst|txt|text|adoc|asciidoc|org))?$",
+    re.IGNORECASE,
+)
 
 #: The subject of the commit dev-org makes to take a hand changelog edit out of
 #: its own delivery before the push (t-GH-868 AC2). A changelog converges on
