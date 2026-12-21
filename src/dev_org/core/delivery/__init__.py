@@ -501,44 +501,16 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         """
         if attempt_number is not None:
             self._attempt_number = attempt_number
-        issue = self.gateway.read_issue(external_id)
-        title = str(issue.get("title") or external_id)
-        task = Task(
-            id=f"t-{external_id}",
-            organization_id="o-1",
-            project_id="p-1",
-            external_id=external_id,
-            title=title,
-            priority="P2",
-        )
-        attempt = Attempt(id=attempt_id or new_attempt_id(task.id), task_id=task.id)
-        self._attempt = attempt
-        self._issue_number = _issue_number(external_id)
-
-        branch = self._branch_for(task, issue)
-        # Aborted work is kept before any checkout (issue #1103); preserved work is reapplied (t-GH-459).
-        try:
-            self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
-        except DeliveryError as error:  # a stop before the engine still ends in the trace (issue #1103)
-            reason, step = str(error), "prepare"
-            self._emit_delivery_ended(external_id, reason=reason, step=step, pr=None, attempt=attempt)
-            raise
-        # A kept draft is continued (issue #942), closed when the branch restarted from main (issue #945).
-        ids = (task.id, attempt.id, external_id)
-        if self._started_fresh_after_conflict:
-            draft_end.close_restarted(self.gateway, self._git, self._emit, branch=branch, ids=ids)
-        continued = draft_retry.note_continued(self.gateway, self._git, self._emit, branch=branch, ids=ids)
-        self._continued_pr = continued
-        # The attempt's ordinal, read once the workspace is ready, so the count of prior preserved
-        # work (kept branches and stashes the runner can see) is accurate (t-GH-851).
+        issue, task, attempt = self._open_attempt(external_id, attempt_id)
+        branch = self._prepare_claimed(issue, task, attempt)
+        # The ordinal is read once the workspace is ready, so prior preserved work is counted (t-GH-851).
         if attempt_number is None:
             self._attempt_number = self._count_prior_attempts(external_id, branch=branch)
-        # A failed attempt's loose work is stashed and its tree removed (t-GH-524, DEL-R8); a draft it
-        # opened is named in its ending, ``draft: true``, and put on the ready-on-CI list (issue #2317).
+        # A failed attempt's draft is named in its ending and put on the ready-on-CI list (issue #2317).
         try:
             result = self._run_attempt(
                 external_id=external_id,
-                title=title,
+                title=task.title,
                 issue=issue,
                 task=task,
                 attempt=attempt,
@@ -546,44 +518,71 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
                 review_amendment=self._review_amendment(branch),
             )
         except DeliveryError as error:
-            reason = str(error)
-            tag_note = self._keep_partial_tag(branch=branch, external_id=external_id)
-            note = self._preserve_aborted_worktree(
-                branch=branch, task=task, attempt=attempt, external_id=external_id
-            )
-            ended = stranded_drafts.ending(self.gateway, branch, self._step)
-            self._emit_delivery_ended(external_id, reason=reason, step=self._step, attempt=attempt, **ended)
-            note = " ".join(part for part in (tag_note, note) if part)
+            note = self._end_aborted(str(error), branch=branch, task=task, attempt=attempt)
             if note:
                 message = f"{error} {note}"
                 raise DeliveryError(message, reason=error.reason) from None
             raise
         except BaseException as error:  # noqa: BLE001 - any crash must still self-heal
-            # A dropped engine connection is a delivery failure, never a loop
-            # killer (t-GH-623): the engine channel closed mid-work or at
-            # completion surfaces here (a ConnectionError is not an EngineError),
-            # the abort's work is preserved and its tree removed just like any
-            # crash, and the delivery is re-raised as a plain DeliveryError so
-            # the loop journals ``loop.failed`` and leaves the issue on the board.
+            # A dropped engine connection fails the delivery, never the loop (t-GH-623).
             reason = f"the delivery ended without a completed PR: {error}"
-            self._keep_partial_tag(branch=branch, external_id=external_id)
-            self._preserve_aborted_worktree(
-                branch=branch, task=task, attempt=attempt, external_id=external_id
-            )
-            ended = stranded_drafts.ending(self.gateway, branch, self._step)
-            self._emit_delivery_ended(external_id, reason=reason, step=self._step, attempt=attempt, **ended)
+            self._end_aborted(reason, branch=branch, task=task, attempt=attempt)
             raise DeliveryError(reason) from None
-        # Every delivery that opened a PR ends with one ``delivery.ended`` naming the PR, the draft state
-        # and the attempt (t-GH-851); ``pr.opened`` repeats them, this is the ending line the watch reads.
+        # Every delivery that opened a PR ends with one ``delivery.ended`` naming it (t-GH-851).
+        ending = on_main.ending(result)
+        draft, partial = bool(result.get("draft")), bool(result.get("partial"))
         self._emit_delivery_ended(
-            external_id,
-            **on_main.ending(result),
-            pr=result.get("pr"),
-            attempt=attempt,
-            draft=bool(result.get("draft")),
-            partial=bool(result.get("partial")),
+            external_id, **ending, pr=result.get("pr"), attempt=attempt, draft=draft, partial=partial
         )
         return result
+
+    def _open_attempt(self, issue_id: str, attempt_id: str | None) -> tuple[dict[str, object], Task, Attempt]:
+        """Read the issue and start this run's task and attempt (issue #193)."""
+        issue = self.gateway.read_issue(issue_id)
+        task = Task(
+            id=f"t-{issue_id}",
+            organization_id="o-1",
+            project_id="p-1",
+            external_id=issue_id,
+            title=str(issue.get("title") or issue_id),
+            priority="P2",
+        )
+        attempt = Attempt(id=attempt_id or new_attempt_id(task.id), task_id=task.id)
+        self._attempt = attempt
+        self._issue_number = _issue_number(issue_id)
+        return issue, task, attempt
+
+    def _prepare_claimed(self, issue: dict[str, object], task: Task, attempt: Attempt) -> str:
+        """Make the workspace ready and note a kept draft; the branch, or a refusal ended at ``prepare``."""
+        external_id = str(task.external_id)
+        branch = self._branch_for(task, issue)
+        # Aborted work is kept before any checkout (issue #1103); preserved work is reapplied (t-GH-459).
+        try:
+            self._ensure_clean_workspace(branch, task=task, attempt=attempt, external_id=external_id)
+        except DeliveryError as error:  # a stop before the engine still ends in the trace (issue #1103)
+            self._emit_delivery_ended(
+                external_id, reason=str(error), step="prepare", pr=None, attempt=attempt
+            )
+            raise
+        # A kept draft is continued (issue #942), closed when the branch restarted from main (issue #945).
+        ids = (task.id, attempt.id, external_id)
+        if self._started_fresh_after_conflict:
+            draft_end.close_restarted(self.gateway, self._git, self._emit, branch=branch, ids=ids)
+        self._continued_pr = draft_retry.note_continued(
+            self.gateway, self._git, self._emit, branch=branch, ids=ids
+        )
+        return branch
+
+    def _end_aborted(self, reason: str, *, branch: str, task: Task, attempt: Attempt) -> str:
+        """Tag and stash an aborted attempt's work (t-GH-524, DEL-R8), end it; the note of what was kept."""
+        external_id = str(task.external_id)
+        tag_note = self._keep_partial_tag(branch=branch, external_id=external_id)
+        note = self._preserve_aborted_worktree(
+            branch=branch, task=task, attempt=attempt, external_id=external_id
+        )
+        ended = stranded_drafts.ending(self.gateway, branch, self._step)
+        self._emit_delivery_ended(external_id, reason=reason, step=self._step, attempt=attempt, **ended)
+        return " ".join(part for part in (tag_note, note) if part)
 
     def take_out_of_draft(self, *, pr: str, outcome: AttemptOutcome) -> bool:
         """Take dev-org's own pull request out of draft, when complete.
