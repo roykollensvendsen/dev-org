@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -60,6 +61,10 @@ from dev_org.voice.say import parse_time
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+#: One look tool's handler: the records, the moment, the arguments in;
+#: the outcome, the reason and the fields out.
+Handler = Callable[[dict[str, Any], datetime, dict[str, Any]], tuple[str, str | None, dict[str, Any]]]
 
 #: How long a whats-new answer repeats itself word for word.
 REPEAT_WINDOW = timedelta(seconds=60)
@@ -192,32 +197,7 @@ class LookService:
             if cached is not None:
                 return cached
         snapshot, now = self._snapshot()
-        lost_reason = _lost_reason(snapshot)
-        sources = {
-            name: str((snapshot.get("sources") or {}).get(name, {}).get("state") or "ok")
-            for name in SOURCE_ORDER
-        }
-        unreachable_since = None
-        losses: list[datetime] = [
-            moment for item in _lost_list(snapshot) if (moment := parse_time(item.get("since"))) is not None
-        ]
-        if losses:
-            unreachable_since = _iso(min(losses))
-        outcome: str
-        reason: str | None
-        if _all_lost(snapshot) and tool in (
-            "devorg_status",
-            "devorg_whats_new",
-            "devorg_needs_me",
-            "devorg_delivery",
-            "devorg_next",
-            "devorg_recap",
-        ):
-            outcome, reason, data = "unreachable", "timeout", _timeout_data(tool, snapshot, now, args)
-        else:
-            outcome, reason, data = self._dispatch(tool, snapshot, now, args)
-            if lost_reason and outcome not in ("refused", "bad_input"):
-                outcome, reason = "unreachable", lost_reason
+        outcome, reason, data = self._answer(tool, snapshot, now, args)
         answer: dict[str, Any] = {
             "schema": "dev-org.voice.v1",
             "tool": tool,
@@ -225,8 +205,8 @@ class LookService:
             "reason": reason,
             "simulated": self.simulated,
             "read_at": _iso(now),
-            "sources": sources,
-            "unreachable_since": unreachable_since,
+            "sources": _source_states(snapshot),
+            "unreachable_since": _unreachable_since(snapshot),
             "data": data,
         }
         if tool == "devorg_whats_new" and outcome in ("ok", "nothing"):
@@ -238,6 +218,18 @@ class LookService:
                 }
             )
         return answer
+
+    def _answer(
+        self, tool: str, snapshot: dict[str, Any], now: datetime, args: dict[str, Any]
+    ) -> tuple[str, str | None, dict[str, Any]]:
+        """The outcome, reason and fields, masked by the sources that were lost."""
+        if _all_lost(snapshot) and tool in LOOK_TOOLS:
+            return "unreachable", "timeout", _timeout_data(tool, snapshot, now, args)
+        outcome, reason, data = self._dispatch(tool, snapshot, now, args)
+        lost_reason = _lost_reason(snapshot)
+        if lost_reason and outcome not in ("refused", "bad_input"):
+            return "unreachable", lost_reason, data
+        return outcome, reason, data
 
     def _whats_new_cached(self) -> dict[str, Any] | None:
         """The same answer again, when asked within 60 seconds of the last."""
@@ -262,18 +254,14 @@ class LookService:
         self, tool: str, snapshot: dict[str, Any], now: datetime, args: dict[str, Any]
     ) -> tuple[str, str | None, dict[str, Any]]:
         """The look tool each call names, with its outcome and fields."""
-        if tool == "devorg_status":
-            return "ok", None, _status_data(snapshot, now)
-        if tool == "devorg_delivery":
-            return self._delivery(snapshot, now, args)
-        if tool == "devorg_next":
-            data = _next_data(snapshot, now)
-            return ("nothing", None, data) if data["pick"] is None else ("ok", None, data)
-        if tool == "devorg_needs_me":
-            return self._needs_me(snapshot, now, args)
-        if tool == "devorg_whats_new":
-            return self._whats_new(snapshot, now)
-        return recap_answer(snapshot, now, args)
+        handlers: dict[str, Handler] = {
+            "devorg_status": _status_answer,
+            "devorg_delivery": self._delivery,
+            "devorg_next": _next_answer,
+            "devorg_needs_me": self._needs_me,
+            "devorg_whats_new": self._whats_new,
+        }
+        return handlers.get(tool, recap_answer)(snapshot, now, args)
 
     def _delivery(
         self, snapshot: dict[str, Any], now: datetime, args: dict[str, Any]
@@ -294,45 +282,7 @@ class LookService:
         """What waits, counted and kinded, oldest first (VOICE-R15)."""
         raw = args.get("issue")
         if raw is not None:
-            number = parse_issue(raw)
-            if number is None:
-                return "bad_input", "bad_input", {"issue": raw, "count": None, "items": []}
-            issues = _effective_issues(snapshot)
-            found = _by_number(issues).get(number)
-            picked = _pick_of([issue for issue in issues if issue.get("state") != "epic"])
-            ready_issue = (
-                {
-                    "issue": picked.get("issue"),
-                    "short_name": picked.get("short_name"),
-                    "title": picked.get("title"),
-                }
-                if picked
-                else None
-            )
-            if found is None:
-                return (
-                    "refused",
-                    "no_such_issue",
-                    {
-                        "issue": number,
-                        "exists": False,
-                        "count": 0,
-                        "items": [],
-                        "ready_issue": ready_issue,
-                        "unreachable": _lost_list(snapshot),
-                    },
-                )
-            items = [item for item in _needs_items(snapshot, now) if item.get("issue") == number]
-            data: dict[str, Any] = {
-                "issue": number,
-                "exists": True,
-                "count": len(items),
-                "items": items,
-                "issue_object": _issue_object(snapshot, found, now),
-                "ready_issue": ready_issue,
-                "unreachable": _lost_list(snapshot),
-            }
-            return ("nothing", None, data) if not items else ("ok", None, data)
+            return _needs_me_for_issue(snapshot, now, raw)
         items = _needs_items(snapshot, now)
         if "board" in _lost_names(snapshot):
             count: int | None = None
@@ -347,55 +297,19 @@ class LookService:
         }
         return ("nothing", None, data) if count == 0 else ("ok", None, data)
 
-    def _whats_new(self, snapshot: dict[str, Any], now: datetime) -> tuple[str, str | None, dict[str, Any]]:
+    def _whats_new(
+        self, snapshot: dict[str, Any], now: datetime, _args: dict[str, Any]
+    ) -> tuple[str, str | None, dict[str, Any]]:
         """What is new since this client last asked (VOICE-R24)."""
         mark = self.store.load()
         first_call = mark.get("since") is None
         since = parse_time(mark.get("since")) or (now - FIRST_COVERAGE)
         issues = [issue for issue in _effective_issues(snapshot) if issue.get("state") != "epic"]
-        lost = _lost_names(snapshot)
-        if lost:
-            return (
-                "unreachable",
-                _lost_reason(snapshot),
-                {
-                    "since": _iso(since),
-                    "until": _iso(now),
-                    "first_call": first_call,
-                    "count": None,
-                    "groups": {group: [] for group in GROUP_PRIORITY},
-                    "items": [],
-                    "loop_changes": [],
-                    "needs_you_count": None if "board" in lost else _needs_count(snapshot, issues),
-                    "needs_items": [
-                        {
-                            "issue": issue.get("issue"),
-                            "short_name": issue.get("short_name"),
-                            "title": issue.get("title"),
-                        }
-                        for issue in issues
-                        if isinstance(issue.get("needs"), dict)
-                    ],
-                    "short_names": {},
-                    "titles": {},
-                    "loop": snapshot.get("loop") or {},
-                    "running_count": sum(1 for issue in issues if issue.get("state") in ("running", "quiet")),
-                    "unreachable": _lost_list(snapshot),
-                },
-            )
+        if _lost_names(snapshot):
+            return _whats_new_lost(snapshot, issues, since=since, now=now, first_call=first_call)
         groups, items, loop_changes = _whats_new_groups(snapshot, since, now)
-        by_number = _by_number(_effective_issues(snapshot))
-        short_names: dict[str, Any] = {}
-        titles: dict[str, Any] = {}
-        for item in items:
-            issue = by_number.get(int(item["issue"]))
-            if issue:
-                short_names[str(item["issue"])] = issue.get("short_name")
-                titles[str(item["issue"])] = issue.get("title")
-        needs_items = [
-            {"issue": issue.get("issue"), "short_name": issue.get("short_name"), "title": issue.get("title")}
-            for issue in _sorted_needs_issues(issues)
-        ]
+        short_names, titles = _names_of_items(snapshot, items)
+        needs_items = [_issue_ref(issue) for issue in _sorted_needs_issues(issues)]
         count = len(items) + len(loop_changes)
         data = {
             "since": _iso(since),
@@ -410,10 +324,150 @@ class LookService:
             "short_names": short_names,
             "titles": titles,
             "loop": snapshot.get("loop") or {},
-            "running_count": sum(1 for issue in issues if issue.get("state") in ("running", "quiet")),
+            "running_count": _running_count(issues),
             "unreachable": [],
         }
         return ("nothing", None, data) if count == 0 else ("ok", None, data)
+
+
+#: The look tools that answer ``timeout`` when every source is silent.
+LOOK_TOOLS = frozenset(
+    {
+        "devorg_status",
+        "devorg_whats_new",
+        "devorg_needs_me",
+        "devorg_delivery",
+        "devorg_next",
+        "devorg_recap",
+    }
+)
+
+
+def _source_states(snapshot: dict[str, Any]) -> dict[str, str]:
+    """Each source's state, ``ok`` when the records name none."""
+    states = snapshot.get("sources") or {}
+    return {name: str(states.get(name, {}).get("state") or "ok") for name in SOURCE_ORDER}
+
+
+def _unreachable_since(snapshot: dict[str, Any]) -> str | None:
+    """When the earliest lost source was lost, or None when none was."""
+    moments = [parse_time(item.get("since")) for item in _lost_list(snapshot)]
+    losses = [moment for moment in moments if moment is not None]
+    if not losses:
+        return None
+    return _iso(min(losses))
+
+
+def _status_answer(
+    snapshot: dict[str, Any], now: datetime, _args: dict[str, Any]
+) -> tuple[str, str | None, dict[str, Any]]:
+    """How the rig stands right now."""
+    return "ok", None, _status_data(snapshot, now)
+
+
+def _next_answer(
+    snapshot: dict[str, Any], now: datetime, _args: dict[str, Any]
+) -> tuple[str, str | None, dict[str, Any]]:
+    """The next issue to pick, or ``nothing`` when there is none."""
+    data = _next_data(snapshot, now)
+    if data["pick"] is None:
+        return "nothing", None, data
+    return "ok", None, data
+
+
+def _issue_ref(issue: dict[str, Any]) -> dict[str, Any]:
+    """An issue's number, short name and title."""
+    return {"issue": issue.get("issue"), "short_name": issue.get("short_name"), "title": issue.get("title")}
+
+
+def _ready_issue(issues: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The issue that would be picked next, outside the epics."""
+    picked = _pick_of([issue for issue in issues if issue.get("state") != "epic"])
+    if not picked:
+        return None
+    return _issue_ref(picked)
+
+
+def _needs_me_for_issue(
+    snapshot: dict[str, Any], now: datetime, raw: object
+) -> tuple[str, str | None, dict[str, Any]]:
+    """What waits on one named issue (VOICE-R15)."""
+    number = parse_issue(raw)
+    if number is None:
+        return "bad_input", "bad_input", {"issue": raw, "count": None, "items": []}
+    issues = _effective_issues(snapshot)
+    found = _by_number(issues).get(number)
+    ready_issue = _ready_issue(issues)
+    if found is None:
+        refused = {
+            "issue": number,
+            "exists": False,
+            "count": 0,
+            "items": [],
+            "ready_issue": ready_issue,
+            "unreachable": _lost_list(snapshot),
+        }
+        return "refused", "no_such_issue", refused
+    items = [item for item in _needs_items(snapshot, now) if item.get("issue") == number]
+    data: dict[str, Any] = {
+        "issue": number,
+        "exists": True,
+        "count": len(items),
+        "items": items,
+        "issue_object": _issue_object(snapshot, found, now),
+        "ready_issue": ready_issue,
+        "unreachable": _lost_list(snapshot),
+    }
+    return ("nothing", None, data) if not items else ("ok", None, data)
+
+
+def _running_count(issues: list[dict[str, Any]]) -> int:
+    """How many issues are running or quiet."""
+    return sum(1 for issue in issues if issue.get("state") in ("running", "quiet"))
+
+
+def _names_of_items(
+    snapshot: dict[str, Any], items: list[dict[str, Any]]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The short name and title of each issue a whats-new item names."""
+    by_number = _by_number(_effective_issues(snapshot))
+    short_names: dict[str, Any] = {}
+    titles: dict[str, Any] = {}
+    for item in items:
+        issue = by_number.get(int(item["issue"]))
+        if issue:
+            short_names[str(item["issue"])] = issue.get("short_name")
+            titles[str(item["issue"])] = issue.get("title")
+    return short_names, titles
+
+
+def _whats_new_lost(
+    snapshot: dict[str, Any],
+    issues: list[dict[str, Any]],
+    *,
+    since: datetime,
+    now: datetime,
+    first_call: bool,
+) -> tuple[str, str | None, dict[str, Any]]:
+    """The whats-new answer when a source cannot be read (VOICE-R13)."""
+    board_lost = "board" in _lost_names(snapshot)
+    data: dict[str, Any] = {
+        "since": _iso(since),
+        "until": _iso(now),
+        "first_call": first_call,
+        "count": None,
+        "groups": {group: [] for group in GROUP_PRIORITY},
+        "items": [],
+        "loop_changes": [],
+        "needs_you_count": None if board_lost else _needs_count(snapshot, issues),
+        "needs_items": [_issue_ref(issue) for issue in issues if isinstance(issue.get("needs"), dict)],
+        "short_names": {},
+        "titles": {},
+        "loop": snapshot.get("loop") or {},
+        "running_count": _running_count(issues),
+        "unreachable": _lost_list(snapshot),
+    }
+    return "unreachable", _lost_reason(snapshot), data
 
 
 __all__ = [
