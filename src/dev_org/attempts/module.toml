@@ -23,6 +23,7 @@ uses = [
     "dev_org.core.tmux_ending",
     "dev_org.core.board",
     "dev_org.core.board_loop",
+    "dev_org.core.branches",
     "dev_org.core.delivery_error",
     "dev_org.core.log",
     "dev_org.core.slice_parser",
