@@ -243,9 +243,9 @@ def test_conflict_resolution_is_part_of_the_gateway_surface() -> None:
 
 def test_expunge_changelog_edits_restores_main_and_adds_the_why_commit() -> None:
     runner, main_content, branch = _runner_with_a_hand_changelog_edit()
-    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+    active = _active(runner)
     _git(active, "checkout", branch)
-    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    _expunge(runner, branch)
     # The change no longer edits the changelog relative to main, and the work
     # was rewritten so no commit on the branch carries the hand edit.
     assert (active / "CHANGELOG.md").read_text() == main_content
@@ -278,20 +278,20 @@ def test_expunge_makes_no_commit_when_the_delivery_leaves_the_changelog_alone() 
         engine=_empty_gateway(),
         engine_budget_s=30,
     )
-    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    _expunge(runner, branch)
     subjects = _git_out(tmp, "log", "--format=%s", f"main..{branch}").splitlines()
     assert _CHANGELOG_EXPUNGE_SUBJECT not in subjects
 
 
 def test_expunge_keeps_a_new_code_file_named_history() -> None:
     runner, _main_content, branch = _runner_with_a_hand_changelog_edit()
-    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+    active = _active(runner)
     _git(active, "reset", "--hard", "main")
     (active / "quality").mkdir()
     (active / "quality" / "history.py").write_text("HISTORY = []\n")
     _git(active, "add", "quality/history.py")
     _git(active, "commit", "-m", "feat: Add the quality history module")
-    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    _expunge(runner, branch)
     assert (active / "quality" / "history.py").read_text() == "HISTORY = []\n"
     subjects = _git_out(active, "log", "--format=%s", f"main..{branch}").splitlines()
     assert subjects == ["feat: Add the quality history module"]
@@ -299,12 +299,12 @@ def test_expunge_keeps_a_new_code_file_named_history() -> None:
 
 def test_expunge_removes_a_changelog_main_does_not_have() -> None:
     runner, main_content, branch = _runner_with_a_hand_changelog_edit()
-    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+    active = _active(runner)
     (active / "docs" / "NEWS.md").write_text("A new changelog main has never seen.\n")
     (active / "feature.py").write_text("FEATURE = 1\n")
     _git(active, "add", "docs/NEWS.md", "feature.py")
     _git(active, "commit", "-m", "feat: Add a feature and a news file")
-    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    _expunge(runner, branch)
     # The added changelog is gone from every commit, main's own one is restored,
     # and the rest of the work stays.
     assert _git_out(active, "log", "--format=%H", f"main..{branch}", "--", "docs/NEWS.md").strip() == ""
@@ -343,6 +343,16 @@ def test_a_source_file_named_like_a_changelog_is_not_one(name: str) -> None:
 
 
 # -- test helpers -------------------------------------------------------------
+
+
+def _active(runner: DeliveryRunner) -> pathlib.Path:
+    """The working copy the runner's git plumbing acts on."""
+    return runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+
+
+def _expunge(runner: DeliveryRunner, branch: str) -> None:
+    """Run the changelog guard on ``branch`` with the runner's git tools."""
+    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
 
 
 def _runner_with_a_hand_changelog_edit() -> tuple[DeliveryRunner, str, str]:
