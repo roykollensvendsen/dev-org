@@ -13,7 +13,6 @@ import re
 from dev_org import service
 from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, _start_once_seamed
-from dev_org.loop_control.start import _start_once_seamed as service_look
 
 TESTS = pathlib.Path(__file__).parent
 #: A test that still patches a moved step on the service.
@@ -25,7 +24,7 @@ def test_the_seamed_steps_live_in_the_attempts_module() -> None:
     for name in MOVED:
         assert getattr(steps, name).__module__ == "dev_org.attempts.steps"
     # The service only calls the look; the steps under it are not its own.
-    assert service_look is _start_once_seamed
+    assert vars(service)["_start_once_seamed"] is _start_once_seamed
     assert not any(hasattr(service, name) for name in MOVED[1:])
 
 

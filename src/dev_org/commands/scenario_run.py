@@ -37,7 +37,7 @@ class ScriptedLoop:
 
     def look(self) -> None:
         """One look at the board, then a pause."""
-        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), service)
+        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), service, service.ATTEMPT_PARTS)
         time.sleep(self.pause)
 
     def stop(self) -> None:

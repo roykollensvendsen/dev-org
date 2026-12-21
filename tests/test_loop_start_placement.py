@@ -16,7 +16,6 @@ from dev_org.loop_control import start as loop_start
 MOVED = (
     "start_once",
     "_start_once_default",
-    "_look_seams",
     "_refuse_start",
     "_attempts_running_line",
     "live_session_count",

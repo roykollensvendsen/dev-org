@@ -6,26 +6,25 @@ still live. These moved here from the service, which keeps the delivery run
 and the board reads. The caller hands the service in as ``seams`` and the
 default look reads them off it at call time, as the attempts' engine run
 does, so this module never imports the service and a test that replaces a
-seam on the service still reaches it.
+seam on the service still reaches it. The attempt parts (reading the stored
+attempts and running one seamed look) come in the same way, as
+:class:`AttemptParts`, so loop control never imports the attempts (issue #2493).
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from dev_org import settings, workspace_wiring
-from dev_org.attempts.finish import _advance_checking, _finish_attempt
-from dev_org.attempts.records import _load_attempts
-from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
 from dev_org.core import loop_lock as _loop_lock
-from dev_org.core.delivery import delivery_identity, live_engine_session_from_trace
+from dev_org.core.delivery import live_engine_session_from_trace
 from dev_org.core.limits import LimitsError
-from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine, ScriptError
-from dev_org.gateway.github_dir import GITHUB_DIR_ENV, GitHubDirAdapter, GitHubDirError
+from dev_org.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.gateway.engine_script import SCRIPT_ENV
+from dev_org.gateway.github_dir import GITHUB_DIR_ENV
 from dev_org.loop_control import restart as _restart
 from dev_org.settings import load_limits as _load_limits
 from dev_org.state import forms, generations
@@ -34,8 +33,23 @@ if TYPE_CHECKING:
     import argparse
     import types
     from collections.abc import Callable
+    from pathlib import Path
 
     from dev_org.core.board import BoardIssue
+
+
+@dataclass(frozen=True)
+class AttemptParts:
+    """The attempt functions loop control runs, handed in by its caller (issue #2493).
+
+    ``load`` reads the stored attempts of a state folder, by issue number.
+    ``look`` runs one seamed look with the board folder, the GitHub folder and
+    the engine script it is given. The service builds both from the attempts
+    module, so loop control knows only this shape (ADR-DEV-012).
+    """
+
+    load: Callable[[Path], dict[str, Any]]
+    look: Callable[[argparse.Namespace, str, str, str], int]
 
 
 # -- the GEN-R44 seams: one look with the board folder, the scripted engine,
@@ -62,16 +76,16 @@ def _refuse_start(locked: _loop_lock.Refusal) -> int:
     return 1
 
 
-def _attempts_running_line() -> Callable[[], str | None]:
+def _attempts_running_line(load: Callable[[Path], dict[str, Any]]) -> Callable[[], str | None]:
     """A line naming a delivery still in flight in the shared state folder, or None.
 
     ``dev-org start`` reads the same ``attempts.json`` the seamed loop keeps in
     the state folder of DEL-R28 (GEN-R37). A delivery that is not ``done`` is
     still running; its line feeds the GEN-R36 refusal's ``why`` (GEN-E8) and
-    names the attempt another generation's loop is on.
+    names the attempt another generation's loop is on. ``load`` is the
+    caller's reader of the stored attempts.
     """
-    state_dir = forms.state_dir()
-    attempts = _load_attempts(state_dir)
+    attempts = load(forms.state_dir())
 
     def running() -> str | None:
         for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
@@ -87,11 +101,12 @@ def _attempts_running_line() -> Callable[[], str | None]:
     return running
 
 
-def start_once(args: argparse.Namespace, seams: types.ModuleType) -> int:
+def start_once(args: argparse.Namespace, seams: types.ModuleType, attempts: AttemptParts) -> int:
     """``dev-org start --once``: one look at the board, then stop (CLI-R39).
 
     ``seams`` is the service the default look reads its delivery run, board
-    read, loop and merge pass off at call time.
+    read, loop and merge pass off at call time; ``attempts`` reads the stored
+    attempts and runs the seamed look.
 
     With the seams of GEN-R44 set — ``DEVORG_BOARD_DIR``, ``DEVORG_ENGINE_SCRIPT``
     and ``DEVORG_GITHUB_DIR`` — the look reads the board folder, plays every
@@ -110,7 +125,7 @@ def start_once(args: argparse.Namespace, seams: types.ModuleType) -> int:
     # generation and exits with code 1, as refusals do (GEN-E8).
     refusal = _loop_lock.refuse(
         generations.program_version(),
-        attempts_running=_attempts_running_line(),
+        attempts_running=_attempts_running_line(attempts.load),
     )
     if refusal is not None:
         return _refuse_start(refusal)
@@ -126,30 +141,7 @@ def start_once(args: argparse.Namespace, seams: types.ModuleType) -> int:
         message += f"missing: {named}"
         print(message)  # noqa: T201
         return 1
-    return _start_once_seamed(args, _look_seams(Clock(), board_dir, github_dir, script))
-
-
-def _look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Seams:
-    """Build the outside world of one seamed look; the attempt steps know only its shape."""
-    board = BoardDirAdapter(board_dir, clock)
-    github = GitHubDirAdapter(github_dir, clock)
-
-    def finish(number: str, state: dict[str, Any], look: SeamedLook) -> None:
-        _finish_attempt(number, state, look, github=github)
-
-    def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
-        _advance_checking(number, state, look, board=board, github=github)
-
-    return Seams(
-        board=board,
-        github=github,
-        engine=ScriptedEngine(script, clock),
-        clock=clock.now,
-        stops=(ScriptError, BoardDirError, GitHubDirError),
-        identity=delivery_identity(),
-        finish=finish,
-        check=check,
-    )
+    return attempts.look(args, board_dir, github_dir, script)
 
 
 def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> int:
@@ -212,8 +204,10 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
 
 
 # -- the loop's switches: start, stop, one look, and one issue's stop
-def live_session_count() -> int:
+def live_session_count(load: Callable[[Path], dict[str, Any]]) -> int:
     """How many engine sessions dev-org itself runs right now.
+
+    ``load`` is the caller's reader of the stored attempts.
 
     A session is live when dev-org owns an ``opencode acp`` process (one it
     put its owner mark on), or the durable trace still records an open engine
@@ -230,13 +224,13 @@ def live_session_count() -> int:
         if session is not None:
             count += 1
     with contextlib.suppress(Exception):  # an unreadable attempts folder is no session
-        running = _attempts_running_line()()
+        running = _attempts_running_line(load)()
         if running is not None:
             count += 1
     return count
 
 
-def _live_drain_detail() -> str:
+def _live_drain_detail(load: Callable[[Path], dict[str, Any]]) -> str:
     """What keeps dev-org from a clean drain, as a ``not yet`` line, or ``""``.
 
     The safe moment is: no dev-org-owned ``opencode acp``/``serve`` engine
@@ -257,7 +251,7 @@ def _live_drain_detail() -> str:
             age = _restart.age_s(session.get("started_epoch"))
             return f"{task} is running (attempt {attempt}, {age})"
     with contextlib.suppress(Exception):  # an unreadable attempts folder is no detail
-        running = _attempts_running_line()()
+        running = _attempts_running_line(load)()
         if running is not None:
             return f"{running} still runs"
     with contextlib.suppress(Exception):  # an unreadable process table is no detail
@@ -268,17 +262,22 @@ def _live_drain_detail() -> str:
     return ""
 
 
-def update_engine(args: argparse.Namespace) -> int:
+def update_engine(args: argparse.Namespace, attempts: AttemptParts) -> int:
     """``dev-org update``, with this module's count of live sessions handed in."""
-    return _restart.update_engine(args, live_count=live_session_count)
+    return _restart.update_engine(args, live_count=lambda: live_session_count(attempts.load))
 
 
-def restart(args: argparse.Namespace) -> int:
+def restart(args: argparse.Namespace, attempts: AttemptParts) -> int:
     """``dev-org restart``, with this module's live checks handed in."""
-    return _restart.restart(args, live_count=live_session_count, live_detail=_live_drain_detail)
+    return _restart.restart(
+        args,
+        live_count=lambda: live_session_count(attempts.load),
+        live_detail=lambda: _live_drain_detail(attempts.load),
+    )
 
 
 __all__ = [
+    "AttemptParts",
     "live_session_count",
     "restart",
     "start_once",

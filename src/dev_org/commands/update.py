@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org import service
 from dev_org.loop_control import start as loop_start
 
 if TYPE_CHECKING:
@@ -23,4 +24,4 @@ def update(args: argparse.Namespace) -> int:
     and changes nothing else. It never touches the operator's own interactive
     OpenCode session.
     """
-    return loop_start.update_engine(args)
+    return loop_start.update_engine(args, service.ATTEMPT_PARTS)

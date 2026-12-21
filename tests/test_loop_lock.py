@@ -89,7 +89,7 @@ def test_the_refusal_names_the_generation_in_the_start_commands_exit_1(tmp_path,
     loop_lock.write("2.0.0", root=forms.state_dir(), pid=os.getpid())
     # a development checkout (version "unknown") belongs to generation 1 (GEN-R13)
     args = type("A", (), {"once": True, "dry_run": False, "repo": "x", "workspace": None})()
-    code = loop_start.start_once(args, service)
+    code = loop_start.start_once(args, service, service.ATTEMPT_PARTS)
     assert code == 1
     out = capsys.readouterr().out
     assert "generation 2 still has a delivery running" in out

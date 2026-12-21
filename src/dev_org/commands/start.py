@@ -28,5 +28,5 @@ def start(args: argparse.Namespace) -> int:
     default, and the look is one pass of the loop ``work`` runs.
     """
     if getattr(args, "once", False):
-        return loop_start.start_once(args, service)
+        return loop_start.start_once(args, service, service.ATTEMPT_PARTS)
     return service.start_loop(args)
