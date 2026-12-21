@@ -304,20 +304,46 @@ def _when(iso_utc: str) -> str:
 
 def _tier_text(tier: str, scorecard: list[Mapping[str, object]]) -> str:
     """The one line a deciding tier gets in the head: its worst row's verdict."""
-    rows = [row for row in scorecard if row.get("tier") == tier]
-    if not rows:
+    texts = [_row_verdict_text(row) for row in scorecard if row.get("tier") == tier]
+    if not texts:
         return "not counted"
-    texts = [_row_verdict_text(row) for row in rows]
-    lost = [text for text in texts if text.startswith("LOST")]
-    if lost:
-        return f"LOST {sum(int(text.split()[1]) for text in lost)}"
-    worse = [text for text in texts if text.startswith("WORSE")]
-    if worse:
-        return worse[0]
-    if any(text == "not counted" for text in texts):
-        return "not counted"
-    fewer = [text for text in texts if ", " in text]
-    return fewer[0] if fewer else "kept"
+    for rule in _TIER_RULES:
+        text = rule(texts)
+        if text is not None:
+            return text
+    return "kept"
+
+
+def _lost_tier_text(texts: list[str]) -> str | None:
+    """A tier that lost anything prints the sum of what its rows lost."""
+    lost = [int(text.split()[1]) for text in texts if text.startswith("LOST")]
+    return f"LOST {sum(lost)}" if lost else None
+
+
+def _worse_tier_text(texts: list[str]) -> str | None:
+    """A tier that got worse prints its first worse row."""
+    return next((text for text in texts if text.startswith("WORSE")), None)
+
+
+def _uncounted_tier_text(texts: list[str]) -> str | None:
+    """A tier with a row that was not counted is not counted as a whole."""
+    return "not counted" if "not counted" in texts else None
+
+
+def _fewer_tier_text(texts: list[str]) -> str | None:
+    """A tier that kept, but with fewer somewhere, prints its first such row."""
+    return next((text for text in texts if ", " in text), None)
+
+
+#: The rules a deciding tier's head line follows, worst first: the first rule
+#: that has something to say decides the line, and a tier no rule speaks for
+#: was kept.
+_TIER_RULES: tuple[Callable[[list[str]], str | None], ...] = (
+    _lost_tier_text,
+    _worse_tier_text,
+    _uncounted_tier_text,
+    _fewer_tier_text,
+)
 
 
 def _body(twin: Mapping[str, object]) -> list[str]:
@@ -442,32 +468,45 @@ def _scorecard(twin: Mapping[str, object], scorecard: list[Mapping[str, object]]
     """The scorecard table: the same rows the twin holds, set so a test can compare."""
     if not scorecard:
         return ["Scorecard    nothing is compared; its own history follows"]
-    generation = as_int(twin["generation"])
-    written_by = twin.get("written_by_generation")
-    headings = (
-        f"generation {written_by if written_by is not None else '?'}",
-        f"candidate {generation}",
-        "verdict",
-    )
+    headings = _scorecard_headings(twin)
     heads = _heading_positions(headings)
     columns: tuple[int, int, int] = (heads[0] + 1, heads[1] + 1, heads[2] + 1)
     rows = [_row_texts(row, twin) for row in scorecard]
-    number_width = max(
-        (len(_first_number(text[column]) or "") for text in rows for column in (1, 2)),
-        default=1,
-    )
+    number_width = _number_width(rows)
 
     lines = [_spread(headings[0], headings[1], headings[2], heads)]
     last_tier: str | None = None
     for row, texts in zip(scorecard, rows, strict=True):
         tier = str(row.get("tier"))
         if tier != last_tier:
-            heading = _TIER_HEADINGS.get(tier, tier.upper())
-            note = _tier_note(row) if tier in DECIDING_TIERS else ""
-            lines.append(_spread(heading, note, None, (0, heads[0], None)) if note else heading)
+            lines.append(_tier_heading(row, tier, heads[0]))
             last_tier = tier
         lines.append(_data_row(texts, columns, number_width))
     return lines
+
+
+def _scorecard_headings(twin: Mapping[str, object]) -> tuple[str, str, str]:
+    """The scorecard's three column headings: the parent, the candidate, the verdict."""
+    written_by = twin.get("written_by_generation")
+    parent = "?" if written_by is None else written_by
+    return f"generation {parent}", f"candidate {as_int(twin['generation'])}", "verdict"
+
+
+def _number_width(rows: list[tuple[str, str, str, str]]) -> int:
+    """How wide the longest leading number of the parent and candidate cells is."""
+    return max(
+        (len(_first_number(text[column]) or "") for text in rows for column in (1, 2)),
+        default=1,
+    )
+
+
+def _tier_heading(row: Mapping[str, object], tier: str, note_column: int) -> str:
+    """A tier's sub-heading, with its tolerance note at the parent column when it has one."""
+    heading = _TIER_HEADINGS.get(tier, tier.upper())
+    note = _tier_note(row) if tier in DECIDING_TIERS else ""
+    if not note:
+        return heading
+    return _spread(heading, note, None, (0, note_column, None))
 
 
 def _heading_positions(headings: Sequence[str]) -> tuple[int, int, int]:
@@ -559,23 +598,44 @@ def _pair_count(value: object) -> tuple[int, int] | None:
 def _row_verdict_text(row: Mapping[str, object]) -> str:
     """A row's verdict as the table's last column prints it (the verdict table of the page)."""
     verdict = row.get("verdict")
+    if verdict is None:
+        return "not counted" if row.get("tier") in DECIDING_TIERS else ""
+    words = _VERDICT_WORDS.get(str(verdict))
+    return str(verdict) if words is None else words(_fewer(row))
+
+
+def _fewer(row: Mapping[str, object]) -> int | None:
+    """How many fewer the candidate has than the parent, when both are counted pairs."""
     parent = _pair_count(row.get("parent"))
     candidate = _pair_count(row.get("candidate"))
-    if verdict is None:
-        text = "not counted" if row.get("tier") in DECIDING_TIERS else ""
-    elif verdict == "kept":
-        text = (
-            f"kept, {parent[0] - candidate[0]} fewer"
-            if parent and candidate and candidate[0] < parent[0]
-            else "kept"
-        )
-    elif verdict == "worse":
-        text = f"WORSE, {parent[0] - candidate[0]} fewer" if parent and candidate else "WORSE, unknown"
-    elif verdict == "lost":
-        text = f"LOST {parent[0] - candidate[0] if parent and candidate else 1}"
-    else:
-        text = str(verdict)
-    return text
+    if parent is None or candidate is None:
+        return None
+    return parent[0] - candidate[0]
+
+
+def _kept_words(fewer: int | None) -> str:
+    """A kept row: kept, and how many fewer when the candidate has fewer."""
+    if fewer is None or fewer <= 0:
+        return "kept"
+    return f"kept, {fewer} fewer"
+
+
+def _worse_words(fewer: int | None) -> str:
+    """A worse row: how many fewer, or unknown when the counts are missing."""
+    return "WORSE, unknown" if fewer is None else f"WORSE, {fewer} fewer"
+
+
+def _lost_words(fewer: int | None) -> str:
+    """A lost row: how many were lost, one when the counts are missing."""
+    return f"LOST {1 if fewer is None else fewer}"
+
+
+#: The verdicts whose cell says more than the verdict's own word.
+_VERDICT_WORDS: dict[str, Callable[[int | None], str]] = {
+    "kept": _kept_words,
+    "worse": _worse_words,
+    "lost": _lost_words,
+}
 
 
 def _tier_note(row: Mapping[str, object]) -> str:
