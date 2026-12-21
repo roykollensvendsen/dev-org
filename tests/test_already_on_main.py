@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+import pathlib
+import subprocess
+from typing import TYPE_CHECKING
+
+import pytest
+
 from dev_org.commands import work
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+
+if TYPE_CHECKING:
+    from dev_org.gateway.github.client import JSON
 
 _422 = "GitHub 422: No commits between main and devorg/1586-the-log-page"
 _BODY = (
@@ -137,3 +147,126 @@ def test_the_running_loop_wires_the_stop_to_github() -> None:
     assert verdict.duplicate.issue == 1652
     closed = {"state": "closed", "state_reason": "duplicate"}
     assert ("PATCH", "/repos/o/r/issues/1586", closed) in github.calls
+
+
+def _git(where: pathlib.Path, *args: str) -> str:
+    """Run git in ``where``; a failure is a test error."""
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+_MOVED = "src/dev_org/moved.py"
+_ISSUE_2281 = (
+    "## Why\n\nMove it.\n\n## Acceptance criteria\n\n- [ ] Moved.\n\n"
+    f"## Expected files\n\n- {_MOVED}\n\n## Depends on\n\n- nothing\n"
+)
+
+
+class _IdleEngine:
+    """An engine that finds the work already done and commits nothing."""
+
+    def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
+        del task, attempt, mandate, budget
+        return _git(pathlib.Path(workspace), "rev-parse", "HEAD")
+
+    def session_usage(self) -> object | None:
+        return None
+
+
+class _ClosingGateway:
+    """A gateway double that knows which merged PR carried a commit, and closes issues."""
+
+    def __init__(self, carriers: dict[str, str]) -> None:
+        self.carriers = carriers
+        self.comments: list[tuple[str, str]] = []
+        self.updates: list[tuple[str, dict[str, object]]] = []
+        self.opened: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return {"external_id": external_id, "title": "Move the module", "body": _ISSUE_2281}
+
+    def open_pr(self, **fields: object) -> str:
+        self.opened.append(str(fields.get("branch")))
+        message = "GitHub 422: No commits between main and the branch"
+        raise RuntimeError(message)
+
+    def merged_pr_for_commit(self, sha: str) -> str | None:
+        return self.carriers.get(sha)
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        self.updates.append((external_id, fields))
+
+
+@pytest.fixture
+def merged_elsewhere(tmp_path: pathlib.Path) -> tuple[pathlib.Path, str]:
+    """A repository whose main already holds the move, merged under another issue's PR."""
+    _git(tmp_path, "init", "-b", "main")
+    _git(tmp_path, "config", "user.email", "test@dev-org.local")
+    _git(tmp_path, "config", "user.name", "dev-org test")
+    (tmp_path / "README.md").write_text("Root.\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "init")
+    (tmp_path / "src" / "dev_org").mkdir(parents=True)
+    (tmp_path / _MOVED).write_text("MOVED = True\n")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "refactor: Move the module out of the runner")
+    return tmp_path, _git(tmp_path, "rev-parse", "HEAD")
+
+
+def test_a_delivery_already_merged_under_another_pr_closes_its_issue(
+    merged_elsewhere: tuple[pathlib.Path, str],
+) -> None:
+    workspace, carrier = merged_elsewhere
+    gateway = _ClosingGateway({carrier: "2329"})
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=gateway,
+        engine=_IdleEngine(),
+        engine_budget_s=30,
+        event_sink=events.append,
+    )
+    issue = BoardIssue(
+        "GH-2281", "Move the module", labels=frozenset({"ready", "type:delivery", "prio:2"}), body=_ISSUE_2281
+    )
+    loop_events: list[str] = []
+    loop = BoardLoop(
+        fetch=lambda: [issue],
+        deliver=lambda chosen: runner.deliver(external_id=chosen.external_id),
+        on_event=lambda kind, _payload: loop_events.append(kind),
+    )
+
+    loop.run_once()
+
+    # GitHub was never asked to open a pull request, and no failure was recorded.
+    assert gateway.opened == []
+    assert "loop.failed" not in loop_events
+    assert "loop.delivered" in loop_events
+    # The issue is closed with a comment naming the merged pull request that carries the work.
+    assert gateway.updates == [("GH-2281", {"state": "closed"})]
+    [(issue_id, comment)] = gateway.comments
+    assert issue_id == "GH-2281"
+    assert "pull request #2329" in comment
+    ended = [e for e in events if e.get("event_type") == "delivery.ended"]
+    assert len(ended) == 1
+    payload = ended[0]["payload"]
+    assert isinstance(payload, dict)
+    assert payload["step"] == "already_on_main"
+    assert "pull request #2329" in str(payload["reason"])
+
+
+def test_github_names_the_merged_pr_that_carries_a_commit() -> None:
+    class _Pulls(GitHubAlreadyOnMainMixin):
+        repo = "o/r"
+
+        def _api_list(self, method: str, path: str, *, body: JSON | None = None) -> list[JSON]:
+            del body
+            assert method == "GET"
+            assert path == "/repos/o/r/commits/abc123/pulls?per_page=10"
+            return [{"number": 2328, "merged_at": None}, {"number": 2329, "merged_at": "2026-12-20"}]
+
+    assert _Pulls().merged_pr_for_commit("abc123") == "2329"
