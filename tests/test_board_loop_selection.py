@@ -8,10 +8,15 @@ holds, one ready issue, and one whose dependency is still open.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop import loop as loop_module
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
+
+if TYPE_CHECKING:
+    import pytest
 
 SELECTION_RULES = (
     "_held",
@@ -82,3 +87,24 @@ def test_a_look_picks_the_ready_issue_past_a_held_one_and_a_waiting_one() -> Non
     assert [payload["external_id"] for payload in picked] == ["2"]
     assert picked[0]["attempt"] == 1
     assert picked[0]["previous_ended"] == "new"
+
+
+def test_a_down_engine_outranks_broken_checks_in_the_skip_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    delivered: list[str] = []
+    loop = _loop(events, delivered)
+    monkeypatch.setattr(loop, "_engine_blocking", lambda: "claude")
+    monkeypatch.setattr(loop, "_checks_blocking", lambda: "tests/test_x.py::test_y")
+
+    chosen = loop.run_once()
+
+    assert chosen is None
+    assert delivered == []
+    assert not [payload for kind, payload in events if kind == "loop.picked"]
+    skipped = [
+        (str(payload["external_id"]), str(payload["reason"]))
+        for kind, payload in events
+        if kind == "loop.skipped" and payload["external_id"] != "1"
+    ]
+    engine_reason = "the model engine 'claude' is still down"
+    assert skipped == [("2", engine_reason), ("3", engine_reason)]
