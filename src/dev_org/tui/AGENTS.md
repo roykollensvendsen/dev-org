@@ -26,15 +26,13 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.commands.quality`, only `commit_of`, to keep its document per commit.
 - `dev_org.core.quality.history`, only `read`, for Hotspots' history column.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
-- `dev_org.settings`, only `load_limits`, so a hub's lanes are the loop's own
-  `running_at_once` even when nothing is running.
+- `dev_org.settings`, only `load_limits`, for the loop's `running_at_once` lanes.
 - `dev_org.core.flow.hourly`, only its pure counting, so "merged today"
   is counted exactly as `dev-org flow --hourly` counts it (issue #1239).
 
-Nothing else in dev-org may be imported here: [module.toml](module.toml) lists
-these, and `tests/test_architecture.py` refuses an import it does not name. Nothing outside this folder
-imports it, except `dev_org/commands/top.py`. A change to what the view reads
-is a change to the documents' contract, and belongs to another issue.
+Nothing else may be imported here: `tests/test_architecture.py` refuses an
+import [module.toml](module.toml) does not name. Only `dev_org/commands/top.py`
+imports the view; a change to what it reads belongs to another issue.
 
 ## Skills
 
@@ -43,9 +41,8 @@ is a change to the documents' contract, and belongs to another issue.
 
 ## Contract
 
-The view offers others its contract `view@1`, written in
-[contracts/view.md](contracts/view.md) and listed under `provides` in
-`module.toml` (MOD-R9). `dev-org modules` prints the module graph.
+The view offers `view@1`, in [contracts/view.md](contracts/view.md) and
+under `provides` in `module.toml` (MOD-R9).
 
 ## How to run its tests
 
@@ -56,16 +53,8 @@ uv run ruff check src/dev_org/tui
 uv run mypy src/dev_org/tui
 ```
 
-The first line runs only the view's own tests, the folder `module.toml`
-lists under `tests`; add `-n auto` to spread them over the processors.
-Their summed time in `.test_durations` must stay under 60 s:
-`tests/test_tui_suite_time.py` fails past that and names the slowest five.
-
-Measured on the rig on 21 December (issue #2446), 12 processors, while
-other deliveries loaded it to a load average between 13 and 33:
-
-- serial: 742 s wall clock
-- `-n auto`: 207 s wall clock
-
-Set `UPDATE_SNAPSHOTS=1` to record the screens
-anew, then read the difference before you commit it.
+The first line runs only the view's own tests (`tests` in `module.toml`);
+add `-n auto` to spread them. `tests/test_tui_suite_time.py` sums their
+times in `.test_durations`, names the slowest five, and holds them under a
+ceiling that only falls, towards the goal of 60 s (issue #2446).
+Set `UPDATE_SNAPSHOTS=1` to record the screens anew, then read the difference.
