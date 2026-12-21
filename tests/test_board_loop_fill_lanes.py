@@ -26,6 +26,7 @@ from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.engine_lanes import EngineLanes
 from dev_org.core.board_loop.lanes import overlapping_issues
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
+from dev_org.runtime import capacity
 
 
 def _cycle_on(board, *, max_concurrent: int) -> tuple[int, list[str]]:
@@ -198,7 +199,7 @@ def test_overlap_search_skips_issues_without_a_number():
     assert overlapping_issues([no_number, no_files, overlapping], running) == [13]
 
 
-def _fresh_cycle(board, tmp_path, *, max_concurrent: int, ended=None) -> list[str]:
+def _fresh_cycle(board, tmp_path, *, max_concurrent: int, ended=None, places=None) -> list[str]:
     """One cycle of a fresh loop beside the hand-off at ``tmp_path``; the lanes it picked on."""
     release = threading.Event()
     lanes: list[str] = []
@@ -212,6 +213,7 @@ def _fresh_cycle(board, tmp_path, *, max_concurrent: int, ended=None) -> list[st
         deliver=lambda _chosen: release.wait(timeout=5),
         on_event=on_event,
         max_concurrent=max_concurrent,
+        places=places,
         held_issues=lambda: restart_handoff.held(root=tmp_path, ended=ended),
         held_lanes=lambda: restart_handoff.held_lanes(root=tmp_path, ended=ended),
         # The merge pass runs right after the round's picks, so every lane stays busy until
@@ -232,6 +234,19 @@ def _board(count: int, *, first: int = 10):
 def _drain(tmp_path, issues: list[str], *, pid: int | None = None) -> None:
     own = pid if pid is not None else os.getpid()
     restart_handoff.announce(issues, root=tmp_path, pid=own, lanes=["a", "b", "c"][: len(issues)])
+
+
+def test_the_draining_loops_memory_is_added_back_so_one_lane_stays_free(tmp_path):
+    """Issue #2550 AC1: 12.5 GiB free, three draining deliveries, cap four: one lane is picked."""
+    _drain(tmp_path, ["1", "2", "3"])
+    machine = capacity.Machine(cores=12, free_memory=int(12.5 * 1024**3), free_disk={})
+    draining = capacity.with_draining(lambda: 0, lambda: restart_handoff.held(root=tmp_path))
+
+    def places():
+        return capacity.count_places(machine, in_flight=draining())
+
+    assert places().count == 6
+    assert len(_fresh_cycle(_board(5), tmp_path, max_concurrent=4, places=places)) == 1
 
 
 def test_a_draining_loop_holding_three_leaves_one_lane_of_four(tmp_path):
