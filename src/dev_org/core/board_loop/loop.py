@@ -604,57 +604,56 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         flag, so the leftover state is listed without being changed; it also
         skips starting real deliveries.
         """
-        self._refuse_stale_checkout()
-        if self.reconcile is not None:
-            self.reconcile(dry_run)
-        if self.log is not None and not dry_run:
-            self.log.recover()
-            self.log.started(
-                interval_s=int(interval_s),
-                running_at_once=self._lanes(),
-                started_by="dev-org",
-            )
+        self._begin_run(interval_s=interval_s, dry_run=dry_run)
         deliveries = cycles = 0
         backoff = CycleBackoff(self._emit, interval_s)  # failed looks in a row slow the pause (t-GH-827)
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
                 deliveries += backoff.run(self._cycle, passthrough=(CheckoutStaleError,))
-                # Stop between cycles: an in-flight delivery is allowed to finish before
-                # the loop stops; the request that arrived while it ran is recorded here
-                # as a request, not as a termination of that delivery (issue #225).
+                # Stop between cycles: an in-flight delivery may finish first; a request seen
+                # while it ran is recorded as a request, not as its termination (issue #225).
                 if self._stopping():
                     break
                 # Pace the periodic re-fetch, except after the last bounded cycle.
                 if max_cycles is None or cycles < max_cycles:
                     tick = None if self.tmux_tick is None else self._tick_tmux
                     sleep_with_tick(sleep, backoff.pause_s, tick_interval_s, tick)
-            # A stop is always written down, whenever it was seen: after a
-            # cycle, or at the top of the next one when the request arrived
-            # during the pause. A stop seen only at the top used to end the
-            # loop with no event at all, so a night loop vanished with a clean
-            # exit and nothing in the trace said who asked (10-11 Dec).
+            # A stop is always written down, whether seen after a cycle or at the top of the
+            # next one: a stop seen only at the top used to end the loop with no event, so a
+            # night loop vanished and nothing in the trace said who asked (10-11 Dec).
             if self._stopping():
                 self._emit(
                     "loop.stopping",
                     {"deliveries": deliveries, "cycles": cycles, "requested_by": self._stop_source()},
                 )
         finally:
-            # A loop-wide stop (the marker a restart writes) with a hand-off
-            # names its in-flight issues so a fresh loop fills the free lanes, then
-            # finishes them here (t-GH-1098); without one it drains only the lanes still
-            # writing code (t-GH-878). Any other stop lets every in-flight lane finish.
-            if self._remote_author is not None and self.on_draining is not None:
-                self.on_draining(list(self._lane_issues.values()))
-                self._join_lanes()
-                self.on_draining([])
-            elif self._remote_author is not None:
-                self._drain_restart(sleep=sleep, poll=RESTART_DRAIN_POLL_S)
-            else:
-                self._join_lanes()
-            if self.log is not None and not dry_run:
-                self.log.stopped(reason="operator", runs_on=self.log.running_issues)
+            self._end_run(sleep=sleep, dry_run=dry_run)
         return deliveries
+
+    def _begin_run(self, *, interval_s: float, dry_run: bool) -> None:
+        """Before the first cycle: refuse a stale checkout, reconcile, log the start."""
+        self._refuse_stale_checkout()
+        if self.reconcile is not None:
+            self.reconcile(dry_run)
+        if self.log is not None and not dry_run:
+            self.log.recover()
+            self.log.started(interval_s=int(interval_s), running_at_once=self._lanes(), started_by="dev-org")
+
+    def _end_run(self, *, sleep: Callable[[float], None], dry_run: bool) -> None:
+        """After the last cycle: drain the lanes one of three ways, then log the stop."""
+        # A restart stop with a hand-off names its in-flight issues for a fresh loop, then finishes
+        # them (t-GH-1098); without one only lanes still writing code drain (t-GH-878).
+        if self._remote_author is not None and self.on_draining is not None:
+            self.on_draining(list(self._lane_issues.values()))
+            self._join_lanes()
+            self.on_draining([])
+        elif self._remote_author is not None:
+            self._drain_restart(sleep=sleep, poll=RESTART_DRAIN_POLL_S)
+        else:
+            self._join_lanes()
+        if self.log is not None and not dry_run:
+            self.log.stopped(reason="operator", runs_on=self.log.running_issues)
 
     def _cycle(self) -> int:
         """One cycle: fill every free lane with an eligible non-overlapping issue.
