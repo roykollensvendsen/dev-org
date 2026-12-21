@@ -1,0 +1,232 @@
+"""One small builder per followed event, looked up by the event's name (issue #2529).
+
+The loop and the deliveries journal in the follow vocabulary; the log page
+reads its own closed catalogue (LOG-R3). Each builder here translates one
+followed event type into that catalogue's record, filling only what the event
+carried and leaving what it did not learn as null, never guessed (LOG-R6). A
+builder returns None when the event lacks what its catalogue line needs.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dev_org.core.log import LogRecord, make_record
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
+
+#: The one project the log store records are written for. The log page shows
+#: one project (OD-LOG-6); dev-org delivers on its own repository.
+LOGGED_PROJECT = "roykollensvendsen/dev-org"
+
+#: A finished reason the trace gives that is also a catalogue code; anything
+#: else falls back, so a translated ``delivery.finished`` stays readable.
+FINISHED_REASONS = {
+    "no_change",
+    "engine_died",
+    "local_checks_failed",
+    "pr_checks_failed",
+    "conflict",
+    "out_of_time",
+}
+
+_UNUSED = {"engine_s": None, "tokens": None, "money": None}
+
+
+@dataclass(frozen=True)
+class FollowedEvent:
+    """What every builder reads from one followed trace record."""
+
+    record: dict[str, object]
+    payload: dict[str, object]
+    issue: int | None
+    at: datetime | None
+
+
+def _picked(event: FollowedEvent) -> LogRecord:
+    title = event.payload.get("title")
+    if not isinstance(title, str):
+        title = str(event.record.get("title") or "")
+    priority = event.payload.get("priority")
+    if not isinstance(priority, int):
+        priority = 0
+    return make_record(
+        "delivery.picked",
+        LOGGED_PROJECT,
+        {"title": title, "priority": priority, "reason": "highest_priority"},
+        issue=event.issue,
+        occurred_at=event.at,
+        text=title,
+        details=(f"why: priority {priority}, ready, depends on nothing open",),
+    )
+
+
+def _finished_payload(outcome: str, reason: str) -> dict[str, object]:
+    return {
+        "outcome": outcome,
+        "reason": reason,
+        "duration_s": None,
+        "used": dict(_UNUSED),
+        "kept": None,
+        "next": None,
+    }
+
+
+def _ended_details(payload: dict[str, object]) -> tuple[str, ...]:
+    pr = payload.get("pr")
+    step = payload.get("step")
+    details: list[str] = []
+    if isinstance(pr, int):
+        details.append(f"pull request #{pr}")
+    if isinstance(step, str) and step:
+        details.append(f"stopped at {step}")
+    return tuple(details)
+
+
+def _ended_outcome(payload: dict[str, object]) -> str:
+    if payload.get("pr_opened") is True or payload.get("pr") is not None:
+        return "done"
+    return "failed"
+
+
+def _ended(event: FollowedEvent) -> LogRecord:
+    """The delivery's own one ``delivery.ended`` line (t-GH-851).
+
+    Every way a delivery ended is journaled here in plain words, carrying the
+    step, the reason, the attempt and the PR (or that none was opened); the
+    log page draws it as one ``delivery.finished`` line.
+    """
+    reason = event.payload.get("reason")
+    if not isinstance(reason, str) or not reason:
+        reason = "delivery ended"
+    attempt = event.payload.get("attempt")
+    return make_record(
+        "delivery.finished",
+        LOGGED_PROJECT,
+        _finished_payload(_ended_outcome(event.payload), reason),
+        issue=event.issue,
+        attempt=attempt if isinstance(attempt, int) else None,
+        occurred_at=event.at,
+        details=_ended_details(event.payload),
+        claimed=("used",),
+    )
+
+
+def _failed(event: FollowedEvent) -> LogRecord:
+    reason = event.payload.get("reason")
+    if not isinstance(reason, str) or reason not in FINISHED_REASONS:
+        reason = "no_change"
+    return make_record(
+        "delivery.finished",
+        LOGGED_PROJECT,
+        _finished_payload("failed", reason),
+        issue=event.issue,
+        occurred_at=event.at,
+        claimed=("used",),
+    )
+
+
+def _pr_opened(event: FollowedEvent) -> LogRecord | None:
+    pr = event.payload.get("pr")
+    if not isinstance(pr, int):
+        return None
+    return make_record(
+        "pr.opened",
+        LOGGED_PROJECT,
+        {"pr": pr, "url": event.payload.get("url"), "draft": None, "labels": []},
+        issue=event.issue,
+        occurred_at=event.at,
+    )
+
+
+def _pr_checks(event: FollowedEvent) -> LogRecord | None:
+    pr = event.payload.get("pr")
+    outcome = event.payload.get("outcome")
+    if not isinstance(pr, int) or not isinstance(outcome, str):
+        return None
+    return make_record(
+        "pr.checks",
+        LOGGED_PROJECT,
+        {
+            "pr": pr,
+            "outcome": outcome,
+            "passed": event.payload.get("passed"),
+            "total": event.payload.get("total"),
+            "duration_s": None,
+            "failed": [],
+            "commit": None,
+        },
+        issue=event.issue,
+        occurred_at=event.at,
+    )
+
+
+def _pr_number(pr: object) -> object:
+    """The loop's merge pass hands the number as text, the delivery as an integer.
+
+    Both are kept as a number when numeric, never guessed.
+    """
+    if not isinstance(pr, str):
+        return pr
+    number = pr.removeprefix("GH-").removeprefix("#")
+    return int(number) if number.isdigit() else pr
+
+
+def _pr_merged(event: FollowedEvent) -> LogRecord | None:
+    pr = _pr_number(event.payload.get("pr"))
+    commit = event.payload.get("merge_commit")
+    if not isinstance(pr, int) or not isinstance(commit, str):
+        return None
+    return make_record(
+        "pr.merged",
+        LOGGED_PROJECT,
+        {"pr": pr, "merge_commit": commit, "by": "dev-org", "rule": "green_complete_unprotected"},
+        issue=event.issue,
+        occurred_at=event.at,
+    )
+
+
+def _branch_pushed(event: FollowedEvent) -> LogRecord | None:
+    branch = event.payload.get("branch")
+    if not isinstance(branch, str):
+        return None
+    return make_record(
+        "branch.pushed",
+        LOGGED_PROJECT,
+        {"branch": branch, "commit": None, "rebased_at": None},
+        issue=event.issue,
+        occurred_at=event.at,
+    )
+
+
+_USAGE_FIELDS = ("model", "provider", "tokens_in", "tokens_out", "tokens_per_s", "latency_ms", "request_id")
+
+
+def _session_usage(event: FollowedEvent) -> LogRecord:
+    return make_record(
+        "session.usage",
+        LOGGED_PROJECT,
+        {name: event.payload.get(name) for name in _USAGE_FIELDS},
+        issue=event.issue,
+        occurred_at=event.at,
+    )
+
+
+#: How a followed event becomes a log event: one builder per followed event
+#: name. Progress rows (``task.progress``) have no log line (LOG-R16), and an
+#: event with no entry here is left to the trace and the durable store, not the
+#: log page. The per-look ``loop.skipped`` bookkeeping of every waiting issue is
+#: left out too: the log page names silence in one ``idle`` line (LOG-R7).
+RECORD_BUILDERS: dict[str, Callable[[FollowedEvent], LogRecord | None]] = {
+    "loop.picked": _picked,
+    "loop.failed": _failed,
+    "delivery.ended": _ended,
+    "pr.opened": _pr_opened,
+    "pr.checks": _pr_checks,
+    "pr.merged": _pr_merged,
+    "branch.pushed": _branch_pushed,
+    "session.usage": _session_usage,
+}
