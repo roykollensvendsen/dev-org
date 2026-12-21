@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org import service
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.remote_engine import RemoteEngine
 from dev_org.attempts import dispatch
-from dev_org.attempts.dispatch import _remote_engine
-from dev_org.service import _remote_engine as service_builder
+from dev_org.attempts.dispatch import _delivery_lease, _remote_engine
 
 if TYPE_CHECKING:
     import pytest
@@ -41,5 +41,8 @@ def test_a_transport_that_raises_gives_none_never_a_local_engine(monkeypatch: py
     assert _remote_engine(delegate=object(), node_id="hippius") is None
 
 
-def test_the_service_reexports_the_attempts_builder() -> None:
-    assert service_builder is _remote_engine
+def test_the_service_no_longer_holds_the_engine_dispatch() -> None:
+    """The dispatch lives in the attempts alone (issue #2468)."""
+    assert not hasattr(service, "_remote_engine")
+    assert not hasattr(service, "_delivery_lease")
+    assert callable(_delivery_lease)

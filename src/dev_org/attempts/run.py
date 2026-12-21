@@ -181,7 +181,7 @@ def _claim(run: _Run) -> None:
     seams = run.seams
     run.journal = seams._durable_operation_journal()
     run.run_token = uuid.uuid4().hex[:12]
-    run.claim_key, claim = seams._delivery_lease(external_id=run.external_id, run_token=run.run_token)
+    run.claim_key, claim = dispatch._delivery_lease(external_id=run.external_id, run_token=run.run_token)
     if not run.journal.claim(claim):
         reason = (
             f"{run.external_id} is already started by another worker or by an "
@@ -218,7 +218,7 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     if not run.node_id or run.node_id == "local":
         return engine
     dispatched = dispatch._dispatched_engine(
-        run.args, delegate=engine, node_id=run.node_id, remote_engine=seams._remote_engine
+        run.args, delegate=engine, node_id=run.node_id, remote_engine=dispatch._remote_engine
     )
     if dispatched is None:
         run.journal.release(run.claim_key)

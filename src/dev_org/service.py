@@ -37,7 +37,6 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.attempts import run as _run
-from dev_org.attempts.dispatch import _remote_engine
 from dev_org.attempts.records import (
     _issue_records,
 )
@@ -50,7 +49,7 @@ from dev_org.core.board import (
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
-from dev_org.core.branches import branch_for_pick, delivery_branch
+from dev_org.core.branches import branch_for_pick
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
@@ -536,45 +535,6 @@ def _verb(args: argparse.Namespace) -> str:
     return getattr(args, "command", "deliver") or "deliver"
 
 
-def _delivery_lease(
-    *, external_id: str, run_token: str, slug: str | None = None
-) -> tuple[str, dict[str, object]]:
-    """The delivery's durable lease: its stable claim key and claim.
-
-    One stable claim per issue, acquired once at the delivery entry so a
-    concurrent worker or a restart cannot start a second delivery for the same
-    issue (issue #168). ``run_token`` is this run's fencing value; ownership
-    of every external action is decided by the same durable lease. The claim
-    is an operation in the journal, the same surface as ``start``/``open_pr``.
-
-    ``claimed_at`` is the moment this run took the lease. A delivery killed
-    mid-run (a connection drop, a crash) never releases its claim, so the
-    store's ``try_claim_operation`` treats a claim older than the lease TTL
-    as stale: a later, genuinely new run may take it over (issue #253). The
-    timestamp is written here with the claim so the expiry is decided by the
-    same durable record, never by an in-memory guess.
-    """
-    task_id = f"t-{external_id}"
-    # The lease names the delivery branch it will make (delivery_branch,
-    # GIT-E8), so dev-org's own record of the branch matches the branch the
-    # runner creates: one issue, one branch, and dev-org pushes or deletes
-    # only that branch (GIT-R2). The caller passes the issue's slug when it
-    # has read the issue; otherwise the fallback ``issue`` still yields a
-    # valid delivery branch name.
-    claim_key = f"start-{task_id}"
-    claim: dict[str, object] = {
-        "operation_key": claim_key,
-        "actor": "worker-1",
-        "operation": "start",
-        "payload": {"task_id": task_id, "branch": delivery_branch(external_id, slug=slug)},
-        "status": "pending",
-        "external_ref": None,
-        "token": run_token,
-        "claimed_at": datetime.now(UTC).isoformat(),
-    }
-    return claim_key, claim
-
-
 def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
     """The durable operations journal for deliveries, or the in-memory twin.
 
@@ -713,7 +673,6 @@ __all__ = [
     "_durable_events",
     "_load_trace",
     "_read_trace_records",
-    "_remote_engine",
     "board_stamp",
     "eligible",
     "hub_credentialed",
