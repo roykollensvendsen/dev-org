@@ -10,6 +10,8 @@ from __future__ import annotations
 import time
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from dev_org.core.stall import watch as stall_watch
 from dev_org.follow import needs
 from dev_org.tui import command
@@ -56,6 +58,7 @@ def test_the_same_stall_from_trace_and_memory_shows_once() -> None:
     ]
 
 
+@pytest.mark.speed
 def test_ten_thousand_records_build_needs_within_a_fifth_of_a_second() -> None:
     records: list[dict[str, object]] = []
     for n in range(10_000):

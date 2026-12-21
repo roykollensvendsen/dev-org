@@ -7,6 +7,7 @@ import gc
 import time
 from typing import Any
 
+import pytest
 from textual.widgets import DataTable
 
 from dev_org.tui import screens
@@ -113,6 +114,7 @@ def test_a_job_sentence_with_an_and_is_marked() -> None:
     assert quality_jobs.fold(frozenset({"a"}), "a/p0") == frozenset()
 
 
+@pytest.mark.speed
 def test_switching_to_the_responsibility_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
     keys = [*TO_JOBS, "down", "down", "enter", "down", "enter", "end", "home", "left", "right"]
 

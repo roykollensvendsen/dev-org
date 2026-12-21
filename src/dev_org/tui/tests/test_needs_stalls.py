@@ -13,6 +13,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from textual.widgets import DataTable, Static
 
 from dev_org.core.stall import watch as stall_watch
@@ -82,6 +83,7 @@ def test_two_open_stalls_show_and_the_closed_one_has_left(tmp_path: Path) -> Non
     assert not any("handed back" in cell for cell in rows)
 
 
+@pytest.mark.speed
 def test_a_refresh_after_unstalled_drops_the_row_within_a_fifth_of_a_second(tmp_path: Path) -> None:
     path = tmp_path / "stall-watch.json"
     stall_watch.tend([GREEN, RED], START, "test", lambda *_: None, path)
