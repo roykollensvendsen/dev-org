@@ -1,0 +1,9 @@
+# The stored-records layer (issue #2494, docs/design/module-map.md): the
+# records, folders and stores every other module reads and writes. The module
+# map puts it at the bottom of the layers, so it may use no other dev_org
+# module. tests/test_architecture.py refuses an import from this folder's code
+# into any dev_org module not listed; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.state"
+uses = []
