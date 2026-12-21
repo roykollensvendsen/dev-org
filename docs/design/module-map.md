@@ -204,8 +204,7 @@ it names a `src/dev_org` path that is missing.
   #2248).
 - **report** sits in `src/dev_org/core/report/`: `model.py`, `text.py`,
   `totals.py`, `defects.py` and `iteration_close.py`.
-  `src/dev_org/core/report_text.py` only re-exports the page for old
-  callers, and `src/dev_org/core/proposals.py` still sits beside the folder.
+  `src/dev_org/core/proposals.py` still sits beside the folder.
 - **comments** sits in `src/dev_org/core/comments/`: `done.py`,
   `guidance.py` and the shared sentence helpers in `__init__.py`.
 - **voice** sits in `src/dev_org/voice/`, with the spoken phrasing in

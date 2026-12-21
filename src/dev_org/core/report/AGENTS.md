@@ -20,10 +20,7 @@ folder, apart from the report's own parts.
   port the caller fills. Imports the folder's `__init__` and `text.py`;
   nothing in the folder imports it.
 - `__init__.py` - reading and writing `report.json` and `report.txt`, and
-  re-exporting every name callers used from the old single module.
-
-`dev_org.core.report_text` outside this folder only re-exports `text.py`
-for its old callers.
+  re-exporting every name callers use, the printed page's included.
 
 ## Rules
 

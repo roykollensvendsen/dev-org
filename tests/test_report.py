@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -24,16 +25,20 @@ from dev_org.core.report import (
     Proposals,
     Ratio,
     Report,
+    ReportTextError,
     Slices,
     SpecificationVersion,
     StoppedMost,
     Was,
     delivery_totals,
     iteration_dir,
+    pull_request_body,
     read_defects,
     read_examples,
     read_open_decisions,
     read_report,
+    render,
+    render_needs_you,
     report_before,
     write_report,
 )
@@ -50,12 +55,6 @@ from dev_org.core.report.iteration_close import (
     build_report,
     is_over,
     ready_to_report,
-)
-from dev_org.core.report_text import (
-    ReportTextError,
-    pull_request_body,
-    render,
-    render_needs_you,
 )
 
 SPEC = Path(__file__).parent.parent / "spec" / "generations.md"
@@ -185,6 +184,15 @@ def test_a_command_too_long_to_fit_is_refused():
     need = Need(asks="Answer it.", answer_with='dev-org answer 9512345 "a very long answer here"')
     with pytest.raises(ReportTextError):
         render_needs_you((need,))
+
+
+def test_the_report_has_one_address_and_nothing_imports_the_old_one():
+    """The page is imported from its folder only; the old file beside it is gone (issue #2579)."""
+    root = Path(__file__).parent.parent
+    assert not (root / "src/dev_org/core/report_text.py").exists()
+    old = re.compile(r"^\s*(from|import) dev_org\.core\.report_text\b", re.MULTILINE)
+    files = [*(root / "src").rglob("*.py"), *(root / "tests").rglob("*.py")]
+    assert [str(path) for path in files if old.search(path.read_text(encoding="utf-8"))] == []
 
 
 def test_a_number_it_cannot_read_is_unknown_never_zero():

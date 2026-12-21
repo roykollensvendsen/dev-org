@@ -56,7 +56,7 @@ from dev_org.core.report.model import (
     Was,
     _str,
 )
-from dev_org.core.report.text import render
+from dev_org.core.report.text import ReportTextError, pull_request_body, render, render_needs_you
 from dev_org.core.report.totals import DeliveryTotals, delivery_totals
 
 if TYPE_CHECKING:
@@ -81,17 +81,21 @@ __all__ = [
     "Ratio",
     "Report",
     "ReportFiles",
+    "ReportTextError",
     "Slices",
     "SpecificationVersion",
     "StoppedMost",
     "Was",
     "delivery_totals",
     "iteration_dir",
+    "pull_request_body",
     "read_blind_test",
     "read_defects",
     "read_examples",
     "read_open_decisions",
     "read_report",
+    "render",
+    "render_needs_you",
     "report_before",
     "write_report",
 ]
