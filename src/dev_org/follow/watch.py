@@ -19,6 +19,7 @@ import psycopg
 from dev_org import settings
 from dev_org.core.work_view import WorkView
 from dev_org.follow import text_fit
+from dev_org.follow.context import ENDS, told_by
 from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
 from dev_org.follow.trace import _load_trace, _parse_ts, _read_trace_records
 from dev_org.profile import hub_credentialed, require_hub_dsn
@@ -305,15 +306,6 @@ def _rewrite_last_line(state: _FollowWatchState, new_line: str) -> None:
     state.lines_shown = len(new_line)
 
 
-#: What the live watch remembers from each kind of event: the payload's keys,
-#: and the types a value must have to be believed.
-_REMEMBERED: dict[str, dict[str, tuple[type, ...]]] = {
-    "loop.picked": {"lane": (str,)},
-    "session.started": {"node": (str,), "model": (str,)},
-    "pr.opened": {"pr": (int, str)},
-}
-
-
 def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None:
     """Advance the live watch's remembered delivery context by one batch.
 
@@ -328,13 +320,11 @@ def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None
         if not event.task_id or not isinstance(event.payload, dict):
             continue
         key = (event.task_id, event.attempt_id)
-        if event.event_type in ("loop.delivered", "loop.failed"):
+        if event.event_type in ENDS:
+            # An end forgets the whole delivery: a later refresh has nothing left to name.
             state.lanes.pop(key, None)
             continue
-        held = state.lanes.setdefault(key, {})
-        for name, types in _REMEMBERED.get(event.event_type, {}).items():
-            if isinstance(event.payload.get(name), types):
-                held[name] = str(event.payload[name])
+        state.lanes.setdefault(key, {}).update(told_by(event))
 
 
 def follow_lookback(
