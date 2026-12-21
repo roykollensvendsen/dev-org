@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -448,10 +449,11 @@ def rewrite_changelog_to_main(tools: HistoryTools, *, base: str, branch: str, ch
     runs once per commit against that commit's working tree; checking out
     the changelog paths from ``base`` makes every commit in the delivery
     carry exactly the operator's changelog content, so the hand edit is gone
-    from history. The ``git checkout`` restores each path (a path main no
-    longer has is removed), matching main.
+    from history. A changelog main has is checked out from main; one the
+    delivery added and main lacks is removed (t-GH-2235), since checking it
+    out from main would fail.
     """
-    tree_filter = "git checkout " + base + " -- " + " ".join(repr(path) for path in changelogs)
+    tree_filter = changelog_tree_filter(tools, base=base, changelogs=changelogs)
     argv = [tools.git_bin(), "filter-branch", "-f", "--tree-filter", tree_filter, "--", f"{base}..{branch}"]
     quiet = {"env": quiet_filter_branch_env(), "capture_output": True, "text": True, "check": False}
     done = partial(subprocess.run, argv, cwd=tools.cwd(), timeout=120, **quiet)()
@@ -459,6 +461,31 @@ def rewrite_changelog_to_main(tools: HistoryTools, *, base: str, branch: str, ch
         detail = done.stderr.strip()[-200:]
         message = f"could not take the changelog edit out of the delivery: {detail}"
         raise DeliveryError(message)
+
+
+def changelog_tree_filter(tools: HistoryTools, *, base: str, changelogs: list[str]) -> str:
+    """The shell step that sets each changelog path to main's state in one commit.
+
+    A path main has is checked out from ``base``; a path main lacks is
+    removed, so a delivery that adds a new changelog loses it, not the rewrite.
+    """
+    on_main = [path for path in changelogs if _on_base(tools, base, path)]
+    steps = []
+    if on_main:
+        steps.append(f"git checkout {shlex.quote(base)} -- " + " ".join(map(shlex.quote, on_main)))
+    added = [path for path in changelogs if path not in on_main]
+    if added:
+        steps.append("rm -f -- " + " ".join(map(shlex.quote, added)))
+    return " && ".join(steps)
+
+
+def _on_base(tools: HistoryTools, base: str, path: str) -> bool:
+    """Whether ``base`` holds a file at ``path``."""
+    try:
+        tools.git("cat-file", "-e", f"{base}:{path}")
+    except DeliveryError:
+        return False
+    return True
 
 
 def ensure_delivery_trailers(tools: HistoryTools, branch: str, *, trailers: str, ids: dict[str, str]) -> None:
