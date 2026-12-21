@@ -8,6 +8,7 @@ GitHub gateway is this seam's job; the core only knows callables
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -53,6 +54,30 @@ def refilling(
         return chosen
 
     return _select
+
+
+def in_background(
+    step: Callable[[list[BoardIssue], list[str]], object],
+) -> Callable[[list[BoardIssue], list[str]], None]:
+    """Run the refill beside the loop, one at a time (issue #2542).
+
+    A draft asks an engine and can take minutes, and the pick waited for it.
+    A pick made while a refill still runs leaves it alone. The thread is not
+    a daemon, so a single pass still files its draft before the program ends.
+    """
+    busy = threading.Lock()
+
+    def _run(issues: list[BoardIssue], files: list[str]) -> None:
+        try:
+            step(issues, files)
+        finally:
+            busy.release()
+
+    def _start(issues: list[BoardIssue], files: list[str]) -> None:
+        if busy.acquire(blocking=False):
+            threading.Thread(target=_run, args=(list(issues), files), name="dev-org-refill").start()
+
+    return _start
 
 
 def _module_map() -> str:
