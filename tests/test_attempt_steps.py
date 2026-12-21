@@ -13,7 +13,7 @@ import re
 from dev_org import service
 from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, _start_once_seamed
-from dev_org.service import _start_once_seamed as service_look
+from dev_org.loop_control.start import _start_once_seamed as service_look
 
 TESTS = pathlib.Path(__file__).parent
 #: A test that still patches a moved step on the service.

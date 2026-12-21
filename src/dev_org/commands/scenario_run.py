@@ -14,6 +14,7 @@ from dev_org import gh_auth, service
 from dev_org.core.scenario import ScenarioError, load_scenario
 from dev_org.core.scenario_run import deadline, report_json, report_text, run
 from dev_org.gateway.scenario_watch import GhCaseWatch
+from dev_org.loop_control import start as loop_start
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -36,7 +37,7 @@ class ScriptedLoop:
 
     def look(self) -> None:
         """One look at the board, then a pause."""
-        service.start_once(argparse.Namespace(once=True, dry_run=False))
+        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), service)
         time.sleep(self.pause)
 
     def stop(self) -> None:

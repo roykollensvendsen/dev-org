@@ -27,6 +27,7 @@ from dev_org import cli, cli_shell, service, settings, workspace_wiring
 from dev_org.commands import stop_issue
 from dev_org.core import hub_checks
 from dev_org.loop_control import restart as _restart
+from dev_org.loop_control import start as loop_start
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -67,10 +68,10 @@ def test_update_refuses_while_a_session_is_live(
     The refusal names the count and the next step, exits 1 (wrong_state), and —
     the point of the command — never runs an ``opencode upgrade`` at all.
     """
-    monkeypatch.setattr(service, "live_session_count", lambda: 1)
+    monkeypatch.setattr(loop_start, "live_session_count", lambda: 1)
     monkeypatch.setattr(subprocess, "run", _fail_if_called)
     with pytest.raises(cli_shell.CliError) as caught:
-        service.update_engine(SimpleNamespace(version=None, apply=False))
+        loop_start.update_engine(SimpleNamespace(version=None, apply=False))
     assert caught.value.exit == 1
     assert caught.value.code == "wrong_state"
     assert "stop first: 1 session(s) running" in str(caught.value)
@@ -81,10 +82,10 @@ def test_update_refuses_while_an_attempt_runs(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A running attempt's line makes ``update`` refuse, not just an ACP process."""
-    monkeypatch.setattr(service, "live_session_count", lambda: 3)
+    monkeypatch.setattr(loop_start, "live_session_count", lambda: 3)
     monkeypatch.setattr(subprocess, "run", _fail_if_called)
     with pytest.raises(cli_shell.CliError) as caught:
-        service.update_engine(SimpleNamespace(version=None, apply=False))
+        loop_start.update_engine(SimpleNamespace(version=None, apply=False))
     assert "stop first: 3 session(s) running" in str(caught.value)
     capsys.readouterr()
 
@@ -93,13 +94,13 @@ def test_update_records_and_upgrades_only_with_apply(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Stopped: plain ``update`` only reports; ``--apply`` runs and verifies."""
-    monkeypatch.setattr(service, "live_session_count", lambda: 0)
+    monkeypatch.setattr(loop_start, "live_session_count", lambda: 0)
     monkeypatch.setattr(service.shutil, "which", lambda _n: "/usr/bin/opencode")
     monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.3")
 
     # Without --apply the command never builds an upgrade command line.
     monkeypatch.setattr(service.subprocess, "run", _fail_if_called)
-    assert service.update_engine(SimpleNamespace(version=None, apply=False)) == 0
+    assert loop_start.update_engine(SimpleNamespace(version=None, apply=False)) == 0
     dry = str(capsys.readouterr().out)
     assert "would upgrade to latest" in dry
 
@@ -109,7 +110,7 @@ def test_update_records_and_upgrades_only_with_apply(
 
     monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.4")
     monkeypatch.setattr(service.subprocess, "run", fake_run)
-    assert service.update_engine(SimpleNamespace(version="2.4.4", apply=True)) == 0
+    assert loop_start.update_engine(SimpleNamespace(version="2.4.4", apply=True)) == 0
     out = str(capsys.readouterr().out)
     assert "upgrading opencode to 2.4.4" in out
     assert "verified opencode 2.4.4" in out
@@ -131,11 +132,11 @@ def test_update_never_constructs_a_kill_command_line() -> None:
     ownerless leftover at ``work`` start-up) is not part of this path.
     """
     assert not _has_kill(stop_issue.stop_issue), "stop_issue builds a kill/pkill command line"
-    for name in ("stop_loop", "update_engine", "start_loop", "restart"):
+    for name in ("stop_loop", "start_loop"):
         function = getattr(service, name)
         assert not _has_kill(function), f"{name} builds a kill/pkill command line"
-    for name in ("_live_drain_detail", "live_session_count"):
-        function = getattr(service, name)
+    for name in ("update_engine", "restart", "_live_drain_detail", "live_session_count"):
+        function = getattr(loop_start, name)
         assert not _has_kill(function), f"{name} builds a kill/pkill command line"
     for name in ("update_engine", "restart", "drain_until_clean"):
         function = getattr(_restart, name)
@@ -170,7 +171,7 @@ def test_restart_with_update_runs_update_between_phases(
     monkeypatch.setattr(_restart, "start_loop", lambda _args: phases.append("start") or 0)
     monkeypatch.setattr(_restart, "update_engine", lambda _args, **_: phases.append("update") or 0)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
-    assert service.restart(SimpleNamespace(update=True, timeout=None)) == 0
+    assert loop_start.restart(SimpleNamespace(update=True, timeout=None)) == 0
     assert phases == ["stop", "update", "start"]
 
 
@@ -179,7 +180,7 @@ def test_restart_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 2)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
-    assert service.restart(SimpleNamespace(update=False, timeout=None)) == 2
+    assert loop_start.restart(SimpleNamespace(update=False, timeout=None)) == 2
 
 
 def test_restart_journals_each_phase(
@@ -189,9 +190,9 @@ def test_restart_journals_each_phase(
     journaled: list[str] = []
     monkeypatch.setattr(_restart, "journal_restart_step", lambda step, _detail: journaled.append(step))
     monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
-    monkeypatch.setattr(service, "_live_drain_detail", lambda: "")
+    monkeypatch.setattr(loop_start, "_live_drain_detail", lambda: "")
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
-    assert service.restart(SimpleNamespace(update=False, timeout=None)) == 0
+    assert loop_start.restart(SimpleNamespace(update=False, timeout=None)) == 0
     assert journaled == ["stop", "drain", "start"]
     capsys.readouterr()
 
@@ -207,7 +208,7 @@ def test_restart_waits_while_a_delivery_is_live_then_drains(
     monkeypatch.setattr(_restart, "stop_loop", lambda _args: 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: 0)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (True, ""))
-    assert service.restart(SimpleNamespace(update=False, timeout=None)) == 0
+    assert loop_start.restart(SimpleNamespace(update=False, timeout=None)) == 0
     out = str(capsys.readouterr().out)
     assert "drained; no delivery is live" in out
 
@@ -220,7 +221,7 @@ def test_restart_gives_up_on_timeout_and_starts_nothing(
     monkeypatch.setattr(_restart, "stop_loop", lambda _args: phases.append("stop") or 0)
     monkeypatch.setattr(_restart, "start_loop", lambda _args: phases.append("start") or 0)
     monkeypatch.setattr(_restart, "drain_until_clean", lambda **_: (False, "e-GH-9 still runs"))
-    assert service.restart(SimpleNamespace(update=False, timeout=None)) == 1
+    assert loop_start.restart(SimpleNamespace(update=False, timeout=None)) == 1
     assert phases == ["stop"]  # start was never reached
     assert "giving up — not clean after the bound" in str(capsys.readouterr().out)
 
@@ -267,7 +268,7 @@ def test_live_drain_detail_ignores_a_stale_view_and_names_a_live_delivery(
     monkeypatch.setattr(workspace_wiring, "engine_processes", no_processes)
     # A finished delivery's tmux view is not in the attempts/trace/process list,
     # so with none of those live the drain detail is empty — clean.
-    assert service._live_drain_detail() == ""  # noqa: SLF001 - the detail under test
+    assert loop_start._live_drain_detail() == ""  # noqa: SLF001 - the detail under test
 
 
 def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
@@ -283,7 +284,7 @@ def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
     monkeypatch.setattr(workspace_wiring, "engine_processes", list)
     now = time.time()
     monkeypatch.setattr(
-        service,
+        loop_start,
         "live_engine_session_from_trace",
         lambda _trace: {
             "task_id": "t-GH-9",
@@ -292,6 +293,6 @@ def test_live_drain_detail_names_a_live_trace_session_in_the_not_yet_shape(
             "marker": "session.started",
         },
     )
-    detail = service._live_drain_detail()  # noqa: SLF001 - the detail under test
+    detail = loop_start._live_drain_detail()  # noqa: SLF001 - the detail under test
     assert detail == "t-GH-9 is running (attempt 2, 1m 5s)"
     assert "the tmux view" not in detail  # a session, not a stale view, is live
