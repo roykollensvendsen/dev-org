@@ -22,10 +22,19 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.agents.refill_hotspots import HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
-from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, DraftMend, free_ready, plan_mended, refill
+from dev_org.core.backlog_refill import (
+    REFILL_EVENT,
+    STOCK_PER_LANE,
+    Candidate,
+    DraftMend,
+    free_ready,
+    plan_mended,
+    refill,
+)
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
 
@@ -35,8 +44,11 @@ if TYPE_CHECKING:
     from dev_org.core.backlog_refill import Emit, FileIssue
     from dev_org.core.board import BoardIssue
 
-#: The shortest pause between two engine drafts, so an empty answer is not asked again each look.
+#: The pause after a draft that filed nothing, so an empty answer is not asked again each look.
 REFILL_EVERY_S = 1800
+
+#: The pause after a draft that filed issues, once the free ready stock is below the lanes (issue #2415).
+REFILL_AFTER_FILING_S = 300
 
 #: The triage's limits on a slice (BOARD-R5), stated in the brief so a draft meets them (issue #1557).
 TRIAGE_LIMITS = {"title_max": TITLE_MAX, "criteria_max": CRITERIA_MAX, "files_max": FILES_MAX}
@@ -224,28 +236,59 @@ class RefillStep:
     emit: Emit
     lanes: Callable[[], int]
     every_s: float = REFILL_EVERY_S
+    #: The shorter pause after a draft that filed issues, taken while the free stock is below the lanes.
+    after_filing_s: float = REFILL_AFTER_FILING_S
     clock: Callable[[], float] = time.monotonic
+    #: The wall clock that dates the next draft in the event, for the idle reason (issue #2415).
+    wall: Callable[[], float] = time.time
     #: The board read and the drafting session that mend a failing draft (issue #2291).
     mend: DraftMend = field(default_factory=DraftMend)
     _last: float | None = field(default=None, init=False)
+    _filed_last: bool = field(default=False, init=False)
 
     def __call__(self, issues: Sequence[BoardIssue], in_flight_files: Sequence[str] = ()) -> list[str]:
         """Refill when the stock is short; return the numbers of the filed issues."""
         lanes = self.lanes()
-        if len(free_ready(issues, in_flight_files)) >= STOCK_PER_LANE * lanes:
+        free = len(free_ready(issues, in_flight_files))
+        if free >= STOCK_PER_LANE * lanes:
             return []
         epics = [issue for issue in issues if TYPE_EPIC_LABEL in issue.labels]
         now = self.clock()
-        if not epics or (self._last is not None and now - self._last < self.every_s):
+        if not epics or not self._due(now, free, lanes):
             return []
         self._last = now
         try:
             drafted = self.source(epics)
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+            self._filed_last = False
             self.emit("backlog.refill_failed", {"error": str(error)})
             return []
         plan = plan_mended(
             issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=self.mend
         )
         plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, self.mend)
-        return refill(plan, self.file_issue, self.emit, already_done=drafted.already_done)
+        filed = refill(plan, self.file_issue, self._emit_with_pause, already_done=drafted.already_done)
+        self._filed_last = bool(filed)
+        return filed
+
+    def _due(self, now: float, free: int, lanes: int) -> bool:
+        """Whether the pause since the last draft has run out (issue #2415).
+
+        The full pause follows a draft that filed nothing. After a draft that
+        filed issues, the shorter pause applies once the free stock is below
+        the lanes, so idle lanes do not wait half an hour for the next slice.
+        """
+        if self._last is None:
+            return True
+        short = self._filed_last and free < lanes
+        return now - self._last >= (self.after_filing_s if short else self.every_s)
+
+    def _emit_with_pause(self, kind: str, payload: dict[str, object]) -> None:
+        """Write the event, naming on the refill the pause chosen and when the next draft may run."""
+        if kind == REFILL_EVENT:
+            filed = bool(payload.get("filed"))
+            pause_s = self.after_filing_s if filed else self.every_s
+            next_at = datetime.fromtimestamp(self.wall() + pause_s, tz=UTC).isoformat(timespec="seconds")
+            payload = {**payload, "pause": "after_filing" if filed else "empty", "pause_s": pause_s}
+            payload["next_draft_at"] = next_at
+        self.emit(kind, payload)
