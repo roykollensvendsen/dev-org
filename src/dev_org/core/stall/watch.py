@@ -126,19 +126,35 @@ def _conflicted(snapshot: Mapping[str, object]) -> bool:
     return str(snapshot.get("mergeable") or "").upper() == "CONFLICTING" or bool(snapshot.get("conflict"))
 
 
+def _is_draft(snapshot: Mapping[str, object]) -> bool:
+    """Whether the PR is still a draft."""
+    return bool(snapshot.get("draft") or snapshot.get("isDraft"))
+
+
+def _pr(snapshot: Mapping[str, object]) -> str:
+    """The PR's name as a stall's subject, such as ``PR #12``."""
+    return f"PR #{snapshot.get('number') or snapshot.get('pr')}"
+
+
+def _cannot_merge(snapshot: Mapping[str, object]) -> bool:
+    """Whether the PR conflicts with main or its checks are red."""
+    return _conflicted(snapshot) or _checks(snapshot) in _RED
+
+
+def _free_green(snapshot: Mapping[str, object]) -> bool:
+    """Whether the PR is green and nobody holds it on purpose."""
+    return _checks(snapshot) in _GREEN and not _held(snapshot)
+
+
 def _blocked_behind(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     """Each green, mergeable PR that stands behind a PR that cannot merge, with that blocker."""
     broken: list[Broken] = []
     blocker = ""
-    for snap in snapshots:
-        if snap.get("draft") or snap.get("isDraft"):
-            continue
-        pr = f"PR #{snap.get('number') or snap.get('pr')}"
-        checks = _checks(snap)
-        if _conflicted(snap) or checks in _RED:
-            blocker = blocker or pr
-        elif blocker and checks in _GREEN and not _held(snap):
-            broken.append(Broken(GREEN_BEHIND_BLOCKER, pr, blocker=blocker))
+    for snap in [s for s in snapshots if not _is_draft(s)]:
+        if _cannot_merge(snap):
+            blocker = blocker or _pr(snap)
+        elif blocker and _free_green(snap):
+            broken.append(Broken(GREEN_BEHIND_BLOCKER, _pr(snap), blocker=blocker))
     return broken
 
 
@@ -159,14 +175,27 @@ def _run_error(run: Mapping[str, object]) -> str:
     return next((line for line in map(_first_line, parts) if line), "")
 
 
+def _check_runs(snapshot: Mapping[str, object]) -> list[dict[str, object]]:
+    """The PR's readable check runs, from whichever field the snapshot carries them in."""
+    runs = snapshot.get("check_runs") or snapshot.get("statusCheckRollup") or []
+    return [run for run in runs if isinstance(run, dict)] if isinstance(runs, list) else []
+
+
+def _required(run: Mapping[str, object]) -> bool:
+    """Whether a check run is not marked optional."""
+    return run.get("required", run.get("isRequired", True)) is not False
+
+
+def _completed_failure(run: Mapping[str, object]) -> bool:
+    """Whether a check run has finished and failed; cancelled or running runs never count."""
+    status = str(run.get("status") or "COMPLETED").upper()
+    return status == "COMPLETED" and str(run.get("conclusion") or "").upper() in _FAILED_RUNS
+
+
 def _failed_required(snapshot: Mapping[str, object]) -> Mapping[str, object] | None:
     """The first completed, required check run that failed; cancelled or running runs never count."""
-    runs = snapshot.get("check_runs") or snapshot.get("statusCheckRollup") or []
-    for run in runs if isinstance(runs, list) else []:
-        if not isinstance(run, dict) or run.get("required", run.get("isRequired", True)) is False:
-            continue
-        status = str(run.get("status") or "COMPLETED").upper()
-        if status == "COMPLETED" and str(run.get("conclusion") or "").upper() in _FAILED_RUNS:
+    for run in _check_runs(snapshot):
+        if _required(run) and _completed_failure(run):
             return run
     return None
 
@@ -174,15 +203,82 @@ def _failed_required(snapshot: Mapping[str, object]) -> Mapping[str, object] | N
 def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     """Each ready (not draft) PR with a failed required check, naming that check and its error."""
     broken: list[Broken] = []
-    for snap in snapshots:
-        if snap.get("draft") or snap.get("isDraft"):
-            continue
+    for snap in [s for s in snapshots if not _is_draft(s)]:
         run = _failed_required(snap)
         if run is not None:
-            pr = f"PR #{snap.get('number') or snap.get('pr')}"
             name = str(run.get("name") or run.get("context") or "")
-            broken.append(Broken(RED_READY_PR, pr, check=name, error=_run_error(run)))
+            broken.append(Broken(RED_READY_PR, _pr(snap), check=name, error=_run_error(run)))
     return broken
+
+
+@dataclass(frozen=True)
+class PassFacts:
+    """What one merge pass knows that the rules read: its PRs, lanes, skip counts and clock."""
+
+    snapshots: Sequence[Mapping[str, object]]
+    lanes: Sequence[Mapping[str, object]]
+    skips: Mapping[str, int]
+    now: datetime
+
+
+def _green_unarmed(snapshot: Mapping[str, object]) -> bool:
+    """Whether a green, mergeable, ready PR that nobody holds still waits without auto-merge."""
+    if _checks(snapshot) not in _GREEN or _conflicted(snapshot) or _is_draft(snapshot):
+        return False
+    return not (_held(snapshot) or snapshot.get("auto_merge_armed"))
+
+
+def _pr_verdicts(snapshot: Mapping[str, object]) -> list[Broken]:
+    """The green-not-armed and red-not-handed-back rules for one PR, in that order."""
+    found: list[Broken] = []
+    if _green_unarmed(snapshot):
+        found.append(Broken(GREEN_NOT_ARMED, _pr(snapshot)))
+    if _checks(snapshot) in _RED and not _is_draft(snapshot):
+        found.append(Broken(RED_NOT_HANDED_BACK, _pr(snapshot)))
+    return found
+
+
+def _rule_blocked_behind(facts: PassFacts) -> list[Broken]:
+    """Green PRs waiting behind one that cannot merge."""
+    return _blocked_behind(facts.snapshots)
+
+
+def _rule_red_ready(facts: PassFacts) -> list[Broken]:
+    """Ready PRs with a failed required check."""
+    return red_ready_prs(facts.snapshots)
+
+
+def _rule_green_drafts(facts: PassFacts) -> list[Broken]:
+    """Green drafts left unchanged too long (issue #1640)."""
+    unchanged = green_draft.unchanged_green_drafts(facts.snapshots, facts.now)
+    return [Broken(green_draft.GREEN_DRAFT_UNCHANGED, pr) for pr in unchanged]
+
+
+def _rule_pr_verdicts(facts: PassFacts) -> list[Broken]:
+    """Green PRs nobody armed and red PRs nobody handed back, PR by PR."""
+    return [item for snap in facts.snapshots for item in _pr_verdicts(snap)]
+
+
+def _rule_closed_lanes(facts: PassFacts) -> list[Broken]:
+    """Attempts still running on a closed issue."""
+    return [b for b in map(_closed_running, facts.lanes) if b is not None]
+
+
+def _rule_skipped_again(facts: PassFacts) -> list[Broken]:
+    """Issues skipped for the same reason more than the limit allows."""
+    return [Broken(SKIPPED_AGAIN, key, count) for key, count in facts.skips.items() if count > SKIP_LIMIT]
+
+
+#: The rule table: each checker reads one pass's facts and names what it finds broken.
+#: ``broken_rules`` runs each once per pass, in this order; a new rule is one more entry.
+RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
+    _rule_blocked_behind,
+    _rule_red_ready,
+    _rule_green_drafts,
+    _rule_pr_verdicts,
+    _rule_closed_lanes,
+    _rule_skipped_again,
+)
 
 
 def broken_rules(
@@ -192,28 +288,61 @@ def broken_rules(
     now: datetime | None = None,
 ) -> list[Broken]:
     """Every rule broken in this pass's snapshots, lanes and skip counts."""
-    broken: list[Broken] = _blocked_behind(snapshots) + red_ready_prs(snapshots)
-    unchanged = green_draft.unchanged_green_drafts(snapshots, now or datetime.now(UTC))
-    broken += [Broken(green_draft.GREEN_DRAFT_UNCHANGED, pr) for pr in unchanged]
-    for snap in snapshots:
-        pr = f"PR #{snap.get('number') or snap.get('pr')}"
-        checks, draft = _checks(snap), bool(snap.get("draft") or snap.get("isDraft"))
-        conflict = _conflicted(snap)
-        if (
-            checks in _GREEN
-            and not conflict
-            and not draft
-            and not _held(snap)
-            and not snap.get("auto_merge_armed")
-        ):
-            broken.append(Broken(GREEN_NOT_ARMED, pr))
-        if checks in _RED and not draft:
-            broken.append(Broken(RED_NOT_HANDED_BACK, pr))
-    broken += [b for b in map(_closed_running, lanes) if b is not None]
-    for key, count in (skips or {}).items():
-        if count > SKIP_LIMIT:
-            broken.append(Broken(SKIPPED_AGAIN, key, count))
-    return broken
+    facts = PassFacts(snapshots, lanes, skips or {}, now or datetime.now(UTC))
+    return [item for rule in RULES for item in rule(facts)]
+
+
+def _key(item: Broken) -> str:
+    """The memory's key for one broken rule on one subject."""
+    return f"{item.rule}|{item.subject}"
+
+
+def _due(item: Broken, age: timedelta) -> bool:
+    """Whether a broken rule has stayed broken past its limit."""
+    if item.rule == SKIPPED_AGAIN:
+        return item.count > SKIP_LIMIT
+    return age >= LIMITS[item.rule]
+
+
+def _newly_stalled(item: Broken, memory: dict[str, dict[str, object]], now: datetime) -> timedelta | None:
+    """Remember a broken rule; answer its age when it has just become a stall, else None."""
+    fresh: dict[str, object] = {"rule": item.rule, "subject": item.subject, "since": now.isoformat()}
+    entry = memory.setdefault(_key(item), fresh)
+    if item.blocker:
+        entry["blocked_by"] = item.blocker
+    age = now - datetime.fromisoformat(str(entry["since"]))
+    if entry.get("stalled") or not _due(item, age):
+        return None
+    entry["stalled"] = True
+    return age
+
+
+def _stall_payload(item: Broken, age: timedelta, reason: str, now: datetime) -> dict[str, object]:
+    """The ``flow.stalled`` event's facts: rule, subject, age, and what the rule names."""
+    payload: dict[str, object] = {
+        "rule": item.rule,
+        "subject": item.subject,
+        "age_seconds": int(age.total_seconds()),
+        "reason": reason,
+    }
+    if item.blocker:
+        payload["blocked_by"] = item.blocker
+    if item.check:
+        payload["check"] = item.check
+        payload["error"] = item.error
+    if item.attempt:
+        payload.update(_attempt_facts(item, now))
+    return payload
+
+
+def _release(
+    memory: dict[str, dict[str, object]], seen: set[str], record: Callable[[str, dict[str, object]], None]
+) -> None:
+    """Forget each rule that holds again; ``flow.unstalled`` for each that had stalled."""
+    for key in [k for k in memory if k not in seen]:
+        entry = memory.pop(key)
+        if entry.get("stalled"):
+            record("flow.unstalled", {"rule": entry["rule"], "subject": entry["subject"]})
 
 
 def tend(
@@ -226,35 +355,11 @@ def tend(
     """Record each stall once and each recovery once; answer the open stalls."""
     path = _path(state_path)
     memory = _load(path)
-    seen: set[str] = set()
     for item in broken:
-        key = f"{item.rule}|{item.subject}"
-        seen.add(key)
-        entry = memory.setdefault(key, {"rule": item.rule, "subject": item.subject, "since": now.isoformat()})
-        if item.blocker:
-            entry["blocked_by"] = item.blocker
-        age = now - datetime.fromisoformat(str(entry["since"]))
-        due = item.count > SKIP_LIMIT if item.rule == SKIPPED_AGAIN else age >= LIMITS[item.rule]
-        if due and not entry.get("stalled"):
-            entry["stalled"] = True
-            payload: dict[str, object] = {
-                "rule": item.rule,
-                "subject": item.subject,
-                "age_seconds": int(age.total_seconds()),
-                "reason": reason,
-            }
-            if item.blocker:
-                payload["blocked_by"] = item.blocker
-            if item.check:
-                payload["check"] = item.check
-                payload["error"] = item.error
-            if item.attempt:
-                payload.update(_attempt_facts(item, now))
-            record("flow.stalled", payload)
-    for key in [k for k in memory if k not in seen]:
-        entry = memory.pop(key)
-        if entry.get("stalled"):
-            record("flow.unstalled", {"rule": entry["rule"], "subject": entry["subject"]})
+        age = _newly_stalled(item, memory, now)
+        if age is not None:
+            record("flow.stalled", _stall_payload(item, age, reason, now))
+    _release(memory, {_key(item) for item in broken}, record)
     _save(path, memory)
     return [e for e in memory.values() if e.get("stalled")]
 
