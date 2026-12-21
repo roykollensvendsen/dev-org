@@ -22,26 +22,27 @@ import json
 import os
 import re
 import sys
-import time
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
+from dev_org.commands import log_follow
+from dev_org.commands.log_follow import FollowSettings, Window
 from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.core.views import log_view
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
 #: The project a view of an empty log names: the repository this program
 #: delivers on, as every command that takes one defaults to it.
 _PROJECT_DEFAULT = "roykollensvendsen/dev-org"
 
-#: How often ``--follow`` re-reads the store, so a new event's line
-#: reaches the screen within 2 seconds of reaching the store (LOG-R19).
-POLL_S = 1.0
+#: How often ``--follow`` re-reads the store (LOG-R19); the loop lives in
+#: :mod:`dev_org.commands.log_follow`.
+POLL_S = log_follow.POLL_S
 
 #: The why: of a time that cannot be read (LOG-E8).
 _TIME_HELP = "a time reads like 09:15, 2026-12-01, 2026-12-01T09:15, 2h or today"
@@ -86,29 +87,64 @@ def log(args: argparse.Namespace) -> int:
 
 def _log(args: argparse.Namespace) -> int:
     """One reading of the log: the question, the store, and the answer."""
-    typed_issue = getattr(args, "issue", None)
-    issue = cli_shell.issue_arg(typed_issue, command="log") if typed_issue is not None else None
-    now = datetime.now().astimezone()
-    since_text = getattr(args, "since", None)
-    until_text = getattr(args, "until", None)
-    since = _parse_time(since_text, "--since", now=now)
-    until = _parse_time(until_text, "--until", now=now)
+    window = _window(args)
     follow = bool(getattr(args, "follow", False))
     # The line is checked before the store is reached (the exit-code table):
     # a typed-wrong window never costs a read.
-    if until is not None and follow:
+    _check_window(args, window, follow=follow)
+    store = log_store()
+    records = _read(store)
+    if getattr(args, "json", False):
+        return _json(store, records, window, follow=follow)
+    settings = _follow_settings(args, records, window)
+    if follow:
+        return log_follow.follow_view(store, records, settings)
+    for line in log_view.render(
+        records,
+        project=settings.project,
+        read_at=settings.read_at,
+        issue=window.issue,
+        since=window.since,
+        until=window.until,
+        narrow=settings.narrow,
+        color=settings.color,
+        utf8=settings.utf8,
+        kept_pending=log_follow.kept_pending(store),
+    ):
+        cli_shell.result(line)
+    return int(cli_shell.Exit.OK)
+
+
+def _window(args: argparse.Namespace) -> Window:
+    """The question typed on the line: the issue and the --since/--until window."""
+    typed_issue = getattr(args, "issue", None)
+    issue = None if typed_issue is None else cli_shell.issue_arg(typed_issue, command="log")
+    now = datetime.now().astimezone()
+    since = _parse_time(getattr(args, "since", None), "--since", now=now)
+    until = _parse_time(getattr(args, "until", None), "--until", now=now)
+    return Window(issue=issue, since=since, until=until)
+
+
+def _check_window(args: argparse.Namespace, window: Window, *, follow: bool) -> None:
+    """Refuse a window that cannot stand: --until with --follow, or an empty one."""
+    if window.until is None:
+        return
+    if follow:
         raise cli_shell.usage(
             "--follow cannot take --until",
             why="following keeps reading after --until ends, so the two cannot stand together",
             next_step="dev-org log --help",
         )
-    if since is not None and until is not None and until < since:
+    if window.since is not None and window.until < window.since:
         raise cli_shell.usage(
-            f"--until {until_text} is before --since {since_text}",
+            f"--until {getattr(args, 'until', None)} is before --since {getattr(args, 'since', None)}",
             why="the window would be empty: --until ends before --since begins",
             next_step="dev-org log --help",
         )
-    store = log_store()
+
+
+def _read(store: FileLogStore) -> list[LogRecord]:
+    """Every record of the store, or the error of an unreadable log (LOG-R8)."""
     try:
         records = store.read_all()
     except LogError as error:
@@ -119,37 +155,23 @@ def _log(args: argparse.Namespace) -> int:
     # skipped by the reader, which warns once and reads the rest (LOG-R32).
     if store.torn_tail_dropped:
         cli_shell.warning("the log ends with a line that cannot be read; the events before it are shown")
-    read_at = datetime.now(UTC).astimezone()
+    return list(records)
+
+
+def _follow_settings(
+    args: argparse.Namespace, records: Sequence[LogRecord], window: Window
+) -> FollowSettings:
+    """The page's form for this reading: project, time, width, colour and marks."""
     narrow = bool(getattr(args, "narrow", False)) or _width() < log_view.STANDARD_WIDTH
-    color = _terminal() and "NO_COLOR" not in os.environ
-    if getattr(args, "json", False):
-        return _json(store, records, issue=issue, since=since, until=until, follow=follow)
-    if follow:
-        return _follow_view(
-            store,
-            records,
-            issue=issue,
-            since=since,
-            project=_project(records),
-            read_at=read_at,
-            narrow=narrow,
-            color=color,
-            utf8=_names_utf8(),
-        )
-    for line in log_view.render(
-        records,
+    return FollowSettings(
+        issue=window.issue,
+        since=window.since,
         project=_project(records),
-        read_at=read_at,
-        issue=issue,
-        since=since,
-        until=until,
+        read_at=datetime.now(UTC).astimezone(),
         narrow=narrow,
-        color=color,
+        color=log_follow.is_terminal() and "NO_COLOR" not in os.environ,
         utf8=_names_utf8(),
-        kept_pending=_kept_pending(store),
-    ):
-        cli_shell.result(line)
-    return int(cli_shell.Exit.OK)
+    )
 
 
 def parse_time(text: str | None, *, now: datetime) -> datetime | None:
@@ -297,24 +319,7 @@ def _down_since(store: FileLogStore) -> datetime | None:
         return None
 
 
-def _kept_pending(store: FileLogStore) -> int:
-    """How many events are kept on the hub and not in the log yet (LOG-R8)."""
-    try:
-        return len(store.kept_records())
-    except LogError:
-        return 0
-
-
-def _json(  # noqa: PLR0913 - one argument per input the reading owns
-    store: FileLogStore,
-    records: Sequence[LogRecord],
-    *,
-    issue: int | None,
-    since: datetime | None,
-    until: datetime | None,
-    follow: bool,
-    sleep: Callable[[float], None] | None = None,
-) -> int:
+def _json(store: FileLogStore, records: Sequence[LogRecord], window: Window, *, follow: bool) -> int:
     """``--json``: the same events in the same order, one object per line (LOG-R21).
 
     Nothing else goes to stdout: no header, no day line, no fold, no live
@@ -322,237 +327,16 @@ def _json(  # noqa: PLR0913 - one argument per input the reading owns
     objects as they reach the store.
     """
     if follow:
-        return _follow_json(store, records, issue=issue, since=since, until=until, sleep=sleep)
-    rows, _hidden = log_view.selection(records, issue=issue, since=since, until=until)
+        return log_follow.follow_json(store, records, window)
+    rows, _hidden = log_view.selection(records, issue=window.issue, since=window.since, until=window.until)
     for record in rows:
         cli_shell.result(record.to_json_line())
     return int(cli_shell.Exit.OK)
-
-
-def _follow_json(  # noqa: PLR0913 - one argument per input the stream owns
-    store: FileLogStore,
-    records: Sequence[LogRecord],
-    *,
-    issue: int | None,
-    since: datetime | None,
-    until: datetime | None,
-    sleep: Callable[[float], None] | None = None,
-) -> int:
-    """The JSON stream: one object per line until Ctrl-C (LOG-R19, LOG-R21)."""
-    sleep = sleep or time.sleep
-    rows, _hidden = log_view.selection(records, issue=issue, since=since, until=until)
-    for record in rows:
-        cli_shell.result(record.to_json_line())
-    last_seq = _last_seq(records)
-    down = False
-    try:
-        while True:
-            sleep(POLL_S)
-            try:
-                fresh = store.read_all()
-            except LogError:
-                down = True
-                continue
-            down = False
-            for record in fresh:
-                if record.seq is not None and record.seq > last_seq:
-                    cli_shell.result(record.to_json_line())
-                    last_seq = record.seq
-    except KeyboardInterrupt:
-        # Ctrl-C ends the follow; the code says whether the log was down (LOG-R19).
-        return int(cli_shell.Exit.UNREACHABLE if down else cli_shell.Exit.OK)
-
-
-def _follow_view(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one follow loop over one poll at a time
-    store: FileLogStore,
-    records: Sequence[LogRecord],
-    *,
-    issue: int | None,
-    since: datetime | None,
-    project: str,
-    read_at: datetime,
-    narrow: bool,
-    color: bool,
-    utf8: bool,
-    clock: Callable[[], datetime] | None = None,
-    sleep: Callable[[float], None] | None = None,
-    terminal: bool | None = None,
-) -> int:
-    """``--follow`` on the page: the view, then every new event (LOG-R19).
-
-    Line 1 is printed once. A new event adds its line within 2 seconds of
-    reaching the store, and a fold that grows rewrites its own lines. The
-    last line is the live line, rewritten in place at least every 5
-    seconds. Output that is not a terminal gets no live line and no
-    colour; there a fold is printed once it has ended, so a pipe gets the
-    same lines as a look back. Ctrl-C ends the view, never the work.
-    """
-    clock = clock or (lambda: datetime.now(UTC).astimezone())
-    sleep = sleep or time.sleep
-    terminal = _terminal() if terminal is None else terminal
-
-    rows, _hidden = log_view.selection(records, issue=issue, since=since)
-    form_width = log_view.NARROW_WIDTH if narrow else log_view.STANDARD_WIDTH
-    columns = log_view.issue_width(rows)
-    gap = len(log_view.GAP)
-    text_column = log_view.TIME_WIDTH + gap + columns + gap + log_view.WORD_WIDTH + gap
-    room = max(form_width - text_column, 1)
-    indent = " " * text_column
-
-    for line in log_view.render(
-        records,
-        project=project,
-        read_at=read_at,
-        issue=issue,
-        since=since,
-        narrow=narrow,
-        color=color,
-        utf8=utf8,
-        kept_pending=_kept_pending(store),
-    ):
-        cli_shell.result(line)
-
-    day: date | None = None
-    if rows:
-        last = log_view.local_time(rows[-1].occurred_at, read_at.tzinfo)
-        day = last.date() if last is not None else None
-    last_seq = _last_seq(records)
-    group: list[LogRecord] = []
-    held_day: list[str] = []
-    group_lines = 0
-    down = False
-
-    def parts_of(record: LogRecord) -> tuple[list[str], list[str]]:
-        """The day line a record needs (maybe none) and its own event lines."""
-        nonlocal day
-        day_out: list[str] = []
-        local = log_view.local_time(record.occurred_at, read_at.tzinfo)
-        if local is not None and (day is None or local.date() != day):
-            day_out.append(log_view.day_line(local))
-            day = local.date()
-        block = log_view.event_lines(
-            record,
-            read_at=read_at,
-            issue_width=columns,
-            room=room,
-            indent=indent,
-            narrow=narrow,
-            color=color,
-            utf8=utf8,
-        )
-        return day_out, block
-
-    def block_of(open_group: list[LogRecord]) -> list[str]:
-        """The lines the open fold shows now: the fold as one event's lines."""
-        folded = log_view.fold(open_group, read_at)[0]
-        return log_view.event_lines(
-            folded,
-            read_at=read_at,
-            issue_width=columns,
-            room=room,
-            indent=indent,
-            narrow=narrow,
-            color=color,
-            utf8=utf8,
-        )
-
-    def write(lines: Sequence[str]) -> None:
-        if terminal and lines:
-            # The live line has no line break after it; clear it first, or
-            # the first new line would be glued onto its end (14.12).
-            sys.stdout.write("\r\033[K")
-            sys.stdout.flush()
-        for line in lines:
-            cli_shell.result(line.rstrip())
-
-    def flush_group() -> None:
-        """Print the open fold where a pipe holds it: once the run has ended."""
-        nonlocal group, held_day
-        if group:
-            write([*held_day, *block_of(group)])
-        group, held_day = [], []
-
-    def rewrite_fold(block: list[str], live: str) -> None:
-        """Rewrite the open fold block and the live line below it, in place."""
-        sys.stdout.write(f"\r\033[{group_lines}A\033[J")
-        for line in block:
-            sys.stdout.write(f"{line.rstrip()}\n")
-        sys.stdout.write(live)
-        sys.stdout.flush()
-
-    if terminal:
-        sys.stdout.write(f"\r\033[K{log_view.live_line(records, now=clock())}")
-        sys.stdout.flush()
-
-    try:
-        while True:
-            sleep(POLL_S)
-            try:
-                fresh = store.read_all()
-            except LogError:
-                # A follow that loses the log keeps its lines, and its live
-                # line says so and retries (LOG-E15).
-                down = True
-                if terminal:
-                    sys.stdout.write(f"\r\033[Know {clock():%H:%M:%S}, LOG DOWN, retrying")
-                    sys.stdout.flush()
-                continue
-            down = False
-            new = [record for record in fresh if record.seq is not None and record.seq > last_seq]
-            if new:
-                last_seq = max(record.seq or 0 for record in fresh)
-                for record in new:
-                    key = log_view.fold_key(record)
-                    if key is not None and group and log_view.fold_key(group[-1]) == key:
-                        # The fold grows: it rewrites its own lines.
-                        group.append(record)
-                        if terminal:
-                            block = block_of(group)
-                            rewrite_fold(block, log_view.live_line(fresh, now=clock()))
-                            group_lines = len(block)
-                    elif key is not None:
-                        day_out, block = parts_of(record)
-                        if terminal:
-                            write([*day_out, *block])
-                            group, group_lines = [record], len(block)
-                        else:
-                            # A pipe holds the run until it has ended, so it
-                            # gets the same lines as a look back.
-                            group, held_day = [record], day_out
-                    else:
-                        if terminal:
-                            group, group_lines = [], 0
-                        else:
-                            flush_group()
-                        day_out, block = parts_of(record)
-                        write([*day_out, *block])
-            if terminal:
-                sys.stdout.write(f"\r\033[K{log_view.live_line(fresh, now=clock())}")
-                sys.stdout.flush()
-    except KeyboardInterrupt:
-        # Ctrl-C ends the view, never the work (LOG-R19).
-        if not terminal:
-            flush_group()
-        return int(cli_shell.Exit.UNREACHABLE if down else cli_shell.Exit.OK)
-    return int(cli_shell.Exit.OK)
-
-
-def _last_seq(records: Sequence[LogRecord]) -> int:
-    """The highest store number seen, so a follow knows what is new."""
-    return max((record.seq or 0) for record in records) if records else 0
 
 
 def _error_object(error: cli_shell.CliError) -> None:
     """One ``dev-org.error.v1`` object on stderr (LOG-R21, CLI-R35)."""
     cli_shell.progress(json.dumps(cli_shell.error_object(error), ensure_ascii=False))
-
-
-def _terminal() -> bool:
-    """Whether stdout is a terminal: the live line and the colour need one."""
-    try:
-        return bool(sys.stdout.isatty())
-    except AttributeError, OSError, ValueError:
-        return False
 
 
 def _width() -> int:

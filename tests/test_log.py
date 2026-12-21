@@ -30,6 +30,8 @@ import pytest
 
 from dev_org import cli
 from dev_org.commands import log as log_cmd
+from dev_org.commands import log_follow
+from dev_org.commands.log_follow import FollowSettings, Window
 from dev_org.core import log as log_core
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -62,8 +64,8 @@ ROOT = pathlib.Path(__file__).parent.parent
 #: The command's seams a test drives: the time reader and the follow loops.
 parse_time = log_cmd._parse_time  # noqa: SLF001
 parse_form = log_cmd._parse_form  # noqa: SLF001
-follow_view = log_cmd._follow_view  # noqa: SLF001
-follow_json = log_cmd._follow_json  # noqa: SLF001
+follow_view = log_follow.follow_view
+follow_json = log_follow.follow_json
 
 
 def _spec_pages():
@@ -1853,16 +1855,18 @@ def test_follow_prints_the_view_then_keeps_reading_until_ctrl_c(tmp_path, capsys
     code = follow_view(
         store,
         records,
-        issue=13,
-        since=None,
-        project="example/shop",
-        read_at=READ_AT,
-        narrow=False,
-        color=False,
-        utf8=True,
-        clock=lambda: clock[0],
-        sleep=feed,
-        terminal=True,
+        FollowSettings(
+            issue=13,
+            since=None,
+            project="example/shop",
+            read_at=READ_AT,
+            narrow=False,
+            color=False,
+            utf8=True,
+            clock=lambda: clock[0],
+            sleep=feed,
+            terminal=True,
+        ),
     )
     # Ctrl-C ends the follow with exit code 0.
     assert code == 0
@@ -1930,16 +1934,18 @@ def test_a_pipe_gets_the_same_lines_as_a_look_back(tmp_path, capsys) -> None:
     code = follow_view(
         store,
         records,
-        issue=None,
-        since=None,
-        project="example/shop",
-        read_at=READ_AT,
-        narrow=False,
-        color=False,
-        utf8=True,
-        clock=lambda: READ_AT,
-        sleep=feed,
-        terminal=False,
+        FollowSettings(
+            issue=None,
+            since=None,
+            project="example/shop",
+            read_at=READ_AT,
+            narrow=False,
+            color=False,
+            utf8=True,
+            clock=lambda: READ_AT,
+            sleep=feed,
+            terminal=False,
+        ),
     )
     assert code == 0
     out = capsys.readouterr().out
@@ -1975,16 +1981,18 @@ def test_a_follow_that_loses_the_log_ends_with_three_while_it_is_down(tmp_path, 
     code = follow_view(
         store,
         records,
-        issue=None,
-        since=None,
-        project="example/shop",
-        read_at=READ_AT,
-        narrow=False,
-        color=False,
-        utf8=True,
-        clock=lambda: READ_AT,
-        sleep=feed,
-        terminal=True,
+        FollowSettings(
+            issue=None,
+            since=None,
+            project="example/shop",
+            read_at=READ_AT,
+            narrow=False,
+            color=False,
+            utf8=True,
+            clock=lambda: READ_AT,
+            sleep=feed,
+            terminal=True,
+        ),
     )
     # Ctrl-C ends the follow with 3 while the log cannot be read (LOG-R19).
     assert code == 3
@@ -2034,7 +2042,7 @@ def test_json_follow_is_a_stream_of_new_events(tmp_path, capsys) -> None:
         if calls[0] > 2:
             raise KeyboardInterrupt
 
-    code = follow_json(store, records, issue=None, since=None, until=None, sleep=feed)
+    code = follow_json(store, records, Window(issue=None, since=None, until=None), sleep=feed)
     assert code == 0
     objects = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [obj["event_type"] for obj in objects] == ["delivery.picked", "delivery.started"]
