@@ -4,8 +4,8 @@ Responsibility: the report an iteration ends with (GEN-R6, GEN-R7,
 GEN-R42) - its shape, its numbers, its printed page and its two files.
 It is core policy over dev-org's own records: it reads the log record type
 and the defect and proposal contracts, never a board, GitHub or an engine.
-When the report is written is decided by `dev_org.core.iteration_close`,
-not here.
+When the report is written is decided by `iteration_close.py` in this
+folder, apart from the report's own parts.
 
 ## The parts, one job each
 
@@ -13,6 +13,10 @@ not here.
   siblings, so the folder has no import cycle.
 - `totals.py` - one pass over the log into the delivery numbers.
 - `text.py` - the printed page, built only from the model.
+- `iteration_close.py` - closing an iteration: its gate, the report's
+  writing, its pull request and its tag, through the `ReportPublisher`
+  port the caller fills. Imports the folder's `__init__` and `text.py`;
+  nothing in the folder imports it.
 - `__init__.py` - reading and writing `report.json` and `report.txt`, and
   re-exporting every name callers used from the old single module.
 
