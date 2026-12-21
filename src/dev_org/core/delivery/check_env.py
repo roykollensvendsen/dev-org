@@ -7,9 +7,9 @@ variable removed, and gives the checks a home folder of their own inside the
 attempt, so ``~/.config/dev-org`` resolves to an empty folder there instead
 of the hub's settings (security-review S3, DEL-R26, DEL-R31).
 
-This is isolation by name, not by kernel: a process that names the hub's
-folder by its absolute path still reaches it. Running the checks in the
-Podman sandbox closes that last gap and is the next step.
+This is isolation by name. A process that names the hub's folder by its
+absolute path is stopped by the sealed box a real delivery's checks run in,
+where that folder does not exist (issue #2597, ``dev_org.runtime.check_box``).
 """
 
 from __future__ import annotations
