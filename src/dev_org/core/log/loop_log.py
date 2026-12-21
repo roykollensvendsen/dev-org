@@ -8,6 +8,7 @@ engine or a board adapter.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -29,6 +30,40 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from dev_org.core.log.store import FileLogStore
+
+
+#: The events that end a running delivery.
+_DELIVERY_ENDS = frozenset({"delivery.finished", "pr.merged", "issue.closed"})
+
+
+@dataclass
+class _LeftOpen:
+    """What the log leaves open after the records noted so far, oldest first (LOG-R5)."""
+
+    start: LogRecord | None = None
+    pause: LogRecord | None = None
+    #: The issues of the deliveries still running, in the order they started.
+    running: list[int] = field(default_factory=list)
+
+    def note(self, record: LogRecord) -> None:
+        """Take in the next record: it opens something, ends something, or changes nothing."""
+        if record.event_type in {"loop.started", "loop.stopped"}:
+            self.start = record if record.event_type == "loop.started" else None
+            self.pause = None
+            self.running = []
+        elif record.event_type == "loop.paused":
+            self.pause = record
+        elif record.event_type == "loop.resumed":
+            self.pause = None
+        elif record.issue is not None:
+            self._note_delivery(record.event_type, record.issue)
+
+    def _note_delivery(self, event_type: str, issue: int) -> None:
+        """Add the issue when its delivery starts, and drop it when the delivery ends."""
+        if event_type == "delivery.started" and issue not in self.running:
+            self.running.append(issue)
+        elif event_type in _DELIVERY_ENDS and issue in self.running:
+            self.running.remove(issue)
 
 
 class LoopLog:
@@ -116,7 +151,7 @@ class LoopLog:
             return None
         return max(self._at(record) for record in records)
 
-    def recover(self) -> list[LogRecord]:  # noqa: C901 - one pass over the store's start and end records
+    def recover(self) -> list[LogRecord]:
         """Write the ends a lost loop never wrote, before this one starts (LOG-R5).
 
         Reads the store for a start or a pause with no end after it and
@@ -127,27 +162,10 @@ class LoopLog:
         records = self.store.read_all()
         if not records:
             return []
-        open_start: LogRecord | None = None
-        open_pause: LogRecord | None = None
-        running: list[int] = []
+        left = _LeftOpen()
         for record in records:
-            if record.event_type == "loop.started":
-                open_start, open_pause, running = record, None, []
-            elif record.event_type == "loop.stopped":
-                open_start, open_pause, running = None, None, []
-            elif record.event_type == "loop.paused":
-                open_pause = record
-            elif record.event_type == "loop.resumed":
-                open_pause = None
-            elif record.event_type == "delivery.started" and record.issue is not None:
-                if record.issue not in running:
-                    running.append(record.issue)
-            elif (
-                record.event_type in {"delivery.finished", "pr.merged", "issue.closed"}
-                and record.issue is not None
-            ):
-                running = [issue for issue in running if issue != record.issue]
-        if open_start is None and open_pause is None:
+            left.note(record)
+        if left.start is None and left.pause is None:
             return []
         stopped = make_record(
             "loop.stopped",
@@ -156,10 +174,10 @@ class LoopLog:
                 "reason": "lost",
                 "ran_s": None,
                 "last_event_at": records[-1].occurred_at,
-                "runs_on": running,
+                "runs_on": left.running,
             },
             occurred_at=self._now(),
-            causation_id=open_start.event_id if open_start is not None else None,
+            causation_id=left.start.event_id if left.start is not None else None,
             text=stop_words("lost"),
         )
         return [self._write(stopped)]
