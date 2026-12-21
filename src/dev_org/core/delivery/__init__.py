@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import attempt_count, draft_end, draft_retry, stranded_drafts
 from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
-from dev_org.core.delivery import endings
+from dev_org.core.delivery import endings, on_main
 from dev_org.core.delivery.attempt import AttemptMixin
 from dev_org.core.delivery.checks import last_check_time_from as last_check_time_from
 from dev_org.core.delivery.checks import run_check as run_check
@@ -577,8 +577,7 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         # and the attempt (t-GH-851); ``pr.opened`` repeats them, this is the ending line the watch reads.
         self._emit_delivery_ended(
             external_id,
-            reason="opened a pull request" if not result.get("draft") else "opened a draft pull request",
-            step="opened",
+            **on_main.ending(result),
             pr=result.get("pr"),
             attempt=attempt,
             draft=bool(result.get("draft")),
