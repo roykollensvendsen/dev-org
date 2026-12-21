@@ -16,6 +16,9 @@ import pathlib
 import re
 from datetime import UTC, datetime
 
+import pytest
+from tests.test_tmux import _USED, READ_AT, _committed, _picked, _started, _story13, _win_rec
+
 from dev_org.core.log import LogRecord
 from dev_org.core.views import overview, windows
 from dev_org.core.views.windows import REDRAW_INTERVAL_S, ViewLoop, delivery_ended
@@ -319,3 +322,211 @@ def test_the_overview_lives_apart_from_the_delivery_window() -> None:
     source = (folder / "overview.py").read_text(encoding="utf-8")
     imports = re.findall(r"^\s*(?:from|import)\s+(dev_org\S*)", source, re.MULTILINE)
     assert all(name.startswith("dev_org.core.views") for name in imports)
+
+
+def _waiting13() -> list[LogRecord]:
+    """#13 stopped for lack of credit, the loop paused: the window reads ``waiting``."""
+    ended = _win_rec(
+        "session.ended",
+        {"duration_s": 728, "stop_reason": "no_credit", "ended_by": "dev-org", "commits": 1, "used": _USED},
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:33:10Z",
+        claimed=("used",),
+        text="turn ended after 12m 08s: no credit; 1 commit",
+    )
+    finished = _win_rec(
+        "delivery.finished",
+        {
+            "outcome": "stopped",
+            "reason": "no_credit",
+            "duration_s": 728,
+            "used": _USED,
+            "kept": {"commits": 1, "uncommitted_files": 0},
+            "next": "attempt 2 when the loop resumes",
+        },
+        issue=13,
+        attempt=1,
+        when="2026-12-02T08:33:10Z",
+        claimed=("used",),
+        text="attempt 1 after 12m 08s: no credit at the model provider",
+    )
+    paused = _win_rec(
+        "loop.paused",
+        {"reason": "no_credit", "resumes": "dev-org start"},
+        when="2026-12-02T08:33:10Z",
+        text="The model provider has no credit left; nothing new starts",
+    )
+    return [_picked(), _started(), _committed(), ended, finished, paused]
+
+
+def _ended11() -> list[LogRecord]:
+    """#11 merged and closed: the window reads ``done``."""
+    return [
+        _picked(issue=11, when="2026-12-02T08:00:05Z", title="The cart total includes shipping"),
+        _started(issue=11, when="2026-12-02T08:00:07Z"),
+        _win_rec(
+            "session.ended",
+            {"duration_s": 643, "stop_reason": "finished", "ended_by": "engine", "commits": 2, "used": _USED},
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:10:00Z",
+            claimed=("used",),
+            text="turn ended after 10m 43s; 2 commits",
+        ),
+        _win_rec(
+            "pr.merged",
+            {"pr": 21, "merge_commit": "d" * 40, "by": "dev-org", "rule": "green_complete_unprotected"},
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:20:02Z",
+            text="PR #21 by dev-org",
+        ),
+        _win_rec(
+            "issue.closed",
+            {"pr": 21, "duration_s": 1197, "attempts": 1, "commits": 2, "board_state": "done", "used": _USED},
+            issue=11,
+            attempt=1,
+            when="2026-12-02T08:20:02Z",
+            claimed=("used",),
+            text="done in 19m 57s, 1 attempt; the board shows done",
+        ),
+    ]
+
+
+_PINNED_RUNNING_40 = [
+    "● #13 running                since 09:21",
+    "Prices show two decimals everywhere",
+    "attempt 1, 0 of 3 failed, ends by 09:51",
+    "opencode, deepseek-v4-flash, local",
+    "seen    09:30 edited …/cart.html",
+    "checked 09:27 fix: Format every price w…",
+    "next    engine turn, then local checks",
+    "-- log ok, read 09:31:00 CET -----------",
+    "09:21:00 picked",
+    "  Prices show two decimals everywhere",
+    "09:21:02 started",
+    "  attempt 1: opencode, deepseek-v4-flas…",
+    "09:22:10 edited",
+    "  6 edits in 4 files, last at… (claimed)",
+    "09:27:55 committed",
+    "  fix: Format every price with two deci…",
+    "09:30:40 edited",
+    "  shop/templates/cart.html (claimed)",
+    "",
+    "",
+    "-- #13 needs nothing from you ----------",
+]
+
+_PINNED_RUNNING_80 = [
+    "● #13 running                                                        since 09:21",
+    "Prices show two decimals everywhere",
+    "attempt 1, 0 of 3 failed, ends by 09:51",
+    "opencode, deepseek-v4-flash, local",
+    "seen    09:30 edited shop/templates/cart.html",
+    "checked 09:27 committed fix: Format every price with two decimals (4 files)",
+    "next    engine turn, then local checks",
+    "-- log ok, read 09:31:00 CET ---------------------------------------------------",
+    "earlier: dev-org log 13",
+    "09:30:40 edited        shop/templates/cart.html (claimed)",
+    "-- #13 needs nothing from you --------------------------------------------------",
+]
+
+_PINNED_WAITING_40 = [
+    "… #13 waiting                since 09:33",
+    "Prices show two decimals everywhere",
+    "attempt 1, 0 of 3 failed, no model runs",
+    "opencode, deepseek-v4-flash, local",
+    "seen    09:33 turn ended after 12m 08s:…",
+    "checked 09:27 fix: Format every price w…",
+    "next    attempt 2 when the loop resumes",
+    "-- log ok, read 09:31:00 CET -----------",
+    "earlier: dev-org log 13",
+    "09:27:55 committed",
+    "  fix: Format every price with two deci…",
+    "09:33:10 engine done",
+    "  turn ended after 12m 08s: no credit;…",
+    "09:33:10 stopped",
+    "  attempt 1 after 12m 08s: no credit at…",
+    "-- the loop needs you: it is paused ----",
+    "The model provider has no credit left.",
+    "#13 keeps its work and waits.",
+    "",
+    "add credit at the provider, then:",
+    "  dev-org start",
+]
+
+_PINNED_WAITING_80 = [
+    "… #13 waiting                                                        since 09:33",
+    "Prices show two decimals everywhere",
+    "attempt 1, 0 of 3 failed, no model runs",
+    "opencode, deepseek-v4-flash, local",
+    "-- log ok, read 09:31:00 CET ---------------------------------------------------",
+    "earlier: dev-org log 13",
+    "-- the loop needs you: it is paused --------------------------------------------",
+    "The model provider has no credit left. #13 keeps its work and waits.",
+    "",
+    "add credit at the provider, then:",
+    "  dev-org start",
+]
+
+_PINNED_ENDED_40 = [
+    "✓ #11 done                   since 09:20",
+    "The cart total includes shipping",
+    "attempt 1, 0 of 3 failed, no model runs",
+    "opencode, deepseek-v4-flash, local",
+    "seen    09:10 turn ended after 10m 43s;…",
+    "checked 09:20 done in 19m 57s, 1 attemp…",
+    "next    nothing: the delivery has ended",
+    "-- log ok, read 09:31:00 CET -----------",
+    "09:00:05 picked",
+    "  The cart total includes shipping",
+    "09:00:07 started",
+    "  attempt 1: opencode, deepseek-v4-flas…",
+    "09:10:00 engine done",
+    "  turn ended after 10m 43s; 2 commits",
+    "09:20:02 merged",
+    "  PR #21 by dev-org",
+    "09:20:02 closed",
+    "  done in 19m 57s, 1 attempt; the board…",
+    "",
+    "",
+    "-- #11 needs nothing from you ----------",
+]
+
+_PINNED_ENDED_80 = [
+    "✓ #11 done                                                           since 09:20",
+    "The cart total includes shipping",
+    "attempt 1, 0 of 3 failed, no model runs",
+    "opencode, deepseek-v4-flash, local",
+    "seen    09:10 engine done turn ended after 10m 43s; 2 commits",
+    "checked 09:20 closed done in 19m 57s, 1 attempt; the board shows done",
+    "next    nothing: the delivery has ended",
+    "-- log ok, read 09:31:00 CET ---------------------------------------------------",
+    "earlier: dev-org log 11",
+    "09:20:02 closed        done in 19m 57s, 1 attempt; the board shows done",
+    "-- #11 needs nothing from you --------------------------------------------------",
+]
+
+
+@pytest.mark.parametrize(
+    ("story", "issue", "width", "height", "expected"),
+    [
+        (_story13, 13, 40, 21, _PINNED_RUNNING_40),
+        (_story13, 13, 80, 11, _PINNED_RUNNING_80),
+        (_waiting13, 13, 40, 21, _PINNED_WAITING_40),
+        (_waiting13, 13, 80, 11, _PINNED_WAITING_80),
+        (_ended11, 11, 40, 21, _PINNED_ENDED_40),
+        (_ended11, 11, 80, 11, _PINNED_ENDED_80),
+    ],
+    ids=["running-40", "running-80", "waiting-40", "waiting-80", "ended-40", "ended-80"],
+)
+def test_the_delivery_window_text_is_pinned(story, issue, width, height, expected) -> None:
+    """A running, a waiting and an ended delivery draw the same rows at 40 and 80 columns (issue #2438).
+
+    The window is drawn on every tmux tick, so a change to how its layout is
+    computed must leave every drawn row as it was. The 80-column cases are
+    short panes, so log rows and header rows give way as well.
+    """
+    lines = windows.render_delivery_window(story(), issue, width=width, height=height, read_at=READ_AT)
+    assert lines == expected
