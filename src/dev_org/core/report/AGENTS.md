@@ -16,8 +16,8 @@ not here.
 - `__init__.py` - reading and writing `report.json` and `report.txt`, and
   re-exporting every name callers used from the old single module.
 
-`dev_org.core.report_text` outside this folder only re-exports `text.py`
-for its old callers.
+Callers import the printed page from `dev_org.core.report.text`; there is
+no other address for it.
 
 ## Rules
 

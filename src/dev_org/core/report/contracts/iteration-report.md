@@ -7,8 +7,7 @@ pieces (`Count`, `Ratio`, `Was`, `Need` and the rest), `delivery_totals`
 that folds the log into the delivery numbers, and `write_report`,
 `read_report` and `report_before` that keep the files under
 `iterations/<n>/`. The printed page (`render`, `pull_request_body`,
-`render_needs_you`) is also reachable at its old address,
-`dev_org.core.report_text`.
+`render_needs_you`) is imported from `dev_org.core.report.text`.
 
 A consumer names it as `dev_org.core.report:iteration-report@1`. A change
 that breaks a consumer raises the major version (MOD-R3).
