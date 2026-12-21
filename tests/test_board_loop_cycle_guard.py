@@ -10,13 +10,19 @@ and check that the loop keeps running and writes exactly one
 from __future__ import annotations
 
 import subprocess
+import time
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.cli_shell import CliError
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
+from dev_org.core.log import FileLogStore, LoopLog
 from dev_org.core.loop_cycle import guarded_cycle
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _slice(number: str) -> BoardIssue:
@@ -92,3 +98,58 @@ def test_a_stale_checkout_raised_in_a_cycle_still_stops_the_loop() -> None:
             cycle, lambda kind, payload: events.append((kind, payload)), passthrough=(CheckoutStaleError,)
         )
     assert events == []
+
+
+class _DrainRun:
+    """One cycle that starts one lane and then ends through a chosen drain path."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.log = LoopLog(FileLogStore(tmp_path), "example/shop")
+        self.started: list[str] = []
+        self.finished: list[str] = []
+        self.handed: list[list[str]] = []
+
+    def deliver(self, chosen: BoardIssue) -> int:
+        self.started.append(chosen.external_id)
+        time.sleep(0.05)  # the lane is still running when the loop starts to drain
+        self.finished.append(chosen.external_id)
+        return 0
+
+    def restart_asked(self) -> str | None:
+        """A restart is asked for once the lane started, so the cycle still fills it."""
+        return "dev-org restart" if self.started else None
+
+    def hand_off(self, issues: list[BoardIssue]) -> None:
+        self.handed.append([item.external_id for item in issues])
+
+    def run(self, path: str, *, dry_run: bool = False) -> _DrainRun:
+        hooks = {
+            "handoff": {"stop_requested": self.restart_asked, "on_draining": self.hand_off},
+            "restart": {"stop_requested": self.restart_asked},
+            "join": {},
+        }[path]
+        loop = BoardLoop(
+            fetch=lambda: [_slice("1")],
+            deliver=self.deliver,
+            log=self.log,
+            writing_code=lambda _issue: True,
+            **hooks,  # type: ignore[arg-type]
+        )
+        loop.run(max_cycles=1, sleep=lambda _seconds: None, interval_s=0, dry_run=dry_run)
+        return self
+
+
+def _count(log: LoopLog, kind: str) -> int:
+    return sum(record.event_type == kind for record in log.store.read_all())
+
+
+@pytest.mark.parametrize("path", ["handoff", "restart", "join"])
+def test_each_drain_path_writes_one_stop(tmp_path: Path, path: str) -> None:
+    """Every way the loop drains its lanes joins them and writes ``stopped`` once (issue #2447)."""
+    real = _DrainRun(tmp_path / "real").run(path)
+    assert real.finished == ["1"]  # the lane was joined before the run returned
+    assert (_count(real.log, "loop.started"), _count(real.log, "loop.stopped")) == (1, 1)
+    assert real.handed == {"handoff": [["1"], []]}.get(path, [])
+
+    dry = _DrainRun(tmp_path / "dry").run(path, dry_run=True)
+    assert (_count(dry.log, "loop.started"), _count(dry.log, "loop.stopped")) == (0, 0)
