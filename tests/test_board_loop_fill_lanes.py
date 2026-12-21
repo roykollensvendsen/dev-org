@@ -214,8 +214,10 @@ def _fresh_cycle(board, tmp_path, *, max_concurrent: int, ended=None) -> list[st
         max_concurrent=max_concurrent,
         held_issues=lambda: restart_handoff.held(root=tmp_path, ended=ended),
         held_lanes=lambda: restart_handoff.held_lanes(root=tmp_path, ended=ended),
+        # The merge pass runs right after the round's picks, so every lane stays busy until
+        # the round has picked; a timer let a slow round reuse a freed lane.
+        merge_pass=release.set,
     )
-    threading.Timer(0.3, release.set).start()
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
     return lanes
 
