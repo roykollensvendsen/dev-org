@@ -50,6 +50,45 @@ def _iso(moment: datetime | None) -> str | None:
     return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def _issue_need(issue: object) -> dict[str, Any] | None:
+    """What one issue asks of the operator, or None when it asks nothing."""
+    if not isinstance(issue, dict) or issue.get("state") == "epic":
+        return None
+    needs = issue.get("needs")
+    if not isinstance(needs, dict) or not needs.get("kind"):
+        return None
+    return {
+        "issue": issue.get("issue"),
+        "short_name": issue.get("short_name"),
+        "title": issue.get("title"),
+        "kind": needs.get("kind"),
+        "asks": needs.get("asks"),
+        "since": needs.get("since") or issue.get("since"),
+    }
+
+
+def _loop_need(loop: dict[str, Any]) -> dict[str, Any] | None:
+    """What a paused loop asks of the operator, or None when it asks nothing."""
+    if not loop.get("needs_operator"):
+        return None
+    return {
+        "issue": None,
+        "short_name": None,
+        "title": None,
+        "kind": "stopped",
+        "asks": loop.get("needs_asks"),
+        "since": loop.get("since") or loop.get("at"),
+    }
+
+
+def _oldest_first(item: dict[str, Any]) -> tuple[bool, str]:
+    """The sort key of a need: oldest first, one without a readable time last."""
+    since = item.get("since")
+    if not parse_time(since):
+        return (True, "")
+    return (False, str(since))
+
+
 def _needs_of(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     """Everything that waits on the operator, each with a ``since``.
 
@@ -59,42 +98,9 @@ def _needs_of(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     moment the need began, or the issue's own ``since`` when the need does
     not carry one.
     """
-    items: list[dict[str, Any]] = []
-    for issue in snapshot.get("issues") or []:
-        if not isinstance(issue, dict) or issue.get("state") == "epic":
-            continue
-        needs = issue.get("needs")
-        if not isinstance(needs, dict) or not needs.get("kind"):
-            continue
-        items.append(
-            {
-                "issue": issue.get("issue"),
-                "short_name": issue.get("short_name"),
-                "title": issue.get("title"),
-                "kind": needs.get("kind"),
-                "asks": needs.get("asks"),
-                "since": needs.get("since") or issue.get("since"),
-            }
-        )
-    loop = snapshot.get("loop") or {}
-    if loop.get("needs_operator"):
-        items.append(
-            {
-                "issue": None,
-                "short_name": None,
-                "title": None,
-                "kind": "stopped",
-                "asks": loop.get("needs_asks"),
-                "since": loop.get("since") or loop.get("at"),
-            }
-        )
-    items.sort(
-        key=lambda item: (
-            parse_time(item.get("since")) is None,
-            str(item.get("since")) if parse_time(item.get("since")) else "",
-        )
-    )
-    return items
+    found = [_issue_need(issue) for issue in snapshot.get("issues") or []]
+    found.append(_loop_need(snapshot.get("loop") or {}))
+    return sorted((item for item in found if item is not None), key=_oldest_first)
 
 
 def _news_sentences(item: dict[str, Any], snapshot: dict[str, Any]) -> tuple[str, ...]:
@@ -128,6 +134,29 @@ def build_news(item: dict[str, Any], snapshot: dict[str, Any]) -> str:
     return f"{NEWS_LEAD} {' '.join(_news_sentences(item, snapshot))}"
 
 
+def _text_of(loop: dict[str, Any], field: str) -> str:
+    """One field of the loop as trimmed text, empty when it is missing."""
+    return str(loop.get(field) or "").strip()
+
+
+def _pause_cause(loop: dict[str, Any]) -> str:
+    """Why the loop is paused, in the words that are spoken."""
+    spoken = _text_of(loop, "cause_spoken")
+    detail = _text_of(loop, "cause_detail")
+    if detail and spoken.endswith("refused"):
+        subject = spoken.removesuffix("refused").strip()
+        return f"{subject} has {detail}"
+    return detail or spoken or "the loop is paused"
+
+
+def _pause_step(loop: dict[str, Any]) -> str:
+    """The one step that would start the loop again, empty when none is known."""
+    asks = _text_of(loop, "needs_asks")
+    if asks == "add credit, then start it":
+        return "Add credit, then you can start the loop again by voice"
+    return asks
+
+
 def _loop_pause_sentences(snapshot: dict[str, Any]) -> tuple[str, ...]:
     """The two sentences that tell a paused loop, as VOICE-E19 fixes them.
 
@@ -137,24 +166,9 @@ def _loop_pause_sentences(snapshot: dict[str, Any]) -> tuple[str, ...]:
     words are the item's (VOICE-R23, VOICE-E19).
     """
     loop = snapshot.get("loop") or {}
-    cause_spoken = str(loop.get("cause_spoken") or "").strip()
-    cause_detail = str(loop.get("cause_detail") or "").strip()
-    cause = cause_detail or cause_spoken
-    if cause_detail and cause_spoken.endswith("refused"):
-        subject = cause_spoken.removesuffix("refused").strip()
-        cause = f"{subject} has {cause_detail}"
-    asks = str(loop.get("needs_asks") or "").strip()
-    step = asks
-    if step == "add credit, then start it":
-        step = "Add credit, then you can start the loop again by voice"
-    first = cause or "the loop is paused"
-    cause_sentence = f"{first}."
-    step_sentence = f"{step}." if step else ""
-    return (
-        (f"the loop is paused. {cause_sentence}",)
-        if not step
-        else (f"the loop is paused. {cause_sentence}", step_sentence)
-    )
+    pause = f"the loop is paused. {_pause_cause(loop)}."
+    step = _pause_step(loop)
+    return (pause, f"{step}.") if step else (pause,)
 
 
 class NewsStore:
