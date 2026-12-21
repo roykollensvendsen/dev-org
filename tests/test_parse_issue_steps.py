@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import slice_parser
 from dev_org.core.slice_parser import FAULT_ORDER, parse_issue
 
 if TYPE_CHECKING:
@@ -13,6 +16,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.slice_parser import Fault
 
+_LIMIT = 10
 _CRITERIA = "## Acceptance criteria\n- [ ] One.\n- [x] Two.\n"
 _FILES = "## Expected files\n- src/a.py\n"
 _CLEAN = f"Part of epic #10\nShort name: small\n## Why\nNeeded.\n{_CRITERIA}{_FILES}## Depends on\n- #11\n"
@@ -102,6 +106,15 @@ _CASES: dict[str, tuple[str, dict[str, Any], list[tuple[str, str]], list[tuple[s
         ],
     ),
 }
+
+
+def test_no_function_that_reads_an_issue_is_over_ten() -> None:
+    path = Path(slice_parser.__file__)
+    facts = PythonAdapter().read(path.parents[2], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert "parse_issue" in steps
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
+    assert "noqa" not in path.read_text(encoding="utf-8")
 
 
 def _pairs(found: Iterable[Fault]) -> list[tuple[str, str]]:

@@ -20,8 +20,8 @@ people, or the single ``- nothing``.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -503,15 +503,120 @@ def _read_depends(lines: list[str] | None) -> tuple[tuple[int, ...], bool]:
     return tuple(depends), clean
 
 
-def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every part of the grammar
-    body: str,
+class BoardFacts(TypedDict, total=False):
+    """What the board knows about an issue; a fact left out is a check not made."""
+
+    epic_numbers: Collection[int] | None
+    known_issues: Collection[int] | None
+    self_number: int | None
+    in_circle: bool
+
+
+def _read_top(top: list[str]) -> tuple[int | None, str | None]:
+    """The epic number and the short name of the lines above the first heading."""
+    epic: int | None = None
+    rest = top
+    if top and (match := EPIC_LINE.match(top[0])):
+        epic = int(match.group(1))
+        rest = top[1:]
+    if rest and (match := SHORT_NAME_LINE.match(rest[0])):
+        return epic, match.group(1).strip()
+    return epic, None
+
+
+def _read_body(body: str) -> tuple[ParsedSlice, dict[str, str]]:
+    """Every part of one body, and the faults its own sections earn, by code."""
+    top, sections = _read_sections(_significant_lines(body))
+    epic, short_name = _read_top(top)
+    why = "\n".join(_one(sections, "## Why") or [])
+    criteria, criteria_fault = _read_criteria(_one(sections, ACCEPTANCE_HEADING))
+    expected_files, files_ok = _read_files(_one(sections, "## Expected files"))
+    depends_on, depends_ok = _read_depends(_one(sections, "## Depends on"))
+    earned = {
+        "twice": any(len(sections.get(name, ())) > 1 for name in SECTION_NAMES),
+        "no_why": not why,
+        "no_files": not expected_files,
+        "bad_file": not files_ok,
+        "no_depends": not depends_ok,
+    }
+    found = {code: FAULT_WORDS[code] for code, wrong in earned.items() if wrong}
+    if criteria_fault is not None:
+        found["no_criteria"] = criteria_fault
+    read = ParsedSlice(
+        epic=epic,
+        short_name=short_name,
+        why=why or None,
+        criteria=criteria,
+        expected_files=expected_files,
+        depends_on=depends_on,
+    )
+    return read, found
+
+
+def _label_faults(labels: Iterable[str]) -> dict[str, str]:
+    """The faults of the type and priority labels; an epic needs no priority."""
+    label_set = set(labels)
+    types = label_set & TYPE_LABELS
+    found: dict[str, str] = {}
+    if len(types) != 1:
+        found["no_type"] = FAULT_WORDS["no_type"]
+    if types != {"type:epic"} and len(label_set & PRIORITY_LABELS) != 1:
+        found["no_priority"] = FAULT_WORDS["no_priority"]
+    return found
+
+
+def _board_faults(
+    read: ParsedSlice,
     *,
-    title: str = "",
-    labels: Iterable[str] = (),
     epic_numbers: Collection[int] | None = None,
     known_issues: Collection[int] | None = None,
     self_number: int | None = None,
     in_circle: bool = False,
+) -> dict[str, str]:
+    """The faults only the board's facts can show; a fact that is None is not checked."""
+    found: dict[str, str] = {}
+    if read.epic is not None and epic_numbers is not None and read.epic not in epic_numbers:
+        found["bad_epic"] = f"#{read.epic} is not an epic"
+    unknown = _first_unknown(read.depends_on, known_issues)
+    if unknown is not None:
+        found["bad_depends"] = f"#{unknown} is not an issue here"
+    if in_circle or self_number in read.depends_on:
+        found["circle"] = FAULT_WORDS["circle"]
+    return found
+
+
+def _first_unknown(numbers: tuple[int, ...], known: Collection[int] | None) -> int | None:
+    """The first number the board does not know, or None; None too when nothing is known."""
+    if known is None:
+        return None
+    return next((number for number in numbers if number not in known), None)
+
+
+def _notes(title: str, read: ParsedSlice, *, criteria_ok: bool) -> dict[str, str]:
+    """The notes by code; criteria that could not be read are not counted."""
+    notes: dict[str, str] = {}
+    count = len(read.criteria)
+    if len(title) > TITLE_MAX:
+        notes["long_title"] = FAULT_WORDS["long_title"]
+    if criteria_ok and count not in (CRITERIA_MIN, CRITERIA_MAX):
+        noun = "criterion" if count == 1 else "criteria"
+        notes["criteria_count"] = f"{count} {noun}, not 2 or 3"
+    if len(read.expected_files) > FILES_MAX:
+        notes["too_many_files"] = f"{len(read.expected_files)} files, at most 8"
+    return notes
+
+
+def _in_order(found: dict[str, str]) -> tuple[Fault, ...]:
+    """The found codes as faults, in the order BOARD-R6 reports them."""
+    return tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found)
+
+
+def parse_issue(
+    body: str,
+    *,
+    title: str = "",
+    labels: Iterable[str] = (),
+    **board: Unpack[BoardFacts],
 ) -> ParsedSlice:
     """Read one issue body by the whole grammar of BOARD-R4 (BOARD-R6).
 
@@ -524,83 +629,10 @@ def parse_issue(  # noqa: C901, PLR0912, PLR0913, PLR0915 - one walk over every 
     body that names its own ``self_number`` is a circle on its own.
     Every fault is reported once, in the order of BOARD-R6.
     """
-    lines = _significant_lines(body)
-    top, sections = _read_sections(lines)
-    found: dict[str, str] = {}
-
-    if any(len(sections.get(name, ())) > 1 for name in SECTION_NAMES):
-        found["twice"] = FAULT_WORDS["twice"]
-
-    epic: int | None = None
-    short_name: str | None = None
-    index = 0
-    if top:
-        match = EPIC_LINE.match(top[0])
-        if match:
-            epic = int(match.group(1))
-            index = 1
-    if index < len(top):
-        match = SHORT_NAME_LINE.match(top[index])
-        if match:
-            short_name = match.group(1).strip()
-
-    if epic is not None and epic_numbers is not None and epic not in epic_numbers:
-        found["bad_epic"] = f"#{epic} is not an epic"
-
-    label_set = set(labels)
-    types = sorted(label_set & TYPE_LABELS)
-    if len(types) != 1:
-        found["no_type"] = FAULT_WORDS["no_type"]
-    if types != ["type:epic"] and len(label_set & PRIORITY_LABELS) != 1:
-        found["no_priority"] = FAULT_WORDS["no_priority"]
-
-    why_lines = _one(sections, "## Why")
-    why = "\n".join(why_lines) if why_lines is not None else None
-    if not why or not why.strip():
-        found["no_why"] = FAULT_WORDS["no_why"]
-        why = None
-
-    criteria, criteria_fault = _read_criteria(_one(sections, "## Acceptance criteria"))
-    criteria_ok = criteria_fault is None
-    if criteria_fault is not None:
-        found["no_criteria"] = criteria_fault
-
-    expected_files, files_ok = _read_files(_one(sections, "## Expected files"))
-    if not expected_files:
-        found["no_files"] = FAULT_WORDS["no_files"]
-    if not files_ok:
-        found["bad_file"] = FAULT_WORDS["bad_file"]
-
-    depends_on, depends_ok = _read_depends(_one(sections, "## Depends on"))
-    if not depends_ok:
-        found["no_depends"] = FAULT_WORDS["no_depends"]
-    if known_issues is not None:
-        for number in depends_on:
-            if number not in known_issues:
-                found["bad_depends"] = f"#{number} is not an issue here"
-                break
-    if in_circle or (self_number is not None and self_number in depends_on):
-        found["circle"] = FAULT_WORDS["circle"]
-
-    notes: dict[str, str] = {}
-    if len(title) > TITLE_MAX:
-        notes["long_title"] = FAULT_WORDS["long_title"]
-    if criteria_ok and len(criteria) not in (CRITERIA_MIN, CRITERIA_MAX):
-        noun = "criterion" if len(criteria) == 1 else "criteria"
-        notes["criteria_count"] = f"{len(criteria)} {noun}, not 2 or 3"
-    if len(expected_files) > FILES_MAX:
-        notes["too_many_files"] = f"{len(expected_files)} files, at most 8"
-
-    return ParsedSlice(
-        epic=epic,
-        short_name=short_name,
-        why=why,
-        criteria=criteria,
-        expected_files=expected_files,
-        depends_on=depends_on,
-        faults=tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found),
-        notes=tuple(Fault(code, notes[code]) for code in FAULT_ORDER if code in notes),
-    )
+    read, found = _read_body(body)
+    notes = _notes(title, read, criteria_ok="no_criteria" not in found)
+    faults = found | _label_faults(labels) | _board_faults(read, **board)
+    return replace(read, faults=_in_order(faults), notes=_in_order(notes))
 
 
 #: The faults a body's own sections can earn (BOARD-R6), judged with neither
@@ -647,6 +679,7 @@ __all__ = [
     "SECTION_NAMES",
     "SPLIT_INTO_HEADING",
     "TYPE_LABELS",
+    "BoardFacts",
     "Criterion",
     "Fault",
     "ParsedSlice",
