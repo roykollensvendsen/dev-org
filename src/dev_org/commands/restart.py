@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org import service
 from dev_org.loop_control import start as loop_start
 
 if TYPE_CHECKING:
@@ -19,4 +20,4 @@ def restart(args: argparse.Namespace) -> int:
     ``--update`` runs an ``update`` in the stopped window between them
     (CLI-R47). Each phase is printed and journaled.
     """
-    return loop_start.restart(args)
+    return loop_start.restart(args, service.ATTEMPT_PARTS)

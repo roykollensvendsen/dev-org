@@ -37,9 +37,12 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.attempts import run as _run
+from dev_org.attempts.finish import _advance_checking, _finish_attempt
 from dev_org.attempts.records import (
     _issue_records,
+    _load_attempts,
 )
+from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
 from dev_org.core.board import (
     BoardIssue,
     eligible,
@@ -58,6 +61,7 @@ from dev_org.core.delivery import (
     clean_scratch,
     default_workspace,
     default_worktrees_root,
+    delivery_identity,
     ensure_delivery_workspace,
     make_policy,
     scratch_pause_reason,
@@ -77,13 +81,17 @@ from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import _load_trace, _read_trace_records, _TraceTail
 from dev_org.follow.watch import _durable_events
+from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
 from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.clock import Clock
+from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github_dir import GitHubDirAdapter, GitHubDirError
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
+from dev_org.loop_control.start import AttemptParts
 from dev_org.loop_wiring import merge_pass as _merge_pass
 from dev_org.loop_wiring.tmux import _apply_tmux_view, _record_session_start
 from dev_org.profile import (
@@ -642,6 +650,39 @@ def _refused_exit(refusal: DeliveryRefusedError) -> int:
 # the run keeps its attempt's own temporary folder.
 _run_delivery = with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
 _run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
+
+
+def _look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Seams:
+    """Build the outside world of one seamed look; the attempt steps know only its shape."""
+    board = BoardDirAdapter(board_dir, clock)
+    github = GitHubDirAdapter(github_dir, clock)
+
+    def finish(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        _finish_attempt(number, state, look, github=github)
+
+    def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        _advance_checking(number, state, look, board=board, github=github)
+
+    return Seams(
+        board=board,
+        github=github,
+        engine=ScriptedEngine(script, clock),
+        clock=clock.now,
+        stops=(ScriptError, BoardDirError, GitHubDirError),
+        identity=delivery_identity(),
+        finish=finish,
+        check=check,
+    )
+
+
+def _seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, script: str) -> int:
+    """One seamed look with the board folder, the GitHub folder and the engine script."""
+    return _start_once_seamed(args, _look_seams(Clock(), board_dir, github_dir, script))
+
+
+#: The attempt parts loop control's start, restart and update run (issue
+#: #2493): the service hands them in, so loop control never imports attempts.
+ATTEMPT_PARTS = AttemptParts(load=_load_attempts, look=_seamed_look)
 
 
 __all__ = [
