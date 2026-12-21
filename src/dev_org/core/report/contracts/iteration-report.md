@@ -11,3 +11,7 @@ that folds the log into the delivery numbers, and `write_report`,
 
 A consumer names it as `dev_org.core.report:iteration-report@1`. A change
 that breaks a consumer raises the major version (MOD-R3).
+
+Version 1.1 dropped the printed page's old second address outside this
+folder, which only re-exported `text.py`. No consumer named the contract through it,
+so the major version stays 1.
