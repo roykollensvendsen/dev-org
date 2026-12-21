@@ -12,12 +12,15 @@ from __future__ import annotations
 import json
 import pathlib
 import sqlite3
+from datetime import UTC, datetime
 
 from dev_org.agents.session_history import (
+    Entry,
     SessionHistory,
     SqliteSessionStore,
     opencode_store_path,
     redact,
+    transcript_entries,
     transcript_supported,
 )
 
@@ -153,6 +156,83 @@ def test_parts_are_grouped_per_message_not_duplicated() -> None:
 
     assert lines.count("  first step") == 1
     assert lines.count("  second step") == 1
+
+
+def _recorded_session() -> FakeStore:
+    """One recorded transcript touching every kind of message and part."""
+    asked_at = {"created": 1766300000000}
+    return FakeStore(
+        title="GH-2341 session log",
+        messages=[
+            _msg("m1", "user", text=" Start task t-GH-2341:\n read the log ", time=asked_at),
+            _msg("m2", "assistant", time={"created": 1766300001000}),
+            {"id": "m3", "type": "user", "data": "not json"},
+            _msg("m4", "user", text="   "),
+            _msg("m5", "system", text="catalog " + "z" * 250),
+            _msg("m6", "user", text="Please add a test, password=hunter2"),
+            _msg("m7", "assistant"),
+            _msg("m8", "compaction", text="ignored"),
+        ],
+        parts=[
+            _part("m2", "reasoning", text="Check the adapter first.", time={"created": 1766300002000}),
+            _part("m2", "text", text="I will read it.\n Then edit."),
+            _part("m2", "text", text="  "),
+            _part("m2", "tool", name="read", state={"input": {"path": "/src/a.py", "token": "abc"}}),
+            _part("m2", "tool", name="bash", state={"input": {"command": "uv run pytest -q"}}),
+            {"message_id": "m2", "type": "tool", "data": "broken"},
+            _part("m7", "tool", name="todo", state="done"),
+            _part("m7", "tool", state={"input": {"content": "x"}}),
+            _part("m7", "step-start"),
+            _part("m7", "reasoning", text="r" * 200),
+            _part("orphan", "text", text="never shown"),
+        ],
+    )
+
+
+def test_a_recorded_session_renders_exactly_this_log() -> None:
+    """The full rendered text of one recorded transcript is pinned line by line."""
+    lines = SessionHistory(store=_recorded_session()).render("ses_pin")
+
+    assert lines == [
+        "session: GH-2341 session log",
+        "session id: ses_pin",
+        "user> Start task t-GH-2341:\n read the log",
+        "  [reasoning] Check the adapter first.",
+        "  I will read it.\n Then edit.",
+        '  [tool:read] {"path": "/src/a.py", "token": "[REDACTED]"}',
+        '  [tool:bash] {"command": "uv run pytest -q"}',
+        "system> catalog " + "z" * 192,
+        "user> Please add a test, [REDACTED]",
+        "  [tool:todo]",
+        '  [tool:None] {"content": "x"}',
+        "  [reasoning] " + "r" * 160,
+    ]
+
+
+def test_a_recorded_session_gives_exactly_these_entries() -> None:
+    """The engine's account of the same transcript is pinned entry by entry."""
+    first = datetime(2025, 12, 21, 6, 53, 20, tzinfo=UTC)
+    reply = datetime(2025, 12, 21, 6, 53, 21, tzinfo=UTC)
+    thought = datetime(2025, 12, 21, 6, 53, 22, tzinfo=UTC)
+
+    entries = transcript_entries(_recorded_session(), "ses_pin")
+
+    assert entries == [
+        Entry(at=first, kind="asked", text="Start task t-GH-2341: read the log"),
+        Entry(at=thought, kind="thinks", text="Check the adapter first."),
+        Entry(at=reply, kind="says", text="I will read it. Then edit."),
+        Entry(at=reply, kind="does", text="read /src/a.py"),
+        Entry(at=reply, kind="does", text="uv run pytest -q"),
+        Entry(at=None, kind="you", text="Please add a test, [REDACTED]"),
+        Entry(at=None, kind="does", text="todo"),
+        Entry(at=None, kind="does", text="tool"),
+        Entry(at=None, kind="thinks", text="r" * 200),
+    ]
+
+
+def test_an_unknown_session_gives_no_entries() -> None:
+    """A session the store does not hold has no account at all."""
+    assert transcript_entries(FakeStore(exists=False), "ses_missing") == []
 
 
 def test_the_sqlite_store_opens_read_only(tmp_path) -> None:
