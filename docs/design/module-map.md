@@ -31,7 +31,7 @@ every `.py` file under `src/dev_org`. When the map was drawn at `41513a6`,
 sixteen files were over 800 lines, `service.py` alone at 6580. The slices
 below have brought all sixteen under the limit (`service.py` went under with
 S13, issue #2303, at 768 lines, and the delivery runner with D8, issue #2281,
-at 728 lines), so the table has no rows left:
+at 726 lines), so the table has no rows left:
 
 | File | Lines | Goes to module |
 |---|---|---|
@@ -269,7 +269,7 @@ with the issue that delivered it, and `open` for one still to come.
 
 What is left for the large file, and where the service stands:
 
-- **src/dev_org/core/delivery/__init__.py** (728 lines, no longer over the limit): D6 (issue #2227)
+- **src/dev_org/core/delivery/__init__.py** (726 lines, no longer over the limit): D6 (issue #2227)
   moved the worktree, branch and push handling out of `DeliveryRunner`, and
   D7 (issue #2247) the git helpers. Measured after D7, the file had 1291
   lines; the largest methods were `_run_attempt` (212), `__init__` (130),
@@ -282,7 +282,7 @@ What is left for the large file, and where the service stands:
   lines; the largest methods were `_run_attempt` (212), `__init__` (130) and
   `_deliver_claimed` (121). That half moved `_run_attempt` and
   `_release_partial_if_capable`, which only it calls, into
-  `core/delivery/attempt_run.py`, leaving 728 lines.
+  `core/delivery/attempt_run.py`, leaving 726 lines.
 - **src/dev_org/service.py** (768 lines, no longer over the limit): S12
   (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
   #2303) moved `start_once`, `restart`, `update_engine` and the live drain
