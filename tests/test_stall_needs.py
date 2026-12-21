@@ -9,13 +9,11 @@ from __future__ import annotations
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+
+import pytest
 
 from dev_org.commands import needs as needs_command
 from dev_org.core.views.needs import open_stall_rows
-
-if TYPE_CHECKING:
-    import pytest
 
 READ_AT = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
@@ -104,6 +102,7 @@ def test_dev_org_needs_drops_a_cleared_stall_on_the_next_read(monkeypatch: pytes
     assert _needs_text(monkeypatch, journal) == ["STALLED 1", "PR #1590  green-not-armed, stalled 30m"]
 
 
+@pytest.mark.speed
 def test_a_thousand_stalls_draw_in_under_a_fifth_of_a_second() -> None:
     journal = [_stalled("green-not-armed", f"PR #{n}", n % 300) for n in range(1000)]
     started = time.perf_counter()
