@@ -89,21 +89,43 @@ def rerun_setup_failure(
     rerun = getattr(gateway, "rerun_failed_jobs", None)
     if not callable(read) or not callable(rerun):
         return False
-    try:
-        jobs = [job for job in _sequence(read(pr=pr)) if isinstance(job, Mapping)]
-    except (RuntimeError, OSError, TypeError, ValueError) as error:
-        _LOG.warning("failed jobs of PR #%s unreadable: %s", pr, error)
-        return False
-    if not jobs or any(classify_job(job) != "setup" for job in jobs):
-        return False
-    if any(_as_int(job.get("run_attempt")) >= _RERUN_ATTEMPT for job in jobs):
-        _LOG.info("PR #%s failed in setup again on the same head; not rerun twice", pr)
-        return False
-    run_ids = sorted({str(job.get("run_id")) for job in jobs if job.get("run_id")})
+    jobs = _read_failed_jobs(read, pr)
+    run_ids = _runs_to_rerun(jobs, pr)
     if not run_ids:
         return False
     for run_id in run_ids:
         rerun(run_id=run_id)
+    _record_rerun(record, pr=pr, jobs=jobs, run_ids=run_ids)
+    return True
+
+
+def _read_failed_jobs(read: Callable[..., object], pr: str) -> list[Mapping[str, object]]:
+    """The PR's failed jobs, or none when the gateway cannot read them."""
+    try:
+        return [job for job in _sequence(read(pr=pr)) if isinstance(job, Mapping)]
+    except (RuntimeError, OSError, TypeError, ValueError) as error:
+        _LOG.warning("failed jobs of PR #%s unreadable: %s", pr, error)
+        return []
+
+
+def _runs_to_rerun(jobs: Sequence[Mapping[str, object]], pr: str) -> list[str]:
+    """The runs to rerun, or none when a job gives a reason not to."""
+    if any(classify_job(job) != "setup" for job in jobs):
+        return []
+    if any(_as_int(job.get("run_attempt")) >= _RERUN_ATTEMPT for job in jobs):
+        _LOG.info("PR #%s failed in setup again on the same head; not rerun twice", pr)
+        return []
+    return sorted({str(job.get("run_id")) for job in jobs if job.get("run_id")})
+
+
+def _record_rerun(
+    record: Callable[[str, dict[str, object], str], None],
+    *,
+    pr: str,
+    jobs: Sequence[Mapping[str, object]],
+    run_ids: list[str],
+) -> None:
+    """Journal which checks were rerun, on which head commit, and why."""
     checks = sorted(str(job.get("name") or "") for job in jobs)
     head = str(jobs[0].get("head_sha") or "")
     message = (
@@ -111,7 +133,6 @@ def rerun_setup_failure(
         "the job (image pull or runner), not in a test"
     )
     record("merge.ci_rerun", {"pr": pr, "head_sha": head, "checks": checks, "runs": run_ids}, message)
-    return True
 
 
 def _sequence(value: object) -> Sequence[object]:

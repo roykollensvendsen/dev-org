@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import ci_rerun
 from dev_org.core.ci_rerun import rerun_setup_failure
 
+_LIMIT = 10
 _RERUN_ONCE = "PR #11 failed in setup again on the same head; not rerun twice"
 _UNREADABLE = "failed jobs of PR #11 unreadable: GitHub is away"
 
@@ -93,3 +97,11 @@ def test_each_run_is_rerun_once_and_the_journal_names_every_check() -> None:
     )
     assert gateway.reruns == ["77", "78"]
     assert journal.records == [("merge.ci_rerun", payload, message)]
+
+
+def test_no_function_in_the_rerun_step_is_over_ten() -> None:
+    path = Path(ci_rerun.__file__)
+    facts = PythonAdapter().read(path.parents[3], path)
+    counts = {f.name: f.complexity or 0 for f in facts.functions or ()}
+    assert "rerun_setup_failure" in counts
+    assert {name: count for name, count in counts.items() if count > _LIMIT} == {}
