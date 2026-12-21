@@ -10,8 +10,8 @@ ADR-DEV-029, ADR-DEV-031). :func:`carry_out_split` is ``dev-org approve``:
 it carries the newest proposal out exactly once (BOARD-R30, BOARD-R31).
 
 This module knows only the :class:`SplitBoard` contract; choosing the
-concrete board adapter is the caller's job (ADR-DEV-012). Every name here
-stays importable from :mod:`dev_org.core.split`.
+concrete board adapter is the caller's job (ADR-DEV-012). Every name another
+module uses stays importable from :mod:`dev_org.core.split`.
 """
 
 from __future__ import annotations
@@ -213,6 +213,34 @@ def splits_to_offer(board: CommentBoard, issues: Sequence[BoardIssue]) -> list[L
     return offered
 
 
+@dataclass(frozen=True)
+class SplitOffer:
+    """One issue chosen for a split offer, and whether the owner asked for it."""
+
+    issue: BoardIssue
+    reasons: tuple[str, ...]
+    asked_by_owner: bool = False
+
+
+def choose_split_offer(board: CommentBoard, issue: BoardIssue) -> SplitOffer | None:
+    """Choose whether one issue gets a split offer; reads the board, writes nothing.
+
+    None passes the issue over. An issue carrying ``needs:split`` is one the
+    owner asked to split, so it is chosen whatever its size; any other issue
+    is chosen by :func:`splits_to_offer`. Neither is chosen twice: a split
+    note or its answer on the issue passes it over.
+    """
+    if not issue.external_id.isdigit():
+        return None
+    if NEEDS_SPLIT_LABEL not in issue.labels:
+        offered = splits_to_offer(board, [issue])
+        return SplitOffer(issue=issue, reasons=offered[0].reasons) if offered else None
+    if _is_epic_or_in_flight(issue) or _already_offered(board, issue.external_id):
+        return None
+    reasons = large_slice_reasons(title=issue.title, body=issue.body)
+    return SplitOffer(issue=issue, reasons=reasons, asked_by_owner=True)
+
+
 def _only_title_reason(
     reasons: Sequence[str],
     *,
@@ -227,38 +255,35 @@ def _only_title_reason(
     return len(reasons) == 1 and len(title) > MAX_TITLE_CHARS
 
 
-def _try_shorten_title(
-    board: CommentBoard,
-    issue: BoardIssue,
-    reasons: Sequence[str],
-    shorten_title: Callable[[str], str | None] | None,
-) -> str | None:
-    """The shorter title dev-org wrote for a title-only large issue, or None.
+def _shorter_title(offer: SplitOffer, shorten_title: Callable[[str], str | None] | None) -> str | None:
+    """The engine's title when a shorter one alone mends the issue, or None; writes nothing.
 
-    When the title alone breaks the size check and an engine is wired, the
-    engine's shorter title is written and the old one is kept in a comment,
-    so the issue stays whole and pickable. None when there is no engine,
-    the engine cannot shorten (None, still too long, empty or unchanged),
-    or the issue breaks another count too -- then the issue is split as
-    before, with ``needs:split`` and the reason.
+    None when the owner asked for the split, there is no engine, the issue
+    breaks another count too, or the engine cannot shorten (None, still too
+    long, empty or unchanged) -- then the issue is offered a split.
     """
-    if not _only_title_reason(reasons, title=str(issue.title)):
+    old = str(offer.issue.title)
+    if offer.asked_by_owner or not _only_title_reason(offer.reasons, title=old):
         return None
     if shorten_title is None:
         return None
-    old = str(issue.title)
     candidate = shorten_title(old)
     if not isinstance(candidate, str):
         return None
     candidate = candidate.strip()
     if not candidate or len(candidate) > MAX_TITLE_CHARS or candidate == old:
         return None
-    board.update_issue(issue.external_id, {"title": candidate})
+    return candidate
+
+
+def _rename_issue(board: CommentBoard, issue: BoardIssue, new_title: str) -> None:
+    """Write the shorter title and keep the old one in a comment, so the issue stays whole."""
+    number, old = int(issue.external_id), str(issue.title)
+    board.update_issue(issue.external_id, {"title": new_title})
     board.add_issue_comment(
         issue.external_id,
-        render_renamed_title_comment(issue=int(issue.external_id), old_title=old, new_title=candidate),
+        render_renamed_title_comment(issue=number, old_title=old, new_title=new_title),
     )
-    return candidate
 
 
 def flag_split_needs(
@@ -291,49 +316,33 @@ def flag_split_needs(
     An issue the operator marked with ``needs:split`` is never renamed: their
     label is a request for a split, which dev-org respects.
     """
-    offered_ids = {slice_offer.external_id for slice_offer in splits_to_offer(board, issues)}
     flags: list[SplitFlag] = []
     for issue in issues:
-        if not _can_be_flagged(board, issue):
+        offer = choose_split_offer(board, issue)
+        if offer is None:
             continue
-        if NEEDS_SPLIT_LABEL in issue.labels:
-            flags.append(_flag_for_operator(board, issue, propose))
-        elif issue.external_id in offered_ids:
-            flags.append(_flag_or_rename(board, issue, propose, shorten_title))
+        new_title = _shorter_title(offer, shorten_title)
+        if new_title is None:
+            status = _write_label_and_note(board, offer, propose)
+        else:
+            _rename_issue(board, issue, new_title)
+            status = "renamed"
+        flags.append(SplitFlag(external_id=issue.external_id, status=status, reasons=offer.reasons))
     return flags
 
 
-def _can_be_flagged(board: CommentBoard, issue: BoardIssue) -> bool:
-    """Whether a split note may be written on the issue at all."""
-    if _is_epic_or_in_flight(issue) or not issue.external_id.isdigit():
-        return False
-    return not _already_offered(board, issue.external_id)
-
-
-def _flag_for_operator(
+def _write_label_and_note(
     board: CommentBoard,
-    issue: BoardIssue,
+    offer: SplitOffer,
     propose: Callable[[str], SplitProposal | None] | None,
-) -> SplitFlag:
-    """Write the note the operator's own ``needs:split`` label asks for."""
-    reasons = large_slice_reasons(title=issue.title, body=issue.body)
-    status = _write_split_note(board, issue, _operator_ask_paragraph(int(issue.external_id)), propose)
-    return SplitFlag(external_id=issue.external_id, status=status, reasons=reasons)
-
-
-def _flag_or_rename(
-    board: CommentBoard,
-    issue: BoardIssue,
-    propose: Callable[[str], SplitProposal | None] | None,
-    shorten_title: Callable[[str], str | None] | None,
-) -> SplitFlag:
-    """Mend a large issue's title when that is enough, else label it and write the note."""
-    reasons = large_slice_reasons(title=issue.title, body=issue.body)
-    if _try_shorten_title(board, issue, reasons, shorten_title) is not None:
-        return SplitFlag(external_id=issue.external_id, status="renamed", reasons=reasons)
+) -> str:
+    """Set ``needs:split`` unless the owner did, write the note, and return the status."""
+    issue = offer.issue
+    number = int(issue.external_id)
+    if offer.asked_by_owner:
+        return _write_split_note(board, issue, _operator_ask_paragraph(number), propose)
     board.add_issue_label(issue.external_id, NEEDS_SPLIT_LABEL)
-    status = _write_split_note(board, issue, _offer_paragraph(int(issue.external_id), reasons), propose)
-    return SplitFlag(external_id=issue.external_id, status=status, reasons=reasons)
+    return _write_split_note(board, issue, _offer_paragraph(number, offer.reasons), propose)
 
 
 def _write_split_note(

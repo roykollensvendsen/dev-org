@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import replace
+from typing import Any
+
+import pytest
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.split import SPLIT_MARKER, SplitPart, SplitProposal, flag_split_needs
+from dev_org.core.split.carry_out import choose_split_offer
 
 _LONG = "The orders page needs an export that also totals by customer and day"
 _SHORT = "The orders page has an export"
@@ -112,6 +116,28 @@ def test_one_pass_gives_every_issue_its_own_result() -> None:
         # Issues #9 and #10 carry the owner's own label: neither renamed nor labelled again.
         assert (board.renamed, board.labelled) == (["7"], ["8"])
         assert board.issues["10"].title == _LONG
+
+
+class _ReadOnlyBoard(_Board):
+    """The same board, but any write fails the test."""
+
+    def _refuse(self, *_args: Any, **_kwargs: Any) -> None:
+        pytest.fail("choosing an issue wrote to the board")
+
+    update_issue = add_issue_comment = add_issue_label = remove_issue_label = _refuse
+
+
+def test_choosing_an_issue_writes_nothing() -> None:
+    mixed = _mixed_board()
+    board = _ReadOnlyBoard(*mixed.listed())
+    board.comments = mixed.comments
+    offers = [offer for issue in board.listed() if (offer := choose_split_offer(board, issue))]
+    assert {offer.issue.external_id: offer.asked_by_owner for offer in offers} == {
+        "7": False,
+        "8": False,
+        "9": True,
+        "10": True,
+    }
 
 
 def test_a_second_pass_never_asks_the_owner_again() -> None:
