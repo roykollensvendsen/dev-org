@@ -20,7 +20,7 @@ from dev_org.core.board_loop.selection import issue_number
 from dev_org.core.limits import Places, lanes_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.log import LoopLog
 
@@ -312,14 +312,7 @@ class LaneRunner:
             return
         running = list(self._running_issues)
         waiting = [number for issue in candidates if (number := issue_number(issue)) is not None]
-        occupied = [files for files in self._running_files if files]
-        overlapping: list[int] = []
-        for issue in candidates:
-            number = issue_number(issue)
-            if number is None:
-                continue
-            if any(files_overlap(declared_files(issue), files) for files in occupied):
-                overlapping.append(number)
+        overlapping = overlapping_issues(candidates, self._running_files)
         if overlapping:
             self.log.idle(
                 reason="files_overlap",
@@ -331,4 +324,27 @@ class LaneRunner:
             self.log.idle(reason="nothing_ready", waiting=waiting, running=running)
 
 
-__all__ = ["RESTART_DRAIN_POLL_S", "RESTART_WAIT_S", "LaneRunner"]
+def _overlaps(issue: BoardIssue, occupied: list[frozenset[str]]) -> bool:
+    """Whether the issue's declared files share a path with any running delivery."""
+    declared = declared_files(issue)
+    return any(files_overlap(declared, files) for files in occupied)
+
+
+def overlapping_issues(
+    candidates: Iterable[BoardIssue], running_files: Iterable[frozenset[str]]
+) -> list[int]:
+    """The numbers of the candidates whose declared files overlap a running delivery's files.
+
+    A candidate without a number is skipped, and a delivery with no files
+    holds nothing, so it cannot block a candidate.
+    """
+    occupied = [files for files in running_files if files]
+    overlapping: list[int] = []
+    for issue in candidates:
+        number = issue_number(issue)
+        if number is not None and _overlaps(issue, occupied):
+            overlapping.append(number)
+    return overlapping
+
+
+__all__ = ["RESTART_DRAIN_POLL_S", "RESTART_WAIT_S", "LaneRunner", "overlapping_issues"]
