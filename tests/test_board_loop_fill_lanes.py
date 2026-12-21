@@ -25,6 +25,7 @@ from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.engine_lanes import EngineLanes
 from dev_org.core.board_loop.lanes import overlapping_issues
+from dev_org.core.limits import lanes_line
 from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
 from dev_org.runtime import capacity
 
@@ -247,6 +248,17 @@ def test_the_draining_loops_memory_is_added_back_so_one_lane_stays_free(tmp_path
 
     assert places().count == 6
     assert len(_fresh_cycle(_board(5), tmp_path, max_concurrent=4, places=places)) == 1
+
+
+def test_the_start_line_names_the_lanes_the_draining_loop_holds(tmp_path):
+    """Issue #2550 AC2: the start line names the lane count and the draining loop's share."""
+    _drain(tmp_path, ["1", "2", "3"])
+    held = restart_handoff.held(root=tmp_path)
+    machine = capacity.Machine(cores=12, free_memory=int(12.5 * 1024**3), free_disk={})
+    places = capacity.count_places(machine, in_flight=len(held))
+    line = lanes_line(places, 4, held=len(held))
+    assert line == "4 lane(s), set by running_at_once; 3 held by the draining loop"
+    assert lanes_line(places, 4) == "4 lane(s), set by running_at_once"
 
 
 def test_a_draining_loop_holding_three_leaves_one_lane_of_four(tmp_path):
