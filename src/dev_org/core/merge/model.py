@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
 from dev_org.core import green_draft
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.merge import model_fields as fields
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
@@ -572,33 +573,31 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
     """Shape an adapter/test mapping into the merge decision's PR value."""
     labels = tuple(_label_name(label) for label in _as_sequence(data.get("labels")))
     return PullRequest(
-        number=str(data.get("number") or data.get("pr") or ""),
-        title=str(data.get("title") or ""),
-        branch=str(data.get("branch") or data.get("headRefName") or ""),
-        author=str(data.get("author") or data.get("author_login") or ""),
-        implementer=str(data.get("implementer") or ""),
-        draft=bool(data.get("draft") or data.get("isDraft") or data.get("is_draft")),
-        partial=bool(data.get("partial") or data.get("is_partial")),
-        protected=bool(data.get("protected") or data.get("is_protected")),
-        protected_class=cast("str | None", data.get("protected_class") or data.get("protected_class_name")),
+        number=fields.text(data, "number", "pr"),
+        title=fields.text(data, "title"),
+        branch=fields.text(data, "branch", "headRefName"),
+        author=fields.text(data, "author", "author_login"),
+        implementer=fields.text(data, "implementer"),
+        draft=fields.flag(data, "draft", "isDraft", "is_draft"),
+        partial=fields.flag(data, "partial", "is_partial"),
+        protected=fields.flag(data, "protected", "is_protected"),
+        protected_class=cast("str | None", fields.first(data, "protected_class", "protected_class_name")),
         labels=frozenset(labels),
-        needs_human=bool(data.get("needs_human") or data.get("is_held")),
-        likeness_wait=bool(data.get("likeness_wait")),
-        risk=str(data.get("risk") or data.get("risk_class") or "low"),
-        review_present=bool(data.get("review_present") or data.get("review_exists") or data.get("review")),
-        review_required=bool(data.get("review_required")),
+        needs_human=fields.flag(data, "needs_human", "is_held"),
+        likeness_wait=fields.flag(data, "likeness_wait"),
+        risk=fields.text(data, "risk", "risk_class", default="low"),
+        review_present=fields.flag(data, "review_present", "review_exists", "review"),
+        review_required=fields.flag(data, "review_required"),
         approvals=_as_int(data.get("approvals"), 0),
         required_reviews=_as_int(data.get("required_reviews"), 0),
         blocking_findings=_as_int(data.get("blocking_findings", data.get("blocking_reviews")), 0),
-        review_stale=bool(data.get("review_stale")),
-        auto_merge_armed=bool(
-            data.get("auto_merge_armed") or data.get("is_auto_merge_armed") or data.get("auto_merge")
-        ),
-        merged=bool(data.get("merged")),
+        review_stale=fields.flag(data, "review_stale"),
+        auto_merge_armed=fields.flag(data, "auto_merge_armed", "is_auto_merge_armed", "auto_merge"),
+        merged=fields.flag(data, "merged"),
         required_checks=bool(data.get("required_checks", True)),
         strict_up_to_date=bool(data.get("strict_up_to_date", True)),
-        head_sha=str(data.get("head_sha") or data.get("headRefOid") or ""),
-        main_sha=str(data.get("main_sha") or ""),
+        head_sha=fields.text(data, "head_sha", "headRefOid"),
+        main_sha=fields.text(data, "main_sha"),
         updated_at=_updated_at_from(data),
     )
 
