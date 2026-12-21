@@ -472,7 +472,7 @@ def test_the_ordering_tick_runs_through_the_sleep_at_its_cadence():
         observed.on_event("tick", {})
 
     loop = BoardLoop(
-        fetch=lambda: [issue("1", labels=("type:delivery",))],
+        fetch=list,  # nothing to deliver, so no lane frees and ends the pause early (issue #2542)
         deliver=recorded.deliver,
         on_event=observed.on_event,
         tmux_tick=tick,

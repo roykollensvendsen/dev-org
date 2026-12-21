@@ -17,6 +17,7 @@ import threading
 import time
 from datetime import UTC, datetime
 
+import pytest
 from tests.test_board_loop import issue
 
 from dev_org import engine_choice, settings
@@ -499,18 +500,33 @@ def test_a_claude_code_issue_waits_for_a_claude_code_lane(tmp_path, monkeypatch)
     assert sorted(assignments.engines.values()) == ["claude-code"] * 4
 
 
-def _slow_upkeep_loop(events: list[tuple[str, dict[str, object]]], gate: threading.Event) -> BoardLoop:
-    """A one-lane loop whose first delivery ends while a slow merge pass runs (issue #2542)."""
+def _lane_runs(lane: str) -> bool:
+    return any(thread.name == f"dev-org-lane-{lane}" for thread in threading.enumerate())
+
+
+UPKEEP_STEPS = ("blockage_check", "merge_pass", "propose_splits", "escalate")
+
+
+def _slow_upkeep_loop(events: list[tuple[str, dict[str, object]]], step: str, ended: list[bool]) -> BoardLoop:
+    """A one-lane loop whose first delivery ends while the slow upkeep ``step`` runs (issue #2542).
+
+    ``ended`` says whether the second delivery had started when the step gave up waiting.
+    """
     board = [issue("1", body="- a.py\n"), issue("2", body="- b.py\n")]
     delivered: list[str] = []
+    upkeep_runs, second_started = threading.Event(), threading.Event()
 
     def deliver(chosen):
         delivered.append(chosen.external_id)
         if chosen.external_id == "2":
-            gate.set()
+            second_started.set()
+        else:
+            upkeep_runs.wait(timeout=5)
 
-    def merge_pass() -> None:
-        gate.wait(timeout=5)  # the slow upkeep ends only once the freed lane is filled
+    def slow_step() -> bool:
+        upkeep_runs.set()
+        ended.append(second_started.wait(timeout=5))
+        return False
 
     loop = BoardLoop(
         fetch=lambda: [i for i in board if i.external_id not in delivered],
@@ -518,26 +534,124 @@ def _slow_upkeep_loop(events: list[tuple[str, dict[str, object]]], gate: threadi
         on_event=lambda kind, payload: events.append((kind, payload)),
         max_concurrent=1,
     )
-    loop.merge_pass = merge_pass
+    setattr(loop, step, slow_step)
     loop.upkeep_poll_s = 0.01
     return loop
 
 
-def test_a_lane_freed_during_slow_upkeep_is_filled_before_the_upkeep_ends() -> None:
+@pytest.mark.parametrize("step", UPKEEP_STEPS)
+def test_a_lane_freed_during_slow_upkeep_is_filled_before_the_upkeep_ends(step: str) -> None:
+    """Issue #2542 AC1: whichever upkeep step is slow, the freed lane is filled while it runs."""
     events: list[tuple[str, dict[str, object]]] = []
-    gate = threading.Event()
-    loop = _slow_upkeep_loop(events, gate)
+    ended: list[bool] = []
+    starts = _slow_upkeep_loop(events, step, ended).run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    assert [p["external_id"] for kind, p in events if kind == "loop.picked"] == ["1", "2"]
+    assert ended == [True]
+    assert starts == 2
+
+
+def test_an_issue_filed_during_slow_upkeep_is_started_within_a_minute() -> None:
+    """Issue #2542 AC1: with a lane free all along, a new ready issue starts before the upkeep ends."""
+    now = [0.0]
+    board: list = []
+    started = threading.Event()
+    ended: list[bool] = []
+
+    def merge_pass() -> None:
+        board.append(issue("1", body="- a.py\n"))
+        now[0] += 56.0
+        ended.append(started.wait(timeout=5))
+
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda _chosen: started.set(),
+        merge_pass=merge_pass,
+        clock=lambda: now[0],
+    )
+    loop.upkeep_poll_s = 0.01
+    assert loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0) == 1
+    assert ended == [True]
+
+
+def test_a_failed_look_during_upkeep_does_not_stop_the_next_one() -> None:
+    """Issue #2542 AC1: one unreadable board during the upkeep is written down, then looked at again."""
+    now = [0.0]
+    looks: list[int] = []
+    events: list[str] = []
+    looked_again = threading.Event()
+
+    def fetch() -> list:
+        looks.append(1)
+        now[0] += 60.0
+        if len(looks) == 2:
+            raise RuntimeError
+        if len(looks) == 3:
+            looked_again.set()
+        return []
+
+    loop = BoardLoop(
+        fetch=fetch,
+        deliver=lambda _chosen: None,
+        on_event=lambda kind, _payload: events.append(kind),
+        merge_pass=lambda: looked_again.wait(timeout=5),
+        clock=lambda: now[0],
+    )
+    loop.upkeep_poll_s = 0.01
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
-    picked = [p["external_id"] for kind, p in events if kind == "loop.picked"]
-    assert picked == ["1", "2"]
-    assert gate.is_set()
+    assert looked_again.is_set()
+    assert "loop.cycle_failed" in events
+
+
+def test_a_lane_freed_during_the_pause_ends_the_pause() -> None:
+    """Issue #2542 AC1: the pause between rounds ends at the first step after a lane frees."""
+    release = threading.Event()
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        if len(slept) == 2:
+            release.set()
+            while _lane_runs("a"):
+                time.sleep(0.001)
+
+    loop = BoardLoop(
+        fetch=lambda: [issue("1", body="- a.py\n")],
+        deliver=lambda _chosen: release.wait(timeout=5),
+        tmux_tick=lambda: None,
+        max_concurrent=1,
+    )
+    loop.run(max_cycles=2, sleep=sleep, interval_s=60, tick_interval_s=5)
+    assert slept == [5, 5]
 
 
 def test_the_trace_records_how_long_a_lane_stood_free_before_it_was_filled() -> None:
+    """Issue #2542 AC2: ``lane.filled`` names the lane and the seconds that same lane stood free."""
+    now = [0.0]
+    gates = {"1": threading.Event(), "2": threading.Event()}
     events: list[tuple[str, dict[str, object]]] = []
-    loop = _slow_upkeep_loop(events, threading.Event())
-    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    board = [issue(str(n), body=f"- m{n}.py\n") for n in range(1, 3)]
+
+    def free(external_id: str, lane: str, at: float) -> None:
+        now[0] = at
+        gates[external_id].set()
+        while _lane_runs(lane):
+            time.sleep(0.001)
+
+    def between_rounds(_seconds: float) -> None:
+        free("2", "b", 10.0)
+        free("1", "a", 30.0)
+        now[0] = 40.0
+        board[:] = [issue("3", body="- m3.py\n"), issue("4", body="- m4.py\n")]
+
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda chosen: (
+            gates[chosen.external_id].wait(timeout=5) if chosen.external_id in gates else None
+        ),
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        max_concurrent=2,
+        clock=lambda: now[0],
+    )
+    loop.run(max_cycles=2, sleep=between_rounds, interval_s=1)
     filled = [p for kind, p in events if kind == "lane.filled"]
-    assert len(filled) == 1
-    assert filled[0]["lane"] == "a"
-    assert 0 <= float(str(filled[0]["free_s"])) < 5
+    assert filled[0] == {"lane": "a", "free_s": 10.0}
