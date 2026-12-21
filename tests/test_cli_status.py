@@ -519,3 +519,61 @@ def test_every_sorting_state_lands_in_its_block(
     blocks = gather.read_overview([], repo="owner/shop").blocks
     placed = [(name, entry[2]) for name, entries in blocks.items() for entry in entries]
     assert placed == [(block, state)]
+
+
+def _lane_event(kind: str, payload: dict[str, object], minute: int, source: str = "loop") -> SimpleNamespace:
+    """One logged event of a lane, as the durable log hands it back."""
+    return SimpleNamespace(
+        event_type=kind, payload=payload, source=source, occurred_at=NOW + timedelta(minutes=minute)
+    )
+
+
+_STARTED = _lane_event("session.started", {"lane": "b", "model": "engy/m1", "node": "local"}, 1, "opencode")
+
+
+def _read_lane(store: object, attempt: object) -> object:
+    """The lane reading status uses, through the package seam."""
+    return vars(status_module)["_lane_facts"](store, attempt)
+
+
+#: Each case the lane reading handles: its events and the facts it must give.
+LANE_CASES = [
+    ("idle", None, (True, None, None, None, None, None)),
+    ("idle", [], (True, None, None, None, None, None)),
+    ("waiting", [_lane_event("loop.picked", {"lane": "a"}, 0)], (True, "a", None, None, None, None)),
+    (
+        "running",
+        [_STARTED, _lane_event("pr.opened", {"pr": 42}, 2), _lane_event("note", {"lane": "z"}, 3)],
+        (True, "b", "opencode", "local", "engy/m1", "42"),
+    ),
+    (
+        "ended",
+        [_STARTED, _lane_event("loop.delivered", {"lane": "a"}, 5)],
+        (False, "a", "opencode", "local", "engy/m1", None),
+    ),
+    (
+        "odd",
+        [_lane_event("session.started", "x", 0, ""), _lane_event("pr.opened", {"pr": 1.5}, 1)],
+        (True, None, None, None, None, None),
+    ),
+]
+
+
+@pytest.mark.parametrize(("case", "events", "facts"), LANE_CASES)
+def test_lane_facts_for_each_lane_state(
+    case: str, events: list[object] | None, facts: tuple[object, ...]
+) -> None:
+    """An idle, waiting, running or ended lane reads back the same facts status prints."""
+    store = None if events is None else SimpleNamespace(events_for_attempt=lambda _id: events)
+    attempt = SimpleNamespace(id=f"a-{case}")
+    assert _read_lane(store, attempt) == facts
+
+
+def test_lane_facts_when_the_log_cannot_be_read() -> None:
+    """A log that fails to read keeps the historical reading: a live lane, nothing else known."""
+
+    def broken(_id: object) -> list[object]:
+        raise OSError
+
+    store = SimpleNamespace(events_for_attempt=broken)
+    assert _read_lane(store, SimpleNamespace(id="a-1")) == (True, None, None, None, None, None)
