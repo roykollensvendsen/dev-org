@@ -74,27 +74,52 @@ def review_mandate_amendment(
     a review by someone else, or one that did not request changes -- amends
     nothing.
     """
-    requested: list[dict[str, object]] = []
-    for review in reviews:
-        if str(review.get("state") or "").upper() != "CHANGES_REQUESTED":
-            continue
-        author = review.get("user")
-        if operator_login is not None and str(author or "") != str(operator_login):
-            continue
-        requested.append(review)
+    requested = [review for review in reviews if _counts(review, operator_login)]
     if not requested:
         return ""
     newest = requested[-1]
     lines = [str(newest.get("body") or "").strip()]
-    comments = newest.get("line_comments")
-    if isinstance(comments, list):
-        for comment in comments:
-            if not isinstance(comment, Mapping):
-                continue
-            path = str(comment.get("path") or "")
-            line = comment.get("line")
-            text = str(comment.get("body") or "").strip()
-            if text:
-                location = f"{path}:{line}" if path and line is not None else path or ""
-                lines.append(f"- {location} {text}" if location else f"- {text}")
+    lines.extend(_comment_lines(newest.get("line_comments")))
     return "\n".join(line for line in lines if line)
+
+
+def _requests_changes(review: Mapping[str, object]) -> bool:
+    """A review counts only when it requests changes."""
+    return str(review.get("state") or "").upper() == "CHANGES_REQUESTED"
+
+
+def _by_operator(review: Mapping[str, object], operator_login: str | None) -> bool:
+    """A review counts only when the operator wrote it, if an operator is named."""
+    if operator_login is None:
+        return True
+    return str(review.get("user") or "") == str(operator_login)
+
+
+def _counts(review: Mapping[str, object], operator_login: str | None) -> bool:
+    """Every rule a review must pass to amend the mandate, in order."""
+    return _requests_changes(review) and _by_operator(review, operator_login)
+
+
+def _comment_lines(comments: object) -> list[str]:
+    """Each line comment with text, as ``- <path>:<line> <comment>``."""
+    if not isinstance(comments, list):
+        return []
+    return [line for line in map(_comment_line, comments) if line]
+
+
+def _comment_line(comment: object) -> str:
+    """One line comment as a mandate line, or nothing when it has no text."""
+    if not isinstance(comment, Mapping):
+        return ""
+    text = str(comment.get("body") or "").strip()
+    if not text:
+        return ""
+    location = _location(str(comment.get("path") or ""), comment.get("line"))
+    return f"- {location} {text}" if location else f"- {text}"
+
+
+def _location(path: str, line: object) -> str:
+    """Where a comment points: ``path:line``, the path alone, or nothing."""
+    if path and line is not None:
+        return f"{path}:{line}"
+    return path
