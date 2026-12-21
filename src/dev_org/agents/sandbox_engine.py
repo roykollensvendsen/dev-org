@@ -1,0 +1,140 @@
+"""An engine that delivers an issue from inside a rented sandbox (issue #347).
+
+``SandboxEngine`` meets the same one-method delivery contract as every other
+engine, ``deliver_issue``, so ``DeliveryRunner`` stays unchanged. It sends
+the hub's workspace into a sandbox as a git bundle, runs the engine command
+there, takes a bundle back through the quarantine of ``sandbox_quarantine``,
+and moves the hub's workspace onto the returned commit. Which engine a
+delivery runs on stays the caller's choice (ADR-DEV-012).
+
+While the engine runs, a progress row reaches the trace at least every
+``PROGRESS_EVERY_S`` seconds, so a long sandbox run never looks dead. The
+engine's budget plus the checks' and git's time must fit under the lease,
+or the engine refuses to be built.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as StillRunning
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dev_org.agents.protocol import EngineError
+from dev_org.agents.sandbox_quarantine import git, take_bundle
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from dev_org.providers.sandbox_io import ExecResult, SandboxIO, SandboxSpec
+    from dev_org.state.models import Attempt, Task
+
+#: The longest gap issue #347 allows between two progress rows, in seconds.
+MAX_PROGRESS_GAP_S = 60.0
+
+#: The gap this engine keeps between two progress rows, in seconds.
+PROGRESS_EVERY_S = 30.0
+
+#: Where the bundles sit inside the sandbox.
+IN_BUNDLE = "in.bundle"
+OUT_BUNDLE = "out.bundle"
+
+
+@dataclass(frozen=True)
+class SandboxTimes:
+    """The seconds one sandbox delivery may spend, and the lease they must fit."""
+
+    lease_s: int
+    engine_s: int
+    checks_s: int
+    git_s: int
+    progress_s: float = PROGRESS_EVERY_S
+
+    def __post_init__(self) -> None:
+        """Refuse times whose sum does not fit under the lease, or a long progress gap."""
+        if not 0 < self.progress_s <= MAX_PROGRESS_GAP_S:
+            msg = f"progress rows must come at least every {MAX_PROGRESS_GAP_S:.0f} seconds"
+            raise ValueError(msg)
+        total = self.engine_s + self.checks_s + self.git_s
+        if total >= self.lease_s:
+            msg = f"engine {self.engine_s}s + checks {self.checks_s}s + git {self.git_s}s = {total}s"
+            msg = f"{msg}, not under the {self.lease_s}s lease"
+            raise ValueError(msg)
+
+
+class SandboxEngine:
+    """Deliver an issue by running an engine command inside a sandbox."""
+
+    engine_name = "sandbox"
+
+    def __init__(
+        self,
+        *,
+        sandbox: SandboxIO,
+        spec: SandboxSpec,
+        command: Sequence[str],
+        times: SandboxTimes,
+        trace: Callable[[dict[str, object]], None],
+    ) -> None:
+        """Keep the sandbox, the room's spec, the command, its times and the trace."""
+        self.sandbox, self.spec, self.command = sandbox, spec, tuple(command)
+        self.times, self.trace = times, trace
+
+    def session_usage(self) -> None:
+        """A sandbox run reports no token usage of its own."""
+
+    def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Run the engine in a sandbox and move ``workspace`` onto its commit."""
+        del mandate, budget
+        here = Path(workspace)
+        base = git(here, "rev-parse", "HEAD")
+        room = self.sandbox.create(spec=self.spec, idempotency_key=f"devorg-{attempt.id}")
+        try:
+            with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
+                commit = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
+        finally:
+            self.sandbox.end(room)
+        git(here, "merge", "--ff-only", "--quiet", commit)
+        return commit
+
+    def _run_in(self, room: str, here: Path, scratch: Path, *, base: str, task_id: str) -> str:
+        """Send the bundle in, run the engine, take the bundle back."""
+        sent = scratch / IN_BUNDLE
+        git(here, "bundle", "create", "--quiet", str(sent), "HEAD")
+        self.sandbox.put(resource_id=room, local=sent, remote=IN_BUNDLE)
+        done = self._exec_with_progress(room, task_id)
+        if done.exit_code != 0:
+            msg = f"the engine in the sandbox ended with {done.exit_code}: {done.output_tail[-300:]}"
+            raise EngineError(msg)
+        back = scratch / OUT_BUNDLE
+        self.sandbox.get(resource_id=room, remote=OUT_BUNDLE, local=back)
+        return take_bundle(here, back, base=base, quarantine=f"refs/quarantine/{task_id}")
+
+    def _exec_with_progress(self, room: str, task_id: str) -> ExecResult:
+        """Run the engine command, writing a progress row while it runs."""
+        gap = self.times.progress_s
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            running = pool.submit(
+                self.sandbox.exec, resource_id=room, argv=self.command, timeout_s=self.times.engine_s
+            )
+            waited = 0.0
+            while True:
+                try:
+                    return running.result(timeout=gap)
+                except StillRunning:
+                    waited += gap
+                    self.trace(
+                        {"kind": "sandbox.progress", "task": task_id, "room": room, "waited_s": waited}
+                    )
+
+
+__all__ = [
+    "IN_BUNDLE",
+    "MAX_PROGRESS_GAP_S",
+    "OUT_BUNDLE",
+    "PROGRESS_EVERY_S",
+    "SandboxEngine",
+    "SandboxTimes",
+]

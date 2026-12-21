@@ -1,0 +1,263 @@
+"""An engine delivers an issue from inside a sandbox (issue #347).
+
+The sandbox is the in-memory ``FakeSandbox``; its engine command unpacks the
+bundle it was sent, lets the test change the tree, and packs a bundle back.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+import tempfile
+import time
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org.agents import sandbox_quarantine
+from dev_org.agents.protocol import EngineError
+from dev_org.agents.sandbox_engine import (
+    IN_BUNDLE,
+    MAX_PROGRESS_GAP_S,
+    OUT_BUNDLE,
+    PROGRESS_EVERY_S,
+    SandboxEngine,
+    SandboxTimes,
+)
+from dev_org.agents.sandbox_quarantine import QuarantineRefusedError
+from dev_org.core.delivery import DeliveryRunner, make_policy
+from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
+from dev_org.state.models import Attempt, Task
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+SPEC = SandboxSpec(image="img", size="small", network="deny_all", lifetime_s=600, cap_usd=Decimal(1))
+TIMES = SandboxTimes(lease_s=900, engine_s=600, checks_s=120, git_s=60)
+
+
+def _git(where: pathlib.Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=where, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def _commit(where: pathlib.Path, subject: str) -> None:
+    _git(where, "add", "-A")
+    _git(
+        where,
+        "-c",
+        "user.email=e@x",
+        "-c",
+        "user.name=engine",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        subject,
+    )
+
+
+@pytest.fixture
+def workspace(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A hub working copy with one commit on main."""
+    hub = tmp_path / "hub"
+    hub.mkdir()
+    _git(hub, "init", "--quiet", "-b", "main")
+    _git(hub, "config", "user.email", "test@dev-org.local")
+    _git(hub, "config", "user.name", "dev-org test")
+    (hub / "docs").mkdir()
+    (hub / "docs" / "README.md").write_text("Docs root.\n")
+    _commit(hub, "init")
+    return hub
+
+
+def _engine_in_room(
+    change: Callable[[pathlib.Path], None], *, from_scratch: bool = False
+) -> Callable[[dict[str, bytes], Sequence[str], bytes], ExecResult]:
+    """A sandbox command: clone the sent bundle, apply ``change``, commit, bundle back."""
+
+    def run(files: dict[str, bytes], argv: Sequence[str], stdin: bytes) -> ExecResult:
+        del argv, stdin
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            (root / IN_BUNDLE).write_bytes(files[IN_BUNDLE])
+            tree = root / "tree"
+            if from_scratch:
+                tree.mkdir()
+                _git(tree, "init", "--quiet", "-b", "main")
+            else:
+                _git(root, "clone", "--quiet", str(root / IN_BUNDLE), str(tree))
+            change(tree)
+            _commit(tree, "docs: Record the work the sandbox made")
+            _git(tree, "bundle", "create", "--quiet", str(root / OUT_BUNDLE), "HEAD")
+            files[OUT_BUNDLE] = (root / OUT_BUNDLE).read_bytes()
+        return ExecResult(exit_code=0, timed_out=False, output_tail="done")
+
+    return run
+
+
+def _write_note(tree: pathlib.Path) -> None:
+    (tree / "docs").mkdir(exist_ok=True)
+    (tree / "docs" / "sandbox.md").write_text("Made in the sandbox.\n")
+
+
+def _engine(
+    sandbox: FakeSandbox, rows: list[dict[str, object]] | None = None, times: SandboxTimes = TIMES
+) -> SandboxEngine:
+    return SandboxEngine(
+        sandbox=sandbox,
+        spec=SPEC,
+        command=["engine", "deliver"],
+        times=times,
+        trace=(rows if rows is not None else []).append,
+    )
+
+
+def _deliver(engine: SandboxEngine, workspace: pathlib.Path) -> str:
+    task = Task(id="t-GH-347", organization_id="o", project_id="p", title="Sandbox")
+    return engine.deliver_issue(task, Attempt(id="a-t-GH-347-1", task_id="t-GH-347"), "", "", str(workspace))
+
+
+class _Git:
+    """A publish double: one pull request per branch."""
+
+    def __init__(self) -> None:
+        self.prs: dict[str, str] = {}
+
+    def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
+        del base, commit_message
+        return branch
+
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        del title, body, draft, labels
+        return self.prs.setdefault(branch, f"PR-{len(self.prs) + 1}")
+
+    def find_pr(self, *, branch: str) -> str | None:
+        return self.prs.get(branch)
+
+
+class _Board:
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return {"external_id": external_id, "title": "Sandbox delivery", "body": "Run in a sandbox."}
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        del external_id, fields
+
+
+# -- criterion 1 ----------------------------------------------------------------
+
+
+def test_the_unchanged_runner_delivers_an_issue_to_a_pull_request_from_a_sandbox(
+    workspace: pathlib.Path,
+) -> None:
+    sandbox = FakeSandbox(run=_engine_in_room(_write_note))
+    git, journal = _Git(), OperationJournal()
+    gateway = GatewayService(board=_Board(), git=git, policy=make_policy(), journal=journal)
+    runner = DeliveryRunner(workspace=workspace, gateway=gateway, engine=_engine(sandbox), engine_budget_s=30)
+    result = runner.deliver(external_id="GH-347")
+    assert result is not None
+    branch = str(result["branch"])
+    assert git.prs == {branch: "PR-1"}
+    assert _git(workspace, "show", f"{branch}:docs/sandbox.md") == "Made in the sandbox."
+    assert sandbox.live(prefix="devorg-") == []
+
+
+# -- criterion 2: every quarantine rule ---------------------------------------------
+
+
+def _link_out(tree: pathlib.Path) -> None:
+    (tree / "docs" / "escape").symlink_to("../../etc/passwd")
+
+
+def _submodule(tree: pathlib.Path) -> None:
+    _git(tree, "update-index", "--add", "--cacheinfo", f"160000,{'a' * 40},vendor/lib")
+    (tree / "vendor" / "lib").mkdir(parents=True)  # an unfilled submodule keeps its index entry
+
+
+def _refused(workspace: pathlib.Path, sandbox: FakeSandbox, words: str) -> None:
+    before = _git(workspace, "rev-parse", "HEAD")
+    with pytest.raises(QuarantineRefusedError, match=words):
+        _deliver(_engine(sandbox), workspace)
+    assert _git(workspace, "rev-parse", "HEAD") == before
+    assert _git(workspace, "for-each-ref", "refs/quarantine/") == ""
+
+
+def test_a_returned_commit_on_a_wrong_base_is_refused(workspace: pathlib.Path) -> None:
+    _refused(workspace, FakeSandbox(run=_engine_in_room(_write_note, from_scratch=True)), "base")
+
+
+def test_a_returned_submodule_is_refused(workspace: pathlib.Path) -> None:
+    _refused(workspace, FakeSandbox(run=_engine_in_room(_submodule)), "submodule")
+
+
+def test_a_returned_link_out_of_the_tree_is_refused(workspace: pathlib.Path) -> None:
+    _refused(workspace, FakeSandbox(run=_engine_in_room(_link_out)), "link out of the tree")
+
+
+def test_an_oversized_returned_bundle_is_refused(
+    workspace: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sandbox_quarantine, "MAX_BUNDLE_BYTES", 10)
+    _refused(workspace, FakeSandbox(run=_engine_in_room(_write_note)), "over the")
+
+
+def test_a_link_inside_the_tree_is_taken(workspace: pathlib.Path) -> None:
+    def link_in(tree: pathlib.Path) -> None:
+        (tree / "docs" / "again").symlink_to("README.md")
+
+    commit = _deliver(_engine(FakeSandbox(run=_engine_in_room(link_in))), workspace)
+    assert _git(workspace, "rev-parse", "HEAD") == commit
+
+
+def test_a_hook_in_a_returned_tree_does_not_run_on_the_hub(workspace: pathlib.Path) -> None:
+    marker = workspace.parent / "hook-ran"
+    _git(workspace, "config", "core.hooksPath", ".githooks")
+
+    def plant_hook(tree: pathlib.Path) -> None:
+        hooks = tree / ".githooks"
+        hooks.mkdir()
+        for name in ("post-merge", "post-checkout", "reference-transaction", "post-rewrite"):
+            (hooks / name).write_text(f"#!/bin/sh\ntouch {marker}\n")
+            (hooks / name).chmod(0o755)
+
+    _deliver(_engine(FakeSandbox(run=_engine_in_room(plant_hook))), workspace)
+    assert (workspace / ".githooks" / "post-merge").exists()
+    assert not marker.exists()
+
+
+def test_an_engine_that_fails_in_the_sandbox_is_a_blockage(workspace: pathlib.Path) -> None:
+    def failing(files: dict[str, bytes], argv: Sequence[str], stdin: bytes) -> ExecResult:
+        del files, argv, stdin
+        return ExecResult(exit_code=2, timed_out=False, output_tail="boom")
+
+    sandbox = FakeSandbox(run=failing)
+    with pytest.raises(EngineError, match="boom"):
+        _deliver(_engine(sandbox), workspace)
+    assert sandbox.live(prefix="devorg-") == []
+
+
+# -- criterion 3 ----------------------------------------------------------------
+
+
+def test_a_progress_row_reaches_the_trace_while_the_engine_runs(workspace: pathlib.Path) -> None:
+    def slow(tree: pathlib.Path) -> None:
+        time.sleep(0.35)
+        _write_note(tree)
+
+    rows: list[dict[str, object]] = []
+    quick = SandboxTimes(lease_s=900, engine_s=600, checks_s=120, git_s=60, progress_s=0.05)
+    _deliver(_engine(FakeSandbox(run=_engine_in_room(slow)), rows, quick), workspace)
+    assert len(rows) >= 3
+    assert {row["kind"] for row in rows} == {"sandbox.progress"}
+    assert PROGRESS_EVERY_S <= MAX_PROGRESS_GAP_S == 60
+    with pytest.raises(ValueError, match="every 60"):
+        SandboxTimes(lease_s=900, engine_s=600, checks_s=120, git_s=60, progress_s=61)
+
+
+def test_engine_budget_checks_and_git_time_must_fit_under_the_lease() -> None:
+    assert TIMES.engine_s + TIMES.checks_s + TIMES.git_s < TIMES.lease_s
+    with pytest.raises(ValueError, match="not under the 900s lease"):
+        SandboxTimes(lease_s=900, engine_s=780, checks_s=60, git_s=60)
