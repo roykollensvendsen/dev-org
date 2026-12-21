@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,6 +31,10 @@ OWNER_ENV = "DEVORG_OWNER_PID"
 #: ``dev-org`` command the engine runs can tell itself apart from the
 #: operator's and refuse to decide for the operator (DEL-R23).
 ATTEMPT_ENV = "DEVORG_ATTEMPT"
+
+#: Where every engine leaves the delivery's report, inside its workspace. It is
+#: here so that naming the path loads no engine's own library.
+REPORT_PATH: Final = PurePosixPath(".devorg") / "report.json"
 
 
 def attempt_mark(attempt_id: str | None) -> dict[str, str]:
@@ -242,6 +247,7 @@ class LanguageAdapter(Protocol):
 __all__ = [
     "ATTEMPT_ENV",
     "OWNER_ENV",
+    "REPORT_PATH",
     "AgentAdapter",
     "Capabilities",
     "ClassFacts",

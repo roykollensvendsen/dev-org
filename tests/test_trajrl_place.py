@@ -8,6 +8,7 @@ import os
 import pathlib
 import signal
 import subprocess
+import sys
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -274,6 +275,13 @@ def test_a_delivery_told_to_stop_still_ends_its_machine(rig: _Rig) -> None:
     assert rig.machines() == []
     assert [issue for issue, _ in rig.comments] == ["GH-349"]
     assert signal.getsignal(signal.SIGTERM) is before
+
+
+def test_naming_the_rented_place_loads_no_engines_own_library() -> None:
+    """Every command loads this module at its start, so a big library here slows them all."""
+    asked = "import sys, dev_org.attempts.trajrl_place; print('claude_agent_sdk' in sys.modules)"
+    done = subprocess.run([sys.executable, "-c", asked], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "False"
 
 
 def test_a_model_key_others_can_read_is_refused_by_its_path(

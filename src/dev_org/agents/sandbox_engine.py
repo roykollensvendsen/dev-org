@@ -22,8 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import EngineError
-from dev_org.agents.report_place import REPORT_PATH
+from dev_org.agents.protocol import REPORT_PATH, EngineError
 from dev_org.agents.sandbox_quarantine import git, take_bundle
 
 if TYPE_CHECKING:

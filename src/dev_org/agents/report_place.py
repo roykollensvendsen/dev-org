@@ -22,11 +22,10 @@ from typing import TYPE_CHECKING, Final
 
 from claude_agent_sdk.types import PermissionResultDeny
 
+from dev_org.agents.protocol import REPORT_PATH
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-#: The report's path inside a workspace.
-REPORT_PATH: Final = pathlib.PurePosixPath(".devorg") / "report.json"
 
 #: The file the report is kept as in the attempt's record folder.
 RECORD_NAME: Final = "report.json"
@@ -75,4 +74,4 @@ class ReportPlace:
         return PermissionResultDeny(message=message)
 
 
-__all__ = ["RECORD_NAME", "REPORT_PATH", "ReportPlace", "workspace_live"]
+__all__ = ["RECORD_NAME", "ReportPlace", "workspace_live"]
