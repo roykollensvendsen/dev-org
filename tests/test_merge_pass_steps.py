@@ -8,7 +8,20 @@ is proven to keep the same merges, skip reasons and records.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+import ast
+from pathlib import Path
+from typing import cast
+
+from dev_org.agents import quality_python
+from dev_org.core.merge import (
+    MergeDecision,
+    MergeGateway,
+    MergePolicy,
+    MergeService,
+    MergeState,
+    PullRequest,
+)
+from dev_org.core.merge import service as merge_service
 
 
 def _pr(number: str, **overrides: object) -> PullRequest:
@@ -70,16 +83,24 @@ def _fixed_prs() -> list[PullRequest]:
     ]
 
 
-def _run(armed: str | None, statuses: dict[str, str]) -> tuple[object, _Gateway, MergeService, list[str]]:
-    gateway = _Gateway(statuses)
-    events: list[str] = []
-    service = MergeService(
-        gateway=gateway,  # type: ignore[arg-type] - a recording double of the merge gateway
+def _service(gateway: _Gateway, state: MergeState, events: list[str] | None = None) -> MergeService:
+    """A merge service on the recording double, never in shadow."""
+    sink = [] if events is None else events
+    return MergeService(
+        gateway=cast("MergeGateway", gateway),
         policy=MergePolicy(require_branch_protection=False),
         shadow_rounds=0,
-        state=MergeState(armed_pr=armed, last_main_sha="main-1"),
-        on_event=lambda kind, _payload: events.append(kind),
+        state=state,
+        on_event=lambda kind, _payload: sink.append(kind),
     )
+
+
+def _run(
+    armed: str | None, statuses: dict[str, str]
+) -> tuple[MergeDecision, _Gateway, MergeService, list[str]]:
+    gateway = _Gateway(statuses)
+    events: list[str] = []
+    service = _service(gateway, MergeState(armed_pr=armed, last_main_sha="main-1"), events)
     decision = service.run_once(_fixed_prs())
     return decision, gateway, service, events
 
@@ -108,12 +129,7 @@ def test_a_pass_whose_armed_pr_merged_records_it_and_arms_the_green_one() -> Non
     """An armed PR no longer open is cleared and the pass goes on to arm."""
     prs = [pr for pr in _fixed_prs() if pr.number != "15"]
     gateway = _Gateway({"12": "blocked", "13": "dirty"})
-    service = MergeService(
-        gateway=gateway,  # type: ignore[arg-type] - a recording double of the merge gateway
-        policy=MergePolicy(require_branch_protection=False),
-        shadow_rounds=0,
-        state=MergeState(armed_pr="15", last_main_sha="main-1"),
-    )
+    service = _service(gateway, MergeState(armed_pr="15", last_main_sha="main-1"))
 
     decision = service.run_once(prs)
 
@@ -122,13 +138,35 @@ def test_a_pass_whose_armed_pr_merged_records_it_and_arms_the_green_one() -> Non
     assert service.state.armed_pr == "11"
 
 
+#: The pass and the steps pulled out of it (issue #2538).
+_PASS_STEPS = {
+    "_run_once",
+    "_gather_open_prs",
+    "_main_moved",
+    "_first_release",
+    "_first_repair",
+    "_tend_in_flight",
+    "_tend_tracked",
+    "_tend_other_armed",
+}
+
+
+def test_the_pass_and_its_steps_stay_within_complexity_ten() -> None:
+    """Each step of the pass is measured the way the quality report measures it."""
+    tree = ast.parse(Path(merge_service.__file__).read_text(encoding="utf-8"))
+    measured = {
+        node.name: quality_python.complexity(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name in _PASS_STEPS
+    }
+
+    assert set(measured) == _PASS_STEPS
+    assert {name: value for name, value in measured.items() if value > 10} == {}
+
+
 def test_a_switched_off_service_does_nothing() -> None:
     gateway = _Gateway({})
-    service = MergeService(
-        gateway=gateway,  # type: ignore[arg-type] - a recording double of the merge gateway
-        policy=MergePolicy(require_branch_protection=False),
-        state=MergeState(enabled=False),
-    )
+    service = _service(gateway, MergeState(enabled=False))
 
     decision = service.run_once(_fixed_prs())
 
