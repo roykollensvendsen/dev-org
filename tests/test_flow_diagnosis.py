@@ -8,18 +8,17 @@ import inspect
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+
+import pytest
 
 from dev_org import attempt_time
 from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
-from dev_org.core.flow.diagnosis import Transcripts, diagnose
+from dev_org.core.ci_handback import stop_after_merge
+from dev_org.core.flow.diagnosis import Transcripts, diagnose, issue_durations
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
-
-if TYPE_CHECKING:
-    import pytest
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(hours=2)
@@ -476,6 +475,35 @@ def test_a_disk_error_end_is_no_early_stop_lesson() -> None:
     disk = _no_pr_after_101_seconds(f"{plain}: [Errno 122] Disk quota exceeded")
     assert "engine-stops-early" not in _kinds(disk, budget_s=1320)
     assert "engine-stops-early" in _kinds(_no_pr_after_101_seconds(plain), budget_s=1320)
+
+
+class _DoneGateway:
+    """A board whose issue is closed, with or without a merged pull request."""
+
+    def __init__(self, pull_request: dict[str, object] | None) -> None:
+        self.git = self
+        self.pull_request = pull_request
+
+    def read_issue(self, _external_id: str) -> dict[str, object]:
+        return {"state": "closed"}
+
+    def pull_request_v1(self, _external_id: str) -> dict[str, object] | None:
+        return self.pull_request
+
+
+@pytest.mark.parametrize("pull_request", [None, {"number": 2626, "state": "merged"}])
+def test_a_delivery_stopped_because_its_issue_was_done_is_no_early_stop_lesson(
+    pull_request: dict[str, object] | None,
+) -> None:
+    """Issue #2638: issue #2620 closed, so dev-org ended its next pick after 35 s with no engine run."""
+    with pytest.raises(RuntimeError) as stopped:
+        stop_after_merge(_DoneGateway(pull_request), "GH-2620", emit=lambda _event: None, error=RuntimeError)
+    ended = {"step": "prepare", "reason": str(stopped.value), "pr_opened": False}
+    records = _attempt(2620, SINCE + timedelta(minutes=10), 35 / 60, **ended)
+    result = diagnose(records, since=SINCE, until=NOW, budget_s=1320)
+    assert result.findings == ()
+    assert dict(result.ends) == {"done-elsewhere": 1}
+    assert issue_durations(records, 2620) == []
 
 
 TWENTIETH = datetime(2026, 12, 20, 14, 0, tzinfo=UTC)
