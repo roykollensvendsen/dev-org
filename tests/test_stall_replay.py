@@ -13,9 +13,11 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from dev_org.core import merge_pass
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import watch as stall_watch
 
@@ -140,3 +142,95 @@ def test_replay_comments_on_the_open_lesson(stall: Stall, tmp_path: Path) -> Non
     assert board.created == []
     assert [number for number, _ in board.comments] == ["1700"]
     assert events[0][0] == "flow.lesson_commented"
+
+
+# The conflict at the head of the queue, replayed through the merge pass's own hook
+# (issue #2535): each line holds the time of a merge pass and the PR snapshots it read.
+CONFLICT_AT_HEAD = FIXTURES / "stalls" / "conflict_at_head.jsonl"
+Event = tuple[datetime, str, dict[str, object]]
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    """What one merge pass answers; the hook reads only its reason."""
+
+    reason: str
+
+
+def _no_merge(_snapshots: object) -> _Outcome:
+    return _Outcome("no mergeable PR; passed over #1187 (merge conflict with main)")
+
+
+def _head_passes() -> list[dict[str, Any]]:
+    return _passes(str(CONFLICT_AT_HEAD.relative_to(FIXTURES)))
+
+
+def _green_in(row: dict[str, Any], number: int) -> bool:
+    checks = [s["checks"] for s in row["snapshots"] if s["number"] == number]
+    return checks == ["SUCCESS"]
+
+
+def _turned_green(number: int) -> datetime:
+    """The time of the first pass where the PR's checks read green."""
+    greens = [row["at"] for row in _head_passes() if _green_in(row, number)]
+    return datetime.fromisoformat(str(greens[0]))
+
+
+def _replay_head(board: FakeBoard, memory: Path, monkeypatch: pytest.MonkeyPatch) -> list[Event]:
+    """Every event the merge pass records over the fixture, with the fake clock's time."""
+    monkeypatch.setattr(stall_watch, "STATE_PATH", memory)
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", memory.with_name("likeness.json"))
+    monkeypatch.setattr(stall_lesson, "trace_path", lambda: CONFLICT_AT_HEAD)
+    events: list[Event] = []
+    for row in _head_passes():
+        now = datetime.fromisoformat(str(row["at"]))
+
+        def record(event: str, payload: dict[str, object], at: datetime = now) -> None:
+            events.append((at, event, payload))
+
+        stall_watch.watched_pass(row["snapshots"], board, _no_merge, record, now=now)
+    return events
+
+
+def _named(events: list[Event], name: str) -> list[Event]:
+    return [one for one in events if one[1] == name]
+
+
+def test_conflict_at_head_fixture_keeps_the_blocker_ahead_of_the_waiting_pr() -> None:
+    """Every pass holds PR #1187 in conflict ahead of PR #1597, which turns green at 11:30."""
+    for row in _head_passes():
+        head, behind = row["snapshots"]
+        assert (head["number"], head["mergeable"]) == (1187, "CONFLICTING")
+        assert (behind["number"], behind["mergeable"]) == (1597, "MERGEABLE")
+    assert _turned_green(1597) == datetime(2026, 12, 18, 11, 30, tzinfo=UTC)
+
+
+def test_a_conflict_at_the_head_is_caught_within_fifteen_minutes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The merge pass records one flow.stalled naming the rule and both PRs within 15 minutes."""
+    events = _replay_head(FakeBoard(), tmp_path / "stalls.json", monkeypatch)
+    stalled = _named(events, "flow.stalled")
+    assert len(stalled) == 1, stalled
+    at, _, payload = stalled[0]
+    assert payload["rule"] == stall_watch.GREEN_BEHIND_BLOCKER
+    assert (payload["subject"], payload["blocked_by"]) == ("PR #1597", "PR #1187")
+    assert at - _turned_green(1597) <= timedelta(minutes=15)
+
+
+def test_a_conflict_at_the_head_files_one_lesson_then_comments(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first replay files one prio:1 lesson; a second replay with it open comments on it."""
+    board = FakeBoard()
+    first = _replay_head(board, tmp_path / "first.json", monkeypatch)
+    assert len(board.created) == 1
+    lesson = board.created[0]
+    assert lesson["title"] == stall_lesson.title(stall_watch.GREEN_BEHIND_BLOCKER)
+    assert lesson["labels"] == (stall_lesson.LABEL,)
+    assert "PR #1597" in str(lesson["body"])
+    assert len(_named(first, "flow.lesson_filed")) == 1
+    second = _replay_head(board, tmp_path / "second.json", monkeypatch)
+    assert len(board.created) == 1
+    assert [number for number, _ in board.comments] == ["9000"]
+    assert len(_named(second, "flow.lesson_commented")) == 1
