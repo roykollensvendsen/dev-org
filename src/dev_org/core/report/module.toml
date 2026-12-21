@@ -11,7 +11,7 @@ uses = [
 ]
 # What the report offers others; written down under contracts/.
 provides = [
-    { contract = "iteration-report", version = 1, form = "module", names = ["dev_org.core.report"], file = "contracts/iteration-report.md" },
+    { contract = "iteration-report", version = 1, minor = 1, form = "module", names = ["dev_org.core.report"], file = "contracts/iteration-report.md" },
 ]
 
 [maintainers]

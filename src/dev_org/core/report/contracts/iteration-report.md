@@ -11,3 +11,5 @@ that folds the log into the delivery numbers, and `write_report`,
 
 A consumer names it as `dev_org.core.report:iteration-report@1`. A change
 that breaks a consumer raises the major version (MOD-R3).
+Version 1.1 offers the printed page from `dev_org.core.report` itself. Its old
+address is gone, and no consumer used it any more (issue #2579).
