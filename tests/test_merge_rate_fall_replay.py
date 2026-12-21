@@ -107,5 +107,5 @@ def test_the_diagnosis_does_not_call_a_refused_attempt_engine_stops_early() -> N
     diagnosis = diagnose(records, since=SINCE, until=UNTIL)
     early = [f for f in diagnosis.findings if f.kind == "engine-stops-early"]
     assert not [issue for finding in early for issue in finding.issues if issue in {291, 1243}]
-    on_criteria = {issue for f in diagnosis.findings if f.kind.startswith("criteria-") for issue in f.issues}
-    assert {291, 1243} <= on_criteria
+    refused = {issue for f in diagnosis.findings if f.kind == "evidence-refused" for issue in f.issues}
+    assert {291, 1243} <= refused
