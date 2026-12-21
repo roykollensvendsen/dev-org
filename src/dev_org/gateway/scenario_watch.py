@@ -65,6 +65,13 @@ class GhCaseWatch:
         data = json.loads(done.stdout or "{}")
         return data if isinstance(data, dict) else None
 
+    def _closing_pr(self, issue: dict[str, Any]) -> dict[str, Any] | None:
+        """The first pull request that closed the issue, or None."""
+        prs = issue.get("closedByPullRequestsReferences") or []
+        if not prs:
+            return None
+        return self._view("pr", str(prs[0].get("number")), _PR_FIELDS)
+
     def observe(self, number: str) -> CaseObservation:
         """The issue's outcome and step times; pending while it is open or ``gh`` cannot answer."""
         issue = self._view("issue", number, _ISSUE_FIELDS)
@@ -72,16 +79,20 @@ class GhCaseWatch:
             return CaseObservation()
         outcome = "merged" if issue.get("stateReason") == "COMPLETED" else "refused"
         closed = _stamp(issue.get("closedAt"))
-        prs = issue.get("closedByPullRequestsReferences") or []
-        pr = self._view("pr", str(prs[0].get("number")), _PR_FIELDS) if prs else None
+        pr = self._closing_pr(issue)
         if pr is None:
             return CaseObservation(outcome=outcome, merged=closed)
-        commits = pr.get("commits") or []
-        checks = pr.get("statusCheckRollup") or []
-        return CaseObservation(
-            outcome=outcome,
-            picked=_earliest([_stamp(c.get("authoredDate")) for c in commits]),
-            pr_opened=_stamp(pr.get("createdAt")),
-            ci_green=_latest([_stamp(c.get("completedAt")) for c in checks]),
-            merged=_stamp(pr.get("mergedAt")) or closed,
-        )
+        return _from_pr(outcome, closed, pr)
+
+
+def _from_pr(outcome: str, closed: float | None, pr: dict[str, Any]) -> CaseObservation:
+    """The step times read from the pull request that closed the issue."""
+    commits = pr.get("commits") or []
+    checks = pr.get("statusCheckRollup") or []
+    return CaseObservation(
+        outcome=outcome,
+        picked=_earliest([_stamp(c.get("authoredDate")) for c in commits]),
+        pr_opened=_stamp(pr.get("createdAt")),
+        ci_green=_latest([_stamp(c.get("completedAt")) for c in checks]),
+        merged=_stamp(pr.get("mergedAt")) or closed,
+    )
