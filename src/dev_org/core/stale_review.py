@@ -34,11 +34,16 @@ def stale_reviewers(reviews: Sequence[Mapping[str, object]], head_sha: str) -> l
     for review in latest_reviews(reviews):
         if str(review.get("state") or "").upper() != "CHANGES_REQUESTED":
             continue
-        commit = str(review.get("commit_id") or "")
         user = str(review.get("user") or review.get("author") or "")
-        if head_sha and commit and commit != head_sha and user:
+        if user and _is_older(review, head_sha):
             names.append(user)
     return names
+
+
+def _is_older(review: Mapping[str, object], head_sha: str) -> bool:
+    """Whether the review was made on another commit than the head, both being known."""
+    commit = str(review.get("commit_id") or "")
+    return bool(head_sha and commit) and commit != head_sha
 
 
 def ask_again(
@@ -54,28 +59,49 @@ def ask_again(
         snapshot = dict(raw)
         out.append(snapshot)
         number, head = str(snapshot.get("number") or ""), str(snapshot.get("head_sha") or "")
-        if snapshot.get("draft") or not snapshot.get("blocking_findings") or not head:
-            continue
-        reviews = cast("Sequence[Mapping[str, object]]", _read(gateway, "pr_reviews", number) or [])
-        names = stale_reviewers(reviews, head)
+        names = _reviewers_to_wait_for(snapshot, gateway, number, head)
         if not names:
             continue
         snapshot["review_stale"] = True
-        status = _read(gateway, "pr_merge_status", number)
-        if not isinstance(status, dict) or status.get("failed_checks") or status.get("state") == "dirty":
+        if not _ready_for_review(gateway, number):
             continue
-        fresh = [name for name in names if (number, head, name) not in seen]
-        request = getattr(gateway, "request_reviewers", None)
-        if not fresh or not callable(request):
-            continue
-        try:
-            request(pr=number, reviewers=fresh)
-        except RuntimeError, OSError, ValueError:  # a refused request must not stop the pass
-            continue
-        seen.update((number, head, name) for name in fresh)
-        if record is not None:
+        fresh = _ask_once(gateway, number, [(number, head, name) for name in names], seen)
+        if fresh and record is not None:
             record("merge.review_asked_again", {"pr": number, "reviewers": fresh, "head_sha": head})
     return out
+
+
+def _reviewers_to_wait_for(
+    snapshot: Mapping[str, object], gateway: object, number: str, head: str
+) -> list[str]:
+    """The reviewers whose stale review blocks this PR; none for a draft or an unblocked PR."""
+    if snapshot.get("draft") or not snapshot.get("blocking_findings") or not head:
+        return []
+    reviews = cast("Sequence[Mapping[str, object]]", _read(gateway, "pr_reviews", number) or [])
+    return stale_reviewers(reviews, head)
+
+
+def _ready_for_review(gateway: object, number: str) -> bool:
+    """Whether the PR's status is known, with no failed check and no conflict with main."""
+    status = _read(gateway, "pr_merge_status", number)
+    return isinstance(status, dict) and not status.get("failed_checks") and status.get("state") != "dirty"
+
+
+def _ask_once(
+    gateway: object, number: str, wanted: list[tuple[str, str, str]], seen: set[tuple[str, str, str]]
+) -> list[str]:
+    """Ask the wanted reviewers not yet in ``seen``, add them to it, and return who was asked."""
+    unasked = [key for key in wanted if key not in seen]
+    fresh = [name for _, _, name in unasked]
+    request = getattr(gateway, "request_reviewers", None)
+    if not fresh or not callable(request):
+        return []
+    try:
+        request(pr=number, reviewers=fresh)
+    except RuntimeError, OSError, ValueError:  # a refused request must not stop the pass
+        return []
+    seen.update(unasked)
+    return fresh
 
 
 def _read(gateway: object, name: str, number: str) -> object:
