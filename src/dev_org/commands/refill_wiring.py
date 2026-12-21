@@ -9,12 +9,15 @@ GitHub gateway is this seam's job; the core only knows callables
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import groom_proposer
+from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.core.backlog_refill import DraftMend
 from dev_org.core.board import closed_by_body, lane_files
+from dev_org.core.quality import groom as quality_groom
+from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -25,6 +28,8 @@ if TYPE_CHECKING:
     from dev_org.gateway.github import GitHubAdapter
 
 MODULE_MAP = Path("docs/design/module-map.md")
+#: Where the quality document's function paths start from in the repository.
+SOURCE_ROOT = "src/dev_org"
 
 
 def refilling(
@@ -54,6 +59,29 @@ def _module_map() -> str:
     return MODULE_MAP.read_text(encoding="utf-8") if MODULE_MAP.exists() else ""
 
 
+def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
+    """The kept quality document's hotspot list, worst first, as the refill reads it (issue #2343)."""
+    if not doc:
+        return []
+    rows = {str(row["module"]): row for row in doc.get("modules", [])}
+    changes = {name: int(row.get("changes") or 0) for name, row in rows.items()}
+    ranked = quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
+    return [Hotspot(str(h["module"]), _complex_functions(rows[h["module"]])) for h in ranked]
+
+
+def _complex_functions(row: dict[str, Any]) -> tuple[tuple[str, str, int], ...]:
+    """Each ``path:function`` over complexity 10 split into its repository path, name and complexity."""
+    found = []
+    for entry in (row.get("complex") or {}).get("over_10", []):
+        path, _, name = str(entry["function"]).rpartition(":")
+        found.append((f"{SOURCE_ROOT}/{path}", name, int(entry["complexity"])))
+    return tuple(found)
+
+
+def _hotspots() -> list[Hotspot]:
+    return hotspots_of(quality.latest(Path.cwd()))
+
+
 def idle_refill_step(loop: service.BoardLoop, open_board: Callable[[], GitHubAdapter]) -> RefillStep:
     """The refill step on Claude Code and the GitHub board; opened at the first filing."""
 
@@ -78,7 +106,7 @@ def idle_refill_step(loop: service.BoardLoop, open_board: Callable[[], GitHubAda
         closes = sorted(closed_by_body(str(item.get("body") or "")), key=int)
         return int(closes[0]) if closes else None
 
-    source = RefillSource(ask=ask, module_map=_module_map)
+    source = RefillSource(ask=ask, module_map=_module_map, hotspots=_hotspots)
     return RefillStep(
         source=source,
         file_issue=file_issue,

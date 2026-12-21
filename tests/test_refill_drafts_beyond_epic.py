@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import json
 
+from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep, remaining_modules
-from dev_org.commands.refill_wiring import refilling
+from dev_org.commands.refill_wiring import hotspots_of, refilling
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, free_ready
 from dev_org.core.board import BoardIssue, select
 
@@ -171,3 +172,86 @@ def test_the_refill_looks_even_when_the_select_picks_something() -> None:
     assert seen == [([i.external_id for i in board()], ["src/a.py", "src/busy.py"])]
     # The pick is about to run, so the refill no longer counts it as free.
     assert {i.external_id for i in free_ready(board(), seen[0][1])} == {"8"}
+
+
+HOT = Hotspot(
+    "agents",
+    (
+        ("src/dev_org/agents/session_history.py", "render", 16),
+        ("src/dev_org/agents/session_history.py", "_parts", 12),
+    ),
+)
+BUSY_HOT = Hotspot("attempts", (("src/a.py", "_seamed_issues", 13),))
+
+
+def test_a_dry_epic_files_a_cleanup_for_the_one_free_hotspot() -> None:
+    prompts: list[str] = []
+
+    def ask(prompt: str) -> str:
+        prompts.append(prompt)
+        return answer(draft("L1 log", "src/dev_org/core/log/"))  # done on main, twice
+
+    source = RefillSource(
+        ask=ask,
+        module_map=lambda: MODULE_MAP,
+        exists_on_main=ON_MAIN.__contains__,
+        hotspots=lambda: [BUSY_HOT, HOT],
+    )
+    filed: list[Candidate] = []
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def file_issue(candidate: Candidate) -> str:
+        filed.append(candidate)
+        return str(300 + len(filed))
+
+    step = RefillStep(
+        source=source, file_issue=file_issue, emit=lambda k, p: events.append((k, p)), lanes=lambda: 2
+    )
+    assert step([epic(), ready("1", "src/a.py")]) == ["301"]
+
+    assert "agents: `render` (16) in src/dev_org/agents/session_history.py" in prompts[0]
+    (cleanup,) = filed
+    assert cleanup.title == "Clean up the complex functions in agents"
+    assert "`render` (16)" in cleanup.body
+    assert "`_parts` (12)" in cleanup.body
+    assert "behaviour is unchanged" in cleanup.body
+    assert "A test pins that behaviour" in cleanup.body
+    assert cleanup.files == frozenset({"src/dev_org/agents/session_history.py"})
+    kind, payload = events[-1]
+    assert kind == REFILL_EVENT
+    assert payload["from_hotspots"] == [cleanup.title]
+
+
+def test_no_cleanup_when_the_epics_fill_the_stock() -> None:
+    def ask(_: str) -> str:
+        return answer(
+            draft("V1 views into a folder", "src/dev_org/core/views/"),
+            draft("R1 report into a folder", "src/dev_org/core/report/"),
+        )
+
+    source = RefillSource(
+        ask=ask, module_map=lambda: MODULE_MAP, exists_on_main=ON_MAIN.__contains__, hotspots=lambda: [HOT]
+    )
+    events: list[tuple[str, dict[str, object]]] = []
+    step = RefillStep(source=source, file_issue=str, emit=lambda k, p: events.append((k, p)), lanes=lambda: 1)
+    step([epic()])
+    filed = events[-1][1]["filed"]
+    assert isinstance(filed, list)
+    assert [f["title"] for f in filed] == ["V1 views into a folder", "R1 report into a folder"]
+    assert events[-1][1]["from_hotspots"] == []
+
+
+def test_the_kept_quality_document_becomes_the_refills_hotspot_list() -> None:
+    doc = {
+        "modules": [
+            {"module": "quiet", "changes": 0, "over_10": 0, "complex": {"over_10": []}},
+            {
+                "module": "agents",
+                "changes": 4,
+                "over_10": 1,
+                "complex": {"over_10": [{"function": "agents/session_history.py:render", "complexity": 16}]},
+            },
+        ]
+    }
+    assert hotspots_of(doc) == [Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))]
+    assert hotspots_of(None) == []
