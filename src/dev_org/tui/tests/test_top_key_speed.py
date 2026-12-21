@@ -11,6 +11,7 @@ import asyncio
 import time
 from typing import TYPE_CHECKING
 
+import pytest
 from textual.widgets import DataTable
 
 from dev_org.commands.follow import follow_document
@@ -97,6 +98,7 @@ def test_five_refreshes_without_new_lines_refill_no_table(tmp_path: pathlib.Path
     assert after == before, f"{after - before} tables were refilled with nothing new"
 
 
+@pytest.mark.speed
 def test_tab_enter_esc_and_the_section_keys_each_answer_within_a_fifth_of_a_second(
     tmp_path: pathlib.Path,
 ) -> None:

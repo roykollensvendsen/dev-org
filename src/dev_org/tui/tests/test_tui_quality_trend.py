@@ -7,6 +7,7 @@ import gc
 import time
 from typing import Any
 
+import pytest
 from rich.console import Console
 from textual.widgets import DataTable, Static
 
@@ -148,6 +149,7 @@ def test_the_tab_reaches_coverage_and_then_the_trend() -> None:
     asyncio.run(run())
 
 
+@pytest.mark.speed
 def test_switching_to_coverage_and_the_trend_and_moving_rows_stays_inside_a_tenth_of_a_second() -> None:
     keys = [*TO_COVERAGE, "down", "down", "end", "home", "right", "down", "down", "end", "home", "left"]
 

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from rich.text import Text
 from textual.widgets import DataTable
 
@@ -162,6 +163,7 @@ def test_the_layer_grid_numbers_layers_and_skips_rule_rows() -> None:
     asyncio.run(run())
 
 
+@pytest.mark.speed
 def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
     keys = ["right", "right", "right", "down", "down", "end", "home", "up", "down", "left", "right"]
 

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from textual.widgets import DataTable
 
 from dev_org.tui import screens
@@ -105,6 +106,7 @@ def test_a_module_row_shows_each_measure_coloured() -> None:
     assert [key for key, _ in quality_modules.rows(doc, 14)] == ["b", "a"]
 
 
+@pytest.mark.speed
 def test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
     keys = ["right", "right", "down", "down", "end", "home", "s", "S", "down", "left", "right"]
 

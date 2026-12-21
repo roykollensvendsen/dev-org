@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from rich.style import Style
 from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
@@ -113,6 +114,7 @@ def test_the_quality_tab_summary_draws_system_and_layers() -> None:
     asyncio.run(go())
 
 
+@pytest.mark.speed
 def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second() -> None:
     # A larger real document: the commands, some 70 modules, every layer folded out.
     doc = core_quality.measure(PACKAGE / "commands", adapter=PythonAdapter())

@@ -11,6 +11,7 @@ import asyncio
 import time
 from typing import TYPE_CHECKING
 
+import pytest
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens, widgets
@@ -50,6 +51,7 @@ def _open_project(app: DevOrgTop) -> screens.ProjectScreen:
     return screen
 
 
+@pytest.mark.speed
 def test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second(tmp_path: pathlib.Path) -> None:
     app = _app(tmp_path)
 
