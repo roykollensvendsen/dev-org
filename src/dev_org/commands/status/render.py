@@ -8,6 +8,7 @@ needs beyond the model it asks the model for.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org import cli_view
@@ -17,6 +18,7 @@ from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, E
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from datetime import datetime
 
     from dev_org.core.board import BoardIssue
@@ -80,65 +82,113 @@ def _needs_you_fact(kind: str) -> str:
     return "needs you"
 
 
-def _where_suffix(  # noqa: PLR0913 - the running facts (lane, agent, node, model, pr) are one line two
-    *,
-    state: str,
-    lane: str | None,
-    agent: str | None,
-    node: str | None,
-    model: str | None,
-    pr: str | None,
-) -> str:
+@dataclass(frozen=True)
+class RunningFacts:
+    """Where a running delivery runs: its lane, agent, node, model and pull request.
+
+    The five facts always travel together from the log to line two, so they
+    are one record; each is None when the log does not journal it.
+    """
+
+    lane: str | None = None
+    agent: str | None = None
+    node: str | None = None
+    model: str | None = None
+    pr: str | None = None
+
+    def bits(self) -> list[str]:
+        """The facts the log journals, each worded as the running line shows it."""
+        worded = (
+            f"lane {self.lane}" if self.lane else None,
+            self.agent,
+            self.node,
+            self.model,
+            f"PR #{self.pr}" if self.pr else None,
+        )
+        return [bit for bit in worded if bit]
+
+
+#: No running facts: the line of a state that names no lane.
+NO_FACTS = RunningFacts()
+
+
+def _where_suffix(*, state: str, facts: RunningFacts) -> str:
     """The ``  on lane a · agent · node · model · PR`` tail of a running line (t-GH-607).
 
     Named only for the states that are actually running (never quiet/…), so the
     operator sees who is doing what and where at a glance. Each fact appears
     only when the log journals it.
     """
-    if state != "running":
-        return ""
-    bits: list[str] = []
-    if lane:
-        bits.append(f"lane {lane}")
-    if agent:
-        bits.append(agent)
-    if node:
-        bits.append(node)
-    if model:
-        bits.append(model)
-    if pr:
-        bits.append(f"PR #{pr}")
+    bits = facts.bits() if state == "running" else []
     return ("  " + " · ".join(bits)) if bits else ""
 
 
-def _in_flight_line(  # noqa: PLR0913 - the running facts (lane, agent, node, model, pr) are one line two
+def _elapsed(attempt: Attempt | None, now: datetime) -> str:
+    """How long the attempt has run, or nothing when its start is unknown."""
+    started = attempt.started_at if attempt is not None else None
+    return cli_view.duration((now - cli_view.local(started)).total_seconds()) if started else ""
+
+
+def _ended(attempt: Attempt | None) -> datetime | None:
+    """When the attempt ended, or None when it has not or is unknown."""
+    return attempt.ended_at if attempt is not None else None
+
+
+def _budget() -> str:
+    """The time one attempt may run, as the line words it."""
+    return cli_view.limit(ATTEMPT_BUDGET.total_seconds())
+
+
+def _running_line(attempt: Attempt | None, now: datetime, facts: RunningFacts) -> str:
+    where = _where_suffix(state="running", facts=facts)
+    return f"running {_elapsed(attempt, now)} of {_budget()}{where}"
+
+
+def _quiet_line(attempt: Attempt | None, now: datetime, _facts: RunningFacts) -> str:
+    return f"quiet, running {_elapsed(attempt, now)} of {_budget()}"
+
+
+def _checking_line(attempt: Attempt | None, now: datetime, _facts: RunningFacts) -> str:
+    ended = _ended(attempt)
+    waited = cli_view.age((now - cli_view.local(ended)).total_seconds()) if ended else ""
+    return f"checking{(' ' + waited) if waited else ''}: pull request open"
+
+
+def _failed_line(_attempt: Attempt | None, _now: datetime, _facts: RunningFacts) -> str:
+    return "failed"
+
+
+def _done_line(attempt: Attempt | None, _now: datetime, _facts: RunningFacts) -> str:
+    ended = _ended(attempt)
+    when = f": {cli_view.clock(ended)}" if ended else ""
+    return f"done{when}"
+
+
+#: Each state word's own writer of line two; any other state reads as done.
+_STATE_LINES: dict[str, Callable[[Attempt | None, datetime, RunningFacts], str]] = {
+    "running": _running_line,
+    "quiet": _quiet_line,
+    "checking": _checking_line,
+    "failed": _failed_line,
+    "done": _done_line,
+}
+
+
+def _in_flight_line(
     attempt: Attempt | None,
     state: str,
     *,
     now: datetime,
-    lane: str | None = None,
-    agent: str | None = None,
-    node: str | None = None,
-    model: str | None = None,
-    pr: str | None = None,
+    facts: RunningFacts = NO_FACTS,
+    **loose: str | None,
 ) -> str:
-    """Line two of an issue the log knows: running, quiet, checking, failed, done."""
-    budget = cli_view.limit(ATTEMPT_BUDGET.total_seconds())
-    started = attempt.started_at if attempt is not None else None
-    elapsed = cli_view.duration((now - cli_view.local(started)).total_seconds()) if started else ""
-    ended = attempt.ended_at if attempt is not None else None
-    where = _where_suffix(state=state, lane=lane, agent=agent, node=node, model=model, pr=pr)
-    if state == "running":
-        return f"running {elapsed} of {budget}{where}"
-    if state == "quiet":
-        return f"quiet, running {elapsed} of {budget}"
-    if state == "checking":
-        waited = cli_view.age((now - cli_view.local(ended)).total_seconds()) if ended else ""
-        return f"checking{(' ' + waited) if waited else ''}: pull request open"
-    if state == "failed":
-        return "failed"
-    when = f": {cli_view.clock(ended)}" if ended else ""
-    return f"done{when}"
+    """Line two of an issue the log knows: running, quiet, checking, failed, done.
+
+    The running facts come as one record; ``loose`` still takes them one by
+    one by name (``lane=``, ``agent=``, ...) for a caller that has no record.
+    """
+    record = RunningFacts(**loose) if loose else facts
+    return _STATE_LINES.get(state, _done_line)(attempt, now, record)
 
 
 def _gate_line(issue: BoardIssue, state: str, *, picked: str | None) -> str:
@@ -166,9 +216,8 @@ def _state_line(issue: BoardIssue, attempt: Attempt | None, state: str, view: _V
         return DIED_NO_ENDING
     if state in ("running", "quiet"):
         _live, lane, agent, node, model, pr = view.lane_facts(attempt)
-        return _in_flight_line(
-            attempt, state, now=view.now, lane=lane, agent=agent, node=node, model=model, pr=pr
-        )
+        facts = RunningFacts(lane=lane, agent=agent, node=node, model=model, pr=pr)
+        return _in_flight_line(attempt, state, now=view.now, facts=facts)
     return _gate_line(issue, state, picked=view.picked)
 
 
