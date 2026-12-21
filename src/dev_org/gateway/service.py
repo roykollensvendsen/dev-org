@@ -451,3 +451,30 @@ class GatewayService:
     def update_status(self, *, external_id: str, fields: dict[str, object]) -> None:
         """Update only the owned fields of an issue, preserving user priority."""
         self.board.update_issue(external_id, fields)
+
+    # -- work already on main (issue #2388) ----------------------------------
+
+    def merged_pr_for_commit(self, sha: str) -> str | None:
+        """The merged pull request that carries ``sha``, or None when no adapter can tell."""
+        step = self._adapter_call("merged_pr_for_commit")
+        return cast("str | None", step(sha)) if step is not None else None
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on an issue; a board that cannot comment raises."""
+        self._board_call("add_issue_comment")(external_id, body)
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Change an issue's fields, such as closing it, through the board."""
+        self.board.update_issue(external_id, fields)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Take one label off an issue; a board that cannot raises."""
+        self._board_call("remove_issue_label")(external_id, label)
+
+    def _board_call(self, name: str) -> Callable[..., None]:
+        """One call of the board adapter; a board without it raises, so the caller can say so."""
+        call = getattr(self.board, name, None)
+        if call is None:
+            msg = f"this gateway cannot {name.replace('_', ' ')}"
+            raise RuntimeError(msg)
+        return cast("Callable[..., None]", call)
