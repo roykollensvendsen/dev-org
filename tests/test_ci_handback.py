@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -15,6 +19,7 @@ from dev_org.core.ci_handback import (
     review_or_ci,
 )
 from dev_org.core.review_retry import ReviewRetry
+from dev_org.gateway.github import ci
 from dev_org.gateway.github_ci_handback import give_up_on, red_run_source
 
 HEAD = "abc123def4567890"
@@ -149,3 +154,12 @@ def test_the_work_loop_wires_the_red_ci_step() -> None:
     work.wire_steps(loop, "owner/repo")
     assert loop.review_retry is not None
     assert loop.review_retry.source.__qualname__.startswith("review_or_ci")
+
+
+def test_the_failed_job_reader_stays_in_short_steps() -> None:
+    """Every function that reads a PR's failed CI jobs stays at complexity 10 or less (issue #2365)."""
+    source = Path(ci.__file__).read_text(encoding="utf-8")
+    funcs = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    too_complex = {func.name: complexity(func) for func in funcs if complexity(func) > 10}
+    assert {"failed_check_jobs", "main_failed_logs"} <= {func.name for func in funcs}
+    assert too_complex == {}
