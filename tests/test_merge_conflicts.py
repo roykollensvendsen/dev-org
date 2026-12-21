@@ -283,6 +283,20 @@ def test_expunge_makes_no_commit_when_the_delivery_leaves_the_changelog_alone() 
     assert _CHANGELOG_EXPUNGE_SUBJECT not in subjects
 
 
+def test_expunge_keeps_a_new_code_file_named_history() -> None:
+    runner, _main_content, branch = _runner_with_a_hand_changelog_edit()
+    active = runner._active_worktree or runner.workspace  # noqa: SLF001 - the test targets the private git plumbing
+    _git(active, "reset", "--hard", "main")
+    (active / "quality").mkdir()
+    (active / "quality" / "history.py").write_text("HISTORY = []\n")
+    _git(active, "add", "quality/history.py")
+    _git(active, "commit", "-m", "feat: Add the quality history module")
+    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    assert (active / "quality" / "history.py").read_text() == "HISTORY = []\n"
+    subjects = _git_out(active, "log", "--format=%s", f"main..{branch}").splitlines()
+    assert subjects == ["feat: Add the quality history module"]
+
+
 def test_changelog_expunge_message_is_recognised_for_the_check_exemption() -> None:
     assert _is_changelog_expunge(f"{_CHANGELOG_EXPUNGE_SUBJECT}\n") is True
     assert _is_changelog_expunge("feat: Add a feature\n") is False
@@ -292,6 +306,20 @@ def test_changelog_expunge_message_is_recognised_for_the_check_exemption() -> No
 def test_message_faults_still_refuses_a_hand_changelog_edit_in_an_engine_commit() -> None:
     faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=("CHANGELOG.md",))
     assert any(fault.startswith("changelog_edited") for fault in faults)
+
+
+@pytest.mark.parametrize("name", ["CHANGELOG", "CHANGELOG.md", "CHANGES.rst", "HISTORY.txt", "NEWS", "docs/news.md"])
+def test_a_changelog_document_counts_as_a_changelog(name: str) -> None:
+    faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(name,))
+    assert any(fault.startswith("changelog_edited") for fault in faults)
+
+
+@pytest.mark.parametrize(
+    "name", ["src/dev_org/core/quality/history.py", "changes.py", "news.py", "history.json", "changelog.sh"]
+)
+def test_a_source_file_named_like_a_changelog_is_not_one(name: str) -> None:
+    faults = message_faults("feat: Add a feature\n", changed_lines=1, file_names=(name,))
+    assert not any(fault.startswith("changelog_edited") for fault in faults)
 
 
 # -- test helpers -------------------------------------------------------------
