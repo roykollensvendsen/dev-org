@@ -14,7 +14,7 @@ gives back.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -33,6 +33,24 @@ if TYPE_CHECKING:
     #: What tending the armed PRs found: an armed PR still in flight (or
     #: None), the PRs disarmed as stuck, and whether a PR merged since.
     InFlight = tuple[MergeDecision | None, set[str], bool]
+
+
+@dataclass
+class _Walk:
+    """What one arming pass knows going in and has found so far."""
+
+    waiting: MergeDecision | None
+    stuck: set[str]
+    merged_since: bool
+    main_sha: str
+    passed_over: list[str] = field(default_factory=list)
+    refused: dict[str, str] = field(default_factory=dict)
+    armed: list[tuple[PullRequest, MergeDecision]] = field(default_factory=list)
+
+    def gated_out(self, pr: PullRequest, decision: MergeDecision) -> None:
+        """Name a PR the gates refused; every PR looked at is named, not only a skipped one (issue #1604)."""
+        if self.waiting is None or self.waiting.pr != pr.number:
+            self.passed_over.append(f"#{pr.number} ({decision.reason})")
 
 
 class ArmEvery:
@@ -82,40 +100,56 @@ class ArmEvery:
         flight is the pass's answer.
         """
         waiting, stuck, merged_since = in_flight
-        passed_over: list[str] = []
-        refused: dict[str, str] = {}
-        armed: list[tuple[PullRequest, MergeDecision]] = []
+        walk = _Walk(waiting, stuck, merged_since, main_sha)
         for pr, decision in decisions:
-            if pr.number in stuck:
-                continue
-            if not decision.ok:
-                # Every PR the pass looked at is named, not only a skipped one (issue #1604).
-                in_flight_pr = waiting is not None and waiting.pr == pr.number
-                passed_over += [] if in_flight_pr else [f"#{pr.number} ({decision.reason})"]
-                continue
-            status = self._merge_status(pr)
-            if status is not None and status.stuck:
-                passed_over += self._stuck(pr, status.stuck, main_sha, refused)
-                continue
-            if self.state.shadow_active():
-                return self._shadow_round(pr, decision)
-            behind = status is not None and status.behind
-            if (merged_since or behind) and not self._rebase(pr):
-                message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
-                self._record("merge.rebase_blocked", {"pr": pr.number}, message)
-                refused[pr.number] = self._place_refused(pr)
-                continue
+            shadow = self._take(pr, decision, walk)
+            if shadow is not None:
+                return shadow
+        if not walk.armed:
+            return self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
+        return self._armed_answer(walk)
+
+    def _take(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> MergeDecision | None:
+        """Leave ``pr`` alone for the first reason that applies, in order, or arm it.
+
+        The reasons, in order: disarmed as stuck, refused by the gates, in
+        conflict or failed on GitHub, and not updated on main. In shadow mode
+        the first candidate's shadow round is returned instead of arming.
+        """
+        if pr.number in walk.stuck:
+            return None
+        if not decision.ok:
+            walk.gated_out(pr, decision)
+            return None
+        status = self._merge_status(pr)
+        if status is not None and status.stuck:
+            walk.passed_over += self._stuck(pr, status.stuck, walk.main_sha, walk.refused)
+            return None
+        if self.state.shadow_active():
+            return self._shadow_round(pr, decision)
+        if self._updated(pr, walk, behind=status is not None and status.behind):
             self._arm_one(pr, decision)
-            armed.append((pr, decision))
-        if not armed:
-            return self._none_armed(decisions, (waiting, stuck), passed_over, refused)
-        first, first_decision = armed[0]
-        if waiting is None:  # the PR in flight stays the one whose merge is written down
+            walk.armed.append((pr, decision))
+        return None
+
+    def _updated(self, pr: PullRequest, walk: _Walk, *, behind: bool) -> bool:
+        """Bring ``pr`` up to date on main when it needs it; hand it on when that is refused."""
+        if not (walk.merged_since or behind) or self._rebase(pr):
+            return True
+        message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
+        self._record("merge.rebase_blocked", {"pr": pr.number}, message)
+        walk.refused[pr.number] = self._place_refused(pr)
+        return False
+
+    def _armed_answer(self, walk: _Walk) -> MergeDecision:
+        """The pass's answer when it armed at least one PR: the first, with the pass's one message."""
+        first, first_decision = walk.armed[0]
+        if walk.waiting is None:  # the PR in flight stays the one whose merge is written down
             self.state.armed_pr = first.number
             self.state.armed_rule = self._merge_rule(first)
-        self.state.last_main_sha = main_sha or self.state.last_main_sha
-        in_flight_reason = waiting.reason if waiting is not None else ""
-        message = _pass_message(in_flight_reason, armed, passed_over, refused)
+        self.state.last_main_sha = walk.main_sha or self.state.last_main_sha
+        in_flight_reason = walk.waiting.reason if walk.waiting is not None else ""
+        message = _pass_message(in_flight_reason, walk.armed, walk.passed_over, walk.refused)
         self.state.last_action = message
         return replace(first_decision, action="arm", reason=message, pr=first.number)
 
