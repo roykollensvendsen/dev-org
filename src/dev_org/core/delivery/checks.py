@@ -16,7 +16,7 @@ import signal
 import subprocess
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.junit_results import with_failed_cases
@@ -120,8 +120,25 @@ def run_check(
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
+class CheckRunner(Protocol):
+    """Runs one check command and reports how it ended, like :func:`run_check`.
+
+    Where a check runs is the caller's choice (ADR-DEV-012): a real delivery
+    gets the sealed box of issue #2597, a test the plain process above.
+    """
+
+    def __call__(
+        self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the check; ``subprocess.TimeoutExpired`` when it outruns ``timeout``."""
+        ...
+
+
 class ChecksMixin:
     """Running the local checks and keeping their time, mixed into ``DeliveryRunner``."""
+
+    #: How one check is run; the caller of a real delivery replaces it with the sealed box.
+    check_runner: CheckRunner = staticmethod(run_check)
 
     if TYPE_CHECKING:
         engine_budget_s: int
@@ -263,7 +280,7 @@ class ChecksMixin:
         """Run one check and describe it: passed, how long it took, and its last lines."""
         started = time.monotonic()
         try:
-            done = run_check(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
+            done = self.check_runner(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
         except subprocess.TimeoutExpired as timeout:
             # A check that outran its budget is a failed check, not a
             # crash: the delivery keeps moving and the PR reports the

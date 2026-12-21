@@ -82,6 +82,19 @@ class RuntimeProfile:
         return cls(**values)  # type: ignore[arg-type]
 
 
+def limit_args(rt: RuntimeProfile) -> list[str]:
+    """The ``podman run`` arguments that enforce a profile's network, resource and privilege limits."""
+    args = ["--network", "none" if not rt.network else "default"]
+    args += ["--cpus", rt.cpu_limit, "--memory", rt.memory_limit, "--pids-limit", str(rt.pids_limit)]
+    if rt.read_only_rootfs:
+        args += ["--read-only"]
+    if rt.cap_drop_all:
+        args += ["--cap-drop", "ALL"]
+    if rt.no_new_privileges:
+        args += ["--security-opt", "no-new-privileges"]
+    return args
+
+
 class PodmanError(subprocess.CalledProcessError):
     """A podman command failed; the message includes podman's stderr.
 
@@ -151,14 +164,7 @@ class PodmanBackend:
         Path(rt.workspace).mkdir(parents=True, exist_ok=True)
         run_args: list[str] = ["run", "--detach", "--name", self._name(rt.workspace)]
         run_args += ["--volume", f"{rt.workspace}:/workspace:Z"]
-        run_args += ["--network", "none" if not rt.network else "default"]
-        run_args += ["--cpus", rt.cpu_limit, "--memory", rt.memory_limit, "--pids-limit", str(rt.pids_limit)]
-        if rt.read_only_rootfs:
-            run_args += ["--read-only"]
-        if rt.cap_drop_all:
-            run_args += ["--cap-drop", "ALL"]
-        if rt.no_new_privileges:
-            run_args += ["--security-opt", "no-new-privileges"]
+        run_args += limit_args(rt)
         run_args += [rt.image, "sleep", "infinity"]
         return self._run(run_args)
 

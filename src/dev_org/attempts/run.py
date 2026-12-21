@@ -26,11 +26,13 @@ from dev_org.attempts.records import _issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limits import LimitsError
+from dev_org.runtime.check_box import CheckBox
 from dev_org.settings import claude_code_budget as _claude_code_budget
 from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
 from dev_org.sinks import loop_journal
 from dev_org.sinks import records as _sinks
 from dev_org.sinks.records import log_store
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
@@ -237,7 +239,7 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         limits = seams._load_limits()
     except LimitsError as error:
         raise _fail(seams, run.args, run.external_id, error) from error
-    return seams.DeliveryRunner(
+    runner = seams.DeliveryRunner(
         workspace=run.workspace,
         gateway=gateway,
         engine=engine,
@@ -255,6 +257,9 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         # A request-for-changes review by the repository's owner amends the next attempt (GIT-R28).
         operator_login=run.args.repo.split("/")[0],
     )
+    # The checks run code an engine wrote: no network, no way to the hub's keys (issue #2597).
+    runner.check_runner = CheckBox(git_dir=run.workspace / ".git", forbidden=(forms.config_dir(),))
+    return runner
 
 
 def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
