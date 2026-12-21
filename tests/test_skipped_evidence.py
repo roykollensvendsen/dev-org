@@ -110,4 +110,5 @@ def test_an_attempt_held_by_a_skipped_test_is_not_an_engine_that_stopped_early()
     found = diagnose(records, since=start, until=start + timedelta(hours=1))
     kinds = {finding.kind for finding in found.findings}
     assert "engine-stops-early" not in kinds
-    assert "criteria-skipped-here" in kinds
+    # A skipped test is evidence the verdict refused (issue #2521).
+    assert "evidence-refused" in kinds

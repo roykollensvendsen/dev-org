@@ -8,8 +8,9 @@ the window clear, or says its data is missing, and never guesses.
 
 A finding names its kind (``same-test-fails``, ``engine-stops-early``,
 ``step-fails`` (issue #2236), ``ran-out-of-time``, ``repicked-with-ready-pr``, ``guard-ended-delivery``,
-``lanes-idle``, or ``criteria-<verdict>`` for an attempt its criteria's
-verdict refused), the issues and attempts it covers, and its evidence. The
+``lanes-idle``, ``evidence-refused`` for an attempt whose verdict lines
+refused its evidence (issue #2521), or ``criteria-<verdict>`` for another
+attempt its criteria's verdict left unchecked), the issues and attempts it covers, and its evidence. The
 merge side has its own kinds (issue #1623): ``merge-<rule>`` for each rule
 the stall watch's ``flow.stalled`` names, and ``merge-skipped-again`` for a
 PR the merge pass passed over for one reason on every pass. All findings
@@ -248,14 +249,14 @@ def _step_durations(
     transcripts: Transcripts,
 ) -> tuple[list[Step], list[Finding]]:
     """Steps 2 and 4: whether the engine ran out of time or stopped by itself."""
-    # A dev-org step that failed after the engine is its own finding (issue #2236).
-    unfinished = [end for end in ends if end.outcome in {"draft", "no-pr"} and not step_of(end.reason)]
+    refused, unfinished = _split_refused(ends)
     durations = _durations(records, unfinished)
     if not durations:
-        return _untimed(unfinished), []
+        return _untimed(unfinished), _evidence_refused(refused)
     early = _timed_within(unfinished, durations, below=budget_s * EARLY_SHARE)
     late = _timed_within(unfinished, durations, at_least=budget_s * LATE_SHARE)
     findings = [
+        *_evidence_refused(refused),
         *_refused_on_criteria([e for e in early if e.verdict]),
         *_stopped_early(early, durations, budget_s, transcripts.words),
         *_ran_out_of_time(late, durations, budget_s),
@@ -264,6 +265,17 @@ def _step_durations(
         2, "durations", "found" if findings else "clear", f"{len(durations)} unfinished attempts timed"
     )
     return [step2, _transcript_step(early, transcripts)], findings
+
+
+def _split_refused(ends: list[_End]) -> tuple[list[_End], list[_End]]:
+    """The unfinished ends whose evidence the verdict refused, and the rest.
+
+    A refusal is dev-org's own evidence rule whatever the time (issue #2521);
+    a dev-org step that failed after the engine is its own finding (issue #2236).
+    """
+    unfinished = [end for end in ends if end.outcome in {"draft", "no-pr"} and not step_of(end.reason)]
+    refused = [end for end in unfinished if _refusals(end)]
+    return refused, [end for end in unfinished if end not in refused]
 
 
 def _untimed(unfinished: list[_End]) -> list[Step]:
@@ -313,6 +325,36 @@ def _ran_out_of_time(late: list[_End], durations: Mapping[str, int], budget_s: i
         "durations_s": {e.attempt: durations[e.attempt] for e in late},
     }
     return [_finding("ran-out-of-time", f"{len(late)} attempts ran to the engine's time", late, evidence)]
+
+
+#: The words a verdict line uses when dev-org's evidence rules refused an
+#: attempt's evidence: a skipped test, a missing one, a test that did not
+#: change, or evidence that is a file or a sentence (issue #2521, epic #1277).
+REFUSALS = (
+    "was skipped",
+    "was not found",
+    "did not change it",
+    "is a file",
+    "is a sentence",
+    "the checks did not",
+)
+
+
+def _refusals(end: _End) -> tuple[str, ...]:
+    """The verdict lines of an end that name a refusal of its evidence."""
+    return tuple(why for why in end.why if any(words in why for words in REFUSALS))
+
+
+def _evidence_refused(refused: list[_End]) -> list[Finding]:
+    """Attempts whose evidence the verdict refused, with the lines quoted; none when none were."""
+    if not refused:
+        return []
+    evidence = {
+        "count": len(refused),
+        "lines": {e.attempt or str(e.issue): list(_refusals(e)) for e in refused},
+    }
+    summary = f"{len(refused)} attempts ended with evidence dev-org's verdict refused"
+    return [_finding("evidence-refused", summary, refused, evidence)]
 
 
 def _refused_on_criteria(refused: list[_End]) -> list[Finding]:

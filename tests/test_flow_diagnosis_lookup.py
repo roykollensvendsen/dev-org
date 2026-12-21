@@ -77,8 +77,8 @@ def test_an_attempt_refused_on_its_criteria_is_named_by_its_verdict_not_as_stopp
     )
 
     kinds = {finding.kind: finding for finding in result.findings}
-    assert kinds["criteria-not-met"].issues == (291,)
-    assert _NOT_MET in kinds["criteria-not-met"].evidence["why"]["a-t-GH-291-1"]  # type: ignore[index]
+    assert kinds["evidence-refused"].issues == (291,)
+    assert kinds["evidence-refused"].evidence["lines"]["a-t-GH-291-1"] == [_NOT_MET]  # type: ignore[index]
     assert kinds["engine-stops-early"].issues == (419,)
     assert kinds["engine-stops-early"].evidence["last_words"] == {"a-t-GH-419-3": "I stop here for now"}
 
@@ -110,4 +110,4 @@ def test_issue_diagnosed_names_the_verdict_kind_for_an_attempt_refused_on_its_cr
         read=lambda: records, board=_Board(), emit=lambda kind, data: emitted.append((kind, data))
     ).after_delivery(291)
 
-    assert [(kind, data["findings"]) for kind, data in emitted] == [(DIAGNOSED, ["criteria-not-met"])]
+    assert [(kind, data["findings"]) for kind, data in emitted] == [(DIAGNOSED, ["evidence-refused"])]
