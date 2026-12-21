@@ -80,6 +80,25 @@ def _card_column(item: dict[str, Any]) -> str:
     return ""
 
 
+def _column_names(status: dict[str, Any] | None) -> tuple[str, ...]:
+    """The board's columns: the options of its Status field, in order."""
+    return tuple(option.get("name", "") for option in (status or {}).get("options") or [])
+
+
+def _card_now(item: dict[str, Any]) -> str:
+    """The Now line of one project item, or empty when it has none."""
+    for value in (item.get("fieldValues") or {}).get("nodes") or []:
+        field = value.get("field") or {}
+        if field.get("name") == "Now":
+            return str(value.get("text") or "")
+    return ""
+
+
+def _board_card(number: str, item: dict[str, Any]) -> BoardCard:
+    """One project item as a board card: its column and its Now line."""
+    return BoardCard(number=number, column=_card_column(item), now=_card_now(item))
+
+
 class GitHubAdapter(
     GitHubCiMixin,
     ConflictReturnMixin,
@@ -337,20 +356,10 @@ query($owner: String!, $name: String!, $number: Int!) {
             status, _ = self._fields()
         except RuntimeError as error:
             raise BoardUnreadableError(str(error)) from error
-        columns = tuple(option.get("name", "") for option in (status or {}).get("options") or [])
-        cards: list[BoardCard] = []
-        for number, item in sorted(self._items().items(), key=lambda pair: int(pair[0])):
-            column = now = ""
-            for value in (item.get("fieldValues") or {}).get("nodes") or []:
-                field = value.get("field") or {}
-                if field.get("name") == "Status":
-                    column = str(value.get("name") or "")
-                elif field.get("name") == "Now":
-                    now = str(value.get("text") or "")
-            cards.append(BoardCard(number=number, column=column, now=now))
+        items = sorted(self._items().items(), key=lambda pair: int(pair[0]))
         return BoardSnapshot(
-            columns=columns,
-            cards=tuple(cards),
+            columns=_column_names(status),
+            cards=tuple(_board_card(number, item) for number, item in items),
             short_description=str(project.get("shortDescription") or ""),
         )
 
