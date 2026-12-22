@@ -37,8 +37,9 @@ def deliver(args: argparse.Namespace) -> int:
     issue = issue_arg(getattr(args, "issue", "") or None, command="deliver")
     if args.dry_run:
         # DEL-R34: the dry run makes the checks a real start makes and gives
-        # its verdict, framed ``would be refused``, while writing nothing.
-        return dry_run.deliver(issue, args.repo)
+        # its verdict, framed ``would be refused``, while writing nothing. With
+        # ``--place`` it lists every check made before renting (issue #2853).
+        return dry_run.deliver(issue, args)
     # CLI-R27 / DEL-R33: the board checks come before any lease, engine
     # session or writing, so a real refusal is the whole answer in a moment.
     stop_issue.guard_deliverable(issue, repo=args.repo)
