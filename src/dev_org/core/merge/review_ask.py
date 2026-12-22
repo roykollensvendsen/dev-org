@@ -19,6 +19,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.risk import DEFAULT_RULES_VERSION, risk_section
 
 if TYPE_CHECKING:
     from collections.abc import Callable, MutableMapping
@@ -87,10 +88,12 @@ def lift_if_reviewed(
 
 def review_comment(pr: PullRequest, reason: str) -> str:
     """The comment that says which risk rule held ``pr`` and what lets it go."""
-    rule = f"The rule that set the risk class: {pr.risk_rule}.\n\n" if pr.risk_rule else ""
+    risk = (
+        f"## Risk\n\n{risk_section(pr.risk, DEFAULT_RULES_VERSION, pr.risk_rule)}\n\n" if pr.risk_rule else ""
+    )
     return (
         f"This pull request waits for a review: {reason}.\n\n"
-        f"{rule}"
+        f"{risk}"
         "Approve it to let it merge: dev-org then takes "
         f"`{NEEDS_HUMAN_LABEL}` off itself. Taking the label off by hand does not count as a review."
     )
