@@ -18,7 +18,9 @@ in place of the real ones (GEN-R44).
 - `dispatch.py`: which node the engine runs on, this machine or a rented one
   over ssh, and the lease that keeps an issue to one delivery at a time.
 - `trajrl_place.py`: the rented TrajRL machine of `--place trajrl`, held
-  against the owner's daily spending cap.
+  against the owner's daily spending cap and the account's balance.
+- `trajrl_checks.py`: the same checks made for a dry run: it lists each with
+  its result, goes on past a refusal, and rents and reserves nothing.
 - `steps.py`: the seamed look: starts an attempt, plays the engine's due
   steps and writes each to the log. `Seams` is what the caller hands in.
 - `finish.py`: the seamed ending: push, pull request, checks, merge, clean-up.

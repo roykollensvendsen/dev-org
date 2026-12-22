@@ -9,16 +9,19 @@ import pathlib
 import signal
 import subprocess
 import sys
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.test_limits import _wire_delivery_entry
 
-from dev_org import cli, service, settings
+from dev_org import cli, hub_facts, service, settings
 from dev_org.agents import trajrl_adapter
 from dev_org.attempts import trajrl_place
+from dev_org.commands import stop_issue
 from dev_org.core.delivery import DeliveryRunner
+from dev_org.gateway.service import OperationJournal
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
@@ -61,6 +64,9 @@ def git(*words):
 if command == "sizes":
     named = here / "sizes.json"
     print(named.read_text() if named.exists() else '[{"name": "large", "per_hour": 0.04}]')
+elif command == "billing":
+    named = here / "billing.json"
+    print(named.read_text() if named.exists() else '{"balance": 100, "burn_per_hour": 0}')
 elif command == "status":
     print(json.dumps([{"name": room.name} for room in rooms.iterdir()]))
 elif command == "new":
@@ -108,6 +114,11 @@ class _SharedJournal(PostgresOperationJournal):
     def record(self, operation: object) -> None:
         assert isinstance(operation, dict)
         self.rows[str(operation["operation_key"])] = operation
+
+    def recorded(self, operation: str) -> list[dict[str, object]]:
+        today = datetime.now(UTC).date().isoformat()
+        earlier: dict[str, object] = {"operation": "spend", "day": today, "charge_usd": str(self.spent)}
+        return [row for row in (earlier, *self.rows.values()) if row["operation"] == operation]
 
     def reserve_within_cap(
         self, operation: dict[str, object], *, cap: Decimal
@@ -312,6 +323,157 @@ def test_a_machine_trajrl_names_no_price_for_is_refused_and_not_rented(
     assert "nothing runs locally instead" in said
     assert (rig.rentals(), rig.local_engines, rig.delivered) == ([], [], [])
     assert [row for row in rig.journal.rows.values() if row.get("operation") == "spend"] == []
+
+
+def _name_balance(rig: _Rig, balance: float, burn: float = 0) -> None:
+    (rig.folder / "billing.json").write_text(json.dumps({"balance": balance, "burn_per_hour": burn}))
+
+
+def _dry_run(monkeypatch: pytest.MonkeyPatch, *words: str) -> int:
+    """The command as a person types it, on a clear issue and a hub that holds everything."""
+    monkeypatch.setattr(stop_issue, "guard_deliverable", lambda *_, **__: None)
+    monkeypatch.setattr(hub_facts, "refused_attempt", lambda *_, **__: None)
+    return cli.main(["deliver", "349", "--dry-run", "--place", "trajrl", "--repo", "owner/repo", *words])
+
+
+def _states(said: str) -> dict[str, str]:
+    """Each check a dry run listed, to what it came to."""
+    listed = [line.split("  ", 1) for line in said.splitlines() if not line.startswith("dev-org")]
+    return {row[1].strip().partition(":")[0]: row[0].strip() for row in listed if len(row) > 1}
+
+
+def _nothing_happened(rig: _Rig) -> bool:
+    asked = {call[0] for call in rig.calls()} <= {"sizes", "billing"}
+    return asked and not (rig.journal.rows or rig.rows or rig.comments or rig.local_engines or rig.delivered)
+
+
+def test_a_dry_run_lists_every_check_made_before_renting(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _dry_run(monkeypatch) == 0
+    said = capsys.readouterr().out
+    assert _states(said) == dict.fromkeys(
+        [
+            "engine key",
+            "place",
+            "engine",
+            "paid runs switch",
+            "daily cap",
+            "machine size",
+            "model address",
+            "model key file",
+            "passphrase file",
+            "pinned program",
+            "sign-in date",
+            "launch policies",
+            "attempt time",
+            "hourly price",
+            "balance",
+            "spending journal",
+            "money left today",
+        ],
+        "ok",
+    )
+    assert "dev-org deliver: would deliver GH-349 on owner/repo" in said
+    assert KEY not in said
+    assert DISK_WORDS not in said
+    assert _nothing_happened(rig)
+
+
+def _no_journal(rig: _Rig, _: pytest.MonkeyPatch) -> str:
+    vars(rig)["journal"] = OperationJournal()
+    return "spending journal"
+
+
+def _low_balance(rig: _Rig, _: pytest.MonkeyPatch) -> str:
+    _name_balance(rig, 6.71)
+    return "balance"
+
+
+def _other_machine_running(rig: _Rig, _: pytest.MonkeyPatch) -> str:
+    _name_balance(rig, 6.72, burn=0.01)
+    return "balance"
+
+
+def _balance_untold(rig: _Rig, _: pytest.MonkeyPatch) -> str:
+    (rig.folder / "billing.json").write_text("signed out")
+    return "balance"
+
+
+def _no_passphrase(rig: _Rig, monkeypatch: pytest.MonkeyPatch) -> str:
+    _settings(monkeypatch, {**SETTINGS, "program": str(rig.folder / "trajrl")})
+    return "passphrase file"
+
+
+def _other_program(_: _Rig, monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setattr(trajrl_place, "ACCEPTED_SHA256", "f" * 64)
+    return "pinned program"
+
+
+def _nothing_left(rig: _Rig, _: pytest.MonkeyPatch) -> str:
+    rig.journal.spent = Decimal(2)
+    return "money left today"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _no_journal,
+        _low_balance,
+        _other_machine_running,
+        _balance_untold,
+        _no_passphrase,
+        _other_program,
+        _nothing_left,
+    ],
+)
+def test_a_dry_run_names_the_check_that_stops_the_real_run(
+    rig: _Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    change: Callable[[_Rig, pytest.MonkeyPatch], str],
+) -> None:
+    """The dry run rents nothing, exits 1 and gives the reason the real run then refuses with."""
+    stops = change(rig, monkeypatch)
+    before = dict(vars(rig.journal).get("rows", {}))
+    assert _dry_run(monkeypatch) == 1
+    said = capsys.readouterr().out
+    named = f"dev-org deliver: GH-349 would be refused: {stops}: "
+    [verdict] = [line for line in said.splitlines() if line.startswith("dev-org")]
+    assert verdict.startswith(named)
+    assert _states(said)[stops] == "stops the run"
+    assert said.splitlines()[-1] == "nothing was started"
+    assert rig.rentals() == []
+    assert vars(rig.journal).get("rows", {}) == before
+    assert rig.deliver() == 1
+    assert verdict.removeprefix(named) in capsys.readouterr().out
+    assert rig.rentals() == []
+
+
+def test_a_dry_run_names_a_missing_journal_and_a_balance_too_low_at_once(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One look shows both, so a person mends them together instead of one per run."""
+    _no_journal(rig, monkeypatch)
+    _low_balance(rig, monkeypatch)
+    assert _dry_run(monkeypatch) == 1
+    said = capsys.readouterr().out
+    states = _states(said)
+    assert (states["balance"], states["spending journal"]) == ("stops the run", "stops the run")
+    assert states["money left today"] == "not checked"
+    assert "balance is 6.71 USD" in said
+    assert "covers 168 hours of every running machine, 6.72 USD" in said
+    assert "needs the PostgreSQL operations journal" in said
+
+
+def test_a_dry_run_that_names_two_places_or_an_unknown_one_is_refused(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _dry_run(monkeypatch, "--node", "targon") == 1
+    assert "would be refused: place: --place trajrl and --node targon" in capsys.readouterr().out
+    assert _dry_run(monkeypatch, "--place", "moon") == 1
+    assert "would be refused: place: unknown place 'moon'" in capsys.readouterr().out
+    assert _nothing_happened(rig)
 
 
 @pytest.mark.parametrize("fails", [False, True])

@@ -17,15 +17,22 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import sandbox_room as room
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.sandbox_engine import RoomFiles, SandboxEngine, SandboxTimes
-from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun, _machine_name, removal
+from dev_org.agents.trajrl_adapter import COVER_HOURS, TrajrlAdapter, TrajrlRun, _machine_name, removal
 from dev_org.providers.sandbox_io import SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
-from dev_org.providers.trajrl import PINNED_SHA256, PinnedProgram, ProgramRefused, admit
+from dev_org.providers.trajrl import (
+    PINNED_SHA256,
+    PinnedProgram,
+    ProgramRefused,
+    verify_pinned,
+    verify_policies,
+    verify_sign_in,
+)
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -54,7 +61,7 @@ class Place:
     cap: Decimal
     size: str
     key_file: Path
-    passphrase_file: Path | None
+    passphrase_file: Path
     program: PinnedProgram
     model: str
     upstream: str
@@ -72,23 +79,38 @@ def _cap(table: Mapping[str, object]) -> Decimal:
     return cap
 
 
-def _program(table: Mapping[str, object]) -> PinnedProgram:
-    """Dev-org's pinned ``trajrl`` copy with its sign-in and policies, admitted or refused."""
+def _program(table: Mapping[str, object]) -> Path:
+    """The path of dev-org's ``trajrl`` copy, refused unless it is the pinned one."""
     path = Path(str(table.get("program") or "~/.local/bin/trajrl")).expanduser()
+    try:
+        verify_pinned(PinnedProgram(path=path, sha256=ACCEPTED_SHA256))
+    except (ProgramRefused, ValueError) as error:
+        raise PlaceRefused(str(error)) from error
+    return path
+
+
+def _sign_in(table: Mapping[str, object]) -> datetime:
+    """When the sign-in ends, refused when it is not told or has passed."""
     expires = table.get("sign_in_expires_at")
     if not isinstance(expires, datetime) or expires.tzinfo is None:
         msg = "set sign_in_expires_at under [trajrl] to the sign-in's last date and time, with its zone"
         raise PlaceRefused(msg)
+    try:
+        verify_sign_in(expires, now=datetime.now().astimezone())
+    except ProgramRefused as error:
+        raise PlaceRefused(str(error)) from error
+    return expires
+
+
+def _policies(table: Mapping[str, object]) -> tuple[str, ...]:
+    """The measured launch policies, refused when there is none."""
     policies = table.get("launch_policies")
     names = tuple(map(str, policies)) if isinstance(policies, list) else ()
     try:
-        program = PinnedProgram(
-            path=path, sha256=ACCEPTED_SHA256, sign_in_expires_at=expires, launch_policies=names
-        )
-        admit(program, now=datetime.now().astimezone())
-    except (ProgramRefused, ValueError) as error:
+        verify_policies(names)
+    except ProgramRefused as error:
         raise PlaceRefused(str(error)) from error
-    return program
+    return names
 
 
 def _private_file(path: Path, what: str) -> Path:
@@ -99,38 +121,100 @@ def _private_file(path: Path, what: str) -> Path:
     return path
 
 
-def _passphrase_file(table: Mapping[str, object]) -> Path | None:
-    """The file with the disk key's passphrase, when ``passphrase_file`` names one."""
+def _passphrase_file(table: Mapping[str, object]) -> Path:
+    """The file with the disk key's passphrase; nobody is there to type it when a machine starts."""
     named = table.get("passphrase_file")
-    return _private_file(Path(str(named)).expanduser(), "disk key's passphrase") if named else None
+    if not named:
+        msg = "set passphrase_file under [trajrl] to the file with the disk key's passphrase"
+        raise PlaceRefused(msg)
+    return _private_file(Path(str(named)).expanduser(), "disk key's passphrase")
 
 
-def open_place(table: Mapping[str, object], *, engine: str, model: str) -> Place:
-    """Everything a run on TrajRL needs, or ``PlaceRefused`` before anything has started."""
+def _engine(engine: str) -> str:
+    """The engine, refused unless it is the one that runs there."""
     if engine != "opencode":
         msg = f"only the opencode engine runs on trajrl, not {engine}"
         raise PlaceRefused(msg)
+    return engine
+
+
+def _go() -> str:
+    """The switch for paid runs, refused unless it is on."""
     if os.environ.get(GO_SWITCH, "") != "on":
         msg = f"a run on trajrl costs money and stays off until {GO_SWITCH}=on is set"
         raise PlaceRefused(msg)
-    cap = _cap(table)
+    return "on"
+
+
+def _size(table: Mapping[str, object]) -> str:
+    """The machine's size, refused when TrajRL has no such size."""
     size = str(table.get("size") or "large")
     if size not in SIZES:
         msg = f"unknown trajrl size {size!r}; expected one of {', '.join(SIZES)}"
         raise PlaceRefused(msg)
+    return size
+
+
+def _upstream(table: Mapping[str, object], model: str) -> str:
+    """The address the model answers at, refused when none is known."""
     upstream = str(table.get("model_url") or MODEL_HOSTS.get(model.partition("/")[0], ""))
     if not upstream:
         msg = f"no address is known for the model {model!r}: set model_url under [trajrl]"
         raise PlaceRefused(msg)
-    return Place(
-        cap=cap,
-        size=size,
-        key_file=_private_file(forms.sandbox_key_path(), "model key"),
-        passphrase_file=_passphrase_file(table),
-        program=_program(table),
-        model=model,
-        upstream=upstream,
+    return upstream
+
+
+#: One check before renting: what it is called, and the question that answers or refuses.
+type Step = tuple[str, Callable[[], Any]]
+
+
+def opening_steps(table: Mapping[str, object], *, engine: str, model: str) -> tuple[Step, ...]:
+    """The checks of the settings and the owner's files, in the order a run makes them.
+
+    A real run (``open_place``) and a dry run (``trajrl_checks``) both walk
+    this list, so a check added here is made by both.
+    """
+    return (
+        ("engine", lambda: _engine(engine)),
+        ("paid runs switch", _go),
+        ("daily cap", lambda: _cap(table)),
+        ("machine size", lambda: _size(table)),
+        ("model address", lambda: _upstream(table, model)),
+        ("model key file", lambda: _private_file(forms.sandbox_key_path(), "model key")),
+        ("passphrase file", lambda: _passphrase_file(table)),
+        ("pinned program", lambda: _program(table)),
+        ("sign-in date", lambda: _sign_in(table)),
+        ("launch policies", lambda: _policies(table)),
     )
+
+
+def place_from(found: Mapping[str, Any], *, model: str) -> Place:
+    """The place, from what every check in ``opening_steps`` answered."""
+    return Place(
+        cap=found["daily cap"],
+        size=found["machine size"],
+        key_file=found["model key file"],
+        passphrase_file=found["passphrase file"],
+        program=program_from(found),
+        model=model,
+        upstream=found["model address"],
+    )
+
+
+def program_from(found: Mapping[str, Any]) -> PinnedProgram:
+    """The program that drives a machine, from what its three checks answered."""
+    return PinnedProgram(
+        path=found["pinned program"],
+        sha256=ACCEPTED_SHA256,
+        sign_in_expires_at=found["sign-in date"],
+        launch_policies=found["launch policies"],
+    )
+
+
+def open_place(table: Mapping[str, object], *, engine: str, model: str) -> Place:
+    """Everything a run on TrajRL needs, or ``PlaceRefused`` before anything has started."""
+    steps = opening_steps(table, engine=engine, model=model)
+    return place_from({name: ask() for name, ask in steps}, model=model)
 
 
 class PaidSandbox(TrajrlAdapter):
@@ -150,13 +234,34 @@ class PaidSandbox(TrajrlAdapter):
         self._held: Reservation | None = None
         self._rooms = 0
 
+    def price(self) -> Decimal:
+        """Dollars an hour TrajRL names now for this size, or a refusal."""
+        rate = self.hourly_price(self.size)
+        if rate is None:
+            msg = f"TrajRL names no hourly price for a {self.size} machine, so none is rented"
+            raise SpendRefused(msg)
+        return rate
+
+    def covered(self, rate: Decimal) -> Decimal:
+        """The balance, refused when TrajRL would not start one more machine at ``rate`` on it."""
+        credit = self.credit()
+        if credit is None:
+            msg = "TrajRL does not say what the balance is, so no machine is rented"
+            raise SpendRefused(msg)
+        needed = (credit.burn_per_hour + rate) * COVER_HOURS
+        if credit.balance < needed:
+            msg = (
+                f"the TrajRL balance is {credit.balance} USD, and a {self.size} machine starts only when "
+                f"it covers {COVER_HOURS} hours of every running machine, {needed} USD"
+            )
+            raise SpendRefused(msg)
+        return credit.balance
+
     def hold(self, *, key: str, lifetime_s: int) -> None:
         """Reserve the next machine's worst cost at the price TrajRL names now, unless already held."""
         if self._held is None:
-            rate = self.hourly_price(self.size)
-            if rate is None:
-                msg = f"TrajRL names no hourly price for a {self.size} machine, so none is rented"
-                raise SpendRefused(msg)
+            rate = self.price()
+            self.covered(rate)
             self._held = self.guard.reserve(
                 backend=NAME,
                 key=f"{key}-{self._rooms}",
@@ -280,6 +385,21 @@ def stopped_by_signal() -> Iterator[None]:
             signal.signal(signum, handler)
 
 
+def lease_seconds(engine_s: int) -> int:
+    """How long a machine is rented for an engine that may work ``engine_s`` seconds."""
+    return engine_s + SETUP_S + GIT_S + SPARE_S
+
+
+def guard_for(journal: object, cap: Decimal) -> SpendGuard:
+    """The spending guard over ``journal``, reading the settings' own cap."""
+    return SpendGuard(journal, environ={GO_SWITCH: os.environ.get(GO_SWITCH, ""), CAP_SETTING: str(cap)})
+
+
+def in_settings_words(error: SpendRefused) -> str:
+    """The guard's refusal, naming the cap where the owner sets it."""
+    return error.reason.replace(CAP_SETTING, "[trajrl] usd_per_day")
+
+
 def build_engine(
     place: Place,
     *,
@@ -289,20 +409,17 @@ def build_engine(
     told: CostTeller,
 ) -> SandboxEngine:
     """The sandbox engine on TrajRL, its first machine held against the cap or refused."""
-    room_s = engine_s + SETUP_S
-    lease_s = room_s + GIT_S + SPARE_S
-    # The guard reads its switch and cap from a mapping: the cap here is the settings' own.
-    environ = {GO_SWITCH: os.environ.get(GO_SWITCH, ""), CAP_SETTING: str(place.cap)}
+    lease_s = lease_seconds(engine_s)
     sandbox = PaidSandbox(
         TrajrlRun(program=place.program, passphrase_file=place.passphrase_file),
-        guard=SpendGuard(journal, environ=environ),
+        guard=guard_for(journal, place.cap),
         size=place.size,
         told=told,
     )
     try:
         sandbox.hold(key=run_key, lifetime_s=lease_s)
     except SpendRefused as error:
-        raise PlaceRefused(error.reason.replace(CAP_SETTING, "[trajrl] usd_per_day")) from error
+        raise PlaceRefused(in_settings_words(error)) from error
     except ProgramRefused as error:
         raise PlaceRefused(str(error)) from error
     provider = place.model.partition("/")[0]
@@ -312,7 +429,7 @@ def build_engine(
             image="default", size=place.size, network="allow_all", lifetime_s=lease_s, cap_usd=place.cap
         ),
         command=("bash", room.ROOM_FILE, place.model, provider, place.upstream, str(engine_s)),
-        times=SandboxTimes(lease_s=lease_s, engine_s=room_s, checks_s=0, git_s=GIT_S),
+        times=SandboxTimes(lease_s=lease_s, engine_s=engine_s + SETUP_S, checks_s=0, git_s=GIT_S),
         trace=told.trace,
     )
     engine.files = RoomFiles(
