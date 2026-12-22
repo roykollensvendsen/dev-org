@@ -74,7 +74,7 @@ class _DeliveringSteer:
 
 def test_a_read_only_operator_is_refused_before_any_engine_write(monkeypatch, capsys) -> None:
     """An observer role is denied without ever calling the engine adapter."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
     evidence: list[Event] = []
@@ -92,7 +92,7 @@ def test_a_read_only_operator_is_refused_before_any_engine_write(monkeypatch, ca
 
 def test_an_unknown_role_is_refused(monkeypatch) -> None:
     """An unrecognized role falls back to read access and cannot steer."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
 
@@ -105,7 +105,7 @@ def test_an_unknown_role_is_refused(monkeypatch) -> None:
 
 def test_a_caller_outside_the_task_scope_is_refused(monkeypatch) -> None:
     """A project-scoped caller outside the task's own scope is denied."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
 
@@ -119,7 +119,7 @@ def test_a_caller_outside_the_task_scope_is_refused(monkeypatch) -> None:
 
 def test_a_caller_with_no_identity_is_refused(monkeypatch) -> None:
     """Missing identity claims are denied by default, not guessed."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
 
@@ -135,7 +135,7 @@ def test_an_authorized_operator_is_accepted_with_admission_and_consumption_evide
     monkeypatch, capsys
 ) -> None:
     """An in-scope operator's steer delivers and leaves both evidence events."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
     monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
     evidence: list[Event] = []
@@ -160,7 +160,7 @@ def test_an_authorized_operator_is_accepted_with_admission_and_consumption_evide
 
 def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monkeypatch) -> None:
     """A connection failure is named; no admission receipt is claimed."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
 
     class _Down:
         def steer(self, *, session_id: str, text: str) -> str:
@@ -182,7 +182,7 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, before any gate."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_events", lambda: None)
 
     code = cli.steer(_args())
 

@@ -65,7 +65,7 @@ def test_delivery_ended_is_false_until_cleaned_up() -> None:
 def test_a_refresh_round_reads_only_the_new_lines(tmp_path) -> None:
     """A refresh round reads only the lines added since the last round.
 
-    One ``_TraceTail`` stays in the process (one view, one read position): the
+    One ``RawTraceTail`` stays in the process (one view, one read position): the
     first round seeds from the whole pool once, and the second round is offered
     only the appended line — never the whole pool again. That is the "never the
     whole trace again" rule that keeps a refresh cheap (t-GH-769).
@@ -80,7 +80,7 @@ def test_a_refresh_round_reads_only_the_new_lines(tmp_path) -> None:
         + "\n",
         encoding="utf-8",
     )
-    tail = follow_trace._TraceTail(pool)  # noqa: SLF001 - direct helper test
+    tail = follow_trace.RawTraceTail(pool)
     rounds: list[list[str]] = []
 
     def first_refresh() -> bool:
@@ -109,7 +109,7 @@ def test_the_loop_draws_once_each_round_until_it_is_told_to_end(tmp_path) -> Non
     soon as a round answers that the view is over.
     """
     drawn: list[int] = []
-    tail = follow_trace._TraceTail(tmp_path / "none.jsonl")  # noqa: SLF001 - direct helper test
+    tail = follow_trace.RawTraceTail(tmp_path / "none.jsonl")
 
     def refresh() -> bool:
         tail.read()
@@ -159,7 +159,7 @@ def test_the_default_interval_is_the_redraw_cadence() -> None:
 
 
 def test_trace_tail_advances_and_reseeds_on_rotation(tmp_path) -> None:
-    """``_TraceTail`` reads a JSONL trace only from where it last stopped.
+    """``RawTraceTail`` reads a JSONL trace only from where it last stopped.
 
     The first read seeds from the whole pool; a later read returns only the
     appended record; a rotated (smaller) trace reseeds from the start rather
@@ -168,7 +168,7 @@ def test_trace_tail_advances_and_reseeds_on_rotation(tmp_path) -> None:
     pool = tmp_path / "follow.jsonl"
     pool.write_text(json.dumps({"event_type": "one"}) + "\n", encoding="utf-8")
 
-    tail = follow_trace._TraceTail(pool)  # noqa: SLF001 - direct helper test
+    tail = follow_trace.RawTraceTail(pool)
     assert [r["event_type"] for r in tail.read()] == ["one"]
     assert tail.read() == []  # nothing new yet
 

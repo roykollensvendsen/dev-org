@@ -299,7 +299,7 @@ def test_recorded_session_start_drives_a_row_on_a_cold_trace(tmp_path, monkeypat
     loop_tmux._record_session_start(_start())  # noqa: SLF001 - direct helper test
 
     store = InMemoryStore()
-    loaded = follow_trace._load_trace(tmp_path / "follow.jsonl", store)  # noqa: SLF001
+    loaded = follow_trace.load_trace(tmp_path / "follow.jsonl", store)
     assert loaded == 1
     row = WorkView(store=store).snapshot()[0]
     assert row["task_id"] == "t-GH-95"

@@ -102,7 +102,7 @@ def health(args: argparse.Namespace) -> int:
     merge = _merge_pass_heartbeat(now=now)
     # The newest refused delivery (t-GH-615) and last night's failed and
     # retried model calls per model (t-GH-835), read from the same trace.
-    records = service._read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    records = service.read_trace_records(service.CONFIG_DIR / "follow.jsonl")
     refusal = last_refusal(records, now=now)
     report = render(
         sessions=sessions,

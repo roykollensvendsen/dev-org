@@ -21,7 +21,7 @@ from dev_org.core.work_view import WorkView
 from dev_org.follow import text_fit
 from dev_org.follow.context import ENDS, told_by
 from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
-from dev_org.follow.trace import _load_trace, _parse_ts, _read_trace_records
+from dev_org.follow.trace import _parse_ts, load_trace, read_trace_records
 from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
@@ -151,13 +151,13 @@ def _delivery_finished(events: list[Event], stop_task: str | None) -> bool:
 
 def _recovery_trace_has_events(trace: pathlib.Path) -> bool:
     """Whether the recovery trace holds any well-formed event."""
-    return bool(_read_trace_records(trace))
+    return bool(read_trace_records(trace))
 
 
 def _trace_latest_occurred(trace: pathlib.Path) -> datetime | None:
     """The newest ``occurred_at`` of the recovery trace, or None when empty."""
     newest: datetime | None = None
-    for record in _read_trace_records(trace):
+    for record in read_trace_records(trace):
         occurred = record.get("occurred_at")
         if not occurred:
             continue
@@ -199,7 +199,7 @@ def _follow_recovery(trace: pathlib.Path, *, behind: bool) -> tuple[bool, None]:
     ``--watch`` never treats recovered trace rows as durable-bound events.
     """
     store = InMemoryStore()
-    loaded = _load_trace(trace, store)
+    loaded = load_trace(trace, store)
     if not loaded:
         message = (
             "dev-org follow: the event log is empty."
@@ -391,7 +391,7 @@ def _in_time_range(event: Event, since: datetime | None, until: datetime | None)
     return not (until and at > until)
 
 
-def _durable_events() -> list[Event] | None:
+def durable_events() -> list[Event] | None:
     """Every event in the durable log, in order; None when unreachable.
 
     The durable log (issue #90) is the authoritative history. When the

@@ -11,7 +11,7 @@ import json
 
 from dev_org import cli, settings
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
-from dev_org.service import _read_trace_records
+from dev_org.service import read_trace_records
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
@@ -54,6 +54,6 @@ def test_the_trace_reader_skips_a_torn_final_line(tmp_path) -> None:
         '{"event_type": "task.progress", "task_id": "t-GH-1", "occurred_at": "2026-12-05T09:0'
     )
 
-    records = _read_trace_records(trace)
+    records = read_trace_records(trace)
 
     assert [record["event_type"] for record in records] == ["loop.picked"]

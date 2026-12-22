@@ -37,7 +37,7 @@ def read_trace(path: pathlib.Path) -> list[Mapping[str, object]]:
     return records
 
 
-def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
+def read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
     """Every well-formed JSONL record in the trace; malformed lines are skipped."""
     records: list[dict[str, object]] = []
     try:
@@ -55,7 +55,7 @@ def _read_trace_records(trace: pathlib.Path) -> list[dict[str, object]]:
 
 
 @dataclasses.dataclass
-class _TraceTail:
+class RawTraceTail:
     """Read an appended JSONL trace only from where it stopped (t-GH-769).
 
     A refresh that keeps running as one process must not re-read the whole
@@ -65,6 +65,9 @@ class _TraceTail:
     or after the file shrank (rotated or reset), the offset is taken back to
     the start so the view seeds itself once and then only reads what is new
     from the next round. Nothing here re-reads a line it already saw.
+
+    It hands back the records as they were written; ``TraceTail`` in
+    ``trace_tail`` turns them into log records.
     """
 
     path: pathlib.Path
@@ -101,7 +104,7 @@ class _TraceTail:
         return records
 
 
-def _load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
+def load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
     """Load every JSON line of the trace into the store; return the count.
 
     A line carrying task/progress data becomes a Task (if new) and an

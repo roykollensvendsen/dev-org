@@ -97,7 +97,7 @@ def status(args: argparse.Namespace) -> int:
         overview = read_overview([], getattr(args, "repo", None))
         cli_shell.result(json.dumps(overview_document(overview)))
         return 0
-    records = service._read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    records = service.read_trace_records(service.CONFIG_DIR / "follow.jsonl")
     lines, show_hint = _overview_lines(records, getattr(args, "repo", ""))
     if show_hint:
         cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
@@ -122,12 +122,12 @@ def _watch() -> int:
     """``dev-org status --watch``: the overview as one process, drawn in place.
 
     Window 0 of the ``devorg`` session uses this (TMUX-R13): one process that
-    reads the trace only from where it stopped (``_TraceTail``), renders the
+    reads the trace only from where it stopped (``RawTraceTail``), renders the
     overview to the pane and redraws it in place on the TMUX-R12 cadence, and
     never starts a fresh ``dev-org status`` — each restart re-loading the whole
     program, the whole trace and the database (t-GH-769).
     """
-    tail = service._TraceTail(service.CONFIG_DIR / "follow.jsonl")
+    tail = service.RawTraceTail(service.CONFIG_DIR / "follow.jsonl")
     first = True
 
     def refresh() -> bool:

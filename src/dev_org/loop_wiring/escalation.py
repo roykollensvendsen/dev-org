@@ -27,7 +27,7 @@ from dev_org.core.escalation import (
     repeated_failure_case,
     standing_alarm_case,
 )
-from dev_org.follow.trace import _read_trace_records
+from dev_org.follow.trace import read_trace_records
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.sinks import records as _sinks
 
@@ -169,7 +169,7 @@ def escalation_probe(merge_snapshots: MergeSnapshots) -> EscalationProbe:
     standing alarm). A fact that cannot be read means that case is not stuck,
     so the loop never acts on a guess.
     """
-    records = _read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
+    records = read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
     now = datetime.now(UTC)
     case = repeated_failure_case(records, now=now, attempts=3)
     if case is not None:

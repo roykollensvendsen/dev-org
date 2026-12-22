@@ -50,7 +50,7 @@ def reconstruct(args: argparse.Namespace) -> int:
         raise service._log_unreadable() from None
     try:
         store = service.PostgresStore(conn)
-        records = follow_trace._read_trace_records(trace)
+        records = follow_trace.read_trace_records(trace)
         events = [
             # Each trace record names the run identity it describes (or is
             # task-scoped when it has none); reconstruction preserves that so

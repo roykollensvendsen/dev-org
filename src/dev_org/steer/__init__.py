@@ -15,7 +15,7 @@ import psycopg
 
 from dev_org import cli_errors, issued_tokens
 from dev_org.access_levels import AccessLevel, role_access_level
-from dev_org.follow.watch import _durable_events
+from dev_org.follow.watch import durable_events
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.state.models import Event
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
 __all__ = [
     "_append_steer_event",
     "_can_steer",
-    "_durable_events",
     "_in_task_scope",
     "_operator_scope",
     "_record_steer_evidence",
@@ -35,6 +34,7 @@ __all__ = [
     "_session_id_for_attempt",
     "_session_record_for_task",
     "_steer_event",
+    "durable_events",
 ]
 
 
@@ -177,7 +177,7 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
     considered, so a prior attempt's own session and scope can be selected
     (issue #193), the same rule ``_session_id_for_attempt`` applies.
     """
-    events = _durable_events()
+    events = durable_events()
     if not events:
         return None
     for event in reversed(events):

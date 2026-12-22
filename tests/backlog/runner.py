@@ -130,7 +130,7 @@ def read_trace(trace_path: Path) -> list[dict[str, object]]:
 
     The recovery trace is JSONL and a crash can leave a torn final line; a
     well-formed reader must skip it, never fail on it (the night that preceded
-    a silent loop). This mirrors ``service._read_trace_records`` so the suite
+    a silent loop). This mirrors ``service.read_trace_records`` so the suite
     and the operator's view agree on what a torn line means.
     """
     records: list[dict[str, object]] = []
