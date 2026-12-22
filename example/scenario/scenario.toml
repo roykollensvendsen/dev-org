@@ -207,6 +207,53 @@ A slice without its Expected files section; the rig must refuse it by name, not 
 """
 
 [[case]]
+key = "missing-why"
+title = "Add a function that gives the remainder of a division"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "refused"
+reason = "does not say why"
+body = """
+Short name: remainder
+
+## Acceptance criteria
+
+- [ ] 1. `remainder(7, 3)` returns 1.
+- [ ] 2. A test in `tests/test_remainder.py` shows it.
+
+## Expected files
+
+- remainder.py
+- tests/test_remainder.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "missing-criteria"
+title = "Add a function that raises a number to a power"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "refused"
+reason = "no acceptance criteria"
+body = """
+Short name: power
+
+## Why
+
+A slice without its Acceptance criteria section; nobody could tell when it is done, so the rig must refuse it.
+
+## Expected files
+
+- power.py
+- tests/test_power.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
 key = "long-title"
 title = "Add a greeting that names the user and the time of day in it."
 labels = ["type:delivery", "prio:2", "ready"]

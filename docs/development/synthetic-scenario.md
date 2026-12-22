@@ -58,6 +58,8 @@ so it needs no branch.
 | `chain-first`, `chain-second` | a dependency chain | merged, in order |
 | `too-many-criteria` | six criteria in one slice | split |
 | `missing-section` | no `## Expected files` | refused: no list of files |
+| `missing-why` | no `## Why` | refused: does not say why |
+| `missing-criteria` | no `## Acceptance criteria` | refused: no acceptance criteria |
 | `long-title` | a 61-character title | merged (the long title is only a note) |
 | `ci-only-test` | a test that only runs in CI | merged |
 | `first-attempt-fails` | a first attempt that fails | merged after a retry |

@@ -11,7 +11,7 @@ from dev_org.agents.scripted_engine import scripted_mode
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.core import scenario as core
-from dev_org.core.slice_parser import TITLE_MAX, parse_body
+from dev_org.core.slice_parser import TITLE_MAX, parse_body, parse_issue
 from dev_org.gateway import scenario_board
 from dev_org.gateway.scenario_board import GhScenarioBoard
 
@@ -106,6 +106,26 @@ def test_scenario_cases_carry_the_fault_they_name(loaded):
     files_a = parse_body(by_key["same-file-a"].body).expected_files
     files_b = parse_body(by_key["same-file-b"].body).expected_files
     assert set(files_a) & set(files_b)
+
+
+REFUSED_CASES = [
+    ("missing-why", "does not say why"),
+    ("missing-criteria", "no acceptance criteria"),
+]
+
+
+@pytest.mark.parametrize(("key", "reason"), REFUSED_CASES)
+def test_scenario_file_expects_the_refusal_by_its_reason(loaded, key, reason):
+    case = next(case for case in loaded.cases if case.key == key)
+    assert (case.outcome, case.reason) == ("refused", reason)
+
+
+@pytest.mark.parametrize(("key", "reason"), REFUSED_CASES)
+def test_refused_case_has_exactly_the_one_fault_its_reason_names(loaded, key, reason):
+    case = next(case for case in loaded.cases if case.key == key)
+    read = parse_issue(case.body, title=case.title, labels=case.labels)
+    assert [fault.words for fault in read.faults] == [reason]
+    assert not read.notes
 
 
 def test_reset_files_issues_with_labels_and_clears_old_work(loaded):
