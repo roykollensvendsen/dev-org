@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import doc_criteria
 from dev_org.core.doc_criteria import DocTarget, doc_target
 
 _CASES: dict[str, tuple[str, DocTarget | None]] = {
@@ -59,3 +64,12 @@ def test_a_criterion_names_the_same_files_and_texts(name: str) -> None:
     text, expected = _CASES[name]
 
     assert doc_target(text) == expected
+
+
+def test_every_function_of_the_document_criteria_stays_within_complexity_ten() -> None:
+    """Each function is measured the way the quality report measures it."""
+    tree = ast.parse(Path(doc_criteria.__file__).read_text(encoding="utf-8"))
+    measured = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+    assert "doc_target" in measured
+    assert {name: value for name, value in measured.items() if value > 10} == {}
