@@ -339,9 +339,16 @@ def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
         host = Host()
         async with host.run_test(size=(120, 40)) as pilot:
             tab = host.query_one(QualityTab)
+            line = tab.query_one("#quality_why")
+            before = str(line.render())
             tab.shown()
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
-            return str(tab.query_one("#quality_why").render())
+            # Wait for the drawing itself: beside the full suite a fixed wait
+            # ended before the numbers were drawn (22 December, issue #2975).
+            for _ in range(200):
+                await pilot.pause(0.05)
+                if str(line.render()) != before:
+                    break
+            return str(line.render())
 
     line = asyncio.run(drawn())
     assert "2 painful to change (state, core.board), 7 imports up the layers" in line
