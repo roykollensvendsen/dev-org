@@ -132,6 +132,33 @@ def test_record_keeps_the_whole_document_once(
     assert quality.kept_document(folder) == kept
 
 
+def test_a_module_in_the_zone_is_painful_only_when_it_changes_often(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "src" / "dev_org"
+    root.mkdir(parents=True)
+    # busy, edge, near and still are concrete and imported by three modules: the zone of pain.
+    zone = {"busy": 24, "edge": 5, "near": 4, "still": 2}
+    for name in zone:
+        (root / f"{name}.py").write_text("class Store:\n    pass\n")
+    for name in ("x", "y", "z"):
+        (root / f"{name}.py").write_text(f"from dev_org import {', '.join(zone)}\n")
+    # x changes most of all, but nothing leans on it, so it is not in the zone.
+    changes = {**zone, "x": 30}
+    commits = [{f"{name}.py"} for name, times in changes.items() for _ in range(times)]
+    monkeypatch.setattr(command, "main_commits", lambda _checkout: commits)
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.chdir(tmp_path)
+    assert command.quality_command(argparse.Namespace(json=True)) == 0
+    doc = json.loads(capsys.readouterr().out)
+    rows = {m["module"]: m for m in doc["modules"]}
+    assert (rows["busy"]["changes"], rows["still"]["changes"]) == (24, 2)
+    assert {name for name, row in rows.items() if row["painful"]} == {"busy", "edge"}
+    assert doc["system"]["zone_of_pain"] == ["busy", "edge", "near", "still"]
+    assert doc["system"]["painful"] == ["busy", "edge"]
+    assert doc["system"]["painful_count"] == 2
+
+
 def _doc(commit: str, when: str) -> dict[str, object]:
     return {"schema": quality.SCHEMA, "commit": commit, "measured_at": when, "modules": []}
 

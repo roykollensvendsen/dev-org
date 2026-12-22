@@ -7,7 +7,8 @@ over all classes; distance D from the main sequence is ``|A + I - 1|``. An
 import breaks the stable-dependencies principle (SDP) when it points to a
 module with a higher I, and the break is clear when the gap is at least
 ``CLEAR_SDP``. A module is in the zone of pain when it is stable, concrete
-and leaned on by several others.
+and leaned on by several others. It is painful when it also changes often:
+a module nobody touches costs nothing there (issue #2914).
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ PAIN_DISTANCE = 0.7
 PAIN_INSTABILITY = 0.3
 #: ... and imported by at least this many modules.
 PAIN_FAN_IN = 3
+#: A module in the zone of pain is painful from this many changes on main in the counted days.
+PAINFUL_CHANGES = 5
 
 
 @dataclass
@@ -113,6 +116,22 @@ def _in_pain(item: Stability, fan_in: int) -> bool:
     if item.distance is None or item.instability is None:
         return False
     return item.distance > PAIN_DISTANCE and item.instability < PAIN_INSTABILITY and fan_in >= PAIN_FAN_IN
+
+
+def mark_painful(doc: dict[str, Any]) -> None:
+    """Mark each module of the quality document that is in the zone of pain and changes often.
+
+    The system gets their count and names, the most changed first. It runs once
+    the module rows carry their ``changes``, which come from git, not the code.
+    """
+    rows = doc.get("modules", [])
+    for row in rows:
+        row["painful"] = bool(row.get("in_pain")) and int(row.get("changes") or 0) >= PAINFUL_CHANGES
+    worst = sorted((r for r in rows if r["painful"]), key=lambda r: (-r["changes"], r["module"]))
+    system = doc.get("system")
+    if isinstance(system, dict):
+        system["painful"] = [r["module"] for r in worst]
+        system["painful_count"] = len(worst)
 
 
 def _breaks(out: dict[str, Stability], edges: Mapping[tuple[str, str], int], blind: set[str]) -> None:
