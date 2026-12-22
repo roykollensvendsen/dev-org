@@ -24,7 +24,9 @@
 ## How it was checked
 
 <!-- Only what CI cannot show: each new test by name, seen red before green;
-     anything skipped or not run, and why. -->
+     anything skipped or not run, and why. When the issue names a command
+     under "How to try it", write that command and, in a code block, the
+     first lines it printed. -->
 
 ## The details, for whoever maintains this
 
