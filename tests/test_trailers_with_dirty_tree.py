@@ -124,3 +124,22 @@ def test_a_clean_tree_writes_no_kept_event(workspace: pathlib.Path) -> None:
 
     assert "Issue: #77" in _git(workspace, "log", "-1", "--format=%B")
     assert not [event for event in events if event["event_type"] == "delivery.uncommitted_kept"]
+
+
+def test_a_commit_with_only_some_trailers_gets_all_five_once(workspace: pathlib.Path) -> None:
+    """An engine that cannot know its attempt or session leaves those out; dev-org adds them."""
+    runner = _runner(workspace)
+    _git(workspace, "checkout", "-b", BRANCH)
+    written = "docs: Add one\n\nThe reason.\n\nIssue: #77\nEngine: claude-code\nModel: some-model\n"
+    (workspace / "docs" / "one.md").write_text("one\n")
+    _git(workspace, "add", "docs/one.md")
+    _git(workspace, "commit", "-m", written)
+
+    runner.write_trailers(BRANCH, [])
+
+    text, _, trailers = _git(workspace, "log", "-1", "--format=%B").strip().rpartition("\n\n")
+    assert text == "docs: Add one\n\nThe reason."
+    lines = trailers.splitlines()
+    assert [line.partition(":")[0] for line in lines] == ["Issue", "Attempt", "Engine", "Model", "Session"]
+    assert lines[1] == "Attempt: att-1"
+    assert lines[4] == f"Session: {runner.session_id}"
