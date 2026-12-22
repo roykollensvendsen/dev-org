@@ -1,4 +1,4 @@
-"""Read each open pull request's checks and conflicts for the stall watch (issue #2677).
+"""Read what the stall watch is handed: pull request facts and running attempts (issues #2677, #2682).
 
 GitHub's list of open pull requests says neither whether the checks passed nor
 whether a pull request conflicts with main, so the stall watch, whose rules
@@ -9,20 +9,36 @@ pass's snapshots under the names the watch reads: ``checks``, ``check_runs``,
 
 A fact that cannot be read is left out, so no rule judges the pull request on
 it, and the others are still read.
+
+The watch also names an attempt still recorded as running after its issue was
+closed. The attempts are read from the loop's own trace, and each one's issue
+state from the board. When either cannot be read the answer is None, never an
+empty list, so the watch does not take a failed read for work that has ended.
 """
 
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING
+import json
+import logging
+import os
+import re
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.pr_risk import label_names
+from dev_org.follow.trace import _DELIVERY_ENDS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
 
     from dev_org.gateway.github import GitHubAdapter
+
+_LOG = logging.getLogger(__name__)
 
 #: The conclusions of a check that has finished; any other word means it still runs.
 _FINISHED = frozenset(
@@ -111,3 +127,136 @@ def _check_facts(status: Mapping[str, object], conclusions: Mapping[str, str]) -
         return {"checks": "FAILURE", "check_runs": runs}
     # Green counts as able to merge, so it is not said while the conflict is unknown.
     return {"checks": "SUCCESS"} if _known(status) else {}
+
+
+#: How far back an attempt may have started. The trace keeps attempts from
+#: weeks ago that never wrote an end; they are lost records, not stalls.
+WINDOW = timedelta(hours=24)
+
+_UNREADABLE = (OSError, HTTPException, ValueError, LookupError, TypeError, AttributeError, RuntimeError)
+
+
+class IssueReader(Protocol):
+    """What this module needs of the board: one issue with its ``state``."""
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """The issue's facts, read from the board."""
+        ...
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """One attempt as the trace shows it: its issue, its start, and whether it still runs."""
+
+    id: str
+    issue: int
+    started_at: datetime
+    running: bool = True
+
+
+def _dates(since: datetime, now: datetime) -> tuple[bytes, ...]:
+    """Every UTC date a record from ``since`` until just after ``now`` can carry."""
+    first = since.astimezone(UTC).date()
+    days = (now.astimezone(UTC).date() - first).days + 2
+    return tuple(str(first + timedelta(days=n)).encode() for n in range(days))
+
+
+def _parsed(line: bytes) -> dict[str, object]:
+    """The record one trace line holds; empty when it holds none."""
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def _moment(record: dict[str, object]) -> datetime | None:
+    """When the record happened, or None when it does not say."""
+    try:
+        moment = datetime.fromisoformat(str(record.get("occurred_at")))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+class RunningAttempts:
+    """The attempts one trace shows as running, read again only where the file grew.
+
+    The trace is well over 100 MB and the merge pass runs every two minutes,
+    so each read takes only the lines appended since the last one.
+    """
+
+    def __init__(self, path: Path) -> None:
+        """Nothing read yet; the first :meth:`read` goes through the whole file once."""
+        self.path = path
+        self._offset = 0
+        self._attempts: dict[str, Attempt] = {}
+
+    def read(self, now: datetime) -> list[Attempt]:
+        """The attempts started within the window that have not ended; raises when the trace is unreadable."""
+        since = now - WINDOW
+        dates = _dates(since, now)
+        with self.path.open("rb") as handle:
+            if os.fstat(handle.fileno()).st_size < self._offset:  # rotated or cut short
+                self._offset, self._attempts = 0, {}
+            handle.seek(self._offset)
+            for line in handle:
+                if not line.endswith(b"\n"):
+                    break  # still being written: the next read takes it whole
+                self._offset += len(line)
+                if any(date in line for date in dates):
+                    self._take(_parsed(line))
+        self._attempts = {key: a for key, a in self._attempts.items() if a.started_at >= since}
+        return [attempt for attempt in self._attempts.values() if attempt.running]
+
+    def _take(self, record: dict[str, object]) -> None:
+        """Note the attempt a record names, and end its issue's attempts when the delivery ended."""
+        found = re.fullmatch(r"t-GH-(\d+)", str(record.get("task_id") or ""))
+        if found is None:
+            return
+        issue = int(found.group(1))
+        self._note(record, issue)
+        if record.get("event_type") in _DELIVERY_ENDS:
+            for key, attempt in self._attempts.items():
+                if attempt.issue == issue:
+                    self._attempts[key] = replace(attempt, running=False)
+
+    def _note(self, record: dict[str, object], issue: int) -> None:
+        """Remember an attempt from the first record that names it."""
+        named, moment = str(record.get("attempt_id") or ""), _moment(record)
+        if named and moment:
+            self._attempts.setdefault(named, Attempt(named, issue, moment))
+
+
+def running_lanes(
+    attempts: RunningAttempts, board: IssueReader, now: datetime | None = None
+) -> list[dict[str, object]] | None:
+    """Each running attempt with its issue's state, as the stall watch reads them; None when unreadable."""
+    try:
+        running = attempts.read(now or datetime.now(UTC))
+        states = {issue: _issue_state(board, issue) for issue in {a.issue for a in running}}
+    except _UNREADABLE as error:
+        _LOG.warning("the running attempts cannot be read for the stall watch: %s", error)
+        return None
+    return [
+        {
+            "issue": attempt.issue,
+            "attempt": attempt.id,
+            "state": "running",
+            "issue_state": states[attempt.issue],
+            "started_at": attempt.started_at.isoformat(),
+        }
+        for attempt in running
+    ]
+
+
+def _issue_state(board: IssueReader, issue: int) -> str:
+    """The issue's state on the board; an answer without one counts as unreadable."""
+    state = str(board.read_issue(str(issue)).get("state") or "")
+    if not state:
+        msg = f"the board gave no state for issue #{issue}"
+        raise ValueError(msg)
+    return state
+
+
+__all__ = ["WINDOW", "Attempt", "IssueReader", "RunningAttempts", "running_lanes", "with_stall_facts"]

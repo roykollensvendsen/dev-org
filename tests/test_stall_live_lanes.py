@@ -1,0 +1,203 @@
+"""The running loop names an attempt left on a closed issue (issue #2682, epic #1605).
+
+On 18 Dec issue #1600 showed as running for 514 minutes after it was closed.
+The rule for that worked when a test handed it the running attempts, but the
+loop's own merge pass never did. These tests go through the live entry, and
+through the merge pass the loop builds, with a trace and a fake board.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org import settings
+from dev_org.core import merge_pass as core_merge_pass
+from dev_org.core.stall import watch as stall_watch
+from dev_org.loop_wiring import merge_pass, stall_facts
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+NOW = datetime.now(UTC)
+ATTEMPT = "a-t-GH-1600-1"
+Event = tuple[str, dict[str, object]]
+
+
+@pytest.fixture(autouse=True)
+def _own_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr(core_merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+
+
+def _record(kind: str, issue: int, at: datetime, attempt: str = "") -> str:
+    """One line of the loop's trace."""
+    record = {"event_type": kind, "task_id": f"t-GH-{issue}", "occurred_at": at.isoformat()}
+    return json.dumps(record | ({"attempt_id": attempt} if attempt else {})) + "\n"
+
+
+def _started(issue: int, minutes_ago: int = 30) -> str:
+    return _record("session.started", issue, NOW - timedelta(minutes=minutes_ago), f"a-t-GH-{issue}-1")
+
+
+class Board:
+    """The fake board: each issue's state, or a failure to answer."""
+
+    def __init__(self, **_connection: object) -> None:
+        self.states = {"1600": "closed", "1700": "open"}
+        self.down = False
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        if self.down:
+            msg = "github api GET -> 502"
+            raise RuntimeError(msg)
+        return {"state": self.states[external_id]}
+
+
+def _nothing(_snapshots: object) -> SimpleNamespace:
+    return SimpleNamespace(reason="nothing to merge")
+
+
+def _named(events: list[Event], name: str) -> list[dict[str, object]]:
+    return [payload for event, payload in events if event == name]
+
+
+def test_the_live_entry_names_an_attempt_on_a_closed_issue_once(tmp_path: Path) -> None:
+    """Two passes 10 minutes apart give one stall with the rule, the issue and the attempt."""
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(_started(1600), encoding="utf-8")
+    attempts, events = stall_facts.RunningAttempts(trace), []
+    for now in (NOW, NOW + timedelta(minutes=10)):
+        live = stall_watch.LiveFacts(stall_facts.running_lanes(attempts, Board(), now), now)
+        stall_watch.watched_pass([], object(), _nothing, lambda e, p: events.append((e, p)), live)
+    stalls = _named(events, "flow.stalled")
+    assert len(stalls) == 1
+    found = {key: stalls[0][key] for key in ("rule", "subject", "attempt", "age_seconds")}
+    assert found == {
+        "rule": "lane-on-closed-issue",
+        "subject": "issue #1600",
+        "attempt": ATTEMPT,
+        "age_seconds": 600,
+    }
+
+
+class Loop:
+    """The merge pass the loop builds, over a fake board, a real trace and a remembered clock."""
+
+    def __init__(self, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.trace, self.memory = folder / "follow.jsonl", folder / "stalls.json"
+        self.board, self.events = Board(), []
+        self.lanes: list[object] = []
+        key = folder / "app.pem"
+        key.write_text("a fake key", encoding="utf-8")
+        service = SimpleNamespace(run_once=_nothing, on_event=lambda e, p: self.events.append((e, p)))
+        for name, value in {
+            "GitHubAdapter": lambda **_: self.board,
+            "MergeService": lambda **_: service,
+            "MergeStateStore": lambda: None,
+            "loop_merge_snapshots": lambda _adapter: [],
+        }.items():
+            monkeypatch.setattr(merge_pass, name, value)
+        monkeypatch.setattr(settings, "CONFIG_DIR", folder)
+        monkeypatch.setattr(settings, "PEM_FILE", key)
+        monkeypatch.setattr(settings, "read_key", lambda _name: "1")
+        self._note_lanes(monkeypatch, stall_watch.watch_pass)
+        self.run = merge_pass.loop_merge_pass(
+            "o/r", gateway_type=lambda **_: SimpleNamespace(), delivery_running=lambda _issue: False
+        )
+
+    def _note_lanes(self, monkeypatch: pytest.MonkeyPatch, real: Callable[..., str]) -> None:
+        def noting(*args: object) -> str:
+            self.lanes.append(args[-1])
+            return real(*args)
+
+        monkeypatch.setattr(stall_watch, "watch_pass", noting)
+
+    def ten_minutes_pass(self) -> None:
+        """Move every remembered start 10 minutes back, as if that time had gone by."""
+        memory = json.loads(self.memory.read_text(encoding="utf-8"))
+        for entry in memory.values():
+            entry["since"] = (datetime.fromisoformat(entry["since"]) - timedelta(minutes=10)).isoformat()
+        self.memory.write_text(json.dumps(memory), encoding="utf-8")
+
+
+@pytest.fixture
+def loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Loop:
+    return Loop(tmp_path, monkeypatch)
+
+
+def test_the_loops_merge_pass_hands_over_each_running_attempt_with_its_issue_state(loop: Loop) -> None:
+    """Both running attempts reach the watch with their states; only the closed issue stalls."""
+    loop.trace.write_text(_started(1600) + _started(1700), encoding="utf-8")
+    loop.run()
+    loop.ten_minutes_pass()
+    loop.run()
+    for lanes in loop.lanes:
+        assert [(lane["issue"], lane["attempt"], lane["issue_state"]) for lane in lanes] == [
+            (1600, ATTEMPT, "closed"),
+            (1700, "a-t-GH-1700-1", "open"),
+        ]
+    assert [p["subject"] for p in _named(loop.events, "flow.stalled")] == ["issue #1600"]
+
+
+def _board_down(loop: Loop) -> None:
+    loop.board.down = True
+
+
+def _trace_gone(loop: Loop) -> None:
+    loop.trace.unlink()
+
+
+@pytest.mark.parametrize("break_it", [_board_down, _trace_gone])
+def test_an_unreadable_fact_keeps_the_pass_and_the_open_stall(
+    loop: Loop, break_it: Callable[[Loop], None]
+) -> None:
+    """The pass gives its usual reason and the stall stays open, until a read shows the attempt ended."""
+    loop.trace.write_text(_started(1600), encoding="utf-8")
+    loop.run()
+    loop.ten_minutes_pass()
+    usual = loop.run()
+    break_it(loop)
+    assert loop.run() == usual == "nothing to merge"
+    assert loop.lanes[-1] is None
+    assert _named(loop.events, "flow.unstalled") == []
+    assert [s["subject"] for s in stall_watch.open_stalls(NOW)] == ["issue #1600"]
+
+    loop.board.down = False
+    loop.trace.write_text(_started(1600) + _record("delivery.ended", 1600, NOW), encoding="utf-8")
+    loop.run()
+    assert [p["subject"] for p in _named(loop.events, "flow.unstalled")] == ["issue #1600"]
+
+
+def test_an_unreadable_pass_never_turns_a_young_break_into_a_stall(loop: Loop) -> None:
+    """A break not yet past its limit keeps its start, but only a real read can call it a stall."""
+    loop.trace.write_text(_started(1600), encoding="utf-8")
+    loop.run()
+    loop.ten_minutes_pass()
+    loop.board.down = True
+    loop.run()
+    assert _named(loop.events, "flow.stalled") == []
+    loop.board.down = False
+    loop.run()
+    assert len(_named(loop.events, "flow.stalled")) == 1
+
+
+def test_the_reader_follows_a_growing_trace_and_leaves_out_ended_and_old_attempts(tmp_path: Path) -> None:
+    """Only whole new lines are read; an ended attempt, a late record of it and a lost one stay out."""
+    trace = tmp_path / "follow.jsonl"
+    late = _record("session.usage", 1600, NOW, ATTEMPT)
+    trace.write_text("not json\n" + _started(1600) + _started(1500, 60 * 48) + late[:20], encoding="utf-8")
+    attempts = stall_facts.RunningAttempts(trace)
+    assert [a.id for a in attempts.read(NOW)] == [ATTEMPT]
+
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write(late[20:] + _record("loop.delivered", 1600, NOW) + late)
+    assert attempts.read(NOW) == []
+
+    trace.write_text(_started(1700), encoding="utf-8")  # rotated: shorter than before
+    assert [a.issue for a in attempts.read(NOW)] == [1700]

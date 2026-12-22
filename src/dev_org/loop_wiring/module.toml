@@ -3,7 +3,8 @@
 # holds the escalation glue and the tmux tick with its window commands (issue #2035),
 # and the merge pass, blockage check, split proposals and start-up clean-up
 # (issue #2095), and the facts the stall watch reads (issue #2677, which needs the
-# label names from dev_org.core.labels); the escalation rules stay in core/escalation.py.
+# label names from dev_org.core.labels), with the running attempts it is handed from
+# the loop's trace (issue #2682); the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
 
