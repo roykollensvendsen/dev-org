@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 import shlex
 import subprocess
 import tempfile
@@ -24,8 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-#: The branch every pull request's pictures are pushed to.
-BRANCH = "pr-shots"
+from dev_org.gateway.pr_shots_text import BRANCH, Comparison, comment_body, missing_body
+
 #: A pull request that changes a file under this folder gets pictures.
 VIEW_FOLDER = "src/dev_org/tui/"
 
@@ -36,9 +35,6 @@ FAILURES = (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyEr
 #: Every optional dependency is installed, because importing ``dev_org.state``
 #: needs the database driver; without it main drew nothing (issue #1844).
 PYTHON = ("uv", "run", "--all-extras", "python")
-
-#: A line that names a Python error, such as ``ModuleNotFoundError: ...``.
-ERROR_LINE = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception)\b")
 
 Runner = Callable[[Sequence[str], Path], None]
 Trace = Callable[[dict[str, object]], None]
@@ -73,14 +69,6 @@ def take(checkout: Path, out: Path, runner: Runner) -> dict[str, bytes]:
     return {p.stem: p.read_bytes() for p in sorted(out.glob("*.svg"))}
 
 
-@dataclass(frozen=True)
-class Comparison:
-    """The screens whose pictures differ, and those that are the same."""
-
-    changed: tuple[str, ...]
-    unchanged: tuple[str, ...]
-
-
 def compare(before: Mapping[str, bytes], after: Mapping[str, bytes]) -> Comparison:
     """Sort the screens into changed and unchanged, by their pictures' bytes."""
     names = list(dict.fromkeys([*before, *after]))
@@ -91,53 +79,6 @@ def compare(before: Mapping[str, bytes], after: Mapping[str, bytes]) -> Comparis
 def folder_for(pr: str, head: str) -> str:
     """The folder on the pictures branch for one head of one pull request."""
     return f"pr-{pr.removeprefix('#')}/{head[:12]}"
-
-
-def raw_url(repo: str, path: str) -> str:
-    """The raw address of a picture; ``sanitize`` makes GitHub serve an SVG as an image."""
-    return f"https://raw.githubusercontent.com/{repo}/{BRANCH}/{path}?sanitize=true"
-
-
-def comment_body(repo: str, folder: str, head: str, comparison: Comparison) -> str:
-    """The comment: changed screens side by side, unchanged ones only named.
-
-    When no screen changed, the comment is one line with no pictures (issue #1422).
-    """
-    if not comparison.changed:
-        names = ", ".join(comparison.unchanged)
-        return f"No screen of the view changed at {head[:12]}: {names} look the same before and after.\n"
-    lines = [f"### Pictures of the view at {head[:12]}", ""]
-    lines += ["| Screen | Before | After |", "| --- | --- | --- |"]
-    for name in comparison.changed:
-        before = f"![{name} before]({raw_url(repo, f'{folder}/before/{name}.svg')})"
-        after = f"![{name} after]({raw_url(repo, f'{folder}/after/{name}.svg')})"
-        lines.append(f"| {name} | {before} | {after} |")
-    if comparison.unchanged:
-        lines += ["", "Unchanged: " + ", ".join(comparison.unchanged) + "."]
-    return "\n".join(lines) + "\n"
-
-
-def missing_body(head: str, reason: str) -> str:
-    """The comment that says the pictures are missing, and why.
-
-    The missing piece is named in one line first, before the full reason
-    with its traceback (issue #1844).
-    """
-    return (
-        f"### Pictures of the view at {head[:12]} are missing\n\n"
-        f"**Missing:** {missing_piece(reason)}\n\n"
-        f"This pull request changes the view, but its pictures could not be taken:\n\n"
-        f"```\n{reason}\n```\n"
-    )
-
-
-def missing_piece(reason: str) -> str:
-    """The one line of a failure that names what is missing: its last error line."""
-    lines = [line.strip() for line in reason.splitlines() if line.strip()]
-    errors = [line for line in lines if ERROR_LINE.match(line)]
-    if errors:
-        return errors[-1]
-    return lines[-1] if lines else "an unknown failure"
 
 
 @dataclass(frozen=True)

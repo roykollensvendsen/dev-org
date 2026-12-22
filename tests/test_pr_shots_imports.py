@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.gateway import pr_shots
+from dev_org.gateway import pr_shots, pr_shots_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,12 +38,12 @@ def test_a_failed_picture_comment_names_the_missing_piece_first() -> None:
         "    import psycopg\n"
         "ModuleNotFoundError: No module named 'psycopg'"
     )
-    body = pr_shots.missing_body("a" * 40, reason)
+    body = pr_shots_text.missing_body("a" * 40, reason)
     lines = [line for line in body.splitlines() if line]
     assert lines[1] == "**Missing:** ModuleNotFoundError: No module named 'psycopg'"
     assert body.index("**Missing:**") < body.index("Traceback")
 
 
 def test_a_one_line_failure_is_named_as_it_is() -> None:
-    assert pr_shots.missing_piece("OSError: no space left") == "OSError: no space left"
-    assert pr_shots.missing_piece("") == "an unknown failure"
+    assert pr_shots_text.missing_piece("OSError: no space left") == "OSError: no space left"
+    assert pr_shots_text.missing_piece("") == "an unknown failure"
