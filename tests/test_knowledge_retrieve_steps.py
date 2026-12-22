@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.knowledge import KnowledgeMemory, ScopeRefusedError
+from dev_org.knowledge import memory as memory_module
 from dev_org.state.models import KnowledgeRecord
 from dev_org.state.store import InMemoryStore
 
@@ -93,3 +96,11 @@ def test_a_project_outside_the_scope_is_refused_before_any_lesson_is_read() -> N
         )
 
     assert str(refused.value) == "project p-2 is outside this worker's scope"
+
+
+def test_no_function_that_keeps_lessons_is_over_complexity_ten() -> None:
+    path = Path(memory_module.__file__)
+    functions = PythonAdapter().read(path.parents[3], path).functions
+
+    assert functions, "the measure found no function to judge"
+    assert {f.name: f.complexity for f in functions if (f.complexity or 0) > 10} == {}

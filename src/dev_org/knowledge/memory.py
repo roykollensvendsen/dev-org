@@ -117,6 +117,23 @@ def _next_id(counter: int) -> str:
     return f"k-{counter}"
 
 
+def _refuse_foreign_project(project_id: str | None, authorized_projects: frozenset[str]) -> None:
+    """Refuse a named project the worker is not authorized for; naming none is allowed (A56)."""
+    if project_id is not None and project_id not in authorized_projects:
+        msg = f"project {project_id} is outside this worker's scope"
+        raise ScopeRefusedError(msg)
+
+
+def _of_roles(records: list[KnowledgeRecord], roles: frozenset[str]) -> list[KnowledgeRecord]:
+    """The lessons shared by any of the roles, in the order given."""
+    return [r for r in records if r.scope == "role" and r.role_id in roles]
+
+
+def _of_project(records: list[KnowledgeRecord], project_id: str | None) -> list[KnowledgeRecord]:
+    """The lessons of the project and of its components, in the order given."""
+    return [r for r in records if r.scope in ("project", "component") and r.project_id == project_id]
+
+
 class KnowledgeMemory:
     """Register and fetch scoped experience records through the durable store."""
 
@@ -167,23 +184,12 @@ class KnowledgeMemory:
         project record is unavailable outside the project. Refuted experience
         is omitted from standard retrieval while history stays in the store.
         """
-        if project_id is not None and project_id not in authorized_projects:
-            msg = f"project {project_id} is outside this worker's scope"
-            raise ScopeRefusedError(msg)
-        all_records = self.store.all_knowledge_records()
-        role_records = [
-            r for r in all_records if r.scope == "role" and r.role_id in roles and r.status != "refuted"
-        ]
-        project_records = [
-            r
-            for r in all_records
-            if r.scope in ("project", "component") and r.project_id == project_id and r.status != "refuted"
-        ]
-        organization_records = [r for r in all_records if r.scope == "organization" and r.status != "refuted"]
+        _refuse_foreign_project(project_id, authorized_projects)
+        standing = [r for r in self.store.all_knowledge_records() if r.status != "refuted"]
         retrieval = KnowledgeRetrieval(
-            role_records=role_records,
-            project_records=project_records,
-            organization_records=organization_records,
+            role_records=_of_roles(standing, roles),
+            project_records=_of_project(standing, project_id),
+            organization_records=[r for r in standing if r.scope == "organization"],
         )
         retrieval.apply_conflicts()
         return retrieval
