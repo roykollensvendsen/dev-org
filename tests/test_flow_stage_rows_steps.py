@@ -9,14 +9,18 @@ can be separate steps without the table changing (issue #2788).
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from dev_org import cli_view
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import flow as flow_module
 from dev_org.commands.flow import _print_stages
 
 _NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
 _YESTERDAY = _NOW - timedelta(days=1)
+_LIMIT = 10
 
 _COMPLETE = [
     {
@@ -100,3 +104,21 @@ def test_the_stage_table_keeps_every_printed_row(
         "",
     ]
     assert printed.err == ""
+
+
+def _too_complex(path: Path) -> dict[str, int]:
+    """The functions in one file over the limit, counted the way the quality report counts them."""
+    facts = PythonAdapter().read(path.parent, path)
+    counts = {f.name: f.complexity or 0 for f in facts.functions or ()}
+    return {name: count for name, count in counts.items() if count > _LIMIT}
+
+
+def test_no_step_of_the_command_grows_past_complexity_ten(tmp_path: Path) -> None:
+    """Every function of the command is within the limit, and one that is not would be named."""
+    command = Path(flow_module.__file__)
+    branches = "".join(f"    if x == {n}:\n        return {n}\n" for n in range(_LIMIT))
+    grown = tmp_path / "grown.py"
+    grown.write_text(f"{command.read_text(encoding='utf-8')}\n\ndef grown(x):\n{branches}", encoding="utf-8")
+
+    assert _too_complex(command) == {}
+    assert _too_complex(grown) == {"grown": _LIMIT + 1}

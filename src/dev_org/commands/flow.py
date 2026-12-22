@@ -161,17 +161,21 @@ def _print_stage_rows(stage_rows: object, *, now: datetime) -> None:
     """The stage table, columns padded so every row lines up (CLI-E31)."""
     if not isinstance(stage_rows, list):
         return
-    rows = [row for row in stage_rows if isinstance(row, Mapping)]
-    labels = [str(row.get("label") or row.get("key") or "") for row in rows]
-    medians = [_duration_text(row.get("median_seconds")) for row in rows]
-    nows = [str(_ni(row.get("count_now")) or 0) for row in rows]
-    oldests = [_oldest_text(row.get("oldest"), now=now) for row in rows]
-    width0 = max([len("stage")] + [len(label) for label in labels])
-    width1 = max([len("median")] + [len(median) for median in medians])
-    width2 = max([len("now")] + [len(item) for item in nows])
-    cli_shell.result(f"{'stage':<{width0}}  {'median':<{width1}}  {'now':<{width2}}  oldest")
-    for label, median, count, oldest in zip(labels, medians, nows, oldests, strict=False):
+    rows = [_stage_cells(row, now=now) for row in stage_rows if isinstance(row, Mapping)]
+    table = [("stage", "median", "now", "oldest"), *rows]
+    width0, width1, width2 = (max(len(cells[column]) for cells in table) for column in range(3))
+    for label, median, count, oldest in table:
         cli_shell.result(f"{label:<{width0}}  {median:<{width1}}  {count:<{width2}}  {oldest}")
+
+
+def _stage_cells(row: Mapping[str, object], *, now: datetime) -> tuple[str, str, str, str]:
+    """One stage in words: its name, median stay, how many are in it now, and the oldest."""
+    return (
+        str(row.get("label") or row.get("key") or ""),
+        _duration_text(row.get("median_seconds")),
+        str(_ni(row.get("count_now")) or 0),
+        _oldest_text(row.get("oldest"), now=now),
+    )
 
 
 def _duration_text(value: object) -> str:
