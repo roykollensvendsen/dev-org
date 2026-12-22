@@ -22,9 +22,23 @@ deadline, deterministically.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any, get_protocol_members
+
+from tests.test_narrow_store_lifecycle import _only
 
 from dev_org.core import ReplayEvaluator, ReplayEvent
+from dev_org.core.evaluation import ReplayRecords
 from dev_org.state.models import Task
+from dev_org.state.store import (
+    AttemptStore,
+    EventStore,
+    InMemoryStore,
+    KnowledgeStore,
+    ReservationStore,
+    SessionStore,
+    TaskStore,
+    WaitConditionStore,
+)
 
 T0 = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
 
@@ -159,6 +173,29 @@ def test_baseline_and_two_successive_candidates_are_compared():
 
 
 # 4. Replay is isolated (A29) --------------------------------------------
+
+
+def test_replay_runs_on_a_store_without_sessions_or_knowledge():
+    stores: list[Any] = []
+
+    def make_store() -> Any:
+        used = (TaskStore, AttemptStore, ReservationStore, EventStore, WaitConditionStore)
+        stores.append(_only(InMemoryStore(), *used))
+        return stores[-1]
+
+    reports = ReplayEvaluator(make_store=make_store).replay(
+        events=make_events(), task=make_task(), policies=[("baseline", every(2))]
+    )
+
+    # The replay ran on the double, and measured the same as on a full store.
+    assert reports == ReplayEvaluator().replay(
+        events=make_events(), task=make_task(), policies=[("baseline", every(2))]
+    )
+    assert reports[0].wakeups_total == 1
+    assert [store.get_task("t-1").status for store in stores] == ["Ready for reprocessing"]
+    # The declared contract asks for no session or knowledge operation either.
+    unused = get_protocol_members(SessionStore) | get_protocol_members(KnowledgeStore)
+    assert not unused & get_protocol_members(ReplayRecords)
 
 
 def test_replay_touches_only_its_own_store_and_a_counting_ci_double():
