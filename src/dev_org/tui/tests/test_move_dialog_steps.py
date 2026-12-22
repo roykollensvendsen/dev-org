@@ -7,22 +7,23 @@ or a line break is caught here.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import pathlib
 import time
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import pytest
 from rich.text import Text
 from textual.widgets import Static
 
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import dialogs
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_key_speed import LIMIT, _app
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import AMBER, GREEN, MAG, RED, Machine, Session, World
-
-if TYPE_CHECKING:
-    import pathlib
 
 Piece = tuple[str, str]
 LABEL, BODY = "grey50", "grey85"
@@ -233,3 +234,17 @@ def test_the_move_window_answers_each_key_in_time(tmp_path: pathlib.Path) -> Non
     best = best_of_rounds(run, LIMIT)
     slow = {f"{i}:{KEYS[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
+
+
+def test_no_function_in_the_dialogs_is_over_ten() -> None:
+    """Each function counts at most 10, as the quality ratchet counts."""
+    tree = ast.parse(pathlib.Path(dialogs.__file__).read_text(encoding="utf-8"))
+    found = {
+        f"{owner.name}.{node.name}": complexity(node)
+        for owner in ast.walk(tree)
+        if isinstance(owner, ast.ClassDef)
+        for node in owner.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert {"MoveDialog.draw", "MoveDialog.what", "Help.compose"} <= found.keys()
+    assert {name: score for name, score in found.items() if score > 10} == {}
