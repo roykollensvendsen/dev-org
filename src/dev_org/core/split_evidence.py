@@ -234,33 +234,51 @@ def flag_split_on_evidence(
     """
     flags: list[SplitFlag] = []
     for issue in issues:
-        external_id = issue.external_id
-        if not external_id.isdigit():
+        if _is_left_alone(issue) or _was_asked_before(board, issue.external_id):
             continue
-        labels = set(issue.labels)
-        if "type:epic" in labels or issue.has_open_pr or issue.has_branch:
-            continue
-        if NEEDS_SPLIT_LABEL in labels:
-            continue
-        comments = board.issue_comments(str(external_id))
-        if any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments):
-            continue
-        history = endings.get(external_id)
-        if not history:
-            continue
-        if not split_unfinished_reasons(history):
-            continue
-        owner_run = _owner_run_of(board, external_id, history)
-        if owner_run and not history[-1].owner_run:
-            history = [*history[:-1], replace(history[-1], owner_run=owner_run)]
-        reasons = split_unfinished_reasons(history)
-        board.add_issue_label(external_id, NEEDS_SPLIT_LABEL)
-        board.remove_issue_label(external_id, READY_LABEL)
-        status = _write_evidence_ask(
-            board, external_id, reasons=reasons, owner_run=owner_run, propose=propose
-        )
-        flags.append(SplitFlag(external_id=external_id, status=status, reasons=reasons))
+        history = endings.get(issue.external_id, ())
+        if split_unfinished_reasons(history):
+            flags.append(_flag_one(board, issue.external_id, history, propose=propose))
     return flags
+
+
+def _is_left_alone(issue: BoardIssue) -> bool:
+    """Whether the issue's own facts rule a split out: no number, an epic, under way, or marked already."""
+    return (
+        not issue.external_id.isdigit()
+        or issue.has_open_pr
+        or issue.has_branch
+        or not {"type:epic", NEEDS_SPLIT_LABEL}.isdisjoint(issue.labels)
+    )
+
+
+def _was_asked_before(board: CommentBoard, external_id: str) -> bool:
+    """Whether a split note, or the answer to one, already stands on the issue (ADR-DEV-029)."""
+    comments = board.issue_comments(external_id)
+    return any(SPLIT_MARKER in comment or ANSWERED_MARKER in comment for comment in comments)
+
+
+def _flag_one(
+    board: CommentBoard,
+    external_id: str,
+    history: Sequence[AttemptEnding],
+    *,
+    propose: Callable[[str], SplitProposal | None] | None,
+) -> SplitFlag:
+    """Mark one issue for a split, take it out of the queue and write the note that says why."""
+    owner_run = _owner_run_of(board, external_id, history)
+    reasons = split_unfinished_reasons(_with_owner_run(history, owner_run))
+    board.add_issue_label(external_id, NEEDS_SPLIT_LABEL)
+    board.remove_issue_label(external_id, READY_LABEL)
+    status = _write_evidence_ask(board, external_id, reasons=reasons, owner_run=owner_run, propose=propose)
+    return SplitFlag(external_id=external_id, status=status, reasons=reasons)
+
+
+def _with_owner_run(history: Sequence[AttemptEnding], owner_run: tuple[int, ...]) -> Sequence[AttemptEnding]:
+    """The history whose newest attempt names the owner-run criteria, unless it named its own."""
+    if history[-1].owner_run:
+        return history
+    return [*history[:-1], replace(history[-1], owner_run=owner_run)]
 
 
 def _owner_run_of(board: CommentBoard, external_id: str, history: Sequence[AttemptEnding]) -> tuple[int, ...]:

@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import split_evidence
 from dev_org.core.board import BoardIssue
 from dev_org.core.split import ANSWERED_MARKER, SPLIT_MARKER, SplitFlag
 from dev_org.core.split_evidence import AttemptEnding, flag_split_on_evidence
 
+_LIMIT = 10
 _READY = frozenset({"type:delivery", "ready"})
 _BODY = "## Acceptance criteria\n\n- [ ] The export has a header.\n- [ ] The totals add up.\n"
 _OWNER_BODY = "## Acceptance criteria\n\n- [ ] The export has a header.\n- [ ] It runs on a second machine.\n"
@@ -165,3 +169,12 @@ def test_a_flagged_issue_gets_its_labels_its_note_and_its_flag(kind: str) -> Non
         ("comment 7", _NOTE_START + case.owner_lines + _NOTE_END),
         ("label 7", "needs:split"),
     ]
+
+
+def test_no_function_that_asks_for_a_split_is_over_ten() -> None:
+    path = Path(split_evidence.__file__)
+    facts = PythonAdapter().read(path.parents[2], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert "flag_split_on_evidence" in steps
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
+    assert "noqa" not in path.read_text(encoding="utf-8")
