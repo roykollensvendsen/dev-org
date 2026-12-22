@@ -222,7 +222,7 @@ class ReviewRetry:
         self._released(issue.external_id, emit)
         if sent is None:
             holds_ready_pr(issue, self.answered)
-        elif self._may_go_back(issue, sent):
+        elif not self._awaits_pick(issue, sent, started) and self._may_go_back(issue, sent):
             self._send_back(issue, sent, started, emit)
 
     def _forget(self, issue: BoardIssue, emit: Callable[[str, dict[str, object]], None]) -> None:
@@ -233,13 +233,27 @@ class ReviewRetry:
         self._released(key, emit)  # a closed PR leaves nothing for a person (issue #1822)
         holds_ready_pr(issue, self.answered)
 
+    def _awaits_pick(self, issue: BoardIssue, sent: SentBack, started: set[str]) -> bool:
+        """Whether this same conflict already released the issue and no lane has picked it yet.
+
+        On 22 December issue #2854 was released for PR #2868's conflict while another
+        delivery held its files. The next read took the release back as "already tried",
+        though nothing had tried it, so it was never picked (issue #2889). A release now
+        stands until the pick, which puts the issue in ``started``.
+        """
+        key = issue.external_id
+        released = self.answered.get(key)
+        if released is None or key in started or not _ready_conflict(issue, sent):
+            return False
+        return _seen_key(key, released) == _seen_key(key, sent)
+
     def _may_go_back(self, issue: BoardIssue, sent: SentBack) -> bool:
         """Whether this send-back releases the issue; when not, the reason is kept in ``withheld``."""
         key = issue.external_id
         why = self._ready_pr_waits(key, sent) if issue.has_ready_pr else None
         if why is not None:
             holds_ready_pr(issue, self.answered)
-        elif _seen_key(key, sent) in self._seen:
+        elif _seen_key(key, sent) in self._seen and not _ready_conflict(issue, sent):
             why = f"PR #{sent.pr}'s review was already sent back; it awaits a push"
         if why is None:
             return True
@@ -293,6 +307,15 @@ def skipped_payload(retry: ReviewRetry | None, issue: BoardIssue, reasons: list[
     """
     withheld = None if retry is None else retry.withheld.get(issue.external_id)
     return {"external_id": issue.external_id, "title": issue.title, "reason": withheld or reasons[0]}
+
+
+def _ready_conflict(issue: BoardIssue, sent: SentBack) -> bool:
+    """Whether a ready PR's conflict was sent back; :func:`_conflict_tried` alone limits its retries.
+
+    It lets a head go again after a delivery's time limit (issue #2088), which the
+    record of answered reviews would otherwise refuse for the rest of the run.
+    """
+    return issue.has_ready_pr and sent.event == CONFLICT_EVENT
 
 
 def _conflict_tried(tried: set[tuple[str, str, str]], key: str, sent: SentBack) -> bool:
