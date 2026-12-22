@@ -1,0 +1,23 @@
+diff --git a/calc.py b/calc.py
+new file mode 100644
+--- /dev/null
++++ b/calc.py
+@@ -0,0 +1,6 @@
++"""Arithmetic on two numbers."""
++
++
++def add(a: float, b: float) -> float:
++    """The sum of ``a`` and ``b``."""
++    return a + b
+diff --git a/tests/test_calc.py b/tests/test_calc.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_calc.py
+@@ -0,0 +1,7 @@
++"""The arithmetic gives the right sums."""
++
++from calc import add
++
++
++def test_add_gives_the_sum() -> None:
++    assert add(2, 3) == 5

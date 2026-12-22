@@ -1,0 +1,23 @@
+diff --git a/ops.py b/ops.py
+new file mode 100644
+--- /dev/null
++++ b/ops.py
+@@ -0,0 +1,6 @@
++"""Operations on two numbers."""
++
++
++def multiply(a: float, b: float) -> float:
++    """The product of ``a`` and ``b``."""
++    return a * b
+diff --git a/tests/test_ops.py b/tests/test_ops.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_ops.py
+@@ -0,0 +1,7 @@
++"""The operations give the right results."""
++
++from ops import multiply
++
++
++def test_multiply_gives_the_product() -> None:
++    assert multiply(4, 3) == 12

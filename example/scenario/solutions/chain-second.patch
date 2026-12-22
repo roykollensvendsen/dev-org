@@ -1,0 +1,25 @@
+diff --git a/add_text.py b/add_text.py
+new file mode 100644
+--- /dev/null
++++ b/add_text.py
+@@ -0,0 +1,8 @@
++"""Sums of numbers written as text."""
++
++from parse import parse
++
++
++def add_text(a: str, b: str) -> int:
++    """The sum of the numbers ``a`` and ``b`` spell."""
++    return parse(a) + parse(b)
+diff --git a/tests/test_add_text.py b/tests/test_add_text.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_add_text.py
+@@ -0,0 +1,7 @@
++"""Numbers written as text are added."""
++
++from add_text import add_text
++
++
++def test_add_text_adds_two_numbers_read_from_text() -> None:
++    assert add_text("2", "3") == 5
