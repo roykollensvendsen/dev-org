@@ -1,0 +1,69 @@
+name: later-date
+
+# A test can hold fixed dates while the code it runs reads today's date. It then
+# fails on a certain day although nobody changed anything, and turns main and
+# every open pull request red. This run sets the clock 60 days ahead and names
+# such tests while there is still time to fix them (issue #2664).
+#
+# It never starts for a pull request, and must not be made a required check: a
+# test found early is a warning, not a reason to stop somebody else's change.
+on:
+  schedule:
+    # Every Monday. GitHub runs a schedule on the default branch only.
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  later-date:
+    runs-on: ubuntu-latest
+    # The whole suite runs in one job here, and files with a failure run twice more.
+    timeout-minutes: 120
+    services:
+      # The same disposable database as in checks.yml, so its tests run too.
+      postgres:
+        image: mirror.gcr.io/library/postgres:16
+        env:
+          POSTGRES_PASSWORD: devorg
+          POSTGRES_DB: devorg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0         # the last-checked rule reads each page's commit date
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+          python-version: "3.14"
+      - run: uv sync --locked --all-extras
+      - name: Install the program that sets the clock ahead
+        run: sudo apt-get update && sudo apt-get install --yes faketime
+      - name: Let the backup tests use the service's own pg_dump
+        run: |
+          name=$(docker ps --filter "ancestor=mirror.gcr.io/library/postgres:16" --format '{{.Names}}' | head -n 1)
+          if [ -z "$name" ]; then
+            echo "::error::the postgres:16 service container was not found"
+            exit 1
+          fi
+          echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
+      - name: A planted date-bound test is found
+        # The ordinary checks have no faketime and skip this proof, so it runs here.
+        run: uv run pytest -q -p no:cacheprovider tests/test_run_tests_on_a_later_date.py
+      - name: No test passes today and fails 60 days from now
+        env:
+          PYTEST_ADDOPTS: --strict-markers -n auto
+          DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
+        run: uv run python scripts/run_tests_on_a_later_date.py --days 60

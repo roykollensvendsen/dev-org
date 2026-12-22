@@ -1,7 +1,9 @@
 """Tests that will fail on a later date are found before that date (issue #2664).
 
-These tests plant a sample test that is bound to its date, and check that the
-script names it.
+A scheduled workflow runs the suite with the clock set 60 days ahead. These
+tests plant a sample test that is bound to its date and check that the script
+names it, and they read the workflow so a later edit cannot quietly drop the
+schedule or put the run in the way of a pull request.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
 
 ROOT = Path(__file__).parent.parent
 SCRIPT = ROOT / "scripts" / "run_tests_on_a_later_date.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "later-date.yml"
 
 _spec = importlib.util.spec_from_file_location("run_tests_on_a_later_date", SCRIPT)
 assert _spec is not None
@@ -119,3 +122,29 @@ def test_a_test_that_fails_only_now_and_then_is_not_reported(
     monkeypatch.setattr(later_date, "failed_tests", failed_tests)
     assert later_date.date_bound_tests([], days=60, scratch=tmp_path) == ["a.py::dated"]
     assert asked == [([], 60), (["a.py", "b.py"], 0), (["a.py", "b.py"], 60)]
+
+
+def _triggers() -> str:
+    """The workflow's ``on:`` block, without its comments."""
+    match = re.search(r"^on:\n(.*?)(?=^\S)", WORKFLOW.read_text(), re.MULTILINE | re.DOTALL)
+    assert match, "later-date.yml has no `on:` block"
+    return re.sub(r"\s*#.*", "", match.group(1))
+
+
+def test_the_whole_suite_runs_every_week_with_the_clock_60_days_ahead() -> None:
+    """A weekly time is set, and the run names no path, so it takes the whole suite."""
+    assert re.search(r'^    - cron: "\d+ \d+ \* \* [0-6]"$', _triggers(), re.MULTILINE)
+    command = r"^\s+run: uv run python scripts/run_tests_on_a_later_date\.py --days 60$"
+    assert re.search(command, WORKFLOW.read_text(), re.MULTILINE)
+
+
+def test_the_run_never_starts_for_a_pull_request() -> None:
+    """It starts by the clock or by hand, and its job has no required check's name.
+
+    The checks that main requires are ``commits`` and ``checks (3.14)``.
+    """
+    started_by = re.findall(r"^  ([a-z_]+):", _triggers(), re.MULTILINE)
+    assert sorted(started_by) == ["schedule", "workflow_dispatch"]
+    jobs = WORKFLOW.read_text().partition("\njobs:\n")[2]
+    assert re.findall(r"^  ([a-z-]+):$", jobs, re.MULTILINE) == ["later-date"]
+    assert not re.search(r"^    name:", jobs, re.MULTILINE)
