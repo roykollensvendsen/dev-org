@@ -41,6 +41,16 @@ def _doc() -> dict[str, Any]:
     return dict(json.loads(_measured()))
 
 
+async def _until_read(pilot: Any) -> None:
+    """Wait until the tab has drawn what it read, however busy the machine is; at most 30 s."""
+    why = pilot.app.screen.query_one("#quality_why")
+    deadline = time.monotonic() + 30
+    while "Measuring the code" in str(why.render()):
+        assert time.monotonic() < deadline, "the quality tab never drew what it read"
+        await pilot.pause(0.05)
+    await pilot.pause()
+
+
 def _names(table: DataTable[Any]) -> list[str]:
     return [str(table.get_row_at(i)[0]) for i in range(table.row_count)]
 
@@ -79,7 +89,7 @@ def test_the_quality_tab_summary_draws_system_and_layers() -> None:
             for _ in range(5):
                 await press(pilot, "tab")
             assert tabs.active == "quality"
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot)
             tab = view.screen.query_one(QualityTab)
             table = tab.query_one("#quality_t", DataTable)
             assert view.focused is table
@@ -195,7 +205,7 @@ def test_coming_back_to_the_quality_tab_draws_no_row_again(monkeypatch: Any) -> 
             await pilot.pause()
             for _ in range(5):
                 await pilot.press("tab")
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot)
             await pilot.press("shift+tab", "tab")
             await pilot.pause()
             drawn.clear()
@@ -229,7 +239,7 @@ def test_the_quality_table_draws_each_cell_as_textual_would() -> None:
             await pilot.pause()
             for _ in range(5):
                 await pilot.press("tab")
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot)
             tab = view.screen.query_one(QualityTab)
             tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])  # module rows too
             tab.draw()
@@ -271,7 +281,7 @@ def test_folding_out_every_layer_measures_no_cell_and_keeps_the_set_widths(monke
             await pilot.pause()
             for _ in range(5):
                 await pilot.press("tab")
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot)
             monkeypatch.setattr(data_table_module, "measure", counting)
             tab = view.screen.query_one(QualityTab)
             tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])
@@ -340,7 +350,7 @@ def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
         async with host.run_test(size=(120, 40)) as pilot:
             tab = host.query_one(QualityTab)
             tab.shown()
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot)
             return str(tab.query_one("#quality_why").render())
 
     line = asyncio.run(drawn())
@@ -393,7 +403,7 @@ def _shown(doc: dict[str, Any], size: tuple[int, int], check: Any) -> None:
             await pilot.pause()
             for _ in range(5):
                 await pilot.press("tab")
-            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot)
             tab, table = _open_every_layer(view, doc)
             await pilot.pause()
             check(tab, table)
