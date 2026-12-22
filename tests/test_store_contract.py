@@ -8,8 +8,9 @@ no test database is reachable, as the other database tests do.
 
 from __future__ import annotations
 
+import inspect
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, get_protocol_members
 
 import _pg
 import psycopg
@@ -19,7 +20,17 @@ from dev_org.gateway.service import ExternalOperation
 from dev_org.state import InMemoryStore, PostgresStore
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
 from dev_org.state.operation_journal import StoreOperationJournal
-from dev_org.state.store import JournalStore, Store
+from dev_org.state.store import (
+    AttemptStore,
+    EventStore,
+    JournalStore,
+    KnowledgeStore,
+    ReservationStore,
+    SessionStore,
+    Store,
+    TaskStore,
+    WaitConditionStore,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -47,6 +58,43 @@ def store(request: pytest.FixtureRequest, pg_test_dsn: str | None) -> Iterator[_
         yield pg  # type: ignore[misc]
     finally:
         conn.close()
+
+
+#: Each small contract with the operations it holds; no operation is in two.
+OPERATIONS: dict[type, set[str]] = {
+    TaskStore: {"save_task", "get_task", "all_tasks", "ready_tasks"},
+    AttemptStore: {"save_attempt", "get_attempt", "attempts_for_task"},
+    ReservationStore: {"save_reservation", "get_reservation", "discard_reservation"},
+    EventStore: {
+        "append_event",
+        "all_events",
+        "events_for_task",
+        "events_for_attempt",
+        "events_after",
+        "latest_seq",
+    },
+    SessionStore: {"save_session", "get_session", "sessions_for_actor", "sessions_for_role"},
+    WaitConditionStore: {"save_wait_condition", "get_wait_condition"},
+    KnowledgeStore: {"save_knowledge_record", "get_knowledge_record", "all_knowledge_records"},
+}
+
+
+def test_the_whole_contract_is_the_small_ones_together() -> None:
+    for contract, operations in OPERATIONS.items():
+        assert get_protocol_members(contract) == operations
+    assert set(Store.__bases__) - {Protocol} == set(OPERATIONS)
+    # Counted as a sum, so an operation held by two contracts shows here.
+    assert len(get_protocol_members(Store)) == sum(map(len, OPERATIONS.values()))
+
+
+@pytest.mark.parametrize("adapter", [InMemoryStore, PostgresStore])
+@pytest.mark.parametrize("contract", OPERATIONS, ids=lambda contract: contract.__name__)
+def test_both_stores_satisfy_each_small_contract(adapter: type, contract: type) -> None:
+    """Needs no database: it compares each operation's arguments and result."""
+    assert issubclass(adapter, contract)
+    for name in OPERATIONS[contract]:
+        offered = inspect.signature(getattr(adapter, name))
+        assert offered == inspect.signature(getattr(contract, name)), name
 
 
 def _task(task_id: str, *, priority: str = "P2", status: str = "Ready") -> Task:

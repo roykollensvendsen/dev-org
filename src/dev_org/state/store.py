@@ -33,8 +33,8 @@ if TYPE_CHECKING:
 
 
 @runtime_checkable
-class Store(Protocol):
-    """The durable-state operations the core relies on."""
+class TaskStore(Protocol):
+    """Where issues are kept: each one is a ``Task`` record."""
 
     def save_task(self, task: Task) -> None:
         """Persist a task, replacing any previous version of the same ID."""
@@ -48,6 +48,15 @@ class Store(Protocol):
         """Return every task in the store, in no guaranteed order."""
         ...
 
+    def ready_tasks(self, project_id: str) -> list[Task]:
+        """Return the ready tasks for a project."""
+        ...
+
+
+@runtime_checkable
+class AttemptStore(Protocol):
+    """Where the attempts at an issue are kept."""
+
     def save_attempt(self, attempt: Attempt) -> None:
         """Persist an attempt, replacing any previous version of the same ID."""
         ...
@@ -59,6 +68,11 @@ class Store(Protocol):
     def attempts_for_task(self, task_id: str) -> list[Attempt]:
         """Return every attempt recorded for a task, oldest first."""
         ...
+
+
+@runtime_checkable
+class ReservationStore(Protocol):
+    """Where it is kept which worker holds an attempt right now."""
 
     def save_reservation(self, reservation: Reservation) -> None:
         """Persist the current reservation for an attempt, replacing the old one."""
@@ -72,8 +86,17 @@ class Store(Protocol):
         """Drop the reservation for an attempt (a lock nothing holds)."""
         ...
 
+
+@runtime_checkable
+class EventStore(Protocol):
+    """Where the append-only log of what happened is kept."""
+
     def append_event(self, event: Event) -> None:
         """Append an event to the append-only log."""
+        ...
+
+    def all_events(self) -> list[Event]:
+        """Return every event in the log, oldest first."""
         ...
 
     def events_for_task(self, task_id: str) -> list[Event]:
@@ -109,6 +132,11 @@ class Store(Protocol):
         """
         ...
 
+
+@runtime_checkable
+class SessionStore(Protocol):
+    """Where the sessions that clients opened are kept."""
+
     def save_session(self, session: ClientSession) -> None:
         """Persist a client session, replacing any previous version of the same ID."""
         ...
@@ -131,9 +159,10 @@ class Store(Protocol):
         """
         ...
 
-    def all_events(self) -> list[Event]:
-        """Return every event in the log, oldest first."""
-        ...
+
+@runtime_checkable
+class WaitConditionStore(Protocol):
+    """Where it is kept which CI result a task waits for."""
 
     def save_wait_condition(self, condition: CiWaitCondition) -> None:
         """Persist a wait condition, replacing any previous version for its task."""
@@ -143,9 +172,10 @@ class Store(Protocol):
         """Return the stored wait condition for a task, or None."""
         ...
 
-    def ready_tasks(self, project_id: str) -> list[Task]:
-        """Return the ready tasks for a project."""
-        ...
+
+@runtime_checkable
+class KnowledgeStore(Protocol):
+    """Where the lessons learned from earlier work are kept."""
 
     def save_knowledge_record(self, record: KnowledgeRecord) -> None:
         """Persist a knowledge record, replacing any previous version of its ID."""
@@ -158,6 +188,24 @@ class Store(Protocol):
     def all_knowledge_records(self) -> list[KnowledgeRecord]:
         """Return every knowledge record in the store."""
         ...
+
+
+@runtime_checkable
+class Store(
+    TaskStore,
+    AttemptStore,
+    ReservationStore,
+    EventStore,
+    SessionStore,
+    WaitConditionStore,
+    KnowledgeStore,
+    Protocol,
+):
+    """Every kind of record together, for a caller that needs them all.
+
+    It adds no operation of its own: a new one goes in the contract of the
+    kind of record it reads or writes (issue #2916).
+    """
 
 
 @runtime_checkable
