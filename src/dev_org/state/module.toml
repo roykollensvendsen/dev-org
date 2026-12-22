@@ -7,3 +7,7 @@
 [module]
 name = "dev_org.state"
 uses = []
+
+# Who looks after the stored records: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
