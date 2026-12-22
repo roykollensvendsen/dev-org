@@ -156,7 +156,7 @@ def test_a_hand_back_fix_is_rebased_onto_the_latest_main(
     monkeypatch.setattr(f"{delivery}.hand_back_red_checks", fake_hand_back)
     monkeypatch.setattr(f"{delivery}.refuse_strays", lambda *_a, **_k: None)
     monkeypatch.setattr(f"{delivery}.rewrite_generated", lambda *_a, **_k: [])
-    monkeypatch.setattr(f"{delivery}.msg.mend_delivery_messages", lambda *_a, **_k: None)
+    monkeypatch.setattr(f"{delivery}.history_rewrite.mend_delivery_messages", lambda *_a, **_k: None)
     for name in ("_push", "_retrail", "_verify", "_mending"):
         monkeypatch.setattr(runner, name, lambda *_a, **_k: {})
     task, attempt = _identity()

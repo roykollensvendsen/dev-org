@@ -28,8 +28,7 @@ from dev_org.core import (
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import endings, on_main
-from dev_org.core.delivery import messages as msg
+from dev_org.core.delivery import endings, history_rewrite, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.errors import DeliveryError
@@ -240,14 +239,14 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         """Clean the branch's history, push it, and run the local checks with one hand-back."""
         branch, task, attempt = run.branch, run.task, run.attempt
         # Changelog edits out (t-GH-868), strays refused (#1029), trailers on (GIT-R7, GIT-R3).
-        msg.expunge_changelog_edits(self._history(), branch)
+        history_rewrite.expunge_changelog_edits(self._history(), branch)
         refuse_strays(run.issue, self._changed_paths(branch), error=DeliveryError)
         workspace = self._active_dir()
         (regenerate := partial(rewrite_generated, workspace, self._git))()  # stale generated blocks (#2164)
         self._retrail(branch)
         # A message fault goes back to the engine once (issue #943); only one that survives stops here.
         mending = self._mending(task=task, attempt=attempt, budget=run.budget, branch=branch)
-        msg.mend_delivery_messages(self._history(), branch, mending)
+        history_rewrite.mend_delivery_messages(self._history(), branch, mending)
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()

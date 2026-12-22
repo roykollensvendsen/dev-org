@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Final
 
 from dev_org.core import aborted_work, keep
 from dev_org.core.branches import _branch_slug, delivery_branch
-from dev_org.core.delivery import messages as msg
+from dev_org.core.delivery import history_rewrite
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.messages import delivery_trailers
 from dev_org.core.workspace import preserve, rebase, worktrees
@@ -573,9 +573,11 @@ class WorkspaceStepsMixin:
         """Record that the branch did not catch up and starts again from main (t-GH-799)."""
         self._started_fresh_after_conflict = True
 
-    def _history(self) -> msg.HistoryTools:
+    def _history(self) -> history_rewrite.HistoryTools:
         """The runner's git, working tree and trace, for the history rewrites (issue #1977)."""
-        return msg.HistoryTools(git=self._git, git_bin=self._git_bin, cwd=self._active_dir, emit=self._emit)
+        return history_rewrite.HistoryTools(
+            git=self._git, git_bin=self._git_bin, cwd=self._active_dir, emit=self._emit
+        )
 
     def _retrail(self, branch: str) -> None:
         """Write the delivery trailers (GIT-R7) from the runner's own record onto the branch."""
@@ -587,16 +589,18 @@ class WorkspaceStepsMixin:
             session=self.session_id,
         )
         ids = {"task_id": self._attempt.task_id, "attempt_id": self._attempt.id}
-        msg.ensure_delivery_trailers(self._history(), branch, trailers=trailers, ids=ids)
+        history_rewrite.ensure_delivery_trailers(self._history(), branch, trailers=trailers, ids=ids)
 
-    def _mending(self, *, task: Task, attempt: Attempt, budget: int, branch: str) -> msg.Mending:
+    def _mending(self, *, task: Task, attempt: Attempt, budget: int, branch: str) -> history_rewrite.Mending:
         """One engine turn to rewrite refused messages, then the trailers again (issue #943)."""
         where = str(self._active_dir())
         turn = partial(
             self.engine.deliver_issue, task=task, attempt=attempt, budget=f"{budget}s", workspace=where
         )
         retrail = partial(self._retrail, branch)
-        return msg.Mending(task, attempt, engine_turn=lambda mandate: turn(mandate=mandate), retrail=retrail)
+        return history_rewrite.Mending(
+            task, attempt, engine_turn=lambda mandate: turn(mandate=mandate), retrail=retrail
+        )
 
     @staticmethod
     def _branch_for(task: Task, issue: dict[str, object]) -> str:

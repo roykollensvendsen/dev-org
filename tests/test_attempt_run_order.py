@@ -121,7 +121,7 @@ def _patch_module(monkeypatch: pytest.MonkeyPatch, steps: list[str], outcome: ob
             end_on_main=_recorded(steps, "on_main.end"),
             ON_MAIN="on-main",
         ),
-        "msg": SimpleNamespace(
+        "history_rewrite": SimpleNamespace(
             expunge_changelog_edits=_recorded(steps, "expunge_changelog"),
             mend_delivery_messages=_recorded(steps, "mend_messages"),
         ),

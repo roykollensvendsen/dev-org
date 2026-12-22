@@ -28,8 +28,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.delivery import DeliveryRunner, message_faults
-from dev_org.core.delivery import messages as msg
+from dev_org.core.delivery import DeliveryRunner, history_rewrite, message_faults
 from dev_org.core.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
 from dev_org.core.merge import (
     GENERATED_FILES,
@@ -352,7 +351,7 @@ def _active(runner: DeliveryRunner) -> pathlib.Path:
 
 def _expunge(runner: DeliveryRunner, branch: str) -> None:
     """Run the changelog guard on ``branch`` with the runner's git tools."""
-    msg.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
+    history_rewrite.expunge_changelog_edits(runner._history(), branch)  # noqa: SLF001 - the test targets the guard itself
 
 
 def _runner_with_a_hand_changelog_edit() -> tuple[DeliveryRunner, str, str]:
