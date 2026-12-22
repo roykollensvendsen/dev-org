@@ -12,7 +12,7 @@ import dataclasses
 import os
 import sys
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import psycopg
 
@@ -327,8 +327,20 @@ def _merge_follow_context(state: _FollowWatchState, events: list[Event]) -> None
         state.lanes.setdefault(key, {}).update(told_by(event))
 
 
+class LookbackEvents(Protocol):
+    """The event reads a backward look calls, and nothing else from the store."""
+
+    def all_events(self) -> list[Event]:
+        """Every event in the log, oldest first."""
+        ...
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        """Every event recorded for a task, in order."""
+        ...
+
+
 def follow_lookback(
-    store: PostgresStore | None, *, task: str | None, since: str | None, until: str | None
+    store: LookbackEvents | None, *, task: str | None, since: str | None, until: str | None
 ) -> int:
     """Show one delivery's (or a time window's) distinct steps, in order (#199).
 
@@ -350,7 +362,7 @@ def follow_lookback(
 
 
 def _lookback_events(
-    store: PostgresStore, task: str | None, since: str | None, until: str | None
+    store: LookbackEvents, task: str | None, since: str | None, until: str | None
 ) -> list[Event]:
     """One delivery's whole history, or the whole log, narrowed to the time window."""
     events = store.events_for_task(task) if task else store.all_events()
