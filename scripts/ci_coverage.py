@@ -12,16 +12,32 @@ when no group uploaded anything.
 There is deliberately no threshold here (a coverage "fail the build" number
 is out of scope for slice 4); the script reports the total and never judges
 it.
+
+After the total comes one figure per module, lowest first, measured the way
+``dev-org quality`` measures it, so a module that loses its tests is seen even
+when the total hardly moves (issue #2678). The table goes to the run's summary
+page, or to the log outside GitHub. It only informs: a table that cannot be
+made is a warning, and the job still passes.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 
 import coverage
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
+
+#: The variable GitHub sets to the file that becomes the run's summary page.
+_SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
 #: The environment variable naming the directory of downloaded artifacts.
 _ARTIFACTS_ENV = "CI_COVERAGE_ARTIFACTS_DIR"
 #: Fallback directory name, matching the workflow's download path.
@@ -54,6 +70,54 @@ def combine_and_report(files: list[Path], data_file: Path, config: Path = _ROOT 
     return cov.report(file=sys.stdout)
 
 
+def coverage_by_file(data_file: Path, config: Path = _ROOT / "pyproject.toml") -> dict[str, Any]:
+    """The ``files`` map of coverage's JSON report on ``data_file``, the input of the quality measure."""
+    cov = coverage.Coverage(data_file=str(data_file), config_file=str(config))
+    cov.load()
+    with tempfile.TemporaryDirectory() as folder:
+        report = Path(folder) / "coverage.json"
+        cov.json_report(outfile=str(report))
+        return dict(json.loads(report.read_text(encoding="utf-8"))["files"])
+
+
+def module_coverage(checkout: Path, files: dict[str, Any]) -> list[tuple[str, float | None]]:
+    """Each module of ``checkout`` and its coverage, lowest first; those not measured (None) come last."""
+    doc = quality.measure(
+        checkout / "src" / "dev_org",
+        files,
+        adapter=PythonAdapter(),
+        profile=quality_profile.load(checkout),
+    )
+    rows = [(str(m["module"]), m["coverage"]) for m in doc["modules"]]
+    return sorted(rows, key=lambda row: (row[1] is None, row[1] or 0.0, row[0]))
+
+
+def module_table(rows: list[tuple[str, float | None]]) -> str:
+    """The rows as a Markdown table, which also reads well as plain text in a log."""
+    lines = ["### Test coverage per module, lowest first", "", "| Module | Coverage |", "| --- | ---: |"]
+    lines += [f"| `{name}` | {'not measured' if cov is None else f'{cov:.1f}%'} |" for name, cov in rows]
+    return "\n".join(lines) + "\n"
+
+
+def write_table(table: str) -> None:
+    """Add the table to the run's summary page, or print it when there is no such page."""
+    summary = os.environ.get(_SUMMARY_ENV, "").strip()
+    if not summary:
+        sys.stdout.write(table)
+        return
+    with Path(summary).open("a", encoding="utf-8") as page:
+        page.write(table)
+
+
+def show_modules(checkout: Path, data_file: Path) -> None:
+    """Show every module's coverage; whatever goes wrong is a warning, never a failed job."""
+    try:
+        write_table(module_table(module_coverage(checkout, coverage_by_file(data_file))))
+    except Exception as error:
+        logging.getLogger(__name__).exception("the coverage table per module failed")
+        sys.stdout.write(f"::warning::no coverage table per module: {type(error).__name__}\n")
+
+
 def main() -> int:
     """Read the artifacts directory, combine what was downloaded, and report."""
     directory = Path(os.environ.get(_ARTIFACTS_ENV, _DEFAULT_ARTIFACTS_DIR).strip())
@@ -64,6 +128,7 @@ def main() -> int:
     sys.stdout.write(f"::notice::combining coverage from {len(data_files)} group(s)\n")
     total = combine_and_report(data_files, _ROOT / ".coverage")
     sys.stdout.write(f"::notice::whole-suite coverage {total:.1f}%\n")
+    show_modules(_ROOT, _ROOT / ".coverage")
     return 0
 
 
