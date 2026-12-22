@@ -164,6 +164,85 @@ def test_an_unsyncable_rig_waits_ten_minutes_before_the_next_start(tmp_path: pat
     assert "hold over; trying the loop again" in _log(tmp_path)
 
 
+_FAKE_UV = """#!/bin/sh
+echo "paid=${DEVORG_PAID_RUNS-unset} lanes=${LANES-unset}" >>"$HOME/loops"
+"""
+
+#: Start a loop and wait until the fake one has written its line.
+_START = """
+start_and_wait() {
+    local before; before=$(cat "$HOME/loops" 2>/dev/null | wc -l)
+    start_loop
+    for _ in $(seq 100); do
+        [ "$(cat "$HOME/loops" 2>/dev/null | wc -l)" -gt "$before" ] && return
+        sleep 0.05
+    done
+}
+"""
+
+
+def _watch_with_settings(tmp_path: pathlib.Path, settings: str, body: str) -> list[str]:
+    """One running watch that read ``settings`` when it started; the environment each loop got."""
+    env_file = tmp_path / "night-watch.env"
+    env_file.write_text(settings, encoding="utf-8")
+    uv = _fake_df(tmp_path, 11) / "uv"
+    uv.write_text(_FAKE_UV, encoding="utf-8")
+    uv.chmod(0o755)
+    funcs = WATCH_FUNCS.replace('SCRIPT_DIR="$(cd', f'SCRIPT_DIR="{ROOT}/scripts" # "$(cd', 1)
+    harness = tmp_path / "harness.sh"
+    harness.write_text(f"{funcs}\n{_START}\n{body}\n", encoding="utf-8")
+    env = {
+        "PATH": f"{uv.parent}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "DEV_ORG_HOME": str(tmp_path / "rig" if (tmp_path / "rig").exists() else tmp_path),
+        "NIGHT_WATCH_ENV": str(env_file),
+        "NIGHT_WATCH_LOG": str(tmp_path / "night-watch.log"),
+        "LOOP_EVENTS": str(tmp_path / "follow.jsonl"),
+        "LOOP_CODE_STATE": str(tmp_path / "loop-code-state"),
+        "DEVORG_STATE_DIR": str(tmp_path),
+    }
+    subprocess.run(["bash", str(harness)], capture_output=True, timeout=60, check=False, env=env)
+    return (tmp_path / "loops").read_text(encoding="utf-8").splitlines()
+
+
+def test_the_second_loop_gets_a_setting_changed_after_the_first(tmp_path: pathlib.Path) -> None:
+    """Issue #3083 AC1, AC2: a value changed and one added between two starts reach the second loop."""
+    change = 'printf "DEVORG_PAID_RUNS=on\\nLANES=2\\n" >"$NIGHT_WATCH_ENV"'
+    loops = _watch_with_settings(
+        tmp_path, "DEVORG_PAID_RUNS=off\n", f"start_and_wait\n{change}\nstart_and_wait"
+    )
+    assert loops == ["paid=off lanes=unset", "paid=on lanes=2"]
+
+
+def test_a_setting_deleted_from_the_file_is_gone_from_the_next_loop(tmp_path: pathlib.Path) -> None:
+    """Issue #3083 AC1: the watch still exports the old value, but the new loop must not get it."""
+    delete = 'echo "LANES=2" >"$NIGHT_WATCH_ENV"'
+    loops = _watch_with_settings(
+        tmp_path, "export DEVORG_PAID_RUNS=on\nLANES=2\n", f"start_and_wait\n{delete}\nstart_and_wait"
+    )
+    assert loops == ["paid=on lanes=2", "paid=unset lanes=2"]
+
+
+def test_a_trial_delivery_gets_the_current_settings_too(tmp_path: pathlib.Path) -> None:
+    """Issue #3083 AC1: the one-cycle loop that proves new code reads the file again as well."""
+    _rig, _old, new = _rig_one_behind(tmp_path)
+    change = 'echo "DEVORG_PAID_RUNS=on" >"$NIGHT_WATCH_ENV"'
+    loops = _watch_with_settings(
+        tmp_path, "DEVORG_PAID_RUNS=off\n", f"{change}\nrun_pin_trial {new} {new[:8]}"
+    )
+    assert loops == ["paid=on lanes=unset"]
+
+
+def test_the_log_names_the_settings_file_and_its_change_time_at_each_start(tmp_path: pathlib.Path) -> None:
+    """Issue #3083 AC3: every start logs the file and when it was last changed."""
+    touch = 'touch -d "2026-12-22 {}" "$NIGHT_WATCH_ENV"'
+    body = f"{touch.format('20:30:00')}\nstart_and_wait\n{touch.format('20:35:00')}\nstart_and_wait"
+    _watch_with_settings(tmp_path, "DEVORG_PAID_RUNS=on\n", body)
+    lines = [line.split(" ", 1)[1] for line in _log(tmp_path).splitlines() if "loop settings" in line]
+    read = f"loop settings read from {tmp_path}/night-watch.env, last changed 2026-12-22"
+    assert lines == [f"{read} 20:30:00", f"{read} 20:35:00"]
+
+
 def _own_loop(tmp_path: pathlib.Path, body: str) -> str:
     """Source the watch's own-loop helpers in throwaway state and run ``body``."""
     shell = (
