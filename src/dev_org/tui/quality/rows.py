@@ -224,12 +224,21 @@ def _pct(value: object) -> str:
     return "not measured" if value is None else f"{float(str(value)):.0f}%"
 
 
+def _painful_words(s: dict[str, Any]) -> str:
+    """The painful modules, counted and named; empty for a document kept before they were marked."""
+    names = s.get("painful")
+    if not isinstance(names, list):
+        return ""
+    listed = f" ({', '.join(names)})" if names else ""
+    return f"{len(names)} painful to change{listed}, "
+
+
 def coupling_words(s: dict[str, Any]) -> str:
-    """What the coupling grade counts, in the words of the demo's bottleneck line (issue #2085)."""
+    """What the coupling grade counts, led by the modules where it costs something (issue #2914)."""
     pain = s.get("zone_of_pain")
     pain_count = len(pain) if isinstance(pain, list) else int(s.get("in_pain") or 0)
     return (
-        f"{s.get('upward_imports', 0)} imports up the layers, "
+        f"{_painful_words(s)}{s.get('upward_imports', 0)} imports up the layers, "
         f"{s.get('modules_in_cycles', 0)} modules in cycles, "
         f"{pain_count} in the zone of pain, {s.get('sdp_clear', 0)} leaning on a less stable module"
     )

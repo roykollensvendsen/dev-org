@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from rich.style import Style
+from textual.app import App, ComposeResult
 from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
@@ -315,6 +316,37 @@ def test_the_bottleneck_names_the_worst_dimension() -> None:
     assert "coupling E" in line  # coupling wins the tie with size
     assert "7 imports up the layers, 0 modules in cycles, 0 in the zone of pain" in line
     assert quality_rows.bottleneck({}) == ""
+
+
+def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
+    system = {
+        "grade": "B",
+        "grades": {"coupling": "E"},
+        "upward_imports": 7,
+        "zone_of_pain": ["core.board", "runtime", "state"],
+        "painful": ["state", "core.board"],
+        "painful_count": 2,
+    }
+
+    async def drawn() -> str:
+        async def reader() -> dict[str, Any]:
+            return {"system": system, "layers": [], "modules": []}
+
+        class Host(App[None]):
+            def compose(self) -> ComposeResult:
+                yield QualityTab(reader=reader)
+
+        host = Host()
+        async with host.run_test(size=(120, 40)) as pilot:
+            tab = host.query_one(QualityTab)
+            tab.shown()
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            return str(tab.query_one("#quality_why").render())
+
+    line = asyncio.run(drawn())
+    assert "2 painful to change (state, core.board), 7 imports up the layers" in line
+    assert line.index("painful") < line.index("3 in the zone of pain")
+    assert "0 painful to change, 7 imports" in quality_rows.bottleneck({"system": {**system, "painful": []}})
 
 
 def test_the_tab_reads_the_kept_document_and_never_measures(tmp_path: Path, monkeypatch: Any) -> None:
