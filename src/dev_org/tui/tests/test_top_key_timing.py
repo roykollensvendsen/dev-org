@@ -69,6 +69,8 @@ def test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second(tmp_pat
             await pilot.press("enter")
             await pilot.pause()
             screen = _open_project(app)
+            # The once-a-second redraw is no part of a Tab, and lands in one at random.
+            screen.redraw.pause()
             for tab in TABS:
                 started, cpu = time.perf_counter(), time.process_time()
                 await pilot.press("tab")
