@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.log import LogRecord
-from dev_org.core.views.needs import _next_row
+from dev_org.core.views import needs
+from dev_org.core.views.needs import _NEXT_BY_STATE, _next_row
 from dev_org.core.views.needs_facts import _Facts
 
 _ISSUE = 7
+_LIMIT = 10
 _ANSWER = "nothing until you answer"
 _APPROVE = "nothing until you approve"
 _AGAIN = "nothing until you deliver it again"
@@ -121,3 +125,22 @@ def test_a_waiting_delivery_names_the_issue_the_idle_loop_says_holds_it() -> Non
     idle = _record("loop.idle", None, waiting=[_ISSUE], held_by=[9])
     assert _next_row([idle], [], _facts("waiting"), _ISSUE) == "attempt 3 when #9 merges"
     assert _next_row([idle], [], _facts("waiting"), _ISSUE + 1) == "unknown"
+
+
+def test_the_choice_and_each_rule_split_from_it_stay_at_or_below_ten_with_no_limit_off() -> None:
+    source = Path(needs.__file__)
+    facts = PythonAdapter().read(source.parents[2], source)
+    measured = {f.name: f.complexity or 0 for f in facts.functions or ()}
+    rules = {rule.__name__ for rule in _NEXT_BY_STATE.values() if not isinstance(rule, str)}
+    helpers = {
+        "_next_row",
+        "_next_needed",
+        "_following_attempt",
+        "_said_next",
+        "_waiting_on_issue",
+        "_held_by",
+    }
+    assert rules | helpers <= set(measured)
+    assert {name: measured[name] for name in rules | helpers if measured[name] > _LIMIT} == {}
+    text = source.read_text(encoding="utf-8")
+    assert [code for code in ("C901", "PLR0911", "PLR0912") if code in text] == []

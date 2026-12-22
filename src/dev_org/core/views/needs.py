@@ -373,12 +373,22 @@ _NEXT_BY_STATE: dict[str, str | Callable[[_Delivery], str]] = {
     "done": "nothing: the delivery has ended",
 }
 
+#: The states where dev-org works on, whatever the delivery needs of the operator.
+_AT_WORK = frozenset({"running", "quiet", "checking"})
+
+
+def _next_needed(facts: _Facts) -> str | None:
+    """What the operator must do first; None when the state decides instead."""
+    if facts.state in _AT_WORK or (facts.state == "partial" and facts.need_kind != "question"):
+        return None
+    return _NEXT_BY_NEED.get(facts.need_kind)
+
 
 def _next_row(
     records: Sequence[LogRecord], issue_records: Sequence[LogRecord], facts: _Facts, issue: int
 ) -> str:
     """Row 7: what dev-org does next by itself, per its state (TMUX-R17)."""
-    step = _NEXT_BY_NEED.get(facts.need_kind) or _NEXT_BY_STATE.get(facts.state, "unknown")
+    step = _next_needed(facts) or _NEXT_BY_STATE.get(facts.state, "unknown")
     if isinstance(step, str):
         return step
     return step(_Delivery(facts=facts, issue=issue, records=records, issue_records=issue_records))
