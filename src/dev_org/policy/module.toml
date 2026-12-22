@@ -1,0 +1,11 @@
+# The policy module, which decides who may do what without calling a model
+# (issue #2785, docs/design/module-map.md). It judges the rest of dev-org, so
+# it may use only the stored records. tests/test_architecture.py refuses an
+# import from this folder's code into any dev_org module not listed under
+# uses; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.policy"
+uses = [
+    "dev_org.state.models",
+]
