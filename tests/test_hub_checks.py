@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+import pytest
 from tests.test_delivery_entry import _entry, _RecordingRunner
 
 from dev_org import cli, hub_facts, loop_control
 from dev_org.core import hub_checks
+from dev_org.core.delivery import DeliveryRefusal
 from dev_org.sinks import loop_journal
 
 if TYPE_CHECKING:
     import pathlib
-
-    import pytest
 
 _HEALTHY = hub_checks.HubFacts(
     git_installed=True,
@@ -47,6 +48,64 @@ def test_a_missing_key_refuses_the_attempt_and_writes_delivery_refused() -> None
     assert isinstance(payload, dict)
     assert payload["reason"] == "model: engy/m: ENGY_API_KEY is missing from /cfg/keys.env"
     assert journal[0]["task_id"] == "t-GH-7"
+
+
+_NO_MODEL = replace(_HEALTHY, model="", key_name=None)
+_NO_MODEL_REFUSED = DeliveryRefusal(
+    error="GH-7 was not delivered: the hub lacks model",
+    why="model: no model is set",
+    next="set [project] model in /cfg/config.toml",
+    external_id="GH-7",
+)
+_NO_GIT_REFUSED = DeliveryRefusal(
+    error="GH-7 was not delivered: the hub lacks git",
+    why="git: git is not installed",
+    next="install git for your system",
+    external_id="GH-7",
+)
+
+
+@pytest.mark.parametrize(
+    ("facts", "needs_model", "expected"),
+    [
+        pytest.param(_NO_MODEL, True, _NO_MODEL_REFUSED, id="missing-model"),
+        pytest.param(_NO_MODEL, False, None, id="engine-brings-its-model"),
+        pytest.param(_NO_KEY, False, None, id="engine-brings-its-model-and-needs-no-key"),
+        pytest.param(
+            replace(_NO_MODEL, git_installed=False), False, _NO_GIT_REFUSED, id="own-model-but-no-git"
+        ),
+        pytest.param(_HEALTHY, True, None, id="lacks-nothing"),
+        pytest.param(replace(_HEALTHY, checks_command=""), True, None, id="project-names-the-checks"),
+    ],
+)
+def test_the_refusal_and_its_journal_record_are_pinned_whole(
+    facts: hub_checks.HubFacts, *, needs_model: bool, expected: DeliveryRefusal | None
+) -> None:
+    """Each hub gives exactly this refusal and exactly this record, or neither (DEL-R33)."""
+    journal: list[dict[str, object]] = []
+    refused = hub_facts.refused_attempt("GH-7", journal.append, facts, needs_model=needs_model)
+    if expected is None:
+        assert (refused, journal) == (None, [])
+        return
+    assert refused is not None
+    assert refused.refusal == expected
+    moment = datetime.fromisoformat(str(journal[0].pop("occurred_at")))
+    assert moment.utcoffset() == timedelta(0)
+    assert journal == [
+        {
+            "event_type": "delivery.refused",
+            "task_id": "t-GH-7",
+            "title": "GH-7",
+            "source": "dev-org-loop",
+            "payload": {"reason": expected.why, "detail": expected.next},
+        }
+    ]
+
+
+def test_a_refused_attempt_without_an_issue_names_no_task() -> None:
+    journal: list[dict[str, object]] = []
+    assert hub_facts.refused_attempt("", journal.append, _NO_MODEL) is not None
+    assert [record["task_id"] for record in journal] == [""]
 
 
 def test_doctor_and_the_loop_refuse_one_missing_key_with_the_same_words() -> None:
