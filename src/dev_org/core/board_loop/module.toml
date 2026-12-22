@@ -1,0 +1,21 @@
+# The board loop (issue #2872, docs/design/module-map.md): it picks the next
+# issue, runs the lanes and counts failures. tests/test_architecture.py
+# refuses an import from this folder's code into any dev_org module not
+# listed under uses; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.core.board_loop"
+uses = [
+    "dev_org.core.already_on_main",
+    "dev_org.core.attempt_count",
+    "dev_org.core.board",
+    "dev_org.core.board_states",
+    "dev_org.core.delivery_error",
+    "dev_org.core.idle_groom_round",
+    "dev_org.core.limits",
+    "dev_org.core.log",
+    "dev_org.core.loop_cycle",
+    "dev_org.core.maintainers",
+    "dev_org.core.review_retry",
+    "dev_org.core.unpicked_reason",
+]
