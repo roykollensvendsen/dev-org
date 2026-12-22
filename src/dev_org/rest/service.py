@@ -16,18 +16,26 @@ service a web layer binds to.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import issued_tokens
-from dev_org.core.comm import SessionComms
+from dev_org.core.comm import CommsRecords, SessionComms
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
-from dev_org.service import EntryService
+from dev_org.service import EntryRecords, EntryService
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.policy.engine import PolicyEngine
-    from dev_org.state.store import Store
+    from dev_org.state.models import Event
+
+
+class RestRecords(EntryRecords, CommsRecords, Protocol):
+    """The records the REST entry uses: every entry's, those behind messages, and pages of the log."""
+
+    def events_after(self, after_seq: int, *, limit: int) -> list[Event]:
+        """The events numbered after ``after_seq``, oldest first, at most ``limit``."""
+        ...
 
 
 class RestService:
@@ -39,7 +47,7 @@ class RestService:
     with the same denial-by-default rule MCP applies.
     """
 
-    def __init__(self, *, store: Store, policy: PolicyEngine, ledger: str | Path | None = None) -> None:
+    def __init__(self, *, store: RestRecords, policy: PolicyEngine, ledger: str | Path | None = None) -> None:
         """Bind the REST service to the store, policy, and the shared entry service.
 
         ``ledger`` is the issued-token ledger session tokens are checked
@@ -115,4 +123,4 @@ class RestService:
         )
 
 
-__all__ = ["RestService"]
+__all__ = ["RestRecords", "RestService"]

@@ -20,7 +20,7 @@ import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 
 import psycopg
 
@@ -69,8 +69,8 @@ from dev_org.core.log import (
     DeliveryWork,
     measure_delivery_work,
 )
-from dev_org.core.message_channel import MessageChannel, MessageSink
-from dev_org.core.queue_insight import QueueInsight
+from dev_org.core.message_channel import MessageChannel, MessageEvents, MessageSink
+from dev_org.core.queue_insight import DelayRecords, QueueInsight
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
@@ -117,7 +117,6 @@ if TYPE_CHECKING:
 
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
-    from dev_org.state.store import Store
 
 
 #: The loop's board reads, under the names they had here before they moved to
@@ -162,6 +161,10 @@ _RUN_SEAMS = (
 _LOOK_SEAMS = (_merge_pass,)
 
 
+class EntryRecords(DelayRecords, MessageEvents, Protocol):
+    """The records every entry uses: what explains a queue delay, and the event log refusals go to."""
+
+
 class EntryService:
     """The use cases a REST or MCP client can drive, evaluated once here.
 
@@ -173,7 +176,7 @@ class EntryService:
     so the append-only log records which boundary performed it.
     """
 
-    def __init__(self, *, store: Store, policy: PolicyEngine, source: str) -> None:
+    def __init__(self, *, store: EntryRecords, policy: PolicyEngine, source: str) -> None:
         """Bind the service to the store, the policy, its entry, and the program's one clock (GEN-R44)."""
         self.store = store
         self.policy = policy
@@ -691,6 +694,7 @@ __all__ = [
     "DeliveryError",
     "DeliveryRefusedError",
     "Entry",
+    "EntryRecords",
     "EntryService",
     "InMemoryStore",
     "IssueFacts",
