@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.tui import shots, shots_tabs
 from dev_org.tui.quality import rows as quality_rows
+from dev_org.tui.top import DevOrgTop
+from dev_org.tui.world import World
 
 if TYPE_CHECKING:
     import pytest
@@ -50,3 +52,22 @@ def test_a_change_to_the_quality_rows_text_changes_the_quality_picture(
     # Drawn a second time, the other tabs come out the same: the pictures repeat.
     assert before["tab-stats"] == after["tab-stats"]
     assert before["tab-upkeep"] == after["tab-upkeep"]
+
+
+def test_a_slow_start_does_not_move_the_world_the_pictures_show(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a busy machine the clock ticked before the start was over, and the pictures differed."""
+    world = World(seed=shots.SEED)
+    shown = world.now()
+    mounted = DevOrgTop.on_mount
+    ticks: list[str] = []
+
+    def slow_start(app: DevOrgTop) -> None:
+        mounted(app)
+        app.tick()
+        ticks.append(world.now())
+
+    monkeypatch.setattr(DevOrgTop, "on_mount", slow_start)
+    monkeypatch.setattr(shots, "SCREENS", ())
+    monkeypatch.setattr(shots_tabs, "TABS", ())
+    shots.take(world)
+    assert ticks == [shown, shown]  # the sections and the tabs each start the view once

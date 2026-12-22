@@ -32,11 +32,21 @@ SEED = 11
 SCREENS = ("org", "places", "needs", "follow", "moves", "versions")
 
 
+def _still_app(world: World) -> DevOrgTop:
+    """The view with its made-up clock stopped before it starts.
+
+    On a busy machine the start takes longer than the two seconds between
+    ticks, so a clock stopped later had already moved the world on.
+    """
+    app = DevOrgTop(world)
+    app.speed = 0
+    return app
+
+
 async def _take(world: World, size: tuple[int, int] = SIZE) -> dict[str, str]:
     pictures: dict[str, str] = {}
-    app = DevOrgTop(world)
+    app = _still_app(world)
     async with app.run_test(size=size) as pilot:
-        app.speed = 0
         app.animation_level = "none"
         app.timer.pause()
         await pilot.pause()
@@ -52,10 +62,9 @@ async def _take(world: World, size: tuple[int, int] = SIZE) -> dict[str, str]:
 
 
 async def _take_tabs(world: World) -> dict[str, str]:
-    app = DevOrgTop(world)
+    app = _still_app(world)
     shots_tabs.fix_readers(app)
     async with app.run_test(size=SIZE) as pilot:
-        app.speed = 0
         app.animation_level = "none"
         app.timer.pause()
         await pilot.pause()
