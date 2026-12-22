@@ -34,8 +34,8 @@ if TYPE_CHECKING:
 NAME = "trajrl"
 #: The digest of the program a machine may be driven with.
 ACCEPTED_SHA256 = PINNED_SHA256
-#: Dollars an hour by size, measured in the hand trial (issue #342).
-RATES = {"small": Decimal("0.003"), "medium": Decimal("0.006"), "large": Decimal("0.012")}
+#: The sizes a machine may have; TrajRL itself names each one's price (issue #2852).
+SIZES = ("small", "medium", "large")
 #: Seconds beside the engine's own: setting the machine up, moving the bundles, and to spare.
 SETUP_S = 600
 GIT_S = 120
@@ -115,8 +115,8 @@ def open_place(table: Mapping[str, object], *, engine: str, model: str) -> Place
         raise PlaceRefused(msg)
     cap = _cap(table)
     size = str(table.get("size") or "large")
-    if size not in RATES:
-        msg = f"unknown trajrl size {size!r}; expected one of {', '.join(RATES)}"
+    if size not in SIZES:
+        msg = f"unknown trajrl size {size!r}; expected one of {', '.join(SIZES)}"
         raise PlaceRefused(msg)
     upstream = str(table.get("model_url") or MODEL_HOSTS.get(model.partition("/")[0], ""))
     if not upstream:
@@ -141,22 +141,26 @@ class PaidSandbox(TrajrlAdapter):
         run: TrajrlRun,
         *,
         guard: SpendGuard,
-        rate: Decimal,
+        size: str,
         told: Callable[[str, Decimal | None], None],
     ) -> None:
-        """Keep the program, the guard, the hourly rate and who is told the cost."""
+        """Keep the program, the guard, the machines' size and who is told the cost."""
         super().__init__(run)
-        self.guard, self.rate, self.told = guard, rate, told
+        self.guard, self.size, self.told = guard, size, told
         self._held: Reservation | None = None
         self._rooms = 0
 
     def hold(self, *, key: str, lifetime_s: int) -> None:
-        """Reserve the next machine's worst cost, unless it is already held."""
+        """Reserve the next machine's worst cost at the price TrajRL names now, unless already held."""
         if self._held is None:
+            rate = self.hourly_price(self.size)
+            if rate is None:
+                msg = f"TrajRL names no hourly price for a {self.size} machine, so none is rented"
+                raise SpendRefused(msg)
             self._held = self.guard.reserve(
                 backend=NAME,
                 key=f"{key}-{self._rooms}",
-                rate_usd_per_hour=self.rate,
+                rate_usd_per_hour=rate,
                 lifetime_s=lifetime_s,
             )
             self._rooms += 1
@@ -254,13 +258,15 @@ def build_engine(
     sandbox = PaidSandbox(
         TrajrlRun(program=place.program, passphrase_file=place.passphrase_file),
         guard=SpendGuard(journal, environ=environ),
-        rate=RATES[place.size],
+        size=place.size,
         told=told,
     )
     try:
         sandbox.hold(key=run_key, lifetime_s=lease_s)
     except SpendRefused as error:
         raise PlaceRefused(error.reason.replace(CAP_SETTING, "[trajrl] usd_per_day")) from error
+    except ProgramRefused as error:
+        raise PlaceRefused(str(error)) from error
     provider = place.model.partition("/")[0]
     engine = SandboxEngine(
         sandbox=sandbox,
