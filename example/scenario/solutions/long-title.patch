@@ -1,0 +1,40 @@
+diff --git a/greet.py b/greet.py
+new file mode 100644
+--- /dev/null
++++ b/greet.py
+@@ -0,0 +1,13 @@
++"""Greetings that fit the time of day."""
++
++NOON = 12
++EVENING = 18
++
++
++def greet(name: str, hour: int) -> str:
++    """A greeting to ``name`` for the ``hour`` of a 24-hour clock."""
++    if hour < NOON:
++        return f"Good morning, {name}"
++    if hour < EVENING:
++        return f"Good afternoon, {name}"
++    return f"Good evening, {name}"
+diff --git a/tests/test_greet.py b/tests/test_greet.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_greet.py
+@@ -0,0 +1,17 @@
++"""The greeting names the user and the time of day."""
++
++import pytest
++from greet import greet
++
++
++@pytest.mark.parametrize(
++    ("hour", "greeting"),
++    [
++        (9, "Good morning, Ada"),
++        (12, "Good afternoon, Ada"),
++        (17, "Good afternoon, Ada"),
++        (18, "Good evening, Ada"),
++    ],
++)
++def test_greet_names_the_user_and_the_time_of_day(hour: int, greeting: str) -> None:
++    assert greet("Ada", hour) == greeting
