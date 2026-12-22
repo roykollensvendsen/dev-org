@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any
+
+import pytest
 
 from dev_org.gateway.github.pr_diff import GitHubPrDiffMixin
 
@@ -49,3 +52,47 @@ def test_file_changes_keep_patch_and_blob_and_fill_missing_fields() -> None:
             "sha": "b2",
         },
     ]
+
+
+class _TextsAdapter(GitHubPrDiffMixin):
+    """The mixin over GitHub's answers for one pull request whose branch left main at ``start``."""
+
+    repo = "owner/repo"
+
+    def __init__(self, files: dict[tuple[str, str], dict[str, Any]]) -> None:
+        self.files = files
+
+    def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        del method, body
+        rest = path.removeprefix("/repos/owner/repo/")
+        if rest == "pulls/7":
+            return {"base": {"sha": "main-now"}, "head": {"sha": "head"}}
+        if rest == "compare/main-now...head":
+            return {"merge_base_commit": {"sha": "start"}}
+        name, _, commit = rest.removeprefix("contents/").partition("?ref=")
+        if (name, commit) not in self.files:
+            msg = f"github api GET {path} -> 404: Not Found"
+            raise RuntimeError(msg)
+        return self.files[name, commit]
+
+
+def _content(text: str) -> dict[str, Any]:
+    return {"type": "file", "encoding": "base64", "content": base64.encodebytes(text.encode()).decode()}
+
+
+def test_file_texts_are_read_where_the_branch_left_main_and_at_its_head() -> None:
+    adapter = _TextsAdapter(
+        {("a.py", "start"): _content("x = 1\n"), ("a.py", "head"): _content("x = 2\n")}
+        | {("new.py", "head"): _content("y = 1\n")}
+    )
+    assert adapter.pr_file_texts(pr="7", paths=["a.py", "new.py"]) == {
+        "a.py": ("x = 1\n", "x = 2\n"),
+        "new.py": ("", "y = 1\n"),
+    }
+
+
+def test_a_text_github_does_not_show_is_refused_not_read_as_empty() -> None:
+    too_large = {"type": "file", "encoding": "none", "content": ""}
+    adapter = _TextsAdapter({("a.py", "start"): _content("x = 1\n"), ("a.py", "head"): too_large})
+    with pytest.raises(ValueError, match=r"does not show the text of a\.py at head"):
+        adapter.pr_file_texts(pr="7", paths=["a.py"])
