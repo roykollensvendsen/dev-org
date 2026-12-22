@@ -280,7 +280,8 @@ class QualityTab(Vertical, can_focus=True):
         if self.view in PLAIN_COLUMNS:
             return list(PLAIN_COLUMNS[self.view](self.doc))
         if self.view == LAYERS:
-            return [(Text(label, justify="right"), width) for label, width in self.layer_grid().columns]
+            # The labels fill their columns; right-aligning one drops its last blank (issue #3113).
+            return [(Text(label), width) for label, width in self.layer_grid().columns]
         return list(quality_rows.COLUMNS)
 
     def view_rows(self) -> list[tuple[str, list[Any]]]:
