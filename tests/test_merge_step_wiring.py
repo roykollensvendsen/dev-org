@@ -9,12 +9,15 @@ import pytest
 
 from dev_org import quality_refresh
 from dev_org.commands import merge_step_wiring, workspace_round
-from dev_org.core import ready_on_ci_round, stranded_drafts
+from dev_org.core import ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.ready_on_ci import WaitingDraft
+from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from dev_org.gateway.github import GitHubAdapter
 
@@ -88,3 +91,50 @@ def test_the_parts_run_in_order_and_only_a_continuous_loop_gets_a_timer(ran: lis
     assert timer.run_if_due()
     assert ran == _IN_ORDER
     assert events == [("loop.merge", {"pass": "merged #1"})]
+
+
+class _ConflictingDraft(ConflictReturnMixin):
+    """GitHub with one waiting draft in conflict, and the comments and labels put on it."""
+
+    def __init__(self) -> None:
+        self.written: list[tuple[str, str]] = []
+
+    def pr_head(self, *, pr: str) -> dict[str, object]:
+        return {"state": "open", "merged": False, "head": "abc", "body": pr, "conflicts": True}
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": "2905", "branch": "devorg/2897-x", "head_sha": "abc", "draft": True}]
+
+    def conflict_hunks(self, *, pr: str) -> list[str]:
+        return [f"src/a.py:{pr}"]
+
+    def issue_comments(self, external_id: str) -> list[str]:
+        return [body for number, body in self.written if number == external_id]
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.written.append((external_id, body))
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.written.append((external_id, label))
+
+
+def test_the_loops_step_hands_a_conflicting_draft_to_the_merge_pass_conflict_step(
+    ran: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The real wiring sends the draft back to its engine and never looks at its CI (issue #2920)."""
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    register.add(WaitingDraft(pr="2905", head="abc", criteria={}, closing_line="Closes #2897"))
+    monkeypatch.setattr(ready_on_ci_round, "WAITING", register)
+    monkeypatch.setattr(ready_on_ci_round.with_ready_on_ci, "__defaults__", (register, None))
+    github = _ConflictingDraft()
+    events: list[tuple[str, dict[str, object]]] = []
+    merge_step_wiring.merge_step(
+        "owner/repo",
+        lambda kind, payload: events.append((kind, payload)),
+        lambda _repo: cast("GitHubAdapter", github),
+        lambda _repo: github,
+    )()
+    assert "look at drafts waiting on CI" not in ran
+    assert [number for number, _ in github.written] == ["2905", "GH-2897"]
+    assert [kind for kind, _ in events] == ["merge.conflict_returned", waiting_conflicts.CONFLICT_EVENT]
+    assert events[-1][1] == {"pr": "2905", "head": "abc", "step": "its engine"}

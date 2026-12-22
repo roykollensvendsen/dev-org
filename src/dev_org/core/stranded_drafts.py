@@ -111,6 +111,8 @@ def adopt_orphans(
         pr = str(row.get("number"))
         if _named(pr, register) or not _untouched(row, moment):
             continue
+        if register.conflict_handed(pr, str(row.get("head_sha") or "")):  # CI never runs there (issue #2920)
+            continue
         if adopt(row, register):
             emit(ADOPTED_EVENT, {"pr": pr, "branch": row.get("branch"), "action": "waiting_on_ci"})
             adopted.append(pr)
