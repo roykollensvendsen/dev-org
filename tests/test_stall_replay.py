@@ -188,7 +188,7 @@ def _replay_head(board: FakeBoard, memory: Path, monkeypatch: pytest.MonkeyPatch
         def record(event: str, payload: dict[str, object], at: datetime = now) -> None:
             events.append((at, event, payload))
 
-        stall_watch.watched_pass(row["snapshots"], board, _no_merge, record, now=now)
+        stall_watch.watched_pass(row["snapshots"], board, _no_merge, record, stall_watch.LiveFacts(now=now))
     return events
 
 

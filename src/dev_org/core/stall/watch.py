@@ -84,6 +84,21 @@ class Broken:
     error: str = ""
     attempt: str = ""
     started: str = ""
+    #: The facts behind the rule could not be read this pass: remember, judge nothing.
+    unread: bool = False
+
+
+@dataclass(frozen=True)
+class LiveFacts:
+    """What the caller knows beyond the PRs: the running attempts and, in a replay, the clock.
+
+    Each lane names its issue, that issue's state, and the attempt. ``None``
+    means the attempts or the states could not be read, which is not the same
+    as no attempt running (issue #2682).
+    """
+
+    lanes: Sequence[Mapping[str, object]] | None = None
+    now: datetime | None = None
 
 
 def _closed_running(lane: Mapping[str, object]) -> Broken | None:
@@ -355,7 +370,7 @@ def tend(
     """Record each stall once and each recovery once; answer the open stalls."""
     path = _path(state_path)
     memory = _load(path)
-    for item in broken:
+    for item in [b for b in broken if not b.unread]:
         age = _newly_stalled(item, memory, now)
         if age is not None:
             record("flow.stalled", _stall_payload(item, age, reason, now))
@@ -364,16 +379,26 @@ def tend(
     return [e for e in memory.values() if e.get("stalled")]
 
 
+def _unread_lanes() -> list[Broken]:
+    """Each remembered attempt on a closed issue, kept as it is while the attempts cannot be read."""
+    entries = [e for e in _load(_path(None)).values() if e.get("rule") == LANE_ON_CLOSED]
+    return [Broken(LANE_ON_CLOSED, str(e.get("subject")), unread=True) for e in entries]
+
+
 def watch_pass(
     snapshots: Sequence[Mapping[str, object]],
     reason: str,
     record: Callable[[str, dict[str, object]], None],
     now: datetime | None = None,
+    lanes: Sequence[Mapping[str, object]] | None = None,
 ) -> str:
     """The merge pass's hook: check the rules, never fail the pass, answer its reason unchanged."""
     now = now or datetime.now(UTC)
     try:
-        tend(broken_rules(snapshots, now=now), now, reason, record)
+        broken = broken_rules(snapshots, lanes or (), now=now)
+        if lanes is None:
+            broken += _unread_lanes()
+        tend(broken, now, reason, record)
     except (OSError, ValueError, LookupError, TypeError, AttributeError, RuntimeError) as error:
         # a watch failure, or a sink that raises, never stops the merge pass
         _LOG.warning("stall watch failed: %s", error)
@@ -385,15 +410,17 @@ def watched_pass(
     adapter: object,
     run_once: Callable[[Sequence[Mapping[str, object]]], Any],
     record: Callable[[str, dict[str, object]], None] | None,
-    now: datetime | None = None,
+    live: LiveFacts | None = None,
 ) -> str:
     """Hold terminal-view PRs, run one merge pass, then check the rules on its snapshots.
 
     The answer is the pass's reason with the held PRs named after it, as before.
     A merge service without an event sink still keeps the stall memory, so
-    ``dev-org needs`` shows the stalls even when no event is written. ``now``
-    is the pass's clock, given only by a replay of a recorded trace (issue #2515).
+    ``dev-org needs`` shows the stalls even when no event is written. ``live``
+    holds the running attempts the caller read (issue #2682), and the pass's
+    clock when a recorded trace is replayed (issue #2515).
     """
+    live = live or LiveFacts()
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
     # The rules are checked on the queue's own order, so a relief never hides its own stall.
     ordered = relieved(shaped, record or _no_record)
@@ -406,7 +433,7 @@ def watched_pass(
         if event == "flow.stalled":
             stalls.append(payload)
 
-    answer = watch_pass(shaped, merge_pass.waiting_text(reason, shaped), noting, now)
+    answer = watch_pass(shaped, merge_pass.waiting_text(reason, shaped), noting, live.now, live.lanes)
     # each new stall becomes a lesson on the board; best-effort, never fails the pass
     stall_lesson.file_lessons(stalls, adapter, sink)
     return answer
