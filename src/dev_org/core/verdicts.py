@@ -348,6 +348,24 @@ def verdicts_for(
     return tuple(verdicts)
 
 
+def _criterion_line_indexes(lines: Sequence[str]) -> list[int]:
+    """Where the criteria stand among a body's lines, in body order."""
+    indexes: list[int] = []
+    in_criteria = False
+    for index, line in enumerate(lines):
+        if line.startswith("## "):
+            in_criteria = line.rstrip() == "## Acceptance criteria"
+        elif in_criteria and _CRITERION_ITEM.match(line):
+            indexes.append(index)
+    return indexes
+
+
+def _ticked_line(line: str) -> str:
+    """A criterion's line with its box ticked; one already ticked comes back as it was."""
+    open_box = "- [ ]"
+    return f"- [x]{line.removeprefix(open_box)}" if line.startswith(open_box) else line
+
+
 def tick_criteria_in_body(body: str, verdicts: Sequence[CriterionVerdict]) -> str:
     """The body with the box of each checked criterion ticked, and no other.
 
@@ -358,20 +376,9 @@ def tick_criteria_in_body(body: str, verdicts: Sequence[CriterionVerdict]) -> st
     """
     checked = {verdict.n for verdict in verdicts if verdict.ticked}
     lines = body.replace("\r\n", "\n").splitlines()
-    in_criteria = False
-    number = 0
-    for index, line in enumerate(lines):
-        if line.startswith("## "):
-            in_criteria = line.rstrip() == "## Acceptance criteria"
-            continue
-        if not in_criteria:
-            continue
-        match = _CRITERION_ITEM.match(line)
-        if match is None:
-            continue
-        number += 1
-        if number in checked and match.group(1) == " ":
-            lines[index] = line.replace("- [ ]", "- [x]", 1)
+    for number, index in enumerate(_criterion_line_indexes(lines), start=1):
+        if number in checked:
+            lines[index] = _ticked_line(lines[index])
     text = "\n".join(lines)
     return f"{text}\n" if body.endswith("\n") and text else text
 

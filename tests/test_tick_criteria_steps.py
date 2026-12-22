@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import ast
+import inspect
+
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import verdicts
 from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 
 #: Criteria 1 and 3 are proven; 2 is only claimed, and no verdict speaks of a fourth.
@@ -58,3 +63,14 @@ HEADING = "## Acceptance criteria\n"
 def test_ticking_returns_the_same_text_but_for_the_proven_boxes(body: str, expected: str) -> None:
     """Each body comes back with the boxes of criteria 1 and 3 ticked, and no other change."""
     assert tick_criteria_in_body(body, VERDICTS) == expected
+
+
+def test_no_function_that_judges_criteria_is_too_complex() -> None:
+    """Every function in the file is within the limit, counted as ``dev-org quality`` does."""
+    counts = {
+        node.name: complexity(node)
+        for node in ast.walk(ast.parse(inspect.getsource(verdicts)))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    assert "tick_criteria_in_body" in counts
+    assert {name: count for name, count in counts.items() if count > 10} == {}
