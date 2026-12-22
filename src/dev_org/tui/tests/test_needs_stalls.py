@@ -83,6 +83,20 @@ def test_two_open_stalls_show_and_the_closed_one_has_left(tmp_path: Path) -> Non
     assert not any("handed back" in cell for cell in rows)
 
 
+def test_an_unchanged_green_draft_is_named_in_plain_words(tmp_path: Path) -> None:
+    path = tmp_path / "stall-watch.json"
+    draft = stall_watch.Broken("green-draft-unchanged", "PR #1599")
+    stall_watch.tend([draft], START, "test", lambda *_: None, path)
+    now = START + timedelta(minutes=25)
+    world = command.live(
+        lambda _now: {"records": []}, now=now, stalls=lambda at: needs.read_open_stalls(at, path)
+    )
+    rows = _needs_rows(world)
+    assert "stalled: a green draft nobody has moved on" in rows
+    assert "PR #1599" in rows
+    assert "25m" in rows
+
+
 @pytest.mark.speed
 def test_a_refresh_after_unstalled_drops_the_row_within_a_fifth_of_a_second(tmp_path: Path) -> None:
     path = tmp_path / "stall-watch.json"
@@ -104,15 +118,7 @@ def test_a_refresh_after_unstalled_drops_the_row_within_a_fifth_of_a_second(tmp_
 
 
 def test_every_rule_reads_in_plain_words_and_an_issue_links_to_its_page() -> None:
-    rules = [
-        stall_watch.GREEN_NOT_ARMED,
-        stall_watch.RED_NOT_HANDED_BACK,
-        stall_watch.SKIPPED_AGAIN,
-        stall_watch.LANE_ON_CLOSED,
-        stall_watch.GREEN_BEHIND_BLOCKER,
-        stall_watch.RED_READY_PR,
-    ]
-    assert set(needs.STALL_WHY) == set(rules)
+    assert set(needs.STALL_WHY) == {*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN}
     row = needs.stall_rows([{"rule": "new-rule", "subject": "PR #5", "age_minutes": 3}], project="dev-org")
     assert row == [("dev-org", "PR #5", "stalled: new-rule", 3)]
     assert needs.page_url("issue #1703", "o/r") == "https://github.com/o/r/issues/1703"
