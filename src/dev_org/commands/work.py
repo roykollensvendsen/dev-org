@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from typing import TYPE_CHECKING
@@ -91,6 +92,9 @@ if TYPE_CHECKING:
     from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.limits import Limits, Places
     from dev_org.core.merge_timer import MergeTimer
+
+    type Sink = Callable[[str, dict[str, object]], None]
+    type Fetch = Callable[[], list[service.BoardIssue]]
 
 
 def disk_has_room() -> bool:
@@ -300,51 +304,67 @@ def work(args: argparse.Namespace) -> int:
     # with its description before the first look (never an area: label).
     service._ensure_loop_labels(args.repo)
 
-    # The loops' own rhythm and width come from the settings' ``[limits]``
-    # table (DEL-R11): the look interval and the number of deliveries that run
-    # at once are configurable, and an absent line keeps the table default. An
-    # explicit ``--interval`` or ``--max-concurrent`` overrides the settings;
-    # a bad settings file stops the loop before the first look (AC2).
     loop_limits = _ready_limits()
     if loop_limits is None:
         return 1
-    effective_interval = (
-        args.interval if getattr(args, "interval", None) is not None else loop_limits.look_every_s
-    )
-    effective_concurrent = (
-        int(args.max_concurrent)
-        if getattr(args, "max_concurrent", None) is not None
-        else loop_limits.running_at_once
-    )
-    args.interval = effective_interval
+    args.interval, at_once = _rhythm(args, loop_limits)
+    fetch = partial(_read_board, args.repo)
+    on_event, repeats = _loop_events(args)
+    lanes = _wire_lanes(args, loop_limits, at_once, on_event)
+    # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
+    hub = upgrade.HubWatch.for_loop(args, lanes.in_flight.count, on_event)
+    loop, merge_timer = _build_loop(args, fetch, lanes, hub, on_event)
+    wire_steps(loop, args.repo)
+    repeat_wiring.guard_loop(loop, repeats)
+    if not getattr(args, "loop", False):
+        return _run_single_look(loop, lanes.wired, fetch)
+    code = _run_as_only_picker(lambda: _run_loop_merging(args, loop, merge_timer), lanes.wired, on_event)
+    if code is None:
+        return 1
+    hub.restart_on_new_code()
+    return code
 
-    def fetch() -> list[service.BoardIssue]:
-        # BOARD-R39 / AC3: a command that needs the board exits 3 when GitHub
-        # cannot be read, and never picks from a copy it remembers. An
-        # unreadable board is a refusal class of the delivery path (t-GH-615):
-        # its why and next step are journaled to the trace before the loop
-        # aborts, so a quiet night leaves the cause in the view, not only on
-        # the loop's stdout.
-        try:
-            return service._fetch_open_issues(args.repo)
-        except DeliveryError as error:
-            refusal = service.DeliveryRefusedError(
-                error="the board cannot be read",
-                why=str(error),
-                next="dev-org status",
-            )
-            loop_journal.journal_loop_failed(refusal)
-            raise cli_shell.unreachable(
-                "the board cannot be read", why=str(error), next_step="dev-org status"
-            ) from error
 
-    def deliver_once(issue: service.BoardIssue) -> object:
-        # A lane of a named engine runs on it (issue #2545); ``wired`` is set below.
-        # On a rented place the arguments also name its machine (issue #2575).
-        return deliver_on_chosen_engine(
-            wired.args_for(args, issue), issue, on_event=on_event, engine=wired.engine_of(issue)
+def _rhythm(args: argparse.Namespace, limits: Limits) -> tuple[float, int]:
+    """The seconds between looks and the deliveries that run at once.
+
+    Both come from the settings' ``[limits]`` table (DEL-R11), where an absent
+    line keeps the table default. An explicit ``--interval`` or
+    ``--max-concurrent`` overrides the settings.
+    """
+    interval = getattr(args, "interval", None)
+    at_once = getattr(args, "max_concurrent", None)
+    return (
+        limits.look_every_s if interval is None else interval,
+        limits.running_at_once if at_once is None else int(at_once),
+    )
+
+
+def _read_board(repo: str) -> list[service.BoardIssue]:
+    """The open issues, or the command's end when GitHub cannot be read.
+
+    BOARD-R39 / AC3: a command that needs the board exits 3 when GitHub
+    cannot be read, and never picks from a copy it remembers. An unreadable
+    board is a refusal class of the delivery path (t-GH-615): its why and next
+    step are journaled to the trace before the loop aborts, so a quiet night
+    leaves the cause in the view, not only on the loop's stdout.
+    """
+    try:
+        return service._fetch_open_issues(repo)
+    except DeliveryError as error:
+        refusal = service.DeliveryRefusedError(
+            error="the board cannot be read",
+            why=str(error),
+            next="dev-org status",
         )
+        loop_journal.journal_loop_failed(refusal)
+        raise cli_shell.unreachable(
+            "the board cannot be read", why=str(error), next_step="dev-org status"
+        ) from error
 
+
+def _loop_events(args: argparse.Namespace) -> tuple[Sink, repeat_wiring.LoopGuard]:
+    """The sink every loop event goes to, and the guard that stops a step repeating its failure."""
     # Every unexplained failure the loop journals gets one diagnosis session (issue #2026).
     on_event = diagnosis_wiring.diagnosing_sink(
         diagnosis_wiring.diagnosis_for(
@@ -361,52 +381,90 @@ def work(args: argparse.Namespace) -> int:
     on_event = repeats.sink(on_event)
     # A test failing three unrelated deliveries in a row gets its own issue (issue #1893).
     on_event = shared_failure_wiring.for_loop(on_event, lambda: _groom_board(args.repo), default_workspace())
-    # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
-    deliver = flow_lessons.diagnosing_deliver(
-        deliver_once,
-        on_event,
-        args.repo,
-        service.CONFIG_DIR / "follow.jsonl",
-    )
+    return on_event, repeats
 
+
+@dataclass(frozen=True)
+class _Lanes:
+    """Where the loop's deliveries run, and how many may run at once."""
+
+    wired: engine_lanes_wiring.WiredLanes
+    in_flight: InFlight
+    deliver: Callable[[service.BoardIssue], object]
+    at_once: int
+    places: Callable[[], Places]
+
+
+def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event: Sink) -> _Lanes:
+    """The lanes of this machine, the rented ones and the ssh nodes', with the delivery each one runs."""
+    trace = service.CONFIG_DIR / "follow.jsonl"
     # The settings' lane count per engine and OpenCode's daily dollar cap set the local lanes (issue #2545).
     # A place's lanes come on top, on machines rented as they are needed (issue #2575).
-    wired = engine_lanes_wiring.from_settings(
-        on_event, service.CONFIG_DIR / "follow.jsonl", at_once=effective_concurrent
-    )
+    wired = engine_lanes_wiring.from_settings(on_event, trace, at_once=at_once)
+
+    def deliver_once(issue: service.BoardIssue) -> object:
+        # A lane of a named engine runs on it (issue #2545).
+        # On a rented place the arguments also name its machine (issue #2575).
+        return deliver_on_chosen_engine(
+            wired.args_for(args, issue), issue, on_event=on_event, engine=wired.engine_of(issue)
+        )
+
+    # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
+    deliver = flow_lessons.diagnosing_deliver(deliver_once, on_event, args.repo, trace)
     # A running delivery's room is added back to the count (issue #1102).
     deliver = (in_flight := InFlight()).wrap(wired.releasing(deliver))
     # After its own lanes the loop fills each reachable ssh node's (issue #1729).
-    deliver, effective_concurrent = node_work.with_nodes(
-        deliver, local_lanes=wired.width(effective_concurrent), on_event=on_event
+    deliver, width = node_work.with_nodes(deliver, local_lanes=wired.width(at_once), on_event=on_event)
+    return _Lanes(wired, in_flight, deliver, width, _loop_places(wired, in_flight, limits))
+
+
+def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
+    """The running loop's board read, holding back what a red main or a red draft holds."""
+    # A red main holds every pick but the watch's own issue (t-GH-1310).
+    # A kept draft gone red stays in front of the CI hand-back (issue #1485).
+    return MainWatchStep(main_watch_gateway(repo), on_event).guard(
+        # A held draft that was closed or merged frees its issue (issue #1545).
+        holding_red_drafts(
+            fetch,
+            dropping_closed_drafts(
+                ready_on_ci_round.WAITING.handback_held,
+                open_prs_on(lambda: _groom_board(repo)),
+                ready_on_ci_round.WAITING.release_handback,
+                on_event,
+            ),
+        )
     )
-    places = _loop_places(wired, in_flight, loop_limits)
-    # A hub that upgrades itself stops at a boundary and starts again on the new code (issue #1432).
-    hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
+
+
+def _blockage_check(repo: str, on_event: Sink) -> Callable[[], bool]:
+    """The blockage check, with the flow watch beside it each cycle.
+
+    The watch reports a falling merge rate on the trace (t-GH-1147).
+    """
+    trace = service.CONFIG_DIR / "follow.jsonl"
+    return flow_rate.watched(
+        loop_merge_pass.loop_blockage_check(repo),
+        flow_rate.FlowWatch(
+            read=lambda: flow_rate.read_flow_records(trace),
+            # A fall files its own lesson issues (issue #1149).
+            emit=flow_lessons.responding_sink(on_event, repo, trace),
+        ),
+    )
+
+
+def _build_loop(
+    args: argparse.Namespace, fetch: Fetch, lanes: _Lanes, hub: upgrade.HubWatch, on_event: Sink
+) -> tuple[service.BoardLoop, MergeTimer | None]:
+    """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = service._durable_store()
     # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
     merge_step, merge_timer = merge_step_wiring.step_and_timer(args, on_event, _groom_board, _pr_gateway)
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
-        places=places,
-        # A red main holds every pick but the watch's own issue (t-GH-1310).
-        # A kept draft gone red stays in front of the CI hand-back (issue #1485).
-        fetch=MainWatchStep(main_watch_gateway(args.repo), on_event).guard(
-            # A held draft that was closed or merged frees its issue (issue #1545).
-            holding_red_drafts(
-                fetch,
-                dropping_closed_drafts(
-                    ready_on_ci_round.WAITING.handback_held,
-                    open_prs_on(lambda: _groom_board(args.repo)),
-                    ready_on_ci_round.WAITING.release_handback,
-                    on_event,
-                ),
-            )
-        )
-        if getattr(args, "loop", False)
-        else fetch,
-        deliver=deliver,
+        places=lanes.places,
+        fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
+        deliver=lanes.deliver,
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
         select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
@@ -414,21 +472,12 @@ def work(args: argparse.Namespace) -> int:
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=loop_merge_pass.reconcile_hook(args.repo, service._durable_store(read_only=True)),
         check_checkout=checkout_staleness.checkout_staleness,
-        max_concurrent=effective_concurrent,
-        engine_lanes=wired.lanes,
+        max_concurrent=lanes.at_once,
+        engine_lanes=lanes.wired.lanes,
         measure_delivery=service._delivery_work_measure(args.repo),
-        tmux_tick=wired.ticking(loop_tmux._tmux_tick),
+        tmux_tick=lanes.wired.ticking(loop_tmux._tmux_tick),
         merge_pass=merge_step,
-        # The flow watch runs beside the blockage check each cycle and reports a
-        # falling merge rate on the trace (t-GH-1147).
-        blockage_check=flow_rate.watched(
-            loop_merge_pass.loop_blockage_check(args.repo),
-            flow_rate.FlowWatch(
-                read=lambda: flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl"),
-                # A fall files its own lesson issues (issue #1149).
-                emit=flow_lessons.responding_sink(on_event, args.repo, service.CONFIG_DIR / "follow.jsonl"),
-            ),
-        ),
+        blockage_check=_blockage_check(args.repo, on_event),
         propose_splits=evidence_split.both_split_steps(
             loop_merge_pass.loop_propose_splits(args.repo, service._fetch_open_issues),
             evidence_split.loop_flag_unfinished(args.repo),
@@ -440,32 +489,34 @@ def work(args: argparse.Namespace) -> int:
         held_lanes=lambda: restart_handoff.held_lanes(ended=loop_drain.trace_ended),
         on_draining=loop_drain.DrainHandOff(on_event, loop_control._consume_stop_marker),
     )
-    wire_steps(loop, args.repo)
-    repeat_wiring.guard_loop(loop, repeats)
-    if getattr(args, "loop", False):
-        # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
-        blocking = loop_handover.claim()
-        if blocking is not None:
-            sys.stdout.write(f"dev-org work: loop {blocking} still picks work; no second loop starts\n")
-            return 1
-        try:
-            # The watch reads the exit code before it starts the next loop (issue #1826).
-            code = wired.closing(
-                lambda: loop_stop_reason.exit_noted(lambda: _run_loop_merging(args, loop, merge_timer))
-            )
-        finally:
-            on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
-        hub.restart_on_new_code()
-        return code
-    chosen = wired.closing(loop.run_once)
-    if chosen is None:
-        issues = fetch()
-        reasons = [f"#{i.external_id}: {service.eligible(i)}" for i in issues]
-        print("dev-org work: no clear eligible issue to deliver right now.")  # noqa: T201
-        for reason in reasons:
-            print(f"  {reason}")  # noqa: T201
-        return 1
-    return 0
+    return loop, merge_timer
+
+
+def _run_as_only_picker(
+    run: Callable[[], int], wired: engine_lanes_wiring.WiredLanes, on_event: Sink
+) -> int | None:
+    """Run the periodic loop and give its exit code, or None when another loop still picks work."""
+    # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
+    blocking = loop_handover.claim()
+    if blocking is not None:
+        sys.stdout.write(f"dev-org work: loop {blocking} still picks work; no second loop starts\n")
+        return None
+    try:
+        # The watch reads the exit code before it starts the next loop (issue #1826).
+        return wired.closing(lambda: loop_stop_reason.exit_noted(run))
+    finally:
+        on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
+
+
+def _run_single_look(loop: service.BoardLoop, wired: engine_lanes_wiring.WiredLanes, fetch: Fetch) -> int:
+    """Look once and deliver at most one issue; with none clear, say why for each open one."""
+    if wired.closing(loop.run_once) is not None:
+        return 0
+    reasons = [f"#{i.external_id}: {service.eligible(i)}" for i in fetch()]
+    print("dev-org work: no clear eligible issue to deliver right now.")  # noqa: T201
+    for reason in reasons:
+        print(f"  {reason}")  # noqa: T201
+    return 1
 
 
 def loop_retry_gate(repo: str) -> retry_wiring.TraceGate:
