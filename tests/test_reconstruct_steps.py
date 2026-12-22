@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import cli, service
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import reconstruct as rebuild
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from dev_org.state.models import Event
 
 _WHEN = "2026-10-01T08:00:00+00:00"
@@ -81,6 +82,17 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Database:
     monkeypatch.setattr(service.psycopg, "connect", lambda _dsn: fake)
     monkeypatch.setattr(service, "PostgresStore", _Store)
     return fake
+
+
+def test_no_function_of_the_rebuild_is_over_complexity_ten() -> None:
+    """Every step is simple, and none earns that with a switched-off complexity limit."""
+    source = Path(rebuild.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+
+    assert "reconstruct" in {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []
+    assert "C901" not in source
+    assert source.count("noqa") == 3, "the rebuild gained or lost a lint exception"
 
 
 def test_only_dated_task_records_are_added_back(
