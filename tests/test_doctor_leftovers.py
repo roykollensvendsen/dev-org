@@ -7,20 +7,20 @@ and with an old working copy lying outside dev-org's folders.
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
 import shutil
 import subprocess
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.commands.doctor import checks
 from dev_org.commands.doctor.checks import _check_leftovers
 
-if TYPE_CHECKING:
-    import pathlib
-
+CHECKS = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "commands" / "doctor" / "checks.py"
 OLD_COPY = "1 delivery working copy still lies elsewhere"
 NOTHING = "nothing dev-org made is left without a delivery"
 UNCHECKED = "the leftovers could not be checked: "
@@ -122,3 +122,12 @@ def test_no_workspace_means_nothing_is_left(monkeypatch: pytest.MonkeyPatch, tmp
     """Before the first delivery there is no checkout to list branches in."""
     _hold_machine(monkeypatch, tmp_path / "absent", CASES["stray branches"])
     assert _check_leftovers() == NOTHING_LEFT
+
+
+def test_no_doctor_check_is_over_complexity_ten() -> None:
+    """Every function in the checks stays small enough to read and test alone."""
+    tree = ast.parse(CHECKS.read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    measured = {node.name: complexity(node) for node in functions}
+    assert "_check_leftovers" in measured
+    assert {name: value for name, value in measured.items() if value > 10} == {}

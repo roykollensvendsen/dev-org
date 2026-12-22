@@ -340,49 +340,61 @@ def _check_leftovers() -> Row:
     flight, whose copy is left until it ends, so they make a note, never
     MISSING.
     """
+    legacy = _legacy_working_copy_note()
+    branches = _delivery_branches()
+    if not branches:
+        return _nothing_stray_row(legacy)
+    heads = _pull_request_heads()
+    if isinstance(heads, str):
+        found = f"the leftovers could not be checked: {heads}"
+        return Row("leftovers", "note", _merge_legacy(found, legacy))
+    stray = [branch for branch in branches if branch not in heads]
+    return _stray_row(stray, legacy) if stray else _nothing_stray_row(legacy)
+
+
+def _delivery_branches() -> list[str]:
+    """The delivery branches in the workspace; none when git or the workspace is absent."""
     git = shutil.which("git")
     workspace = pathlib.Path(DEFAULT_WORKSPACE)
-    branches: list[str] = []
-    if git is not None and workspace.exists():
-        probe = _run([git, "-C", str(workspace), "branch", "--list", "devorg-*"])
-        lines = probe.stdout.splitlines() if probe is not None else []
-        branches = [line.strip().removeprefix("* ") for line in lines if line.strip()]
-    legacy = _legacy_working_copy_note()
-    if not branches:
-        return (
-            Row("leftovers", "note", legacy)
-            if legacy
-            else Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
-        )
+    if git is None or not workspace.exists():
+        return []
+    probe = _run([git, "-C", str(workspace), "branch", "--list", "devorg-*"])
+    lines = probe.stdout.splitlines() if probe is not None else []
+    return [line.strip().removeprefix("* ") for line in lines if line.strip()]
+
+
+def _pull_request_heads() -> set[str] | str:
+    """Every pull request's head branch, or the reason they could not be read."""
     gh = shutil.which("gh")
     if gh is None:
-        found = "the leftovers could not be checked: gh is not installed"
-        return Row("leftovers", "note", _merge_legacy(found, legacy))
+        return "gh is not installed"
     pulls = _run(
         [gh, "pr", "list", "-R", REPO, "--state", "all", "--limit", "300", "--json", "headRefName"],
         timeout=30,
     )
     if pulls is None or pulls.returncode != 0:
-        found = "the leftovers could not be checked: GitHub did not answer"
-        return Row("leftovers", "note", _merge_legacy(found, legacy))
+        return "GitHub did not answer"
     try:
-        named = {str(item.get("headRefName")) for item in json.loads(pulls.stdout)}
+        return {str(item.get("headRefName")) for item in json.loads(pulls.stdout)}
     except ValueError:
-        found = "the leftovers could not be checked: the answer is not JSON"
-        return Row("leftovers", "note", _merge_legacy(found, legacy))
-    stray = [branch for branch in branches if branch not in named]
-    if stray:
-        shown = ", ".join(stray[:MAX_STRAY_SHOWN]) + ("…" if len(stray) > MAX_STRAY_SHOWN else "")
-        return Row(
-            "leftovers",
-            "MISSING",
-            _merge_legacy(f"{len(stray)} delivery branches have no pull request: {shown}", legacy),
-            fix="deliver them or remove the branches",
-        )
-    return (
-        Row("leftovers", "note", legacy)
-        if legacy
-        else Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+        return "the answer is not JSON"
+
+
+def _nothing_stray_row(legacy: str | None) -> Row:
+    """The row when no branch is stray: ok, or a note naming old working copies."""
+    if legacy:
+        return Row("leftovers", "note", legacy)
+    return Row("leftovers", "ok", "nothing dev-org made is left without a delivery")
+
+
+def _stray_row(stray: list[str], legacy: str | None) -> Row:
+    """The row naming the first few branches that have no pull request."""
+    shown = ", ".join(stray[:MAX_STRAY_SHOWN]) + ("…" if len(stray) > MAX_STRAY_SHOWN else "")
+    return Row(
+        "leftovers",
+        "MISSING",
+        _merge_legacy(f"{len(stray)} delivery branches have no pull request: {shown}", legacy),
+        fix="deliver them or remove the branches",
     )
 
 
