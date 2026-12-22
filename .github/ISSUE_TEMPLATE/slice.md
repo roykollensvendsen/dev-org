@@ -22,6 +22,13 @@ Short name:
 
 - [ ]
 
+## How to try it
+
+<!-- Optional. The one command a person runs to try the change, alone on a
+     line in backticks: `dev-org status`. dev-org runs it after its own checks
+     and shows it, with the first lines it printed, in the pull request.
+     Leave this part out when there is no such command. -->
+
 ## Out of scope
 
 <!-- What this slice deliberately leaves to another issue. -->
