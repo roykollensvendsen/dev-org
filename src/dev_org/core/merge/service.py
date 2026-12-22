@@ -107,15 +107,17 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         main_sha = self._main_sha(open_prs)
 
         # A PR armed by an earlier pass is in flight: it is tended, and while it
-        # waits no release or repair runs, but the gated PRs behind it are armed.
+        # waits no repair runs, but the gated PRs behind it are armed. A release
+        # leaves main alone, so it never waits for the merge (issue #2770).
         waiting, stuck, merged_since = self._tend_in_flight(open_prs)
         merged_since = merged_since or self._main_moved(main_sha)
 
         decisions = [(pr, self.evaluate(pr)) for pr in open_prs]
-        if waiting is None:
-            acted = self._first_release(decisions) or self._first_repair(decisions)
-            if acted is not None:
-                return acted
+        acted = self._first_release(decisions)
+        if acted is None and waiting is None:
+            acted = self._first_repair(decisions)
+        if acted is not None:
+            return acted
 
         # Every PR that clears the gates is armed in this pass (issue #1376);
         # an armed PR still in flight no longer holds the ones behind it.
