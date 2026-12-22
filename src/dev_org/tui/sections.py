@@ -14,8 +14,8 @@ from dev_org.follow import needs as held
 from dev_org.tui.detail import IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.needs_hold import ReleaseDialog, what_cell
-from dev_org.tui.widgets import Base, Scroll, Table, fill
-from dev_org.tui.world import GREEN, MAG, MARK, RED, bar, mk, ref
+from dev_org.tui.widgets import Base, Scroll, Table, fill, spent_of_cap
+from dev_org.tui.world import GREEN, MAG, MARK, RED, Machine, Session, bar, mk, ref
 
 #: The line an empty Needs you screen shows, so nothing reads as loading or broken (issue #1386).
 NO_NEEDS = " Nothing waits for you: no approval, decision or failed attempt is open right now."
@@ -36,6 +36,30 @@ NO_PLACES = (
     " No place is known yet: one appears when a delivery runs on a machine elsewhere,"
     " as with dev-org work --node targon. dev-org node lists the machines."
 )
+
+
+def lanes_in_use(machines: list[Machine]) -> tuple[int, int]:
+    """How many lanes run something on these machines, and how many there are."""
+    return sum(m.busy for m in machines), sum(m.lanes for m in machines)
+
+
+def allowed(info: dict) -> str:
+    """What you let a place run, with the note about it when there is one."""
+    return info["allow"] + (f" · {info['note']}" if info["note"] else "")
+
+
+def place_cells(place: str, info: dict, machines: list[Machine]) -> list[Text | str]:
+    """One place's row: what it may run, its machines and lanes, and what it spent."""
+    here = [m for m in machines if m.place == place]
+    busy, lanes = lanes_in_use(here)
+    return [
+        Text(place, style="bold"),
+        Text(allowed(info), style="grey70"),
+        str(len(here)),
+        bar(busy / max(lanes, 1), 8) + Text(f" {busy}/{lanes}", style="grey85"),
+        mk("down" if all(m.state == "down" for m in here) else "up"),
+        Text(spent_of_cap(info["spent"], info["cap"]) if info["cap"] else "—", style="grey85"),
+    ]
 
 
 class PlacesScreen(Base):
@@ -64,43 +88,25 @@ class PlacesScreen(Base):
             yield Static(id="grid", classes="box")
 
     def update_body(self, w: int) -> None:
-        rows = []
-        for p, info in self.app.world.places.items():
-            ms = [m for m in self.app.world.machines if m.place == p]
-            busy = sum(m.busy for m in ms)
-            lanes = sum(m.lanes for m in ms)
-            st = mk("down") if all(m.state == "down" for m in ms) else mk("up")
-            rows.append(
-                (
-                    p,
-                    [
-                        Text(p, style="bold"),
-                        Text(info["allow"] + (f" · {info['note']}" if info["note"] else ""), style="grey70"),
-                        str(len(ms)),
-                        bar(busy / max(lanes, 1), 8) + Text(f" {busy}/{lanes}", style="grey85"),
-                        st,
-                        Text(
-                            f"${info['spent']:.2f} of ${info['cap']:.0f}" if info["cap"] else "—",
-                            style="grey85",
-                        ),
-                    ],
-                )
-            )
+        world = self.app.world
+        rows = [(p, place_cells(p, info, world.machines)) for p, info in world.places.items()]
         tbl = self.query_one("#pl", DataTable)
         fill(
             tbl,
             [("place", 12), ("you allow", 28), ("machines", 9), ("lanes", 16), ("state", 10), ("spent", 14)],
             rows,
         )
-        if self.focus_place:
-            for i, (k, _) in enumerate(rows):
-                if k == self.focus_place:
-                    tbl.move_cursor(row=i)
-            self.focus_place = None
+        self.focus_row([key for key, _ in rows])
         self.query_one("#no-places", Static).display = not rows
         # With no place there is no machine to mark, so the grid would name a place that is not there.
         self.query_one("#grid", Static).display = bool(rows)
         self.draw_grid(w)
+
+    def focus_row(self, keys: list[str]) -> None:
+        """Put the cursor on the place the screen was opened for, the first time it is drawn."""
+        if self.focus_place in keys:
+            self.query_one("#pl", DataTable).move_cursor(row=keys.index(self.focus_place))
+        self.focus_place = None
 
     def draw_grid(self, w: int) -> None:
         p = self.selected()
@@ -150,6 +156,53 @@ class PlacesScreen(Base):
         self.app.world.place_up(self.selected())
 
 
+def trouble_first(m: Machine) -> tuple[bool, bool, int, str]:
+    """The order of the machines: those that are down, then short of room, then the busiest."""
+    return m.state != "down", m.tmp_free >= 2 and m.mem_free >= 2, -m.busy, m.name
+
+
+def lane_marks(m: Machine, running: int) -> Text:
+    """One mark per lane: the running ones first, then the free, or all of them down."""
+    marks = Text()
+    for k in range(m.lanes):
+        mark, style = MARK["down" if m.state == "down" else ("running" if k < running else "ready")]
+        marks.append(mark + " ", style=style)
+    return marks
+
+
+def work_on(sessions: list[Session], hub: str | None) -> Text:
+    """The hub a machine holds and its first three sessions, with how many more there are."""
+    work = Text()
+    if hub is not None:
+        work.append(f"hub {hub}  ", style=f"bold {GREEN}")
+    for s in sessions[:3]:
+        work.append_text(ref(s.project, s.issue))
+        work.append(f"›{s.lane}  ", style="grey50")
+    if len(sessions) > 3:
+        work.append(f"+{len(sessions) - 3}", style="grey50")
+    return work
+
+
+def free_room(m: Machine) -> Text:
+    """The disk and memory a machine has free, in red where it is short."""
+    room = Text()
+    for label, v, low in (("/tmp", m.tmp_free, 2), ("disk", m.disk_free, 10), ("mem", m.mem_free, 2)):
+        room.append(f"{label} {v:g}G ", style=f"bold {RED}" if v < low else "grey70")
+    return room
+
+
+def machine_cells(m: Machine, sessions: list[Session], hub: str | None, w: int) -> list[Text]:
+    """One machine's row; its free room is shown only where the window has space for it."""
+    return [
+        Text(m.name, style="bold"),
+        lane_marks(m, len(sessions)),
+        Text(f"{len(sessions)}/{m.lanes}", style="grey85"),
+        mk("down" if m.state == "down" else "up"),
+        *([free_room(m)] if w >= 90 else []),
+        work_on(sessions, hub),
+    ]
+
+
 class MachinesScreen(Base):
     section = "places"
     """One place zoomed in: every machine with its lanes and what each lane runs."""
@@ -172,8 +225,7 @@ class MachinesScreen(Base):
         ms = [m for m in self.app.world.machines if m.place == self.place]
         # Real data names no places yet, so a place without settings allows nothing named.
         info = self.app.world.places.get(self.place, {})
-        busy = sum(m.busy for m in ms)
-        lanes = sum(m.lanes for m in ms)
+        busy, lanes = lanes_in_use(ms)
         self.query_one("#mhead", Static).update(
             Text.assemble(
                 (f" {self.place}", "bold"),
@@ -190,40 +242,9 @@ class MachinesScreen(Base):
         )
         hubs = {(h.place, h.machine): h.project for h in self.app.world.hubs}
         rows = []
-        order = sorted(
-            ms, key=lambda m: (m.state != "down", m.tmp_free >= 2 and m.mem_free >= 2, -m.busy, m.name)
-        )
-        for m in order:
+        for m in sorted(ms, key=trouble_first):
             ss = [s for s in self.app.world.sessions if s.place == m.place and s.machine == m.name]
-            lane = Text()
-            for k in range(m.lanes):
-                st = "down" if m.state == "down" else ("running" if k < len(ss) else "ready")
-                mm, sty = MARK[st]
-                lane.append(mm + " ", style=sty)
-            work = Text()
-            if (m.place, m.name) in hubs:
-                work.append(f"hub {hubs[(m.place, m.name)]}  ", style=f"bold {GREEN}")
-            for s in ss[:3]:
-                work.append_text(ref(s.project, s.issue))
-                work.append(f"›{s.lane}  ", style="grey50")
-            if len(ss) > 3:
-                work.append(f"+{len(ss) - 3}", style="grey50")
-            room = Text()
-            for label, v, low in (("/tmp", m.tmp_free, 2), ("disk", m.disk_free, 10), ("mem", m.mem_free, 2)):
-                room.append(f"{label} {v:g}G ", style=f"bold {RED}" if v < low else "grey70")
-            rows.append(
-                (
-                    m.name,
-                    [
-                        Text(m.name, style="bold"),
-                        lane,
-                        Text(f"{len(ss)}/{m.lanes}", style="grey85"),
-                        mk("down" if m.state == "down" else "up"),
-                    ]
-                    + ([room] if w >= 90 else [])
-                    + [work],
-                )
-            )
+            rows.append((m.name, machine_cells(m, ss, hubs.get((m.place, m.name)), w)))
         fill(
             self.query_one("#mt", DataTable),
             [("machine", 10), ("lanes", 14), ("busy", 6), ("state", 8)]
@@ -278,6 +299,24 @@ def fold(events: list[tuple]) -> list[tuple[tuple, int]]:
     return folded
 
 
+def event_line(event: tuple, times: int, w: int) -> Text:
+    """One event on a line of its own; where it happened is shown only in a wide window."""
+    tm, st, who, where, what = event
+    t = Text()
+    t.append("\n" + tm + " ", style="grey50")
+    t.append_text(mk(st, False))
+    t.append(" ")
+    t.append_text(who)
+    t.append(" " * max(1, 14 - len(who.plain)))
+    if w >= 90:
+        t.append_text(where)
+        t.append(" " * max(1, 26 - len(where.plain)))
+    t.append(what, style="grey85")
+    if times > 1:
+        t.append(f"   ×{times}", style="grey50")
+    return t
+
+
 class FollowScreen(Base):
     section = "follow"
     crumbs = "follow"
@@ -296,29 +335,22 @@ class FollowScreen(Base):
     def update_body(self, w: int) -> None:
         if self.paused:
             return
-        self.command = (
-            "dev-org follow"
-            + (f" --project {self.app.project_filter}" if self.app.project_filter else "")
-            + (" --errors" if self.errors else "")
-        )
+        self.command = self.command_line()
         t = Text()
-        evs = [e for e in self.app.world.events if self.app.keep_event(e)]
-        if self.errors:
-            evs = [e for e in evs if e[1] in ("failed", "down", "needs you")]
-        for (tm, st, who, where, what), times in fold(evs[-200:]):
-            t.append("\n" + tm + " ", style="grey50")
-            t.append_text(mk(st, False))
-            t.append(" ")
-            t.append_text(who)
-            t.append(" " * max(1, 14 - len(who.plain)))
-            if w >= 90:
-                t.append_text(where)
-                t.append(" " * max(1, 26 - len(where.plain)))
-            t.append(what, style="grey85")
-            if times > 1:
-                t.append(f"   ×{times}", style="grey50")
+        for event, times in fold(self.shown_events()[-200:]):
+            t.append_text(event_line(event, times, w))
         self.query_one("#flog", Static).update(t)
         self.query_one("#fbox", Scroll).scroll_end(animate=False)
+
+    def command_line(self) -> str:
+        """The command that prints what the screen shows, with its filters."""
+        project = f" --project {self.app.project_filter}" if self.app.project_filter else ""
+        return "dev-org follow" + project + (" --errors" if self.errors else "")
+
+    def shown_events(self) -> list[tuple]:
+        """The events the filters keep, and only those that went wrong when that is asked for."""
+        events = [e for e in self.app.world.events if self.app.keep_event(e)]
+        return [e for e in events if e[1] in ("failed", "down", "needs you")] if self.errors else events
 
     def action_pause(self) -> None:
         self.paused = not self.paused
