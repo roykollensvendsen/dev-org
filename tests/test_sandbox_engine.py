@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -15,15 +16,17 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.rented_room import RentedRoom
 
-from dev_org.agents import sandbox_quarantine
-from dev_org.agents.protocol import EngineError
+from dev_org.agents import sandbox_quarantine, sandbox_room
+from dev_org.agents.protocol import DeliveryPartialError, EngineError
 from dev_org.agents.sandbox_engine import (
     ERROR_TAIL,
     IN_BUNDLE,
     MAX_PROGRESS_GAP_S,
     OUT_BUNDLE,
     PROGRESS_EVERY_S,
+    RoomFiles,
     SandboxEngine,
     SandboxTimes,
 )
@@ -139,6 +142,24 @@ class _Git:
 
     def find_pr(self, *, branch: str) -> str | None:
         return self.prs.get(branch)
+
+
+class _PartialGit(_Git):
+    """A publish double that also keeps a partial delivery's work, as GitHub does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.kept: list[tuple[str, str, str]] = []
+        self.drafts: list[tuple[bool, tuple[str, ...]]] = []
+
+    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
+        self.drafts.append((draft, tuple(labels)))
+        return super().open_pr(branch=branch, title=title, body=body, draft=draft, labels=labels)
+
+    def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
+        del pr
+        self.kept.append((branch, head_sha, issue))
+        return f"partial/{issue}/now"
 
 
 class _Board:
@@ -290,6 +311,107 @@ def test_a_stop_stays_a_stop_when_the_room_cannot_be_ended(workspace: pathlib.Pa
     with pytest.raises(SystemExit) as ended:
         _deliver(_engine(_StuckSandbox(run=stopped)), workspace)
     assert "removing the machine fake-1 failed too" in ended.value.__notes__[0]
+
+
+# -- an engine that is stopped keeps its work (issue #2942) ------------------------
+
+#: An engine that commits one file, changes another, writes its report, and does not finish.
+UNFINISHED = """[ "$1" = --version ] && exit 0
+echo one >committed.txt && git add committed.txt && git commit --quiet -m "docs: Record the first half"
+echo two >changed.txt
+echo more >>docs/README.md
+mkdir -p .devorg && echo '{"intent": ["half"]}' >.devorg/report.json
+: >.git/index.lock
+"""
+
+
+def _rented(room: RentedRoom, rows: list[dict[str, object]]) -> tuple[SandboxEngine, FakeSandbox]:
+    """The engine whose room runs the real setup script."""
+    sandbox = FakeSandbox(run=room.run)
+    engine = _engine(sandbox, rows)
+    engine.command = ("bash", sandbox_room.ROOM_FILE, "engy/model", "engy", "https://model.example", "1")
+    engine.files = RoomFiles(
+        written={sandbox_room.KEY_FILE: "key", sandbox_room.ROOM_FILE: sandbox_room.ROOM_SCRIPT},
+        report=sandbox_room.REPORT_FILE,
+    )
+    return engine, sandbox
+
+
+@pytest.fixture
+def room(tmp_path: pathlib.Path) -> RentedRoom:
+    return RentedRoom(tmp_path / "room")
+
+
+@pytest.mark.parametrize(
+    ("code", "why"), [(124, "the engine ran out of time (exit 124)"), (3, "the engine failed (exit 3)")]
+)
+def test_the_setup_script_packs_a_stopped_engines_work_and_the_record_says_why(
+    workspace: pathlib.Path, room: RentedRoom, code: int, why: str
+) -> None:
+    room.installer("install", ".opencode/bin/opencode", f"{UNFINISHED}exit {code}")
+    rows: list[dict[str, object]] = []
+    engine, sandbox = _rented(room, rows)
+    with pytest.raises(DeliveryPartialError) as cut_short:
+        _deliver(engine, workspace)
+    assert room.exit_codes == [code]
+    assert (room.folder / "out.bundle").exists()
+    assert cut_short.value.reason == f"t-GH-347: {why}"
+    assert [row["reason"] for row in rows if row["kind"] == "sandbox.engine_stopped"] == [why]
+    assert _git(workspace, "rev-parse", "HEAD") == cut_short.value.commit
+    assert _git(workspace, "show", "HEAD~1:committed.txt") == "one"
+    assert _git(workspace, "show", "HEAD:changed.txt") == "two"
+    assert _git(workspace, "show", "HEAD:docs/README.md") == "Docs root.\nmore"
+    assert ".devorg" not in _git(workspace, "ls-tree", "-r", "--name-only", "HEAD")
+    said = _git(workspace, "log", "-1", "--format=%B")
+    assert said.startswith("chore: Keep unfinished work on main\n\nThe engine was stopped on issue #347")
+    assert said.endswith("- changed.txt\n- docs/README.md")
+    assert "half" in (workspace / ".devorg" / "report.json").read_text()
+    assert sandbox.live(prefix="devorg-") == []
+
+
+def test_an_engine_stopped_by_the_real_clock_keeps_its_work(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    clock, sleep = shutil.which("timeout"), shutil.which("sleep")
+    room.play("timeout", f'case "$*" in */dev/tcp/*) exit 0 ;; esac; exec {clock} "$@"')
+    room.installer("install", ".opencode/bin/opencode", f"{UNFINISHED}exec {sleep} 30")
+    engine, _ = _rented(room, [])
+    with pytest.raises(DeliveryPartialError, match="ran out of time"):
+        _deliver(engine, workspace)
+    assert room.exit_codes == [124]
+    assert _git(workspace, "show", "HEAD:changed.txt") == "two"
+
+
+def test_a_stopped_engine_that_changed_nothing_is_a_blockage(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    before = _git(workspace, "rev-parse", "HEAD")
+    room.installer("install", ".opencode/bin/opencode", '[ "$1" = --version ] && exit 0\nexit 124')
+    engine, _ = _rented(room, [])
+    with pytest.raises(EngineError, match=r"(?s)ended with 124.*no work was kept: .* adds no commit"):
+        _deliver(engine, workspace)
+    assert _git(workspace, "rev-parse", "HEAD") == before
+
+
+def test_a_rented_delivery_out_of_time_is_kept_as_a_partial_branch(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    room.installer("install", ".opencode/bin/opencode", f"{UNFINISHED}exit 124")
+    engine, _ = _rented(room, [])
+    git = _PartialGit()
+    gateway = GatewayService(board=_Board(), git=git, policy=make_policy(), journal=OperationJournal())
+    events: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace, gateway=gateway, engine=engine, engine_budget_s=30, event_sink=events.append
+    )
+    result = runner.deliver(external_id="GH-347")
+    assert result is not None
+    assert (result["partial"], result["draft"], result["outcome"]) == (True, True, "partial")
+    [(branch, head, issue)] = git.kept
+    assert (branch, issue) == (result["branch"], "GH-347")
+    assert _git(workspace, "show", f"{head}:changed.txt") == "two"
+    assert git.drafts == [(True, ("partial", "needs:split"))]
+    assert "delivery.partial_released" in {event["event_type"] for event in events}
 
 
 # -- criterion 3 ----------------------------------------------------------------
