@@ -216,3 +216,27 @@ def test_a_link_to_the_word_list_is_allowed_in_the_intent():
 def test_a_link_to_another_file_is_still_a_path():
     body = GOOD.replace("what they will pay.", "what they will pay ([here](src/dev_org/cart.py)).")
     assert any("path" in fault for fault in blocking(body))
+
+
+#: An issue that names the command a person runs to try the change (issue #2855).
+TRY_ISSUE = "## Why\n\nWords.\n\n## How to try it\n\n`dev-org status`\n\n## Depends on\n\n- nothing\n"
+
+
+def test_a_body_must_show_the_command_its_issue_names(tmp_path, monkeypatch):
+    """Criterion 3: refused without the command's run, accepted with it."""
+    monkeypatch.delenv("PR_BODY", raising=False)
+    (tmp_path / "issue.md").write_text(TRY_ISSUE, encoding="utf-8")
+    line = "- Local checks on the hub at 09:11, on commit d94b6f0: passed, in 38s.\n"
+    assert line in GOOD
+    outcomes = {
+        "": 1,
+        "\n- Not run: `dev-org status`.\n": 1,
+        "\n- Tried: `dev-org status`.\n\n```text\n```\n": 1,
+        "\n- Tried: `dev-org status`.\n\n```text\nThe loop runs.\n```\n": 0,
+        "\n```text\n$ dev-org status\nThe loop runs.\n```\n": 0,
+    }
+    for shown, code in outcomes.items():
+        (tmp_path / "pr.md").write_text(GOOD.replace(line, line + shown), encoding="utf-8")
+        args = ["--file", str(tmp_path / "pr.md"), "--issue-file", str(tmp_path / "issue.md")]
+        assert check_pr_body.main(args) == code, shown
+    assert check_pr_body.faults(GOOD, "## Why\n\nWords.\n")[0] == []
