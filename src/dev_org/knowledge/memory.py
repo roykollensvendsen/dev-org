@@ -20,12 +20,24 @@ Scope rules enforced here:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import Literal, Protocol
 
 from dev_org.state.models import KnowledgeRecord
 
-if TYPE_CHECKING:
-    from dev_org.state.store import Store
+
+class KnowledgeRecords(Protocol):
+    """The knowledge operations the memory uses, and nothing else from the store."""
+
+    def save_knowledge_record(self, record: KnowledgeRecord) -> None:
+        """Persist a knowledge record, replacing any previous version of its ID."""
+
+    def get_knowledge_record(self, record_id: str) -> KnowledgeRecord | None:
+        """The knowledge record with that ID, or None."""
+        ...
+
+    def all_knowledge_records(self) -> list[KnowledgeRecord]:
+        """Every knowledge record that is kept."""
+        ...
 
 
 class ScopeRefusedError(Exception):
@@ -137,7 +149,7 @@ def _of_project(records: list[KnowledgeRecord], project_id: str | None) -> list[
 class KnowledgeMemory:
     """Register and fetch scoped experience records through the durable store."""
 
-    def __init__(self, *, store: Store) -> None:
+    def __init__(self, *, store: KnowledgeRecords) -> None:
         """Bind the memory to the durable store (issue #90)."""
         self.store = store
         self._counter = 0
