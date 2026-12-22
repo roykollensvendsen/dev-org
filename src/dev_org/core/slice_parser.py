@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 EPIC_LINE = re.compile(r"^Part of epic #(\d+)$")
 SHORT_NAME_LINE = re.compile(r"^Short name: (.+)$")
 CRITERION_ITEM = re.compile(r"^- \[([ xX])\] (.+)$")
+#: A line that is only a command in backticks, with or without a list dash.
+_TRY_ITEM = re.compile(r"^(?:- )?`([^`]+)`$")
 DEPENDS_ITEM = re.compile(r"^- #(\d+)(?: .*)?$")
 
 #: The heading a carried-out umbrella split appends to the old issue.
@@ -38,6 +40,9 @@ SPLIT_INTO_HEADING = "## Split into"
 MOVED_LINE = re.compile(r"^Criteria .+ moved to #(\d+)\.$")
 
 ACCEPTANCE_HEADING = "## Acceptance criteria"
+
+#: The optional heading that names the command a person runs to try the change (issue #2855).
+TRY_HEADING = "## How to try it"
 
 
 @dataclass(frozen=True)
@@ -116,6 +121,24 @@ def parse_slice(body: str) -> SliceForm:
         expected_files=_files(sections.get("## Expected files", [])),
         depends_on=_depends(sections.get("## Depends on", [])),
     )
+
+
+def try_command(body: str) -> str:
+    """The command under ``## How to try it``, or empty when the issue names none (issue #2855).
+
+    It is the first line inside a code block, or a line that is only a command
+    in backticks, with or without a list dash. Prose around it is for people.
+    """
+    in_code = False
+    for line in _sections(_significant_lines(body)).get(TRY_HEADING, []):
+        text = line.strip()
+        if text.startswith("```"):
+            in_code = not in_code
+        elif in_code:
+            return text.removeprefix("$ ")
+        elif match := _TRY_ITEM.match(text):
+            return match.group(1).strip()
+    return ""
 
 
 def _criteria(lines: list[str]) -> tuple[Criterion, ...]:
@@ -251,6 +274,7 @@ SECTION_NAMES = (
     "## Why",
     "## Source",
     "## Acceptance criteria",
+    TRY_HEADING,
     "## Out of scope",
     "## Expected files",
     "## Depends on",
