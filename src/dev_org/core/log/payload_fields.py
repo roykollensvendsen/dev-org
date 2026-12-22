@@ -1,6 +1,6 @@
 """The payload fields of the log page's type table, grouped by the kind they hold.
 
-The record schema (:mod:`dev_org.core.log.schema`) turns each group into
+The field checks (:mod:`dev_org.core.log.field_checks`) turn each group into
 one check; this module only names which field holds which kind of value.
 """
 
