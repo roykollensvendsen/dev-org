@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import module_tests
 from dev_org.core.module_tests import Module, classify
 
 _STATE = Module("dev_org.state", "src/dev_org/state", (), ("tests/test_state.py", "tests/test_forms.py"))
@@ -49,3 +54,14 @@ def test_a_change_gives_the_same_four_outputs(name: str) -> None:
     paths, event, expected = _CASES[name]
 
     assert classify(paths, event, _MODULES) == expected
+
+
+def test_every_function_that_chooses_tests_stays_within_complexity_ten() -> None:
+    """Each function is measured the way the quality report measures it, with no exception comment."""
+    source = Path(module_tests.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    measured = {node.name: complexity(node) for node in functions}
+
+    assert "classify" in measured
+    assert {name: value for name, value in measured.items() if value > 10} == {}
+    assert "noqa" not in source
