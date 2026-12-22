@@ -267,110 +267,78 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
     def __init__(  # noqa: PLR0913 - the six delivery bindings plus the worktree root, the event sink and the delivery identity
         self,
         *,
+        # The shared main working copy: the git repository every delivery's worktree comes from (ADR-DEV-020).
         workspace: pathlib.Path,
-        gateway: DeliveryGateway,
+        gateway: DeliveryGateway,  # the board and Git
+        # Required: choosing the engine is the caller's job, never the core's, which knows only this contract
+        # (section 4.1).
         engine: EngineAdapter,
-        engine_budget_s: int = ENGINE_BUDGET_S,
+        engine_budget_s: int = ENGINE_BUDGET_S,  # how long the engine may work before the runner gives up
+        # The host project's own documented checks (its AGENTS.md / CI gates), run on the delivery branch
+        # before the PR opens. The PR body reports their measured result, so "verified" is no mere claim.
         verify_commands: tuple[str, ...] = (),
+        # How long one such check may run. It derives from the suite's own measured duration (t-GH-633), so a
+        # check that outgrows a stricter bound still completes instead of being silently timed out.
         verify_budget_s: int = VERIFY_BUDGET_S,
+        # The local checks' last measured duration, from the caller who has the measurements (t-GH-931). It
+        # and a two-minute margin are withheld from the engine's budget, so the checks always have time.
+        # None means no measurement yet: the reserve is the documented ten minutes, not a guess.
         last_check_time_s: int | None = None,
+        # With a root, each delivery runs in its own git worktree at ``<worktrees_root>/<branch>``, so two
+        # never share a checkout and an aborted run cannot block another issue. None is the legacy mode: every
+        # checkout happens inside ``workspace``.
         worktrees_root: pathlib.Path | None = None,
+        # Receives one trace-shaped record per event the runner journals (``attempt.preserved`` when aborted
+        # work is stashed, ``attempt.reused`` when the next attempt applies it). Best-effort: it, or its
+        # absence, never changes the delivery.
         event_sink: Callable[[dict[str, object]], None] | None = None,
+        # The delivery's own record of engine and model (GIT-R7), written as trailers onto every delivery
+        # commit, never from the engine's say-so.
         engine_name: str | None = None,
         model: str | None = None,
+        # The session's LOG-R34 phase (``work``, ``fix``, ``review`` or ``unstick``), named on its usage
+        # record. The caller decides it, because the caller owns the issue's history.
         phase: str = "work",
+        # The price per million tokens in and out that held for the model, with its source. When omitted, the
+        # catalogue's own (:func:`model_price`), so the price that held is still recorded.
         price: ModelPrice | None = None,
+        # The one time source for the body's written-when line (GIT-R12): a test injects a fixed clock.
         now: Callable[[], datetime] | None = None,
+        # The operator's GitHub login (GIT-R28). A changes-requested review by it on this delivery's own PR
+        # adds the review's text and line comments to the next attempt's mandate, so the engine answers on the
+        # same branch. When absent, or if the gateway cannot read reviews, no review changes the mandate.
         operator_login: str | None = None,
+        # Where attempts keep their scratch files; when omitted, ``forms.scratch_dir()``.
         scratch_root: pathlib.Path | None = None,
     ) -> None:
-        """Bind the runner to the workspace, gateway, and engine.
-
-        ``workspace`` is the shared main working copy: the git repository from
-        which per-delivery worktrees are created (ADR-DEV-020). When
-        ``worktrees_root`` is None the runner keeps its legacy single-workspace
-        mode (each checkout happens inside ``workspace`` itself); when a root
-        is supplied, each delivery runs in its own git worktree at
-        ``<worktrees_root>/<branch>`` on that branch, so two deliveries never
-        share a checkout and an aborted run cannot block another issue.
-
-        The engine is required: choosing which engine to run is the caller's
-        job (an adapter-selection concern), never the core's. The core only
-        knows the EngineAdapter contract (section 4.1).
-
-        ``verify_commands`` are the host project's own documented checks
-        (its AGENTS.md / CI gates), chosen by the caller, that the runner
-        executes on the delivery branch before opening the PR. Their result
-        is measured and reported in the PR body, so "verified" is a number,
-        not a claim. ``verify_budget_s`` is how long one such check may run
-        before the runner gives up on it; it derives from the suite's own
-        measured duration (t-GH-633) and defaults to the documented
-        ``VERIFY_BUDGET_S``, so a check that outgrows the suite's strictest
-        bound still completes instead of being silently timed out.
-        ``last_check_time_s`` is the local checks' last measured duration,
-        supplied by the caller who has the measurements (t-GH-931); the runner
-        withholds ``last_check_time_s`` plus a two-minute margin from the
-        engine's working budget so the checks always have wall-clock time to
-        run, and keeps the documented ten-minute fallback when no measurement
-        has been taken yet. ``engine_name`` and
-        ``model`` are the delivery's own record of the engine and the model
-        (GIT-R7): dev-org writes them as trailers onto every delivery commit
-        from its own record, never from the engine's say-so.
-
-        ``phase`` is the LOG-R34 phase the session belongs to (``work``,
-        ``fix``, ``review`` or ``unstick``); it is decided by the caller, who
-        owns the issue's history, and named on the session's usage record so
-        the phase is always recorded. ``price`` is the price per million input
-        and output tokens that held for the model at that moment, with its
-        source; when omitted the runner resolves the model's price from its own
-        catalogue (:func:`model_price`), so a delivery still records the price
-        that held without a caller supplying one.
-
-        ``event_sink`` is an optional best-effort writer that receives one
-        trace-shaped record per delivery event the runner itself journals
-        (``attempt.preserved`` when an aborted delivery's work is stashed,
-        ``attempt.reused`` when the next attempt applies that stash back), so
-        preservation and reuse stay observable in the follow trace. The sink
-        is best-effort: it, or its absence, never changes the delivery.
-
-        ``now`` is the program's one time source for the body's written-when
-        line (GIT-R12): a test injects a fixed clock so the written line is
-        deterministic, and the default is the real clock.
-
-        ``operator_login`` is the operator's GitHub login, the one review a
-        request for changes is attributed to (GIT-R28). When it is set and the
-        gateway can read reviews, a changes-requested review by that login on
-        this delivery's own pull request amends the next attempt's mandate
-        with the review's text and its line comments, so the engine answers
-        the operator on the same branch. When absent (or the gateway cannot
-        read reviews), a review never changes the mandate.
-        """
+        """Keep the caller's settings, then set the attempt's starting state."""
         self.workspace = workspace
         self.worktrees_root = worktrees_root
         self.scratch_root = scratch_root if scratch_root is not None else forms.scratch_dir()
-        self._active_worktree: pathlib.Path | None = None
         self.gateway = gateway
         self.engine = engine
         self.engine_name = engine_name or "unknown"
         self.model = model or "unknown"
         self.phase = phase
         self.price = price if price is not None else model_price(model)
+        self.engine_budget_s = engine_budget_s
+        self.verify_commands = verify_commands
+        self.verify_budget_s = verify_budget_s
+        self.last_check_time_s = last_check_time_s
+        self.event_sink = event_sink
+        self._now = now if now is not None else lambda: datetime.now(UTC)
+        self.operator_login = operator_login
+        self._set_starting_state()
+
+    def _set_starting_state(self) -> None:
+        """Set what belongs to the attempt itself: its session, and the values that change as it runs."""
         #: The delivery's own session identity (GIT-R7): the ``ses-`` form
         #: dev-org writes as the ``Session`` trailer on every delivery commit
         #: and in the PR body's ``Made by:`` line. Minted once per runner, so
         #: the whole delivery — every commit it carries — shares the one
         #: session that worked on it.
         self.session_id = f"ses-{uuid.uuid4().hex[:12]}"
-        self.engine_budget_s = engine_budget_s
-        self.verify_commands = verify_commands
-        self.verify_budget_s = verify_budget_s
-        #: The local checks' last measured duration (t-GH-931): None means no
-        #: measurement has been taken yet, so the engine's reserve falls back to
-        #: the documented ten minutes rather than a guessed check time.
-        self.last_check_time_s = last_check_time_s
-        self.event_sink = event_sink
-        self._now = now if now is not None else lambda: datetime.now(UTC)
-        self.operator_login = operator_login
+        self._active_worktree: pathlib.Path | None = None
         #: Whether this delivery's catch-up had to move the branch onto origin/main
         #: because the earlier branch did not apply (t-GH-799 AC1). When true, a
         #: preserved stash of an aborted attempt is left for the person: the line
