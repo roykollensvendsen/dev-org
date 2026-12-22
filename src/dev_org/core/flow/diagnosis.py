@@ -9,7 +9,8 @@ the window clear, or says its data is missing, and never guesses.
 A finding names its kind (``same-test-fails``, ``engine-stops-early``,
 ``step-fails`` (issue #2236), ``ran-out-of-time``, ``repicked-with-ready-pr``, ``guard-ended-delivery``,
 ``lanes-idle``, ``evidence-refused`` for an attempt whose verdict lines
-refused its evidence (issue #2521), or ``criteria-<verdict>`` for another
+refused its evidence (issue #2521), ``model-calls-fail`` for attempts a failed
+model call ended (issue #2665), or ``criteria-<verdict>`` for another
 attempt its criteria's verdict left unchecked), the issues and attempts it covers, and its evidence. The
 merge side has its own kinds (issue #1623): ``merge-<rule>`` for each rule
 the stall watch's ``flow.stalled`` names, and ``merge-skipped-again`` for a
@@ -26,6 +27,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from dev_org.core.flow.merge_findings import merge_findings
+from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import ready_pr_at
 from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
@@ -285,11 +287,38 @@ def _split_refused(ends: list[_End]) -> tuple[list[_End], list[_End]]:
     return refused, [end for end in unfinished if end not in refused]
 
 
+def _split_on_calls(ends: list[_End], calls: Mapping[str, FailedCall]) -> tuple[list[_End], list[_End]]:
+    """The unfinished ends a failed model call caused, and every other end."""
+    on_a_call = [end for end in ends if end.outcome in {"draft", "no-pr"} and end.attempt in calls]
+    return on_a_call, [end for end in ends if end not in on_a_call]
+
+
+def _model_calls(ends: list[_End], calls: Mapping[str, FailedCall]) -> list[Finding]:
+    """The ends a failed model call caused: one finding per model and kind of failure (issue #2665)."""
+    by_cause: dict[Cause, list[_End]] = defaultdict(list)
+    for end in ends:
+        by_cause[calls[end.attempt].cause].append(end)
+    return [
+        _finding(
+            MODEL_CALLS_FAIL,
+            cause.summary(len(hit)),
+            hit,
+            {
+                "model": cause.model,
+                "failure": cause.failure,
+                "count": len(hit),
+                "provider_words": {e.attempt: calls[e.attempt].words for e in hit},
+            },
+        )
+        for cause, hit in sorted(by_cause.items())
+    ]
+
+
 def _untimed(unfinished: list[_End]) -> list[Step]:
     """Steps 2 and 4 when nothing was timed: clear with no unfinished end, missing when no start is traced."""
     if not unfinished:
         return [
-            Step(2, "durations", "clear", "no draft or empty end in the window"),
+            Step(2, "durations", "clear", "no draft or empty end left to time"),
             Step(4, "transcripts", "clear", "no engine stopped early"),
         ]
     return [
@@ -635,6 +664,14 @@ def _lost(finding: Finding, durations: Mapping[str, int]) -> Finding:
     return replace(finding, minutes=seconds // 60)
 
 
+def _step_ends(ends: list[_End], on_a_call: list[_End]) -> Step:
+    """Step 1: how many attempts ended, and how many of them on a failed model call."""
+    if not ends:
+        return Step(1, "ends", "missing", "no end in the window")
+    failed = f", {len(on_a_call)} on a failed model call" if on_a_call else ""
+    return Step(1, "ends", "found", f"{len(ends)} attempts ended{failed}")
+
+
 def diagnose(
     records: Iterable[Mapping[str, object]],
     *,
@@ -658,19 +695,16 @@ def diagnose(
     if not every:
         missing = tuple(Step(n, "trace", "missing", "the trace has no events") for n in range(1, 9))
         return Diagnosis(since, until, tally, missing)
-    step1 = Step(
-        1,
-        "ends",
-        "found" if ends else "missing",
-        f"{len(ends)} attempts ended" if ends else "no end in the window",
-    )
-    timed, timed_findings = _step_durations(every, ends, budget_s, transcripts)
+    calls = failed_calls(every)  # the call may have failed just before the window its end falls in
+    on_a_call, other_ends = _split_on_calls(ends, calls)
+    step1 = _step_ends(ends, on_a_call)
+    timed, timed_findings = _step_durations(every, other_ends, budget_s, transcripts)
     tests, test_findings = _step_tests(ends)
     repicks, repick_findings = _step_repicks(every, since, until)
-    guard, guard_findings = _step_guard(ends)
+    guard, guard_findings = _step_guard(other_ends)  # a provider's "connection refused" is no guard
     lanes, lane_findings = _step_lanes(window)
     merge, merge_findings = _step_merge(every, window, until)
-    timed_findings += _step_failures(ends)
+    timed_findings += [*_step_failures(other_ends), *_model_calls(on_a_call, calls)]
     delivery = [*test_findings, *timed_findings, *repick_findings, *guard_findings, *lane_findings]
     durations = _durations(every, ends)
     findings = [*(_lost(finding, durations) for finding in delivery), *merge_findings]
