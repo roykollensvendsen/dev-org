@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import cli, loop_control
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import next as next_module
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+_LIMIT = 10
 _NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 _READ = "acme/shop, read 09:31 UTC"
 
@@ -121,3 +124,13 @@ def test_each_answer_keeps_its_lines(
     assert cli.main(["next", "--repo", "acme/shop"]) == 0
 
     assert capsys.readouterr().out.splitlines() == expected
+
+
+def test_the_next_steps_stay_within_complexity_ten() -> None:
+    """Every function of the command is measured the way the quality report does."""
+    path = Path(next_module.__file__)
+    facts = PythonAdapter().read(path.parents[3], path)
+    counts = {f.name: f.complexity or 0 for f in facts.functions or ()}
+
+    assert "next_cmd" in counts
+    assert {name: count for name, count in counts.items() if count > _LIMIT} == {}
