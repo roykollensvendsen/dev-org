@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo
+from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import watch as stall_watch
 from dev_org.core.views.needs import open_stalls
@@ -35,6 +36,7 @@ STALL_WHY = {
     stall_watch.LANE_ON_CLOSED: "stalled: a lane still runs for a closed issue",
     stall_watch.GREEN_BEHIND_BLOCKER: "stalled: green but waiting behind a blocked PR",
     stall_watch.RED_READY_PR: "stalled: a required check failed",
+    GREEN_DRAFT_UNCHANGED: "stalled: a green draft nobody has moved on",
 }
 
 
