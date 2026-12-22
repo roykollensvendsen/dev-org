@@ -9,10 +9,10 @@ tells its cost once it has ended.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import threading
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from dev_org.agents import sandbox_room as room
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.sandbox_engine import RoomFiles, SandboxEngine, SandboxTimes
-from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun, _machine_name, removal
 from dev_org.providers.sandbox_io import SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
 from dev_org.providers.trajrl import PINNED_SHA256, PinnedProgram, ProgramRefused, admit
@@ -142,9 +142,9 @@ class PaidSandbox(TrajrlAdapter):
         *,
         guard: SpendGuard,
         size: str,
-        told: Callable[[str, Decimal | None], None],
+        told: CostTeller,
     ) -> None:
-        """Keep the program, the guard, the machines' size and who is told the cost."""
+        """Keep the program, the guard, the machines' size and who is told how a machine ended."""
         super().__init__(run)
         self.guard, self.size, self.told = guard, size, told
         self._held: Reservation | None = None
@@ -171,37 +171,59 @@ class PaidSandbox(TrajrlAdapter):
             self.hold(key=idempotency_key, lifetime_s=spec.lifetime_s)
         except SpendRefused as error:
             raise EngineError(error.reason) from error
+        key = f"{idempotency_key}-{self._rooms}"
         try:
-            return super().create(spec=spec, idempotency_key=f"{idempotency_key}-{self._rooms}")
-        except BaseException:
-            self._settle("that failed to start", None)
+            return super().create(spec=spec, idempotency_key=key)
+        except BaseException as failure:
+            self._settle_failed_create(_machine_name(key), failure)
             raise
 
+    def _settle_failed_create(self, name: str, failure: BaseException) -> None:
+        """Tell of a machine that failed to start, by name when it was made and could not be removed."""
+        left: list[str] = []
+        with contextlib.suppress(Exception):  # the create's own failure is the one to report
+            left = self.live(prefix=name)
+        if not left:
+            self._settle("that failed to start", None, tell=self.told)
+            return
+        self._settle(name, None, tell=self.told.still_running)
+        if isinstance(failure, Exception):
+            msg = f"{failure}; then removing the machine {name} failed too"
+            raise EngineError(msg) from failure
+
     def end(self, resource_id: str) -> Decimal | None:
-        """End the machine, trying twice, and tell its cost even when ending it failed."""
-        cost: Decimal | None = None
+        """End the machine, trying twice, and tell its cost, or that it still runs."""
         try:
             try:
                 cost = super().end(resource_id)
             except Exception:  # noqa: BLE001 - a machine left running costs money, so ask once more
                 cost = super().end(resource_id)
-        finally:
-            self._settle(resource_id, cost)
+        except BaseException:
+            self._settle(resource_id, None, tell=self.told.still_running)
+            raise
+        self._settle(resource_id, cost, tell=self.told)
         return cost
 
-    def _settle(self, machine: str, cost: Decimal | None) -> None:
+    def _settle(
+        self, machine: str, cost: Decimal | None, *, tell: Callable[[str, Decimal | None], None]
+    ) -> None:
         """Settle the held cost and tell it."""
         held, self._held = self._held, None
         try:
             if held is not None:
                 self.guard.settle(held, cost)
         finally:
-            self.told(machine, cost)
+            tell(machine, cost)
+
+
+def _cost_words(cost: Decimal | None) -> str:
+    """A cost in words; ``None`` is unknown, never zero."""
+    return "cost unknown" if cost is None else f"cost {cost} USD"
 
 
 @dataclass(frozen=True)
 class CostTeller:
-    """Write a machine's cost in the trace and on the delivered issue."""
+    """Write a machine's ending and cost in the trace and on the delivered issue."""
 
     external_id: str
     trace: Callable[[dict[str, object]], None]
@@ -209,18 +231,34 @@ class CostTeller:
 
     def __call__(self, machine: str, cost: Decimal | None) -> None:
         """Tell what ``machine`` cost; ``None`` is unknown, never zero."""
-        said = "cost unknown" if cost is None else f"cost {cost} USD"
+        said = _cost_words(cost)
+        self._tell(
+            "sandbox.ended",
+            machine,
+            said,
+            f"The delivery's TrajRL machine {machine} was told to end: {said}.",
+        )
+
+    def still_running(self, machine: str, cost: Decimal | None) -> None:
+        """Tell that ``machine`` could not be removed, and the command a person can remove it with."""
+        said = _cost_words(cost)
+        body = (
+            f"The delivery's TrajRL machine {machine} could not be removed. It is still running and still "
+            f"costs money: {said}. Remove it with `trajrl {' '.join(removal(machine))}`."
+        )
+        self._tell("sandbox.still_running", machine, said, body)
+
+    def _tell(self, kind: str, machine: str, said: str, body: str) -> None:
+        """Write one row in the trace and one comment on the issue."""
         row: dict[str, object] = {"task": f"t-{self.external_id}", "room": machine, "cost": said}
-        self.trace({"kind": "sandbox.ended", **row})
+        self.trace({"kind": kind, **row})
         try:
-            self.comment(
-                self.external_id, f"The delivery's TrajRL machine {machine} was told to end: {said}."
-            )
+            self.comment(self.external_id, body)
         except Exception as error:  # noqa: BLE001 - the delivery's own outcome outlives a failed comment
             self.trace({"kind": "sandbox.cost_comment_failed", **row, "why": type(error).__name__})
 
 
-@contextmanager
+@contextlib.contextmanager
 def stopped_by_signal() -> Iterator[None]:
     """Turn a stop signal into an ordinary end, so the machine is ended on the way out.
 
