@@ -10,7 +10,7 @@ import signal
 import subprocess
 import sys
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.test_limits import _wire_delivery_entry
@@ -58,7 +58,10 @@ def git(*words):
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *words], check=True)
 
 
-if command == "status":
+if command == "sizes":
+    named = here / "sizes.json"
+    print(named.read_text() if named.exists() else '[{"name": "large", "per_hour": 0.04}]')
+elif command == "status":
     print(json.dumps([{"name": room.name} for room in rooms.iterdir()]))
 elif command == "new":
     (rooms / rest[0]).mkdir()
@@ -129,6 +132,9 @@ class _Rig:
     def calls(self) -> list[list[str]]:
         log = self.folder / "calls.jsonl"
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def rentals(self) -> list[list[str]]:
+        return [call for call in self.calls() if call[0] == "new"]
 
     def machines(self) -> list[pathlib.Path]:
         return list((self.folder / "rooms").iterdir())
@@ -203,6 +209,16 @@ def _settings(monkeypatch: pytest.MonkeyPatch, table: dict[str, object]) -> None
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", path)
 
 
+def _add_setting(monkeypatch: pytest.MonkeyPatch, name: str, value: object) -> None:
+    path = pathlib.Path.home() / "config.toml"
+    path.write_text(f"{path.read_text()}\n{name} = {json.dumps(value)}")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", path)
+
+
+def _name_sizes(rig: _Rig, listed: object) -> None:
+    (rig.folder / "sizes.json").write_text(json.dumps(listed))
+
+
 def test_deliver_runs_on_a_trajrl_machine_and_the_key_goes_only_by_file(rig: _Rig) -> None:
     assert rig.deliver() == 0
     assert (rig.checkout / "made.txt").read_text() == "made in the machine"
@@ -249,7 +265,49 @@ def test_a_run_without_go_cap_or_money_left_is_refused_and_runs_nowhere(
     said = capsys.readouterr().out
     assert words in said
     assert "nothing runs locally instead" in said
-    assert (rig.calls(), rig.local_engines, rig.delivered) == ([], [], [])
+    assert (rig.rentals(), rig.local_engines, rig.delivered) == ([], [], [])
+
+
+def test_the_reservation_uses_the_price_trajrl_names(rig: _Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The small machine named at 0.04 USD an hour is held at 0.04, before it is rented."""
+    _add_setting(monkeypatch, "size", "small")
+    _name_sizes(rig, [{"name": "small", "per_hour": 0.04}, {"name": "large", "per_hour": 0.16}])
+    lifetimes: list[int] = []
+    reserve = trajrl_place.SpendGuard.reserve
+
+    def seen(guard: trajrl_place.SpendGuard, **asked: Any) -> trajrl_place.Reservation:
+        assert rig.rentals() == []
+        lifetimes.append(asked["lifetime_s"])
+        return reserve(guard, **asked)
+
+    monkeypatch.setattr(trajrl_place.SpendGuard, "reserve", seen)
+    assert rig.deliver() == 0
+    [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
+    assert Decimal(str(held["charge_usd"])) == Decimal("0.04") * lifetimes[0] / 3600
+    [made] = rig.rentals()
+    assert "-size=small" in made
+
+
+@pytest.mark.parametrize(
+    "listed",
+    [
+        [],
+        [{"name": "small", "per_hour": 0.04}],
+        [{"name": "large"}],
+        [{"name": "large", "per_hour": 0}],
+        {"error": "signed out"},
+    ],
+)
+def test_a_machine_trajrl_names_no_price_for_is_refused_and_not_rented(
+    rig: _Rig, capsys: pytest.CaptureFixture[str], listed: object
+) -> None:
+    _name_sizes(rig, listed)
+    assert rig.deliver() == 1
+    said = capsys.readouterr().out
+    assert "TrajRL names no hourly price for a large machine" in said
+    assert "nothing runs locally instead" in said
+    assert (rig.rentals(), rig.local_engines, rig.delivered) == ([], [], [])
+    assert [row for row in rig.journal.rows.values() if row.get("operation") == "spend"] == []
 
 
 @pytest.mark.parametrize("fails", [False, True])
