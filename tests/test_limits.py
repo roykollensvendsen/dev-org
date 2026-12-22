@@ -292,9 +292,9 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 
     monkeypatch.setattr(service.engine_registry, "opencode_adapter", lambda: make_engine)
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
-    monkeypatch.setattr(service, "_apply_tmux_view", staticmethod(lambda **_: None))
+    monkeypatch.setattr(service, "apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(
-        service, "_record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
+        service, "record_session_start", staticmethod(lambda _start=None, _durable=None, **_: None)
     )
     keys = tmp_path / "keys.env"
     keys.write_text("ENGY_API_KEY=sk-engy\n", encoding="utf-8")

@@ -126,7 +126,7 @@ def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, m
     _bind_delivery(cli, isolated_tmux, monkeypatch, tmp_path)
 
     # A delivery starting, with no devorg session open: tmux is not laid out.
-    assert loop_tmux._apply_tmux_view(start=_start()) == []  # noqa: SLF001 - direct helper test
+    assert loop_tmux.apply_tmux_view(start=_start()) == []
     assert _session_names(isolated_tmux) == {"probe"}  # nothing dev-org made
 
     # The operator asks: dev-org attach lays the one devorg session.
@@ -134,7 +134,7 @@ def test_delivery_makes_no_tmux_then_its_after_attach(isolated_tmux, tmp_path, m
     assert "devorg" in _session_names(isolated_tmux)
 
     # The same delivery now gets its window, as before.
-    assert loop_tmux._apply_tmux_view(start=_start()) == ["devorg-t-GH-95"]  # noqa: SLF001
+    assert loop_tmux.apply_tmux_view(start=_start()) == ["devorg-t-GH-95"]
     assert "devorg-t-GH-95" in _session_names(isolated_tmux)
 
 

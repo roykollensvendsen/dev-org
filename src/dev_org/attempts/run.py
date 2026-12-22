@@ -369,10 +369,10 @@ def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
         "node": run.node_id or "local",
     }
     if durable_sink is not None:
-        seams._record_session_start(start, durable=durable_sink)
+        seams.record_session_start(start, durable=durable_sink)
     else:
-        seams._record_session_start(start)
-    seams._apply_tmux_view(start=start)
+        seams.record_session_start(start)
+    seams.apply_tmux_view(start=start)
     return task_id
 
 

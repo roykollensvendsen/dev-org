@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-def _apply_tmux_view(
+def apply_tmux_view(
     *, rows: list[dict[str, object]] | None = None, start: dict[str, object] | None = None
 ) -> list[str]:
     """Create, update, and repair devorg- sessions from the current work view.
@@ -375,7 +375,7 @@ def _overview_view_command() -> str:
     return "dev-org status --watch"
 
 
-def _record_session_start(
+def record_session_start(
     start: dict[str, object],
     durable: Callable[[dict[str, object]], None] | None = None,
 ) -> None:

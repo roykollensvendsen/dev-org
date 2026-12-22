@@ -89,7 +89,7 @@ from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
 from dev_org.loop_control.start import AttemptParts
 from dev_org.loop_wiring import merge_pass as _merge_pass
-from dev_org.loop_wiring.tmux import _apply_tmux_view, _record_session_start
+from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
 from dev_org.profile import (
     ProfileError,
     allowed,
@@ -145,9 +145,8 @@ _RUN_SEAMS = (
     DeliveryRunner,
     GatewayService,
     PUSH_FAILED,
-    _apply_tmux_view,
     _load_limits,
-    _record_session_start,
+    apply_tmux_view,
     attempt_tmp_path,
     default_workspace,
     default_worktrees_root,
@@ -155,6 +154,7 @@ _RUN_SEAMS = (
     issue_records,
     log_store,
     make_policy,
+    record_session_start,
 )
 
 #: The merge pass the loop's one look (``dev-org start --once``, issue #2303)
