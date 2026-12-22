@@ -40,7 +40,7 @@ TITLE_MAX = 60
 
 #: A short, fixed title per finding kind; the summary carries counts and test
 #: names that make a title run long (issue #1500).
-_TITLES: dict[str, str] = {
+LESSON_TITLES: dict[str, str] = {
     "same-test-fails": "Lesson: one test fails many deliveries",
     "engine-stops-early": "Lesson: the engine stops early, unfinished",
     "ran-out-of-time": "Lesson: attempts run out of their time",
@@ -125,6 +125,14 @@ _FILES: dict[str, tuple[str, ...]] = {
         "tests/test_guard_refusal_continues.py",
     ),
     "lanes-idle": ("src/dev_org/core/limits.py", "tests/test_limits.py"),
+    "merge-conflict-at-head": (
+        "src/dev_org/core/merge/conflict_pass.py",
+        "src/dev_org/core/merge/arm_every.py",
+        "tests/test_merge_pass_no_head_of_line.py",
+    ),
+    "merge-red-past-limit": ("src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
+    "merge-ready-passed-over": ("src/dev_org/core/merge/arm_every.py", "tests/test_merge_arm_every.py"),
+    "merge-hold-put-back": ("src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"),
 }
 
 
@@ -153,8 +161,8 @@ def _shorten(text: str, limit: int = TITLE_MAX) -> str:
 
 def lesson_title(finding: Finding) -> str:
     """The lesson issue's title, never over :data:`TITLE_MAX` characters."""
-    if finding.kind in _TITLES:
-        return _TITLES[finding.kind]
+    if finding.kind in LESSON_TITLES:
+        return LESSON_TITLES[finding.kind]
     if finding.kind.startswith("criteria-"):
         verdict = finding.kind.removeprefix("criteria-").replace("-", " ")
         return _shorten(f"Lesson: criteria the verdict left {verdict}")
@@ -178,6 +186,21 @@ def _merged_files(record: Mapping[str, object]) -> set[str]:
     return {str(f) for f in files} if isinstance(files, list) else set()
 
 
+def _still_waiting(finding: Finding, window: Sequence[Mapping[str, object]], fixed_at: datetime) -> bool:
+    """Whether a merge pass after ``fixed_at`` still names a pull request the finding covers.
+
+    A merge-side finding names pull requests and no attempt, so only the
+    merge pass's own records can show that its cause outlived the fix.
+    """
+    covered = {s.removeprefix("PR #") for s in finding.subjects if s.startswith("PR #")}
+    later = (
+        str(r.get("payload"))
+        for r in window
+        if r.get("event_type") == "loop.merge" and (at := _moment(dict(r))) is not None and at > fixed_at
+    )
+    return any(covered & set(re.findall(r"#(\d+)", text)) for text in later)
+
+
 def already_met(finding: Finding, window: Sequence[Mapping[str, object]]) -> bool:
     """Whether a fix touching the lesson's files merged and the cause did not repeat after it."""
     files = set(expected_files(finding))
@@ -189,6 +212,8 @@ def already_met(finding: Finding, window: Sequence[Mapping[str, object]]) -> boo
     if not fixes:
         return False
     fixed_at = min(fixes)
+    if _still_waiting(finding, window, fixed_at):
+        return False
     attempts, issues = set(finding.attempts), set(finding.issues)
     for record in window:
         if (
@@ -370,6 +395,7 @@ class FlowResponse:
 
 __all__ = [
     "LESSON_LABELS",
+    "LESSON_TITLES",
     "TITLE_MAX",
     "FlowResponse",
     "LessonBoard",

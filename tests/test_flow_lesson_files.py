@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -46,7 +47,44 @@ KNOWN = {
         "tests/test_guard_refusal_continues.py",
     ],
     "lanes-idle": ["src/dev_org/core/limits.py", "tests/test_limits.py"],
+    "merge-conflict-at-head": [
+        "src/dev_org/core/merge/conflict_pass.py",
+        "src/dev_org/core/merge/arm_every.py",
+        "tests/test_merge_pass_no_head_of_line.py",
+    ],
+    "merge-red-past-limit": ["src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"],
+    "merge-ready-passed-over": ["src/dev_org/core/merge/arm_every.py", "tests/test_merge_arm_every.py"],
+    "merge-hold-put-back": ["src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"],
 }
+
+ROOT = Path(__file__).resolve().parents[1]
+
+MERGE_KINDS = (
+    "merge-conflict-at-head",
+    "merge-red-past-limit",
+    "merge-ready-passed-over",
+    "merge-hold-put-back",
+)
+
+#: The titled kinds with no fixed files, each with the reason why.
+NO_FIXED_FILES = {
+    "same-test-fails": "the file is the failing test's own, read from the evidence",
+    "step-fails": "any dev-org step can fail, so the files depend on the step the evidence names",
+}
+
+
+@pytest.mark.parametrize("kind", MERGE_KINDS)
+def test_a_merge_side_lesson_names_a_source_and_a_test_file_that_exist(kind: str) -> None:
+    files = expected_files(_finding(kind))
+    assert any(path.startswith("src/") for path in files)
+    assert any(path.startswith("tests/") for path in files)
+    assert [path for path in files if not (ROOT / path).is_file()] == []
+
+
+def test_every_titled_kind_names_files_or_has_a_written_reason() -> None:
+    without = {kind for kind in flow_response.LESSON_TITLES if not expected_files(_finding(kind))}
+    assert without == set(NO_FIXED_FILES), "add the kind's files, or a written reason to NO_FIXED_FILES"
+    assert all(reason.strip() for reason in NO_FIXED_FILES.values())
 
 
 @pytest.mark.parametrize("kind", sorted(KNOWN))

@@ -85,6 +85,29 @@ class _Board:
         del external_id, body
 
 
+def _filed_beside_a_fix(fixed_after: timedelta) -> dict[str, str]:
+    """What a fall files when PR #1580 stayed red and a fix of the red sweep merged in the window."""
+    fix: dict[str, object] = {
+        "event_type": "pr.merged",
+        "occurred_at": (SINCE + fixed_after).isoformat(),
+        "payload": {"pr": 7, "files": ["src/dev_org/core/red_pr_sweep.py"]},
+    }
+    records = [*_passes(*["passed over #1580 (required checks failed)"] * 6), fix]
+    response = FlowResponse(read=lambda: records, board=_Board(), investigate=lambda _brief: None)
+    result = response.on_event(DROPPED, {}, FALL)
+    assert result is not None
+    return result.filed
+
+
+def test_a_stall_that_outlives_a_merged_fix_is_still_filed() -> None:
+    """A fix merged mid-stall is no proof: later passes still name the red pull request."""
+    assert "merge-red-past-limit" in _filed_beside_a_fix(timedelta(minutes=40))
+
+
+def test_a_stall_no_pass_names_after_the_fix_is_not_filed() -> None:
+    assert "merge-red-past-limit" not in _filed_beside_a_fix(timedelta(minutes=100))
+
+
 def test_a_drop_with_a_merge_stall_files_a_lesson_naming_it() -> None:
     """A fall with a conflict at the head files a merge-side lesson naming the PRs."""
     texts = ["passed over #1187 (merge conflict with main); #1597 (green, waits behind the head)"] * 4
