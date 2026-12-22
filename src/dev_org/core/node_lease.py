@@ -23,7 +23,7 @@ from dev_org.state.models import Reservation
 if TYPE_CHECKING:
     from dev_org.core.lifecycle import TaskLifecycle
     from dev_org.state.models import Task
-    from dev_org.state.store import Store
+    from dev_org.state.store import ReservationStore
 
 
 @dataclass(frozen=True)
@@ -42,8 +42,8 @@ class NodeLeaseService:
     section 7.1).
     """
 
-    def __init__(self, *, lifecycle: TaskLifecycle, store: Store) -> None:
-        """Bind the lease service to the lifecycle and the store."""
+    def __init__(self, *, lifecycle: TaskLifecycle, store: ReservationStore) -> None:
+        """Bind the lease service to the lifecycle and the kept reservations."""
         self.lifecycle = lifecycle
         self.store = store
 
