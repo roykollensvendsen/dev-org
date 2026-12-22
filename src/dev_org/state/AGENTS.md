@@ -25,7 +25,8 @@ may build on it, so a changed name or field here can reach all of them.
 - `forms.py`: every folder, file and branch name dev-org keeps, defined once.
 - `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
 - `generations.py`: the installed generations' folders and their record files.
-- `record.py`: checks a generation's record and prints its text; it opens no file.
+- `record.py`: prints a generation's record as text; it opens no file.
+- `record_check.py`: refuses a generation's record whose shape is wrong.
 
 ## How a record is written and read back
 
