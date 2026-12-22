@@ -7,6 +7,7 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.commands import workspace_round
 from dev_org.commands.workspace_round import WorkspaceRound
 from dev_org.core.delivery.workspace import (
     KEEP_FAILED_EVENT,
@@ -18,6 +19,8 @@ from dev_org.core.delivery.workspace import (
 
 if TYPE_CHECKING:
     import pathlib
+
+    import pytest
 
 Events = list[tuple[str, dict[str, object]]]
 NOW = datetime(2026, 12, 19, 1, 38, tzinfo=UTC)
@@ -199,3 +202,39 @@ def test_two_worktrees_of_one_issue_each_keep_their_work_in_one_round(tmp_path: 
     assert tags == ["partial/GH-1668/20261219T013800Z", "partial/GH-1668/20261219T013800Z-2"]
     assert "summary.txt" in _git(main, "ls-tree", "--name-only", tags[0]).split()
     assert "grades.txt" in _git(main, "ls-tree", "--name-only", tags[1]).split()
+
+
+def test_two_loops_never_sweep_the_same_worktree_at_once(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # On 22 Dec a draining loop and the fresh loop beside it both swept closed issues.
+    # Issue #2958's worktree was tagged twice, eight seconds apart, and issue #2961's
+    # went away under the second loop's git tag, which wrote work.keep_failed.
+    main, work = _repo(tmp_path)
+    folder = _workspace(main, work, "2961-give-the-loop-that-picks")
+    (folder / "guide.txt").write_text("loose\n")
+    old = NOW.timestamp() - 3 * 3600
+    os.utime(folder, (old, old))
+    events: Events = []
+    draining, fresh = (
+        WorkspaceRound(work, set, lambda kind, payload: events.append((kind, payload))) for _ in range(2)
+    )
+    removed_by_fresh: list[int] = []
+
+    def git_with_the_other_loop_beside_it(where: pathlib.Path, args: tuple[str, ...]) -> tuple[int, str]:
+        if args[:2] == ("worktree", "remove") and not removed_by_fresh:
+            removed_by_fresh.append(0)  # set first, so the other loop's own removal runs plainly
+            removed_by_fresh[0] = fresh(NOW.replace(hour=12, minute=39))
+        return _run_git(where, args)
+
+    monkeypatch.setattr(workspace_round, "_git", git_with_the_other_loop_beside_it)
+
+    assert draining(NOW.replace(hour=12)) == 1
+
+    assert removed_by_fresh == [0]
+    assert [kind for kind, _ in events] == [REMOVED_EVENT]
+    assert _git(main, "tag", "--list", "partial/*").splitlines() == ["partial/GH-2961/20261219T123800Z"]
+
+    later = _workspace(main, work, "2962-next")
+    os.utime(later, (old, old))
+    assert fresh(NOW.replace(hour=12)) == 1, "the lock is free again once a round ends"
