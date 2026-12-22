@@ -9,7 +9,8 @@ deliver each, wait, repeat — and the safety: never more than
 expected files do not overlap, and never two starts for the same issue.
 
 How a delivery runs on its lane, drains and restarts is in ``lanes.py``;
-how a failure is retried, parked or pauses the loop is in ``accounting.py``.
+how a failure is retried, parked or pauses the loop is in ``accounting.py``;
+how a request to stop is noticed is in ``stopping.py``.
 
 The board is the durable lease (A05): an issue with an open PR or an
 existing branch is not eligible, so a crash or restart that left either one
@@ -58,6 +59,7 @@ from dev_org.core.board_loop.policy import (
     failure_reason,
 )
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
+from dev_org.core.board_loop.stopping import StopRequests
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
 from dev_org.core.limits import Places, lane_refusal, lanes_for
@@ -120,7 +122,7 @@ class CheckoutStaleError(Exception):
         self.status = status
 
 
-class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
+class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, StopRequests, TransitSteps):
     """Pick clear eligible issues and deliver them, up to two lanes at once.
 
     ``fetch`` returns the open issues as the selector sees them; ``deliver``
@@ -438,58 +440,6 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, TransitSteps):
         #: the callable names one so two reads of the request do not disagree
         #: (t-GH-828). None while no cross-process stop is pending.
         self._remote_author: str | None = None
-
-    def request_stop(self) -> None:
-        """Ask the loop to stop at the next cycle boundary (graceful stop).
-
-        A delivery already running is allowed to finish; the loop stops before
-        it would start another (issue #225). A received interrupt request is
-        reported as a request, not as a confirmed termination, until the loop
-        records the stop. This is the in-process surface (a signal handler or
-        a test calls it); the loop-wide ``dev-org interrupt`` arrives through
-        the ``stop_requested`` callable.
-        """
-        self._stop_requested = True
-
-    def _refresh_remote_author(self) -> None:
-        """Read the loop-wide stop request once and remember its author.
-
-        The cross-process surface (the shared ``loop-stop`` marker) names who
-        asked the loop to stop, so ``loop.stopping`` can say the author
-        (t-GH-828). When no request is pending the callable returns None and
-        the author is re-read on the next poll, so a request that lands mid-run
-        is still picked up; once a request names an author the author is kept
-        so two reads of the request cannot disagree.
-        """
-        if self._remote_author is not None:
-            return
-        author = self._remote_stop()
-        if author is not None:
-            self._remote_author = author
-
-    @property
-    def requested_stop(self) -> bool:
-        """Whether a graceful stop has been requested, in this process or from the loop-wide surface."""
-        self._refresh_remote_author()
-        return self._stop_requested or self._remote_author is not None
-
-    def _stopping(self) -> bool:
-        """Whether the loop should stop at the next boundary."""
-        return self.requested_stop
-
-    def _stop_source(self) -> str:
-        """Who asked the loop to stop: a signal or caller here, or the marker's author.
-
-        The cross-process request names its author (t-GH-828) — such as
-        ``"dev-org stop"`` — so the stopping event says who, instead of only
-        that the marker held. A marker that names no author (an empty or legacy
-        one) is reported as ``author unknown``, so a stop no one can explain
-        still stops the loop as before.
-        """
-        self._refresh_remote_author()
-        if self._stop_requested:
-            return "this process"
-        return self._remote_author or "author unknown"
 
     def _refuse_stale_checkout(self) -> None:
         """Refuse to start when the checkout the loop runs from is behind.
