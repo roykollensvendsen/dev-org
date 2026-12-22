@@ -121,16 +121,8 @@ def test_a_red_head_keeps_the_draft(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert github.pull["draft"] is True
 
 
-@pytest.mark.parametrize(
-    ("github", "reason"),
-    [
-        (FakeGitHub(state="closed"), "closed"),
-        (FakeGitHub(head="def456"), "head moved to def456"),
-    ],
-)
-def test_a_closed_or_moved_draft_leaves_the_register(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: FakeGitHub, reason: str
-) -> None:
+def test_a_closed_draft_leaves_the_register(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    github = FakeGitHub(state="closed")
     register = _register(tmp_path)
     events: list[tuple[str, dict[str, object]]] = []
     outcomes = ready_on_ci_round.look_round(
@@ -138,7 +130,7 @@ def test_a_closed_or_moved_draft_leaves_the_register(
     )
     assert outcomes == {"7": ready_on_ci.GONE}
     assert register.all() == ()
-    assert (ready_on_ci.GONE_EVENT, {"pr": "7", "head": HEAD, "reason": reason}) in events
+    assert (ready_on_ci.GONE_EVENT, {"pr": "7", "head": HEAD, "reason": "closed"}) in events
     assert github.pull["draft"] is True
 
 

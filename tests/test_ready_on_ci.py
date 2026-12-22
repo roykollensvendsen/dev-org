@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci
+from dev_org.core import ready_on_ci, ready_on_ci_round
 from dev_org.core.draft_promote import DRAFT_LABELS
 from dev_org.core.ready_on_ci import WAITING_ON_CI, WaitingDraft, look, waiting_reason
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Callable
 
 
@@ -196,3 +197,65 @@ def test_text_without_closing_line_gets_it_once_at_the_end() -> None:
     assert body.startswith(_INTENT)
     assert body.count("Closes #1199") == 1
     assert body.rstrip().endswith("Closes #1199")
+
+
+class MovingGitHub(FakeGitHub):
+    """One draft whose branch can get a new head, with CI's checks for each head (issue #2925)."""
+
+    def __init__(self, checks: dict[str, dict[str, str]]) -> None:
+        super().__init__({})
+        self.by_head = checks
+        self.pull: dict[str, object] = {"state": "open", "merged": False, "head": "abc123", "draft": True}
+
+    def check_conclusions(self, *, sha: str) -> dict[str, str]:
+        return self.by_head.get(sha, {})
+
+    def pr_head(self, *, pr: str) -> dict[str, object]:
+        del pr
+        return self.pull | {"body": self.body}
+
+
+def _round_on(
+    tmp_path: pathlib.Path, github: MovingGitHub
+) -> tuple[Callable[[], object], ready_on_ci_round.WaitingDrafts, list[tuple[str, dict[str, object]]]]:
+    """The loop's own step over one waiting draft, with its register and the events it writes."""
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    register.add(_draft())
+    events, emit = _events()
+    return ready_on_ci_round.with_ready_on_ci(None, lambda: github, emit, register), register, events
+
+
+def test_a_draft_whose_head_moves_is_still_watched_on_the_new_head(tmp_path: pathlib.Path) -> None:
+    github = MovingGitHub({"abc123": {"tests": "success"}, "def456": {"tests": "in_progress"}})
+    step, register, events = _round_on(tmp_path, github)
+    github.pull["head"] = "def456"
+    step()
+    step()
+    waiting = register.get("1300")
+    assert waiting is not None
+    assert waiting.head == "def456"
+    assert waiting.criteria == _draft().criteria
+    assert github.draft  # the old head's green CI says nothing about the new one
+    moved = {"pr": "1300", "head": "def456", "from": "abc123"}
+    assert [data for kind, data in events if kind == ready_on_ci.MOVED_EVENT] == [moved]
+
+
+def test_a_moved_draft_turns_ready_once_ci_is_green_on_the_new_head(tmp_path: pathlib.Path) -> None:
+    github = MovingGitHub({"def456": {"tests": "in_progress"}})
+    step, register, _ = _round_on(tmp_path, github)
+    github.pull["head"] = "def456"
+    step()
+    assert github.draft
+    github.by_head["def456"] = {"tests": "success"}
+    step()
+    assert not github.draft
+    assert "checked by CI on def456" in github.body
+    assert "abc123" not in github.body
+    assert register.all() == ()
+
+
+def test_a_later_registration_is_not_moved_by_an_older_look(tmp_path: pathlib.Path) -> None:
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    register.add(_draft())
+    register.move("1300", old="older", new="def456")
+    assert register.all() == (_draft(),)

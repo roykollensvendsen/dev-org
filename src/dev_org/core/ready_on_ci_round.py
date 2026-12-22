@@ -7,7 +7,7 @@ every criterion has a passing named test, the draft is kept with the reason
 :data:`~dev_org.core.ready_on_ci.WAITING_ON_CI` and remembered here. Each
 loop round then looks at every waiting draft once: a green CI turns it
 ready, a red CI keeps it a draft and forgets it, a running CI keeps it
-waiting.
+waiting. A draft whose branch moved is kept on its new head (issue #2925).
 
 The waiting drafts are kept in a file in the state folder (issue #1272): the
 loop restarts gracefully after most merges, and a register held only in
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import threading
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core import ready_on_ci
@@ -100,6 +100,15 @@ class WaitingDrafts:
             drafts = self._read()
             drafts[draft.pr] = draft
             self._write(drafts)
+
+    def move(self, pr: str, *, old: str, new: str) -> None:
+        """Wait on head ``new`` for ``pr``; a draft registered on another head than ``old`` stands."""
+        with self._lock:
+            drafts = self._read()
+            draft = drafts.get(pr)
+            if draft is not None and draft.head == old:
+                drafts[pr] = replace(draft, head=new)
+                self._write(drafts)
 
     def drop(self, pr: str) -> None:
         """Forget the draft on pull request ``pr``."""
@@ -346,6 +355,8 @@ def look_round(
     by_pr = {draft.pr: draft for draft in drafts}
 
     def _emit(name: str, payload: dict[str, object]) -> None:
+        if name == ready_on_ci.MOVED_EVENT:  # the next round asks about the new head (issue #2925)
+            register.move(str(payload["pr"]), old=str(payload["from"]), new=str(payload["head"]))
         if name == RED_EVENT:  # the retry is told which CI checks failed (issue #1322)
             pr = str(payload.get("pr"))
             failing = payload.get("failing")

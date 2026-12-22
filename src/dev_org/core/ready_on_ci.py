@@ -10,6 +10,7 @@ read as checked by CI (issue #2293), the draft labels come off, the pull request
 ``delivery.ready_on_ci`` records the head and the local failures it
 overrode. On a red CI the draft stays a draft and its text names CI's
 failing checks. No check is weakened: CI is already required before merge.
+A draft whose head moved is judged on its new head instead (issue #2925).
 
 A criterion without a passing named test never takes this path, and neither
 does a change to CI's own workflow files, since CI would then judge itself.
@@ -20,7 +21,7 @@ needs from the gateway, never how GitHub reports checks.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.draft_promote import promote
@@ -47,11 +48,14 @@ WAITING = "waiting"
 READY = "ready"
 KEPT_DRAFT = "kept_draft"
 REFUSED = "refused"
-#: The draft was closed, merged, or its head moved: nothing is left to judge (issue #1367).
+#: The draft was closed or merged: nothing is left to judge (issue #1367).
 GONE = "gone"
 
 #: The event a look writes when it forgets a draft that is no longer waiting.
 GONE_EVENT = "delivery.ci_wait_dropped"
+
+#: The event a look writes when a waiting draft's branch has a new head, which it then judges.
+MOVED_EVENT = "delivery.ci_wait_moved"
 
 
 @runtime_checkable
@@ -121,7 +125,7 @@ def _criteria_lines(draft: WaitingDraft) -> list[str]:
     if draft.local_failures:
         lines += ["", "The local run of the whole suite failed on tests this change did not touch:", ""]
         lines += [f"- `{name}`" for name in draft.local_failures]
-        lines += ["", "CI passed every check on the same head, so CI's result is the evidence."]
+        lines += ["", f"CI passed every check on {draft.head}, so CI's result is the evidence."]
     return lines
 
 
@@ -190,34 +194,45 @@ def _now(gateway: object, draft: WaitingDraft) -> Mapping[str, object]:
     return gateway.pr_head(pr=draft.pr) if isinstance(gateway, PrHeads) else {}
 
 
-def _gone(now: Mapping[str, object], draft: WaitingDraft) -> str | None:
-    """Why ``draft`` no longer waits (merged, closed, or a new head), or None while it does."""
+def _gone(now: Mapping[str, object]) -> str | None:
+    """Why the pull request no longer waits (merged or closed), or None while it does."""
     if now.get("merged"):
         return "merged"
     if str(now.get("state") or "open") != "open":
         return "closed"
-    head = str(now.get("head") or "")
-    if head and head != draft.head:
-        return f"head moved to {head}"
     return None
 
 
+def _on_head(now: Mapping[str, object], draft: WaitingDraft) -> WaitingDraft:
+    """``draft`` on the head its branch has now; the same draft while the head stands (issue #2925)."""
+    head = str(now.get("head") or "")
+    return replace(draft, head=head) if head and head != draft.head else draft
+
+
 def in_conflict(gateway: object, draft: WaitingDraft) -> bool:
-    """Whether ``draft`` still waits on its head but conflicts with main, so CI never runs (issue #2920)."""
+    """Whether ``draft`` still waits on its head but conflicts with main, so CI never runs (issue #2920).
+
+    A draft whose head moved is not judged here: the look first follows it to
+    the new head, and the next round then asks about a conflict there.
+    """
     now = _now(gateway, draft)
-    return bool(now.get("conflicts")) and _gone(now, draft) is None
+    waits_here = _gone(now) is None and _on_head(now, draft) == draft
+    return waits_here and bool(now.get("conflicts"))
 
 
 def look(gateway: object, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None]) -> str:
-    """Judge one waiting draft on CI's checks for its head; return the outcome."""
+    """Judge one waiting draft on CI's checks for the head it has now; return the outcome."""
     if not isinstance(gateway, CiChecks):
         return WAITING
     now = _now(gateway, draft)
-    gone = _gone(now, draft)
+    gone = _gone(now)
     if gone:
         emit(GONE_EVENT, {"pr": draft.pr, "head": draft.head, "reason": gone})
         return GONE
-    return _judge(gateway, draft, emit, body=str(now.get("body") or ""))
+    current = _on_head(now, draft)
+    if current != draft:
+        emit(MOVED_EVENT, {"pr": draft.pr, "head": current.head, "from": draft.head})
+    return _judge(gateway, current, emit, body=str(now.get("body") or ""))
 
 
 def _judge(
