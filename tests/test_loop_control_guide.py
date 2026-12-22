@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import re
 from pathlib import Path
 
 import pytest
 
+from dev_org.commands import who
 from dev_org.core.expert_room import EXPERT_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,3 +61,9 @@ def test_a_file_missing_from_the_guide_fails_and_is_named(tmp_path: Path) -> Non
     guide = "## What is here\n\n- `listed.py`: it calls `mentioned.py`.\n"
     with pytest.raises(pytest.fail.Exception, match=r"does not name mentioned\.py$"):
         _check_files(tmp_path, guide)
+
+
+def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
+    args = argparse.Namespace(target="src/dev_org/loop_control/restart.py", json=False)
+    assert who.who(args, root=ROOT) == 0
+    assert "module expert: src/dev_org/loop_control/AGENTS.md" in capsys.readouterr().out
