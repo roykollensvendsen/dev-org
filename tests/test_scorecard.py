@@ -22,6 +22,10 @@ from dev_org.core.builder_test import (
     name_builder_set,
 )
 from dev_org.core.scorecard import (
+    BUILDER_TEST,
+    MUST_NOT_GET_WORSE,
+    MUST_NOT_LOSE,
+    ScorecardRow,
     TierMeasured,
     compose,
     validate_parent_ready,
@@ -318,3 +322,79 @@ def test_unreadable_candidate_values_in_the_deciding_tiers_are_worse():
     row = {r.measure: r.verdict for r in score.rows}
     assert row["task_set_as_expected"] == "worse"
     assert row["builder_set_as_expected"] is None  # not counted
+
+
+def test_the_whole_list_of_rows_for_a_qualified_candidate():
+    """Pin every row and field for the candidate that keeps everything (GEN-E5)."""
+    score = compose(parent=_parent(), candidate=_candidate(), parent_best_task_set=17)
+    assert score.verdict == "qualified"
+    assert score.rows == (
+        ScorecardRow(MUST_NOT_LOSE, "built_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_LOSE, "held_out_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_GET_WORSE, "task_set_as_expected", 3, [17, 21], [18, 21], "kept"),
+        ScorecardRow(BUILDER_TEST, "builder_set_as_expected", 1, [4, 5], [3, 5], "kept", floor=3),
+    )
+
+
+def test_the_whole_list_of_rows_for_a_loss_in_each_deciding_tier():
+    """Pin every row and field for a lost built example, a worse task set, a worse builder."""
+    built = compose(
+        parent=_parent(),
+        candidate=_candidate(must_not_lose_built=[23, 24]),
+        parent_best_task_set=17,
+    )
+    assert built.rows == (
+        ScorecardRow(MUST_NOT_LOSE, "built_examples", 0, [24, 24], [23, 24], "lost"),
+        ScorecardRow(MUST_NOT_LOSE, "held_out_examples", 0, [24, 24], [24, 24], None),
+        ScorecardRow(MUST_NOT_GET_WORSE, "task_set_as_expected", 3, [17, 21], [18, 21], None),
+        ScorecardRow(BUILDER_TEST, "builder_set_as_expected", 1, [4, 5], [3, 5], None, floor=3),
+    )
+    assert built.verdict == "refused"
+
+    task_set = compose(
+        parent=_parent(),
+        candidate=_candidate(task_set=[13, 21]),
+        parent_best_task_set=17,
+    )
+    assert task_set.rows == (
+        ScorecardRow(MUST_NOT_LOSE, "built_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_LOSE, "held_out_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_GET_WORSE, "task_set_as_expected", 3, [17, 21], [13, 21], "worse"),
+        ScorecardRow(BUILDER_TEST, "builder_set_as_expected", 1, [4, 5], [3, 5], None, floor=3),
+    )
+    assert task_set.verdict == "refused"
+
+    builder = compose(
+        parent=_parent(),
+        candidate=_candidate(builder_ended=2),
+        parent_best_task_set=17,
+    )
+    assert builder.rows == (
+        ScorecardRow(MUST_NOT_LOSE, "built_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_LOSE, "held_out_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_GET_WORSE, "task_set_as_expected", 3, [17, 21], [18, 21], "kept"),
+        ScorecardRow(BUILDER_TEST, "builder_set_as_expected", 1, [4, 5], [2, 5], "worse", floor=3),
+    )
+    assert builder.verdict == "refused"
+
+
+def test_the_whole_list_of_rows_when_neither_side_has_a_builder_test():
+    """Neither parent nor candidate recorded a builder run: the row is uncounted, not lost."""
+    no_builder_parent = TierMeasured(
+        must_not_lose_built=[24, 24],
+        must_not_lose_held=[24, 24],
+        task_set=[17, 21],
+        builder_ended=None,
+    )
+    score = compose(
+        parent=no_builder_parent,
+        candidate=_candidate(builder_ended=None),
+        parent_best_task_set=17,
+    )
+    assert score.verdict == "qualified"
+    assert score.rows == (
+        ScorecardRow(MUST_NOT_LOSE, "built_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_LOSE, "held_out_examples", 0, [24, 24], [24, 24], "kept"),
+        ScorecardRow(MUST_NOT_GET_WORSE, "task_set_as_expected", 3, [17, 21], [18, 21], "kept"),
+        ScorecardRow(BUILDER_TEST, "builder_set_as_expected", 1, None, None, None, floor=3),
+    )
