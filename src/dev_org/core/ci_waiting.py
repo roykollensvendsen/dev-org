@@ -34,7 +34,6 @@ from dev_org.state.models import CiWaitCondition, Event
 if TYPE_CHECKING:
     from dev_org.core.lifecycle import TaskLifecycle
     from dev_org.state.models import Task
-    from dev_org.state.store import Store
 
 #: Automatic retries a red result is allowed before the wait is stuck.
 MAX_AUTOMATIC_RETRY = 1
@@ -69,6 +68,34 @@ class CiNotifier(Protocol):
         ...
 
 
+class CiWaitRecords(Protocol):
+    """The stored records a wait uses: its condition, its task, and events.
+
+    The waiter asks for these operations only, so a change to any other
+    stored record does not reach it. Every ``Store`` already offers them.
+    """
+
+    def get_wait_condition(self, task_id: str) -> CiWaitCondition | None:
+        """Return the stored wait condition for a task, or None."""
+        ...
+
+    def save_wait_condition(self, condition: CiWaitCondition) -> None:
+        """Persist a wait condition, replacing any previous version for its task."""
+        ...
+
+    def get_task(self, task_id: str) -> Task | None:
+        """Return the task with that ID, or None if it is not stored."""
+        ...
+
+    def save_task(self, task: Task) -> None:
+        """Persist a task, replacing any previous version of the same ID."""
+        ...
+
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log."""
+        ...
+
+
 def _lower_priority(priority: str) -> Priority:
     """The priority one step lower, with P2 as the floor."""
     order: dict[str, Priority] = {"P0": "P1", "P1": "P2", "P2": "P2"}
@@ -90,10 +117,10 @@ class CiWaiter:
         *,
         lifecycle: TaskLifecycle,
         ci: CiAdapter,
-        store: Store,
+        store: CiWaitRecords,
         notifier: CiNotifier | None = None,
     ) -> None:
-        """Bind the waiter to the lifecycle, a CI adapter, and the durable store."""
+        """Bind the waiter to the lifecycle, a CI adapter, and the records it uses."""
         self.lifecycle = lifecycle
         self.ci = ci
         self.store = store
