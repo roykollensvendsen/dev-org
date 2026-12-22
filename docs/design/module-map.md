@@ -190,8 +190,8 @@ it names a `src/dev_org` path that is missing.
   `service.py`, `conflicts.py` and the `conflict_*.py` files of the
   conflict pass.
 - **board-loop** sits in `src/dev_org/core/board_loop/`: `selection.py`,
-  `accounting.py`, `lanes.py`, `engine_lanes.py`, `loop.py`, `policy.py`
-  and `transit.py`.
+  `accounting.py`, `lanes.py`, `engine_lanes.py`, `loop.py`, `policy.py`,
+  `run_state.py` and `transit.py`.
 - **split** sits in `src/dev_org/core/split/`: `proposal.py`, `render.py`,
   `fit.py`, `carry_out.py` and `carry_steps.py`.
 - **github-gateway** sits in `src/dev_org/gateway/github/`: `client.py`,

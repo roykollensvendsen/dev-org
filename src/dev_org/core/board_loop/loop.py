@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import AttemptText, BoardIssue, edit_notice, pick
+from dev_org.core.board import BoardIssue, edit_notice, pick
 from dev_org.core.board_loop.accounting import FailureAccounting
 from dev_org.core.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
 from dev_org.core.board_loop.policy import (
@@ -58,6 +58,7 @@ from dev_org.core.board_loop.policy import (
     failure_failed_test,
     failure_reason,
 )
+from dev_org.core.board_loop.run_state import RunState
 from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.stopping import StopRequests
 from dev_org.core.board_loop.transit import TransitSteps
@@ -65,14 +66,12 @@ from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_
 from dev_org.core.limits import Places, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import (
     CycleBackoff,
-    SplitCadence,
     fill_free_lanes,
     guarded_cycle,
     sleep_with_tick,
 )
 
 if TYPE_CHECKING:
-    import threading
     from collections.abc import Callable, Collection, Mapping
 
     from dev_org.core.already_on_main import AlreadyOnMain
@@ -122,12 +121,12 @@ class CheckoutStaleError(Exception):
         self.status = status
 
 
-class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, StopRequests, TransitSteps):
+class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopRequests, TransitSteps):
     """Pick clear eligible issues and deliver them, up to two lanes at once.
 
     ``fetch`` returns the open issues as the selector sees them; ``deliver``
-    runs one delivery for a chosen issue; ``select`` picks among the eligible
-    candidates (defaults to ``board.select``). ``on_event`` receives a loop
+    runs one delivery for a chosen issue; ``select_fn`` picks among the eligible
+    candidates (defaults to ``board.pick``). ``on_event`` receives a loop
     event as ``(event_type, payload)`` for the audit trail, so every choice
     and result is auditable.
 
@@ -138,13 +137,158 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, StopRequests, Tra
     still running. A lone direct call to :meth:`run_once` keeps the single,
     synchronous delivery behaviour used by the one-pass ``work`` and
     ``start`` entries.
+
+    ``max_concurrent`` bounds how many deliveries run at once (DEL-R15:
+    at most two, and only when their expected files do not overlap).
+    Each in-flight delivery runs on its own lane; the loop starts a new
+    lane only while a lane is free and the board holds an eligible issue
+    whose expected files do not overlap the ones in flight.
+
+    ``places`` measures how many deliveries the machine has room for, asked
+    before each pick (issue #352); without it ``max_concurrent`` alone decides.
+    ``engine_lanes`` gives each engine its own lane count (issue #2498), and
+    ``held_lanes`` names the lane letters a draining loop beside this one
+    still holds (issue #2495).
+
+    ``stop_requested`` is the cross-process half of a graceful stop: a
+    callable the loop polls at each cycle boundary (the loop-wide
+    ``dev-org interrupt`` stores its request there). It returns the author
+    who asked — such as ``"dev-org stop"`` — or None when no request is
+    pending, so ``loop.stopping`` can name who stopped the loop (t-GH-828).
+    The in-process half is ``request_stop``, called directly (by a signal
+    handler or a test). The loop stops BETWEEN cycles and never cuts a
+    running delivery; an in-flight delivery is allowed to finish before the
+    loop returns.
+
+    ``reconcile`` is the startup leftover-state step (t-GH-255): a
+    callable run once before the first cycle, given the loop's dry-run
+    flag, that lists and repairs leftover state. It is optional so an
+    embedder that does not need startup reconciliation keeps the old
+    surface.
+
+    ``log`` is the loop's own writer (LOG-R5, LOG-R7): when given, the
+    loop writes ``loop started`` before its first look, ``idle`` for a
+    look that starts nothing, and ``loop stopped`` at the end, and
+    closes the starts a dead loop left behind. It is optional so a
+    caller that only needs the selection keeps the old surface.
+
+    ``keep_board`` is the board-keeping step run at every look with the
+    open issues (BOARD-R21). It is the caller's composition of the facts
+    and a :class:`~dev_org.core.board_states.BoardKeeper`, so the loop
+    stays unaware of how the board is read. A board that cannot be read
+    makes the loop pick nothing (BOARD-R39); a failed write is reported
+    and deliveries go on, and the keeper retries it at the next look.
+
+    ``held_issues`` is the caller's answer to "which open issues does a
+    live delivery session hold right now", external id to the session's
+    name (issue #406, the ``no-double-delivery`` gate). When given, the
+    loop skips each held issue before a pick, with a reason naming its
+    session; when it cannot be read, the loop picks nothing this look
+    rather than risk a second owner (issue #406). It is optional so an
+    embedder that tracks no live sessions keeps the old surface.
+
+    ``check_checkout`` is the refuse-at-start guard (t-GH-441): a callable
+    asked once before the first cycle whether the checkout the loop runs
+    from is behind ``origin/main``. It returns a
+    :class:`CheckoutStatus`, or ``None`` when the checkout cannot be
+    compared (an installed program, no remote); the loop refuses to run
+    when it reports ``behind``, so a stale checkout never delivers work
+    under rules it no longer has. Wiring the git comparison is the
+    caller's job (the CLI); the loop knows only the contract.
+
+    ``post_delivery`` is the caller's step run right after a delivery has
+    returned (t-GH-439): the delivery record is fresh then, so the caller
+    can wire the post-PR lifecycle — ``promote_if_green`` for a draft the
+    record and checks have since made ready, and ``finalize_merged`` for
+    an issue whose PR has merged — without the loop seeing a board or
+    gateway. The loop only knows a callable, so the caller's closures
+    carry the adapter (ADR-DEV-012). It receives the delivery's result
+    and its return value rides on the ``loop.delivered`` event.
+
+    ``measure_delivery`` is the caller's per-delivery work measurement
+    (t-GH-501): after a delivery returns, the loop asks it once for how
+    much work the resulting PR did — distinct commits and the diff size —
+    and records its return on ``loop.delivered``. It receives the chosen
+    issue, so the caller's closure finds the delivery's branch and PR and
+    reads them through the concrete gateway; the loop knows only that a
+    callable exists (ADR-DEV-012). The measurement is best-effort: a
+    raising measure is swallowed and the delivery still lands, with the
+    work unknown rather than guessed.
+
+    ``tmux_tick`` is the loop's view-keeping step (issue #412, TMUX-R23):
+    a plain callable the loop runs once per cycle so the caller keeps the
+    one ``devorg`` tmux session in order while the loop runs. It is an
+    optional contract, like ``reconcile`` and ``held_issues``, so the core
+    never names a tmux command and can never start a tmux server itself
+    (TMUX-R1, ADR-DEV-012); a raising tick is swallowed, because a view
+    must never stop a delivery (TMUX-R28).
+
+    ``merge_pass`` is the loop's own merge step (t-GH-462): a plain
+    callable the caller wires to the promotion surface's one-at-a-time
+    merge pass, so the loop merges its own green deliveries instead of a
+    separate night-watch process. It is anonymous to the core
+    (ADR-DEV-012): the loop only knows the contract — run one merge pass
+    now — and the caller's closure carries the concrete gateway. It runs
+    once per cycle and is best-effort: the loop never needs it to pick or
+    deliver, so a raising pass is journaled and the cycle carries on.
+
+    ``blockage_check`` is the loop's own blockage step (t-GH-462): a
+    plain callable that detects a grind — an aborted delivery, a full
+    disk, a run of failed deliveries — and writes the operator's BLOCKED
+    notice. Like ``merge_pass`` it is anonymous and best-effort; a
+    blockage is reported on the next cycle, never a reason to stop the
+    loop itself.
+
+    ``propose_splits`` is the loop's own split-proposal step (t-GH-755):
+    a plain callable the caller wires to the split module's proactive
+    flag, so an open delivery too large for one slice (BOARD-R5) gets
+    ``needs:split`` once and, when a session can propose one, the
+    ``split`` note — before it can run out of time and again. Like the
+    merge pass and the blockage check it is anonymous (ADR-DEV-012) and
+    best-effort: a raising pass is journaled, never a reason the loop stops
+    picking or delivering. It runs at most once per 30 minutes (t-GH-1070):
+    the board scan is slow and must not pace the starts.
+
+    ``probe_engine`` is the loop's own engine-health question (t-GH-754):
+    given an engine's name it answers whether that engine responds now.
+    When deliveries fail in a row on one engine the loop stops starting
+    new work on it, and ``probe_engine`` is asked each cycle whether it is
+    healthy again; it is anonymous to the core (ADR-DEV-012) and
+    best-effort, so the caller's closure carries the concrete reachability
+    check. It is optional so an embedder without an unhealthy-engine stop
+    keeps the old surface.
+
+    ``escalate`` is the loop's own stuck-detection step (DEL-R59,
+    t-GH-729): a plain callable the caller wires to the escalation
+    policy, so dev-org notices from its own log that it is stuck and
+    calls in a stronger engine before a person has to. Like the merge
+    pass it is anonymous to the core (ADR-DEV-012) and best-effort; a
+    raising step is journaled and the cycle carries on. It is optional
+    so an embedder without the escalation step keeps the old surface.
+
+    ``clock`` is the loop's own monotonic clock (t-GH-754), injectable so
+    the 30-minute engine wait can be advanced in a test without real
+    sleeping. It defaults to :func:`time.monotonic`.
+
+    ``writing_code`` is the restart-phase contract (t-GH-878): a callable
+    the caller wires to say whether an in-flight delivery is *still
+    writing code*. It receives the issue a lane is delivering and returns
+    True while the delivery is in the code-writing phase, False once it has
+    only its local checks or its push left. A graceful restart asks it for
+    each running lane and waits only for the ones that still write; a lane
+    past writing is left to finish under the new loop, which adopts it
+    through its durable lease and open branch/PR rather than starting it
+    again. It is optional so an embedder without a phase probe keeps the
+    old behaviour (the loop then treats every running lane as still
+    writing), and the restart bound of :data:`RESTART_WAIT_S` still caps
+    the wait either way. ``on_draining`` (t-GH-1098) replaces that wait: a restart names
+    its in-flight issues so a fresh loop fills the free lanes; an empty list ends it.
     """
 
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
-    _upkeep_reads_sent_back: bool = False  # True once :meth:`run` has an upkeep beside its looks
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
@@ -176,147 +320,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, StopRequests, Tra
         held_lanes: Callable[[], Collection[str]] | None = None,
         engine_lanes: EngineLanes | None = None,
     ) -> None:
-        """Bind the loop to its fetch, selection, delivery, and event sink.
-
-        ``max_concurrent`` bounds how many deliveries run at once (DEL-R15:
-        at most two, and only when their expected files do not overlap).
-        Each in-flight delivery runs on its own lane; the loop starts a new
-        lane only while a lane is free and the board holds an eligible issue
-        whose expected files do not overlap the ones in flight.
-
-        ``stop_requested`` is the cross-process half of a graceful stop: a
-        callable the loop polls at each cycle boundary (the loop-wide
-        ``dev-org interrupt`` stores its request there). It returns the author
-        who asked — such as ``"dev-org stop"`` — or None when no request is
-        pending, so ``loop.stopping`` can name who stopped the loop (t-GH-828).
-        The in-process half is ``request_stop``, called directly (by a signal
-        handler or a test). The loop stops BETWEEN cycles and never cuts a
-        running delivery; an in-flight delivery is allowed to finish before the
-        loop returns.
-
-        ``reconcile`` is the startup leftover-state step (t-GH-255): a
-        callable run once before the first cycle, given the loop's dry-run
-        flag, that lists and repairs leftover state. It is optional so an
-        embedder that does not need startup reconciliation keeps the old
-        surface.
-
-        ``log`` is the loop's own writer (LOG-R5, LOG-R7): when given, the
-        loop writes ``loop started`` before its first look, ``idle`` for a
-        look that starts nothing, and ``loop stopped`` at the end, and
-        closes the starts a dead loop left behind. It is optional so a
-        caller that only needs the selection keeps the old surface.
-
-        ``keep_board`` is the board-keeping step run at every look with the
-        open issues (BOARD-R21). It is the caller's composition of the facts
-        and a :class:`~dev_org.core.board_states.BoardKeeper`, so the loop
-        stays unaware of how the board is read. A board that cannot be read
-        makes the loop pick nothing (BOARD-R39); a failed write is reported
-        and deliveries go on, and the keeper retries it at the next look.
-
-        ``held_issues`` is the caller's answer to "which open issues does a
-        live delivery session hold right now", external id to the session's
-        name (issue #406, the ``no-double-delivery`` gate). When given, the
-        loop skips each held issue before a pick, with a reason naming its
-        session; when it cannot be read, the loop picks nothing this look
-        rather than risk a second owner (issue #406). It is optional so an
-        embedder that tracks no live sessions keeps the old surface.
-
-        ``check_checkout`` is the refuse-at-start guard (t-GH-441): a callable
-        asked once before the first cycle whether the checkout the loop runs
-        from is behind ``origin/main``. It returns a
-        :class:`CheckoutStatus`, or ``None`` when the checkout cannot be
-        compared (an installed program, no remote); the loop refuses to run
-        when it reports ``behind``, so a stale checkout never delivers work
-        under rules it no longer has. Wiring the git comparison is the
-        caller's job (the CLI); the loop knows only the contract.
-
-        ``post_delivery`` is the caller's step run right after a delivery has
-        returned (t-GH-439): the delivery record is fresh then, so the caller
-        can wire the post-PR lifecycle — ``promote_if_green`` for a draft the
-        record and checks have since made ready, and ``finalize_merged`` for
-        an issue whose PR has merged — without the loop seeing a board or
-        gateway. The loop only knows a callable, so the caller's closures
-        carry the adapter (ADR-DEV-012). It receives the delivery's result
-        and its return value rides on the ``loop.delivered`` event.
-
-        ``measure_delivery`` is the caller's per-delivery work measurement
-        (t-GH-501): after a delivery returns, the loop asks it once for how
-        much work the resulting PR did — distinct commits and the diff size —
-        and records its return on ``loop.delivered``. It receives the chosen
-        issue, so the caller's closure finds the delivery's branch and PR and
-        reads them through the concrete gateway; the loop knows only that a
-        callable exists (ADR-DEV-012). The measurement is best-effort: a
-        raising measure is swallowed and the delivery still lands, with the
-        work unknown rather than guessed.
-
-        ``tmux_tick`` is the loop's view-keeping step (issue #412, TMUX-R23):
-        a plain callable the loop runs once per cycle so the caller keeps the
-        one ``devorg`` tmux session in order while the loop runs. It is an
-        optional contract, like ``reconcile`` and ``held_issues``, so the core
-        never names a tmux command and can never start a tmux server itself
-        (TMUX-R1, ADR-DEV-012); a raising tick is swallowed, because a view
-        must never stop a delivery (TMUX-R28).
-
-        ``merge_pass`` is the loop's own merge step (t-GH-462): a plain
-        callable the caller wires to the promotion surface's one-at-a-time
-        merge pass, so the loop merges its own green deliveries instead of a
-        separate night-watch process. It is anonymous to the core
-        (ADR-DEV-012): the loop only knows the contract — run one merge pass
-        now — and the caller's closure carries the concrete gateway. It runs
-        once per cycle and is best-effort: the loop never needs it to pick or
-        deliver, so a raising pass is journaled and the cycle carries on.
-
-        ``blockage_check`` is the loop's own blockage step (t-GH-462): a
-        plain callable that detects a grind — an aborted delivery, a full
-        disk, a run of failed deliveries — and writes the operator's BLOCKED
-        notice. Like ``merge_pass`` it is anonymous and best-effort; a
-        blockage is reported on the next cycle, never a reason to stop the
-        loop itself.
-
-        ``propose_splits`` is the loop's own split-proposal step (t-GH-755):
-        a plain callable the caller wires to the split module's proactive
-        flag, so an open delivery too large for one slice (BOARD-R5) gets
-        ``needs:split`` once and, when a session can propose one, the
-        ``split`` note — before it can run out of time and again. Like the
-        merge pass and the blockage check it is anonymous (ADR-DEV-012) and
-        best-effort: it runs once per cycle and a raising pass is journaled,
-        never a reason the loop stops picking or delivering.
-
-        ``probe_engine`` is the loop's own engine-health question (t-GH-754):
-        given an engine's name it answers whether that engine responds now.
-        When deliveries fail in a row on one engine the loop stops starting
-        new work on it, and ``probe_engine`` is asked each cycle whether it is
-        healthy again; it is anonymous to the core (ADR-DEV-012) and
-        best-effort, so the caller's closure carries the concrete reachability
-        check. It is optional so an embedder without an unhealthy-engine stop
-        keeps the old surface.
-
-        ``escalate`` is the loop's own stuck-detection step (DEL-R59,
-        t-GH-729): a plain callable the caller wires to the escalation
-        policy, so dev-org notices from its own log that it is stuck and
-        calls in a stronger engine before a person has to. Like the merge
-        pass it is anonymous to the core (ADR-DEV-012) and best-effort; a
-        raising step is journaled and the cycle carries on. It is optional
-        so an embedder without the escalation step keeps the old surface.
-
-        ``clock`` is the loop's own monotonic clock (t-GH-754), injectable so
-        the 30-minute engine wait can be advanced in a test without real
-        sleeping. It defaults to :func:`time.monotonic`.
-
-        ``writing_code`` is the restart-phase contract (t-GH-878): a callable
-        the caller wires to say whether an in-flight delivery is *still
-        writing code*. It receives the issue a lane is delivering and returns
-        True while the delivery is in the code-writing phase, False once it has
-        only its local checks or its push left. A graceful restart asks it for
-        each running lane and waits only for the ones that still write; a lane
-        past writing is left to finish under the new loop, which adopts it
-        through its durable lease and open branch/PR rather than starting it
-        again. It is optional so an embedder without a phase probe keeps the
-        old behaviour (the loop then treats every running lane as still
-        writing), and the restart bound of :data:`RESTART_WAIT_S` still caps
-        the wait either way. ``on_draining`` (t-GH-1098) replaces that wait: a restart names
-        its in-flight issues so a fresh loop fills the free lanes; an empty list ends it.
-        """
+        """Keep what the caller hands in, explained above, and start the run's memory."""
         self.fetch = fetch
         self.deliver = deliver
         self.select_fn = select_fn
@@ -332,114 +336,14 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, StopRequests, Tra
         self.tmux_tick = tmux_tick
         self.merge_pass = merge_pass
         self.blockage_check = blockage_check
-        #: The loop's own split-proposal step (t-GH-755): a plain callable
-        #: the caller wires to the split module's proactive flag and
-        #: ``needs:split`` proposal notes, so an issue too large for one
-        #: delivery is asked for a split before it can time out. Anonymous to
-        #: the core (ADR-DEV-012), best-effort, and at most once per 30 minutes
-        #: (t-GH-1070): the board scan is slow and must not pace the starts.
         self.propose_splits = propose_splits
         self.probe_engine = probe_engine
-        #: The loop's own stuck-detection step (DEL-R59, t-GH-729): a plain
-        #: callable the caller wires to the escalation policy, so dev-org
-        #: notices from its own log that it is stuck and calls in a stronger
-        #: engine. Anonymous to the core (ADR-DEV-012), and best-effort like
-        #: the merge pass: it runs once per cycle and a raising step is
-        #: journaled, never a reason the loop stops picking or delivering.
         self.escalate = escalate
         self.writing_code, self.on_draining = writing_code, on_draining
-        #: The lane letters a draining loop beside this one still holds (issue #2495).
-        self.held_lanes, self._handing_off = held_lanes, False
-        #: Each engine's own lane count, and the engine of each running lane (issue #2498).
-        self.engine_lanes, self._lane_engines = engine_lanes, {}
+        self.held_lanes, self.engine_lanes = held_lanes, engine_lanes
         self._clock = clock if clock is not None else time.monotonic
-        self._split_cadence = SplitCadence(self._clock)
-        #: The open-board peers of the last look, reused to fill more lanes.
-        self._last_peers: list[BoardIssue] = []
-        #: The issues whose deliveries this run started, in step with
-        #: ``_running_files``: the loop's best account of what is in flight.
-        self._running_issues: list[int] = []
-        #: Deliveries that failed in a row on each engine (t-GH-754): the count
-        #: that, at :data:`ENGINE_UNHEALTHY_AFTER`, stops new deliveries on that
-        #: engine. One delivery that succeeds resets the count, so it stays a
-        #: streak and a single answered issue breaks it.
-        self._engine_streak: dict[str, int] = {}
-        #: The monotonic time after which each unhealthy engine may be started
-        #: on its own again (t-GH-754), even without a successful probe: the
-        #: engines land in here keyed by name, at ``now + ENGINE_RECOVERY_S``
-        #: when the streak reached the stop. Missing keys mean the engine is
-        #: healthy or already recovered.
-        self._engine_resumes_at: dict[str, float] = {}
-        #: How many deliveries failed the local checks with each failing test
-        #: (t-GH-846): the count that, at :data:`CHECKS_BROKEN_AFTER`, pauses
-        #: the loop with ``checks_broken``. Keyed by test name so two broken
-        #: tests are told apart; a delivery that names a different or no test
-        #: clears the streak, so it stays a run of the same test back to back.
-        self._checks_streak: dict[str, int] = {}
-        #: The external id of the last issue that failed the local checks with
-        #: each test (t-GH-846): the pause needs two *different* issues in a
-        #: row (DEL-R64), so the same issue retried after its own failure is
-        #: not counted a second time.
-        self._checks_last_issue: dict[str, str] = {}
-        #: The monotonic time after which a checks-broken pause lifts on its
-        #: own (t-GH-846), or None while the loop is not paused on broken
-        #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when two issues
-        #: failed the local checks with the same test; while set, the loop
-        #: starts no new delivery until the time passes or a fresh run starts.
-        self._checks_paused_until: float | None = None
-        #: The failing test that holds the checks-broken pause now, when there
-        #: is one (t-GH-846): named on the ``loop.paused`` event and in the
-        #: skips written while paused, so the stop says what is broken.
-        self._checks_blocking_test: str | None = None
-        #: Issues this run has already started; they are never re-picked.
-        self._started: set[str] = set()
-        #: Declared files of the started deliveries, one frozenset per issue.
-        #: The selection skips candidates whose expected files overlap one of
-        #: these, so two deliveries never touch the same file concurrently
-        #: (issue #335, interference gate).
-        self._running_files: list[frozenset[str]] = []
-        #: The live lanes: lane name -> the worker thread running that in-flight
-        #: delivery (t-GH-463, DEL-R15). A delivery starts on a free lane and
-        #: stays there until it finishes, so at most ``max_concurrent`` deliveries
-        #: run at once. The lane names arrive on ``loop.picked``/``loop.delivered``.
-        self._threads: dict[str, threading.Thread] = {}
-        self._freed_at: dict[str, float] = {}  # when each lane freed, until a pick fills it (issue #2542)
-        self._last_look = self._clock()  # when the last look at the board began (issue #2542)
-        self._empty_look: list[BoardIssue] | None = None  # the last look's board when it picked nothing
-        self._sent_back_board: list[BoardIssue] | None = None  # whose PRs the upkeep reads (issue #2542)
-        #: Lane name -> the issue that lane is delivering (t-GH-878). A graceful
-        #: restart asks :attr:`writing_code` about each in-flight lane, so the
-        #: loop can tell a delivery still writing code from one that only has its
-        #: checks or its push left, and name what it waits for on the trace.
-        self._lane_issues: dict[str, BoardIssue] = {}
-        #: The selection round at which each open issue was first seen. The
-        #: gap grows with every round the issue waits and is handed to the
-        #: selection as its age, so a long-waiting issue is not starved
-        #: (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
-        self._first_seen: dict[str, int] = {}
-        #: What each attempt started with, so a later edit is noticed once
-        #: without changing the attempt's text (BOARD-R42).
-        self._attempt_text: dict[str, AttemptText] = {}
-        #: Issues whose edit line was already written: one line each.
-        self._reported_edits: set[str] = set()
-        #: How many times each issue's delivery has failed this run (t-GH-752):
-        #: the count decides whether a transient failure still gets its one
-        #: retry, and how many attempts the ``loop.parked`` event names.
-        self._failed_attempts: dict[str, int] = {}
-        #: The failure reason codes of each issue's failed deliveries this run
-        #: (t-GH-752), for the ``loop.parked`` event's ``reasons``.
-        self._failure_reasons: dict[str, list[str]] = {}
-        #: The selection round at which a retried issue may be picked again
-        #: (t-GH-752): while the current round is before it, the issue stays
-        #: out of the candidates, so the retry waits a few looks.
-        self._retry_at: dict[str, int] = {}
-        self._round = 0
-        self._stop_requested = False
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
-        #: The author a pending loop-wide stop names, memorised the first time
-        #: the callable names one so two reads of the request do not disagree
-        #: (t-GH-828). None while no cross-process stop is pending.
-        self._remote_author: str | None = None
+        self._start_run_state()
 
     def _refuse_stale_checkout(self) -> None:
         """Refuse to start when the checkout the loop runs from is behind.
