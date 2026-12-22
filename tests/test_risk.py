@@ -26,6 +26,8 @@ from pathlib import Path
 
 import pytest
 
+from dev_org.core.merge import PullRequest
+from dev_org.core.merge.review_ask import review_comment
 from dev_org.core.pr_risk import risk_facts
 from dev_org.core.risk import (
     DEFAULT_RISK_RULES,
@@ -34,6 +36,7 @@ from dev_org.core.risk import (
     independent_review_required,
     risk_section,
 )
+from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
 
 
 def make() -> RiskClassifier:
@@ -227,3 +230,33 @@ def test_a_type_only_file_does_not_lower_what_a_label_or_the_text_says() -> None
     gateway = _Texts(BEFORE, _edited("count: int", "count: float"))
     facts = risk_facts(gateway, "7", paths=[ACTIVATION], labels=["area:policy"], body="")
     assert facts == {"risk": "high", "risk_rule": "the label `area:policy` contains `policy`"}
+
+
+class _Board(_Texts):
+    """GitHub as the loop reads it: one pull request, in the activation file."""
+
+    def branch_protection(self) -> dict[str, object]:
+        return {}
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": 7, "labels": [], "head_sha": "head"}]
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:
+        del pr
+        return []
+
+    def pr_files(self, *, pr: str) -> list[str]:
+        del pr
+        return ["docs/README.md", ACTIVATION]
+
+
+def test_the_risk_section_names_the_file_and_the_first_changed_line() -> None:
+    """Issue #2975: the owner who must review it reads where to look, from the loop's own facts."""
+    board = _Board(BEFORE, _edited("count > self", "count >= self"))
+    (snapshot,) = loop_merge_snapshots(board)  # type: ignore[arg-type]
+    assert board.asked == [ACTIVATION]  # an ordinary file is never fetched
+    pr = PullRequest(number="7", risk=str(snapshot["risk"]), risk_rule=str(snapshot["risk_rule"]))
+    assert (
+        f"## Risk\n\nRisk class: **HIGH** (rules {DEFAULT_RISK_RULES.version}). The rule that set it: "
+        f"the path `{ACTIVATION}` contains `activation`, and its first changed line that counts is 15."
+    ) in review_comment(pr, "no review exists")

@@ -485,6 +485,7 @@ dev_org.core.merge
   -> dev_org.core.merge_pass [module]
   -> dev_org.core.red_pr_sweep [module]
   -> dev_org.core.review_facts [module]
+  -> dev_org.core.risk [module]
   -> dev_org.core.stale_review [module]
   -> dev_org.gateway [gateway@1]
   -> dev_org.policy.engine [module]
