@@ -7,6 +7,29 @@
 [module]
 name = "dev_org.state"
 uses = []
+# The tests of this folder's own code (issue #2951). CI runs them for a pull
+# request inside this folder, with those of every module that uses it; while
+# one of those modules names no tests, scripts/ci_changes.py runs everything.
+tests = [
+    "tests/test_architecture_store_contracts.py",
+    "tests/test_backup.py",
+    "tests/test_check_trace_concurrent.py",
+    "tests/test_generations.py",
+    "tests/test_log_exporter.py",
+    "tests/test_pg_schema_setup.py",
+    "tests/test_pg_store.py",
+    "tests/test_pg_store_concurrent_setup.py",
+    "tests/test_record.py",
+    "tests/test_record_check.py",
+    "tests/test_record_form_rules.py",
+    "tests/test_state_contracts.py",
+    "tests/test_state_coverage.py",
+    "tests/test_state_guide.py",
+    "tests/test_state_module_uses.py",
+    "tests/test_state_store_paths.py",
+    "tests/test_store_contract.py",
+    "tests/test_store_paths.py",
+]
 
 # Who looks after the stored records: read by dev-org who and the delivery brief.
 [maintainers]
