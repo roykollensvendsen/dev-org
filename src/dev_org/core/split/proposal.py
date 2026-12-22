@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from dev_org.core.spec_surface import SpecSurface
 
     _ProposalRule = Callable[["SplitProposal", "_Check"], list[str]]
+    _FieldReader = Callable[[object], object]
 
 #: A part keeps two or three criteria (BOARD-R5).
 MIN_CRITERIA = 2
@@ -139,78 +140,96 @@ def _opt_int(value: object) -> int | None:
     return value if isinstance(value, int) else None
 
 
+def _opt_str(value: object) -> str | None:
+    """A string from a JSON value, or None when it is not one."""
+    return value if isinstance(value, str) else None
+
+
+#: The optional fields of a part and of a proposal, each with its reader. The
+#: writer follows the same lists, in this order, so a field cannot be written
+#: and then not read. A part's ``issue`` and ``depends_on`` are always written.
+_PART_FIELDS: tuple[tuple[str, _FieldReader], ...] = (
+    ("title", _opt_str),
+    ("depends_on_parts", _ints),
+    ("expected_files", _strs),
+    ("keeps_pr", _opt_int),
+    ("short_name", _opt_str),
+    ("why", _opt_str),
+    ("rules", _strs),
+)
+_PROPOSAL_FIELDS: tuple[tuple[str, _FieldReader], ...] = (
+    ("surface", _opt_str),
+    ("target_rules", _strs),
+    ("attempt", _opt_int),
+    ("pr", _opt_int),
+    ("asked_at", _opt_str),
+)
+
+
+def _read_optional(
+    data: Mapping[str, object], optional: Iterable[tuple[str, _FieldReader]]
+) -> dict[str, Any]:
+    """Every listed field read from a JSON object, absent ones as empty."""
+    return {name: read(data.get(name)) for name, read in optional}
+
+
+def _write_optional(
+    source: SplitPart | SplitProposal, optional: Iterable[tuple[str, _FieldReader]]
+) -> dict[str, object]:
+    """The listed fields that are set, ready for JSON; None and an empty tuple are left out."""
+    written: dict[str, object] = {}
+    for name, _ in optional:
+        value = getattr(source, name)
+        if value is not None and value != ():
+            written[name] = list(value) if isinstance(value, tuple) else value
+    return written
+
+
+def _part_from_dict(item: Mapping[str, Any]) -> SplitPart:
+    """Read one part of a proposal; only its number is required."""
+    return SplitPart(
+        part=int(item["part"]),
+        criteria=_ints(item.get("criteria")),
+        issue=_opt_int(item.get("issue")),
+        depends_on=_ints(item.get("depends_on")),
+        **_read_optional(item, _PART_FIELDS),
+    )
+
+
+def _part_to_dict(part: SplitPart) -> dict[str, object]:
+    """The BOARD-E16 object for one part."""
+    return {
+        "part": part.part,
+        "issue": part.issue,
+        "criteria": list(part.criteria),
+        "depends_on": list(part.depends_on),
+        **_write_optional(part, _PART_FIELDS),
+    }
+
+
 def proposal_from_dict(data: Mapping[str, object]) -> SplitProposal:
     """Read one BOARD-E16 proposal object; malformed input is a SplitError."""
+    raw_parts = data.get("parts")
+    items = raw_parts if isinstance(raw_parts, list) else []
     try:
-        raw_parts = data.get("parts")
-        parts = tuple(
-            SplitPart(
-                part=int(item["part"]),
-                criteria=_ints(item.get("criteria")),
-                issue=_opt_int(item.get("issue")),
-                title=str(item["title"]) if isinstance(item.get("title"), str) else None,
-                depends_on=_ints(item.get("depends_on")),
-                depends_on_parts=_ints(item.get("depends_on_parts")),
-                expected_files=_strs(item.get("expected_files")),
-                keeps_pr=_opt_int(item.get("keeps_pr")),
-                short_name=str(item["short_name"]) if isinstance(item.get("short_name"), str) else None,
-                why=str(item["why"]) if isinstance(item.get("why"), str) else None,
-                rules=_strs(item.get("rules")),
-            )
-            for item in (raw_parts if isinstance(raw_parts, list) else [])
-            if isinstance(item, dict)
-        )
-        return SplitProposal(
-            kind=str(data.get("kind") or ""),
-            parts=parts,
-            surface=str(data["surface"]) if isinstance(data.get("surface"), str) else None,
-            target_rules=_strs(data.get("target_rules")),
-            attempt=_opt_int(data.get("attempt")),
-            pr=_opt_int(data.get("pr")),
-            asked_at=str(data["asked_at"]) if isinstance(data.get("asked_at"), str) else None,
-        )
+        parts = tuple(_part_from_dict(item) for item in items if isinstance(item, dict))
     except (KeyError, TypeError, ValueError) as error:
         msg = f"the split proposal is malformed: {error}"
         raise SplitError(msg) from error
+    return SplitProposal(
+        kind=str(data.get("kind") or ""),
+        parts=parts,
+        **_read_optional(data, _PROPOSAL_FIELDS),
+    )
 
 
-def proposal_to_dict(proposal: SplitProposal) -> dict[str, object]:  # noqa: C901, PLR0912 - the BOARD-E16 writer's optional fields; kept as one for review
+def proposal_to_dict(proposal: SplitProposal) -> dict[str, object]:
     """The BOARD-E16 object for a proposal, ready to embed in a comment."""
-    parts: list[dict[str, object]] = []
-    for part in proposal.parts:
-        entry: dict[str, object] = {
-            "part": part.part,
-            "issue": part.issue,
-            "criteria": list(part.criteria),
-            "depends_on": list(part.depends_on),
-        }
-        if part.title is not None:
-            entry["title"] = part.title
-        if part.depends_on_parts:
-            entry["depends_on_parts"] = list(part.depends_on_parts)
-        if part.expected_files:
-            entry["expected_files"] = list(part.expected_files)
-        if part.keeps_pr is not None:
-            entry["keeps_pr"] = part.keeps_pr
-        if part.short_name is not None:
-            entry["short_name"] = part.short_name
-        if part.why is not None:
-            entry["why"] = part.why
-        if part.rules:
-            entry["rules"] = list(part.rules)
-        parts.append(entry)
-    result: dict[str, object] = {"kind": proposal.kind, "parts": parts}
-    if proposal.surface is not None:
-        result["surface"] = proposal.surface
-    if proposal.target_rules:
-        result["target_rules"] = list(proposal.target_rules)
-    if proposal.attempt is not None:
-        result["attempt"] = proposal.attempt
-    if proposal.pr is not None:
-        result["pr"] = proposal.pr
-    if proposal.asked_at is not None:
-        result["asked_at"] = proposal.asked_at
-    return result
+    return {
+        "kind": proposal.kind,
+        "parts": [_part_to_dict(part) for part in proposal.parts],
+        **_write_optional(proposal, _PROPOSAL_FIELDS),
+    }
 
 
 def parse_proposal_comment(comment: str) -> SplitProposal | None:

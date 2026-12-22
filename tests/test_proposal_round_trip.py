@@ -8,11 +8,15 @@ what malformed data does.
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
 from dataclasses import MISSING, fields
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core.split import proposal as proposal_module
 from dev_org.core.split.proposal import (
     SplitError,
     SplitPart,
@@ -149,3 +153,14 @@ def test_values_of_the_wrong_kind_read_as_absent() -> None:
     mixed = {"part": 1, "criteria": [1, "x", 2], "rules": ["SHOP-R1", 5]}
     read = SplitPart(part=1, criteria=(1, 2), rules=("SHOP-R1",))
     assert proposal_from_dict({"kind": "split", "parts": [mixed]}).parts == (read,)
+
+
+def test_reading_and_writing_stay_in_small_steps() -> None:
+    """One part is read and written on its own, nothing is tangled, and the writer switches off no limit."""
+    source = pathlib.Path(proposal_module.__file__).read_text(encoding="utf-8")
+    functions = {node.name: node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)}
+    steps = {"_part_from_dict", "_part_to_dict", "_read_optional", "_write_optional"}
+
+    assert steps <= functions.keys()
+    assert {name: complexity(node) for name, node in functions.items() if complexity(node) > 10} == {}
+    assert "noqa" not in (ast.get_source_segment(source, functions["proposal_to_dict"]) or "noqa")
