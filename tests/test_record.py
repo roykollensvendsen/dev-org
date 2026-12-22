@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from dev_org.state import record
+from dev_org.state import record, record_scorecard
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
 
@@ -98,28 +98,27 @@ def test_a_refused_record_says_what_stays(twin):
 
 def test_seconds_print_as_time_and_unknown_stays_unknown(twin):
     row = next(row for row in twin["scorecard"] if row["measure"] == "task_set_engine_seconds")
-    assert record._value_text(row["parent"]) == "3h 05m"  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.value_text(row["parent"]) == "3h 05m"
     cost = next(row for row in twin["scorecard"] if row["measure"] == "task_set_cost")
-    assert record._value_text(cost["parent"]) == "unknown"  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.value_text(cost["parent"]) == "unknown"
 
 
 def test_the_verdict_words_are_the_pages_words(twin):
     rows = {row["measure"]: row for row in twin["scorecard"]}
-    assert record._row_verdict_text(rows["built_examples"]) == "kept"  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.row_verdict_text(rows["built_examples"]) == "kept"
     builder = rows["builder_set_as_expected"]
-    assert record._row_verdict_text(builder) == "kept, 1 fewer"  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.row_verdict_text(builder) == "kept, 1 fewer"
     lost = dict(builder, verdict="lost", parent=[4, 5], candidate=[3, 5])
-    assert record._row_verdict_text(lost) == "LOST 1"  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.row_verdict_text(lost) == "LOST 1"
     refused = dict(rows["task_set_as_expected"], verdict=None)
-    assert record._row_verdict_text(refused) == "not counted"  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.row_verdict_text(refused) == "not counted"
     reported = dict(rows["examples_built_in_build"], verdict=None)
-    assert record._row_verdict_text(reported) == ""  # noqa: SLF001 - the record's own words are the fixture's words
+    assert record_scorecard.row_verdict_text(reported) == ""
 
 
-#: The head's tier line and a row's verdict cell, read by name so the tests
-#: below pin the record's private words without switching a lint rule off.
+#: The head's tier line, read by name so the tests below pin the record's
+#: private words without switching a lint rule off.
 _tier_text = vars(record)["_tier_text"]
-_row_verdict_text = vars(record)["_row_verdict_text"]
 
 
 def _row(
@@ -161,7 +160,7 @@ def test_a_tier_that_kept_prints_its_first_fewer_row_or_kept():
 
 
 def test_the_rarer_verdict_words_keep_their_text():
-    assert _row_verdict_text(_row("worse")) == "WORSE, unknown"
-    assert _row_verdict_text(_row("worse", [5, 5], [3, 5])) == "WORSE, 2 fewer"
-    assert _row_verdict_text(_row("kept", [5, 5], [6, 5])) == "kept"
-    assert _row_verdict_text(_row("held")) == "held"
+    assert record_scorecard.row_verdict_text(_row("worse")) == "WORSE, unknown"
+    assert record_scorecard.row_verdict_text(_row("worse", [5, 5], [3, 5])) == "WORSE, 2 fewer"
+    assert record_scorecard.row_verdict_text(_row("kept", [5, 5], [6, 5])) == "kept"
+    assert record_scorecard.row_verdict_text(_row("held")) == "held"

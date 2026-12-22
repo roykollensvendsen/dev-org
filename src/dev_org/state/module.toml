@@ -23,6 +23,7 @@ tests = [
     "tests/test_record.py",
     "tests/test_record_check.py",
     "tests/test_record_form_rules.py",
+    "tests/test_record_scorecard.py",
     "tests/test_state_contracts.py",
     "tests/test_state_coverage.py",
     "tests/test_state_guide.py",
