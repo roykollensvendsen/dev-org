@@ -1,0 +1,56 @@
+# The attempts
+
+Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+
+## What it is for
+
+An attempt is one try at delivering an issue. This folder starts attempts and
+chooses where each one's engine runs. There are two paths. The live path
+(`dev-org deliver` and the board loop) runs a real engine. The seamed path is
+one look with a board folder, a GitHub folder, a scripted engine and a clock
+in place of the real ones (GEN-R44).
+
+## What is here
+
+- `__init__.py`: the package's one-line description; it exports nothing.
+- `run.py`: the live path, from the command to the runner's result
+  (`run_delivery`), and the same run followed on screen (`--wait`).
+- `dispatch.py`: which node the engine runs on, this machine or a rented one
+  over ssh, and the lease that keeps an issue to one delivery at a time.
+- `trajrl_place.py`: the rented TrajRL machine of `--place trajrl`, held
+  against the owner's daily spending cap.
+- `steps.py`: the seamed look: starts an attempt, plays the engine's due
+  steps and writes each to the log. `Seams` is what the caller hands in.
+- `finish.py`: the seamed ending: push, pull request, checks, merge, clean-up.
+- `records.py`: the seamed attempts' stored state, the record of what dev-org
+  created, and the delivery branch's name.
+- `settle.py`: whether an attempt still runs, and the ending written for one
+  that died; the status view calls it, neither path does.
+
+## The order an attempt passes through them
+
+Live, all driven by `run_delivery` in `run.py`:
+
+1. Find the checkout; choose engine, model and node (`dispatch.py` checks both).
+2. Open the rented place, if one is named (`trajrl_place.py`); check the hub.
+3. Take the lease (`dispatch.py`), then build the engine where it shall run.
+4. Record the start and deliver. The runner in `core/delivery` opens the pull
+   request; the merge step in `core/merge` merges it later.
+
+Seamed, one look at a time, from `_start_once_seamed` in `steps.py`:
+
+1. Load the stored attempts (`records.py`) and move each on by its phase.
+2. Phase `engine`: play the due steps; the last one pushes and opens the pull
+   request (`finish.py`). Phase `checking`: merge when green, close, clean up.
+3. Start the next issue the board offers, then save the attempts.
+
+## What it may use
+
+Only what `uses` in `module.toml` lists, and never `dev_org.service`: the
+service hands itself or its adapters in. Never run locally when a rented place
+is refused, and give the lease back when a run ends before its pull request.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
