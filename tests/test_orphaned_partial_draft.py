@@ -211,3 +211,11 @@ def test_the_loop_sweep_adopts_after_the_red_sweep(register: ready_on_ci_round.W
     sweep()
     assert said == ["red sweep", stranded_drafts.ADOPTED_EVENT]
     assert register.get("2275") is not None
+
+
+def test_a_draft_handed_on_for_its_conflict_is_not_adopted(register: ready_on_ci_round.WaitingDrafts) -> None:
+    """The same head would only wait for a CI run that never comes (issue #2920)."""
+    now = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
+    register.keep_conflict("2275", "abc2275")
+    stale = _OpenDrafts((now - timedelta(hours=2)).isoformat())
+    assert stranded_drafts.adopt_orphans(stale, lambda *_: None, register, now) == []

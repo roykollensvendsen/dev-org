@@ -1,10 +1,11 @@
 """Build the loop's merge step and the timer that runs it (issue #2798).
 
-One merge step does five things, in this order: hand red pull requests back
-and adopt stray drafts, turn green waiting drafts ready, run the merge pass,
-remove closed issues' worktrees, and measure main when it moved. The ``work``
-command supplies its GitHub adapters; this seam puts the parts together, so
-the core keeps knowing only callables (ADR-DEV-012).
+One merge step does six things, in this order: hand red pull requests back
+and adopt stray drafts, hand on waiting drafts that conflict with main, turn
+green waiting drafts ready, run the merge pass, remove closed issues'
+worktrees, and measure main when it moved. The ``work`` command
+supplies its GitHub adapters; this seam puts the parts together, so the core
+keeps knowing only callables (ADR-DEV-012).
 """
 
 from __future__ import annotations
@@ -14,9 +15,11 @@ from typing import TYPE_CHECKING
 
 from dev_org import quality_refresh
 from dev_org.commands import workspace_round
-from dev_org.core import ready_on_ci_round, stranded_drafts
+from dev_org.core import ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.delivery import default_workspace
 from dev_org.core.delivery.claim import delivery_running
+from dev_org.core.merge import make_merge_policy
+from dev_org.core.merge.conflict_resolve import hand_on_any
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.red_pr_sweep import RedPrSweep
 from dev_org.core.stall import watch as stall_watch
@@ -73,12 +76,29 @@ def merge_step(
         on_event,
         # A red partial PR is closed so its ready issue is picked again (issue #1504).
         # An open draft no list names for an hour is then adopted onto the CI list (issue #2317).
-        sweep=stranded_drafts.adopting(
-            loop_red_sweep(lambda: board(repo), on_event),
+        # A waiting draft in conflict gets no CI, so it is handed on before the look (issue #2920).
+        sweep=waiting_conflicts.handing_on(
+            stranded_drafts.adopting(
+                loop_red_sweep(lambda: board(repo), on_event),
+                lambda: pr_gateway(repo),
+                on_event,
+            ),
             lambda: pr_gateway(repo),
             on_event,
+            conflict_step_on(lambda: board(repo), on_event),
         ),
     )
+
+
+def conflict_step_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Callable[[str], str]:
+    """The merge pass's own conflict step for one pull request; it answers the step that took it."""
+
+    def hand_on(pr: str) -> str:
+        adapter = board()
+        gateway = GatewayService(board=adapter, git=adapter, merge=adapter, policy=make_merge_policy())
+        return hand_on_any(gateway, pr, lambda kind, payload, _message: on_event(kind, payload))
+
+    return hand_on
 
 
 def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrSweep:

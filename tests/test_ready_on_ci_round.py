@@ -10,15 +10,18 @@ from __future__ import annotations
 
 import ast
 import pathlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from dev_org.agents.quality_python import complexity
-from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
+from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round, waiting_conflicts
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.lifecycle import OUTCOME_FAILED, OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
 from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _UNRELATED = "tests/test_documented_commands.py::test_flaky"
 _BODY = "Status: checks failed.\nNot ready: the local checks failed.\n\n## Criteria\n"
@@ -189,3 +192,71 @@ def test_no_function_here_passes_complexity_ten() -> None:
     found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     assert "draft_reason" in found
     assert {name: score for name, score in found.items() if score > 10} == {}
+
+
+class ConflictingGitHub(FakeGitHub):
+    """One waiting draft that conflicts with main, so GitHub runs no CI on its head."""
+
+    def __init__(self, head: str) -> None:
+        super().__init__()
+        self.head = head
+        self.asked: list[str] = []
+
+    def pr_head(self, *, pr: str) -> dict[str, object]:
+        self.asked.append(pr)
+        return {"state": "open", "merged": False, "head": self.head, "body": "", "conflicts": True}
+
+
+def _conflict_round(
+    tmp_path: pathlib.Path, github: ConflictingGitHub
+) -> tuple[Callable[[], object], list[str], list[tuple[str, dict[str, object]]]]:
+    """The loop's step over a register in ``tmp_path``, with what it handed on and wrote."""
+    handed: list[str] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+
+    def record(kind: str, payload: dict[str, object]) -> None:
+        events.append((kind, payload))
+
+    def hand_on(pr: str) -> str:
+        handed.append(pr)
+        return "its engine"
+
+    sweep = waiting_conflicts.handing_on(lambda: None, lambda: github, record, hand_on, register)
+    step = ready_on_ci_round.with_ready_on_ci(None, lambda: github, record, register, sweep=sweep)
+    return step, handed, events
+
+
+def _wait_on(tmp_path: pathlib.Path, head: str) -> None:
+    draft = ready_on_ci.WaitingDraft(pr="2905", head=head, criteria={}, closing_line="Closes #2897")
+    ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json").add(draft)
+
+
+def test_a_conflicting_draft_is_handed_on_once_and_not_looked_at_again(tmp_path: pathlib.Path) -> None:
+    """The first round hands it on; no later round asks about the same head, even after a restart."""
+    github = ConflictingGitHub("abc")
+    _wait_on(tmp_path, "abc")
+    step, handed, events = _conflict_round(tmp_path, github)
+    step()
+    assert handed == ["2905"]
+    assert github.asked == ["2905"]
+    step()
+    _wait_on(tmp_path, "abc")  # the same head registered again
+    restarted, handed_later, later = _conflict_round(tmp_path, github)
+    restarted()
+    assert (handed, handed_later, github.asked) == (["2905"], [], ["2905"])
+    assert ready_on_ci_round.LOOK_EVENT not in [kind for kind, _ in events + later]
+
+
+def test_the_conflict_is_written_once_per_head(tmp_path: pathlib.Path) -> None:
+    """One event names the draft and its conflict; a new head in conflict gets its own."""
+    github = ConflictingGitHub("abc")
+    step, _, events = _conflict_round(tmp_path, github)
+    for head in ("abc", "abc", "def"):
+        github.head = head
+        _wait_on(tmp_path, head)
+        step()
+    assert events == [
+        (waiting_conflicts.CONFLICT_EVENT, {"pr": "2905", "head": head, "step": "its engine"})
+        for head in ("abc", "def")
+    ]

@@ -47,6 +47,15 @@ RED_EVENT = "delivery.ci_red"
 DRAFT_WAITS = "its draft waits on CI"
 
 
+def _read_names(path: Path) -> dict[str, str]:
+    """The text-to-text map kept in ``path``; empty when it is missing or damaged."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+
 class WaitingDrafts:
     """The drafts waiting on CI, shared by the delivery lanes and the loop.
 
@@ -145,11 +154,7 @@ class WaitingDrafts:
         return self._file().with_name(self._file().stem + "-handback.json")
 
     def _read_handback(self) -> dict[str, str]:
-        try:
-            raw = json.loads(self._handback_file().read_text(encoding="utf-8"))
-        except OSError, ValueError:
-            return {}
-        return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+        return _read_names(self._handback_file())
 
     def _write_handback(self, held: dict[str, str]) -> None:
         path = self._handback_file()
@@ -178,11 +183,7 @@ class WaitingDrafts:
         return self._file().with_name(self._file().stem + "-red-notes.json")
 
     def _read_notes(self) -> dict[str, str]:
-        try:
-            raw = json.loads(self._notes_file().read_text(encoding="utf-8"))
-        except OSError, ValueError:
-            return {}
-        return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+        return _read_names(self._notes_file())
 
     def _write_notes(self, notes: dict[str, str]) -> None:
         path = self._notes_file()
@@ -200,6 +201,23 @@ class WaitingDrafts:
         """Where pull request ``pr``'s red CI stands, or ``""`` when it is not known to be red."""
         with self._lock:
             return self._read_notes().get(str(pr), "")
+
+    def _conflict_file(self) -> Path:
+        return self._file().with_name(self._file().stem + "-conflict.json")
+
+    def keep_conflict(self, pr: str, head: str) -> None:
+        """Remember that ``pr`` was handed on for a conflict on ``head`` (issue #2920)."""
+        with self._lock:
+            heads = _read_names(self._conflict_file())
+            heads[str(pr)] = head
+            path = self._conflict_file()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(heads, indent=1), encoding="utf-8")
+
+    def conflict_handed(self, pr: str, head: str) -> bool:
+        """Whether ``pr`` was already handed on for a conflict on this same ``head``."""
+        with self._lock:
+            return bool(head) and _read_names(self._conflict_file()).get(str(pr)) == head
 
     def handback_issues(self) -> frozenset[str]:
         """The issues whose kept draft went red and waits for the CI hand-back."""
