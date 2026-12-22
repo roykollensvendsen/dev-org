@@ -7,10 +7,14 @@ events that must stay out of the conversation.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import comm
 from dev_org.core.comm import SessionComms
 from dev_org.state.models import Event
 from dev_org.state.store import InMemoryStore
@@ -90,3 +94,11 @@ def test_every_way_into_and_through_a_thread_is_pinned() -> None:
     expected = ["e-question", "e-reply", "e-a-tie", "e-handover"]
     found = [_thread(seed, *log) for seed in ("e-question", "m-q", "m-unknown")]
     assert found == [expected, expected, []]
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """Reading a message's ids and deciding whether it belongs stay apart from the walk."""
+    tree = ast.parse(pathlib.Path(comm.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert "thread" in found
+    assert {name: score for name, score in found.items() if score > 10} == {}

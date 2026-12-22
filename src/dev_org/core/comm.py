@@ -41,7 +41,7 @@ channel is the caller's job.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org.core.message_channel import MessageChannel
 from dev_org.knowledge.memory import KnowledgeMemory, KnowledgeProposal, KnowledgeRetrieval
@@ -57,6 +57,27 @@ _MESSAGE_EVENT_TYPES = frozenset({"task.question", "task.answer", "task.handover
 
 class UnknownRoleError(Exception):
     """A message addressed to a role that currently resolves to no live session."""
+
+
+def _message_events(events: list[Event]) -> list[Event]:
+    """The events that carry a message, in the order of the log."""
+    return [event for event in events if event.event_type in _MESSAGE_EVENT_TYPES]
+
+
+def _payload(event: Event) -> dict[str, Any]:
+    """The message an event carries, empty when it is not readable."""
+    return event.payload if isinstance(event.payload, dict) else {}
+
+
+def _own_ids(event: Event) -> tuple[Any, Any]:
+    """The two ids a message is known by: its event id and its message id."""
+    return event.id, _payload(event).get("message_id")
+
+
+def _belongs(event: Event, seed_ids: set[str]) -> bool:
+    """Whether a message is one of the seeds, or answers or follows from one."""
+    named = (*_own_ids(event), event.causation_id, _payload(event).get("in_reply_to"))
+    return any(name in seed_ids for name in named)
 
 
 class SessionComms:
@@ -173,14 +194,8 @@ class SessionComms:
         """
         session = self.store.get_session(session_id)
         role = session.role if session is not None else ""
-        result: list[Event] = []
-        for event in self.store.all_events():
-            if event.event_type not in _MESSAGE_EVENT_TYPES:
-                continue
-            payload = event.payload if isinstance(event.payload, dict) else {}
-            if payload.get("to_role") == role:
-                result.append(event)
-        return result
+        messages = _message_events(self.store.all_events())
+        return [event for event in messages if _payload(event).get("to_role") == role]
 
     def receive(self, *, session_id: str, message_id: str, mark_processed: bool = False) -> Message | None:
         """A session reads a message and, on request, marks it processed.
@@ -218,33 +233,19 @@ class SessionComms:
         seed may be either the question's event id or its message id; empty
         when no message matches so the caller can report honestly.
         """
-        seed_ids: set[str] = set()
-        chain: list[Event] = []
-        for event in self.store.all_events():
-            if event.event_type not in _MESSAGE_EVENT_TYPES:
-                continue
-            payload = event.payload if isinstance(event.payload, dict) else {}
-            mid = payload.get("message_id")
-            if thread_id in (event.id, mid):
-                seed_ids.add(str(mid or event.id))
-        if not seed_ids:
-            return []
-        for event in self.store.all_events():
-            if event.event_type not in _MESSAGE_EVENT_TYPES:
-                continue
-            payload = event.payload if isinstance(event.payload, dict) else {}
-            attends = bool(
-                event.causation_id in seed_ids
-                or payload.get("in_reply_to") in seed_ids
-                or event.id in seed_ids
-                or payload.get("message_id") in seed_ids
-            )
-            if attends:
-                chain.append(event)
+        messages = _message_events(self.store.all_events())
+        seed_ids = {
+            str(_payload(event).get("message_id") or event.id)
+            for event in messages
+            if thread_id in _own_ids(event)
+        }
         # Order oldest first: the event's own time (the message happened then),
         # with the stable id as a tiebreak so the view is deterministic when
         # several messages share a timestamp.
-        return sorted(chain, key=lambda e: ((e.occurred_at or e.recorded_at), e.id))
+        return sorted(
+            (event for event in messages if _belongs(event, seed_ids)),
+            key=lambda e: ((e.occurred_at or e.recorded_at), e.id),
+        )
 
     # -- knowledge share / query --------------------------------------------------
 
