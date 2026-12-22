@@ -1,0 +1,28 @@
+diff --git a/limits.py b/limits.py
+new file mode 100644
+--- /dev/null
++++ b/limits.py
+@@ -0,0 +1,6 @@
++"""Numbers kept within limits."""
++
++
++def clamp(number: float, low: float, high: float) -> float:
++    """``number``, or the nearest limit when it lies outside ``low`` to ``high``."""
++    return max(low, min(number, high))
+diff --git a/tests/test_limits.py b/tests/test_limits.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_limits.py
+@@ -0,0 +1,12 @@
++"""A number is kept within its two limits."""
++
++import pytest
++from limits import clamp
++
++
++@pytest.mark.parametrize(
++    ("number", "kept"),
++    [(12, 10), (-1, 0), (7, 7), (0, 0), (10, 10)],
++)
++def test_clamp_keeps_a_number_within_the_limits(number: float, kept: float) -> None:
++    assert clamp(number, 0, 10) == kept

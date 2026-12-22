@@ -44,11 +44,11 @@ Two lines in an issue's body steer the engine, each on a line of its own:
 
 Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
-The `first-attempt-fails` case also carries `Scripted: fail-first`. A new case
-that should merge needs both the line and its branch in the test project;
-reset refuses to start while such a branch is missing. The `never-succeeds`
-case carries `Scripted: never` and no `Solution:` line: nothing is ever applied,
-so it needs no branch.
+The `first-attempt-fails` case also carries `Scripted: fail-first`, and
+`first-call-errors` carries `Scripted: error-first`. A new case that should merge
+needs both the line and its branch in the test project; reset refuses to
+start while such a branch is missing. The `never-succeeds` case carries
+`Scripted: never` and no `Solution:` line: nothing is ever applied, so it needs no branch.
 
 ## The cases
 
@@ -64,6 +64,7 @@ so it needs no branch.
 | `long-title` | a 61-character title | merged (the long title is only a note) |
 | `ci-only-test` | a test that only runs in CI | merged |
 | `first-attempt-fails` | a first attempt that fails | merged after a retry |
+| `first-call-errors` | a first engine call refused with a rate limit | merged after a retry |
 | `never-succeeds` | an issue that can never be delivered | stopped |
 
 ## Resetting the test project
