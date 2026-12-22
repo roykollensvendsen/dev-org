@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import pathlib
 from contextlib import suppress
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
@@ -24,13 +25,20 @@ from tests.test_delivery import (
     _git_out,
 )
 
+from dev_org.core import ready_pr_guard
+from dev_org.core.board import pick
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
 from dev_org.core.ready_pr_guard import ready_withheld
 from dev_org.core.review_retry import CONFLICT_EVENT, ReviewRetry, skipped_payload
 from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import pytest
+
     from dev_org.core.board import BoardIssue
 
 #: The head of PR #1633 (issue #1550) when the merge pass handed it back.
@@ -89,6 +97,76 @@ class _ReadyPrGateway(FakeGateway):
 
     def list_open_prs(self) -> list[dict[str, object]]:
         return list(self._prs)
+
+
+def _loop_that_must_wait(waits: int, deliver: Callable[[BoardIssue], object]) -> tuple[BoardLoop, list[str]]:
+    """The running loop over PR #1633's send-back, whose first ``waits`` looks may pick nothing."""
+    events: list[str] = []
+    looks: list[int] = []
+
+    def select(candidates: list[BoardIssue], **facts: object) -> BoardIssue | None:
+        looks.append(1)
+        return None if len(looks) <= waits else pick(candidates, **facts)  # type: ignore[arg-type]
+
+    loop = BoardLoop(
+        fetch=lambda: [_issue_1550()],
+        deliver=deliver,
+        select_fn=select,
+        on_event=lambda kind, _payload: events.append(kind),
+    )
+    loop.review_retry = ReviewRetry(source=sent_back_source(_ConflictingReadyPr))
+    return loop, events
+
+
+def test_a_release_that_waited_is_still_picked_and_starts_from_the_pr_branch(tmp_path: pathlib.Path) -> None:
+    """Issue #2889: a release outlives the looks that could not use it.
+
+    Its delivery then continues the pull request's branch on top of main.
+    """
+    workspace, worktrees_root, branch = _conflicted_branch_repo(tmp_path, "GH-1550")
+    seen: list[dict[str, object]] = []
+    runner = DeliveryRunner(
+        workspace=workspace,
+        gateway=_ReadyPrGateway(branch=branch),
+        engine=_ResolvesTheConflictEngine(),
+        engine_budget_s=30,
+        worktrees_root=worktrees_root,
+        event_sink=seen.append,
+    )
+
+    def deliver(chosen: BoardIssue) -> None:
+        with suppress(DeliveryError):  # a later step may refuse a delivery that added nothing
+            runner.deliver(external_id=f"GH-{chosen.external_id}")
+
+    loop, events = _loop_that_must_wait(3, deliver)
+    loop.run(max_cycles=5, sleep=lambda _s: None, interval_s=0)
+
+    assert events.count("loop.picked") == 1
+    assert events.count(CONFLICT_EVENT) == 1  # the waiting release is written once, not per look
+    assert "attempt.restarted" not in [record.get("event_type") for record in seen]
+    assert "earlier delivery work" in _git_out(workspace, "show", f"{branch}:docs/app.py")
+    _git_out(workspace, "merge-base", "--is-ancestor", "origin/main", branch)  # fails unless rebased
+
+
+def test_a_picked_conflict_that_was_not_pushed_waits_for_the_time_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The head goes to the engine once per delivery limit, also within one run (issue #2088)."""
+    monkeypatch.setattr(ready_pr_guard, "CONFLICT_TRIED_AT", {})
+    retry = ReviewRetry(source=sent_back_source(_ConflictingReadyPr))
+    started: set[str] = set()
+
+    def released() -> bool:
+        issues = retry.reopen([_issue_1550()], started=started, running=(), emit=lambda *_: None)
+        return not issues[0].has_ready_pr
+
+    assert released()
+    started.add("1550")  # picked, and its delivery ended without a push
+    assert not released()
+    long_ago = datetime.now(UTC) - DELIVERY_LIMIT
+    ready_pr_guard.CONFLICT_TRIED_AT.update(dict.fromkeys(ready_pr_guard.CONFLICT_TRIED_AT, long_ago))
+    assert released()
+    assert started == set()
 
 
 class _LeavesTheConflictEngine(StartsFromFreshMainEngine):
