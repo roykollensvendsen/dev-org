@@ -61,6 +61,7 @@ import json, os, sys
 with open(os.environ["FAKE_LOG"], "a") as h:
     h.write(json.dumps({"__argv": sys.argv[1:]}) + "\n")
     h.write(json.dumps({"__env_token": bool(os.environ.get("TRAJRL_TOKEN"))}) + "\n")
+    h.write(json.dumps({"__env_no_update": os.environ.get("TRAJRL_NO_AUTO_UPDATE")}) + "\n")
 state_dir = os.environ["FAKE_STATE"]
 state_file = os.path.join(state_dir, "status.json")
 os.makedirs(state_dir, exist_ok=True)
@@ -189,6 +190,19 @@ def test_the_token_is_carried_by_environment(fake):
     assert saw_token(), "the token never reached the program's environment"
     for argv in call_log():
         assert token not in " ".join(map(str, argv)), f"token leaked into argv: {argv}"
+
+
+def test_the_program_is_never_allowed_to_update_itself(fake, tmp_path):
+    """Every call runs with self-update off, so the pinned copy stays the pinned one."""
+    program, call_log, _ = fake
+    adapter = TrajrlAdapter(TrajrlRun(program=pinned_for(program)))
+    adapter.create(spec=SPEC, idempotency_key="job-no-update")
+
+    lines = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
+    seen = [item["__env_no_update"] for item in lines if "__env_no_update" in item]
+    assert seen, "the program was never called"
+    assert seen == ["1"] * len(seen), f"a call ran with self-update allowed: {seen}"
+    assert len(seen) == len(call_log())
 
 
 # 2. No measured launch policy, or an expired sign-in, blocks by name ---------

@@ -37,16 +37,17 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from datetime import datetime
 
-#: The version and SHA-256 accepted for dev-org's own copy, measured during
-#: the hand trial on 2026-12-05 (issue #342, AC3): ``trajrl 0.6.1`` binary
-#: digest ``aa3659bd...``. These are the values denied/Pinned for the slice;
-#: upgrading the copy is a separate, deliberate step.
+#: The version and SHA-256 accepted for dev-org's own copy. The hand trial
+#: on 2026-12-05 (issue #342) accepted ``trajrl 0.6.1``; the owner accepted
+#: ``trajrl 0.7.14`` on 2026-12-22, after its own updater had checked it
+#: against the release's published SHA-256 list. Upgrading the copy stays a
+#: separate, deliberate step: a new version needs a new pin here.
 #:
-#: The program self-updates (the trial recorded 0.6.2 in the working copy on
-#: 2026-12-11), which is exactly why dev-org keeps and pins its own copy
-#: instead of trusting whatever sits on PATH.
-PINNED_VERSION = "0.6.1"
-PINNED_SHA256 = "aa3659bdc47960202477d1d6382154f0e551e0de0bd6b630959940a4d6591e70"
+#: The program self-updates (0.6.2 on 2026-12-11, 0.7.14 on 2026-12-22),
+#: which is exactly why dev-org keeps and pins its own copy instead of
+#: trusting whatever sits on PATH, and runs it with self-update turned off.
+PINNED_VERSION = "0.7.14"
+PINNED_SHA256 = "c55799c3ca5d91af3a2d48a4270035e481f4f11f66331ede96ca31123845dde0"
 
 #: The format an accepted digest must have, so a malformed pin is caught when
 #: the adapter is built, not when a machine is already being driven.
