@@ -16,3 +16,19 @@ uses = [
     "dev_org.profile",
     "dev_org.state",
 ]
+# The tests of this folder, and of the steer, session and transcript commands
+# that use it without being declared modules (issue #3054). CI runs these alone
+# for a pull request inside this folder; tests/test_steer_module_tests.py
+# refuses a test that imports the folder and is missing here.
+tests = [
+    "tests/test_access_levels.py",
+    "tests/test_attempt_identity.py",
+    "tests/test_cli_session.py",
+    "tests/test_cli_show.py",
+    "tests/test_cli_steer.py",
+    "tests/test_narrow_store_show.py",
+    "tests/test_steer.py",
+    "tests/test_steer_command_steps.py",
+    "tests/test_steer_module_tests.py",
+    "tests/test_steer_session_record.py",
+]

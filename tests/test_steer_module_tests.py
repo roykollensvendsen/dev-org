@@ -1,0 +1,78 @@
+"""A change to steering runs only the tests it can affect, and the list stays complete (issue #3054).
+
+Steering means sending a message to a running engine session. Its folder names
+its tests in ``module.toml``; the commands that use the folder are no declared
+modules, so their tests stand in the same list.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tests.test_architecture import _dev_org_targets, _within
+
+from dev_org.core.module_tests import classify, read_modules
+
+ROOT = Path(__file__).parent.parent
+STEER = "dev_org.steer"
+STEER_FILE = "src/dev_org/steer/__init__.py"
+OWN_TESTS = {
+    "tests/test_access_levels.py",
+    "tests/test_attempt_identity.py",
+    "tests/test_steer.py",
+    "tests/test_steer_module_tests.py",
+    "tests/test_steer_session_record.py",
+}
+#: The tests of the ``steer``, ``session`` and ``transcript`` commands.
+COMMAND_TESTS = {
+    "tests/test_cli_session.py",
+    "tests/test_cli_show.py",
+    "tests/test_cli_steer.py",
+    "tests/test_narrow_store_show.py",
+    "tests/test_steer_command_steps.py",
+}
+
+
+def _named_tests() -> set[str]:
+    (module,) = [module for module in read_modules(ROOT) if module.name == STEER]
+    return set(module.tests)
+
+
+def _unnamed(root: Path, named: set[str]) -> list[str]:
+    """Each test file below ``root`` that imports the steering folder and is not in ``named``."""
+    files = [*(root / "tests").rglob("test_*.py"), *(root / "src").rglob("test_*.py")]
+    importing = {
+        file.relative_to(root).as_posix()
+        for file in files
+        if any(_within(target, STEER) for target in _dev_org_targets(file))
+    }
+    return sorted(importing - named)
+
+
+def test_a_steer_change_runs_only_the_named_tests() -> None:
+    result = classify([STEER_FILE], "pull_request", read_modules(ROOT))
+    assert result["code"] == "false", "the whole suite would run"
+    assert result["folders"] == "src/dev_org/steer"
+    assert set(result["tests"].split()) == OWN_TESTS | COMMAND_TESTS
+
+
+def test_every_test_that_imports_steer_is_named() -> None:
+    named = _named_tests()
+    missing = _unnamed(ROOT, named)
+    assert missing == [], f"add to the tests in src/dev_org/steer/module.toml: {missing}"
+    # Taken off the list, a test that imports the folder is reported by its name.
+    assert _unnamed(ROOT, named - {"tests/test_cli_steer.py"}) == ["tests/test_cli_steer.py"]
+
+
+def test_each_way_to_import_steer_is_seen(tmp_path: Path) -> None:
+    samples = {
+        "tests/test_whole.py": "from dev_org import cli, steer\n",
+        "tests/test_name.py": "from dev_org.steer import _can_steer\n",
+        "tests/deep/test_inside.py": "def test_x():\n    import dev_org.steer\n",
+        "src/dev_org/tui/tests/test_view.py": "from dev_org import steer as s\n",
+        "tests/test_command.py": "from dev_org.commands import steer\n",
+    }
+    for name, text in samples.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    assert _unnamed(tmp_path, set()) == sorted(set(samples) - {"tests/test_command.py"})
