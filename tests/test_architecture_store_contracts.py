@@ -4,7 +4,7 @@ dev-org keeps seven kinds of record (tasks, attempts, events and so on), and
 ``Store`` in ``dev_org.state`` is the contract that covers them all. Epic #2917
 moves each part of dev-org over to small contracts for only the records it
 uses. This guard keeps new files from asking for the whole contract meanwhile
-(issue #2932).
+(issue #2932, issue #2938).
 
 A listed file that no longer takes ``Store`` passes, so a delivery that narrows
 one need not edit the list, and several can run at the same time. The guard
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import re
 
 SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 
@@ -70,20 +71,41 @@ def _names_the_whole_store(node: ast.AST) -> bool:
     return isinstance(node, ast.Attribute) and node.attr == "Store"
 
 
-def _takes_the_whole_store(source: str) -> bool:
-    """Whether a source file takes the whole ``Store``, for running or for types only."""
-    return any(_names_the_whole_store(node) for node in ast.walk(ast.parse(source)))
+def _quoted_in_annotation(node: ast.AST) -> list[ast.AST]:
+    """The parts of a node's annotation that reach ``Store`` through a module, in quotes."""
+    annotations = [getattr(node, "annotation", None), getattr(node, "returns", None)]
+    parts = [part for annotation in annotations if annotation for part in ast.walk(annotation)]
+    return [
+        part for part in parts if isinstance(part, ast.Constant) and re.search(r"\.Store\b", str(part.value))
+    ]
+
+
+def _line_taking_the_whole_store(source: str) -> int | None:
+    """The first line that takes the whole ``Store``, for running or for types only."""
+    nodes = list(ast.walk(ast.parse(source)))
+    found = [node for node in nodes if _names_the_whole_store(node)]
+    for node in nodes:
+        found.extend(_quoted_in_annotation(node))
+    return min((getattr(node, "lineno", 0) for node in found), default=None)
 
 
 def _refusals(src: pathlib.Path) -> list[str]:
-    """One message for each unlisted file outside ``state`` that takes the whole ``Store``."""
+    """One message for each unlisted file outside ``state`` that takes the whole ``Store``, with its line."""
     allowed = STILL_TO_NARROW | COMPOSITION_ROOTS.keys()
     files = {path.relative_to(src).as_posix(): path for path in sorted(src.rglob("*.py"))}
-    return [
-        f"{name} takes the whole Store; take the small contracts for only the records it uses instead"
+    lines = {
+        name: _line_taking_the_whole_store(path.read_text())
         for name, path in files.items()
-        if not name.startswith("state/") and name not in allowed and _takes_the_whole_store(path.read_text())
-    ]
+        if not name.startswith("state/") and name not in allowed
+    }
+    return [_refusal(name, line) for name, line in lines.items() if line is not None]
+
+
+def _refusal(name: str, line: int) -> str:
+    """What the author of a new holder is told."""
+    return (
+        f"{name}:{line} takes the whole Store; take the small contracts for only the records it uses instead"
+    )
 
 
 def _write(src: pathlib.Path, name: str, source: str) -> None:
@@ -95,12 +117,14 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
 
 def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> None:
     ways_to_take_it = {
-        "core/typed.py": "if TYPE_CHECKING:\n    from dev_org.state.store import Store\n",
-        "core/wrapped.py": "from dev_org.state import (\n    Event,\n    Store as Everything,\n)\n",
-        "core/near.py": "from ..state.store import Store\n",
-        "core/dotted.py": "from dev_org.state import store\n\ndef run(kept: store.Store) -> None: ...\n",
+        "core/typed.py": ("if TYPE_CHECKING:\n    from dev_org.state.store import Store\n", 2),
+        "core/wrapped.py": ("from dev_org.state import (\n    Event,\n    Store as Everything,\n)\n", 1),
+        "core/near.py": ("from ..state.store import Store\n", 1),
+        "core/dotted.py": ("from dev_org.state import store\n\ndef run(kept: store.Store) -> None: ...\n", 3),
+        "core/quoted.py": ("from dev_org.state import store\n\nkept: 'store.Store | None' = None\n", 3),
+        "core/returned.py": ("from dev_org.state import store\n\ndef opened() -> 'store.Store': ...\n", 3),
     }
-    for name, source in ways_to_take_it.items():
+    for name, (source, _line) in ways_to_take_it.items():
         _write(tmp_path, name, source)
     # The state module owns the contract, and these two never take it.
     _write(tmp_path, "state/new.py", "from dev_org.state.store import Store\n")
@@ -108,9 +132,20 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
     _write(tmp_path, "core/words.py", '"""Mentions from dev_org.state.store import Store."""\n')
 
     assert _refusals(tmp_path) == [
-        f"{name} takes the whole Store; take the small contracts for only the records it uses instead"
-        for name in sorted(ways_to_take_it)
+        _refusal(name, ways_to_take_it[name][1]) for name in sorted(ways_to_take_it)
     ]
+
+
+def test_a_sample_tree_refuses_only_the_new_holder(tmp_path: pathlib.Path) -> None:
+    _write(tmp_path, "core/new_holder.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
+    _write(tmp_path, "core/small_holder.py", "from dev_org.state.store import TaskStore\n")
+    # On the list of files still to narrow, and already narrowed.
+    assert "core/scheduler.py" in STILL_TO_NARROW
+    _write(tmp_path, "core/scheduler.py", "from dev_org.state.store import TaskStore\n")
+
+    (refusal,) = _refusals(tmp_path)
+    assert refusal.startswith("core/new_holder.py:3 ")
+    assert "take the small contracts" in refusal
 
 
 def test_only_the_listed_files_take_the_whole_store(tmp_path: pathlib.Path) -> None:
