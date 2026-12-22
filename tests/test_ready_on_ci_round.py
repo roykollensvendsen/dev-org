@@ -8,17 +8,17 @@ memory, which a graceful restart wiped.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import ast
+import pathlib
+from typing import Any
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.lifecycle import OUTCOME_FAILED, OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
 from dev_org.state import forms
-
-if TYPE_CHECKING:
-    import pathlib
 
 _UNRELATED = "tests/test_documented_commands.py::test_flaky"
 _BODY = "Status: checks failed.\nNot ready: the local checks failed.\n\n## Criteria\n"
@@ -181,3 +181,11 @@ def test_a_damaged_register_file_reads_as_empty(tmp_path: pathlib.Path) -> None:
     path = tmp_path / "waiting.json"
     path.write_text("not json", encoding="utf-8")
     assert ready_on_ci_round.WaitingDrafts(path).all() == ()
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """Judging a draft and gathering its proof stay apart, each simple enough to read (issue #2716)."""
+    tree = ast.parse(pathlib.Path(ready_on_ci_round.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert "draft_reason" in found
+    assert {name: score for name, score in found.items() if score > 10} == {}

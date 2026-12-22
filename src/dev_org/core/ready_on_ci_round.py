@@ -258,29 +258,45 @@ def draft_reason(
     criterion is checked by a named test, and no failing test lies in a file
     the change touched. ``where`` is the pull request, its head and the issue.
     """
-    pr, head, external_id = where
+    pr = where[0]
     if pr:
         WAITING.drop(str(pr))  # this attempt decides afresh whether the draft waits
         WAITING.release_handback(str(pr))  # and answered any red run handed back
     if not outcome.checks_failed and not _skipped_here_only(outcome):
         return outcome.kind
-    named = {str(item.n): criteria.get(str(item.n)) if _proven(item) else None for item in outcome.evidence}
-    touched = set(changed)
-    outside = all(_test_path(name) not in touched for name in failing_tests)
-    reason = ready_on_ci.waiting_reason(criteria=named, local_run_passed=False, changed_files=tuple(changed))
-    waits = reason is not None and outside and bool(pr)
+    named = _named_tests(outcome, criteria)
+    waits = bool(pr) and _only_ci_can_judge(named, failing_tests, changed)
     if waits or _kept_for_retry(outcome, pr, changed):
-        number = external_id.rsplit("-", 1)[-1]
-        WAITING.add(
-            ready_on_ci.WaitingDraft(
-                pr=str(pr),
-                head=head,
-                criteria={key: str(test or "named in the report") for key, test in named.items()},
-                closing_line=f"Closes #{number}",
-                local_failures=tuple(failing_tests),
-            )
+        _remember(where, named, failing_tests)
+    return ready_on_ci.WAITING_ON_CI if waits else CHECKS_FAILED
+
+
+def _named_tests(outcome: AttemptOutcome, criteria: Mapping[str, str]) -> dict[str, str | None]:
+    """Each criterion's number with the test that proves it, or None when it has no proof."""
+    return {str(item.n): criteria.get(str(item.n)) if _proven(item) else None for item in outcome.evidence}
+
+
+def _only_ci_can_judge(named: Mapping[str, str | None], failing_tests: list[str], changed: list[str]) -> bool:
+    """Whether every criterion is proven and no failing test lies in a file the change touched."""
+    reason = ready_on_ci.waiting_reason(criteria=named, local_run_passed=False, changed_files=tuple(changed))
+    touched = set(changed)
+    return reason is not None and all(_test_path(name) not in touched for name in failing_tests)
+
+
+def _remember(
+    where: tuple[object, str, str], named: Mapping[str, str | None], failing_tests: list[str]
+) -> None:
+    """Keep the draft at ``where`` in the register, so the loop's round asks CI about its head."""
+    pr, head, external_id = where
+    WAITING.add(
+        ready_on_ci.WaitingDraft(
+            pr=str(pr),
+            head=head,
+            criteria={key: str(test or "named in the report") for key, test in named.items()},
+            closing_line=f"Closes #{external_id.rsplit('-', 1)[-1]}",
+            local_failures=tuple(failing_tests),
         )
-    return reason if waits and reason else CHECKS_FAILED
+    )
 
 
 def _kept_for_retry(outcome: AttemptOutcome, pr: object, changed: list[str]) -> bool:
