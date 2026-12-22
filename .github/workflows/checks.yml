@@ -554,3 +554,27 @@ jobs:
           name: module-coverage
           path: module-coverage.json
           overwrite: true
+      # The newest kept figures may come from an earlier commit than main's
+      # head: a superseded run on main is cancelled before it keeps any. A
+      # fork's branch may be called main too, so the repository is compared.
+      # Whatever fails here leaves no file, and the next step says so.
+      - name: Fetch the newest figures main kept
+        if: needs.changes.outputs.code == 'true' && github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=module-coverage&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)
+                   | select(.workflow_run.head_branch == "main"
+                            and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+                  | max_by(.created_at) | .workflow_run.id // empty')
+          if [ -z "$run_id" ]; then
+            echo "main has kept no figures yet"
+            exit 0
+          fi
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name module-coverage --dir main-coverage
+      - name: Show which modules lost coverage since main
+        if: needs.changes.outputs.code == 'true' && github.event_name == 'pull_request'
+        run: uv run python scripts/coverage_change.py main-coverage/module-coverage.json module-coverage.json
