@@ -14,27 +14,44 @@ from dev_org.state.models import (
 )
 from dev_org.state.operation_journal import PostgresOperationJournal
 from dev_org.state.pg_store import PostgresStore
-from dev_org.state.store import InMemoryStore, Store
+from dev_org.state.store import (
+    AttemptStore,
+    EventStore,
+    InMemoryStore,
+    KnowledgeStore,
+    ReservationStore,
+    SessionStore,
+    Store,
+    TaskStore,
+    WaitConditionStore,
+)
 
 __all__ = [
     "STORE_TABLES",
     "Attempt",
+    "AttemptStore",
     "BackupError",
     "BackupService",
     "Checkpoint",
     "CiWaitCondition",
     "Event",
+    "EventStore",
     "ExportFailure",
     "ExportReport",
     "InMemoryStore",
     "KnowledgeRecord",
+    "KnowledgeStore",
     "LogExporter",
     "Message",
     "MessageInbox",
     "PostgresOperationJournal",
     "PostgresStore",
     "Reservation",
+    "ReservationStore",
     "RestoreResult",
+    "SessionStore",
     "Store",
     "Task",
+    "TaskStore",
+    "WaitConditionStore",
 ]
