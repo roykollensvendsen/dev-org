@@ -77,7 +77,9 @@ if cmd == "new":
     if not any(m.get("name") == name for m in machines):
         machines.append({"name": name})
 elif cmd == "rm":
-    name = args[1]
+    if "--yes" not in args:
+        sys.exit("rm needs --yes")
+    name = next(a for a in args[1:] if not a.startswith("-"))
     machines = [m for m in machines if m.get("name") != name]
 elif cmd == "status":
     print(json.dumps(machines))
@@ -148,6 +150,16 @@ def test_flags_go_ahead_of_the_name_and_only_where_the_program_takes_them(fake, 
     assert argv("new", "web", "-y")[1:] == ["new", "--json", *phrase, *ssh, "web", "-y"]
     assert argv("exec", "web", "--", "true")[1:] == ["exec", "--json", *ssh, "web", "--", "true"]
     assert argv("rm", "web")[1:] == ["rm", "--json", "web"]
+
+
+def test_a_machine_is_removed_from_a_program_that_refuses_without_yes(fake, tmp_path):
+    """TrajRL 0.7.14 keeps a machine running, and costing money, unless the removal says ``--yes``."""
+    program, call_log, _ = fake
+    (tmp_path / "state" / "status.json").write_text(json.dumps([{"name": "web"}, {"name": "other"}]))
+    adapter = TrajrlAdapter(TrajrlRun(program=pinned_for(program)))
+    adapter.end("web")
+    assert call_log() == [["rm", "--json", "web", "--yes"]]
+    assert adapter.live(prefix="") == ["other"]
 
 
 def test_what_a_command_wrote_is_read_out_of_the_programs_json_lines():
