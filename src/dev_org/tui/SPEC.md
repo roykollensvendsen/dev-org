@@ -107,9 +107,11 @@ How the numbers are made, for any language and any view of quality, is
 - **TUI-11. Quality comes from its own document.** A project's tabs end
   Stats, **Quality**, Where, Settings. The tab draws the measurement document
   of ADR-DEV-040 for main's newest commit, measured once per commit and
-  kept, so no key ever measures the checkout again. Seven views lie side by
-  side, and Left and Right move between them: Summary, Modules, Complexity,
-  Layers & cycles, Responsibility, Coverage, Ratchet & trend. The last line
+  kept, so no key ever measures the checkout again. The views lie side by
+  side, and Left and Right move between them: Summary, Hotspots, Coupling
+  hotspots, Modules, Complexity, Layers & cycles, Responsibility, Coverage,
+  Ratchet & trend. Coupling hotspots ranks the modules at least three others
+  use by users times changes in 30 days, highest first. The last line
   always gives the system's grade and its bottleneck, the worst grade, in
   words.
 - **TUI-12. Summary is a tree of grades.** The whole system sits at the

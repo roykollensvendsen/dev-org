@@ -8,6 +8,9 @@ inside the tab must read as the demo's. Each compared screen is saved as an
 SVG under ``docs/design/tui-demo/shots/quality/real/``; a plain run saves it in
 a temporary folder, and ``DEVORG_UPDATE_SHOTS=1`` writes the committed ones.
 
+Coupling hotspots has its own approved demo, ``quality_draft.py`` (22 Dec 2026,
+issue #3094). Its table is compared column for column, in text and in colour.
+
 A difference passes only when it is listed in ``ACCEPTED`` with the link to
 the owner's or the supervisor's written acceptance and its reason.
 """
@@ -17,9 +20,11 @@ from __future__ import annotations
 import asyncio
 import copy
 import functools
+import html
 import importlib.util
 import json
 import pathlib
+import re
 import sys
 import tempfile
 from typing import TYPE_CHECKING, Any
@@ -28,9 +33,10 @@ import pytest
 from textual.widgets import TabbedContent
 
 from dev_org.tui import screens
+from dev_org.tui.quality import coupling
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests import shots
-from dev_org.tui.tests.test_top_matches_demo import _text
+from dev_org.tui.tests.test_top_matches_demo import CELL
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -41,6 +47,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[4]
 DEMO_DIR = ROOT / "docs" / "design" / "tui-demo"
 DEMO = DEMO_DIR / "quality_demo.py"
 MEASURED = DEMO_DIR / "quality-measured.json"
+DRAFT = DEMO_DIR / "quality_draft.py"
+DRAFT_MEASURED = DEMO_DIR / "quality-draft.json"
 SIZE = (160, 44)
 
 #: The views of the demo, in its order. A view the real tab has is compared;
@@ -61,8 +69,8 @@ NOT_BUILT = {
 ACCEPTED: dict[tuple[str, int], tuple[str, str]] = {}
 
 
-def _load_demo() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("quality_demo_reference", DEMO)
+def _load_demo(name: str = "quality_demo_reference", path: pathlib.Path = DEMO) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -83,9 +91,26 @@ def measured() -> dict[str, Any]:
     return doc
 
 
+#: One piece of text in a screenshot: its place across, its row's height on the page, its characters.
+DRAWN = re.compile(r'<text [^>]*x="([0-9.]+)" y="([0-9.]+)"[^>]*>([^<]*)</text>')
+
+
+def _placed(svg: str) -> list[str]:
+    """A screenshot's rows with every text in its own column.
+
+    A picture leaves out blank runs, so joining its texts end to end would hide
+    a number standing in the wrong place.
+    """
+    rows: dict[float, str] = {}
+    for x, y, chars in DRAWN.findall(svg):
+        row = rows.get(float(y), "")
+        rows[float(y)] = row.ljust(round(float(x) / CELL)) + html.unescape(chars).replace("\xa0", " ")
+    return [rows[y] for y in sorted(rows)]
+
+
 def _region_text(svg: str, region: Any) -> list[str]:
     """The rows of a screenshot that a widget covers, cut to its columns."""
-    rows = _text(svg).splitlines()
+    rows = _placed(svg)
     rows += [""] * (region.y + region.height - len(rows))
     return [
         row[region.x : region.x + region.width].rstrip() for row in rows[region.y : region.y + region.height]
@@ -122,8 +147,8 @@ async def _demo_view(view: str) -> list[str]:
         return _region_text(svg, app.query_one(demo.Quality).region)
 
 
-async def _real_view(view: str) -> list[str]:
-    doc = measured()
+async def _real_view(view: str, doc: dict[str, Any] | None = None, shown: str = "Summary") -> list[str]:
+    doc = doc or measured()
 
     async def reader() -> dict[str, Any]:
         return doc
@@ -136,9 +161,12 @@ async def _real_view(view: str) -> list[str]:
         await pilot.pause()
         app.screen.query_one("#tabs", TabbedContent).active = "quality"
         await pilot.pause(0.3)
+        tab = app.screen.query_one(QualityTab)
+        for _ in range(tab.BUILT.index(shown)):
+            await pilot.press("right")
         svg = await _shoot(app, pilot, view)
         (_folder() / f"{view}.svg").write_text(svg)
-        return _region_text(svg, app.screen.query_one(QualityTab).region)
+        return _region_text(svg, tab.region)
 
 
 @functools.cache
@@ -195,3 +223,75 @@ def test_every_accepted_difference_names_its_acceptance_and_reason() -> None:
 def test_a_difference_names_the_view_the_line_and_both_texts() -> None:
     found = differences("summary", ["same", "demo text"], ["same", "real text"])
     assert found == ["summary, line 2:\n  demo: 'demo text'\n  real: 'real text'"]
+
+
+@pytest.fixture
+def draft(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The approved draft, loaded so that its numbers and its import path end with the test."""
+    monkeypatch.setenv("DEVORG_QUALITY_JSON", str(DRAFT_MEASURED))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.delitem(sys.modules, "quality_demo", raising=False)
+    return _load_demo("quality_draft_reference", DRAFT)
+
+
+def _draft_document() -> dict[str, Any]:
+    """The draft's coupling numbers as module rows of the real document, in the opposite order."""
+    drawn = json.loads(DRAFT_MEASURED.read_text())
+    lines = {m["module"]: m["lines"] for m in drawn["modules"]}
+    modules = [
+        {
+            **{key: h[key] for key in ("module", "layer", "instability", "distance", "changes", "sdp_clear")},
+            "fan_in": h["users"],
+            "fan_out": h["uses"],
+            "in_pain": h["pain"],
+            "lines": lines[h["module"]],
+        }
+        for h in reversed(drawn["coupling_hotspots"])
+    ]
+    return {"modules": modules, "system": drawn["system"]}
+
+
+async def _draft_view(draft: ModuleType) -> list[str]:
+    app = draft.Draft()
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.pause()
+        app.action_view([key for key, _ in draft.qd.VIEWS].index("coupling"))
+        svg = await _shoot(app, pilot, "coupling")
+        return _region_text(svg, app.query_one(draft.qd.Quality).region)
+
+
+def _shared_columns(screen: list[str], width: int, count: int) -> list[str]:
+    """The table's header and rows, cut to the columns the draft and the real tab share."""
+    top = next(i for i, line in enumerate(screen) if "users" in line and "SDP" in line)
+    left = screen[top].index("module")
+    margin = 4  # the rank before the module: up to two digits, and a space on each side
+    return [line[left - margin : left + width].rstrip() for line in screen[top : top + 1 + count]]
+
+
+def test_the_coupling_hotspots_screenshot_reads_as_the_approved_drafts(draft: ModuleType) -> None:
+    doc = _draft_document()
+    count = len(doc["modules"])
+    demo = asyncio.run(_draft_view(draft))
+    real = asyncio.run(_real_view("coupling", doc, coupling.VIEW))
+    header = next(line for line in demo if "users" in line)
+    width = header.index("work") - header.index("module")
+    want, got = _shared_columns(demo, width, count), _shared_columns(real, width, count)
+    assert len(want) == count + 1
+    assert differences("coupling", want, got) == []
+    assert any(coupling.TITLE in line for line in demo)
+    assert any(coupling.TITLE in line for line in real)
+    # What issue #3094 asks for beyond the draft stands last; the work column is issue #3096.
+    assert next(line for line in real if "users" in line).split()[-3:-1] == ["score", "lines"]
+
+
+def test_the_coupling_hotspots_have_the_drafts_colours_and_help(draft: ModuleType) -> None:
+    drawn = json.loads(DRAFT_MEASURED.read_text())
+    grid = draft.coupling(drawn)
+    shared = len(grid.columns) - 1  # all but the work column
+    want = [[(c.plain, str(c.style)) for c in row[:shared]] for row in grid.rows]
+    got = [[(c.plain, str(c.style)) for c in cells[:shared]] for _, cells in coupling.rows(_draft_document())]
+    assert got == want
+    assert [(label, width) for label, width, _ in grid.columns[:shared]] == list(coupling.COLUMNS[:shared])
+    said = [pair for pair in draft.qd.VIEW_HELP["coupling"] if pair[0] != "work"]
+    assert [pair for pair in said if pair not in coupling.COLUMN_HELP] == []
+    assert {label for label, _ in coupling.COLUMNS[1:]} <= {name for name, _ in coupling.COLUMN_HELP}

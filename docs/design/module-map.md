@@ -674,6 +674,7 @@ dev_org.tui
   -> dev_org.core.quality.groom [module]
   -> dev_org.core.quality.history [module]
   -> dev_org.core.quality.measure [module]
+  -> dev_org.core.quality.stability [module]
   -> dev_org.follow.needs [module]
   -> dev_org.follow.trace_tail [module]
   -> dev_org.settings [module]
