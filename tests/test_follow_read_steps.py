@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.follow import steps, trace
 from dev_org.state.models import Event
 from dev_org.state.store import InMemoryStore
@@ -94,6 +96,17 @@ def test_each_kind_of_event_is_told_in_the_same_words_as_before(
     kind: str, payload: dict[str, object], words: str
 ) -> None:
     assert steps._event_insight(_event(kind, payload)) == words  # noqa: SLF001 - the reading under test
+
+
+def test_no_function_that_reads_follow_events_is_over_ten() -> None:
+    counts: dict[str, int] = {}
+    for module in (steps, trace):
+        path = Path(str(module.__file__))
+        facts = PythonAdapter().read(path.parents[2], path)
+        counts |= {f"{path.name}:{found.name}": found.complexity or 0 for found in facts.functions or ()}
+    split = {"steps.py:_follow_context", "steps.py:_event_insight", "trace.py:_ingest_trace_record"}
+    assert split <= counts.keys()
+    assert {name: count for name, count in counts.items() if count > 10} == {}
 
 
 def _record(kind: str, **fields: object) -> dict[str, object]:

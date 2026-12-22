@@ -133,38 +133,51 @@ def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int
     if not task_id:
         return 0
     if store.get_task(task_id) is None:
-        store.save_task(
-            Task(
-                id=task_id,
-                # The trace carries the task's own scope; nothing is invented.
-                organization_id=str(record.get("organization_id") or ""),
-                project_id=str(record.get("project_id") or ""),
-                title=str(record.get("title") or task_id),
-                priority="P2",
-            )
-        )
-    attempt_id = record.get("attempt_id")
-    if isinstance(attempt_id, str) and attempt_id:
-        # The record names its own run identity (issue #193): give that run
-        # its own attempt row so a retry/restart does not overwrite an
-        # earlier attempt's history in the store.
-        if store.get_attempt(attempt_id) is None:
-            store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
-    else:
-        # A record without an attempt (a loop summary or a legacy line): fold
-        # it into the task's most recent attempt when one exists, else keep
-        # the task-scoped attempt as before.
-        existing = store.attempts_for_task(task_id)
-        if existing:
-            attempt_id = existing[-1].id
-        else:
-            attempt_id = f"a-{task_id}"
-            store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
+        store.save_task(_task_from_trace(record, task_id))
+    attempt_id = _attempt_of_record(record, task_id, store)
     event = _event_from_trace(record, task_id=task_id, attempt_id=attempt_id)
     store.append_event(event)
     if event.event_type in _DELIVERY_ENDS:
         _close_attempts(store, task_id, event.occurred_at)
     return 1
+
+
+def _task_from_trace(record: dict[str, object], task_id: str) -> Task:
+    """The Task a trace record belongs to, with the scope the record carries; nothing is invented."""
+    return Task(
+        id=task_id,
+        organization_id=str(record.get("organization_id") or ""),
+        project_id=str(record.get("project_id") or ""),
+        title=str(record.get("title") or task_id),
+        priority="P2",
+    )
+
+
+def _attempt_of_record(record: dict[str, object], task_id: str, store: InMemoryStore) -> str:
+    """The id of the attempt a trace record belongs to, saved as running when it is new.
+
+    A record that names its own run (issue #193) gets that run's own attempt
+    row, so a retry or restart does not overwrite an earlier attempt's history.
+    """
+    named = record.get("attempt_id")
+    if not isinstance(named, str) or not named:
+        return _latest_attempt(task_id, store)
+    if store.get_attempt(named) is None:
+        store.save_attempt(Attempt(id=named, task_id=task_id, status="running"))
+    return named
+
+
+def _latest_attempt(task_id: str, store: InMemoryStore) -> str:
+    """The attempt a record without one joins (a loop summary or a legacy line).
+
+    That is the task's most recent attempt, else a new one named after the task.
+    """
+    existing = store.attempts_for_task(task_id)
+    if existing:
+        return existing[-1].id
+    attempt_id = f"a-{task_id}"
+    store.save_attempt(Attempt(id=attempt_id, task_id=task_id, status="running"))
+    return attempt_id
 
 
 #: The records that end a delivery; after one, no attempt of it is running (issue #1600).

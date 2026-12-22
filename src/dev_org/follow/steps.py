@@ -17,6 +17,8 @@ from dev_org.follow import text_fit
 from dev_org.follow.context import ENDS, told_by
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from dev_org.state.models import Event
 
 
@@ -73,23 +75,29 @@ def _event_insight(event: Event) -> str:
     Progress shows what the engine actually changed (files, then the commit
     subject) through the same description the work view uses; a delivered
     delivery names how much work its PR actually did (t-GH-501); a session
-    start is labelled so the stream is not a silent gap.
+    start is labelled so the stream is not a silent gap. Any other event is
+    told by its own text.
     """
     payload = event.payload if isinstance(event.payload, dict) else {}
-    if event.event_type == "task.progress":
-        return _describe_payload(payload)
-    if event.event_type == "loop.delivered":
-        work = DeliveryWork.from_dict(payload.get("work") if isinstance(payload.get("work"), dict) else {})
-        line = delivery_work_line(work)
-        return f"delivered {line}" if line and line != "work unknown" else "delivered"
-    if event.event_type == "session.started":
-        return "session started"
-    if event.event_type == "loop.restart_wait":
-        return _restart_wait_insight(payload)
+    return _INSIGHTS.get(event.event_type, _text_insight)(payload)
+
+
+def _delivered_insight(payload: dict[str, object]) -> str:
+    """The ``loop.delivered`` insight: how much work the pull request did, when it was measured."""
+    work = payload.get("work")
+    line = delivery_work_line(DeliveryWork.from_dict(work if isinstance(work, dict) else {}))
+    return f"delivered {line}" if line and line != "work unknown" else "delivered"
+
+
+def _session_started_insight(_payload: dict[str, object]) -> str:
+    """The ``session.started`` insight, the same whatever the payload holds."""
+    return "session started"
+
+
+def _text_insight(payload: dict[str, object]) -> str:
+    """The start of the payload's own text; empty when it has none."""
     text = payload.get("text")
-    if isinstance(text, str) and text.strip():
-        return f"{text.strip()[:120]}"
-    return ""
+    return text.strip()[:120] if isinstance(text, str) else ""
 
 
 def _restart_wait_insight(payload: dict[str, object]) -> str:
@@ -108,6 +116,15 @@ def _restart_wait_insight(payload: dict[str, object]) -> str:
         else "the running delivery"
     )
     return f"restart waits for {names} to stop writing; {when}"
+
+
+#: How each kind of event is told; any other kind is told by its text.
+_INSIGHTS: dict[str, Callable[[dict[str, object]], str]] = {
+    "task.progress": _describe_payload,
+    "loop.delivered": _delivered_insight,
+    "session.started": _session_started_insight,
+    "loop.restart_wait": _restart_wait_insight,
+}
 
 
 def _follow_context(
