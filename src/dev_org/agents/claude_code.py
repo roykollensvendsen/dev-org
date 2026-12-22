@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import asyncio
 import pathlib
-import re
 import shutil
 import subprocess
 import uuid
@@ -46,6 +45,12 @@ from dev_org.agents.claude_code_stream import transcript_events
 from dev_org.agents.claude_model import reported_model
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
+from dev_org.agents.credential_reads import (
+    CREDENTIAL_FILES,
+    command_reads_credential,
+    is_credential_path,
+    read_targets,
+)
 from dev_org.agents.protocol import Capabilities, EngineError, SessionUsage, attempt_mark
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
@@ -84,13 +89,6 @@ COURIER_PROMPT = (
     "unchanged (load SendMessage with ToolSearch if needed). Never resend an earlier message. "
     "Then reply in one line: DELIVERED or FAILED plus the reason."
 )
-
-#: The credential files a claude-code delivery must never read (t-GH-284, AC2).
-#: dev-org holds the operator's subscription keys in ``keys.env`` and ``auth.json``
-#: and the GitHub App private key in ``dev-org-app.pem``; a delivery reads none of
-#: them. The permission rules refuse a path whose basename is here whatever tool a
-#: model uses, so dev-org cannot expose what a delivery is never allowed to hold.
-CREDENTIAL_FILES = frozenset({"keys.env", ".env", "dev-org-app.pem", "auth.json"})
 
 #: The tools whose input names a file that the credential refusal checks (t-GH-284).
 #: ``Bash`` is included so a ``cat ~/.config/dev-org/keys.env`` is caught like a
@@ -433,8 +431,8 @@ class ClaudeCodeAdapter:
             return False
         if tool_name == "Bash":
             command = tool_input.get("command")
-            return isinstance(command, str) and _command_reads_credential(command)
-        return any(_is_credential_path(target) for target in _read_targets(tool_input))
+            return isinstance(command, str) and command_reads_credential(command)
+        return any(is_credential_path(target) for target in read_targets(tool_input))
 
     def _reject_credential_read(self, transcript: list[ResultMessage]) -> None:
         """Refuse the delivery once the engine was refused a credential twice (AC2).
@@ -447,7 +445,7 @@ class ClaudeCodeAdapter:
             str(denial)
             for message in transcript
             for denial in getattr(message, "permission_denials", None) or []
-            if _is_credential_path(str(denial))
+            if is_credential_path(str(denial))
         )
 
     def _delivery_options(self, *, cwd: str, session_id: str, resume: bool = False) -> ClaudeAgentOptions:
@@ -644,76 +642,6 @@ def _reported_cost_usd(transcript: list[ResultMessage]) -> float:
         for message in transcript
         if (value := getattr(message, "total_cost_usd", None)) is not None
     )
-
-
-def _read_targets(tool_input: dict[str, object]) -> tuple[str, ...]:
-    """The candidate file targets a read tool's input names."""
-    targets: list[str] = []
-    for key in ("file_path", "path", "pattern"):
-        value = tool_input.get(key)
-        if isinstance(value, str) and value:
-            targets.append(value)
-    command = tool_input.get("command")
-    if isinstance(command, str) and command:
-        targets.append(command)
-    return tuple(targets)
-
-
-def _is_credential_path(text: str) -> bool:
-    """Whether ``text`` names a credential file, by basename or as a substring.
-
-    A credential file is matched by its basename so a full path
-    (``~/.config/dev-org/keys.env``) is refused like a bare ``keys.env`` is; the
-    ``.env`` basename matches any ``.env``-bearing name (``keys.env``,
-    ``.env.local``) wherever it sits, so a single name inside a Bash command is
-    caught too. The check is a guard on the reported denial or tool input, never a
-    claim about what the model actually opened.
-    """
-    lower = text.lower()
-    return any(token in lower for token in CREDENTIAL_FILES)
-
-
-#: Words that point a command at the operator's real files rather than a test's
-#: own: the home folder in any spelling, and the folders the keys live in (t-GH-960).
-#: A bare ``/home/`` is not one: every delivery's own working folder sits under it.
-_OPERATOR_PLACES = (
-    "~",
-    "$home",
-    "${home}",
-    ".config/dev-org",
-    ".claude/",
-    "home()",
-    "expanduser",
-)
-
-#: The credential basenames as one regular-expression alternative.
-_CREDENTIAL_NAMES = "|".join(re.escape(name) for name in sorted(CREDENTIAL_FILES))
-
-#: A command that reads or copies the file it is given, directly on a credential.
-_READ_VERB = re.compile(
-    r"(?:^|[\s;|&(])(?:cat|less|more|head|tail|cp|mv|scp|rsync|base64|xxd|od|strings|source|tar|zip)"
-    r"\s[^\n;|&]*?(?:" + _CREDENTIAL_NAMES + r")"
-)
-
-#: Input redirected from a credential file (``< keys.env``).
-_READ_REDIRECT = re.compile(r"<\s*[\"']?\S*(?:" + _CREDENTIAL_NAMES + r")")
-
-
-def _command_reads_credential(command: str) -> bool:
-    """Whether a shell command reads a credential file, not merely names one (t-GH-960).
-
-    A command is refused when it names a credential file and either points at the
-    operator's own folders, or reads the file directly (``cat keys.env``,
-    ``< keys.env``). A command that only writes the name into a test, where the
-    file sits in the test's own folder, is allowed: on 15 December the old
-    substring match stopped the very delivery that kept tests away from the keys.
-    """
-    if not _is_credential_path(command):
-        return False
-    lower = command.lower()
-    if any(place in lower for place in _OPERATOR_PLACES):
-        return True
-    return bool(_READ_VERB.search(lower) or _READ_REDIRECT.search(lower))
 
 
 __all__ = ["CLAUDE_CODE_VERSION", "CLAUDE_CODE_WINDOW", "CREDENTIAL_FILES", "ClaudeCodeAdapter"]
