@@ -33,6 +33,9 @@ if TYPE_CHECKING:
 #: GitHub's words when a branch update has nothing to do, lower case.
 _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base branch")
 
+#: GitHub's words when it will not arm auto-merge because nothing is left to wait for, lower case.
+_ALREADY_CLEAN = "is in clean status"
+
 
 class GitHubPullsMixin(GitHubClient):
     """The pull request half of the ``GitPrAdapter`` contract, mixed into ``GitHubAdapter``."""
@@ -224,9 +227,19 @@ class GitHubPullsMixin(GitHubClient):
         merges only when the required checks pass on the strict, up-to-date
         head. ``actor`` and ``context`` are the gateway's policy evidence;
         the CLI command itself is the same whichever service identity runs it.
+
+        gh merges a PR it reads as clean at once. GitHub may still be working
+        that state out when gh reads it, and then refuse to arm because the PR
+        turned clean (issue #2881); the merge gh would have made is asked for
+        here instead. The branch protection still holds for it.
         """
         del actor, context  # the gateway service already enforced them
-        self._run_gh(["pr", "merge", "--auto", "--rebase", pr, "--repo", self.repo])
+        try:
+            self._run_gh(["pr", "merge", "--auto", "--rebase", pr, "--repo", self.repo])
+        except RuntimeError as error:
+            if _ALREADY_CLEAN not in str(error).lower():
+                raise
+            self._run_gh(["pr", "merge", "--rebase", pr, "--repo", self.repo])
 
     def disarm_auto_merge(self, *, pr: str) -> None:
         """Turn off auto-merge for one PR through the gh CLI."""
