@@ -13,6 +13,8 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 
 - `__init__.py`: says what the folder is, and holds no code.
 - `context.py`: the lane, node, model or pull request one event names.
+- `module_work.py`: the issues on each module and how far each has come, read
+  from the board, the pull requests and the claims, for the Hotspots view.
 - `needs.py`: the rows of the Needs you screen: pull requests held for the
   operator and stalled work. It also releases a hold.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.

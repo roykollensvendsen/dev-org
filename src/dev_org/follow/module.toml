@@ -9,9 +9,12 @@
 [module]
 name = "dev_org.follow"
 uses = [
+    "dev_org.core.attempt_claim",
+    "dev_org.core.board_files",
     "dev_org.core.green_draft",
     "dev_org.core.labels",
     "dev_org.core.log",
+    "dev_org.core.quality.deliveries",
     "dev_org.core.stall.watch",
     "dev_org.core.views:views@1",
     "dev_org.core.work_view",
@@ -19,6 +22,7 @@ uses = [
     "dev_org.hub_repo",
     "dev_org.profile",
     "dev_org.settings",
+    "dev_org.state.forms",
     "dev_org.state.models",
     "dev_org.state.pg_store",
     "dev_org.state.store",
