@@ -227,6 +227,9 @@ class FileFacts:
     noqa: int | None = None
     #: The line of each entry of ``imports``, in the same order (issue #2509); None when not known.
     import_lines: tuple[int, ...] | None = None
+    #: The dotted names imported only for type checking, which ``imports`` leaves out (issue #3095);
+    #: None when not known.
+    type_imports: tuple[str, ...] | None = None
 
 
 @runtime_checkable

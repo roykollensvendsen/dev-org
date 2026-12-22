@@ -104,3 +104,34 @@ def test_module_trend_leaves_out_records_before_the_module_existed(
     assert lines[0].startswith("2026-12-17  bbbbbbbb")
     assert "lines 5" in lines[0]
     assert "lines 7" in lines[1]
+
+
+def test_the_daily_measure_records_the_files_that_take_the_whole_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real ``--record`` keeps them: type-only imports count, the store and the entries do not."""
+    typed = "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+    narrow = "from dev_org.state.store import InMemoryStore\n"
+    files = {
+        "core/typed.py": typed,
+        "core/plain.py": "from dev_org.state import Store\n",
+        "core/narrow.py": narrow,
+        "state/backup.py": typed,
+        "service.py": typed,
+    }
+    for name, text in files.items():
+        path = tmp_path / "src" / "dev_org" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    history = tmp_path / "h.jsonl"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(quality_cmd, "history_path", lambda: history)
+    monkeypatch.setattr(quality_cmd, "documents_path", lambda: tmp_path / "docs")
+    assert quality_cmd.quality_command(argparse.Namespace(record=True)) == 0
+    (kept,) = quality_history.read(history)
+    assert kept["system"]["whole_store"] == ["core/plain.py", "core/typed.py"]
+
+
+def test_the_whole_store_is_not_known_when_an_adapter_leaves_the_imports_out() -> None:
+    facts = [FileFacts(path="core/a.go", lines=1, functions=(), classes=(), imports=("state.Store",))]
+    assert quality_history.whole_store(facts) is None
