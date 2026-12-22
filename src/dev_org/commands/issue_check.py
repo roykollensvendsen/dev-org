@@ -149,29 +149,35 @@ def _check_all(repo: str, *, as_json: bool) -> int:
             why=str(error),
             next_step="install gh and authenticate, or read the board with --repo local:<dir>",
         ) from error
-    broken = [
-        (issue, concerns) for issue in issues for concerns in [_grammar_of_issue(issue, issues)] if concerns
-    ]
+    broken = _broken_issues(issues)
     if as_json:
-        cli_shell.json_result(
-            {
-                "scanned": len(issues),
-                "broken": [
-                    {"external_id": issue.external_id, "faults": concerns} for issue, concerns in broken
-                ],
-            }
-        )
+        _print_sweep_as_json(len(issues), broken)
     else:
-        for issue, concerns in broken:
-            cli_shell.result(f"#{issue.external_id}\t{'; '.join(concerns)}")
-        if not broken:
-            noun = "issue" if len(issues) == 1 else "issues"
-            cli_shell.result(f"dev-org issue-check: all {len(issues)} open {noun} follow the grammar")
-        else:
-            cli_shell.result(
-                f"dev-org issue-check: {len(broken)} of {len(issues)} open issues break the grammar"
-            )
+        _print_sweep_as_text(len(issues), broken)
     return 0 if not broken else 1
+
+
+def _broken_issues(issues: list[BoardIssue]) -> list[tuple[BoardIssue, list[str]]]:
+    """The issues that break the grammar, each with its faults, in board order."""
+    judged = [(issue, _grammar_of_issue(issue, issues)) for issue in issues]
+    return [(issue, concerns) for issue, concerns in judged if concerns]
+
+
+def _print_sweep_as_json(scanned: int, broken: list[tuple[BoardIssue, list[str]]]) -> None:
+    """Print the sweep as one JSON object: how many were read, and the broken ones."""
+    listed = [{"external_id": issue.external_id, "faults": concerns} for issue, concerns in broken]
+    cli_shell.json_result({"scanned": scanned, "broken": listed})
+
+
+def _print_sweep_as_text(scanned: int, broken: list[tuple[BoardIssue, list[str]]]) -> None:
+    """Print one line for each broken issue, then one line that sums up the sweep."""
+    for issue, concerns in broken:
+        cli_shell.result(f"#{issue.external_id}\t{'; '.join(concerns)}")
+    if broken:
+        cli_shell.result(f"dev-org issue-check: {len(broken)} of {scanned} open issues break the grammar")
+        return
+    noun = "issue" if scanned == 1 else "issues"
+    cli_shell.result(f"dev-org issue-check: all {scanned} open {noun} follow the grammar")
 
 
 def _report_one(number: str, concerns: list[str], *, as_json: bool) -> None:
