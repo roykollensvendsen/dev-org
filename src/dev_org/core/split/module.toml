@@ -18,6 +18,3 @@ uses = [
     "dev_org.core.spec_surface",
     "dev_org.core.verdicts",
 ]
-
-[maintainers]
-module_expert = "AGENTS.md"
