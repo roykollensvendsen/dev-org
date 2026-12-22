@@ -10,20 +10,34 @@ from __future__ import annotations
 
 import contextlib
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.state.models import Attempt, Event
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.state.store import Store
-
 #: How long a delivery's claim holds: the durable lease's own lifetime, after
 #: which the store lets another run take the issue over (issue #253).
 CLAIM_TTL = timedelta(hours=1)
 #: The ending written for an attempt that died without writing its own (GH-990).
 DIED_NO_ENDING = "died, no ending recorded"
+
+
+class SettlingRecords(Protocol):
+    """The stored records an ending is written to: the attempt, and its event.
+
+    Settling asks for these operations only, so a change to any other stored
+    record does not reach it. Every ``Store`` already offers them.
+    """
+
+    def save_attempt(self, attempt: Attempt) -> None:
+        """Persist an attempt, replacing any previous version of the same ID."""
+        ...
+
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log."""
+        ...
 
 
 def attempt_claim_live(attempt: Attempt, now: datetime) -> bool:
@@ -55,7 +69,7 @@ def attempt_running(attempt: Attempt, *, now: datetime, answers: bool) -> bool:
     return attempt.status == "running" and attempt_claim_live(attempt, now) and answers
 
 
-def settle_dead_attempt(store: Store, attempt: Attempt, *, now: datetime, answers: bool) -> Attempt:
+def settle_dead_attempt(store: SettlingRecords, attempt: Attempt, *, now: datetime, answers: bool) -> Attempt:
     """Write an attempt that died without an ending as ended, and return it.
 
     An attempt the store still calls running, past its claim and with nothing
