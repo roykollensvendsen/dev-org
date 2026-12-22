@@ -8,13 +8,23 @@ findings it gave from the old ``flow_diagnosis`` module.
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
+from tests.test_module_uses_declared import imported_names
+
+from dev_org import cli
 from dev_org.commands import diagnose as diagnose_command
+from dev_org.commands import modules as module_map
 from dev_org.core.flow import FlowView, events
 from dev_org.core.flow.diagnosis import diagnose
 from dev_org.follow import trace as follow_trace
+
+if TYPE_CHECKING:
+    import pytest
 
 CORE = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core"
 TRACE = Path(__file__).parent / "fixtures" / "trace_20261218_merge_stall.jsonl"
@@ -111,3 +121,41 @@ def test_the_replayed_merge_stall_gives_the_same_findings_as_before_the_move() -
     result = diagnose(follow_trace.read_trace(TRACE), since=until - timedelta(hours=1), until=until)
     found = [(f.kind, f.subjects, f.minutes, f.issues, f.attempts) for f in result.findings]
     assert found == BEFORE_THE_MOVE
+
+
+#: The module's name in its ``module.toml`` (issue #2721, MOD-R2).
+NAME = "dev_org.core.flow"
+
+
+def test_the_merge_rate_module_lists_exactly_what_it_imports() -> None:
+    modules = module_map.read_modules(SRC)
+    flow = next(module for module in modules if module.name == NAME)
+    assert flow.folder == CORE / "flow"
+    assert flow.uses, "the merge-rate module's module.toml lists no uses"
+    assert undeclared_imports(flow.folder, modules) == []
+    imported = imported_names(NAME, modules)
+    listed = {use.module for use in flow.uses}
+    needed = {module for module in listed for name in imported if module_map.within(name, module)}
+    assert listed == needed, "listed under uses, but no file of the merge-rate module imports it"
+
+
+def test_an_unlisted_import_from_the_merge_rate_module_is_refused(tmp_path: Path) -> None:
+    sample = tmp_path / "flow"
+    sample.mkdir()
+    shutil.copy(CORE / "flow" / DECLARED_USES, sample / DECLARED_USES)
+    (sample / "fine.py").write_text("from dev_org.core.labels import READY_LABEL\n")
+    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
+    assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+        "dev_org.core.flow (stray.py) imports dev_org.settings.Setting, which it does not declare",
+    ]
+
+
+def test_the_printed_module_list_and_the_module_map_show_the_merge_rate_module(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    flow = next(module for module in module_map.read_modules(SRC) if module.name == NAME)
+    assert flow.uses
+    block = "\n".join([NAME, *(f"  -> {use.module} [module]" for use in flow.uses), ""])
+    assert cli.main(["modules"]) == 0
+    assert block in capsys.readouterr().out
+    assert block in (SRC.parents[1] / "docs" / "design" / "module-map.md").read_text()

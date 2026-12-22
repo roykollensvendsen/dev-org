@@ -1,0 +1,17 @@
+# The merge-rate measure and its diagnosis (issue #2721,
+# docs/design/module-map.md): how fast work merges, and why it slows down.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses; the module's own parts are always
+# allowed.
+
+[module]
+name = "dev_org.core.flow"
+uses = [
+    "dev_org.core.labels",
+    "dev_org.core.model_failures",
+    "dev_org.core.ready_pr_guard",
+    "dev_org.core.stall.merge_side",
+    "dev_org.core.verdicts",
+    "dev_org.state.models",
+    "dev_org.state.store",
+]
