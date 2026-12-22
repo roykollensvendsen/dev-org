@@ -4,7 +4,8 @@ On 18 Dec the supervisor found each stall by hand: a green PR nobody armed,
 a red PR nobody handed back, an issue skipped for the same reason again and
 again, a lane still running for a closed issue, a green PR waiting behind
 one in conflict (issue #1621). A ready PR whose required checks never finish
-is named too (issue #2723). This watch checks those rules on every merge
+is named too (issue #2723), and so is one left in conflict with main (issue
+#2763). This watch checks those rules on every merge
 pass, over the snapshots the pass already holds, never changes a PR, and
 writes ``flow.stalled`` once when a rule stays broken past its limit and
 ``flow.unstalled`` when it holds again. The open stalls are kept in a small
@@ -49,8 +50,13 @@ RED_READY_PR_LIMIT = timedelta(minutes=30)
 #: (issue #2723): a run hangs, or never starts, and no other rule names it.
 CHECKS_UNFINISHED = "checks-unfinished"
 
+#: A ready PR stays in conflict with main (issue #2763): the rule above for a
+#: green PR behind a blocker names only the one waiting, never the conflict itself.
+CONFLICT_LEFT = "conflict-left"
+
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
+    CONFLICT_LEFT: timedelta(minutes=60),
     # CI stops a test group after 30 minutes, so an hour is never just a slow run
     CHECKS_UNFINISHED: timedelta(minutes=60),
     RED_READY_PR: RED_READY_PR_LIMIT,
@@ -251,6 +257,21 @@ def _unfinished(snapshot: Mapping[str, object]) -> Broken | None:
     return Broken(CHECKS_UNFINISHED, _pr(snapshot), check=waiting, error="not finished", head=head)
 
 
+def _left_in_conflict(snapshot: Mapping[str, object]) -> Broken | None:
+    """A ready PR nobody holds that conflicts with main, with the commit that does.
+
+    GitHub forgets whether a PR conflicts each time main moves. Until it knows
+    again, what is remembered of the PR is kept as it is.
+    """
+    if _is_draft(snapshot) or _held(snapshot):
+        return None
+    if snapshot.get("conflict_unread"):
+        return Broken(CONFLICT_LEFT, _pr(snapshot), unread=True)
+    if not _conflicted(snapshot):
+        return None
+    return Broken(CONFLICT_LEFT, _pr(snapshot), head=str(snapshot.get("head_sha") or ""))
+
+
 @dataclass(frozen=True)
 class PassFacts:
     """What one merge pass knows that the rules read: its PRs, lanes, skip counts and clock."""
@@ -293,6 +314,11 @@ def _rule_unfinished_checks(facts: PassFacts) -> list[Broken]:
     return [b for b in map(_unfinished, facts.snapshots) if b is not None]
 
 
+def _rule_conflict_left(facts: PassFacts) -> list[Broken]:
+    """Ready PRs left in conflict with main (issue #2763)."""
+    return [b for b in map(_left_in_conflict, facts.snapshots) if b is not None]
+
+
 def _rule_green_drafts(facts: PassFacts) -> list[Broken]:
     """Green drafts left unchanged too long (issue #1640)."""
     unchanged = green_draft.unchanged_green_drafts(facts.snapshots, facts.now)
@@ -320,6 +346,7 @@ RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
     _rule_blocked_behind,
     _rule_red_ready,
     _rule_unfinished_checks,
+    _rule_conflict_left,
     _rule_green_drafts,
     _rule_pr_verdicts,
     _rule_closed_lanes,

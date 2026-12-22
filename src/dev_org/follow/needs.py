@@ -37,6 +37,7 @@ STALL_WHY = {
     stall_watch.GREEN_BEHIND_BLOCKER: "stalled: green but waiting behind a blocked PR",
     stall_watch.RED_READY_PR: "stalled: a required check failed",
     stall_watch.CHECKS_UNFINISHED: "stalled: a required check has not finished",
+    stall_watch.CONFLICT_LEFT: "stalled: left in conflict with main",
     GREEN_DRAFT_UNCHANGED: "stalled: a green draft nobody has moved on",
 }
 
