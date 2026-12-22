@@ -19,7 +19,7 @@ from dev_org.commands import status as _status
 from dev_org.core import board as board_core
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
     from dev_org.core.board import BoardIssue
     from dev_org.state.models import Attempt, Event
@@ -122,26 +122,41 @@ def _status_state(issue: BoardIssue, store: Store | None) -> str:
     return ""
 
 
+def _find(
+    number: int, issues: list[BoardIssue], facts: Mapping[str, Any]
+) -> tuple[BoardIssue, Mapping[str, Any]] | None:
+    """The issue on the board and its row in the graph's facts, or None when either is missing."""
+    issue = next((i for i in issues if i.external_id == str(number)), None)
+    row = next((r for r in facts["issues"] if r["issue"] == number), None)
+    return None if issue is None or row is None else (issue, row)
+
+
+def _priority(issue: BoardIssue) -> str:
+    return next((label for label in sorted(issue.labels) if label.startswith("prio:")), NONE)
+
+
+def _listed(words: Iterable[str]) -> str:
+    """The words with commas between them, or ``none`` when there are none."""
+    return ", ".join(words) or NONE
+
+
 def card(
     number: int, issues: list[BoardIssue], store: Store | None, facts: Mapping[str, Any]
 ) -> dict[str, str] | None:
     """The card of one issue as named fields, or None when the board has no such open issue."""
-    issue = next((i for i in issues if i.external_id == str(number)), None)
-    row = next((r for r in facts["issues"] if r["issue"] == number), None)
-    if issue is None or row is None:
+    found = _find(number, issues, facts)
+    if found is None:
         return None
+    issue, row = found
     events = _events(store, number) if store is not None else []
-    attempt = _status._attempt_of(store, str(number))
-    priority = next((label for label in sorted(issue.labels) if label.startswith("prio:")), NONE)
-    waits = row["waits_on"]
     return {
         "issue": f"#{number} {issue.title}",
-        "priority": priority,
-        "labels": ", ".join(sorted(issue.labels)) or NONE,
+        "priority": _priority(issue),
+        "labels": _listed(sorted(issue.labels)),
         "state": row["state"],
         "reason": _reason(issue, row, facts, _status_state(issue, store)),
-        "waits for": ", ".join(f"#{n}" for n in waits) or NONE,
-        "delivery": _delivery(store, attempt),
+        "waits for": _listed(f"#{n}" for n in row["waits_on"]),
+        "delivery": _delivery(store, _status._attempt_of(store, str(number))),
         "last event": _last_event(store, events),
         "pull request": _pull_request(issue, store, events),
     }

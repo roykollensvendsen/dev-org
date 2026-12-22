@@ -7,10 +7,13 @@ come from the graph command's own ``build``, as they do in real use.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import graph as graph_module
 from dev_org.commands import graph_detail
 from dev_org.commands import status as status_module
@@ -127,3 +130,14 @@ def test_an_issue_not_on_the_board_has_no_card() -> None:
     assert graph_detail.card(99, _BOARD, store, facts) is None
     assert graph_detail.card(2, [_WAITING, _BARE], store, facts) is None
     assert graph_detail.card(2, _BOARD, store, without_running) is None
+
+
+def test_the_card_code_stays_in_small_steps() -> None:
+    source = pathlib.Path(graph_detail.__file__).read_text(encoding="utf-8")
+    functions = [
+        n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+    ]
+
+    assert "card" in {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []
+    assert "noqa" not in source
