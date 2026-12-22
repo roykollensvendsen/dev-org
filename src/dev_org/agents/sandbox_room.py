@@ -15,6 +15,11 @@ PROXY_FILE = "proxy.py"
 ROOM_FILE = "room.sh"
 MANDATE_FILE = "mandate.md"
 REPORT_FILE = "report.json"
+#: The commit message for changes a stopped engine had not committed; the file names are added there.
+LEFTOVER_FILE = "leftover.md"
+
+#: The exit code ``timeout`` gives a program whose time ran out.
+OUT_OF_TIME = 124
 
 #: How the room script begins its last line when the machine has no Internet.
 NO_INTERNET = "setup stopped: no Internet on this machine"
@@ -121,17 +126,38 @@ as_agent git -C $home/work config user.email dev-org@localhost
 options='{"baseURL":"http://127.0.0.1:8377","apiKey":"held-by-the-proxy"}'
 printf '{"provider":{"%s":{"options":%s}},"permission":"allow"}' "$provider" "$options" >/tmp/opencode.json
 chmod 644 /tmp/opencode.json
+# An engine that fails or runs out of time still has work worth keeping, so the script goes on.
+ended=0
 as_agent OPENCODE_CONFIG=/tmp/opencode.json timeout "$seconds" bash -c \\
-    'cd ~/work && opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model"
-as_agent git -C $home/work bundle create --quiet $home/out.bundle HEAD
-as_agent cat $home/out.bundle >out.bundle
+    'cd ~/work && exec opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model" ||
+    ended=$?
+work_git() { as_agent git -C $home/work -c core.hooksPath=/dev/null "$@"; }
+# Commit what a stopped engine had changed but not committed, under dev-org's own message.
+keep_leftovers() {
+    rm -f $home/work/.git/index.lock
+    work_git add -A -- . ':(exclude).devorg'
+    work_git diff --cached --quiet && return 0
+    { cat leftover.md && work_git diff --cached --name-only | sed 's/^/- /'; } |
+        work_git commit --quiet -F -
+}
+pack_work() {
+    work_git bundle create --quiet $home/out.bundle HEAD && as_agent cat $home/out.bundle >out.bundle
+}
+[ "$ended" -eq 0 ] || keep_leftovers || echo "the engine's uncommitted changes could not be kept"
+pack_work || {
+    echo "the engine's work could not be packed"
+    [ "$ended" -ne 0 ] || exit 1
+}
 as_agent cat $home/work/.devorg/report.json >report.json 2>/dev/null || echo '{}' >report.json
+exit "$ended"
 """
 
 __all__ = [
     "KEY_FILE",
+    "LEFTOVER_FILE",
     "MANDATE_FILE",
     "NO_INTERNET",
+    "OUT_OF_TIME",
     "PROXY_FILE",
     "PROXY_SCRIPT",
     "REPORT_FILE",

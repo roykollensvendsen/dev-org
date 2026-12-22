@@ -4,7 +4,8 @@
 engine, ``deliver_issue``, so ``DeliveryRunner`` stays unchanged. It sends
 the hub's workspace into a sandbox as a git bundle, runs the engine command
 there, takes a bundle back through the quarantine of ``sandbox_quarantine``,
-and moves the hub's workspace onto the returned commit. Which engine a
+and moves the hub's workspace onto the returned commit. An engine that failed
+or ran out of time may still send work back; that is a partial delivery. Which engine a
 delivery runs on stays the caller's choice (ADR-DEV-012).
 
 While the engine runs, a progress row reaches the trace at least every
@@ -15,15 +16,19 @@ or the engine refuses to be built.
 
 from __future__ import annotations
 
+import contextlib
+import re
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as StillRunning
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import REPORT_PATH, EngineError
+from dev_org.agents.protocol import REPORT_PATH, DeliveryPartialError, EngineError
 from dev_org.agents.sandbox_quarantine import git, take_bundle
+from dev_org.agents.sandbox_room import LEFTOVER_FILE, OUT_OF_TIME
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -84,6 +89,23 @@ class RoomFiles:
     report: str = ""
 
 
+def _leftover_message(here: Path, task: Task) -> str:
+    """The message for what a stopped engine left uncommitted (GIT-R8); the room adds the paths."""
+    branch = git(here, "rev-parse", "--abbrev-ref", "HEAD")
+    slug = re.sub(r"^devorg/[0-9]+-", "", branch).replace("-", " ")
+    issue = re.search(r"(\d+)$", task.external_id or task.id)
+    named = f"issue #{issue.group(1)}" if issue else task.id
+    return (
+        f"chore: Keep unfinished work on {slug}\n\n"
+        f"The engine was stopped on {named} before it had committed every\n"
+        "file it changed. dev-org kept them here as they were, so that the\n"
+        "work is not lost.\n\n"
+        "dev-org wrote this message; no model did. The local checks run after\n"
+        "this commit, and the pull request says how they went.\n\n"
+        "The details, for whoever maintains this:\n"
+    )
+
+
 class SandboxEngine:
     """Deliver an issue by running an engine command inside a sandbox."""
 
@@ -108,20 +130,27 @@ class SandboxEngine:
         """A sandbox run reports no token usage of its own."""
 
     def deliver_issue(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
-        """Run the engine in a sandbox and move ``workspace`` onto its commit."""
+        """Run the engine in a sandbox and move ``workspace`` onto its commit.
+
+        Work an engine left when it failed or ran out of time is kept the same
+        way, and then told as partial.
+        """
         del budget
         here = Path(workspace)
         base = git(here, "rev-parse", "HEAD")
         room = self.sandbox.create(spec=self.spec, idempotency_key=f"devorg-{attempt.id}")
         try:
             with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
-                self._send_files(room, Path(scratch), mandate)
-                commit = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
+                texts = {self.files.mandate: mandate, LEFTOVER_FILE: _leftover_message(here, task)}
+                self._send_files(room, Path(scratch), texts)
+                commit, cut_short = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
         except BaseException as failure:
             self._end_after(room, failure)
             raise
         self.sandbox.end(room)
         git(here, "merge", "--ff-only", "--quiet", commit)
+        if cut_short:
+            raise DeliveryPartialError(commit, reason=f"{task.id}: {cut_short}")
         return commit
 
     def _end_after(self, room: str, failure: BaseException) -> None:
@@ -135,9 +164,9 @@ class SandboxEngine:
                 msg = f"{failure}; then {also}"
                 raise EngineError(msg) from problem
 
-    def _send_files(self, room: str, scratch: Path, mandate: str) -> None:
-        """Send the room's files in, always the mandate: an engine without it works blind."""
-        texts = {**self.files.written, self.files.mandate: mandate}
+    def _send_files(self, room: str, scratch: Path, own: Mapping[str, str]) -> None:
+        """Send the room's files in, always this delivery's ``own``: without a mandate it works blind."""
+        texts = {**self.files.written, **own}
         for name, text in texts.items():
             (scratch / name).write_text(text, encoding="utf-8")
         files = {name: scratch / name for name in texts} | dict(self.files.sent)
@@ -151,20 +180,43 @@ class SandboxEngine:
             place.parent.mkdir(parents=True, exist_ok=True)
             self.sandbox.get(resource_id=room, remote=self.files.report, local=place)
 
-    def _run_in(self, room: str, here: Path, scratch: Path, *, base: str, task_id: str) -> str:
-        """Send the bundle in, run the engine, take the bundle back."""
+    def _run_in(self, room: str, here: Path, scratch: Path, *, base: str, task_id: str) -> tuple[str, str]:
+        """Send the bundle in, run the engine, take its commit back, and say why it was cut short, if so."""
         sent = scratch / IN_BUNDLE
         git(here, "bundle", "create", "--quiet", str(sent), "HEAD")
         self.sandbox.put(resource_id=room, local=sent, remote=IN_BUNDLE)
         done = self._exec_with_progress(room, task_id)
-        if done.exit_code != 0:
-            msg = f"the engine in the sandbox ended with {done.exit_code}: {done.output_tail[-ERROR_TAIL:]}"
-            raise EngineError(msg)
         back = scratch / OUT_BUNDLE
+        take = partial(take_bundle, here, back, base=base, quarantine=f"refs/quarantine/{task_id}")
+        if done.exit_code != 0:
+            commit = self._take_unfinished(room, back, done, take)
+            with contextlib.suppress(Exception):  # the work is kept even when its report is not
+                self._take_report(room, here)
+            return commit, self._cut_short(room, task_id, done)
         self.sandbox.get(resource_id=room, remote=OUT_BUNDLE, local=back)
-        commit = take_bundle(here, back, base=base, quarantine=f"refs/quarantine/{task_id}")
+        commit = take()
         self._take_report(room, here)
-        return commit
+        return commit, ""
+
+    def _take_unfinished(self, room: str, back: Path, done: ExecResult, take: Callable[[], str]) -> str:
+        """The commit a stopped engine left; with no work back, the engine's own failure is raised."""
+        msg = f"the engine in the sandbox ended with {done.exit_code}: {done.output_tail[-ERROR_TAIL:]}"
+        try:
+            self.sandbox.get(resource_id=room, remote=OUT_BUNDLE, local=back)
+        except Exception as nothing_back:  # each sandbox has its own error for a file that is not there
+            raise EngineError(msg) from nothing_back
+        try:
+            return take()
+        except EngineError as refused:
+            msg = f"{msg}; no work was kept: {refused}"
+            raise EngineError(msg) from refused
+
+    def _cut_short(self, room: str, task_id: str, done: ExecResult) -> str:
+        """Why the engine stopped before it was done, also written in the delivery's trace."""
+        why = "the engine ran out of time" if done.exit_code == OUT_OF_TIME else "the engine failed"
+        reason = f"{why} (exit {done.exit_code})"
+        self.trace({"kind": "sandbox.engine_stopped", "task": task_id, "room": room, "reason": reason})
+        return reason
 
     def _exec_with_progress(self, room: str, task_id: str) -> ExecResult:
         """Run the engine command, writing a progress row while it runs.
