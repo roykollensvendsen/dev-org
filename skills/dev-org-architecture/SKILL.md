@@ -42,6 +42,8 @@ state (lowest)  <- policy, agents, gateway, runtime  <- core (highest)
 
 Splitting a module that does several jobs, inside its own layer, is the
 [responsibility split skill](../dev-org-responsibility-split/SKILL.md).
+Cutting a contract that many modules take whole but use little of is the
+[narrow contract skill](../dev-org-narrow-contract/SKILL.md).
 
 `tests/test_architecture.py` fails CI on any violation. If you are about to
 add a rule to this file, add the test for it in the same change.
