@@ -1,7 +1,8 @@
 """A scenario run tells an issue dev-org gave up on from one that ran out of time (issue #2749).
 
 The real command runs with the real ``gh`` watch. Only the ``gh`` answers,
-the board that files the issue and the loop are stand-ins.
+the board that files the issue and the loop are stand-ins. One test runs the
+attempts themselves through the real delivery, on a stand-in board (issue #2838).
 """
 
 from __future__ import annotations
@@ -12,11 +13,14 @@ import subprocess
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from tests.test_stopped_note_posted import _Board, _Rig
 
+from dev_org.agents.scripted_engine import ScriptedEngine
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
 from dev_org.core.comments import render_attempts_failed_comment
+from dev_org.core.delivery import DeliveryError
 from dev_org.gateway.scenario_watch import GhCaseWatch
 
 if TYPE_CHECKING:
@@ -51,6 +55,16 @@ class EmptyBoard:
 
     def file_issue(self, **_: object) -> str:
         return "1"
+
+
+class HopelessBoard(_Board):
+    """A board whose one issue asks the scripted engine to fail every attempt."""
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return super().read_issue(external_id) | {"body": "Guess the numbers.\n\nScripted: never\n"}
+
+    def update_issue(self, _external_id: str, fields: dict[str, object]) -> None:
+        self.state = str(fields["state"])
 
 
 class IdleLoop:
@@ -108,6 +122,30 @@ def test_a_stopped_note_ends_the_case_and_without_it_time_runs_out(run_with: Cal
 def test_an_issue_that_merged_after_a_stop_is_not_stopped(run_with: Callable[..., Run]) -> None:
     code, row = run_with(STOPPED_NOTE, state="CLOSED")
     assert (code, row["actual"], row["passed"]) == (1, "merged", False)
+
+
+def test_three_attempts_that_can_never_succeed_leave_the_issue_open_with_one_note(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = _Rig(tmp_path, monkeypatch)
+    rig.board = HopelessBoard()
+    rig.gateway = rig.board
+    for _ in range(3):
+        assert rig.board.comments == []
+        with pytest.raises(DeliveryError, match="the engine could not deliver: Scripted: never"):
+            rig.deliver(ScriptedEngine())
+
+    assert rig.board.state == "open"
+    assert len(rig.board.notes()) == 1
+    assert rig.board.comments == rig.board.notes()
+    assert rig.board.prs == {}
+
+
+def test_the_guide_says_the_hopeless_case_fails_each_attempt_with_an_error() -> None:
+    guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
+    assert "`Scripted: never` makes every attempt fail with an engine error" in guide
+    assert "`Scripted: never` ends without an error" not in guide
+    assert "reports the case as `merged`" not in guide
 
 
 def test_the_guide_lists_the_outcome_the_case_and_how_a_run_knows() -> None:
