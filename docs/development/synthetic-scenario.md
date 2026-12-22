@@ -38,8 +38,9 @@ Two lines in an issue's body steer the engine, each on a line of its own:
 - `Scripted: fail-first` makes it leave the first attempt undone and apply the
   change on the next one. `Scripted: error-first` makes the first attempt
   raise an engine error that reads as a rate limit and apply the change on the
-  next one. `Scripted: never` always leaves the work undone. Anything else on
-  the line is refused, and the refusal names all three accepted modes.
+  next one. `Scripted: never` makes every attempt fail with an engine error and
+  changes nothing. Anything else on the line is refused, and the refusal names
+  all three accepted modes.
 
 Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
@@ -124,9 +125,10 @@ when the third counted attempt on an issue fails and no pull request is open
 (BOARD-R23).
 
 The `never-succeeds` case reaches that note after three attempts.
-`Scripted: never` ends without an error and without a commit, and its engine
-does not say the work is already on main. The delivery counts each such
-attempt as failed and leaves the issue open.
+`Scripted: never` fails each attempt with an engine error that says the issue
+cannot be delivered. Its words name no provider trouble, such as a rate limit
+or a timeout. The delivery counts each attempt as failed and leaves the issue
+open.
 
 ## Where the code is
 
