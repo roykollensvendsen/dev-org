@@ -13,3 +13,8 @@ uses = [
     "dev_org.providers.sandbox_io",
     "dev_org.providers.spend",
 ]
+
+# Who looks after the execution environment: read by dev-org who and the
+# delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
