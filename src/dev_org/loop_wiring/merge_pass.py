@@ -113,7 +113,12 @@ def loop_merge_pass(
     adapter is this seam's job (ADR-DEV-012); the ``BoardLoop`` only knows
     the callable it is handed. The caller hands in the gateway service type
     and the running-delivery check, which this module may not import.
+
+    Each pass also hands the stall watch the attempts the trace shows as
+    running, with their issues' states (issue #2682). The reader lives as
+    long as the loop, so a pass reads only what the trace gained since.
     """
+    attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
 
     def _pass() -> str:
         app_id = settings.read_key("GITHUB_APP_ID")
@@ -136,7 +141,8 @@ def loop_merge_pass(
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
-        return stall_watch.watched_pass(snapshots, adapter, run_once, record)
+        live = stall_watch.LiveFacts(lanes=stall_facts.running_lanes(attempts, adapter))
+        return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
 
     return _pass
 
