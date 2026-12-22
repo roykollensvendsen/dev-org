@@ -124,6 +124,9 @@ def test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_
             for _ in range(5):
                 await pilot.press("tab")
             await pilot.pause(0.4)
+            # The once-a-second redraw is no part of a key. It landed in one at random,
+            # which put it over the limit and cost another whole round (issue #2713).
+            view.screen.redraw.pause()
             for key in keys:
                 cpu = time.process_time()
                 await pilot.press(key)
