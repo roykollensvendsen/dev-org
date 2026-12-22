@@ -1,0 +1,58 @@
+# The delivery worktrees
+
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+
+## What it is for
+
+Every delivery runs in its own git worktree, a separate working copy on its own
+branch. This module creates and reuses that copy, brings its branch up to date
+with main, keeps unfinished work, and removes what is left behind. A mistake
+here can lose work nobody else has. It never decides which issue is delivered;
+the delivery runner (`core/delivery/`) and the loop's clean-up call it.
+
+## What is here
+
+- `__init__.py`: re-exports the clean-up helpers of `housekeeping.py`; the
+  other files are imported by name.
+- `worktrees.py`: sets one delivery's worktree up in a fixed order, frees a
+  branch another folder holds when that is safe, and takes the worktree down.
+- `rebase.py`: rebases the branch on main, gives a conflict to the engine or
+  starts again from main, and holds an issue for an hour after such a restart.
+- `preserve.py`: stashes a stopped attempt's uncommitted work and applies it
+  again in the next attempt of the same issue.
+- `housekeeping.py`: lists and removes leftover worktrees, branches and engine
+  processes when the loop starts; it stops only engines dev-org marked as its own.
+- `module.toml`: the module's name, the modules it may import, and this guide.
+
+## What it may use
+
+Only the modules listed under `uses` in `module.toml`: the state layer, the
+engine contract `agents.protocol` and small shared core modules.
+`tests/test_architecture.py` refuses any other. Nothing here imports the
+delivery runner or an adapter; the caller hands in git, the journal and the
+pull request list.
+
+## How a stopped attempt's work is kept
+
+- **Uncommitted changes** go into the shared repository's git stash, labelled
+  `dev-org preserved <issue> on <branch> at <time>`. The next attempt applies
+  the newest one and drops it. If it no longer applies, the stash stays and the
+  delivery stops for a person.
+- **Commits that conflict with main** before the engine starts stay on a local
+  branch, `kept/<branch without devorg/>-<time>`, never pushed or removed here.
+  A branch with a ready pull request is never restarted: the engine may get a
+  turn at the conflict, and otherwise the delivery stops.
+- **A removed worktree folder** is moved under `keep/` in the state folder by
+  `dev_org.core.keep`, which deletes it only after seven days.
+
+## Rules
+
+- Never discard uncommitted work: keep it, or raise `DeliveryError` saying where.
+- Never remove a worktree that is locked, dirty or the shared checkout to free a branch.
+- Test against a throwaway repository: `tests/test_workspace_worktrees.py`,
+  `tests/test_workspace_preserve.py` and `tests/test_rebase_handback.py`.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-conflicts-and-rescue](../../../../skills/dev-org-conflicts-and-rescue/SKILL.md)
