@@ -41,6 +41,7 @@ from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, attempt_outcome
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.slice_parser import try_command
 from dev_org.core.workspace import rebase
 
 if TYPE_CHECKING:
@@ -250,7 +251,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
-        first = self._verify(branch=branch, external_id=run.external_id)
+        verify = partial(
+            self._verify, branch=branch, external_id=run.external_id, try_it=try_command(run.issue_text)
+        )
+        first = verify()
         now = time.monotonic()
         # Room counts the delivery's own budget, keeping the checks' re-run time (t-GH-2491).
         room = Room(self.engine_budget_s, now - run.started, now - checks_started)
@@ -262,7 +266,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
                 task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
             ),
             republish=republish,
-            reverify=lambda: self._verify(branch=branch, external_id=run.external_id),
+            reverify=verify,
         )
         verified = _Verified(verification, self._head(branch=branch))
         self._record_checks_measured(
