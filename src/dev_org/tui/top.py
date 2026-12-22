@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from textual.app import App
 from textual.binding import Binding
 
+from dev_org.tui import pictures
 from dev_org.tui.screens import OrgScreen
 from dev_org.tui.sections import FollowScreen, MovesScreen, NeedsScreen, PlacesScreen, VersionsScreen
 
@@ -89,6 +90,11 @@ class DevOrgTop(App):
         if world.real:
             # Real data is no demo; the title says so (issue #1338).
             self.title = "dev-org top"
+
+    @override
+    def export_screenshot(self, *, title: str | None = None, simplify: bool = False) -> str:
+        """A picture whose numbers stand in their column in every picture program (issue #3113)."""
+        return pictures.anchored(super().export_screenshot(title=title, simplify=simplify))
 
     def on_mount(self) -> None:
         self.push_screen(OrgScreen())

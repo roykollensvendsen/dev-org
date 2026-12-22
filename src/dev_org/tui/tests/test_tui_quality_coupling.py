@@ -7,9 +7,11 @@ from typing import Any
 
 from textual.widgets import DataTable
 
-from dev_org.tui.quality import coupling
-from dev_org.tui.quality.screen import Explain, QualityTab
+from dev_org.tui.quality import coupling, coverage, hotspots, jobs
+from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
+from dev_org.tui.tests import number_columns
 from dev_org.tui.tests.test_tui_quality_jobs import _open
+from dev_org.tui.tests.test_tui_quality_modules import DOC as REAL_DOC
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
@@ -55,3 +57,66 @@ def test_an_empty_ranking_says_why() -> None:
     assert coupling.title(doc) == coupling.note(doc).plain == coupling.EMPTY
     assert coupling.title(DOC) == coupling.TITLE
     assert coupling.note(DOC).plain == ("Top: state, 30 modules use it and it changed 5 times in 30 days.")
+
+
+#: Users holds coloured and plain numbers; score and lines hold thousands and less.
+MIXED: dict[str, Any] = {
+    "modules": [
+        {"module": "state", "layer": "state", "fan_in": 65, "fan_out": 0, "changes": 24, "lines": 3873,
+         "instability": 0.0, "distance": 0.71, "in_pain": True, "sdp_clear": 6},
+        {"module": "agents", "layer": "agents", "fan_in": 21, "fan_out": 8, "changes": 28, "lines": 8331,
+         "instability": 0.28, "distance": 0.5, "sdp_clear": 1},
+        {"module": "providers", "layer": "machines", "fan_in": 6, "fan_out": 1, "changes": 8, "lines": 722,
+         "instability": 0.1, "distance": 1},
+    ],
+}  # fmt: skip
+
+
+def _drawn(doc: dict[str, Any], views: tuple[str, ...]) -> dict[str, tuple[list[str], list[int]]]:
+    """For each view: its misplaced numbers, and its columns with a coloured and a plain value."""
+    found: dict[str, tuple[list[str], list[int]]] = {}
+
+    async def run() -> None:
+        async def reader() -> dict[str, Any]:
+            return doc
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 44)) as pilot:
+            view.speed = 0
+            await _open(view, pilot)
+            tab = view.screen.query_one(QualityTab)
+            table = view.screen.query_one("#quality_t", DataTable)
+            for _ in tab.BUILT:
+                await pilot.press("right")
+                await pilot.pause()
+                if tab.view in views:
+                    assert table.row_count
+                    assert number_columns.number_columns(table)
+                    svg = view.export_screenshot()
+                    found[tab.view] = (
+                        number_columns.misplaced(svg, table),
+                        number_columns.mixed_columns(table),
+                    )
+
+    asyncio.run(run())
+    return found
+
+
+def test_coloured_and_plain_numbers_line_up_under_their_header() -> None:
+    wrong, mixed = _drawn(MIXED, (coupling.VIEW,))[coupling.VIEW]
+    assert wrong == []
+    assert [coupling.COLUMNS[index][0] for index in mixed] == ["users"]
+    drawn = [cells for _, cells in coupling.rows(MIXED)]
+    assert [row[5].plain for row in drawn] == ["0.00", "0.28", "0.10"]  # two digits after every point
+    assert [row[6].plain for row in drawn] == ["0.71", "0.50", "1.00"]
+    assert [row[10].plain for row in drawn] == ["1,560", "588", "48"]
+    assert [row[11].plain for row in drawn] == ["3,873", "8,331", "722"]
+
+
+def test_numbers_line_up_in_the_other_quality_views() -> None:
+    views = (hotspots.VIEW, "Modules", LAYERS, jobs.VIEW, coverage.VIEW)
+    found = _drawn(REAL_DOC, views)
+    assert {view: wrong for view, (wrong, _) in found.items()} == {view: [] for view in views}
+    assert found[hotspots.VIEW][1]  # a coloured and a plain value share a column
+    assert found["Modules"][1]
