@@ -40,22 +40,31 @@ class MoveDialog(ModalScreen):
         self.draw()
 
     def what(self) -> tuple[str, list[Session]]:
+        """What is moved, in words, and the running sessions that move with it."""
         if self.kind == "session":
-            s = [
-                s
-                for s in self.app.world.sessions
-                if s.project == self.project and (self.issue is None or s.issue == self.issue)
-            ][:1]
-            return (f"session {self.project}#{s[0].issue}" if s else "no running session"), s
+            return self._one_session()
         if self.kind == "group":
-            if self.place:
-                s = [s for s in self.app.world.sessions if s.place == self.place]
-                return f"every session on {self.place}", s
-            s = [s for s in self.app.world.sessions if s.project == self.project and s.place != self.target]
-            return f"every session of {self.project} not on {self.target}", s
+            return self._group()
         if self.kind == "hub":
             return f"hub {self.project} (its loop, log and lease)", []
         return "the whole org: parent and 4 hubs", []
+
+    def _one_session(self) -> tuple[str, list[Session]]:
+        """The project's session on the chosen issue, or its first one when no issue is chosen."""
+        for s in self.app.world.sessions:
+            if s.project == self.project and self.issue in (None, s.issue):
+                return f"session {self.project}#{s.issue}", [s]
+        return "no running session", []
+
+    def _group(self) -> tuple[str, list[Session]]:
+        """Every session on the chosen place, or the project's sessions that are not on the target yet."""
+        sessions = self.app.world.sessions
+        if self.place:
+            return f"every session on {self.place}", [s for s in sessions if s.place == self.place]
+        return (
+            f"every session of {self.project} not on {self.target}",
+            [s for s in sessions if s.project == self.project and s.place != self.target],
+        )
 
     def cmd(self) -> str:
         _, ss = self.what()
@@ -71,20 +80,53 @@ class MoveDialog(ModalScreen):
             "org": f"dev-org move --org --to {self.target}",
         }[self.kind]
 
+    def cargo(self) -> str:
+        """What the target must allow: hubs for a hub or the whole org, sessions for the rest."""
+        return "hubs" if self.kind in ("hub", "org") else "sessions"
+
+    def allowed(self) -> bool:
+        """Whether the owner allows what is moved on the target."""
+        return self.cargo() in self.app.world.places.get(self.target, {}).get("allow", "")
+
+    def refusal(self, sessions: list[Session]) -> str:
+        """Why the move is refused, or nothing when it may go ahead."""
+        if not self.allowed():
+            return "a check failed"
+        if self.cargo() == "sessions" and not sessions:
+            return "nothing to move"
+        return ""
+
     def draw(self) -> None:
-        label, ss = self.what()
+        label, sessions = self.what()
+        why = self.refusal(sessions)
+        self.ok = not why
         t = Text("Move  ", style="bold")
-        for k in self.KINDS:
+        self._draw_kinds(t)
+        self._draw_what_and_where(t, label, len(sessions))
+        self._draw_checks(t, len(sessions))
+        self._draw_plan(t)
+        if why:
             t.append(
-                f" {k} " if k == self.kind else k,
-                style=f"bold black on {MAG}" if k == self.kind else "grey50",
+                f"\n✗ y will refuse: {why}. t changes the target, tab what is moved.", style=f"bold {RED}"
             )
+        self.query_one("#mvtext", Static).update(t)
+
+    def _draw_kinds(self, t: Text) -> None:
+        """The kinds of move side by side, the chosen one marked."""
+        for k in self.KINDS:
+            if k == self.kind:
+                t.append(f" {k} ", style=f"bold black on {MAG}")
+            else:
+                t.append(k, style="grey50")
             t.append("  ")
         t.append("  tab switches what is moved, t the target\n\n", style="grey50")
+
+    def _draw_what_and_where(self, t: Text, label: str, count: int) -> None:
+        """What is moved, the target with its free lanes, and when it happens."""
         t.append("what  ", style="grey50")
         t.append(label, style="bold")
-        if ss:
-            t.append(f"   {len(ss)} session{'s' if len(ss) != 1 else ''}", style="grey50")
+        if count:
+            t.append(f"   {count} session{'s' if count != 1 else ''}", style="grey50")
         t.append("\nto    ", style="grey50")
         t.append_text(at(self.target))
         free = sum(
@@ -93,40 +135,47 @@ class MoveDialog(ModalScreen):
         t.append(f"   free lanes {free}\n", style="grey50")
         t.append("when  ", style="grey50")
         t.append("each at its next pause between engine turns · none is cut off\n\n", style="grey85")
-        allow = self.app.world.places.get(self.target, {}).get("allow", "")
-        ok_kind = "hubs" in allow if self.kind in ("hub", "org") else "sessions" in allow
+
+    def _draw_checks(self, t: Text, count: int) -> None:
+        """Each check on a line of its own, with a mark for passed, failed or near the cap."""
         t.append("Checks\n", style="bold")
-        t.append("✓ " if ok_kind else "✗ ", style=GREEN if ok_kind else RED)
-        t.append(
-            f"you allow {'hubs' if self.kind in ('hub', 'org') else 'sessions'} on {self.target}"
-            if ok_kind
-            else f"you do not allow {'hubs' if self.kind in ('hub', 'org') else 'sessions'} on {self.target} (dev-org places --allow)",
-            style="grey85",
-        )
+        self._draw_allowed(t)
         t.append("\n✓ ", style=GREEN)
         t.append("each one stops at a checkpoint: work so far is committed and pushed\n", style="grey85")
-        cap = self.app.world.places.get(self.target, {})
-        if cap.get("cap"):
-            after = cap["spent"] + 0.4 * max(1, len(ss))
-            warn = after > cap["cap"] * 0.85
-            t.append("⚠ " if warn else "✓ ", style=AMBER if warn else GREEN)
-            t.append(
-                f"cost: {self.target} would reach ${after:.2f} of its ${cap['cap']:.0f} cap today\n",
-                style=AMBER if warn else "grey85",
-            )
+        self._draw_cost(t, count)
         t.append("✓ ", style=GREEN)
         t.append("one copy at a time: the lease moves with it\n\n", style="grey85")
+
+    def _draw_allowed(self, t: Text) -> None:
+        """Whether the owner allows this on the target, and the command that would allow it."""
+        if self.allowed():
+            t.append("✓ ", style=GREEN)
+            t.append(f"you allow {self.cargo()} on {self.target}", style="grey85")
+        else:
+            t.append("✗ ", style=RED)
+            t.append(
+                f"you do not allow {self.cargo()} on {self.target} (dev-org places --allow)", style="grey85"
+            )
+
+    def _draw_cost(self, t: Text, count: int) -> None:
+        """What the target would have spent of its cap today; no line for a place without a cap."""
+        place = self.app.world.places.get(self.target, {})
+        if not place.get("cap"):
+            return
+        after = place["spent"] + 0.4 * max(1, count)
+        warn = after > place["cap"] * 0.85
+        t.append("⚠ " if warn else "✓ ", style=AMBER if warn else GREEN)
+        t.append(
+            f"cost: {self.target} would reach ${after:.2f} of its ${place['cap']:.0f} cap today\n",
+            style=AMBER if warn else "grey85",
+        )
+
+    def _draw_plan(self, t: Text) -> None:
+        """The steps each move goes through, and the command that does the same."""
         t.append("Plan\n", style="bold")
         for i, s in enumerate(Move("", Text(), Text()).steps, 1):
             t.append(f"{i}. {s}\n", style="grey85")
         t.append(f"\n= {self.cmd()}\n", style="grey50")
-        self.ok = ok_kind and (bool(ss) or self.kind in ("hub", "org"))
-        if not self.ok:
-            why = "a check failed" if not ok_kind else "nothing to move"
-            t.append(
-                f"\n✗ y will refuse: {why}. t changes the target, tab what is moved.", style=f"bold {RED}"
-            )
-        self.query_one("#mvtext", Static).update(t)
 
     def action_kind(self, step: int = 1) -> None:
         self.kind = self.KINDS[(self.KINDS.index(self.kind) + step) % len(self.KINDS)]
