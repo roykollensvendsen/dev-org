@@ -24,6 +24,7 @@ from dev_org.gateway.github.shapes import (
     shape_open_pr,
     shape_pull_request_v1,
     shape_review,
+    unfinished_checks,
 )
 
 if TYPE_CHECKING:
@@ -273,6 +274,7 @@ class GitHubPullsMixin(GitHubClient):
         ``state`` is the PR's ``mergeable_state`` (``behind``, ``dirty``,
         ``clean``, ``blocked``, ``unstable``, ``unknown``). ``failed_checks`` names the
         required checks whose latest run on the head failed (any, with no protection readable).
+        ``unfinished_checks`` names those still running or never started, None when unreadable.
         """
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         state = str(data.get("mergeable_state") or "unknown").lower()
@@ -280,7 +282,12 @@ class GitHubPullsMixin(GitHubClient):
         if not sha:
             return {"state": state, "failed_checks": []}
         runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
-        return {"state": state, "failed_checks": failed_checks(runs, self._required_check_names())}
+        required = self._required_check_names()
+        return {
+            "state": state,
+            "failed_checks": failed_checks(runs, required),
+            "unfinished_checks": unfinished_checks(runs, required),
+        }
 
     def _required_check_names(self) -> frozenset[str]:
         """The required check names on the base branch; empty when unreadable."""
