@@ -471,6 +471,7 @@ dev_org.core.report
 dev_org.core.stall
   -> dev_org.core.ci_hold [module]
   -> dev_org.core.green_draft [module]
+  -> dev_org.core.labels [module]
   -> dev_org.core.merge_pass [module]
   -> dev_org.state.forms [module]
 dev_org.core.tmux

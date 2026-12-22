@@ -124,7 +124,7 @@ def test_replay_files_one_lesson_on_a_fake_board(stall: Stall, tmp_path: Path) -
     assert len(board.created) == 1
     lesson = board.created[0]
     assert lesson["title"] == stall_lesson.title(stall.rule)
-    assert lesson["labels"] == (stall_lesson.LABEL,)
+    assert lesson["labels"] == ("prio:1", "ready", "type:delivery")
     assert f"- Subject: {stall.subject}\n" in str(lesson["body"])
     assert board.comments == []
     assert events == [
@@ -227,7 +227,7 @@ def test_a_conflict_at_the_head_files_one_lesson_then_comments(
     assert len(board.created) == 1
     lesson = board.created[0]
     assert lesson["title"] == stall_lesson.title(stall_watch.GREEN_BEHIND_BLOCKER)
-    assert lesson["labels"] == (stall_lesson.LABEL,)
+    assert lesson["labels"] == ("prio:1", "ready", "type:delivery")
     assert "PR #1597" in str(lesson["body"])
     assert len(_named(first, "flow.lesson_filed")) == 1
     second = _replay_head(board, tmp_path / "second.json", monkeypatch)

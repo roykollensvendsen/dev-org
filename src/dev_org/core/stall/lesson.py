@@ -5,7 +5,9 @@ limit. On 18 Dec the supervisor then found the root cause and filed it by
 hand. This module files that lesson: the first stall of a rule opens one
 ``prio:1`` issue naming the rule, the subject, how long it stalled, an
 excerpt of the trace around it, and a criterion asking for a test that
-replays the excerpt. A later stall of the same rule comments on the open
+replays the excerpt. The issue names the files a fix is expected to touch and
+is ready for the loop to take; a rule with no known files waits for the
+operator instead (issue #2657). A later stall of the same rule comments on the open
 lesson instead; the open lesson is found on the board by its title, so a
 loop restart never files a second one. Filing is best-effort: a failure is
 recorded as ``flow.lesson_failed`` and never stops the merge pass.
@@ -17,6 +19,7 @@ import logging
 from collections import deque
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, TYPE_DELIVERY_LABEL
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -27,6 +30,18 @@ _LOG = logging.getLogger(__name__)
 
 #: The label every lesson issue carries; the board is searched by it.
 LABEL = "prio:1"
+
+#: The files a fix for each stall rule is expected to touch (issue #2657): the
+#: loop takes no issue without them. A rule missing here waits for the operator.
+_FILES: dict[str, tuple[str, ...]] = {
+    "green-not-armed": ("src/dev_org/core/merge/arm_every.py", "tests/test_merge_arm_every.py"),
+    "red-not-handed-back": ("src/dev_org/core/red_pr_sweep.py", "tests/test_red_pr_sweep.py"),
+    "skipped-again": ("src/dev_org/core/repeat_guard.py", "tests/test_repeat_guard.py"),
+    "lane-on-closed-issue": ("src/dev_org/core/reconcile.py", "tests/test_reconcile.py"),
+    "green-behind-blocker": ("src/dev_org/core/stall/relief.py", "tests/test_stall_relief.py"),
+    "red-ready-pr": ("src/dev_org/core/ci_handback.py", "tests/test_ci_handback.py"),
+    "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
+}
 
 #: How many trace records around the stall the excerpt keeps.
 EXCERPT_RECORDS = 8
@@ -58,6 +73,21 @@ class LessonBoard(Protocol):
 def title(rule: str) -> str:
     """The lesson's title; the board is searched for exactly this text."""
     return f"Lesson: stall rule {rule} broke"
+
+
+def lesson_labels(rule: str) -> tuple[str, ...]:
+    """Ready when the lesson names its files; waiting for the operator when it cannot."""
+    return (LABEL, READY_LABEL if rule in _FILES else NEEDS_HUMAN_LABEL, TYPE_DELIVERY_LABEL)
+
+
+def _files_text(rule: str) -> str:
+    """The rule's expected files as a list, or a sentence saying they are unknown."""
+    if rule in _FILES:
+        return "\n".join(f"- {path}" for path in _FILES[rule])
+    return (
+        f"Unknown: dev-org knows no files for the stall rule `{rule}`; "
+        "the operator names them before the loop can take this issue."
+    )
 
 
 def trace_path() -> Path:
@@ -103,7 +133,9 @@ def issue_body(stall: Mapping[str, object], lines: Sequence[str]) -> str:
         f"## Trace excerpt\n\n{_block(lines)}\n\n"
         "## Acceptance criteria\n\n"
         "- [ ] 1. A test replays the trace excerpt above and shows the rule "
-        f"`{rule}` is no longer broken, or is relieved, for that subject.\n"
+        f"`{rule}` is no longer broken, or is relieved, for that subject.\n\n"
+        f"## Expected files\n\n{_files_text(str(rule))}\n\n"
+        "## Depends on\n\n- nothing\n"
     )
 
 
@@ -143,7 +175,7 @@ def file_one(
         board.add_issue_comment(number, comment_body(stall, lines))
         return "commented", number
     number = board.create_issue(
-        title=title(rule), body=issue_body(stall, lines), labels=(LABEL,), milestone=None
+        title=title(rule), body=issue_body(stall, lines), labels=lesson_labels(rule), milestone=None
     )
     filed[rule] = number
     return "filed", number
