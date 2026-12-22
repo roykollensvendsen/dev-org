@@ -7,6 +7,7 @@ import pathlib
 
 import pytest
 
+from dev_org.agents.scripted_engine import scripted_mode
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.core import scenario as core
@@ -86,9 +87,10 @@ def test_scenario_file_holds_every_fault_class(loaded):
         "long-title",
         "ci-only-test",
         "first-attempt-fails",
+        "never-succeeds",
     } <= keys
     outcomes = {case.outcome for case in loaded.cases}
-    assert outcomes == {"merged", "split", "refused", "merged-after-retry"}
+    assert outcomes == {"merged", "split", "refused", "merged-after-retry", "stopped"}
     for case in loaded.cases:
         assert case.labels
         assert case.body.strip()
@@ -124,6 +126,21 @@ def test_reset_files_issues_with_labels_and_clears_old_work(loaded):
     chain_second = board.issues[report.filed["chain-second"]]
     assert f"- #{report.filed['chain-first']}" in str(chain_second["body"])
     assert "{issue:" not in str(chain_second["body"])
+
+
+def test_reset_asks_for_no_prepared_change_for_the_case_that_never_succeeds(loaded):
+    case = next(case for case in loaded.cases if case.key == "never-succeeds")
+    assert case.outcome == "stopped"
+    assert scripted_mode(case.body) == "never"
+    assert not parse_body(case.body).faults
+
+    with pytest.raises(core.MissingSolutionsError) as refused:
+        core.reset(StandInBoard(), loaded)
+    assert "solutions/plain" in str(refused.value)
+    assert "never-succeeds" not in str(refused.value)
+
+    report = core.reset(StandInBoard(_solutions(loaded)), loaded)
+    assert "never-succeeds" in report.filed
 
 
 def test_reset_command_runs_through_the_cli(monkeypatch, capsys, loaded):

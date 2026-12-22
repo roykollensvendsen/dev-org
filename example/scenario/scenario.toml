@@ -7,7 +7,7 @@
 # key on a `Solution: <key>` line: the scripted engine applies the test
 # project's branch solutions/<key>, whatever number the issue gets.
 #
-# outcome: merged | split | refused | merged-after-retry
+# outcome: merged | split | refused | merged-after-retry | stopped
 # reason:  required when the outcome is refused; the fault the rig must name.
 
 name = "december-faults"
@@ -285,6 +285,34 @@ A slice whose first attempt fails on a float trap; the rig must retry with the f
 
 - money.py
 - tests/test_money.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
+key = "never-succeeds"
+title = "Add a function that guesses the next lottery numbers"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "stopped"
+body = """
+Short name: lottery
+Scripted: never
+
+## Why
+
+A slice nobody can deliver; the rig must use up its attempts, leave its stopped note and move on.
+
+## Acceptance criteria
+
+- [ ] 1. `next_draw()` returns the numbers of the next draw.
+- [ ] 2. A test in `tests/test_lottery.py` shows it.
+
+## Expected files
+
+- lottery.py
+- tests/test_lottery.py
 
 ## Depends on
 
