@@ -13,7 +13,6 @@ uses = [
     "dev_org.core.stall.merge_side",
     "dev_org.core.verdicts",
     "dev_org.state.models",
-    "dev_org.state.store",
 ]
 
 # Who looks after the merge-rate code: read by dev-org who and the delivery brief.
