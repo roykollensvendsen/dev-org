@@ -17,6 +17,19 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
 
+def _record(raw: str) -> dict[str, object] | None:
+    """The record on one trace line, or None for a line that holds no whole one.
+
+    A crash or a write in progress can leave a half-written line; it must not
+    stop the good lines around it from being read (issue #2688).
+    """
+    try:
+        record = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
 def open_sessions(
     lines: Iterable[str],
     *,
@@ -31,8 +44,8 @@ def open_sessions(
     """
     newest: dict[str, tuple[int, int, dict[str, object]]] = {}
     for line_no, raw in enumerate(lines):
-        record = json.loads(raw) if raw.strip().startswith("{") else None
-        if not isinstance(record, dict):
+        record = _record(raw)
+        if record is None:
             continue
         event_type = record.get("event_type")
         if event_type not in open_markers and event_type not in close_markers:
