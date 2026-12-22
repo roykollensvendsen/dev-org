@@ -21,7 +21,7 @@ def test_three_main_moves_in_five_minutes_count_one_return() -> None:
         step = _Pass(gateway, MergeState.from_dict(state.to_dict()), AT + timedelta(minutes=minutes))
         step.run_pass(PR, main)
         state = step.state
-    assert gateway.returned == 4  # the engine is still offered every main head
+    assert gateway.returned == 1  # main moving never sends the same head back again (issue #2889)
     assert gateway.released == []  # the PR stays open
     assert returns_on_head(state.conflict_returns, PR) == 1
 

@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from tests.test_board_loop import issue
+from tests.test_conflict_return_to_engine import FakeGitHub
+
+from dev_org.core.board_loop import BoardLoop
 from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 from dev_org.core.merge.arm_every import ArmEvery
 from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
+from dev_org.core.review_retry import ReviewRetry
+from dev_org.gateway.github_sent_back import sent_back_source
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -50,10 +56,24 @@ class _Gateway:
         self.comments.append((external_id, body))
 
 
+class _GitHubInConflict(FakeGitHub):
+    """GitHub with the real send-back step, and PR #7 (issue #42) in a conflict nothing resolves."""
+
+    def resolve_conflict(self, *, pr: str) -> bool:
+        del pr
+        return False
+
+    def conflict_hunks(self, *, pr: str) -> list[str]:
+        del pr
+        return [f"{MOVED}:10-14"]
+
+
 class _Pass(ArmEvery):
     """The arming step with every helper stubbed so only a PR in conflict is seen."""
 
-    def __init__(self, gateway: _Gateway, state: MergeState, at: datetime = START) -> None:
+    def __init__(
+        self, gateway: _Gateway | _GitHubInConflict, state: MergeState, at: datetime = START
+    ) -> None:
         self.state = state
         self.gateway = gateway
         self.at = at
@@ -107,8 +127,8 @@ def test_a_conflict_returned_three_times_frees_the_issue() -> None:
     gateway = _Gateway()
     events = _replay(gateway, 208)
     kinds = [kind for kind, _, _ in events]
-    assert kinds.count("merge.conflict_returned") == 3
-    assert gateway.returned == 3
+    assert kinds.count("merge.conflict_returned") == 1  # one head is sent back once (issue #2889)
+    assert gateway.returned == 1
     assert gateway.released == [
         {"pr": "1902", "branch": "devorg/1893-board-loop", "head_sha": "c0ffee1902", "issue": "1893"}
     ]
@@ -130,5 +150,67 @@ def test_a_conflict_returned_three_times_frees_the_issue() -> None:
 def test_a_new_commit_starts_the_count_again() -> None:
     gateway = _Gateway()
     events = _replay(gateway, 6, heads=("a1", "a1", "b2", "b2", "b2", "c3"))
-    assert [kind for kind, _, _ in events].count("merge.conflict_returned") == 6
+    assert [kind for kind, _, _ in events].count("merge.conflict_returned") == 3  # once per head
     assert gateway.released == []
+
+
+def _merge_pass(github: _GitHubInConflict, state: MergeState, main_sha: str) -> list[str]:
+    """One merge pass over PR #7 on its current head; the event types it wrote."""
+    step = _Pass(github, state)
+    step.run_pass(PullRequest(number="7", branch="devorg/42-fix-it", head_sha=github.head), main_sha)
+    return [kind for kind, _, _ in step.events]
+
+
+def _next_look(github: _GitHubInConflict) -> list[str]:
+    """The issues one look of the loop picks while ready PR #7 is open."""
+    picked: list[str] = []
+    held = replace(issue("42"), has_open_pr=True, has_ready_pr=True)
+    loop = BoardLoop(
+        fetch=lambda: [held],
+        deliver=lambda chosen: picked.append(chosen.external_id),
+        on_event=lambda *_: None,
+    )
+    loop.review_retry = ReviewRetry(source=sent_back_source(lambda: github))
+    loop.run_once()
+    return picked
+
+
+def test_a_sent_back_pr_is_picked_next_and_not_sent_back_again_on_its_head() -> None:
+    """Issue #2889: PR #2868 was sent back 19 times on one head, and its issue was never picked."""
+    github = _GitHubInConflict(head="aaa111")
+    state = MergeState(shadow_rounds=0)
+
+    assert _merge_pass(github, state, "m1") == ["merge.conflict_returned"]
+    assert _next_look(github) == ["42"]
+
+    assert _merge_pass(github, state, "m2") == []  # main moved, the head did not
+    assert len(github.comments["7"]) == 1
+    assert github.labels["42"] == ["ready"]
+
+    github.head = "bbb222"  # a push that still conflicts is a new send-back
+    assert _merge_pass(github, state, "m3") == ["merge.conflict_returned"]
+    assert len(github.comments["7"]) == 2
+
+
+class _RefusedUpdate(_Pass):
+    """A pass where GitHub names no conflict, but refuses to update the branch on main."""
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return MergeStatus(state="behind")
+
+    def _rebase(self, pr: PullRequest) -> bool:
+        del pr
+        return False
+
+
+def test_a_refused_update_of_a_sent_back_pr_is_written_once_per_head() -> None:
+    gateway = _Gateway()
+    state = MergeState(shadow_rounds=0)
+    pr = PullRequest(number="1902", branch="devorg/1893-board-loop", head_sha="a1")
+    written = []
+    for main_sha in ("m1", "m2"):
+        step = _RefusedUpdate(gateway, state)
+        step.run_pass(pr, main_sha)
+        written.append([kind for kind, _, _ in step.events])
+    assert written == [["merge.rebase_blocked", "merge.conflict_returned"], []]
