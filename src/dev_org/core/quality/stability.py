@@ -31,6 +31,8 @@ PAIN_INSTABILITY = 0.3
 PAIN_FAN_IN = 3
 #: A module in the zone of pain is painful from this many changes on main in the counted days.
 PAINFUL_CHANGES = 5
+#: The coupling hotspots listed at most, as many as the approved draft lists.
+HOTSPOTS_SHOWN = 40
 
 
 @dataclass
@@ -132,6 +134,35 @@ def mark_painful(doc: dict[str, Any]) -> None:
     if isinstance(system, dict):
         system["painful"] = [r["module"] for r in worst]
         system["painful_count"] = len(worst)
+
+
+def coupling_hotspots(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The modules many others use that also change often, by users times changes, highest first.
+
+    A module with fewer than ``PAIN_FAN_IN`` users or no change in the counted
+    days is left out: a change there reaches few, or never comes (issue #3094).
+    """
+    leaned_on = (row for row in doc.get("modules", []) if int(row.get("fan_in") or 0) >= PAIN_FAN_IN)
+    found = [_coupling(row) for row in leaned_on if row.get("changes")]
+    return sorted(found, key=lambda r: (-r["score"], r["module"]))[:HOTSPOTS_SHOWN]
+
+
+def _coupling(row: dict[str, Any]) -> dict[str, Any]:
+    """One module's coupling, from its row of the quality document."""
+    users, changes = int(row["fan_in"]), int(row["changes"])
+    return {
+        "module": str(row["module"]),
+        "layer": str(row.get("layer") or ""),
+        "users": users,
+        "uses": row.get("fan_out"),
+        "instability": row.get("instability"),
+        "distance": row.get("distance"),
+        "changes": changes,
+        "in_pain": bool(row.get("in_pain")),
+        "sdp_clear": int(row.get("sdp_clear") or 0),
+        "score": users * changes,
+        "lines": int(row.get("lines") or 0),
+    }
 
 
 def _breaks(out: dict[str, Stability], edges: Mapping[tuple[str, str], int], blind: set[str]) -> None:

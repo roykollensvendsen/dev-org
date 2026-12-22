@@ -16,7 +16,8 @@ next, so the measure, the history and the grooming all live here.
 - `measure.py`: reads source facts and turns them into a quality document.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
 - `upward.py`: lists each import that points up a layer, by file and line.
-- `stability.py`: how stable and abstract each module is, and where the stable-depends principle breaks.
+- `stability.py`: how stable and abstract each module is, and where the stable-depends principle breaks,
+  and which much used modules also change often.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `groom.py`: files and closes the cleanup issues from the worst graded finding.
