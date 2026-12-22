@@ -192,6 +192,63 @@ def _soonest(issues: list[BoardIssue]) -> str:
     return f"#{chosen.external_id} when #{min(board_core.open_dependencies(chosen), key=int)} is delivered"
 
 
+def _read_board(repo: str) -> list[BoardIssue]:
+    """The open issues, or the shell's error when the board cannot be read."""
+    try:
+        return _board(repo)
+    except Exception as error:
+        raise cli_shell.unreachable(
+            "the board cannot be read", why=str(error), next_step="dev-org status"
+        ) from error
+
+
+def _choose(
+    issues: list[BoardIssue], running: dict[str, BoardIssue], candidates: list[BoardIssue]
+) -> BoardIssue | None:
+    """The issue the loop would start, when it is one of the ready candidates."""
+    chosen = board_core.select(
+        issues,
+        running_files=[board_core.lane_files(issue) for issue in running.values()],
+    )
+    if chosen is None or all(issue.external_id != chosen.external_id for issue in candidates):
+        return None
+    return chosen
+
+
+def _nothing_ready_lines(issues: list[BoardIssue], read: str) -> list[str]:
+    """The answer when no issue can start: the soonest one, or an empty board."""
+    reason = f"soonest: {_soonest(issues)}" if issues else "no open issues"
+    return ["nothing is ready", read, "", reason]
+
+
+def _chosen_lines(chosen: BoardIssue, candidates: list[BoardIssue], read: str) -> list[str]:
+    """The answer when an issue is picked: which one, why and when."""
+    use_ascii = cli_view.ascii_marks()
+    mark = cli_view.mark("ready", ascii_marks=use_ascii)
+    title = cli_view.cut(chosen.title, max(cli_view.view_width() - 4, 1), ascii_marks=use_ascii)
+    band = f", {_band(chosen)}" if _has_priority(chosen) else ""
+    return [
+        f"next is #{chosen.external_id}",
+        read,
+        "",
+        f"{mark} #{chosen.external_id} {title}",
+        f"  ready{band}, next to be picked",
+        f"  why: {_why(chosen, candidates)}",
+        f"  when: {_when(_loop_state(board_ok=True))}",
+    ]
+
+
+def _other_lines(
+    issues: list[BoardIssue], chosen: BoardIssue | None, running: dict[str, BoardIssue]
+) -> list[str]:
+    """How many other issues are open, and the cause each stands under."""
+    count = len(issues) - (chosen is not None)
+    if not count:
+        return []
+    plural = "s" if count != 1 else ""
+    return ["", f"the other {count} open issue{plural}", *_causes(issues, chosen, running)]
+
+
 def next_cmd(args: argparse.Namespace) -> int:
     """Name what would be picked next, and why (CLI-R21).
 
@@ -204,50 +261,13 @@ def next_cmd(args: argparse.Namespace) -> int:
     """
     now = _now()
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
-    try:
-        issues = _board(repo)
-    except Exception as error:
-        raise cli_shell.unreachable(
-            "the board cannot be read", why=str(error), next_step="dev-org status"
-        ) from error
-    store = _store()
-    loop = _loop_state(board_ok=True)
-    running = _in_flight(issues, store)
+    issues = _read_board(repo)
+    running = _in_flight(issues, _store())
     candidates = _ready_candidates(issues, running)
-    chosen = board_core.select(
-        issues,
-        running_files=[board_core.lane_files(issue) for issue in running.values()],
-    )
-    if chosen is not None and not any(issue.external_id == chosen.external_id for issue in candidates):
-        chosen = None
-
-    width = cli_view.view_width()
-    use_ascii = cli_view.ascii_marks()
-    lines: list[str] = []
-    if not issues:
-        lines = ["nothing is ready", cli_view.read_line(repo, now), "", "no open issues"]
-    elif chosen is None:
-        lines = ["nothing is ready", cli_view.read_line(repo, now), "", f"soonest: {_soonest(issues)}"]
-    else:
-        priority = board_core.priority_of(chosen)
-        mark = cli_view.mark("ready", ascii_marks=use_ascii)
-        title = cli_view.cut(chosen.title, max(width - 4, 1), ascii_marks=use_ascii)
-        band = f", priority {priority}" if _has_priority(chosen) else ""
-        lines = [
-            f"next is #{chosen.external_id}",
-            cli_view.read_line(repo, now),
-            "",
-            f"{mark} #{chosen.external_id} {title}",
-            f"  ready{band}, next to be picked",
-            f"  why: {_why(chosen, candidates)}",
-            f"  when: {_when(loop)}",
-        ]
-    others = [issue for issue in issues if chosen is None or issue.external_id != chosen.external_id]
-    if others:
-        plural = "s" if len(others) != 1 else ""
-        lines.extend(["", f"the other {len(others)} open issue{plural}"])
-        lines.extend(_causes(issues, chosen, running))
-    for line in lines:
+    chosen = _choose(issues, running, candidates)
+    read = cli_view.read_line(repo, now)
+    answer = _chosen_lines(chosen, candidates, read) if chosen else _nothing_ready_lines(issues, read)
+    for line in [*answer, *_other_lines(issues, chosen, running)]:
         cli_shell.result(line)
     return 0
 
