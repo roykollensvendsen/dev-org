@@ -1,0 +1,108 @@
+"""A scenario run tells an issue dev-org gave up on from one that ran out of time (issue #2749).
+
+The real command runs with the real ``gh`` watch. Only the ``gh`` answers,
+the board that files the issue and the loop are stand-ins.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from dev_org.cli import build_parser
+from dev_org.commands import scenario as scenario_cmd
+from dev_org.commands import scenario_run as run_cmd
+from dev_org.core.comments import render_attempts_failed_comment
+from dev_org.gateway.scenario_watch import GhCaseWatch
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Callable
+
+SCENARIO = """
+[[case]]
+key = "hopeless"
+title = "A case"
+body = "Scripted: never"
+outcome = "stopped"
+"""
+
+STOPPED_NOTE = render_attempts_failed_comment(
+    1, attempts_failed=3, attempts_max=3, last_failure="The last one changed nothing."
+)
+
+
+class EmptyBoard:
+    """A test project with nothing open and no prepared change; it files its one issue as number 1."""
+
+    def open_pull_requests(self) -> list[str]:
+        return []
+
+    def open_issues(self) -> list[str]:
+        return []
+
+    def branches(self) -> list[str]:
+        return ["main"]
+
+    def file_issue(self, **_: object) -> str:
+        return "1"
+
+
+class IdleLoop:
+    """A loop that never changes anything: the recorded answers already hold the end."""
+
+    def look(self) -> None:
+        """Nothing to do."""
+
+    def stop(self) -> None:
+        """Nothing to stop."""
+
+
+Run = tuple[int, dict[str, Any]]
+
+
+@pytest.fixture
+def run_with(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> Callable[..., Run]:
+    """Run the one-case scenario on an issue with these comments: exit code and JSON row."""
+    file = tmp_path / "scenario.toml"
+    file.write_text(SCENARIO, encoding="utf-8")
+    ticks = iter(range(100))
+    monkeypatch.setenv("DEVORG_ENGINE_SCRIPT", "script.toml")
+    monkeypatch.setattr(scenario_cmd, "BOARD_FACTORY", lambda _repo: EmptyBoard())
+    monkeypatch.setattr(run_cmd, "LOOP_FACTORY", IdleLoop)
+    monkeypatch.setattr(run_cmd, "CLOCK", lambda: next(ticks))
+
+    def _run(*comments: str, state: str = "OPEN") -> Run:
+        issue = {
+            "state": state,
+            "stateReason": "COMPLETED" if state == "CLOSED" else None,
+            "comments": [{"body": body} for body in comments],
+        }
+
+        def run_gh(command: list[str], **_: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(command, 0, json.dumps(issue), "")
+
+        monkeypatch.setattr(run_cmd, "WATCH_FACTORY", lambda repo: GhCaseWatch(repo, run_gh))
+        argv = ["scenario", "run", "--repo", "me/test", "--file", str(file), "--limit", "3", "--json"]
+        code = scenario_cmd.scenario(build_parser().parse_args(argv))
+        return code, json.loads(capsys.readouterr().out)["cases"][0]
+
+    return _run
+
+
+def test_a_stopped_note_ends_the_case_and_without_it_time_runs_out(run_with: Callable[..., Run]) -> None:
+    code, row = run_with("I will look at this.", STOPPED_NOTE)
+    assert (code, row["actual"], row["passed"]) == (0, "stopped", True)
+
+    code, row = run_with("I think dev-org stopped here.")
+    assert (code, row["actual"], row["passed"]) == (1, "timed-out", False)
+
+
+def test_an_issue_that_merged_after_a_stop_is_not_stopped(run_with: Callable[..., Run]) -> None:
+    code, row = run_with(STOPPED_NOTE, state="CLOSED")
+    assert (code, row["actual"], row["passed"]) == (1, "merged", False)
