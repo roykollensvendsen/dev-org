@@ -13,15 +13,22 @@ message channel, so the suggestion stays honest.
 
 from __future__ import annotations
 
+import ast
+import inspect
 import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import get_protocol_members
 
 import pytest
 
 from dev_org import cli, service
+from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org.commands import answer as answer_command
 from dev_org.commands import status as status_module
+from dev_org.core.message_channel import MessageEvents
 from dev_org.state.models import Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.state.store import InMemoryStore, TaskStore
 
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
 
@@ -75,7 +82,9 @@ def _question(store: InMemoryStore, task: Task, *, text: str, mid: str = "msg-q1
     return event
 
 
-def _patch_log(monkeypatch: pytest.MonkeyPatch, store: InMemoryStore, sink: _Sink | None = None) -> None:
+def _patch_log(
+    monkeypatch: pytest.MonkeyPatch, store: InMemoryStore | SimpleNamespace, sink: _Sink | None = None
+) -> None:
     """Wire the answer command to a given log and delivery sink."""
     monkeypatch.setattr(service, "_durable_store", lambda: store)
     delivery = (lambda: sink) if sink is not None else _Sink
@@ -89,6 +98,12 @@ def fix_now(monkeypatch: pytest.MonkeyPatch) -> None:
     from dev_org.commands import answer as answer_module  # noqa: PLC0415 - a seam to the module under test
 
     monkeypatch.setattr(answer_module, "_now", lambda: NOW)
+
+
+@pytest.fixture(autouse=True)
+def as_the_operator(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Play the operator: a check run inside a delivery inherits its mark, which refuses ``answer``."""
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
 
 
 def _store_with_question(external_id: str = "15") -> tuple[InMemoryStore, Task]:
@@ -127,6 +142,37 @@ def test_answer_records_on_the_timeline_and_delivers_to_the_sink(
     recipient, payload, _mid = sink.delivered[0]
     assert recipient == "worker"
     assert "Use the card provider's own invoice product." in payload
+
+
+def test_answer_asks_only_for_tasks_and_message_events() -> None:
+    """The command never names the whole store; its contract is the two small ones (issue #2983)."""
+    nodes = list(ast.walk(ast.parse(inspect.getsource(answer_command))))
+    imported = {alias.name for node in nodes if isinstance(node, ast.ImportFrom) for alias in node.names}
+    named = {getattr(node, "id", None) or getattr(node, "attr", None) for node in nodes}
+    assert "TaskStore" in imported & named
+    assert "Store" not in imported | named
+
+    asked_for = get_protocol_members(answer_command.AnswerRecords)
+    assert asked_for == get_protocol_members(TaskStore) | get_protocol_members(MessageEvents)
+
+
+def test_a_question_is_answered_through_only_tasks_and_message_events(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A store offering only those operations is enough to put the answer on the timeline."""
+    full, task = _store_with_question()
+    operations = get_protocol_members(TaskStore) | get_protocol_members(MessageEvents)
+    narrow = SimpleNamespace(**{name: getattr(full, name) for name in operations})
+    assert not hasattr(narrow, "attempts_for_task")
+    assert not hasattr(narrow, "all_events")
+    _patch_log(monkeypatch, narrow)
+
+    assert cli.main(["answer", "15", "the card provider"]) == 0
+
+    answered = full.events_for_task(task.id)[-1]
+    assert answered.event_type == "task.answer"
+    assert answered.causation_id == "msg-q1"
+    assert answered.payload["text"] == "the card provider"
 
 
 def test_a_second_answer_threads_to_the_newest_still_open_question(
