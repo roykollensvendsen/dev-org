@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from dev_org import cli, service
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import cooperate as cooperate_command
 from dev_org.state.models import ClientSession, Task
 from dev_org.state.store import InMemoryStore
 
+_LIMIT = 10
 _TASK = Task(
     id="t-GH-7", organization_id="o-1", project_id="p-1", external_id="7", title="a task", priority="P1"
 )
@@ -34,6 +39,15 @@ _OPTIONS = {
     "--node-a": ("node_a", "node-one", "node-local"),
     "--node-b": ("node_b", "node-two", "node-local"),
 }
+
+
+def test_no_function_in_the_cooperate_command_is_over_ten() -> None:
+    """Counted as ``dev-org quality`` counts, each step stays small enough to change safely."""
+    path = Path(str(cooperate_command.__file__))
+    functions = PythonAdapter().read(path.parents[2], path).functions or ()
+    steps = {function.name: function.complexity or 0 for function in functions}
+    assert "cooperate" in steps
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
 
 
 def _session(session_id: str, role: str) -> ClientSession:
