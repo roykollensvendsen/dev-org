@@ -51,7 +51,7 @@ class LocalBoard:
         raise AssertionError(number)
 
     def branches(self) -> list[str]:
-        return ["main"]
+        return ["main", "solutions/easy"]
 
     def delete_branch(self, name: str) -> None:
         raise AssertionError(name)
