@@ -6,10 +6,14 @@ the function that chooses between them is split into small steps.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass, field
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import lifecycle
 from dev_org.core.lifecycle import CriterionEvidence, criterion_evidence
 
 TEXT = "The cart total includes shipping."
@@ -136,3 +140,12 @@ def test_each_kind_of_evidence_keeps_its_line(case: Case) -> None:
     answer = criterion_evidence(3, TEXT, **given)  # type: ignore[arg-type]
 
     assert answer == CriterionEvidence(n=3, text=TEXT, evidence=case.line)
+
+
+def test_the_evidence_steps_stay_within_complexity_ten() -> None:
+    """The document, the test's result and a pass are judged apart, and no function in the file is tangled."""
+    tree = ast.parse(pathlib.Path(lifecycle.__file__).read_text(encoding="utf-8"))
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+
+    assert {"_document_line", "_test_line", "_passed_line"} <= {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []
