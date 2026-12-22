@@ -42,7 +42,17 @@ if TYPE_CHECKING:
     from dev_org.agents.protocol import AgentAdapter
     from dev_org.core.handover import HandoverService
     from dev_org.state.models import Task
-    from dev_org.state.store import Store
+
+
+class MessageEvents(Protocol):
+    """The event operations the channel uses, and nothing else from the store."""
+
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log."""
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        """Every event recorded for a task, in order."""
+        ...
 
 
 class MessageSink(Protocol):
@@ -79,7 +89,7 @@ class MessageChannel:
     def __init__(
         self,
         *,
-        store: Store,
+        store: MessageEvents,
         inbox: MessageInbox | None = None,
         sink: MessageSink | None = None,
         handover: HandoverService | None = None,
@@ -376,4 +386,4 @@ class MessageChannel:
         )
 
 
-__all__ = ["MessageChannel", "MessageSink"]
+__all__ = ["MessageChannel", "MessageEvents", "MessageSink"]
