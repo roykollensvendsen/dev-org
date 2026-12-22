@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import pathlib
 import subprocess
@@ -16,7 +17,7 @@ from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
 #: The opt-in that lets a test start a real engine (tests/conftest.py). The
 #: gates are never that opt-in: a check must start no engine and spend no
@@ -55,6 +56,19 @@ def check(args: argparse.Namespace) -> int:
     """
     del args
     service._install_hooks()
+    gates = _gates()
+    with (
+        _trace_kept(service.CONFIG_DIR / "follow.jsonl"),
+        tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
+    ):
+        gate_env = gate_environment(os.environ, pathlib.Path(home))
+        notes = [_run_gate(gate, gate_env) for gate in gates]
+        print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
+    return 0
+
+
+def _gates() -> list[str]:
+    """The checks to run, in order; the test suite comes last, and only outside pytest."""
     gates = ["uv run ruff check . && uv run ruff format --check .", "uv run mypy src"]
     # A contract changed without a raised version, or a raised major a consumer
     # still names, is refused here as in CI (MOD-R4, issue #1463); the
@@ -86,61 +100,73 @@ def check(args: argparse.Namespace) -> int:
             "mkdir -p .devorg && uv run pytest -q "
             f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
         )
-    trace = service.CONFIG_DIR / "follow.jsonl"
-    backup: pathlib.Path | None = None
-    had_trace = trace.exists()
-    if had_trace:
-        # Copy the live trace aside (not rename) so a delivery that appends
-        # to the original path during the check keeps its rows; the restore
-        # below merges the backup with any rows appended meanwhile (issue
-        # #167). Renaming would leave the live path open to the delivery,
-        # which recreates it, and restoring the backup over it would drop
-        # the rows appended during the check. Each check's backup has a name
-        # of its own and is taken under the trace's lock (issue #2076).
-        try:
-            backup = trace_file.back_up(trace)
-        except OSError:
-            backup = None  # a copy failure leaves the live trace untouched
-    home = tempfile.TemporaryDirectory(prefix="dev-org-check-")
+    return gates
+
+
+@contextlib.contextmanager
+def _trace_kept(trace: pathlib.Path) -> Iterator[None]:
+    """Copy the live progress log aside, and merge it back on every way out."""
+    backup = _backed_up(trace)
     try:
-        gate_env = gate_environment(os.environ, pathlib.Path(home.name))
-        notes: list[str] = []
-        for gate in gates:
-            result = subprocess.run(  # noqa: S602
-                gate, shell=True, capture_output=True, text=True, check=False, env=gate_env
-            )
-            if result.returncode:
-                # Name the gate and print what it said. Without this the
-                # caller saw only "one of the gates exited non-zero", and on
-                # 14 December every failed delivery and every red GitHub run
-                # had to be rerun by hand to learn which test failed.
-                print(_failure_text(gate, result.stdout, result.stderr))  # noqa: T201
-                raise failed(
-                    "the checks failed",
-                    why=f"the gate `{gate}` exited {result.returncode}",
-                    next_step="read the gate's output above",
-                )
-            # A captured gate's output is discarded on success, but the seed the
-            # suite prints is what replays a shuffle that later fails: without
-            # it, "pytest --randomly-seed=N" has no N. Echo just that line so
-            # the CI log and a delivery's report carry it (t-GH-836).
-            seed_line = _captured_seed(result.stdout)
-            replay = _group_replay(seed_line)
-            if replay:
-                # In a group the seed alone cannot be rerun: the splits and the
-                # group number decide which tests ran. Print one command that
-                # carries all three, so a cited failing group replays exactly
-                # (t-GH-841).
-                print(replay)  # noqa: T201
-            elif seed_line:
-                print(seed_line)  # noqa: T201
-            notes.append(left_out_note(gate, result.stdout))
-        print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
-        return 0
+        yield
     finally:
-        home.cleanup()
-        if had_trace and backup is not None and backup.exists():
+        if backup is not None and backup.exists():
             trace_file.merge_back(backup, trace)
+
+
+def _backed_up(trace: pathlib.Path) -> pathlib.Path | None:
+    """A copy of the trace for this check alone, or None when there is none to copy.
+
+    The live trace is copied (not renamed) so a delivery that appends to the
+    original path during the check keeps its rows; the restore merges the
+    backup with any rows appended meanwhile (issue #167). Renaming would leave
+    the live path open to the delivery, which recreates it, and restoring the
+    backup over it would drop the rows appended during the check. Each check's
+    backup has a name of its own and is taken under the trace's lock (issue
+    #2076).
+    """
+    if not trace.exists():
+        return None
+    try:
+        return trace_file.back_up(trace)
+    except OSError:
+        return None  # a copy failure leaves the live trace untouched
+
+
+def _run_gate(gate: str, env: dict[str, str]) -> str:
+    """Run one gate and return its note on tests left out; a failed gate raises."""
+    result = subprocess.run(  # noqa: S602
+        gate, shell=True, capture_output=True, text=True, check=False, env=env
+    )
+    if result.returncode:
+        # Name the gate and print what it said. Without this the caller saw
+        # only "one of the gates exited non-zero", and on 14 December every
+        # failed delivery and every red GitHub run had to be rerun by hand to
+        # learn which test failed.
+        print(_failure_text(gate, result.stdout, result.stderr))  # noqa: T201
+        raise failed(
+            "the checks failed",
+            why=f"the gate `{gate}` exited {result.returncode}",
+            next_step="read the gate's output above",
+        )
+    _print_seed(result.stdout)
+    return left_out_note(gate, result.stdout)
+
+
+def _print_seed(stdout: str) -> None:
+    """Print what replays a passed gate's shuffle, when the gate shuffled any tests.
+
+    A captured gate's output is discarded on success, but the seed the suite
+    prints is what replays a shuffle that later fails: without it, "pytest
+    --randomly-seed=N" has no N. Just that line is echoed so the CI log and a
+    delivery's report carry it (t-GH-836). In a group the seed alone cannot be
+    rerun: the splits and the group number decide which tests ran. One command
+    then carries all three, so a cited failing group replays exactly (t-GH-841).
+    """
+    seed_line = _captured_seed(stdout)
+    line = _group_replay(seed_line) or seed_line
+    if line:
+        print(line)  # noqa: T201
 
 
 def gate_environment(base: Mapping[str, str], home: pathlib.Path) -> dict[str, str]:
