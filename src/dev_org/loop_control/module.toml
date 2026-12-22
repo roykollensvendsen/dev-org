@@ -22,3 +22,7 @@ uses = [
     "dev_org.state.generations",
     "dev_org.workspace_wiring",
 ]
+
+# Who looks after loop control: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
