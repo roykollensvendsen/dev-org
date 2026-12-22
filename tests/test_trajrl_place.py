@@ -44,7 +44,7 @@ SETTINGS = {
 
 FAKE = '''#!/usr/bin/env python3
 """Keep machines as folders; the room script is played by a clone, a commit and a bundle."""
-import json, os, pathlib, shutil, signal, subprocess, sys, time
+import base64, json, os, pathlib, shutil, signal, subprocess, sys, time
 
 here = pathlib.Path(__file__).parent
 rooms = here / "rooms"
@@ -84,6 +84,12 @@ elif command == "rm":
     shutil.rmtree(rooms / rest[0])
 elif command == "cp":
     shutil.copy(place(rest[0]), place(rest[1]))
+elif command == "egress":
+    print((here / "egress.json").read_text())
+elif command == "exec" and (here / "said").exists():
+    if any("tail -c" in word for word in rest):
+        print(json.dumps({"stdout": base64.b64encode((here / "said").read_bytes()).decode()}))
+        sys.exit(1)
 elif command == "exec" and "room.sh" in rest:
     if (here / "stop").exists():
         os.kill(int((here / "stop").read_text()), signal.SIGTERM)
@@ -557,7 +563,7 @@ def test_a_model_key_others_can_read_is_refused_by_its_path(
 # -- the setup script itself, run for real with fake installers (issue #2897) ----------------
 
 #: The system's own programs the setup script may use here; nothing else is on its path.
-SYSTEM = ("bash", "cat", "chmod", "cp", "env", "git", "mkdir", "sed", "sh", "tail", "timeout", "tr")
+SYSTEM = ("bash", "cat", "chmod", "cp", "env", "git", "mkdir", "sed", "sh", "tail", "tr")
 #: What only root, a network or time could do, played by a line of shell.
 PLAYED = {
     "id": "exit 0",
@@ -565,6 +571,8 @@ PLAYED = {
     "install": "exec cp in.bundle mandate.md home/",
     "setsid": "exit 0",
     "sleep": "exit 0",
+    "getent": "exit 0",
+    "timeout": 'case "$*" in */dev/tcp/*) exit 0 ;; esac; shift; exec "$@"',
 }
 #: An installer that says what a real one says, and leaves no program.
 BROKEN = r"""printf '######  60.0%%\r###### 100.0%%\n' >&2
@@ -595,6 +603,10 @@ class _Room:
     def _program(self, path: pathlib.Path, text: str) -> None:
         path.write_text(f"#!/bin/sh\n{text}\n")
         path.chmod(0o755)
+
+    def play(self, program: str, line: str) -> None:
+        """Let the machine answer ``program`` with a line of shell."""
+        self._program(self.bin / program, line)
 
     def installer(self, script: str, program: str, text: str, *, fails_first: bool = False) -> None:
         """Serve an installer that puts ``program`` in the home folder, perhaps only the second time."""
@@ -636,11 +648,17 @@ class _Room:
         return ExecResult(exit_code=done.returncode, timed_out=False, output_tail=done.stdout)
 
 
-def _deliver_in(room: _Room, tmp_path: pathlib.Path, events: list[dict[str, object]]) -> pathlib.Path:
+def _deliver_in(
+    room: _Room,
+    tmp_path: pathlib.Path,
+    events: list[dict[str, object]],
+    sandbox: trajrl_adapter.TrajrlAdapter | None = None,
+) -> pathlib.Path:
     """Deliver one issue with the real runner, its engine set up by the real script."""
     checkout = tmp_path / "hub"
     _checkout(checkout)
     engine = _engine(FakeSandbox(run=room.run))
+    engine.sandbox = sandbox or engine.sandbox
     engine.command = ("bash", sandbox_room.ROOM_FILE, "engy/model", "engy", "https://model.example", "30")
     engine.files = RoomFiles(
         written={sandbox_room.KEY_FILE: KEY, sandbox_room.ROOM_FILE: sandbox_room.ROOM_SCRIPT}
@@ -653,6 +671,36 @@ def _deliver_in(room: _Room, tmp_path: pathlib.Path, events: list[dict[str, obje
     return checkout
 
 
+def _recorded_error(events: list[dict[str, object]]) -> str:
+    """The reason in the one engine failure the delivery recorded."""
+    [recorded] = [event for event in events if event["event_type"] == "session.engine_error"]
+    payload = recorded["payload"]
+    assert isinstance(payload, dict)
+    return str(payload["error"])
+
+
+@pytest.mark.parametrize(
+    ("program", "line", "lacks"),
+    [
+        ("getent", "exit 2", "look up"),
+        ("timeout", 'case "$*" in */dev/tcp/*) exit 124 ;; esac; shift; exec "$@"', "reach"),
+    ],
+)
+def test_a_machine_with_no_internet_is_named_in_the_record_before_any_installer_runs(
+    tmp_path: pathlib.Path, program: str, line: str, lacks: str
+) -> None:
+    room = _Room(tmp_path / "room")
+    room.play(program, line)
+    (room.bin / "git").unlink()
+    room.play("apt-get", f"echo apt-get >>{room.folder}/fetched")
+    events: list[dict[str, object]] = []
+    with pytest.raises(DeliveryError, match="no Internet on this machine"):
+        _deliver_in(room, tmp_path, events)
+    said = _recorded_error(events)
+    assert f"setup stopped: no Internet on this machine: it cannot {lacks} opencode.ai" in said
+    assert not (room.folder / "fetched").exists()
+
+
 @pytest.mark.parametrize(("script", "program"), [("install", "opencode"), ("install.sh", "uv")])
 def test_a_program_that_was_not_installed_is_named_in_the_record_with_the_installers_last_lines(
     tmp_path: pathlib.Path, script: str, program: str
@@ -662,10 +710,7 @@ def test_a_program_that_was_not_installed_is_named_in_the_record_with_the_instal
     events: list[dict[str, object]] = []
     with pytest.raises(DeliveryError, match=f"{program} does not answer --version"):
         _deliver_in(room, tmp_path, events)
-    [recorded] = [event for event in events if event["event_type"] == "session.engine_error"]
-    payload = recorded["payload"]
-    assert isinstance(payload, dict)
-    said = payload["error"]
+    said = _recorded_error(events)
     assert f"setup stopped: {program} does not answer --version after two installs" in said
     assert "(installer exit 4, --version exit 127). The installer's last lines:\nno space left" in said
     assert f"{program}: command not found" in said

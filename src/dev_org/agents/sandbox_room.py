@@ -59,6 +59,24 @@ model=$1 provider=$2 upstream=$3 seconds=$4
 cd /root
 chmod 700 /root
 chmod 600 model.key
+# Stop unless the machine can look up and reach the host $1. A machine that has just started may
+# need a moment, so it is asked three times. Nothing is installed yet, so curl may be missing.
+need_internet() {
+    local host=$1 try lacks
+    for try in 1 2 3; do
+        if ! timeout 10 getent ahosts "$host" >/dev/null 2>&1; then
+            lacks="look up $host"
+        elif ! timeout 10 bash -c 'exec 3<>"/dev/tcp/$0/443"' "$host" >/dev/null 2>&1; then
+            lacks="reach $host"
+        else
+            return 0
+        fi
+        [ "$try" -eq 3 ] || sleep 5
+    done
+    echo "setup stopped: no Internet on this machine: it cannot $lacks"
+    exit 1
+}
+need_internet opencode.ai
 command -v git >/dev/null && command -v curl >/dev/null || {
     apt-get update -qq && apt-get install -y -qq git curl python3 ca-certificates
 }
