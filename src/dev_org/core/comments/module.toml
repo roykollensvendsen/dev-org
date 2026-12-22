@@ -11,3 +11,7 @@ uses = [
     "dev_org.core.slice_parser",
     "dev_org.core.verdicts",
 ]
+
+# Who looks after the comment writers: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
