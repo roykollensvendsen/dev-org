@@ -11,6 +11,8 @@ conflict with main (issue #2763), an issue skipped for the same reason again and
 behind one that cannot merge (epic #1605). It checks its rules on every merge
 pass over what the pass already knows, records a stall once a rule stays
 broken past its limit, and never changes a pull request on GitHub itself.
+A green pull request whose reviewer was asked to look again waits for that
+person, so it is not named as one nobody armed (issue #3043).
 It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here

@@ -283,10 +283,15 @@ class PassFacts:
 
 
 def _green_unarmed(snapshot: Mapping[str, object]) -> bool:
-    """Whether a green, mergeable, ready PR that nobody holds still waits without auto-merge."""
+    """Whether a green, mergeable, ready PR that nobody holds still waits without auto-merge.
+
+    A PR whose reviewer was asked to look again waits for that person, so the
+    merge gate rightly leaves it unarmed (issue #3043). One whose reviewer
+    could not be asked is still named: nobody knows it waits.
+    """
     if _checks(snapshot) not in _GREEN or _conflicted(snapshot) or _is_draft(snapshot):
         return False
-    return not (_held(snapshot) or snapshot.get("auto_merge_armed"))
+    return not any((_held(snapshot), snapshot.get("auto_merge_armed"), snapshot.get("review_asked")))
 
 
 def _pr_verdicts(snapshot: Mapping[str, object]) -> list[Broken]:
