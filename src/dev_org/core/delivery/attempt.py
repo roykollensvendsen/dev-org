@@ -40,7 +40,7 @@ from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, attempt_outcome
 from dev_org.core.module_scope import module_brief, refuse_strays
-from dev_org.core.slice_parser import try_command
+from dev_org.core.slice_parser import parse_issue, try_command
 from dev_org.core.workspace import rebase
 
 if TYPE_CHECKING:
@@ -185,6 +185,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         try:
             mandate = self._mandate(run, review_amendment)
             # The engine's budget leaves the local checks their measured time plus a margin (t-GH-931).
+            self._expect_tests(branch=run.branch, expected_files=parse_issue(run.issue_text).expected_files)
             run.budget, run.started = self._engine_work_budget_s(), time.monotonic()
             self._record_checks_time_reserve(task=task, attempt=attempt, external_id=external_id)
             run.commit = self.engine.deliver_issue(

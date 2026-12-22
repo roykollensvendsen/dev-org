@@ -6,9 +6,10 @@ import argparse
 import json
 import operator
 import os
+import pathlib
+import shutil
 import subprocess
 import time
-from typing import TYPE_CHECKING
 
 import pytest
 from tests.podman_needed import CONTAINER_MARK, needs_podman, podman_missing
@@ -16,11 +17,13 @@ from tests.test_delivery import _make_runner
 
 from dev_org import service
 from dev_org.attempts import run as attempt_run
+from dev_org.commands import check
+from dev_org.core.delivery import attempt
+from dev_org.core.delivery.checks import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_S, last_check_time_from
 from dev_org.runtime.check_box import BOX_FAILED, CheckBox
 
-if TYPE_CHECKING:
-    import pathlib
-
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+VIEW_TESTS = ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
 
 #: What hostile engine-written code would try; it writes what it got to the working copy.
 _ATTACK = """
@@ -198,3 +201,157 @@ def test_a_test_inside_the_box_can_tell_it_is_in_one(tmp_path: pathlib.Path) -> 
     done = _box(tmp_path)(f"test -e {CONTAINER_MARK}", cwd=_tree(tmp_path), env=os.environ, timeout=60)
 
     assert done.returncode == 0, done.stderr
+
+
+def _git(tree: pathlib.Path, *args: str) -> None:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "core.hooksPath=/dev/null"]
+    subprocess.run(["git", *identity, *args], cwd=tree, check=True, capture_output=True)
+
+
+def _delivered(tmp_path: pathlib.Path, *changed: str) -> pathlib.Path:
+    """A working copy with this repository's own declarations, and a branch `work` changing these files."""
+    tree = tmp_path / "delivered"
+    for file in (ROOT / "src").rglob("module.toml"):
+        copy = tree / file.relative_to(ROOT)
+        copy.parent.mkdir(parents=True)
+        shutil.copy(file, copy)
+    _git(tree, "init", "-b", "main")
+    _git(tree, "add", ".")
+    _git(tree, "commit", "-m", "start")
+    _git(tree, "checkout", "-b", "work")
+    for name in changed:
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text("changed = True\n")
+    _git(tree, "add", ".")
+    _git(tree, "commit", "--allow-empty", "-m", "work")
+    return tree
+
+
+def _suite_line(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, tree: pathlib.Path
+) -> tuple[str, dict[str, object]]:
+    """The test command `dev-org check` runs in the box a real delivery's own check starts, and the result."""
+    runner = _real_flow_runner(tmp_path, monkeypatch)
+    podman = tmp_path / "podman"
+    podman.write_text(f'#!/bin/sh\n[ "$1" = rm ] || printf "%s\\n" "$@" > {tmp_path}/line\n')
+    podman.chmod(0o755)
+    operator.attrgetter("check_runner")(runner).command = str(podman)
+    vars(runner)["_active_worktree"] = tree
+    result = operator.methodcaller("_verify", branch="work")(runner)
+    name = "DEVORG_CHECK_TESTS="
+    seen = [line for line in (tmp_path / "line").read_text().splitlines() if line.startswith(name)]
+    monkeypatch.setenv("DEVORG_CHECK_TESTS", seen[0].removeprefix(name))
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    return check._gates()[-1], result  # noqa: SLF001 - the command the box would run
+
+
+def test_a_change_in_the_views_folder_checks_only_that_folders_tests(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From the branch's changed files, through the sealed box, to the test command itself."""
+    tree = _delivered(tmp_path, "src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_new.py")
+
+    line, result = _suite_line(tmp_path, monkeypatch, tree)
+
+    assert line.partition("--junitxml=.devorg/junit.xml")[2].split() == VIEW_TESTS
+    assert result["tests"] == VIEW_TESTS
+
+
+@pytest.mark.parametrize("other", ["src/dev_org/service.py", "src/dev_org/tui/module.toml", "README.md"])
+def test_a_change_the_rule_cannot_narrow_checks_the_whole_suite(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, other: str
+) -> None:
+    """Code outside every module, a changed declaration, or no code at all."""
+    inside = [] if other == "README.md" else ["src/dev_org/tui/app.py"]
+    tree = _delivered(tmp_path, *inside)
+    with (tree / other).open("a") as file:
+        file.write("# changed\n")
+    _git(tree, "add", ".")
+    _git(tree, "commit", "-m", "more")
+
+    line, result = _suite_line(tmp_path, monkeypatch, tree)
+
+    assert line.endswith("--junitxml=.devorg/junit.xml")
+    assert result["tests"] == []
+
+
+def test_a_file_moved_out_of_no_module_checks_the_whole_suite(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old path counts too, as in CI."""
+    tree = _delivered(tmp_path, "src/dev_org/loose.py")
+    _git(tree, "branch", "-f", "main")
+    _git(tree, "mv", "src/dev_org/loose.py", "src/dev_org/tui/loose.py")
+    _git(tree, "commit", "-m", "move")
+
+    assert _suite_line(tmp_path, monkeypatch, tree)[1]["tests"] == []
+
+
+class _StoppedError(Exception):
+    """Ends the attempt where the engine would start."""
+
+
+def _engine_start(
+    tmp_path: pathlib.Path, *, expected: str, whole: int | None
+) -> tuple[str, dict[str, object]]:
+    """The budget a real attempt gives its engine for an issue expecting this file, and what it recorded."""
+    tree = _delivered(tmp_path, "src/dev_org/tui/app.py")
+    measured = {
+        "src/dev_org/tui/tests/test_a.py::test_a": 15,
+        "tests/test_tui_owns_its_folder.py::test_b": 5,
+        "tests/test_other.py::test_c": 80,
+    }
+    (tree / ".test_durations").write_text(json.dumps(measured))
+    runner, _double = _make_runner(tree)
+    budgets: list[str] = []
+    events: list[dict[str, object]] = []
+
+    class Engine:
+        def deliver_issue(self, *, budget: str, **_rest: object) -> str:
+            budgets.append(budget)
+            raise _StoppedError
+
+    vars(runner).update(
+        engine=Engine(), engine_budget_s=1800, last_check_time_s=whole, event_sink=events.append
+    )
+    ids = argparse.Namespace(id="t-1")
+    run = attempt._Run("GH-7", "t", {"body": f"## Expected files\n\n- {expected}\n"}, ids, ids, "work")  # noqa: SLF001
+    with pytest.raises(_StoppedError):
+        operator.methodcaller("_run_engine", run, "")(runner)
+    reserved = [e["payload"] for e in events if e["event_type"] == "delivery.checks_time_reserved"]
+    assert isinstance(reserved[0], dict)
+    return budgets[0], reserved[0]
+
+
+@pytest.mark.parametrize(("whole", "kept"), [(600, 120), (None, 96)])
+def test_the_time_kept_is_the_chosen_tests_share_of_the_measured_time(
+    tmp_path: pathlib.Path, whole: int | None, kept: int
+) -> None:
+    """The view's tests take a fifth of the suite, so the engine gets the other four fifths back."""
+    budget, record = _engine_start(tmp_path, expected="src/dev_org/tui/app.py", whole=whole)
+
+    assert record["tests"] == VIEW_TESTS
+    assert record["checks_time_s"] == kept
+    assert record["reserved_s"] == kept + CHECK_MARGIN_S
+    assert budget == f"{1800 - kept - CHECK_MARGIN_S}s"
+
+
+@pytest.mark.parametrize(("whole", "reserved"), [(600, 720), (None, CHECK_RESERVE_FALLBACK_S)])
+def test_a_change_outside_every_module_keeps_the_whole_suites_time(
+    tmp_path: pathlib.Path, whole: int | None, reserved: int
+) -> None:
+    """The kept time never shrinks for a check that runs everything."""
+    budget, record = _engine_start(tmp_path, expected="src/dev_org/service.py", whole=whole)
+
+    assert record["tests"] == []
+    assert budget == f"{1800 - reserved}s"
+
+
+def test_a_narrow_checks_time_is_never_read_as_the_whole_suites() -> None:
+    """The next delivery may run everything, so a short check's time must not stand for it."""
+
+    def line(seconds: int, tests: list[str]) -> str:
+        payload = {"checks_time_s": seconds, "tests": tests}
+        return json.dumps({"event_type": "delivery.checks_measured", "payload": payload})
+
+    assert last_check_time_from([line(600, []), line(90, VIEW_TESTS)]) == 600

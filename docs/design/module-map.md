@@ -454,6 +454,7 @@ dev_org.core.delivery
   -> dev_org.core.lifecycle [module]
   -> dev_org.core.live_sessions [module]
   -> dev_org.core.module_scope [module]
+  -> dev_org.core.module_tests [module]
   -> dev_org.core.processes [module]
   -> dev_org.core.refactor_evidence [module]
   -> dev_org.core.released_split [module]
