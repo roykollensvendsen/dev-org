@@ -3,7 +3,7 @@
 The table shows how long work spends in each stage on its way to a merge
 (CLI-R50). These tests pin every printed row, padding included, for complete,
 missing and malformed stage data, so checking the data and wording the rows
-can be separate steps without the table changing (issue #2788).
+can be separate steps without the table changing (issue #2788, issue #2840).
 """
 
 from __future__ import annotations
@@ -62,6 +62,22 @@ _MALFORMED = [
                 "Waiting for review  38s     1    GH-8, 24m 00s",
             ],
             id="complete",
+        ),
+        pytest.param(
+            [{"key": "merge", "median_seconds": 4320, "count_now": 3}],
+            [
+                "stage  median  now  oldest",
+                "merge  1h 12m  3    ",
+            ],
+            id="no label",
+        ),
+        pytest.param(
+            [{"key": "ready", "label": "Ready", "median_seconds": None, "count_now": 3}],
+            [
+                "stage  median   now  oldest",
+                "Ready  unknown  3    ",
+            ],
+            id="no median",
         ),
         pytest.param(
             [{}, {"key": "merge", "label": ""}, {"key": "ci", "count_now": 1234, "oldest": {}}],
