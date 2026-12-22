@@ -270,7 +270,7 @@ def test_a_remote_run_records_a_verified_head_and_the_node_in_evidence(
     # The node is attributed in the session-start evidence record (issue #201).
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    loop_tmux._record_session_start(  # noqa: SLF001 - direct test of the entry evidence
+    loop_tmux.record_session_start(  # direct test of the entry evidence
         {
             "task_id": "t-GH-201",
             "external_id": "GH-201",

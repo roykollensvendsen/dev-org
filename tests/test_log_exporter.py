@@ -333,7 +333,7 @@ def test_a_recorded_session_start_feeds_the_durable_store(tmp_path, monkeypatch)
     durable = _FakeDurable()
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: durable.write)
 
-    loop_tmux._record_session_start(  # noqa: SLF001 - direct helper test
+    loop_tmux.record_session_start(
         {
             "task_id": "t-GH-7",
             "attempt_id": "a-t-GH-7-run1",

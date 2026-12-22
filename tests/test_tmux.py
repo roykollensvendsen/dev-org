@@ -109,7 +109,7 @@ def test_apply_tmux_view_is_best_effort_and_silent_on_no_trace(tmp_path, monkeyp
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    loop_tmux._apply_tmux_view()  # noqa: SLF001 - direct helper test; no trace -> no-op
+    loop_tmux.apply_tmux_view()  # no trace -> no-op
     assert True  # reached without raising
 
 
@@ -296,7 +296,7 @@ def test_recorded_session_start_drives_a_row_on_a_cold_trace(tmp_path, monkeypat
     """
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
-    loop_tmux._record_session_start(_start())  # noqa: SLF001 - direct helper test
+    loop_tmux.record_session_start(_start())
 
     store = InMemoryStore()
     loaded = follow_trace.load_trace(tmp_path / "follow.jsonl", store)
@@ -344,7 +344,7 @@ def test_cold_start_delivery_opens_no_tmux_until_the_operator_asks(tmp_path, mon
     fake = FakeTmux()
     monkeypatch.setattr(loop_tmux, "TmuxSessions", lambda **kw: TmuxSessions(run=fake.run, **kw))
 
-    names = loop_tmux._apply_tmux_view(start=_start())  # noqa: SLF001 - direct helper test
+    names = loop_tmux.apply_tmux_view(start=_start())
 
     assert names == []
     assert fake.sessions == set()  # no devorg frame, no devorg-<task> session
