@@ -6,15 +6,22 @@ functions that draw them cannot change a bar, a line or a label unnoticed.
 
 from __future__ import annotations
 
+import ast
+import inspect
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
+from dev_org.agents.quality_python import complexity
 from dev_org.tui import stats_charts, stats_checks_chart
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import ModuleType
 
     from textual_plotext import PlotextPlot
+
+#: The highest complexity a function may have.
+LIMIT = 10
 
 Call = tuple[str, tuple[Any, ...], dict[str, Any]]
 
@@ -150,3 +157,20 @@ def _drawn(draw: Callable[..., None]) -> dict[str, dict[bool, list[Call]]]:
 def test_stage_and_check_charts_make_the_same_plot_calls() -> None:
     assert _drawn(stats_charts.draw_stages) == EXPECTED_STAGES
     assert _drawn(stats_checks_chart.draw_checks) == EXPECTED_CHECKS
+
+
+def _complexities(module: ModuleType) -> dict[str, int]:
+    """Every function in the module's file, methods and nested ones too, with its complexity."""
+    tree = ast.parse(inspect.getsource(module))
+    return {
+        f"{module.__name__}:{node.lineno} {node.name}": complexity(node)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def test_the_stage_and_check_charts_have_no_function_over_ten() -> None:
+    measured = _complexities(stats_charts) | _complexities(stats_checks_chart)
+    assert any(name.endswith(" draw_stages") for name in measured)
+    assert any(name.endswith(" draw_checks") for name in measured)
+    assert {name: n for name, n in measured.items() if n > LIMIT} == {}
