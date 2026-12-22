@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_delivery_entry import _entry, _RecordingRunner
 
 from dev_org import cli, hub_facts, loop_control
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import hub_checks
 from dev_org.core.delivery import DeliveryRefusal
 from dev_org.sinks import loop_journal
@@ -154,3 +156,14 @@ def test_dev_org_start_with_a_missing_check_starts_no_loop_and_exits_one(
     assert "identity" in out
     assert "GITHUB_APP_ID is missing from /cfg/keys.env" in out
     assert "give dev-org its id and key" in out
+
+
+def test_no_function_that_reads_or_refuses_on_the_hub_facts_is_over_complexity_ten() -> None:
+    """The refusal once did four jobs in one function; it may not grow back (issue #2717)."""
+    path = Path(hub_facts.__file__)
+    functions = PythonAdapter().read(path.parents[1], path).functions
+    assert functions, "the measure found no functions, so it proves nothing"
+    too_complex = {
+        function.name: function.complexity for function in functions if (function.complexity or 0) > 10
+    }
+    assert too_complex == {}
