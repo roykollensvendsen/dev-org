@@ -19,3 +19,7 @@ uses = [
     "dev_org.core.review_retry",
     "dev_org.core.unpicked_reason",
 ]
+
+# Who looks after the board loop: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
