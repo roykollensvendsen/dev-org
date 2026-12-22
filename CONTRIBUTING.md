@@ -114,6 +114,10 @@ serially or in parallel, and commit the file it writes:
 uv run pytest --store-durations --durations-path .test_durations
 ```
 
+You need not remember to look: `tests/test_durations_cover_the_suite.py` fails
+when more than a quarter of the test files have no recorded time, and names
+this command. A delivery that adds a few test files stays well inside that.
+
 A stale file only imbalances the groups; it never drops a test. Keep the file
 in the repository and update it in its own change, not inside a delivery that
 edits code.
