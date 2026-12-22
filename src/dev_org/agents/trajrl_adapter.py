@@ -41,6 +41,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -56,7 +57,6 @@ from dev_org.providers.trajrl import PinnedProgram, admit
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from decimal import Decimal
 
 #: Capabilities this adapter can actually drive. ``set_network`` and
 #: ``cost`` are honestly absent: TrajRL does not switch a running machine's
@@ -67,6 +67,9 @@ OFFERED = frozenset({"create", "describe", "exec", "put", "get", "end", "live"})
 #: How long one run may answer before the adapter gives up (the CLI's own
 #: default is two minutes; a driven job keeps its own budget from the spec).
 DEFAULT_TIMEOUT_S = 600
+
+#: How long TrajRL may take to name its prices, in seconds.
+PRICE_TIMEOUT_S = 60
 
 #: Root-absolute paths to the machine: where the bundle clone and results sit.
 ROOM_ROOT = "/work"
@@ -104,6 +107,17 @@ def _said(stdout: str) -> str:
         except ValueError, TypeError, AttributeError:
             return stdout
     return said.decode(errors="replace")
+
+
+def _price_of(size: str, listed: object) -> Decimal | None:
+    """The positive ``per_hour`` of ``size`` in ``trajrl sizes --json``'s list, or ``None``."""
+    rows = listed if isinstance(listed, list) else []
+    named = [row.get("per_hour") for row in rows if isinstance(row, dict) and row.get("name") == size]
+    try:
+        price = Decimal(str(named[0]))
+    except IndexError, InvalidOperation:
+        return None
+    return price if price.is_finite() and price > 0 else None
 
 
 def _machine_name(idempotency_key: str) -> str:
@@ -225,6 +239,15 @@ class TrajrlAdapter:
             return None
         data: object = json.loads(completed.stdout)
         return data
+
+    def hourly_price(self, size: str) -> Decimal | None:
+        """Dollars an hour TrajRL names for a machine of ``size`` now; ``None`` when it names none."""
+        self._admit()
+        try:
+            listed: object = json.loads(self._run("sizes", timeout_s=PRICE_TIMEOUT_S).stdout)
+        except RuntimeError, ValueError, OSError, subprocess.TimeoutExpired:
+            return None
+        return _price_of(size, listed)
 
     # -- SandboxIO contract ---------------------------------------------
 

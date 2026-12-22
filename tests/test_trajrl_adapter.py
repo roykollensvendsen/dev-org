@@ -254,6 +254,33 @@ def test_the_adapter_reports_trajrl_s_can_t_do_operations(fake):
         adapter.set_network(resource_id=room, network="allowlist", allow=["github.com"])
 
 
+# The price is TrajRL's own ----------------------------------------------------
+@pytest.mark.parametrize(
+    ("answer", "price"),
+    [
+        ('[{"name": "small", "per_hour": 0.04}]', Decimal("0.04")),
+        ('[{"name": "small"}]', None),
+        ("not json", None),
+        ("", None),
+    ],
+)
+def test_the_hourly_price_is_the_one_trajrl_names(tmp_path, answer, price):
+    """``trajrl sizes`` names the price; an answer without one is no price, never a guess."""
+    (tmp_path / "answer").write_text(answer)
+    program = tmp_path / "trajrl-prices"
+    program.write_text(f'#!/bin/sh\n[ "$*" = "sizes --json" ] && cat {tmp_path}/answer\n')
+    program.chmod(0o755)
+    assert TrajrlAdapter(TrajrlRun(program=pinned_for(program))).hourly_price("small") == price
+
+
+def test_a_failed_price_question_is_no_price(tmp_path):
+    """A program that fails, signed out for one, names no price."""
+    program = tmp_path / "trajrl-fails"
+    program.write_text("#!/bin/sh\nexit 1\n")
+    program.chmod(0o755)
+    assert TrajrlAdapter(TrajrlRun(program=pinned_for(program))).hourly_price("small") is None
+
+
 # The pin's own constructor refuses a malformed pin ---------------------------
 def test_a_pinned_digest_must_be_hex_sixty_four(fake):
     """A malformed pin is refused at build time, before any machine is driven."""
