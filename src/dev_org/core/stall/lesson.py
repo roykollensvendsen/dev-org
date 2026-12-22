@@ -40,6 +40,7 @@ _FILES: dict[str, tuple[str, ...]] = {
     "lane-on-closed-issue": ("src/dev_org/core/reconcile.py", "tests/test_reconcile.py"),
     "green-behind-blocker": ("src/dev_org/core/stall/relief.py", "tests/test_stall_relief.py"),
     "red-ready-pr": ("src/dev_org/core/ci_handback.py", "tests/test_ci_handback.py"),
+    "checks-unfinished": ("src/dev_org/core/ci_rerun.py", "tests/test_ci_rerun.py"),
     "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
 }
 

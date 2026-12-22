@@ -5,7 +5,8 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 ## What it is for
 
 The stall watch notices work that has stopped moving on the merge side: a
-green pull request nobody armed, a red one nobody handed back, an issue
+green pull request nobody armed, a red one nobody handed back, a ready one
+whose required checks never finish (issue #2723), an issue
 skipped for the same reason again and again, or a green pull request waiting
 behind one that cannot merge (epic #1605). It checks its rules on every merge
 pass over what the pass already knows, records a stall once a rule stays

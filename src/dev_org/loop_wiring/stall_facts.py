@@ -5,10 +5,12 @@ whether a pull request conflicts with main, so the stall watch, whose rules
 read both, never named a stuck one. This module reads them through the
 gateway's own reads, one pull request at a time, and adds them to the merge
 pass's snapshots under the names the watch reads: ``checks``, ``check_runs``,
-``conflict`` and ``hold``. The merge gates read none of those names.
+``conflict``, ``hold`` and ``unfinished_checks``. The merge gates read none of
+those names.
 
 A fact that cannot be read is left out, so no rule judges the pull request on
-it, and the others are still read.
+it, and the others are still read. ``checks_unread`` says that the unfinished
+checks are such a fact, so a failed read is not taken for checks that finished.
 
 The watch also names an attempt still recorded as running after its issue was
 closed. The attempts are read from the loop's own trace, and each one's issue
@@ -107,9 +109,16 @@ def _facts(
         facts["hold"] = True
     if _known(status):
         facts["conflict"] = status["state"] == "dirty"
+    facts.update(_unfinished_facts(status))
     if status:
         facts.update(_check_facts(status, _conclusions(snapshot, adapter)))
     return facts
+
+
+def _unfinished_facts(status: Mapping[str, object]) -> dict[str, object]:
+    """The required checks that have not finished, or that they could not be read this pass."""
+    names = status.get("unfinished_checks")
+    return {"unfinished_checks": names} if isinstance(names, list) else {"checks_unread": True}
 
 
 def _check_facts(status: Mapping[str, object], conclusions: Mapping[str, str]) -> dict[str, object]:

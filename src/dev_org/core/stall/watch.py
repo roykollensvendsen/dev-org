@@ -3,7 +3,8 @@
 On 18 Dec the supervisor found each stall by hand: a green PR nobody armed,
 a red PR nobody handed back, an issue skipped for the same reason again and
 again, a lane still running for a closed issue, a green PR waiting behind
-one in conflict (issue #1621). This watch checks those rules on every merge
+one in conflict (issue #1621). A ready PR whose required checks never finish
+is named too (issue #2723). This watch checks those rules on every merge
 pass, over the snapshots the pass already holds, never changes a PR, and
 writes ``flow.stalled`` once when a rule stays broken past its limit and
 ``flow.unstalled`` when it holds again. The open stalls are kept in a small
@@ -44,8 +45,14 @@ RED_READY_PR = "red-ready-pr"
 #: How long a ready PR may keep a failed required check before it is a stall.
 RED_READY_PR_LIMIT = timedelta(minutes=30)
 
+#: A ready PR whose required checks never finish is neither green nor red
+#: (issue #2723): a run hangs, or never starts, and no other rule names it.
+CHECKS_UNFINISHED = "checks-unfinished"
+
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
+    # CI stops a test group after 30 minutes, so an hour is never just a slow run
+    CHECKS_UNFINISHED: timedelta(minutes=60),
     RED_READY_PR: RED_READY_PR_LIMIT,
     GREEN_BEHIND_BLOCKER: timedelta(minutes=15),
     GREEN_NOT_ARMED: timedelta(minutes=10),
@@ -86,6 +93,8 @@ class Broken:
     started: str = ""
     #: The facts behind the rule could not be read this pass: remember, judge nothing.
     unread: bool = False
+    #: The commit the rule judges, when a new one starts the wait afresh.
+    head: str = ""
 
 
 @dataclass(frozen=True)
@@ -226,6 +235,22 @@ def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     return broken
 
 
+def _unfinished(snapshot: Mapping[str, object]) -> Broken | None:
+    """A ready PR nobody holds whose required checks have not all finished, naming those checks.
+
+    When the checks could not be read, what is remembered of the PR is kept as it is.
+    """
+    if _is_draft(snapshot) or _held(snapshot):
+        return None
+    if snapshot.get("checks_unread"):
+        return Broken(CHECKS_UNFINISHED, _pr(snapshot), unread=True)
+    names = snapshot.get("unfinished_checks")
+    if not isinstance(names, list) or not names:
+        return None
+    waiting, head = ", ".join(map(str, names)), str(snapshot.get("head_sha") or "")
+    return Broken(CHECKS_UNFINISHED, _pr(snapshot), check=waiting, error="not finished", head=head)
+
+
 @dataclass(frozen=True)
 class PassFacts:
     """What one merge pass knows that the rules read: its PRs, lanes, skip counts and clock."""
@@ -263,6 +288,11 @@ def _rule_red_ready(facts: PassFacts) -> list[Broken]:
     return red_ready_prs(facts.snapshots)
 
 
+def _rule_unfinished_checks(facts: PassFacts) -> list[Broken]:
+    """Ready PRs whose required checks have not finished (issue #2723)."""
+    return [b for b in map(_unfinished, facts.snapshots) if b is not None]
+
+
 def _rule_green_drafts(facts: PassFacts) -> list[Broken]:
     """Green drafts left unchanged too long (issue #1640)."""
     unchanged = green_draft.unchanged_green_drafts(facts.snapshots, facts.now)
@@ -289,6 +319,7 @@ def _rule_skipped_again(facts: PassFacts) -> list[Broken]:
 RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
     _rule_blocked_behind,
     _rule_red_ready,
+    _rule_unfinished_checks,
     _rule_green_drafts,
     _rule_pr_verdicts,
     _rule_closed_lanes,
@@ -319,12 +350,22 @@ def _due(item: Broken, age: timedelta) -> bool:
     return age >= LIMITS[item.rule]
 
 
+def _follow_head(item: Broken, entry: dict[str, object], now: datetime) -> None:
+    """Start the wait afresh when a new commit started new checks; a named stall stays as it is."""
+    if not item.head or entry.get("stalled"):
+        return
+    if entry.get("head", item.head) != item.head:
+        entry["since"] = now.isoformat()
+    entry["head"] = item.head
+
+
 def _newly_stalled(item: Broken, memory: dict[str, dict[str, object]], now: datetime) -> timedelta | None:
     """Remember a broken rule; answer its age when it has just become a stall, else None."""
     fresh: dict[str, object] = {"rule": item.rule, "subject": item.subject, "since": now.isoformat()}
     entry = memory.setdefault(_key(item), fresh)
     if item.blocker:
         entry["blocked_by"] = item.blocker
+    _follow_head(item, entry, now)
     age = now - datetime.fromisoformat(str(entry["since"]))
     if entry.get("stalled") or not _due(item, age):
         return None
