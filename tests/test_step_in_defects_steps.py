@@ -7,9 +7,14 @@ so splitting the function into steps keeps every answer.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.core.log import LogRecord
+from dev_org.core.report import defects as defects_module
 from dev_org.core.report.defects import (
     MISSING,
     Defect,
@@ -135,3 +140,12 @@ def test_anything_else_records_nothing_and_the_count_matches() -> None:
         (2, "second"),
         (3, "the old source"),
     ]
+
+
+def test_no_function_in_the_defect_record_is_over_complexity_ten() -> None:
+    """Telling the kinds apart, wording a defect and counting are separate, and none is tangled."""
+    tree = ast.parse(pathlib.Path(defects_module.__file__).read_text(encoding="utf-8"))
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+
+    assert "record_step_in_defects" in {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []
