@@ -27,6 +27,7 @@ from dev_org.tui.stats_charts import DRAWERS
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from rich.console import RenderableType
     from textual.app import ComposeResult
 
 OSLO = ZoneInfo("Europe/Oslo")
@@ -116,6 +117,42 @@ def ticks(start: datetime, hours: int) -> tuple[list[float], list[str]]:
             xs.append(i)
             labels.append(local.strftime("%d.%m") if step == DAY or local.hour == 0 else local.strftime("%H"))
     return xs, labels
+
+
+def chart_title(chart: int, window: str) -> str:
+    """The heading over a chart: its name and the time it covers."""
+    span = f"last {window[:-1]} h" if window != "7d" else "last 7 days"
+    return f"{CHARTS[chart]} - {span}, Oslo time"
+
+
+def _span(doc: dict[str, object]) -> tuple[datetime, int]:
+    """When the document's window starts, and how many hours it covers."""
+    return _when(doc.get("start")) or datetime.now(UTC), int(str(doc.get("hours", 24)))
+
+
+def _set_time_axis(plot: PlotextPlot, doc: dict[str, object]) -> None:
+    start, hours = _span(doc)
+    plot.plt.xticks(*ticks(start, hours))
+    plot.plt.xlim(0, hours)
+
+
+def draw_merges(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
+    """Merged pull requests: bars per hour, or the estimated rate."""
+    plt = plot.plt
+    merges: Any = doc.get("merges") if isinstance(doc.get("merges"), dict) else {}
+    per_hour = [int(n) for n in merges.get("per_hour", [])]
+    if not curve:
+        plt.bar([i + 0.5 for i in range(len(per_hour))], per_hour, label="merged in the hour", width=0.8)
+        plt.ylabel("merged")
+        return
+    start, hours = _span(doc)
+    times = [t for t in (_when(a) for a in merges.get("at", [])) if t]
+    xs, ys = rate_curve(times, start, hours)
+    plt.plot(xs, ys, marker="braille", label="merges per hour, estimated now")
+    avg = sum(per_hour) / max(hours, 1)
+    plt.hline(avg, "gray")
+    plt.ylim(0, max([*ys, avg, 1]) * 1.1)
+    plt.ylabel("per hour (line: average)")
 
 
 class StatsTab(Vertical, can_focus=True):
@@ -214,53 +251,27 @@ class StatsTab(Vertical, can_focus=True):
 
     def draw(self) -> None:
         """Draw the picked chart from the document of the picked window."""
-        window = WINDOWS[self.window]
-        doc = self.docs.get(window)
         # A read that ends after the tab's children are gone has nothing to draw on.
         if not self.query("#plot") or not self.query("#stats_note"):
             return
+        window = WINDOWS[self.window]
+        doc = self.docs.get(window)
         note = self.query_one("#stats_note", Static)
         if doc is None:
             note.update("Reading the stats...")
             return
         plot = self.query_one("#plot", PlotextPlot)
         plot.display = True
-        plt = plot.plt
-        plt.clear_figure()
-        span = f"last {window[:-1]} h" if window != "7d" else "last 7 days"
-        plt.title(f"{CHARTS[self.chart]} - {span}, Oslo time")
-        draw = DRAWERS.get(self.chart)
-        if not doc or TIMED_OUT in doc or (draw is None and self.chart != 0):
-            note.update(empty_note(doc))
-        elif self.chart == 0:
-            self._draw_merges(plot, doc)
-            note.update(stats_box.panel(doc))
-        elif draw is not None:
-            draw(plot, doc, curve=self.curve)
-            hours = int(str(doc.get("hours", 24)))
-            xs_t, labels = ticks(_when(doc.get("start")) or datetime.now(UTC), hours)
-            plt.xticks(xs_t, labels)
-            plt.xlim(0, hours)
-            note.update(stats_box.panel(doc))
+        plot.plt.clear_figure()
+        plot.plt.title(chart_title(self.chart, window))
+        note.update(self._draw_chart(plot, doc))
         plot.refresh()
 
-    def _draw_merges(self, plot: PlotextPlot, doc: dict[str, object]) -> None:
-        plt = plot.plt
-        hours = int(str(doc.get("hours", 24)))
-        start = _when(doc.get("start")) or datetime.now(UTC)
-        merges: Any = doc.get("merges") if isinstance(doc.get("merges"), dict) else {}
-        per_hour = [int(n) for n in merges.get("per_hour", [])]
-        if self.curve:
-            times = [t for t in (_when(a) for a in merges.get("at", [])) if t]
-            xs, ys = rate_curve(times, start, hours)
-            plt.plot(xs, ys, marker="braille", label="merges per hour, estimated now")
-            avg = sum(per_hour) / max(hours, 1)
-            plt.hline(avg, "gray")
-            plt.ylim(0, max([*ys, avg, 1]) * 1.1)
-            plt.ylabel("per hour (line: average)")
-        else:
-            plt.bar([i + 0.5 for i in range(len(per_hour))], per_hour, label="merged in the hour", width=0.8)
-            plt.ylabel("merged")
-        xs_t, labels = ticks(start, hours)
-        plt.xticks(xs_t, labels)
-        plt.xlim(0, hours)
+    def _draw_chart(self, plot: PlotextPlot, doc: dict[str, object]) -> RenderableType:
+        """Draw the picked chart when there is one to draw, and return the note beside it."""
+        drawer = draw_merges if self.chart == 0 else DRAWERS.get(self.chart)
+        if drawer is None or not doc or TIMED_OUT in doc:
+            return empty_note(doc)
+        drawer(plot, doc, curve=self.curve)
+        _set_time_axis(plot, doc)
+        return stats_box.panel(doc)
