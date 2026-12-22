@@ -17,19 +17,18 @@ next, so the measure, the history and the grooming all live here.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
 - `upward.py`: lists each import that points up a layer, by file and line.
 - `sublevels.py`: the sub-levels inside one layer, and its imports that point up the module map's order.
-- `stability.py`: how stable and abstract each module is, and where the stable-depends principle breaks,
-  and which much used modules also change often.
+- `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `groom.py`: files and closes the cleanup issues from the worst graded finding.
-- `module.toml`: the module's `uses`, which only the architecture test may widen.
+- `module.toml`: what the folder may import, and that this page is its guide.
 
 ## How a measurement becomes a grade and a history
 
-1. An adapter of `agents` reads each file and gives language facts (its ``uses`` are in `module.toml`).
+1. An adapter of `agents` reads each file and gives language facts.
 2. `measure.py` tallies functions, sizes, imports and coverage into one document of modules, layers and the system.
-3. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, the worst left out when unmeasured.
-4. `measure.py` appends the whole document to the history file, and `history.py` reads it back small.
+3. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, unmeasured ones left out.
+4. `history.py` keeps a small record of each commit; `keep_document` in `measure.py` keeps the newest whole documents.
 5. `groom.py` takes the worst graded measure and files a cleanup issue for it, or closes one whose finding is gone.
 
 ## What it may use
