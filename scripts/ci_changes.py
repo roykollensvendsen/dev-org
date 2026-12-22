@@ -6,11 +6,11 @@ files and pipes them here, with the event name as the one argument; this
 script prints the job's outputs, one `name=value` line each:
 
 - `code`: the full groups run. True when something that can affect running
-  code lies outside every declared module, or when a module the change can
-  reach names no tests. A change to the workflow itself counts, so a CI change
-  is always checked by the full CI.
+  code belongs to no declared module, or when a module the change can reach
+  names no tests. A test belongs to every module that names it. A change to
+  the workflow itself counts, so a CI change is always checked by the full CI.
 - `docs`: some file is neither code nor test.
-- `folders` and `tests`: on a pull request whose code all lies inside declared
+- `folders` and `tests`: on a pull request whose code all belongs to declared
   modules, the folders and the named tests of those modules and of every module
   that uses them, directly or through others. Both are empty when `code` is
   true or no code changed.

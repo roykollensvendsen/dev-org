@@ -108,6 +108,49 @@ def test_a_part_of_a_module_runs_the_tests_of_the_whole_and_its_users(modules: l
     assert result["tests"] == "tests/test_deep.py tests/test_log.py tests/test_report.py"
 
 
+def test_a_module_and_its_named_test_changed_together_run_its_own_and_its_users_tests(
+    modules: list[Any],
+) -> None:
+    result = _classify("src/dev_org/log/x.py", "tests/test_log.py", modules=modules)
+    assert result == {
+        "code": "false",
+        "docs": "false",
+        "folders": "src/dev_org/log src/dev_org/report",
+        "tests": "tests/test_log.py tests/test_report.py",
+    }
+
+
+@pytest.mark.parametrize("changed", ["tests/shared/test_a.py", "tests/shared/deep/test_b.py"])
+def test_a_changed_test_in_a_named_folder_touches_every_module_that_names_it(
+    tmp_path: Path, changed: str
+) -> None:
+    _module(tmp_path, "one", [], ["tests/shared"])
+    _module(tmp_path, "two", [], ["tests/shared", "tests/test_two.py"])
+    _module(tmp_path, "user", ["dev_org.two"], ["tests/test_user.py"])
+    _module(tmp_path, "apart", [], ["tests/test_apart.py"])
+    declared = _ci_changes.read_modules(tmp_path)
+    result = _classify(changed, modules=declared)
+    assert result["folders"] == "src/dev_org/one src/dev_org/two src/dev_org/user"
+    assert result["tests"] == "tests/shared tests/test_two.py tests/test_user.py"
+
+
+def test_a_changed_test_inside_one_module_also_touches_another_that_names_it(tmp_path: Path) -> None:
+    inside = "src/dev_org/one/tests/test_a.py"
+    _module(tmp_path, "one", [], ["src/dev_org/one/tests"])
+    _module(tmp_path, "two", [], [inside, "tests/test_two.py"])
+    result = _classify(inside, modules=_ci_changes.read_modules(tmp_path))
+    assert result["folders"] == "src/dev_org/one src/dev_org/two"
+
+
+def test_an_unnamed_test_or_a_push_to_main_still_runs_the_whole_suite(modules: list[Any]) -> None:
+    """A name that only begins like a named test is not that test."""
+    named = ["src/dev_org/log/x.py", "tests/test_log.py"]
+    for unnamed in ("tests/test_nobody.py", "tests/test_log.pyi", "tests/test_log_more.py"):
+        assert _classify(unnamed, modules=modules) == WHOLE_SUITE
+        assert _classify(*named, unnamed, modules=modules) == WHOLE_SUITE
+    assert _classify(*named, event="push", modules=modules) == WHOLE_SUITE
+
+
 def test_a_pull_request_in_the_view_runs_only_its_tests_today() -> None:
     assert _classify(*VIEW_FILES, "README.md") == {
         "code": "false",
