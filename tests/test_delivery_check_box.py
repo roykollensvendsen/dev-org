@@ -9,6 +9,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -257,6 +258,27 @@ def test_a_change_in_the_views_folder_checks_only_that_folders_tests(
 
     assert line.partition("--junitxml=.devorg/junit.xml")[2].split() == VIEW_TESTS
     assert result["tests"] == VIEW_TESTS
+
+
+def test_a_module_and_its_named_test_changed_together_check_the_same_tests_as_ci(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The view names a test in the shared folder; CI's own script and the box agree on it (issue #3021)."""
+    changed = ["src/dev_org/tui/app.py", "tests/test_tui_owns_its_folder.py"]
+    tree = _delivered(tmp_path, *changed)
+    in_ci = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/ci_changes.py"), "pull_request"],
+        input="\n".join(changed),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    line, result = _suite_line(tmp_path, monkeypatch, tree)
+
+    assert result["tests"] == VIEW_TESTS
+    assert line.partition("--junitxml=.devorg/junit.xml")[2].split() == VIEW_TESTS
+    assert f"tests={' '.join(VIEW_TESTS)}" in in_ci.stdout.splitlines()
 
 
 @pytest.mark.parametrize("other", ["src/dev_org/service.py", "src/dev_org/tui/module.toml", "README.md"])
