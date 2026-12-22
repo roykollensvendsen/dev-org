@@ -16,7 +16,7 @@ from dev_org.core.merge import (
     review_summary,
 )
 from dev_org.core.merge_pass import hold_for_likeness, waiting_text
-from dev_org.core.pr_risk import decided_risk
+from dev_org.core.pr_risk import decided_risk, deciding_rule
 from dev_org.core.protected_paths import any_protected
 
 if TYPE_CHECKING:
@@ -159,6 +159,7 @@ def _merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
             {
                 **raw,
                 "risk": decided_risk(paths, labels, str(raw.get("body") or "")),
+                "risk_rule": deciding_rule(paths, labels, str(raw.get("body") or "")),
                 "protected": bool(any_protected(paths)),
                 "review_present": review_present,
                 "approvals": approvals,
