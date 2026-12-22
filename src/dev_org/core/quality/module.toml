@@ -1,0 +1,15 @@
+# The code-quality measure (issue #2757, docs/design/module-map.md): it grades
+# each module from its source text, keeps the history of those grades and names
+# the jobs a module holds. The engine contract gives it the language facts it
+# measures from, the runner reads git, and the state layer names its folders.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses; the module's own parts are always
+# allowed.
+
+[module]
+name = "dev_org.core.quality"
+uses = [
+    "dev_org.agents:engine@1",
+    "dev_org.core.runner",
+    "dev_org.state.forms",
+]
