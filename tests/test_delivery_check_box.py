@@ -10,6 +10,7 @@ import pathlib
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from tests.podman_needed import CONTAINER_MARK, needs_podman, podman_missing
@@ -18,6 +19,7 @@ from tests.test_delivery import _make_runner
 from dev_org import service
 from dev_org.attempts import run as attempt_run
 from dev_org.commands import check
+from dev_org.core import processes
 from dev_org.core.delivery import attempt
 from dev_org.core.delivery.checks import CHECK_MARGIN_S, CHECK_RESERVE_FALLBACK_S, last_check_time_from
 from dev_org.runtime.check_box import BOX_FAILED, CheckBox
@@ -355,3 +357,20 @@ def test_a_narrow_checks_time_is_never_read_as_the_whole_suites() -> None:
         return json.dumps({"event_type": "delivery.checks_measured", "payload": payload})
 
     assert last_check_time_from([line(600, []), line(90, VIEW_TESTS)]) == 600
+
+
+@needs_podman
+def test_a_check_in_the_box_is_found_by_its_attempt_and_ended(tmp_path: pathlib.Path) -> None:
+    """A closed issue's checks are ended from outside the box, by the mark they carry (issue #3004)."""
+    attempt = "a-t-GH-2953-boxed"
+    tree, box = _tree(tmp_path), _box(tmp_path)
+    env = os.environ | processes.check_mark(attempt)
+    with ThreadPoolExecutor(1) as pool:
+        check = pool.submit(box, "sleep 50", cwd=tree, env=env, timeout=60)
+        deadline = time.monotonic() + 30
+        while not (found := processes.attempt_processes(attempt)) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert found
+        for pid in found:
+            processes.kill(pid)
+        assert check.result(timeout=20).returncode != 0

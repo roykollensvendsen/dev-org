@@ -251,14 +251,15 @@ class StaleStopMarkerReconciler(Reconciler):
 
 
 class AttemptOnClosedIssueReconciler(Reconciler):
-    """End the engine of an attempt whose issue has closed (BOARD-R42, issue #2760).
+    """End the work of an attempt whose issue has closed (BOARD-R42, issues #2760 and #3004).
 
     ``lanes`` are the running attempts, each with its issue's state, as the
     stall watch reads them; ``None`` means they could not be read, and then
-    nothing is ended. ``processes`` finds one attempt's engine processes and
-    ``kill`` ends one. The delivery then ends as after any engine that died,
-    and its commits stay on their branch. An attempt past its engine's turn
-    has no process left and ends by itself, so it is not listed.
+    nothing is ended. ``processes`` finds one attempt's processes, its engine
+    or its local checks, and ``kill`` ends one. The delivery then ends as after
+    any engine that died, or at the ended check, and its commits stay on their
+    branch. An attempt between those steps has no process to end; the next
+    round looks again, so it is not listed.
     """
 
     kind = "attempt_on_closed_issue"
@@ -276,7 +277,7 @@ class AttemptOnClosedIssueReconciler(Reconciler):
         self.kill = kill
 
     def list_leftover(self) -> list[Leftover]:
-        """Return every attempt whose engine still works on a closed issue."""
+        """Return every attempt whose engine or checks still work on a closed issue."""
         closed = [lane for lane in self.lanes if str(lane.get("issue_state") or "").lower() == "closed"]
         return [
             Leftover(kind=self.kind, id=str(lane["attempt"]), detail=f"issue #{lane['issue']} is closed")
@@ -285,7 +286,7 @@ class AttemptOnClosedIssueReconciler(Reconciler):
         ]
 
     def repair(self, leftover: Leftover) -> None:
-        """End the attempt's engine processes."""
+        """End the attempt's engine and check processes."""
         for process_id in self.processes(leftover.id):
             self.kill(process_id)
 

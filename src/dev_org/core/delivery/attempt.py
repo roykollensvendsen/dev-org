@@ -252,7 +252,11 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
         verify = partial(
-            self._verify, branch=branch, external_id=run.external_id, try_it=try_command(run.issue_text)
+            self._verify,
+            branch=branch,
+            external_id=run.external_id,
+            try_it=try_command(run.issue_text),
+            attempt_id=attempt.id,
         )
         first = verify()
         now = time.monotonic()
