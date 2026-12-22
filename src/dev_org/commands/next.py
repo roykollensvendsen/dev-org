@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
 from dev_org.core import board as board_core
+from dev_org.core import loop_handover
 
 if TYPE_CHECKING:
     import argparse
@@ -70,11 +71,24 @@ def _in_flight(issues: list[BoardIssue], store: IssueRecords | None) -> dict[str
     return in_flight
 
 
+def _running_loop() -> bool:
+    """Whether a live loop now holds the picking lease, so one is running and picks."""
+    return loop_handover.holder() is not None
+
+
 def _loop_state(*, board_ok: bool) -> cli_view.Loop:
     """What the loop is doing: the same reading ``status`` makes."""
     if not board_ok:
         return cli_view.Loop(state="paused", at=_now(), cause="the board cannot be reached")
     if loop_control.STOP_MARKER.exists():
+        # A stop marker usually means the loop is stopped. But a loop that is
+        # draining releases its picking lease so the new loop can claim it at
+        # once, and a stop marker still present at that moment names a loop
+        # that is handing over to one that already runs (t-GH-1200). When a
+        # live loop holds the lease, the pick happens at that loop's next
+        # look, so read the loop as running rather than stopped.
+        if _running_loop():
+            return cli_view.Loop(state="running")
         return cli_view.Loop(state="stopped", at=_now())
     return cli_view.Loop(state="running")
 
@@ -128,6 +142,41 @@ def _when(loop: cli_view.Loop) -> str:
     return "when the loop starts again"
 
 
+def _waits_on_runner(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | None:
+    """The in-flight delivery whose lane files overlap this issue's, if any.
+
+    A ready issue is held back when a delivery in flight holds one of its
+    files (DEL-R15), so it waits for that delivery rather than for the
+    operator. The lowest-numbered overlapping delivery is named, so the
+    answer is the same on every run.
+    """
+    mine = board_core.expected_files(issue.body)
+    for number in sorted(running, key=int):
+        if mine & board_core.lane_files(running[number]):
+            return number
+    return None
+
+
+def _waiting_reason(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | None:
+    """Why a waiting issue waits, or None when it is not waiting.
+
+    A waiting issue names what it waits on: the open dependency furthest
+    behind it, the delivery in flight that holds one of its files, or the
+    readiness it lacks. When it waits on none of these it stands as ``need
+    you`` instead, so this returns None.
+    """
+    number = issue.external_id
+    blockers = board_core.open_dependencies(issue)
+    if blockers:
+        return f"#{number} for #{min(blockers, key=int)}"
+    runner = _waits_on_runner(issue, running)
+    if runner is not None:
+        return f"#{number}, shares files with #{runner}"
+    if board_core.READY_LABEL not in issue.labels or not board_core.has_expected_files(issue.body):
+        return f"#{number}"
+    return None
+
+
 def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, str]:
     """The cause one issue stands under, and its place in that line."""
     number = issue.external_id
@@ -137,11 +186,9 @@ def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, s
         return "in flight", f"#{number}"
     if any(label in issue.labels for label in NEEDS_YOU_LABELS):
         return "need you", f"#{number}"
-    blockers = board_core.open_dependencies(issue)
-    if blockers:
-        return "waiting", f"#{number} for #{min(blockers, key=int)}"
-    if board_core.READY_LABEL not in issue.labels or not board_core.has_expected_files(issue.body):
-        return "waiting", f"#{number}"
+    reason = _waiting_reason(issue, running)
+    if reason is not None:
+        return "waiting", reason
     return "need you", f"#{number}"
 
 
