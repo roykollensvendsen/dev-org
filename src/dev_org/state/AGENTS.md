@@ -12,12 +12,11 @@ may build on it, so a changed name or field here can reach all of them.
 
 - `__init__.py`: the names other modules may import straight from the folder.
 - `models.py`: the shape of each record, such as `Task`, `Attempt` and `Event`.
-- `store.py`: `InMemoryStore`, which forgets everything when the process ends,
-  and what a store must offer. Take the smallest contract that holds what you
-  read: `TaskStore` (issues), `AttemptStore` (attempts), `ReservationStore`
-  (reservations), `EventStore` (events), `SessionStore` (sessions),
-  `WaitConditionStore` (CI waits) or `KnowledgeStore` (knowledge records).
-  `Store` is those seven together. `GraphStore` and `JournalStore` stand apart.
+- `store.py`: `InMemoryStore`, lost when the process ends, and what a store must
+  offer. Take the smallest contract that holds what you read: `TaskStore` (issues),
+  `AttemptStore` (attempts), `ReservationStore` (reservations), `EventStore` (events),
+  `SessionStore` (sessions), `WaitConditionStore` (CI waits) or `KnowledgeStore`
+  (knowledge records). `Store` is those seven; `GraphStore` and `JournalStore` are not.
 - `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
 - `pg_graph.py`: the table of which issue waits on which.
 - `pg_operations.py`: the rows of kept operations: save, claim, reserve, release.
@@ -30,6 +29,7 @@ may build on it, so a changed name or field here can reach all of them.
 - `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
 - `generations.py`: the installed generations' folders and their record files.
 - `record.py`: prints a generation's record as text; it opens no file.
+- `record_scorecard.py`: the record's table that compares it with its parent.
 - `record_check.py`: refuses a generation's record whose shape is wrong.
 
 ## How a record is written and read back
