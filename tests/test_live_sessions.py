@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from datetime import datetime
+from pathlib import Path
 
+from dev_org.agents import quality_python
 from dev_org.core import live_sessions
 
 
@@ -45,3 +48,12 @@ def test_a_bare_closing_record_closes_every_session_before_it() -> None:
     assert _open_tasks(before) == ["t-1", "t-2"]
     assert _open_tasks([*before, bare_close]) == []
     assert _open_tasks([*before, bare_close, *after]) == ["t-3", "t-4"]
+
+
+def test_reading_open_sessions_stays_within_complexity_ten() -> None:
+    """Each function is measured the way the quality report measures it."""
+    tree = ast.parse(Path(live_sessions.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+    measured = {node.name: quality_python.complexity(node) for node in functions}
+    assert "open_sessions" in measured
+    assert {name: value for name, value in measured.items() if value > 10} == {}
