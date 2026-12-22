@@ -1,0 +1,152 @@
+"""What the Time in each stage and Time in checks charts ask of the plot library (issue #2705).
+
+A stand-in for the plot writes down every call a chart makes, so splitting the
+functions that draw them cannot change a bar, a line or a label unnoticed.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
+
+from dev_org.tui import stats_charts, stats_checks_chart
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from textual_plotext import PlotextPlot
+
+Call = tuple[str, tuple[Any, ...], dict[str, Any]]
+
+STAGES = {
+    "block": 2,
+    "engine_min": [10, 20],
+    "local_min": [1, 2],
+    "ci_min": [3, 4],
+    "wait_min": [6, 14],
+    "merged": [2, 0],
+}
+CHECKS = {"block": 4, "local_min": [8, 4], "ci_min": [5, 10], "ci_failed": [1, 0], "ci_runs": [3, 2]}
+#: Each document by name: full data, no data in three forms, and series of the wrong length.
+DOCS: dict[str, dict[str, object]] = {
+    "full": {"stages": STAGES, "checks": CHECKS},
+    "missing": {},
+    "not a table": {"stages": None, "checks": None},
+    "empty": {"stages": {"block": 2, "engine_min": []}, "checks": {"block": 2, "local_min": []}},
+    "wrong length": {
+        "stages": {**STAGES, "block": 0, "local_min": [1], "merged": [2, 0, 5]},
+        "checks": {**CHECKS, "block": 0, "ci_min": [5], "ci_failed": [0], "ci_runs": [3, 2]},
+    },
+    "all zero": {
+        "stages": {"engine_min": [0], "merged": [1]},
+        "checks": {"local_min": [0], "ci_min": [0], "ci_runs": [0], "ci_failed": [0]},
+    },
+}
+
+STAGE_LABELS = [
+    "engine writes (picked → PR, less checks)",
+    "local checks in the delivery",
+    "CI on GitHub",
+    "PR waits after CI (until merged)",
+]
+STAGE_TINTS = ["cyan", "magenta", "blue", "orange"]
+CHECK_LABELS = ["local checks in a delivery (median)", "CI on GitHub (median)"]
+CHECK_TINTS = ["magenta", "blue"]
+
+
+class Recorder:
+    """Stands in for plotext and keeps each call by name, in order."""
+
+    def __init__(self) -> None:
+        self.calls: list[Call] = []
+
+    def __getattr__(self, name: str) -> Callable[..., None]:
+        return lambda *args, **kwargs: self.calls.append((name, args, kwargs))
+
+
+def _calls(draw: Callable[..., None], doc: dict[str, object], *, curve: bool) -> list[Call]:
+    recorder = Recorder()
+    draw(cast("PlotextPlot", SimpleNamespace(plt=recorder)), doc, curve=curve)
+    return recorder.calls
+
+
+def _lines(xs: list[float], series: list[list[float]], labels: list[str], tints: list[str]) -> list[Call]:
+    return [
+        ("plot", (xs, ys), {"marker": "braille", "label": label, "color": tint})
+        for ys, label, tint in zip(series, labels, tints, strict=True)
+    ]
+
+
+def _count(text: str, x: float, y: float, color: str = "gray") -> Call:
+    return ("text", (text, x, y), {"alignment": "center", "color": color})
+
+
+def _stages(xs: list[float], series: list[list[float]], top: float, count: Call) -> dict[bool, list[Call]]:
+    """The calls expected of the stage chart in blocks of 2 h, by whether it draws curves."""
+    bars = {"labels": STAGE_LABELS, "width": 2 * 0.55, "color": STAGE_TINTS}
+    end: list[Call] = [
+        count,
+        ("ylim", (0, top * 1.8), {}),
+        ("ylabel", ("median minutes per 2 h (number: PRs merged)",), {}),
+    ]
+    return {
+        False: [("stacked_bar", (xs, series), bars), *end],
+        True: [*_lines(xs, series, STAGE_LABELS, STAGE_TINTS), *end],
+    }
+
+
+def _checks(
+    block: int, xs: list[float], series: list[list[float]], top: float, counts: list[Call]
+) -> dict[bool, list[Call]]:
+    """The calls expected of the checks chart, by whether it draws curves."""
+    bars = {"labels": CHECK_LABELS, "width": block * 0.6, "color": CHECK_TINTS}
+    end: list[Call] = [
+        *counts,
+        ("ylim", (0, top * 1.2), {}),
+        ("ylabel", (f"median minutes per {block} h (red: CI runs failed/all)",), {}),
+    ]
+    return {
+        False: [("multiple_bar", (xs, series), bars), *end],
+        True: [*_lines(xs, series, CHECK_LABELS, CHECK_TINTS), *end],
+    }
+
+
+NOTHING: dict[bool, list[Call]] = {False: [], True: []}
+NO_CHECKS: list[Call] = [("text", ("no checks were measured", 1, 0), {})]
+UNMEASURED = {False: NO_CHECKS, True: NO_CHECKS}
+
+EXPECTED_STAGES = {
+    "full": _stages([1, 3], [[10, 20], [1, 2], [3, 4], [6, 14]], 40, _count("2", 1, 40 * 1.05)),
+    "missing": NOTHING,
+    "not a table": NOTHING,
+    "empty": NOTHING,
+    # A part of another length than the first counts as zeros; a count past the last block is left out.
+    "wrong length": _stages([1, 3], [[10, 20], [0, 0], [3, 4], [6, 14]], 38, _count("2", 1, 38 * 1.05)),
+    "all zero": _stages([1], [[0], [0], [0], [0]], 1, _count("1", 1, 1.05)),
+}
+EXPECTED_CHECKS = {
+    "full": _checks(
+        4,
+        [2, 6],
+        [[8, 4], [5, 10]],
+        10,
+        [_count("1/3", 2, 10 * 1.08, "red"), _count("0/2", 6, 10 * 1.08)],
+    ),
+    "missing": UNMEASURED,
+    "not a table": UNMEASURED,
+    "empty": UNMEASURED,
+    # A short series is handed over as it is, and only blocks with both numbers get a mark.
+    "wrong length": _checks(2, [1, 3], [[8, 4], [5]], 8, [_count("0/3", 1, 8 * 1.08)]),
+    "all zero": _checks(2, [1], [[0], [0]], 1, []),
+}
+
+
+def _drawn(draw: Callable[..., None]) -> dict[str, dict[bool, list[Call]]]:
+    return {
+        name: {curve: _calls(draw, doc, curve=curve) for curve in (False, True)} for name, doc in DOCS.items()
+    }
+
+
+def test_stage_and_check_charts_make_the_same_plot_calls() -> None:
+    assert _drawn(stats_charts.draw_stages) == EXPECTED_STAGES
+    assert _drawn(stats_checks_chart.draw_checks) == EXPECTED_CHECKS
