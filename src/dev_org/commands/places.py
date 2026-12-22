@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, settings
 from dev_org.agents import engine_settings, engine_spend
-from dev_org.commands import rented_lanes
+from dev_org.attempts import trajrl_machines, trajrl_place
 from dev_org.commands import status as _status
 
 if TYPE_CHECKING:
@@ -58,11 +58,12 @@ def where_of(node: str | None) -> str:
     """The place a delivery runs on: ``hub``, or ``place›machine``.
 
     A node already written as ``place›machine`` keeps its place; a bare
-    machine name is put under the default place.
+    machine name is put under the default place. A delivery on a rented place
+    names the place alone; its machine is made later and is in the trace.
     """
     if node is None or node in ("", HUB, "local"):
         return HUB
-    if "›" in node:
+    if "›" in node or node == trajrl_place.NAME:
         return node
     return f"{DEFAULT_PLACE}›{node}"
 
@@ -117,13 +118,10 @@ class Rented:
 
     name: str
     asked: int
+    #: The deliveries running there, also one whose machine is not made yet or already gone.
+    running: int
     #: Each machine the place has now, and how many deliveries run on it.
     machines: dict[str, int]
-
-    @property
-    def running(self) -> int:
-        """The deliveries running there, on every machine together."""
-        return sum(self.machines.values())
 
 
 def read_rented(places: list[Place], events: list[dict[str, object]]) -> list[Rented]:
@@ -138,12 +136,12 @@ def rented_now(places: list[Place]) -> list[Rented]:
 
 
 def _rented(name: str, asked: int, places: list[Place], events: list[dict[str, object]]) -> Rented:
-    machines = dict.fromkeys(rented_lanes.open_machines(events, name), 0)
-    for place in places:
-        where, _, machine = place.name.partition("›")
-        if where == name:
-            machines[machine] = place.lanes_busy
-    return Rented(name=name, asked=asked, machines=machines)
+    issues = [f"GH-{issue}" for place in places if place.name == name for issue in place.issues]
+    machines = {
+        machine: issues.count(str(rented.get("external_id")))
+        for machine, rented in trajrl_machines.open_machines(events, name).items()
+    }
+    return Rented(name=name, asked=asked, running=len(issues), machines=machines)
 
 
 def rented_lines(rented: list[Rented]) -> list[str]:

@@ -318,8 +318,8 @@ def work(args: argparse.Namespace) -> int:
     wire_steps(loop, args.repo)
     repeat_wiring.guard_loop(loop, repeats)
     if not getattr(args, "loop", False):
-        return _run_single_look(loop, lanes.wired, fetch)
-    code = _run_as_only_picker(lambda: _run_loop_merging(args, loop, merge_timer), lanes.wired, on_event)
+        return _run_single_look(loop, fetch)
+    code = _run_as_only_picker(lambda: _run_loop_merging(args, loop, merge_timer), on_event)
     if code is None:
         return 1
     hub.restart_on_new_code()
@@ -400,12 +400,12 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     """The lanes of this machine, the rented ones and the ssh nodes', with the delivery each one runs."""
     trace = service.CONFIG_DIR / "follow.jsonl"
     # The settings' lane count per engine and OpenCode's daily dollar cap set the local lanes (issue #2545).
-    # A place's lanes come on top, on machines rented as they are needed (issue #2575).
+    # A place's lanes come on top, each on a machine its delivery rents (issue #3084).
     wired = engine_lanes_wiring.from_settings(on_event, trace, at_once=at_once)
 
     def deliver_once(issue: service.BoardIssue) -> object:
         # A lane of a named engine runs on it (issue #2545).
-        # On a rented place the arguments also name its machine (issue #2575).
+        # On a rented place the arguments also name the place (issue #3084).
         return deliver_on_chosen_engine(
             wired.args_for(args, issue), issue, on_event=on_event, engine=wired.engine_of(issue)
         )
@@ -476,7 +476,7 @@ def _build_loop(
         max_concurrent=lanes.at_once,
         engine_lanes=lanes.wired.lanes,
         measure_delivery=service._delivery_work_measure(args.repo),
-        tmux_tick=lanes.wired.ticking(loop_tmux._tmux_tick),
+        tmux_tick=loop_tmux._tmux_tick,
         merge_pass=merge_step,
         blockage_check=_blockage_check(args.repo, on_event),
         propose_splits=evidence_split.both_split_steps(
@@ -493,9 +493,7 @@ def _build_loop(
     return loop, merge_timer
 
 
-def _run_as_only_picker(
-    run: Callable[[], int], wired: engine_lanes_wiring.WiredLanes, on_event: Sink
-) -> int | None:
+def _run_as_only_picker(run: Callable[[], int], on_event: Sink) -> int | None:
     """Run the periodic loop and give its exit code, or None when another loop still picks work."""
     # At most one loop picks new work (t-GH-1200): refuse beside a live picker.
     blocking = loop_handover.claim()
@@ -504,14 +502,14 @@ def _run_as_only_picker(
         return None
     try:
         # The watch reads the exit code before it starts the next loop (issue #1826).
-        return wired.closing(lambda: loop_stop_reason.exit_noted(run))
+        return loop_stop_reason.exit_noted(run)
     finally:
         on_event(loop_handover.DRAINED_EVENT, loop_handover.drained())
 
 
-def _run_single_look(loop: service.BoardLoop, wired: engine_lanes_wiring.WiredLanes, fetch: Fetch) -> int:
+def _run_single_look(loop: service.BoardLoop, fetch: Fetch) -> int:
     """Look once and deliver at most one issue; with none clear, say why for each open one."""
-    if wired.closing(loop.run_once) is not None:
+    if loop.run_once() is not None:
         return 0
     reasons = [f"#{i.external_id}: {service.eligible(i)}" for i in fetch()]
     print("dev-org work: no clear eligible issue to deliver right now.")  # noqa: T201
