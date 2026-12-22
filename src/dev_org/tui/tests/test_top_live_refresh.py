@@ -36,7 +36,10 @@ def _line(when: datetime, kind: str = "work.edited", ext: str = "GH-5") -> str:
 
 def _write_big(path: pathlib.Path, lines: int) -> None:
     old = NOW - timedelta(days=10)
-    body = [_line(old + timedelta(seconds=n)) for n in range(lines - 1000)]
+    # The old lines differ only in their time. Encoding each one anew cost 7 s of
+    # the slowest test (issue #2713), so one line is encoded and its time replaced.
+    before, after = _line(old).split(old.isoformat())
+    body = [f"{before}{(old + timedelta(seconds=n)).isoformat()}{after}" for n in range(lines - 1000)]
     body.append(_line(NOW - timedelta(hours=2), "delivery.started", "GH-77"))
     body += [_line(NOW - timedelta(minutes=n % 600)) for n in range(998)]
     body.append(_line(NOW - timedelta(minutes=1), "session.usage", "GH-77"))  # a live delivery speaks

@@ -38,14 +38,15 @@ LOADED_BUDGET = 60.0
 PAUSE = 2.0
 
 
-def _app(tmp_path: pathlib.Path) -> DevOrgTop:
+def _app(tmp_path: pathlib.Path, tail: TraceTail | None = None) -> DevOrgTop:
+    """The view on the big trace; a ``tail`` that has read it spares the next round 3 s of reading."""
     trace = tmp_path / "follow.jsonl"
     if not trace.exists():
         _write_big(trace, 300_000)
-    tail = TraceTail(trace)
+    reader = tail or TraceTail(trace)
 
     def world() -> World:
-        return command.world_from(follow_document(tail, NOW), NOW)
+        return command.world_from(follow_document(reader, NOW), NOW)
 
     app = DevOrgTop(world(), refresh=world)
 
