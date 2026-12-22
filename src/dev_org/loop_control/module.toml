@@ -1,0 +1,24 @@
+# Loop control (issue #3023, docs/design/module-map.md): this folder starts,
+# stops, drains and restarts the loop. The list is what its code imports today.
+# It reaches the delivery runner and the gateway only through a contract each.
+# tests/test_architecture.py refuses an import from this folder's code into any
+# dev_org module not listed under uses; dev_org.attempts and dev_org.service
+# are never among them, because the callers hand their parts in.
+
+[module]
+name = "dev_org.loop_control"
+uses = [
+    "dev_org.cli_errors",
+    "dev_org.core.board",
+    "dev_org.core.board_loop",
+    "dev_org.core.delivery:live-session@1",
+    "dev_org.core.hub_checks",
+    "dev_org.core.limits",
+    "dev_org.core.loop_lock",
+    "dev_org.gateway:folder-seams@1",
+    "dev_org.hub_facts",
+    "dev_org.settings",
+    "dev_org.state.forms",
+    "dev_org.state.generations",
+    "dev_org.workspace_wiring",
+]
