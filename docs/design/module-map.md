@@ -185,7 +185,7 @@ it names a `src/dev_org` path that is missing.
   body, the commit messages, the evidence, the engine report and the
   endings.
 - **log** sits in `src/dev_org/core/log/`: `schema.py`, `usage.py`,
-  `store.py`, `loop_log.py` and `payload_fields.py`.
+  `store.py`, `loop_log.py`, `payload_fields.py` and `field_checks.py`.
 - **merge** sits in `src/dev_org/core/merge/`: `model.py`, `gates.py`,
   `service.py`, `conflicts.py` and the `conflict_*.py` files of the
   conflict pass.
