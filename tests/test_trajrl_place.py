@@ -66,6 +66,8 @@ elif command == "status":
 elif command == "new":
     (rooms / rest[0]).mkdir()
 elif command == "rm":
+    if (here / "stuck").exists() or "--yes" not in rest:
+        sys.exit("rm needs --yes")
     shutil.rmtree(rooms / rest[0])
 elif command == "cp":
     shutil.copy(place(rest[0]), place(rest[1]))

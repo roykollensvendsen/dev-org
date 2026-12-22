@@ -33,6 +33,7 @@ person-step, and no usage figure for a machine's cost was measured, so
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -124,6 +125,11 @@ def _machine_name(idempotency_key: str) -> str:
     """A stable TrajRL machine name for an idempotency key."""
     digest = hashlib.sha256(idempotency_key.encode()).hexdigest()
     return f"dev-org-{digest[:_NAME_SLUG]}"
+
+
+def removal(name: str) -> tuple[str, ...]:
+    """The words after ``trajrl`` that remove a machine; 0.7.14 refuses them without ``--yes``."""
+    return ("rm", name, "--yes")
 
 
 def _in_room(remote: str) -> str:
@@ -269,7 +275,8 @@ class TrajrlAdapter:
             self._run("new", name, "-y", f"-size={size}")
         except BaseException:
             # A create that failed late may have made the machine; it must not stay and cost.
-            self._run("rm", name, check=False)
+            with contextlib.suppress(Exception):  # the create's own failure is the one to report
+                self._run(*removal(name))
             raise
         return name
 
@@ -365,7 +372,7 @@ class TrajrlAdapter:
         if not resource_id:
             return None
         self._ended.add(resource_id)
-        self._run("rm", resource_id)
+        self._run(*removal(resource_id))
         return None
 
     def live(self, *, prefix: str) -> list[str]:
@@ -398,4 +405,5 @@ __all__ = [
     "TrajrlAdapter",
     "TrajrlRun",
     "_machine_name",
+    "removal",
 ]
