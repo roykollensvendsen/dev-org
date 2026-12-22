@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.commands import scenario_run
-from dev_org.core.scenario import ScenarioBoard, ScenarioError, load_scenario, reset
+from dev_org.core.scenario import ResetReport, Scenario, ScenarioBoard, ScenarioError, load_scenario, reset
 from dev_org.gateway.scenario_board import GhScenarioBoard
 
 if TYPE_CHECKING:
@@ -45,6 +45,11 @@ def scenario(args: argparse.Namespace) -> int:
         return 2
     if action == "run":
         return scenario_run.run_command(args, repo, file, BOARD_FACTORY)
+    return _reset(repo, file)
+
+
+def _reset(repo: str, file: str) -> int:
+    """Read the scenario file, reset the test project to it, and print how that ended."""
     try:
         loaded = load_scenario(Path(file))
     except ScenarioError as error:
@@ -56,10 +61,20 @@ def scenario(args: argparse.Namespace) -> int:
         _say(f"{_PREFIX} reset of {repo} stopped: {error}")
         return 1
     _say(f"{_PREFIX} reset {repo} to scenario {loaded.name}")
-    _say(f"  closed pull requests: {', '.join(report.closed_prs) or 'none'}")
-    _say(f"  closed issues: {', '.join(report.closed_issues) or 'none'}")
-    _say(f"  deleted branches: {', '.join(report.deleted_branches) or 'none'}")
+    _say_report(loaded, report)
+    return 0
+
+
+def _say_report(loaded: Scenario, report: ResetReport) -> None:
+    """Print what reset closed, deleted and filed, with the outcome each issue should reach."""
+    _say(f"  closed pull requests: {_listed(report.closed_prs)}")
+    _say(f"  closed issues: {_listed(report.closed_issues)}")
+    _say(f"  deleted branches: {_listed(report.deleted_branches)}")
     for case in loaded.cases:
         expected = f"{case.outcome} ({case.reason})" if case.reason else case.outcome
         _say(f"  filed issue #{report.filed[case.key]} {case.key}: expect {expected}")
-    return 0
+
+
+def _listed(names: list[str]) -> str:
+    """The names on one line, or ``none``."""
+    return ", ".join(names) or "none"
