@@ -1,0 +1,44 @@
+# The issue comment writers
+
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+
+## What it is for
+
+dev-org speaks on an issue only on BOARD-R23's occasions, and what it says on
+each is the whole first paragraph a phone can show (BOARD-R24). This folder
+decides which occasion writes which comment, lays each comment out to its
+lines, and posts it together with the label change the kind adds (BOARD-R12).
+These comments are often all the owner sees of a delivery, so their words are
+the module's, not an engine's.
+
+## What is here
+
+- `__init__.py`: the occasions and kinds (`comment_kind_for_occasion`), the
+  shared `post_comment` writer, and the renderers for `question`, both
+  `stopped` notes, the `split` format and `answered`.
+- `done.py`: the `done` comment of BOARD-E4, one verdict under each criterion,
+  ticks the checked boxes, and refuses when the body or its criteria changed.
+- `guidance.py`: the `not-a-slice` note of BOARD-R40 and the guidance it
+  carries, naming the faults in BOARD-R6 order.
+- `sentences.py`: the sentence helpers every kind is laid out with -- times,
+  durations, wrapping and quotes. It imports nothing from the package.
+
+## Where a new kind belongs
+
+A comment that words one of BOARD-R23's occasions is a renderer and a posting
+function in `__init__.py`, with its opening in `OPENINGS`. A new kind large
+enough to be its own job does as `done` and `not-a-slice` do: its file here,
+imported back through `__init__.py` so every public name stays importable from
+`dev_org.core.comments`. The split proposal's own words stay with the slice
+that owns splitting; this folder keeps only the writer and its formats.
+
+## What it may use
+
+Only what `uses` in `module.toml` lists: the label names, the slice parser and
+the verdicts, all in core's common part. The board is only the
+`CommentBoard` contract here; choosing the concrete adapter is the caller's
+job (ADR-DEV-011, ADR-DEV-012).
+
+## Skills it loads
+
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
