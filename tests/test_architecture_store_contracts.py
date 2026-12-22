@@ -5,7 +5,7 @@ dev-org keeps seven kinds of record (tasks, attempts, events and so on), and
 moves each part of dev-org over to small contracts for only the records it
 uses. This guard keeps every file but the composition roots from asking for the
 whole contract, a file that was narrowed included (issue #2932, issue #2938,
-issue #2985).
+issue #2985). No list excuses a file that is still to be narrowed (issue #3010).
 
 The guard looks at ``Store`` alone: a file that names a concrete store, such as
 ``PostgresStore``, is not counted.
@@ -26,11 +26,6 @@ COMPOSITION_ROOTS: dict[str, str] = {
     "mcp/service.py": "the MCP entry: hands its one store on to the shared use cases (ADR-DEV-013)",
     "rest/service.py": "the REST entry: hands its one store on to the shared use cases (ADR-DEV-014)",
 }
-
-#: The files that took the whole ``Store`` when this guard was written, and are
-#: still to be narrowed by epic #2917. All 27 are narrowed, so none is left to
-#: excuse (issue #2985). Never add a file here.
-STILL_TO_NARROW: frozenset[str] = frozenset()
 
 
 def _names_the_whole_store(node: ast.AST) -> bool:
@@ -59,16 +54,20 @@ def _line_taking_the_whole_store(source: str) -> int | None:
     return min((getattr(node, "lineno", 0) for node in found), default=None)
 
 
-def _refusals(src: pathlib.Path, still_to_narrow: frozenset[str] = STILL_TO_NARROW) -> list[str]:
-    """One message for each unlisted file outside ``state`` that takes the whole ``Store``, with its line."""
-    allowed = still_to_narrow | COMPOSITION_ROOTS.keys()
+def _holders(src: pathlib.Path) -> dict[str, int]:
+    """Each file outside ``state`` that takes the whole ``Store``, with the first line that does."""
     files = {path.relative_to(src).as_posix(): path for path in sorted(src.rglob("*.py"))}
     lines = {
         name: _line_taking_the_whole_store(path.read_text())
         for name, path in files.items()
-        if not name.startswith("state/") and name not in allowed
+        if not name.startswith("state/")
     }
-    return [_refusal(name, line) for name, line in lines.items() if line is not None]
+    return {name: line for name, line in lines.items() if line is not None}
+
+
+def _refusals(src: pathlib.Path) -> list[str]:
+    """One message for each file that takes the whole ``Store`` and is no composition root."""
+    return [_refusal(name, line) for name, line in _holders(src).items() if name not in COMPOSITION_ROOTS]
 
 
 def _refusal(name: str, line: int) -> str:
@@ -109,33 +108,23 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
 def test_a_sample_tree_refuses_only_the_new_holder(tmp_path: pathlib.Path) -> None:
     _write(tmp_path, "core/new_holder.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
     _write(tmp_path, "core/small_holder.py", "from dev_org.state.store import TaskStore\n")
-    # On the list of files still to narrow: one narrowed already, one not yet.
-    _write(tmp_path, "core/listed_narrowed.py", "from dev_org.state.store import TaskStore\n")
-    _write(tmp_path, "core/listed_whole.py", "from dev_org.state.store import Store\n")
-    listed = frozenset({"core/listed_narrowed.py", "core/listed_whole.py"})
+    for root in COMPOSITION_ROOTS:
+        _write(tmp_path, root, "from dev_org.state.store import Store\n")
 
-    (refusal,) = _refusals(tmp_path, listed)
+    (refusal,) = _refusals(tmp_path)
     assert refusal.startswith("core/new_holder.py:3 ")
     assert "take the small contracts" in refusal
 
 
-def test_an_empty_list_leaves_only_the_composition_roots(tmp_path: pathlib.Path) -> None:
-    for name in ("core/holder.py", "service.py"):
-        _write(tmp_path, name, "from dev_org.state.store import Store\n")
-
-    assert _refusals(tmp_path, frozenset()) == [_refusal("core/holder.py", 1)]
-
-
-def test_a_file_taken_off_the_list_is_refused_when_it_takes_the_whole_store_again(
-    tmp_path: pathlib.Path,
-) -> None:
+def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pathlib.Path) -> None:
     source = '"""Once on the list."""\n\nfrom dev_org.state.store import Store\n'
     _write(tmp_path, "core/scheduler.py", source)
 
-    assert _refusals(tmp_path) == [_refusal("core/scheduler.py", 3)]
+    (refusal,) = _refusals(tmp_path)
+    assert refusal.startswith("core/scheduler.py:3 takes the whole Store")
 
 
-def test_only_the_listed_files_take_the_whole_store() -> None:
+def test_only_the_composition_roots_take_the_whole_store() -> None:
     refused = _refusals(SRC)
     assert not refused, "; ".join(refused)
 
@@ -143,5 +132,3 @@ def test_only_the_listed_files_take_the_whole_store() -> None:
 def test_each_composition_root_gives_its_reason() -> None:
     without_reason = [name for name, reason in COMPOSITION_ROOTS.items() if not reason.strip()]
     assert not without_reason, f"say why each of these opens a store or hands it on: {without_reason}"
-    in_both = STILL_TO_NARROW & COMPOSITION_ROOTS.keys()
-    assert not in_both, f"a composition root is not a file still to narrow: {sorted(in_both)}"
