@@ -41,6 +41,33 @@ def read() -> hub_checks.HubFacts:
     )
 
 
+def _facts_for_an_attempt(facts: hub_checks.HubFacts, *, needs_model: bool) -> hub_checks.HubFacts:
+    """The facts with what the engine or the project brings itself filled in."""
+    if not needs_model:
+        facts = replace(facts, model=facts.model or "the engine's own", key_name=None, key_reason=None)
+    # The delivery reads its check command from the project when the hub
+    # names none, so a missing one is doctor's note, not an attempt's refusal.
+    return replace(facts, checks_command=facts.checks_command or "the project's own")
+
+
+def _fix_in_words(missing: hub_checks.Check) -> str:
+    """The way to fix a missing check, on one line, with its command when it has one."""
+    return " ".join(part for part in (missing.fix, missing.command) if part) or "run dev-org doctor"
+
+
+def _refused_record(external_id: str, reason: str, fix: str) -> dict[str, object]:
+    """The ``delivery.refused`` record of an attempt that never started."""
+    number = str(external_id or "").removeprefix("GH-")
+    return {
+        "event_type": "delivery.refused",
+        "task_id": f"t-GH-{number}" if number else "",
+        "title": external_id,
+        "source": "dev-org-loop",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"reason": reason, "detail": fix},
+    }
+
+
 def refused_attempt(
     external_id: str,
     journal: Callable[[dict[str, object]], None],
@@ -56,27 +83,12 @@ def refused_attempt(
     false for an engine that owns its model (Claude Code, A51).
     """
     found = facts if facts is not None else read()
-    if not needs_model:
-        found = replace(found, model=found.model or "the engine's own", key_name=None, key_reason=None)
-    # The delivery reads its check command from the project when the hub
-    # names none, so a missing one is doctor's note, not an attempt's refusal.
-    found = replace(found, checks_command=found.checks_command or "the project's own")
-    missing = hub_checks.first_missing(found)
+    missing = hub_checks.first_missing(_facts_for_an_attempt(found, needs_model=needs_model))
     if missing is None:
         return None
     reason = hub_checks.refusal_reason(missing)
-    fix = " ".join(part for part in (missing.fix, missing.command) if part) or "run dev-org doctor"
-    number = str(external_id or "").removeprefix("GH-")
-    journal(
-        {
-            "event_type": "delivery.refused",
-            "task_id": f"t-GH-{number}" if number else "",
-            "title": external_id,
-            "source": "dev-org-loop",
-            "occurred_at": datetime.now(UTC).isoformat(),
-            "payload": {"reason": reason, "detail": fix},
-        }
-    )
+    fix = _fix_in_words(missing)
+    journal(_refused_record(external_id, reason, fix))
     return DeliveryRefusedError(
         error=f"{external_id} was not delivered: the hub lacks {missing.name}",
         why=reason,
