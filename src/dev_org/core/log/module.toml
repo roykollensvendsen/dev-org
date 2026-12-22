@@ -9,3 +9,7 @@ uses = [
     "dev_org.core.log_catalogue",
     "dev_org.state.forms",
 ]
+
+# Who looks after the journal's records: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
