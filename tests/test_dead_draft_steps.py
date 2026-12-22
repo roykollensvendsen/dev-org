@@ -7,6 +7,11 @@ board whose closed issues cannot be read.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
+from dev_org.agents.quality_python import complexity
+from dev_org.core import dead_draft
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.merge import PullRequest
 
@@ -80,3 +85,12 @@ def test_an_unreadable_board_leaves_every_draft_open() -> None:
     assert gateway.closed == []
     assert still_open == [FIRST, SECOND]
     assert records == [("merge.dead_draft_unread", {}, "closed issues could not be read: board is down")]
+
+
+def test_the_dead_draft_steps_stay_within_complexity_ten() -> None:
+    """Reading the closed issues and closing one draft are steps of their own, and none is tangled."""
+    tree = ast.parse(pathlib.Path(dead_draft.__file__).read_text(encoding="utf-8"))
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+
+    assert {"_closed_issues", "_close_draft"} <= {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []
