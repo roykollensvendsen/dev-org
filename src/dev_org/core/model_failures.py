@@ -1,9 +1,11 @@
 """Last night's model-call failures and retries, counted per model (t-GH-835).
 
 The follow trace carries one ``session.engine_error`` per failed model call
-(t-GH-833) and a ``retries`` count on each ``session.usage`` record
-(t-GH-834), but the morning question -- how many calls failed or were
-retried last night, and on which model -- still meant grepping raw streams.
+(t-GH-833), and one when dev-org ends an engine's turn itself, which is no
+failed call and is not counted as one (issue #2866). It also carries a
+``retries`` count on each ``session.usage`` record (t-GH-834), but the
+morning question -- how many calls failed or were retried last night, and on
+which model -- still meant grepping raw streams.
 :func:`model_call_counts` sums both per model over a window of the trace,
 and :func:`model_call_lines` words the answer for the health screen.
 
@@ -61,13 +63,19 @@ def _retries(payload: dict[str, object]) -> int:
     return 0
 
 
+def _failures(payload: dict[str, object]) -> int:
+    """One for a model call that failed; none for an end dev-org made itself."""
+    return 0 if is_own_ending(payload.get("error")) else 1
+
+
 def model_call_counts(
     records: list[dict[str, object]], *, since: datetime, until: datetime
 ) -> list[ModelCalls]:
     """Failures and retries per model for records in ``[since, until)``, sorted by model.
 
-    A ``session.engine_error`` counts one failure for its model; a
-    ``session.usage`` adds its ``retries``. Every model either kind of record
+    A ``session.engine_error`` counts one failure for its model, unless its
+    text opens with one of :data:`OWN_ENDINGS`; a ``session.usage`` adds its
+    ``retries``. Every model either kind of record
     names in the window is listed, with zero where nothing went wrong.
     Records outside the window, without a readable time or without a
     payload are passed over.
@@ -87,7 +95,7 @@ def model_call_counts(
         failures.setdefault(name, 0)
         retries.setdefault(name, 0)
         if kind == "session.engine_error":
-            failures[name] += 1
+            failures[name] += _failures(payload)
         else:
             retries[name] += _retries(payload)
     return [ModelCalls(name, failures[name], retries[name]) for name in sorted(failures)]
