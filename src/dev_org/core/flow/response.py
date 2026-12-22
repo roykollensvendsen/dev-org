@@ -43,6 +43,7 @@ TITLE_MAX = 60
 LESSON_TITLES: dict[str, str] = {
     "same-test-fails": "Lesson: one test fails many deliveries",
     "engine-stops-early": "Lesson: the engine stops early, unfinished",
+    "model-calls-fail": "Lesson: failed model calls end deliveries",
     "ran-out-of-time": "Lesson: attempts run out of their time",
     "step-fails": "Lesson: a dev-org step fails after the engine",
     "repicked-with-ready-pr": "Lesson: an issue with a ready PR is picked again",
@@ -74,6 +75,10 @@ _CRITERIA: dict[str, tuple[str, ...]] = {
     "step-fails": (
         "The dev-org step and reason quoted in the evidence no longer end a delivery.",
         "A test replays the reason in the evidence and sees the step pass.",
+    ),
+    "model-calls-fail": (
+        "Calls to the model named in the evidence work again, or its work goes to another model.",
+        "A test replays the provider's words in the evidence and sees the loop act on them.",
     ),
     "ran-out-of-time": (
         "The issues that ran out of time are split or given the time they need.",

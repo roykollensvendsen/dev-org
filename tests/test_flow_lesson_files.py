@@ -69,6 +69,7 @@ MERGE_KINDS = (
 #: The titled kinds with no fixed files, each with the reason why.
 NO_FIXED_FILES = {
     "same-test-fails": "the file is the failing test's own, read from the evidence",
+    "model-calls-fail": "the cause is the provider's, so the files depend on the model and failure named",
     "step-fails": "any dev-org step can fail, so the files depend on the step the evidence names",
 }
 
