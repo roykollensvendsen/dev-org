@@ -91,7 +91,8 @@ STATUS = [LIST, LIST, _mark("@1", "status")]
 REUSE = [LIST, LIST, LIST, _move("@4"), _mark("@4"), _start("@4")]
 CREATE = [LIST, LIST, [*NEW, VIEW], OWN, LIST, _move("@9"), _mark("@9")]
 
-_CASES = {
+#: Every situation a fixed window can be found in, with nothing going wrong.
+_SITUATIONS = {
     "already in place": Case(MARKED, [LIST, LIST, _mark("@3")]),
     "already there at another index": Case(MARKED_ELSEWHERE, [LIST, LIST, _move("@3"), _mark("@3")]),
     "marked window wins over an unclaimed one": Case(["@4|5||", *MARKED], [LIST, LIST, _mark("@3")]),
@@ -102,6 +103,10 @@ _CASES = {
     "new window for a plain shell": Case(
         OTHERS, [LIST, LIST, NEW, OWN, LIST, _move("@9"), _mark("@9")], view=None
     ),
+}
+
+#: Every step that can be refused, with the message it leaves and what still runs after it.
+_FAILURES = {
     "creating fails": Case(
         OTHERS,
         [LIST, LIST, [*NEW, VIEW]],
@@ -129,14 +134,29 @@ _CASES = {
 }
 
 
-@pytest.mark.parametrize("name", _CASES)
-def test_a_fixed_window_is_set_up_with_these_commands(name: str) -> None:
-    """The commands in their order, and the message each failure leaves behind."""
-    case = _CASES[name]
+def _lay_frame(case: Case) -> tuple[list[list[str]], list[str]]:
+    """Lay the frame for one case; return the commands it sent and its messages."""
     tmux = StandIn(list(case.windows), case.failing)
     commands = {} if case.view is None else {"loop": case.view}
     messages = TmuxSessions(run=tmux.run, window_commands=commands).ensure_devorg_frame()
-    assert tmux.seen == [*SESSION, *STATUS, *case.commands]
+    return tmux.seen, messages
+
+
+@pytest.mark.parametrize("name", _SITUATIONS)
+def test_a_role_window_gets_the_same_commands_in_every_situation(name: str) -> None:
+    """The exact commands, in their order, and no message when nothing fails."""
+    case = _SITUATIONS[name]
+    seen, messages = _lay_frame(case)
+    assert seen == [*SESSION, *STATUS, *case.commands]
+    assert messages == []
+
+
+@pytest.mark.parametrize("name", _FAILURES)
+def test_each_failed_step_of_a_role_window_is_reported(name: str) -> None:
+    """A refused step leaves its message, and the steps that still make sense run."""
+    case = _FAILURES[name]
+    seen, messages = _lay_frame(case)
+    assert seen == [*SESSION, *STATUS, *case.commands]
     assert messages == case.messages
 
 
@@ -150,9 +170,11 @@ def test_windows_that_cannot_be_listed_are_made_anew() -> None:
     assert messages == []
 
 
-def test_no_function_here_passes_complexity_ten() -> None:
-    """Finding, marking and starting a window are steps of their own, and every function stays simple."""
-    tree = ast.parse(pathlib.Path(frame.__file__).read_text(encoding="utf-8"))
+def test_the_role_window_code_stays_in_small_steps() -> None:
+    """Finding, marking and starting are steps of their own; every function is simple, no limit is off."""
+    source = pathlib.Path(frame.__file__).read_text(encoding="utf-8")
+    assert "noqa" not in source
+    tree = ast.parse(source)
     found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
     assert {"_find_or_make_role_window", "_mark_role_window", "_start_role_command"} <= set(found)
     assert {name: score for name, score in found.items() if score > 10} == {}
