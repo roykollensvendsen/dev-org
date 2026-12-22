@@ -3,12 +3,11 @@
 dev-org keeps seven kinds of record (tasks, attempts, events and so on), and
 ``Store`` in ``dev_org.state`` is the contract that covers them all. Epic #2917
 moves each part of dev-org over to small contracts for only the records it
-uses. This guard keeps new files from asking for the whole contract meanwhile
-(issue #2932, issue #2938).
+uses. This guard keeps every file but the composition roots from asking for the
+whole contract, a file that was narrowed included (issue #2932, issue #2938,
+issue #2985).
 
-A listed file that no longer takes ``Store`` passes, so a delivery that narrows
-one need not edit the list, and several can run at the same time. The guard
-looks at ``Store`` alone: a file that names a concrete store, such as
+The guard looks at ``Store`` alone: a file that names a concrete store, such as
 ``PostgresStore``, is not counted.
 """
 
@@ -29,38 +28,9 @@ COMPOSITION_ROOTS: dict[str, str] = {
 }
 
 #: The files that took the whole ``Store`` when this guard was written, and are
-#: still to be narrowed by epic #2917. Never add a file here.
-STILL_TO_NARROW = frozenset(
-    {
-        "attempts/settle.py",
-        "commands/answer.py",
-        "commands/graph.py",
-        "commands/graph_detail.py",
-        "commands/next.py",
-        "commands/status/gather.py",
-        "commands/status/show_gather.py",
-        "commands/transcript.py",
-        "core/activation.py",
-        "core/candidate.py",
-        "core/ci_waiting.py",
-        "core/comm.py",
-        "core/evaluation.py",
-        "core/flow/events.py",
-        "core/handover.py",
-        "core/lifecycle.py",
-        "core/message_channel.py",
-        "core/node_lease.py",
-        "core/queue_insight.py",
-        "core/scheduler.py",
-        "core/session_registry.py",
-        "core/snapshot.py",
-        "core/work_view.py",
-        "gateway/a2a.py",
-        "knowledge/memory.py",
-        "loop_wiring/merge_pass.py",
-        "reconcilers.py",
-    }
-)
+#: still to be narrowed by epic #2917. All 27 are narrowed, so none is left to
+#: excuse (issue #2985). Never add a file here.
+STILL_TO_NARROW: frozenset[str] = frozenset()
 
 
 def _names_the_whole_store(node: ast.AST) -> bool:
@@ -154,6 +124,15 @@ def test_an_empty_list_leaves_only_the_composition_roots(tmp_path: pathlib.Path)
         _write(tmp_path, name, "from dev_org.state.store import Store\n")
 
     assert _refusals(tmp_path, frozenset()) == [_refusal("core/holder.py", 1)]
+
+
+def test_a_file_taken_off_the_list_is_refused_when_it_takes_the_whole_store_again(
+    tmp_path: pathlib.Path,
+) -> None:
+    source = '"""Once on the list."""\n\nfrom dev_org.state.store import Store\n'
+    _write(tmp_path, "core/scheduler.py", source)
+
+    assert _refusals(tmp_path) == [_refusal("core/scheduler.py", 3)]
 
 
 def test_only_the_listed_files_take_the_whole_store() -> None:
