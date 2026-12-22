@@ -1,0 +1,55 @@
+# The engine adapters
+
+Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+
+## What it is for
+
+An engine is the coding agent that does a delivery's work. An adapter here runs one engine and hides
+how it works, so the core knows only the contract in `protocol.py`. OpenCode and Hermes live in
+`acp/`, a module with [its own guide](acp/AGENTS.md).
+
+## What is here
+
+- `__init__.py`: offers the adapters by name and loads each engine's library on first use.
+- `protocol.py`: the contract: what an adapter offers, its errors, and the facts code measures use.
+- `registry.py`: where the engines a delivery can run on (OpenCode, scripted, Claude Code) register.
+- `engine_settings.py`: reads the chosen engine, its lanes and daily caps, and counts its attempts.
+- `engine_spend.py`: sums what the OpenCode deliveries spent today.
+- `claude_code.py`: the Claude Code adapter: its session, prompt, permissions and spending window.
+- `claude_code_stream.py`, `claude_model.py`: its transcript as events; the model it says it ran on.
+- `claude_stderr.py`: keeps its last error lines, so a failed run says why.
+- `credential_guard.py`: refuses its first credential read, and ends the delivery on a repeat.
+- `stop_guard.py`: sends it on when it stops early with criteria unproven and time left.
+- `report_place.py`: keeps its report from recreating a workspace that is gone.
+- `codex_adapter.py`, `http_adapter.py`: Codex, and OpenCode over HTTP; neither is registered.
+- `scripted_engine.py`: applies a prepared change without a model, to exercise the loop quickly.
+- `brief.py`, `test_scope.py`, `report_shape.py`: text for every brief: rules, tests to run, report.
+- `python_env.py`: keeps the operator's Python environment out of an engine's session.
+- `retry_count.py`: counts the model calls an `acp/` session had to retry.
+- `session_steer.py`: sends the operator's input into a running OpenCode session.
+- `session_history.py`: reads an OpenCode session back as a transcript, and never writes to it.
+- `redaction.py`: hides secrets in a transcript before it is shown.
+- `remote_engine.py`: runs a delivery on a rented node and brings its commit back.
+- `ssh_node.py`, `ssh_lanes.py`: the owner's own ssh machines; the loop's deliveries sent to them.
+- `sandbox_engine.py`, `sandbox_room.py`: deliver from a rented sandbox; the programs run inside it.
+- `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
+- `leased_room.py`, `trajrl_adapter.py`: a folder on a shared rented machine; a sealed TrajRL machine.
+- `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
+- `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
+- `refill_source.py`, `refill_hotspots.py`: new slices an engine drafts; cleanups from the hotspot list.
+- `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
+
+## The order a delivery passes through them
+
+1. The caller picks an engine by `engine_settings.py`, and `registry.py` builds its adapter.
+2. The core calls `deliver_issue`. The adapter adds the brief's rules and starts the session.
+3. The guards act while the engine works. The adapter then returns the commit and the usage.
+
+## What it may use
+
+Only what `uses` in `module.toml` lists: of the core, its common part only. Callers pass in the rest.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-responsibility-split](../../../skills/dev-org-responsibility-split/SKILL.md)

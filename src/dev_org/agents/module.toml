@@ -24,3 +24,7 @@ provides = [
     { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
     { contract = "sandbox-engine", version = 1, form = "python", names = ["dev_org.agents.sandbox_engine", "dev_org.agents.sandbox_room", "dev_org.agents.trajrl_adapter"], file = "contracts/sandbox-engine.md" },
 ]
+
+# Who looks after the engine adapters: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
