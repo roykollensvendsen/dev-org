@@ -141,7 +141,10 @@ class QualityTable(Table):
         console = self.app.console
         own = console.get_style(text.style) if text.style else Style.null()
         inner = Segment.apply_style(text.render(console), own)
-        # What the text leaves of the cell is blank, outside the text's own style.
-        rest = Segment(" " * (pad + room - text.cell_len), Style.null())
-        line = [Segment(" " * pad, Style.null()), *inner, rest]
+        # What the text leaves of the cell is blank, outside the text's own style: before a
+        # right-aligned number, so it stands under its header, and after anything else.
+        spare = room - text.cell_len
+        before = spare if cell.justify == "right" else 0
+        lead = Segment(" " * (pad + before), Style.null())
+        line = [lead, *inner, Segment(" " * (pad + spare - before), Style.null())]
         return list(Segment.apply_style(line, pre, post))
