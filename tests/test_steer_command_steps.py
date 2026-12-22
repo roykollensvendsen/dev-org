@@ -1,0 +1,183 @@
+"""What ``dev-org steer`` answers, refuses and records, word for word (issue #2880).
+
+The command writes into a live engine session, so its refusals, their order
+and the evidence it leaves are pinned through the real command line.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import pytest
+
+from dev_org import cli, cli_errors, issued_tokens, service, steer
+from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org.agents.session_steer import SteerError
+from dev_org.state.models import Event
+
+TASK = "t-GH-2880"
+TEXT = "Please check the failing test."
+HELP_HINT = "dev-org steer --help"
+OPERATOR_HINT = "on the hub, run this as the operator"
+
+
+@dataclass
+class Engine:
+    """The engine and the log behind the command: what is kept there, and what reached them."""
+
+    events: list[Event] = field(default_factory=list)
+    sent: list[tuple[str, str]] = field(default_factory=list)
+    evidence: list[Event] = field(default_factory=list)
+    gated: list[str] = field(default_factory=list)
+    down: bool = False
+
+    def steer(self, *, session_id: str, text: str) -> str:
+        """Take the text and answer a receipt, unless the engine is down."""
+        if self.down:
+            reason = "connection refused"
+            raise SteerError(reason)
+        self.sent.append((session_id, text))
+        return "msg-1"
+
+
+def _started(session_id: str, attempt_id: str) -> Event:
+    """One attempt's recorded engine session, in project ``p-1``."""
+    now = datetime.now(UTC)
+    return Event(
+        id=f"ev-{session_id}",
+        event_type="session.started",
+        organization_id="o-1",
+        project_id="p-1",
+        task_id=TASK,
+        attempt_id=attempt_id,
+        source="acp",
+        occurred_at=now,
+        recorded_at=now,
+        payload={"engine_session_id": session_id},
+    )
+
+
+@pytest.fixture
+def engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
+    """A task with two attempts, a proven operator ``roy``, and an engine that records what it gets."""
+    double = Engine(events=[_started("ses-old", "a-1"), _started("ses-new", "a-2")])
+    token = issued_tokens.issue("session", "ses-roy", actor_id="roy")
+    # The operator types this command; a delivery's own checks run inside a marked engine session.
+    monkeypatch.delenv(ATTEMPT_ENV, raising=False)
+    monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
+    monkeypatch.setattr(service, "_gate_privileged", double.gated.append)
+    monkeypatch.setattr(service, "SessionSteer", lambda: double)
+    monkeypatch.setattr(steer, "_durable_events", lambda: double.events)
+    monkeypatch.setattr(steer, "_append_steer_event", double.evidence.append)
+    return double
+
+
+def _run(capsys: pytest.CaptureFixture[str], **changed: str) -> tuple[int, str, str]:
+    """The exit code, stdout and stderr of one ``dev-org steer`` call; ``changed`` replaces options."""
+    options = {"task": TASK, "text": TEXT, "actor": "roy", "org": "o-1", "project": "p-1", **changed}
+    words = [word for name, value in options.items() for word in (f"--{name}", value)]
+    capsys.readouterr()
+    code = cli.main(["steer", *words])
+    shown = capsys.readouterr()
+    return code, shown.out, shown.err
+
+
+def _refusal(message: str, why: str, next_step: str) -> str:
+    """The lines a refusal prints on stderr."""
+    reason = f"  why:  {why}\n" if why else ""
+    return f"error: {message}\n{reason}  next: {next_step}\n"
+
+
+@dataclass(frozen=True)
+class Refused:
+    """One refused call: the options that differ, the exit code and the words."""
+
+    name: str
+    changed: dict[str, str]
+    code: int
+    words: str
+
+
+_OUTSIDE = _refusal(
+    f"you may not steer {TASK}",
+    "caller roy is outside the project scope of the task",
+    OPERATOR_HINT,
+)
+
+REFUSALS = (
+    Refused("missing task", {"task": ""}, 2, _refusal("steer needs a task", "", HELP_HINT)),
+    Refused("outside the project", {"project": "p-9"}, 4, _OUTSIDE),
+    Refused("outside is told before read-only", {"project": "p-9", "role": "observer"}, 4, _OUTSIDE),
+    Refused(
+        "read-only role",
+        {"role": "observer"},
+        4,
+        _refusal(
+            f"you may not steer {TASK}",
+            "role observer is read-only",
+            "ask an operator or worker role to steer",
+        ),
+    ),
+)
+
+
+@pytest.mark.parametrize("case", REFUSALS, ids=lambda case: case.name)
+def test_each_steer_refusal_keeps_its_words_and_sends_nothing(
+    engine: Engine, capsys: pytest.CaptureFixture[str], case: Refused
+) -> None:
+    """A refused caller gets the same words and exit code, and no text reaches the engine or the log."""
+    assert _run(capsys, **case.changed) == (case.code, "", case.words)
+    assert (engine.sent, engine.evidence) == ([], [])
+
+
+def test_the_mandate_is_checked_before_the_log_is_read(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A context without the mandate is refused first, so it learns nothing about the task."""
+    read: list[str] = []
+
+    def refuse(command: str) -> None:
+        message = f"no mandate for {command}"
+        raise cli_errors.not_allowed(message, next_step="dev-org --help")
+
+    monkeypatch.setattr(service, "_gate_privileged", refuse)
+    monkeypatch.setattr(steer, "_durable_events", lambda: read.append("log"))
+
+    refusal = _refusal("no mandate for steer", "", "dev-org --help")
+    assert _run(capsys) == (4, "", refusal)
+    assert (read, engine.sent, engine.evidence) == ([], [], [])
+
+
+def test_steer_reports_the_same_outcome_and_evidence(
+    engine: Engine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A delivery is told and stored; a task with no session and a dead engine store nothing."""
+    assert _run(capsys, attempt="a-1") == (0, "delivered to ses-old (message msg-1).\n", "")
+    assert engine.gated == ["steer"]
+    assert engine.sent == [("ses-old", TEXT)]
+    receipt = {"actor_id": "roy", "role": "operator", "session_id": "ses-old", "message_id": "msg-1"}
+    where = ("o-1", "p-1", TASK, "a-1", "steer")
+    kept = [
+        (e.event_type, (e.organization_id, e.project_id, e.task_id, e.attempt_id, e.source), e.payload)
+        for e in engine.evidence
+    ]
+    assert kept == [("steer.admitted", where, receipt), ("steer.consumed", where, receipt)]
+
+    assert _run(capsys) == (0, "delivered to ses-new (message msg-1).\n", "")
+    engine.sent.clear()
+    engine.evidence.clear()
+
+    # The doubled space is what the command prints today; the split changes no words.
+    none_for_attempt = f"no engine session recorded  attempt a-9 for task {TASK}.\n"
+    assert _run(capsys, attempt="a-9") == (0, none_for_attempt, "")
+    # A task with no session is told so even to a caller nobody has verified.
+    none = "no engine session recorded for task t-none.\n"
+    assert _run(capsys, task="t-none", actor="") == (0, none, "")
+
+    engine.down = True
+    unreachable = _refusal(
+        "the engine could not be reached", "connection refused", f"dev-org session --task {TASK}"
+    )
+    assert _run(capsys) == (3, "", unreachable)
+    assert (engine.sent, engine.evidence) == ([], [])
