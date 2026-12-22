@@ -30,6 +30,8 @@ OPTIONAL = [
     "operator_login",
     "scratch_root",
 ]
+#: The longest the constructor may be, its signature and comments included.
+CONSTRUCTOR_LINE_CAP = 80
 #: A model the built-in catalogue has a price for.
 PRICED_MODEL = "engy/deepseek-v4.1-flash"
 
@@ -74,6 +76,16 @@ def test_a_new_runner_starts_with_todays_values(tmp_path: pathlib.Path) -> None:
     priced = DeliveryRunner(workspace=tmp_path, gateway=gateway, engine=engine, model=PRICED_MODEL)  # type: ignore[arg-type]
     assert priced.price is not None
     assert priced.price == model_price(PRICED_MODEL)
+
+
+def test_the_runner_constructor_stays_short() -> None:
+    """The constructor fits in 80 lines, and the attempt's state is set in a function of its own."""
+    lines, _ = inspect.getsourcelines(DeliveryRunner.__init__)
+
+    assert len(lines) <= CONSTRUCTOR_LINE_CAP
+    assert "_set_starting_state" in DeliveryRunner.__init__.__code__.co_names
+    # Only the caller's settings are set in the constructor itself, never the running state.
+    assert not re.search(r"self\.(_step|_attempt_number|_draft_\w+|_active_worktree)\b", "".join(lines))
 
 
 def test_the_runner_takes_the_same_arguments() -> None:
