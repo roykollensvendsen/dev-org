@@ -13,6 +13,7 @@ never waits on a measurement.
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -43,6 +44,8 @@ if TYPE_CHECKING:
 
 #: Reading the kept document waits until the key that showed the tab is drawn (TUI-9).
 READ_AFTER_S = 0.05
+#: Coming back to the tab reads the work on each module again when it is older than this.
+WORK_AGE_S = 300.0
 #: The view of the numbered layer grid (TUI-15).
 LAYERS = "Layers & cycles"
 #: The views drawn from the document alone, with no state of the tab: their columns and rows.
@@ -158,10 +161,17 @@ class QualityTab(Vertical, can_focus=True):
         quality_trend.VIEW,
     )
 
-    def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
-        """Keep the reader that fetches the quality document."""
+    def __init__(
+        self,
+        reader: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+        work_reader: Callable[[], dict[str, list[dict[str, Any]]] | None] | None = None,
+        **kw: object,
+    ) -> None:
+        """Keep the readers that fetch the quality document and the work on each module."""
         super().__init__(**kw)  # type: ignore[arg-type]
         self.reader = reader or read_quality
+        self.work_reader = work_reader
+        self.work_at = 0.0  # when the work was last asked for, on the monotonic clock
         self.doc: dict[str, Any] = {}
         self.open_layers: frozenset[str] = frozenset()
         self.open_mods: frozenset[str] = frozenset()  # modules folded out in Responsibility
@@ -209,7 +219,11 @@ class QualityTab(Vertical, can_focus=True):
             table.focus()
         else:
             self.focus()  # the tree takes the focus over when its rows arrive
-        if self.doc or self.reading:
+        if self.reading:
+            return
+        if self.doc:
+            if time.monotonic() - self.work_at > WORK_AGE_S:
+                self.run_worker(self._load_work(), group="quality", exclusive=True)
             return
         self.reading = True
         self.set_timer(READ_AFTER_S, lambda: self.run_worker(self._load(), group="quality", exclusive=True))
@@ -224,6 +238,20 @@ class QualityTab(Vertical, can_focus=True):
         self.doc = doc
         self.draw_head()
         self.draw()
+        if doc:
+            await self._load_work()
+
+    async def _load_work(self) -> None:
+        """Ask the board for the work on each module, off the key thread and after the tab is drawn."""
+        if self.work_reader is None:
+            return
+        self.work_at = time.monotonic()
+        work = await asyncio.to_thread(self.work_reader)
+        if work is None or work == self.doc.get("work"):
+            return  # the board cannot say, or nothing changed: what is drawn stays
+        self.doc["work"] = work
+        if self.view == quality_hotspots.VIEW:
+            self.draw()
 
     def draw_head(self) -> None:
         """The line of views with the chosen one marked, and the chosen view's title."""

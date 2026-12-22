@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from textual.app import App
 from textual.binding import Binding
@@ -75,6 +75,8 @@ class DevOrgTop(App):
     refreshing = False
     #: Takes ``needs:human`` off a pull request; None in the demo, which only says what it would run.
     release_hold: Callable[[int], bool] | None = None
+    #: Reads the issues on each module for the Quality tab's Hotspots; None in the demo, which has no board.
+    work_reader: Callable[[], dict[str, list[dict[str, Any]]] | None] | None = None
 
     def __init__(self, world: World, refresh: Callable[[], World] | None = None) -> None:
         super().__init__()

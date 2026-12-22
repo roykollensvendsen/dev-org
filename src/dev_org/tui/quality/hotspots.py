@@ -1,7 +1,7 @@
 """The Quality tab's Hotspots view: where bad code meets busy code, worst first (issue #1731).
 
 Pure functions, no widget, drawn as the approved demo
-``docs/design/tui-demo/quality_demo.py`` draws its Hotspots view. The order
+``docs/design/tui-demo/quality_draft.py`` draws its Hotspots view. The order
 is the cleanup groomer's own, ``quality_groom.hotspots``, so the owner sees
 what dev-org cleans next and why.
 """
@@ -32,9 +32,20 @@ COLUMNS = (
     ("tries", 7),
     ("failed", 6),
     ("confl", 5),
-    ("cleanup", 20),
+    ("work", 22),
 )
 NONE = "\N{EN DASH}"
+#: What the work column shows until the board has been read, so unread never looks like no work.
+UNREAD = "\N{HORIZONTAL ELLIPSIS}"
+#: How an issue on the module reads, by its state: the mark before its number, and the colour.
+MARK = {
+    "working": ("\N{BLACK RIGHT-POINTING TRIANGLE}", "bold yellow"),
+    "pr": ("PR ", "cyan"),
+    "ready": ("", "white"),
+    "merged": ("\N{CHECK MARK}", "green"),
+}
+#: The issues named in one row; the rest are counted.
+MOST_WORK = 2
 #: Findings per thousand lines drawn red, and yellow.
 DENSE_RED, DENSE_YELLOW = 6, 3
 #: What '?' says about each column.
@@ -51,7 +62,8 @@ EXPLAIN = (
     "tries    attempts / merged; red when it took four tries or more per merge\n"
     "failed   attempts that ended without a ready pull request\n"
     "confl    conflicts handed back on the module's files\n"
-    "cleanup  the open cleanup issues on the module"
+    "work     the issues on the module: \u25b6 being worked on now, PR in review, plain ready,\n"
+    "         \u2713 merged; \u2026 until the board has been read"
 )
 
 
@@ -80,7 +92,7 @@ def columns(doc: dict[str, Any] | None = None) -> list[tuple[Text, int]]:
 
 
 def _justify(label: str) -> Literal["left", "right"]:
-    return "left" if label in ("module", "cleanup") else "right"
+    return "left" if label in ("module", "work") else "right"
 
 
 def _then(module: str, dens: float, history: dict[str, Any]) -> Text:
@@ -128,12 +140,30 @@ def _density_style(dens: float) -> str:
     return "yellow" if dens >= DENSE_YELLOW else ""
 
 
-def cells(i: int, h: dict[str, Any], history: dict[str, Any] | None = None) -> list[Text]:
+def work_cell(items: list[dict[str, Any]] | None) -> Text:
+    """The issues on a module, given strongest first; None when the board has not been read."""
+    if not items:
+        return Text(UNREAD if items is None else NONE, style="dim")
+    cell = Text()
+    for item in items[:MOST_WORK]:
+        mark, style = MARK[item["state"]]
+        number = item["pr"] if item["state"] == "pr" else item["issue"]
+        cell.append(" " if cell else "").append(f"{mark}#{number}", style=style)
+    if len(items) > MOST_WORK:
+        cell.append(f" +{len(items) - MOST_WORK}", style="dim")
+    return cell
+
+
+def cells(
+    i: int,
+    h: dict[str, Any],
+    history: dict[str, Any] | None = None,
+    work: list[dict[str, Any]] | None = None,
+) -> list[Text]:
     """One hotspot's row, coloured as the demo colours it."""
     found = int(h["findings"])
     dens = 1000 * found / max(int(h.get("lines") or 1), 1)
     issues, failed, confl = int(h.get("issues", 0)), int(h.get("failed", 0)), int(h.get("conflicts", 0))
-    cleanups = h.get("cleanups") or []
     return [
         Text(str(i), justify="right"),
         Text(str(h["module"])[:20]),
@@ -145,11 +175,14 @@ def cells(i: int, h: dict[str, Any], history: dict[str, Any] | None = None) -> l
         _tries(h),
         _num(failed, _level(failed, 10)),
         _num(confl, _level(confl, 20)),
-        Text(" ".join(f"#{n}" for n in cleanups) or NONE, style="cyan" if cleanups else "dim"),
+        work_cell(work),
     ]
 
 
 def rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
     """Every hotspot's key and cells, worst first."""
-    history = doc.get("history_first") or {}
-    return [(str(h["module"]), cells(i, h, history)) for i, h in enumerate(ranked(doc), 1)]
+    history, work = doc.get("history_first") or {}, doc.get("work")
+    return [
+        (str(h["module"]), cells(i, h, history, None if work is None else work.get(str(h["module"]), [])))
+        for i, h in enumerate(ranked(doc), 1)
+    ]

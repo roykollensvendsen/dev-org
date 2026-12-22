@@ -111,7 +111,7 @@ def test_view_rows_follow_the_ranking() -> None:
     assert cells[7].plain == "8/1"
     assert cells[7].style == "red"
     assert cells[8].style == "red"
-    assert [label.plain for label, _ in hotspots.columns()][-1] == "cleanup"
+    assert [label.plain for label, _ in hotspots.columns()][-1] == "work"
 
 
 def test_history_column_gives_the_first_day_and_the_way_it_went() -> None:

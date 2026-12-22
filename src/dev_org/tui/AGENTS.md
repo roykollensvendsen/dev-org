@@ -24,7 +24,7 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.cli_view` and `dev_org.cli_shell`, for widths, colour and output.
 - `dev_org.commands.status` and `.places`, only to read their `--json` documents.
 - `dev_org.commands.quality`, only `commit_of`, to keep its document per commit.
-- `dev_org.core.quality.history`, only `read`, for Hotspots' history column.
+- `dev_org.core.quality.history` and `dev_org.follow.module_work`, only `read`, for Hotspots.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, for the loop's `running_at_once` lanes.
 - `dev_org.core.flow.hourly`, only its pure counting, so "merged today"

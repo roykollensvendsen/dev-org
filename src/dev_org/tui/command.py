@@ -23,7 +23,7 @@ from dev_org import settings as _settings
 from dev_org.commands import follow as _follow
 from dev_org.commands import places as _places
 from dev_org.commands import status as _status
-from dev_org.follow import needs
+from dev_org.follow import module_work, needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
 from dev_org.tui import app, model, node_lanes, real_world
@@ -169,6 +169,7 @@ def top(args: argparse.Namespace) -> int:
     held = needs.reused(needs.read_held_prs)
     view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held, stalls=needs.read_open_stalls))
     view.release_hold = releaser(held)
+    view.work_reader = module_work.read
     view.run()
     return 0
 

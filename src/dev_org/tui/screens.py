@@ -145,7 +145,10 @@ class ProjectScreen(Base):
             with TabPane("Stats", id="stats"):
                 yield StatsTab(reader=getattr(self.app, "stats_reader", None))
             with TabPane("Quality", id="quality"):
-                yield QualityTab(reader=getattr(self.app, "quality_reader", None))
+                yield QualityTab(
+                    reader=getattr(self.app, "quality_reader", None),
+                    work_reader=getattr(self.app, "work_reader", None),
+                )
             with TabPane("Upkeep", id="upkeep"):
                 yield UpkeepTab(reader=getattr(self.app, "upkeep_reader", None))
             with TabPane("Where", id="where"):
