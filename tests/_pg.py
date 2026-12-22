@@ -31,12 +31,15 @@ letting the durable-store evidence silently skip (t-GH-257).
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import secrets
 
 import psycopg
 from psycopg import conninfo
 
+from dev_org.core.attempt_claim import pid_alive
 from dev_org.state.backup import STORE_TABLES
 
 #: The operational database, where pilot history lives (and which a test run
@@ -48,6 +51,12 @@ OPERATIONAL_DBNAME = "devorg"
 #: and the server's own system databases, any of which a stray TRUNCATE,
 #: DROP TABLE, or DROP DATABASE must never reach.
 PROTECTED_DBNAMES = frozenset({OPERATIONAL_DBNAME, "postgres", "template0", "template1"})
+
+#: The names ``create_disposable_dsn`` makes: the process id, then a random part.
+DISPOSABLE_NAME = re.compile(r"devorg_test_(?P<pid>[0-9]{1,9})_[0-9a-f]{6}")
+
+#: Host names that mean this machine; a socket folder (``/...``) does too.
+LOCAL_HOSTS = frozenset({"", "localhost", "127.0.0.1", "::1"})
 
 #: The variable CI sets to the test server's connection string. The source
 #: keeps no password (issue #270): without it, or ``DEVORG_PG_DSN``, the
@@ -124,8 +133,41 @@ def refuse_operational(dbname: str, *, action: str, expected: str | None = None)
         raise OperationalDatabaseError(message)
 
 
+def _on_this_machine(conn: psycopg.Connection) -> bool:
+    """Whether the server is local, so a process id in a name can be checked here."""
+    host = conn.info.host
+    return host.startswith("/") or host in LOCAL_HOSTS
+
+
+def is_leftover(name: str) -> bool:
+    """Whether ``name`` is a disposable database whose process is gone."""
+    match = DISPOSABLE_NAME.fullmatch(name)
+    return match is not None and not pid_alive(int(match["pid"]))
+
+
+def drop_leftovers(conn: psycopg.Connection) -> None:
+    """Drop every disposable database whose test run is no longer alive.
+
+    A killed run never reaches its own teardown, so the next run removes what
+    it left (issue #2842). Only a name this module makes is considered, so the
+    operational database is never a candidate. On a server on another machine
+    nothing is dropped: a live run there would look dead from here. ``conn``
+    must be autocommitting. A failed drop is left for the next run: it must
+    not stop this one.
+    """
+    if not _on_this_machine(conn):
+        return
+    names = [row[0] for row in conn.execute("SELECT datname FROM pg_database")]
+    for name in filter(is_leftover, names):
+        refuse_operational(name, action="DROP DATABASE")
+        with contextlib.suppress(psycopg.Error):
+            conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
 def create_disposable_dsn() -> str | None:
     """Provision a disposable database for a test run and return its DSN.
+
+    Databases left behind by runs that are gone are dropped first.
 
     Created from the base DSN's server with a fresh, unique test-database
     name; the database is never the operational ``devorg``. ``None`` is
@@ -144,9 +186,10 @@ def create_disposable_dsn() -> str | None:
     name = f"devorg_test_{os.getpid()}_{secrets.token_hex(3)}"
     # CREATE DATABASE cannot run inside a transaction block, so the admin
     # connection is autocommitting. It connects to the server's ``postgres``
-    # database, never the operational one, and only creates the disposable DB.
+    # database, never the operational one, and touches only disposable DBs.
     try:
         with psycopg.connect(_with_dbname(base, "postgres"), autocommit=True) as conn:
+            drop_leftovers(conn)
             conn.execute(f'CREATE DATABASE "{name}"')
     except Exception as error:  # noqa: BLE001 - any failure to reach the server
         # In an explicit integration lane (DEVORG_PG_DSN set) or in CI the
@@ -231,7 +274,9 @@ __all__ = [
     "create_disposable_dsn",
     "dbname_of",
     "drop_disposable_dsn",
+    "drop_leftovers",
     "drop_tables",
+    "is_leftover",
     "refuse_operational",
     "wipe",
     "wipe_connection",
