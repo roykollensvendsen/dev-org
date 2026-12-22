@@ -23,43 +23,55 @@ def knowledge(args: argparse.Namespace) -> int:
     if store is None:
         raise service._log_unreadable()
     comm = service.SessionComms(store=store)
-    if (args.action or "query") == "share":
-        record = comm.share(
-            proposal=service.KnowledgeProposal(
-                scope=(args.scope or "project"),
-                problem=args.problem or "",
-                approach=args.approach or "",
-                task_id=args.task_id or "",
-                responsible=args.responsible or "worker",
-                role_id=args.role_id,
-                project_id=args.project_id,
-                component=args.component,
-                worker_id=args.worker_id,
-            )
-        )
-        print(f"dev-org knowledge: shared {record.id} ({record.scope}) for task {record.task_id}.")  # noqa: T201
-        return 0
+    if args.action == "share":
+        return _share(comm, args)
+    return _query(comm, args)
+
+
+def _share(comm: service.SessionComms, args: argparse.Namespace) -> int:
+    """Store the typed lesson and say which record it became."""
+    record = comm.share(proposal=_proposal(args))
+    print(f"dev-org knowledge: shared {record.id} ({record.scope}) for task {record.task_id}.")  # noqa: T201
+    return 0
+
+
+def _proposal(args: argparse.Namespace) -> service.KnowledgeProposal:
+    """The typed lesson, with a default for each value left out."""
+    return service.KnowledgeProposal(
+        scope=(args.scope or "project"),
+        problem=args.problem or "",
+        approach=args.approach or "",
+        task_id=args.task_id or "",
+        responsible=args.responsible or "worker",
+        role_id=args.role_id,
+        project_id=args.project_id,
+        component=args.component,
+        worker_id=args.worker_id,
+    )
+
+
+def _query(comm: service.SessionComms, args: argparse.Namespace) -> int:
+    """Print the lessons the worker may see, or why the lookup is refused."""
+    role = args.role or "worker"
     try:
-        retrieval = comm.query(
-            roles=frozenset({args.role or "worker"}),
+        found = comm.query(
+            roles=frozenset({role}),
             project_id=args.project_id,
-            authorized_projects=(
-                frozenset(p for p in args.authorized_projects.split(",") if p)
-                if args.authorized_projects
-                else frozenset()
-            ),
+            authorized_projects=_authorized_projects(args.authorized_projects),
         )
     except service.ScopeRefusedError as error:
         print(f"dev-org knowledge: {error}")  # noqa: T201
         return 1
-    records = (
-        list(retrieval.role_records) + list(retrieval.project_records) + list(retrieval.organization_records)
-    )
+    records = [*found.role_records, *found.project_records, *found.organization_records]
     if not records:
-        print(f"dev-org knowledge: no records for role {args.role or 'worker'}.")  # noqa: T201
+        print(f"dev-org knowledge: no records for role {role}.")  # noqa: T201
         return 0
-    print(f"dev-org knowledge: {len(records)} record(s) for role {args.role or 'worker'}")  # noqa: T201
+    print(f"dev-org knowledge: {len(records)} record(s) for role {role}")  # noqa: T201
     for record in records:
-        scope = record.scope
-        print(f"  {scope} {record.problem}: {record.approach[:60]}")  # noqa: T201
+        print(f"  {record.scope} {record.problem}: {record.approach[:60]}")  # noqa: T201
     return 0
+
+
+def _authorized_projects(typed: str | None) -> frozenset[str]:
+    """The projects in a comma-separated list; none when nothing was typed."""
+    return frozenset(project for project in (typed or "").split(",") if project)

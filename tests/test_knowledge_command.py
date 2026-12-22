@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import NamedTuple
 
 import pytest
 
 from dev_org import cli, service
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import knowledge as knowledge_command
 from dev_org.state.models import KnowledgeRecord
 from dev_org.state.store import InMemoryStore
 
+_LIMIT = 10
 _LONG = "a" * 60
+
+
+def test_no_function_in_the_knowledge_command_is_over_ten() -> None:
+    """Counted as ``dev-org quality`` counts, each step stays small enough to change safely."""
+    path = Path(str(knowledge_command.__file__))
+    functions = PythonAdapter().read(path.parents[2], path).functions or ()
+    steps = {function.name: function.complexity or 0 for function in functions}
+    assert "knowledge" in steps
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
 
 
 def _record(record_id: str, scope: str, problem: str, approach: str, **owner: str) -> KnowledgeRecord:
