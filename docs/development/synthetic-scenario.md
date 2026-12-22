@@ -123,11 +123,10 @@ The delivery writes the `stopped` note itself, with the label `needs:human`,
 when the third counted attempt on an issue fails and no pull request is open
 (BOARD-R23).
 
-The `never-succeeds` case does not reach that note yet, for another reason.
-`Scripted: never` ends without an error and without a commit. The delivery
-reads that as work already on main and closes the issue on the first attempt,
-so the run reports the case as `merged`. An attempt that fails with an error
-is counted as it should be.
+The `never-succeeds` case reaches that note after three attempts.
+`Scripted: never` ends without an error and without a commit, and its engine
+does not say the work is already on main. The delivery counts each such
+attempt as failed and leaves the issue open.
 
 ## Where the code is
 

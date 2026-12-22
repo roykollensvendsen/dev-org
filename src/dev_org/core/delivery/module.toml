@@ -9,6 +9,7 @@ uses = [
     "dev_org.agents:engine@1",
     "dev_org.core.aborted_work",
     "dev_org.core.actual_files",
+    "dev_org.core.already_on_main",
     "dev_org.core.attempt_claim",
     "dev_org.core.attempt_count",
     "dev_org.core.board",
