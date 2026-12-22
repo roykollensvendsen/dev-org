@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import subprocess
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.attempts import records
 from dev_org.attempts.records import _seamed_issues
 from dev_org.gateway.board_dir import BoardDirAdapter
 
-if TYPE_CHECKING:
-    from pathlib import Path
+_LIMIT = 10
 
 
 class _PullRequests:
@@ -141,3 +143,12 @@ def test_a_delivery_branch_or_open_pull_request_marks_the_issue(
     issues = _seamed_issues(board, pulls, working_copy if with_copy else None)
 
     assert {issue.external_id: (issue.has_branch, issue.has_open_pr) for issue in issues} == expected
+
+
+def test_reading_the_folder_board_stays_within_complexity_ten() -> None:
+    """The reader and every step split out of it are measured as the quality report does."""
+    tree = ast.parse(Path(records.__file__).read_text(encoding="utf-8"))
+    counts = {node.name: complexity(node) for node in tree.body if isinstance(node, ast.FunctionDef)}
+
+    assert {"_seamed_issues", "_seamed_issue", "_is_open", "_label_set", "_dependency_states"} <= set(counts)
+    assert {name: count for name, count in counts.items() if count > _LIMIT} == {}
