@@ -107,8 +107,16 @@ def _hotspots() -> list[Hotspot]:
     return hotspots_of(quality.latest(Path.cwd()))
 
 
-def idle_refill_step(loop: service.BoardLoop, open_board: Callable[[], GitHubAdapter]) -> RefillStep:
-    """The refill step on Claude Code and the GitHub board; opened at the first filing."""
+def idle_refill_step(
+    loop: service.BoardLoop,
+    open_board: Callable[[], GitHubAdapter],
+    read_open: Callable[[], list[BoardIssue]],
+) -> RefillStep:
+    """The refill step on Claude Code and the GitHub board; opened at the first filing.
+
+    ``read_open`` reads every open issue, because the loop's selection is
+    never handed the ones already being delivered (issue #3001).
+    """
 
     def file_issue(candidate: Candidate) -> str:
         board = open_board()
@@ -138,4 +146,5 @@ def idle_refill_step(loop: service.BoardLoop, open_board: Callable[[], GitHubAda
         emit=loop.on_event,
         lanes=lambda: loop.max_concurrent,
         mend=DraftMend(issue_for=issue_for, redraft=source.redraft),
+        read_open=read_open,
     )
