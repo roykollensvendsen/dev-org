@@ -769,7 +769,9 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   The list is as long as the count, and `null` when the imports were not
   measured. A layer record adds `layer`, `rank`, `modules` and
   `modules_in_cycles`; the system record adds `modules`,
-  `modules_in_cycles` and `module_cycles`.
+  `modules_in_cycles` and `module_cycles`, and `whole_store` (issue #3095):
+  the files outside the record store and the entries that take its whole
+  contract, imports only for type checking included; `null` when not known.
 - Coverage is read from `coverage.json` (coverage.py's JSON report) at the
   checkout's root when it exists, and is `null` otherwise.
 - `--record` appends `{commit, measured_at, profile, layers, system,

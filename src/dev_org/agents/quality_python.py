@@ -138,6 +138,14 @@ def imports_at(tree: ast.AST, rel: Path, package: str) -> list[tuple[str, int]]:
     return [(name.removeprefix(package + "."), line) for name, line in found]
 
 
+def type_imports(tree: ast.AST, rel: Path, package: str) -> tuple[str, ...]:
+    """The names :func:`imports` leaves out: those imported only for type checking (issue #3095)."""
+    pkg = [package, *rel.with_suffix("").parts][:-1]
+    blocks = [n for n in ast.walk(tree) if isinstance(n, ast.If) and _type_checking(n)]
+    nodes = [node for block in blocks for node in ast.walk(block)]
+    return tuple(name.removeprefix(package + ".") for node in nodes for name in _imported(node, pkg, package))
+
+
 def noqa_count(text: str) -> int:
     """The complexity rules a file switches off by hand, counted as the approved demo counts them."""
     count = 0
@@ -162,6 +170,7 @@ def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None =
         ),
         imports=tuple(name for name, _ in found),
         import_lines=tuple(line for _, line in found),
+        type_imports=type_imports(tree, rel, package),
     )
 
 

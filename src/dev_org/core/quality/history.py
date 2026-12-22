@@ -26,6 +26,33 @@ if TYPE_CHECKING:
 THIN_DAYS = 30
 #: The measures a module's trend line prints, in order.
 TREND_MEASURES = ("grade", "lines", "cc_max", "over_10", "functions_over_80", "coverage")
+#: The system measure that lists the files taking the whole record store (issue #3095, epic #2917).
+WHOLE_STORE = "whole_store"
+#: The names the record store's whole contract is imported by.
+STORE_NAMES = frozenset({"state.Store", "state.store.Store"})
+#: The files that join dev-org's parts together, where taking the whole store is meant.
+STORE_ENTRIES = frozenset({"service.py", "rest/service.py", "mcp/service.py"})
+
+
+def whole_store(facts: Iterable[FileFacts]) -> list[str] | None:
+    """The files outside the store and the entries that take its whole contract, type-only imports too.
+
+    None when the language adapter cannot tell a file's imports.
+    """
+    names = {f.path: _all_imports(f) for f in facts}
+    if None in names.values():
+        return None
+    return sorted(p for p, used in names.items() if used and used & STORE_NAMES and not _joins_store(p))
+
+
+def _all_imports(file: FileFacts) -> frozenset[str] | None:
+    if file.imports is None or file.type_imports is None:
+        return None
+    return frozenset(file.imports + file.type_imports)
+
+
+def _joins_store(path: str) -> bool:
+    return path.startswith("state/") or path in STORE_ENTRIES
 
 
 def big_functions(facts: Iterable[FileFacts], profile: Profile) -> list[dict[str, Any]]:

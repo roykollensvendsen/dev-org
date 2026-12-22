@@ -151,6 +151,7 @@ def document(checkout: Path) -> dict[str, Any]:
     inputs = _job_inputs(checkout, root, profile)
     quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
+    doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
     quality_stability.mark_painful(doc)
     return {
