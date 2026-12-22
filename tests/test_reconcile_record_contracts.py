@@ -88,8 +88,9 @@ def test_the_loop_sets_up_its_repairs_from_a_narrow_store() -> None:
         "stale_stop_marker",
     ]
     assert isinstance(with_store[0], StoreLockReconciler)
-    assert with_store[0].store is store
     assert without_store[0].list_leftover() == []
+    # Stored expiry times carry a time zone, so the loop's own clock must too.
+    assert [leftover.id for leftover in with_store[0].list_leftover()] == ["lock-expired"]
 
 
 def test_the_lock_repair_does_not_take_the_whole_store() -> None:

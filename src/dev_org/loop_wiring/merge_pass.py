@@ -376,7 +376,7 @@ def compose_reconcilers(repo: str, store: LockRecords | None) -> list[Reconciler
     expired durable locks, and an unreachable one (None) holds none.
     """
     reconcilers: list[Reconciler] = [
-        StoreLockReconciler(store=store or InMemoryStore(), clock=datetime.now),
+        StoreLockReconciler(store=store or InMemoryStore(), clock=lambda: datetime.now(UTC)),
         BranchWithoutPrReconciler(
             branches=lambda: workspace.delivery_branches(repo),
             has_pr=workspace_wiring.branch_has_pr,
