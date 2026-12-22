@@ -215,34 +215,52 @@ def _seamed_issues(
     GitHub folder is the durable lease (A05): an issue holding either is
     not eligible, so a later look never starts a second delivery for it.
     """
-    raws = [raw for raw in board.fetch_changes() if str(raw.get("state") or "OPEN").upper() == "OPEN"]
+    raws = [raw for raw in board.fetch_changes() if _is_open(raw)]
     open_numbers = {str(raw["external_id"]) for raw in raws}
-    issues: list[BoardIssue] = []
-    for raw in raws:
-        number = str(raw["external_id"])
-        title = str(raw.get("title") or "")
-        body = str(raw.get("body") or "")
-        labels_values = raw.get("labels")
-        labels: frozenset[str] = frozenset()
-        if isinstance(labels_values, list):
-            labels = frozenset(str(label) for label in labels_values)
-        # The board folder resolves "## Depends on" the way the real board
-        # does: a dependency still open holds the issue, a dependency the
-        # folder does not hold open is closed and counts as done.
-        dependencies = {
-            str(dep): ("open" if str(dep) in open_numbers else "completed")
-            for dep in parse_issue(body).depends_on
-        }
-        branch = _delivery_branch_for(number, title, body)
-        issues.append(
-            BoardIssue(
-                external_id=number,
-                title=title,
-                labels=labels,
-                has_open_pr=github.find_pr(branch=branch) is not None,
-                has_branch=workspace is not None and _workspace_has_branch(workspace, number),
-                body=body,
-                dependencies=dependencies,
-            )
-        )
-    return issues
+    return [_seamed_issue(raw, open_numbers, github, workspace) for raw in raws]
+
+
+def _is_open(raw: dict[str, object]) -> bool:
+    """Whether the board holds the issue open; one without a state is open."""
+    return str(raw.get("state") or "OPEN").upper() == "OPEN"
+
+
+def _seamed_issue(
+    raw: dict[str, object],
+    open_numbers: set[str],
+    github: _PrFinder,
+    workspace: pathlib.Path | None,
+) -> BoardIssue:
+    """One open issue of the board folder, with what already holds it."""
+    number = str(raw["external_id"])
+    title = str(raw.get("title") or "")
+    body = str(raw.get("body") or "")
+    branch = _delivery_branch_for(number, title, body)
+    return BoardIssue(
+        external_id=number,
+        title=title,
+        labels=_label_set(raw.get("labels")),
+        has_open_pr=github.find_pr(branch=branch) is not None,
+        has_branch=workspace is not None and _workspace_has_branch(workspace, number),
+        body=body,
+        dependencies=_dependency_states(body, open_numbers),
+    )
+
+
+def _label_set(labels: object) -> frozenset[str]:
+    """The issue's labels; anything but a list reads as none."""
+    if not isinstance(labels, list):
+        return frozenset()
+    return frozenset(str(label) for label in labels)
+
+
+def _dependency_states(body: str, open_numbers: set[str]) -> dict[str, str]:
+    """Each issue under "## Depends on", resolved the way the real board does.
+
+    A dependency still open holds the issue; a dependency the folder does not
+    hold open is closed and counts as done.
+    """
+    return {
+        str(dep): ("open" if str(dep) in open_numbers else "completed")
+        for dep in parse_issue(body).depends_on
+    }
