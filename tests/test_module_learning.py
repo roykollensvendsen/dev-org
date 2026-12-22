@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from dev_org.core import module_learning as ml
 
@@ -98,6 +99,31 @@ def test_a_sentence_too_long_to_read_is_refused() -> None:
     long = " ".join(["word"] * 35) + "."
     reasons = ml.check(ml.Lesson(SKILL, BEFORE + long + "\n"), _delivery())
     assert any("more than 30 words" in reason for reason in reasons)
+
+
+def test_a_lesson_is_refused_for_the_same_reasons_in_the_same_order() -> None:
+    third = "skills/dev-org-third/SKILL.md"
+    delivery = replace(
+        _delivery(), other_skills={SKILL: REPEATED, OTHER: f"# Other\n\n  {REPEATED}\n", third: REPEATED}
+    )
+    steps = "".join(f"Step {n} is short.\n" for n in range(130))
+    long = " ".join(["word"] * 35) + "."
+    breaks_all = f"{BEFORE}{steps}{REPEATED}\n{long}\n"
+    assert ml.check(ml.Lesson(SKILL, breaks_all), delivery) == [
+        "the change touches 132 lines, more than 40",
+        f"{SKILL} would hold 135 lines, more than 120; split the skill instead",
+        f"the change repeats what {OTHER} already says",
+        f"the change repeats what {third} already says",
+        f"a sentence has more than 30 words: {long[:60]}",
+    ]
+    assert ml.check(ml.Lesson("experts/testing.md", breaks_all), delivery)[:2] == [
+        "the change touches 135 lines, more than 40",
+        "experts/testing.md would hold 135 lines, more than 60",
+    ]
+    assert ml.check(ml.Lesson("README.md", breaks_all), delivery) == [
+        "README.md is neither a skill nor an expert file"
+    ]
+    assert ml.check(ml.Lesson(SKILL, BEFORE + "\nUse a fake clock.\n"), delivery) == []
 
 
 def test_an_unreadable_answer_counts_as_nothing_new() -> None:
