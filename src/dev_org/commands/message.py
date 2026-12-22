@@ -37,12 +37,12 @@ def message(args: argparse.Namespace) -> int:
             "dev-org message: a handover needs the receiving engine; use the handover command"
         )
         return 1
-    event = _send(channel, task, args)
+    event = send(channel, task, args)
     print(f"dev-org message: {event.event_type} for {task_id} ({event.id}).")  # noqa: T201
     return 0
 
 
-def _send(channel: MessageChannel, task: Task, args: argparse.Namespace) -> Event:
+def send(channel: MessageChannel, task: Task, args: argparse.Namespace) -> Event:
     """Send an answer when it names its question, and a question otherwise."""
     sender = args.from_role or "operator"
     recipient = args.to_role or "worker"
