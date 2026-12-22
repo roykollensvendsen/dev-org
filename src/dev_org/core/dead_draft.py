@@ -23,7 +23,11 @@ from dev_org.core.audit import OpenHold, dead_hold_findings
 from dev_org.core.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
+
+    from dev_org.core.audit import AuditFinding
+
+    type _Record = Callable[[str, dict[str, object], str], None]
 
 
 class _Draft(Protocol):
@@ -48,7 +52,7 @@ class _Draft(Protocol):
 def drop_dead_drafts[PR: _Draft](
     gateway: object,
     prs: list[PR],
-    record: Callable[[str, dict[str, object], str], None],
+    record: _Record,
 ) -> list[PR]:
     """Close every own draft whose issue is closed; return the PRs still open.
 
@@ -63,25 +67,33 @@ def drop_dead_drafts[PR: _Draft](
     holds = _draft_holds(prs)
     if not holds:
         return prs
+    dead = dead_hold_findings(holds, _closed_issues(reader, holds, record))
+    gone = {str(finding.data["pr"]) for finding in dead if _close_draft(closer, finding, record)}
+    return [pr for pr in prs if pr.number not in gone]
+
+
+def _closed_issues(reader: Callable[..., Iterable[str]], holds: list[OpenHold], record: _Record) -> set[str]:
+    """The closed issues among the holds' own; none, with a record of why, when the read fails."""
     try:
-        closed = set(reader(issues=sorted({hold.issue for hold in holds})))
+        return set(reader(issues=sorted({hold.issue for hold in holds})))
     except (OSError, RuntimeError, ValueError) as error:
         record("merge.dead_draft_unread", {}, f"closed issues could not be read: {error}")
-        return prs
-    gone: set[str] = set()
-    for finding in dead_hold_findings(holds, closed):
-        pr = str(finding.data.get("pr") or "")
-        branch = str(finding.data.get("branch") or "")
-        payload: dict[str, object] = {"pr": pr, "branch": branch, "issue": finding.issue}
-        try:
-            closer(pr=pr, branch=branch)
-        except (OSError, RuntimeError, ValueError) as error:
-            record("merge.dead_draft_failed", payload, f"draft PR #{pr} could not be closed: {error}")
-            continue
-        gone.add(pr)
-        message = f"closed draft PR #{pr} and deleted {branch}: its issue #{finding.issue} is closed"
-        record("merge.dead_draft_closed", payload, message)
-    return [pr for pr in prs if pr.number not in gone]
+        return set()
+
+
+def _close_draft(closer: Callable[..., object], finding: AuditFinding, record: _Record) -> bool:
+    """Close one dead draft and record how it went; whether it is closed."""
+    pr = str(finding.data["pr"])
+    branch = str(finding.data["branch"])
+    payload: dict[str, object] = {"pr": pr, "branch": branch, "issue": finding.issue}
+    try:
+        closer(pr=pr, branch=branch)
+    except (OSError, RuntimeError, ValueError) as error:
+        record("merge.dead_draft_failed", payload, f"draft PR #{pr} could not be closed: {error}")
+        return False
+    message = f"closed draft PR #{pr} and deleted {branch}: its issue #{finding.issue} is closed"
+    record("merge.dead_draft_closed", payload, message)
+    return True
 
 
 def _draft_holds(prs: Sequence[_Draft]) -> list[OpenHold]:
