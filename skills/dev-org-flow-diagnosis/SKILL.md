@@ -34,6 +34,11 @@ Pick a window, usually the last two hours against the last 24 as baseline.
 
 1. **Tally how attempts ended.** Count `delivery.ended` events by outcome:
    ready PR, draft, no PR, refused. The biggest group is where to look first.
+   Set aside the attempts with a `session.engine_error` event whose `gave_up`
+   is true: a failed model call ended them, not the engine. The diagnosis names
+   them `model-calls-fail`, one finding per model and kind of failure, with the
+   provider's words. An error that opens with "refused:" or "engine made no
+   change" is dev-org's own end, so it stays with steps 4 and 6.
 2. **Compare draft durations with the engine's time.** Out of time means the
    drafts ran close to the budget. Most drafts far under it means the engine
    stopped early (step 4), whatever the end message says.
