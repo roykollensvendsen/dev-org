@@ -1,7 +1,8 @@
 """The runtime folder keeps to the modules it declares (issue #2957, MOD-R2).
 
-Before, the folder that starts containers and manages rented machines had no
-``module.toml``, so nothing checked what its files import.
+Before, the folder that starts containers had no ``module.toml``, so nothing
+checked what its files import. It uses no other module since the pool of
+rented machines was removed (issue #3084).
 """
 
 from __future__ import annotations
@@ -23,11 +24,7 @@ if TYPE_CHECKING:
 RUNTIME = SRC / "runtime"
 NAME = "dev_org.runtime"
 PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
-BLOCK = [
-    NAME,
-    "  -> dev_org.providers.sandbox_io [module]",
-    "  -> dev_org.providers.spend [module]",
-]
+BLOCK = [NAME]
 
 
 def printed_block(text: str) -> list[str]:
@@ -42,11 +39,9 @@ def test_the_runtime_code_declares_its_uses_and_keeps_to_them() -> None:
     modules = module_map.read_modules(SRC)
     inside = [module for module in modules if module.folder.is_relative_to(RUNTIME)]
     assert [(module.name, module.folder) for module in inside] == [(NAME, RUNTIME)]
-    uses = inside[0].uses
-    assert uses, "the runtime code's module.toml lists no uses"
     assert undeclared_imports(RUNTIME, modules) == []
     imported = imported_names(NAME, modules)
-    listed = {use.module for use in uses}
+    listed = {use.module for use in inside[0].uses}
     needed = {module for module in listed for name in imported if module_map.within(name, module)}
     assert listed == needed, "listed under uses, but no file of the runtime code imports it"
 
@@ -55,7 +50,7 @@ def test_an_unlisted_import_from_the_runtime_code_is_refused(tmp_path: pathlib.P
     sample = tmp_path / "runtime"
     sample.mkdir()
     shutil.copy(RUNTIME / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.providers.sandbox_io import SandboxSpec\n")
+    (sample / "fine.py").write_text("from dev_org.runtime.places import Places\n")
     (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
     refused = "imports dev_org.settings.Setting, which it does not declare"
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [

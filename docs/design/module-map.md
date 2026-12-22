@@ -639,8 +639,6 @@ dev_org.rest
   -> dev_org.service [module]
   -> dev_org.state.models [module]
 dev_org.runtime
-  -> dev_org.providers.sandbox_io [module]
-  -> dev_org.providers.spend [module]
 dev_org.settings
   -> dev_org.core.limits [module]
   -> dev_org.state.forms [module]
