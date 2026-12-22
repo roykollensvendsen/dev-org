@@ -119,10 +119,15 @@ one:
   only uses the word does not count;
 - `timed-out`: none of these before the time limit.
 
-The loop does not write the `stopped` note yet: the text exists, but nothing
-posts it when the last attempt fails (BOARD-R23 is still a target). Until it
-does, a live run reports `never-succeeds` as `timed-out`, which is the fault
-the case is there to show.
+The delivery writes the `stopped` note itself, with the label `needs:human`,
+when the third counted attempt on an issue fails and no pull request is open
+(BOARD-R23).
+
+The `never-succeeds` case does not reach that note yet, for another reason.
+`Scripted: never` ends without an error and without a commit. The delivery
+reads that as work already on main and closes the issue on the first attempt,
+so the run reports the case as `merged`. An attempt that fails with an error
+is counted as it should be.
 
 ## Where the code is
 

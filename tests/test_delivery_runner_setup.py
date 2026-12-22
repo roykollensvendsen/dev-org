@@ -66,6 +66,7 @@ def test_a_new_runner_starts_with_todays_values(tmp_path: pathlib.Path) -> None:
         "_draft_released": False,
         "_draft_kept": False,
         "_ended_facts": {},
+        "_delivery_branch": "",
         "_continued_pr": None,
     }
     assert re.fullmatch(r"ses-[0-9a-f]{12}", session_id)
