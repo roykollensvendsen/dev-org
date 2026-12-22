@@ -8,13 +8,16 @@ word for word, and every board write and event of a repair.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
+import pathlib
 from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 from tests.test_audit import FakeRepairer, FakeSource, _issue
 
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import audit as command
 from dev_org.core import audit
 from dev_org.core.audit import AuditFinding
@@ -261,3 +264,14 @@ def test_the_repair_makes_exactly_these_writes_and_events(case: Mended) -> None:
     board = _Board()
     left = audit.repair([case.finding], FakeSource(issues=held, live=case.live), board, on_event=board.event)
     assert (board.steps, left) == (case.steps, case.left)
+
+
+def test_no_function_in_the_audit_passes_complexity_ten() -> None:
+    """The report, the repair and every step split out of them stay simple."""
+    scores: dict[str, int] = {}
+    for module in (command, audit):
+        tree = ast.parse(pathlib.Path(str(module.__file__)).read_text(encoding="utf-8"))
+        found = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+        scores |= {f"{module.__name__}.{node.name}": complexity(node) for node in found}
+    assert {"dev_org.commands.audit._report", "dev_org.core.audit.repair"} <= set(scores)
+    assert {name: score for name, score in scores.items() if score > 10} == {}

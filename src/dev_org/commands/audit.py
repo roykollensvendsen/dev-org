@@ -384,48 +384,57 @@ def _report(
 ) -> None:
     """Print the findings, machine-readable as JSON or as one line per class."""
     if as_json:
-        cli_shell.json_result(
-            {
-                "scanned_classes": list(audit_core.KINDS),
-                "findings": [
-                    {
-                        "kind": finding.kind,
-                        "issue": finding.issue,
-                        "detail": finding.detail,
-                        "plan": finding.plan,
-                    }
-                    for finding in findings
-                ],
-                "repaired": [{"kind": f.kind, "issue": f.issue, "plan": f.plan} for f in repaired],
-                "events": [{"type": t, **p} for t, p in events],
-            }
-        )
+        cli_shell.json_result(_as_json(findings, repaired, events))
         return
-    counts: dict[str, int] = {}
-    for finding in findings:
-        counts[finding.kind] = counts.get(finding.kind, 0) + 1
     for kind in audit_core.KINDS:
-        number = counts.get(kind, 0)
-        if number == 0:
-            cli_shell.result(f"{kind:14} none")
-            continue
-        cli_shell.result(f"{kind:14} {number}")
-        for finding in findings:
-            if finding.kind != kind:
-                continue
-            where = f"#{finding.issue}" if finding.issue is not None else "board"
-            line = f"  {where}  {finding.detail}"
-            if finding.plan:
-                line += f"  [--repair: {finding.plan}]"
-            cli_shell.result(line)
-    total = len(findings)
-    if not total:
-        cli_shell.result("dev-org audit: no inconsistencies.")
-    else:
-        noun = "inconsistency" if total == 1 else "inconsistencies"
-        cli_shell.result(f"dev-org audit: {total} {noun}.")
+        _print_class(kind, [finding for finding in findings if finding.kind == kind])
+    cli_shell.result(_total_line(len(findings)))
     for event_type, _ in events:
         cli_shell.result(f"  audit event: {event_type}")
+
+
+def _as_json(
+    findings: list[audit_core.AuditFinding],
+    repaired: list[audit_core.AuditFinding],
+    events: list[tuple[str, dict[str, object]]],
+) -> dict[str, object]:
+    """The whole answer as one JSON object."""
+    return {
+        "scanned_classes": list(audit_core.KINDS),
+        "findings": [
+            {
+                "kind": finding.kind,
+                "issue": finding.issue,
+                "detail": finding.detail,
+                "plan": finding.plan,
+            }
+            for finding in findings
+        ],
+        "repaired": [{"kind": f.kind, "issue": f.issue, "plan": f.plan} for f in repaired],
+        "events": [{"type": t, **p} for t, p in events],
+    }
+
+
+def _print_class(kind: str, findings: list[audit_core.AuditFinding]) -> None:
+    """Print one class: its count, or none, and a line for each finding in it."""
+    cli_shell.result(f"{kind:14} {len(findings) or 'none'}")
+    for finding in findings:
+        cli_shell.result(_finding_line(finding))
+
+
+def _finding_line(finding: audit_core.AuditFinding) -> str:
+    """One finding: where it is, what is wrong, and what a repair would do."""
+    where = f"#{finding.issue}" if finding.issue is not None else "board"
+    plan = f"  [--repair: {finding.plan}]" if finding.plan else ""
+    return f"  {where}  {finding.detail}{plan}"
+
+
+def _total_line(total: int) -> str:
+    """The closing sentence with the number of findings."""
+    if not total:
+        return "dev-org audit: no inconsistencies."
+    noun = "inconsistency" if total == 1 else "inconsistencies"
+    return f"dev-org audit: {total} {noun}."
 
 
 __all__ = ["audit"]
