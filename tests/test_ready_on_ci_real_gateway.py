@@ -143,6 +143,20 @@ def test_a_merged_draft_leaves_the_register(monkeypatch: pytest.MonkeyPatch, tmp
     assert register.all() == ()
 
 
+def test_a_draft_someone_else_turned_ready_leaves_the_register(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Its text and labels are left as that person set them (issue #2925)."""
+    github = FakeGitHub()
+    github.pull |= {"draft": False, "body": "written by a person"}
+    register = _register(tmp_path)
+    outcomes = ready_on_ci_round.look_round(_gateway(monkeypatch, github), lambda *_: None, register)
+    assert outcomes == {"7": ready_on_ci.GONE}
+    assert register.all() == ()
+    assert github.pull["body"] == "written by a person"
+    assert github.labels_removed == []
+
+
 @pytest.mark.parametrize(("mergeable", "conflicts"), [(False, True), (None, False), (True, False)])
 def test_the_gateway_says_whether_a_draft_conflicts(
     monkeypatch: pytest.MonkeyPatch, *, mergeable: bool | None, conflicts: bool
