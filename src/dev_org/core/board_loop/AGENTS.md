@@ -1,0 +1,56 @@
+# The board loop
+
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+
+## What it is for
+
+The loop looks at the board, picks the next issue, runs several deliveries at
+once, each on its own lane, and decides what happens when one fails. A fault
+here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
+
+## What is here
+
+- `__init__.py`: re-exports the names other modules import, and nothing else.
+- `loop.py`: `BoardLoop`, made of the four classes below: one look, the pause
+  between looks, and start and stop.
+- `selection.py`: which issue is picked, and the reason every other one waits.
+- `engine_lanes.py`: how many lanes each engine has, and whether one is free.
+- `lanes.py`: starts a delivery on a lane, frees the lane, and empties the
+  lanes at a stop or restart.
+- `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
+- `policy.py`: the failure reasons and limits `accounting.py` decides by.
+- `transit.py`: the caller's steps around a look, such as the merge pass.
+- `upkeep_watch.py`: looks at the board again while those slow steps run.
+
+## The steps of one look at the board
+
+1. `_cycle` in `loop.py` runs the tmux tick. A full disk ends the look here.
+2. `_select_candidate` in `selection.py` fetches the board and leaves out
+   issues already started, held before a retry, without a free engine lane, or
+   held by a live session. An unreadable board or session list picks nothing.
+3. An engine that is down, or broken local checks, holds every issue
+   (`_board_wide_wait`). Otherwise the caller's `select_fn` chooses one, and
+   each issue left waiting gets a `loop.skipped` event with its reason.
+4. `_cycle_pick` in `loop.py` asks whether the machine has room, then fills the
+   free lanes. `_start_lane` in `lanes.py` runs each delivery on a thread.
+5. When a delivery fails, `_record_failure` in `accounting.py` decides. Its
+   thread then frees the lane and the files. This can be many looks later.
+6. `_run_upkeep` in `transit.py` runs the slow steps after the pick.
+
+## Rules for a change
+
+- Never start an issue twice: `_started` and the live sessions guard this.
+- Never let a failed delivery or caller's step stop the loop: write an event.
+- `run_once` delivers without a lane: change it together with `_start_lane`.
+- A new failure reason goes in `policy.py`. `loop.py` is almost at the 800-line
+  limit, so put new code in the file that owns the decision.
+
+## What it may use
+
+Only what `uses` in `module.toml` lists: other core modules, never GitHub, tmux
+or an engine. Those come in as callables. `tests/test_architecture.py` checks it.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
