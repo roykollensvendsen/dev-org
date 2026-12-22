@@ -168,12 +168,14 @@ def drop_disposable_dsn(dsn: str) -> None:
     database, so even teardown cannot remove pilot history. A teardown
     failure is swallowed: it must not turn a passing evidence run red over a
     cleanup lull, and the database has a unique name so it never collides.
+    ``FORCE`` closes a connection a test left open; without it the server
+    refuses the drop and the database stays behind (issue #2842).
     """
     name = dbname_of(dsn)
     refuse_operational(name, action="DROP DATABASE")
     try:
         with psycopg.connect(_with_dbname(dsn, "postgres"), autocommit=True) as conn:
-            conn.execute(f'DROP DATABASE IF EXISTS "{name}"')
+            conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
     except Exception:  # noqa: BLE001 - cleanup must not break a passing run
         return
 

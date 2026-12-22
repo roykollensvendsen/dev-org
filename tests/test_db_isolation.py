@@ -20,6 +20,7 @@ from __future__ import annotations
 import pathlib
 
 import _pg
+import psycopg
 import pytest
 
 #: The five modules the operator-insight review found defaulting to the
@@ -57,6 +58,28 @@ def test_disposable_database_is_never_the_operational_one(pg_test_dsn: str | Non
     assert name.startswith("devorg_test_")
     assert name not in _pg.PROTECTED_DBNAMES
     assert name != _pg.OPERATIONAL_DBNAME
+
+
+def _database_names(dsn: str) -> set[str]:
+    """Every database on the server ``dsn`` points at."""
+    with psycopg.connect(dsn) as conn:
+        return {row[0] for row in conn.execute("SELECT datname FROM pg_database")}
+
+
+def test_the_end_of_run_cleanup_drops_a_database_with_an_open_connection(
+    pg_test_dsn: str | None,
+) -> None:
+    """A connection a test forgot to close does not leave the database behind."""
+    if pg_test_dsn is None:
+        pytest.skip(_pg.SKIP_REASON)
+    dsn = _pg.create_disposable_dsn()
+    assert dsn is not None
+    forgotten = psycopg.connect(dsn)
+    try:
+        _pg.drop_disposable_dsn(dsn)
+        assert _pg.dbname_of(dsn) not in _database_names(pg_test_dsn)
+    finally:
+        forgotten.close()
 
 
 def test_no_pg_module_defaults_to_the_operational_database() -> None:
