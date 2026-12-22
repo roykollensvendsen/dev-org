@@ -6,6 +6,11 @@ Findings are ranked by the module's grade for that measure, then by how often
 the module changed on main in the last 30 days, then by how many deliveries
 touching it failed, so a hotspot is cleaned before a quiet module.
 
+Coupling has a second kind of finding (issue #3107): a module in the zone of
+pain, or one that breaks the stability rule. Those come after cycles and
+upward imports, ranked by users times changes as the Coupling hotspots view
+is. One that has not changed in 30 days is not filed.
+
 The core only decides *which* finding and *what* the issue says. Counting the
 changes and failures, and writing the issue, belong to the caller
 (ADR-DEV-012): it passes the counts in and a ``file`` callable out.
@@ -14,8 +19,10 @@ changes and failures, and writing the issue, belong to the caller
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
+
+from dev_org.core.quality.stability import PAIN_DISTANCE
 
 #: The marker every cleanup issue carries, so one finding is filed once.
 CLEANUP_MARKER = "<!-- devorg:quality-cleanup -->"
@@ -42,6 +49,7 @@ _SKILLS = {
     "coverage": "skills/dev-org-delivery-verification",
     "upward": "skills/dev-org-fix-upward-import",
     "cycle": "skills/dev-org-break-import-cycle",
+    "coupling": "skills/dev-org-narrow-contract",
 }
 _WORDS = {
     "complexity": "functions over the complexity limit",
@@ -50,6 +58,30 @@ _WORDS = {
     "upward": "upward imports",
     "cycle": "import cycles it takes part in",
 }
+
+
+@dataclass(frozen=True)
+class Reach:
+    """How far a change to a module reaches: its users, its changes in 30 days, and its place."""
+
+    users: int
+    #: The distance D from the main sequence; None when it was not measured.
+    distance: float | None
+    in_pain: bool
+    changes: int = 0
+
+    @property
+    def score(self) -> int:
+        """Users times changes, the score of the Coupling hotspots view."""
+        return self.users * self.changes
+
+    def sentence(self, module: str) -> str:
+        """The module's numbers in words, for the issue's reason."""
+        far = "not measured" if self.distance is None else _num(self.distance)
+        return (
+            f"Modules that use {module}: {self.users}. Changes to it on main in 30 days: {self.changes}. "
+            f"Its distance D from the ideal balance of stable and abstract: {far}."
+        )
 
 
 @dataclass(frozen=True)
@@ -64,6 +96,8 @@ class Finding:
     skill: str
     #: The two modules a coupling finding is about (``a->b``); empty for the other measures.
     pair: str = ""
+    #: Set only on a finding from the zone of pain or the stability rule.
+    reach: Reach | None = None
 
     @property
     def key(self) -> str:
@@ -73,11 +107,15 @@ class Finding:
     @property
     def words(self) -> str:
         """The measure in plain words, as the issue's criterion names it."""
+        if self.reach is not None:
+            return "distance D" if self.reach.in_pain else "imports of a less stable module"
         return _WORDS[self.measure]
 
     def criterion(self) -> str:
         """The acceptance criterion: module, measure, today's value and the target value."""
         verb = "rises" if self.measure == "coverage" else "drop"
+        if self.reach is not None and self.reach.in_pain:
+            verb = "drops"  # one distance, where the other measures count several things
         return f"{self.words} in {self.module} {verb} from {_num(self.value)} to {_num(self.target)}"
 
 
@@ -123,9 +161,27 @@ def _module_finding(row: Mapping[str, Any], measure: str) -> Finding | None:
     return None
 
 
+def _reach_finding(row: Mapping[str, Any]) -> Finding | None:
+    """The module's place in the zone of pain or its breaks of the stability rule, whatever its grade."""
+    in_pain, breaks = bool(row.get("in_pain")), int(row.get("sdp_breaks") or 0)
+    if not in_pain and not breaks:
+        return None
+    distance = row.get("distance")
+    reach = Reach(int(row.get("fan_in") or 0), distance, in_pain)
+    value, target = (float(distance or 0), PAIN_DISTANCE) if in_pain else (float(breaks), breaks - 1.0)
+    letter = str((row.get("grades") or {}).get("coupling") or "")
+    return Finding(row["module"], "coupling", letter, value, target, _SKILLS["coupling"], reach=reach)
+
+
 def findings(doc: Mapping[str, Any], measure: str) -> list[Finding]:
-    """Every module that falls short on ``measure``, in module order."""
-    out = (_module_finding(row, measure) for row in doc["modules"])
+    """Every module that falls short on ``measure``, in module order.
+
+    A coupling finding by reach is listed even for a module that no longer
+    changes, so its open issue stays open; ``_to_file`` leaves it out of filing.
+    """
+    out = [_module_finding(row, measure) for row in doc["modules"]]
+    if measure == "coupling":
+        out += [_reach_finding(row) for row in doc["modules"]]
     return [f for f in out if f is not None]
 
 
@@ -182,6 +238,44 @@ def hotspots(
     return sorted(out, key=lambda r: (-r["score"], -r["findings"], r["module"]))
 
 
+def _by_reach(found: Iterable[Finding], changes: Mapping[str, int]) -> list[Finding]:
+    """The coupling findings by reach, most users times changes first; a module nobody changed is left out."""
+    scored = [
+        (reach.score, replace(f, reach=reach))
+        for f in found
+        if f.reach is not None and changes.get(f.module)
+        for reach in [replace(f.reach, changes=changes[f.module])]
+    ]
+    return [f for _score, f in sorted(scored, key=lambda pair: (-pair[0], pair[1].module))]
+
+
+def _to_file(
+    doc: Mapping[str, Any], measure: str, changes: Mapping[str, int], failures: Mapping[str, int]
+) -> list[Finding]:
+    """The findings on ``measure`` worth an issue, the first to file first."""
+    found = findings(doc, measure)
+    graded = rank((f for f in found if f.reach is None), hotspot_scores(doc, changes), failures)
+    return graded + _by_reach(found, changes)
+
+
+def _why(finding: Finding) -> str:
+    """Why the finding matters, and the skill that helps."""
+    if finding.reach is None:
+        return (
+            f"The quality measurement of main grades {finding.module} {finding.grade} on "
+            f"{finding.measure}, the system's bottleneck grade. Use the skill {finding.skill}."
+        )
+    place = (
+        "is in the zone of pain: many modules use it, and it has little abstract code to shield them"
+        if finding.reach.in_pain
+        else "breaks the stability rule: it imports a module that is less stable than itself"
+    )
+    return (
+        f"Coupling is the system's bottleneck grade, and {finding.module} {place}. "
+        f"{finding.reach.sentence(finding.module)} Use the skill {finding.skill}."
+    )
+
+
 def issue_text(finding: Finding) -> tuple[str, str]:
     """The cleanup issue's title and body, in the slice template's sections."""
     title = f"Clean up {finding.measure} in {finding.module}"[:60]
@@ -191,10 +285,7 @@ def issue_text(finding: Finding) -> tuple[str, str]:
             key_line(finding.key),
             "## Why",
             "",
-            (
-                f"The quality measurement of main grades {finding.module} {finding.grade} on "
-                f"{finding.measure}, the system's bottleneck grade. Use the skill {finding.skill}."
-            ),
+            _why(finding),
             "",
             "## Acceptance criteria",
             "",
@@ -232,7 +323,7 @@ def file_worst(
     if measure is None:
         return None
     taken = set(open_titles)
-    for finding in rank(findings(doc, measure), hotspot_scores(doc, changes), failures):
+    for finding in _to_file(doc, measure, changes, failures):
         title, body = issue_text(finding)
         if title in taken:
             continue
@@ -324,7 +415,7 @@ def groom(
     if measure is None:
         return Groomed(filed, closed)
     prio = priority(doc)
-    for finding in rank(findings(doc, measure), hotspot_scores(doc, changes), failures):
+    for finding in _to_file(doc, measure, changes, failures):
         if len(still) >= board.limit:
             break
         if finding.key in still:
