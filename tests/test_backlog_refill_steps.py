@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import backlog_refill
 from dev_org.core.backlog_refill import Candidate, DraftMend, RefillPlan, plan_mended, plan_refill
 from dev_org.core.board import BoardIssue
 
+_LIMIT = 10
 _FLIGHT, _PR, _READY = "flight.py", "pr.py", "ready.py"
 _LONG = "x" * 61
 _CRITERION = "- [ ] 1. It works."
@@ -87,3 +92,13 @@ def test_the_stock_the_taken_files_and_the_redrafts_steer_the_choice() -> None:
     assert plan.redrafted == ((good, _FAULT), (worse, _FAULT))
     twice = f"it fails ready-check: {_FAULT}; sent back once, it still fails: {_FAULT}"
     assert plan.passed_over == ((worse, twice),)
+
+
+def test_no_function_of_the_refill_is_over_complexity_ten() -> None:
+    """Every function is measured the way the quality report does."""
+    path = Path(backlog_refill.__file__)
+    facts = PythonAdapter().read(path.parents[3], path)
+    counts = {f.name: f.complexity or 0 for f in facts.functions or ()}
+
+    assert "_plan" in counts
+    assert {name: count for name, count in counts.items() if count > _LIMIT} == {}

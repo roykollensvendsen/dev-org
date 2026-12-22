@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 
 from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
@@ -35,6 +36,8 @@ FileIssue = Callable[["Candidate"], str]
 IssueFor = Callable[[int], "int | None"]
 #: Hands a failing draft and the ready-check's fault text back to the drafting session.
 Redraft = Callable[["Candidate", str], "Candidate | None"]
+#: The files already spoken for, each set with the words for who holds it, in the order they are asked.
+_Claims = Sequence[tuple[AbstractSet[str], str]]
 
 _DEPENDS_SECTION = re.compile(r"^## Depends on[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 
@@ -229,6 +232,12 @@ def _plan(
         return RefillPlan(target=target, free=len(free))
     prs = frozenset().union(*(frozenset(files) for files in pr_files))
     taken: set[str] = set().union(*(expected_files(issue.body) for issue in free))
+    # ``taken`` grows with each chosen slice, so a later draft on the same files is passed over.
+    claims: _Claims = (
+        (busy, "a delivery in flight"),
+        (prs, "an open pull request"),
+        (taken, "another free ready issue"),
+    )
     chosen: list[Candidate] = []
     passed: list[tuple[Candidate, str]] = []
     redrafted: list[tuple[Candidate, str]] = []
@@ -238,21 +247,12 @@ def _plan(
         candidate, unready, first = mend.judge(draft, issues)
         if first:
             redrafted.append((candidate, first))
-        files = candidate.files
-        held = triage_holds(candidate)
-        if unready:
-            passed.append((candidate, _unready_words(first, unready)))
-        elif held:
-            passed.append((candidate, f"the triage would hold it: {held}"))
-        elif files & busy:
-            passed.append((candidate, "its files overlap a delivery in flight"))
-        elif files & prs:
-            passed.append((candidate, "its files overlap an open pull request"))
-        elif files & taken:
-            passed.append((candidate, "its files overlap another free ready issue"))
+        why = _unready_words(first, unready) if unready else _blocked(candidate, claims)
+        if why:
+            passed.append((candidate, why))
         else:
             chosen.append(candidate)
-            taken |= files
+            taken |= candidate.files
     return RefillPlan(
         target=target,
         free=len(free),
@@ -260,6 +260,14 @@ def _plan(
         passed_over=tuple(passed),
         redrafted=tuple(redrafted),
     )
+
+
+def _blocked(candidate: Candidate, claims: _Claims) -> str | None:
+    """Why a draft that passed the ready-check is still not filed, or None; the first claim wins."""
+    held = triage_holds(candidate)
+    if held:
+        return f"the triage would hold it: {held}"
+    return next((f"its files overlap {holder}" for files, holder in claims if candidate.files & files), None)
 
 
 def _unready_words(first: str, unready: Sequence[str]) -> str:
