@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.delivery.evidence import read_junit_results
-from dev_org.core.junit_results import junit_result_for
+from dev_org.core.junit_results import failed_cases, junit_result_for
 from dev_org.core.lifecycle import criterion_evidence
 from dev_org.core.verdicts import ci_waiting_line
 
@@ -81,3 +81,38 @@ def test_skipped_absent_and_passed_tests_each_read_their_own_line(tmp_path: path
     assert "was skipped: PostgreSQL is not reachable" in skipped
     assert absent == "Not met: `test_gone` was not found."
     assert passed == "Checked: `test_works` passed."
+
+
+def test_unreadable_file_is_told_apart_from_a_run_without_failures(tmp_path: pathlib.Path) -> None:
+    """A missing, empty or broken file gives None; a readable run where nothing failed gives an empty list."""
+    path = tmp_path / "junit.xml"
+    assert failed_cases(path) is None
+    path.write_text("", encoding="utf-8")
+    assert failed_cases(path) is None
+    path.write_text("<testsuites><testcase", encoding="utf-8")
+    assert failed_cases(path) is None
+    path.write_text(_PYTEST_JUNIT, encoding="utf-8")
+    assert failed_cases(path) == []
+
+
+def test_failed_and_errored_tests_give_their_first_error_line(tmp_path: pathlib.Path) -> None:
+    """The message's first line is given, else the text's, else a note that there is none."""
+    path = tmp_path / "junit.xml"
+    path.write_text(
+        "<testsuites><testsuite>"
+        '<testcase classname="tests.test_db" name="test_fails">'
+        '<failure message="assert 1 == 2&#10;second line">traceback</failure></testcase>'
+        '<testcase classname="tests.test_db.TestScan" name="test_errors">'
+        "<error>\nfixture broke\nsecond line</error></testcase>"
+        '<testcase classname="tests.test_db" name="test_silent"><failure /></testcase>'
+        '<testcase classname="tests.test_db"><failure message="no name" /></testcase>'
+        '<testcase classname="tests.test_db" name="test_works" />'
+        "</testsuite></testsuites>",
+        encoding="utf-8",
+    )
+
+    assert failed_cases(path) == [
+        {"kind": "test", "name": "tests/test_db.py::test_fails", "error": "assert 1 == 2"},
+        {"kind": "test", "name": "tests/test_db.py::TestScan::test_errors", "error": "fixture broke"},
+        {"kind": "test", "name": "tests/test_db.py::test_silent", "error": "(no message)"},
+    ]
