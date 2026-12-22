@@ -518,6 +518,20 @@ dev_org.core.workspace
   -> dev_org.core.keep [module]
   -> dev_org.core.workspace_prepare [module]
   -> dev_org.state [module]
+dev_org.follow
+  -> dev_org.core.green_draft [module]
+  -> dev_org.core.labels [module]
+  -> dev_org.core.log [module]
+  -> dev_org.core.stall.watch [module]
+  -> dev_org.core.views [views@1]
+  -> dev_org.core.work_view [module]
+  -> dev_org.gh_auth [module]
+  -> dev_org.hub_repo [module]
+  -> dev_org.profile [module]
+  -> dev_org.settings [module]
+  -> dev_org.state.models [module]
+  -> dev_org.state.pg_store [module]
+  -> dev_org.state.store [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
   -> dev_org.core.board [module]
