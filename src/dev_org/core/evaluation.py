@@ -27,15 +27,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.ci_waiting import CiWaiter
-from dev_org.core.lifecycle import TaskLifecycle
+from dev_org.core.ci_waiting import CiWaiter, CiWaitRecords
+from dev_org.core.lifecycle import LifecycleRecords, TaskLifecycle
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.store import Store
+
+class ReplayRecords(LifecycleRecords, CiWaitRecords, Protocol):
+    """The records one replay is kept in: those of the lifecycle and of the CI waiter."""
 
 
 @runtime_checkable
@@ -134,7 +136,7 @@ class ReplayEvaluator:
     def __init__(
         self,
         *,
-        make_store: Callable[[], Store] | None = None,
+        make_store: Callable[[], ReplayRecords] | None = None,
         default_interval: timedelta = DEFAULT_INTERVAL,
     ) -> None:
         """Bind the evaluator to a store factory and the default cadence."""
@@ -243,5 +245,6 @@ __all__ = [
     "ReconciliationPolicy",
     "ReplayEvaluator",
     "ReplayEvent",
+    "ReplayRecords",
     "ReplayReport",
 ]
