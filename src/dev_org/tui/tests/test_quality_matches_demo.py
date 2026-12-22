@@ -9,7 +9,8 @@ SVG under ``docs/design/tui-demo/shots/quality/real/``; a plain run saves it in
 a temporary folder, and ``DEVORG_UPDATE_SHOTS=1`` writes the committed ones.
 
 Coupling hotspots has its own approved demo, ``quality_draft.py`` (22 Dec 2026,
-issue #3094). Its table is compared column for column, in text and in colour.
+issue #3094), and so has the work column of Hotspots (issue #3096). Their tables
+are compared column for column, in text and in colour.
 
 A difference passes only when it is listed in ``ACCEPTED`` with the link to
 the owner's or the supervisor's written acceptance and its reason.
@@ -33,7 +34,7 @@ import pytest
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens
-from dev_org.tui.quality import coupling
+from dev_org.tui.quality import coupling, hotspots
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests import number_columns, shots
 from dev_org.tui.tests.test_top_matches_demo import CELL
@@ -251,12 +252,12 @@ def _draft_document() -> dict[str, Any]:
     return {"modules": modules, "system": drawn["system"]}
 
 
-async def _draft_view(draft: ModuleType) -> list[str]:
+async def _draft_view(draft: ModuleType, view: str = "coupling") -> list[str]:
     app = draft.Draft()
     async with app.run_test(size=SIZE) as pilot:
         await pilot.pause()
-        app.action_view([key for key, _ in draft.qd.VIEWS].index("coupling"))
-        svg = await _shoot(app, pilot, "coupling")
+        app.action_view([key for key, _ in draft.qd.VIEWS].index(view))
+        svg = await _shoot(app, pilot, view)
         return _region_text(svg, app.query_one(draft.qd.Quality).region)
 
 
@@ -310,3 +311,52 @@ def test_the_coupling_hotspots_have_the_drafts_colours_and_help(draft: ModuleTyp
     said = [pair for pair in draft.qd.VIEW_HELP["coupling"] if pair[0] != "work"]
     assert [pair for pair in said if pair not in coupling.COLUMN_HELP] == []
     assert {label for label, _ in coupling.COLUMNS[1:]} <= {name for name, _ in coupling.COLUMN_HELP}
+
+
+def _hotspots_document() -> dict[str, Any]:
+    """The draft's hotspots and the work on them as the real tab's document, in the opposite order."""
+    drawn = json.loads(DRAFT_MEASURED.read_text())
+    spots = list(reversed(drawn["hotspots"]))
+    counts = ("issues", "attempts", "merged", "failed", "conflicts")
+    return {
+        "modules": [
+            {**{k: h[k] for k in ("module", "lines", "changes")}, "over_10": h["findings"]} for h in spots
+        ],
+        "deliveries": {h["module"]: {k: h.get(k, 0) for k in counts} for h in spots},
+        "history_first": {"modules": {}},  # as in the draft, whose first day is not known
+        "work": drawn["work"],
+        "system": drawn["system"],
+    }
+
+
+def _hotspot_table(screen: list[str]) -> list[str]:
+    """A Hotspots screen's header and visible modules, cut to the columns: no frame and no scroll bar."""
+    top = next(i for i, line in enumerate(screen) if "/kloc" in line)
+    left = screen[top].index("#")
+    right = screen[top].index("work") + hotspots.COLUMNS[-1][1]
+    lines = [line[left - 2 : right].rstrip() for line in screen[top:]]
+    return [lines[0], *(line for line in lines[1:] if re.match(r" *\d+ +\S", line))]
+
+
+def test_the_hotspots_screenshot_reads_as_the_approved_drafts(draft: ModuleType) -> None:
+    demo = _hotspot_table(asyncio.run(_draft_view(draft, "hotspots")))
+    real = _hotspot_table(asyncio.run(_real_view("hotspots", _hotspots_document(), hotspots.VIEW)))
+    shared = min(len(demo), len(real))  # the two screens keep a different number of lines under the table
+    assert shared > 25
+    assert differences("hotspots", demo[:shared], real[:shared]) == []
+    assert demo[0].endswith("work")
+    assert any("▶#" in line for line in demo[:shared])
+    assert any("✓#" in line for line in demo[:shared])
+
+
+def test_the_hotspots_work_has_the_drafts_colours_width_and_help(draft: ModuleType) -> None:
+    grid = draft.hotspots(json.loads(DRAFT_MEASURED.read_text()))
+    got = {key: cells[-1] for key, cells in hotspots.rows(_hotspots_document())}
+    want = dict(zip(grid.keys, (row[-1] for row in grid.rows), strict=True))
+    assert {k: (c.plain, str(c.style), c.spans) for k, c in got.items()} == {
+        k: (c.plain, str(c.style), c.spans) for k, c in want.items()
+    }
+    assert hotspots.COLUMNS[-1] == grid.columns[-1][:2]
+    said = dict(draft.qd.VIEW_HELP["hotspots"])["work"]
+    assert said in hotspots.EXPLAIN
+    assert "\ncleanup " not in hotspots.EXPLAIN  # the draft put work in its place
