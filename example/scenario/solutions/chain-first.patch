@@ -1,0 +1,29 @@
+diff --git a/parse.py b/parse.py
+new file mode 100644
+--- /dev/null
++++ b/parse.py
+@@ -0,0 +1,6 @@
++"""Numbers read from text."""
++
++
++def parse(text: str) -> int:
++    """The whole number ``text`` spells; raise ``ValueError`` when it spells none."""
++    return int(text)
+diff --git a/tests/test_parse.py b/tests/test_parse.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_parse.py
+@@ -0,0 +1,13 @@
++"""Text is read as a number, or refused."""
++
++import pytest
++from parse import parse
++
++
++def test_parse_reads_a_number() -> None:
++    assert parse("42") == 42
++
++
++def test_parse_refuses_text_that_is_no_number() -> None:
++    with pytest.raises(ValueError, match="x"):
++        parse("x")
