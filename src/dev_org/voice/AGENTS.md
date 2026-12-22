@@ -23,6 +23,7 @@ loop behind a spoken yes. The voice bridge starts it as a plug-in.
   - `look/data.py`: the snapshot data builders, the fields of each answer.
 - `news.py`: the one news item a new need hands the bridge.
 - `steer.py`: the three steer tools.
+- `steer_facts.py`: reads the facts a steer answer needs out of one snapshot.
 - `say/`: turns an answer's fields into the words that are spoken.
 - `codes.py`: the one-time codes behind a spoken yes.
 
