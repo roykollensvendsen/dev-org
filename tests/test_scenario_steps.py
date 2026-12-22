@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import argparse
+from typing import TYPE_CHECKING
+
 import pytest
 
+from dev_org.commands import scenario as command
 from dev_org.core import scenario as core
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 _FIRST: dict[str, object] = {"key": "first", "title": "First", "body": "Do it.", "outcome": "merged"}
 _GOOD: dict[str, object] = {"key": "second", "title": "Second", "body": "Do it.", "outcome": "merged"}
@@ -74,3 +82,152 @@ def test_a_sound_case_keeps_every_field() -> None:
         core.ScenarioCase("first", "First", "Do it.", (), "merged"),
         core.ScenarioCase("second", "Second", "After {issue:first}.", ("ready",), "refused", "too long"),
     )
+
+
+_FILE = """
+name = "small"
+
+[[case]]
+key = "plain"
+title = "Plain"
+body = "Do it."
+labels = ["ready"]
+outcome = "merged"
+
+[[case]]
+key = "vague"
+title = "Vague"
+body = "After {issue:plain}."
+outcome = "refused"
+reason = "no list of files"
+"""
+_NAME_BOTH = "name the test project and the scenario:"
+_OPTIONS = "--repo <owner/name> --file <file>"
+
+
+class _Board:
+    """A test project in memory, holding the given open work and branches."""
+
+    def __init__(self, prs: list[str], issues: list[str], branches: list[str]) -> None:
+        self._prs, self._issues, self._branches = prs, issues, branches
+        self._next = 10
+
+    def open_pull_requests(self) -> list[str]:
+        return list(self._prs)
+
+    def close_pull_request(self, number: str) -> None:
+        self._prs.remove(number)
+
+    def open_issues(self) -> list[str]:
+        return list(self._issues)
+
+    def close_issue(self, number: str) -> None:
+        self._issues.remove(number)
+
+    def branches(self) -> list[str]:
+        return list(self._branches)
+
+    def delete_branch(self, name: str) -> None:
+        self._branches.remove(name)
+
+    def ensure_label(self, name: str) -> None:
+        """Every label exists here."""
+
+    def file_issue(self, *, title: str, body: str, labels: tuple[str, ...]) -> str:
+        assert title
+        assert body
+        assert isinstance(labels, tuple)
+        self._next += 1
+        return str(self._next)
+
+
+def _used() -> _Board:
+    return _Board(["4", "5"], ["1", "2"], ["main", "devorg/1-a", "devorg/2-b", "solutions/plain"])
+
+
+def _fresh() -> _Board:
+    return _Board([], [], ["main", "solutions/plain"])
+
+
+def _bare() -> _Board:
+    return _Board(["4"], ["1"], ["main"])
+
+
+_FILED = [
+    "  filed issue #11 plain: expect merged",
+    "  filed issue #12 vague: expect refused (no list of files)",
+]
+
+
+@pytest.fixture
+def _scenario_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Work in a folder with one sound scenario file and one without a case."""
+    (tmp_path / "good").write_text(_FILE, encoding="utf-8")
+    (tmp_path / "empty").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+
+@pytest.mark.usefixtures("_scenario_files")
+@pytest.mark.parametrize(
+    ("asked", "board", "ended"),
+    [
+        (("wipe", "o/r", "good"), _used, (2, ["unknown action 'wipe'; the actions are reset and run"])),
+        (("wipe", None, None), _used, (2, ["unknown action 'wipe'; the actions are reset and run"])),
+        (("reset", None, "good"), _used, (2, [f"{_NAME_BOTH} reset {_OPTIONS}"])),
+        (("reset", "o/r", None), _used, (2, [f"{_NAME_BOTH} reset {_OPTIONS}"])),
+        ((None, None, None), _used, (2, [f"{_NAME_BOTH} reset {_OPTIONS}"])),
+        (("run", "o/r", None), _used, (2, [f"{_NAME_BOTH} run {_OPTIONS}"])),
+        (
+            ("reset", "o/r", "gone"),
+            _used,
+            (1, ["cannot read scenario gone: [Errno 2] No such file or directory: 'gone'"]),
+        ),
+        (("reset", "o/r", "empty"), _used, (1, ["a scenario needs at least one [[case]]"])),
+        (
+            ("reset", "o/r", "good"),
+            _bare,
+            (1, ["reset of o/r stopped: nothing was changed; missing prepared branches: solutions/plain"]),
+        ),
+        (
+            (None, "o/r", "good"),
+            _used,
+            (
+                0,
+                [
+                    "reset o/r to scenario small",
+                    "  closed pull requests: 4, 5",
+                    "  closed issues: 1, 2",
+                    "  deleted branches: devorg/1-a, devorg/2-b",
+                    *_FILED,
+                ],
+            ),
+        ),
+        (
+            ("reset", "o/r", "good"),
+            _fresh,
+            (
+                0,
+                [
+                    "reset o/r to scenario small",
+                    "  closed pull requests: none",
+                    "  closed issues: none",
+                    "  deleted branches: none",
+                    *_FILED,
+                ],
+            ),
+        ),
+    ],
+)
+def test_the_scenario_command_prints_the_same(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    asked: tuple[str | None, str | None, str | None],
+    board: Callable[[], _Board],
+    ended: tuple[int, list[str]],
+) -> None:
+    action, repo, file = asked
+    code, lines = ended
+    monkeypatch.setattr(command, "BOARD_FACTORY", lambda _repo: board())
+    args = argparse.Namespace(action=action, scenario_repo=repo, file=file)
+    assert command.scenario(args) == code
+    assert capsys.readouterr().out == "dev-org scenario: " + "\n".join(lines) + "\n"
