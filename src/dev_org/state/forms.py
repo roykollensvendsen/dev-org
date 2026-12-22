@@ -260,6 +260,11 @@ def quality_lock_file(root: Path | str | None = None) -> Path:
     return _root(root) / "quality-refresh.lock"
 
 
+def workspace_sweep_lock_file(root: Path | str | None = None) -> Path:
+    """The lock a loop holds while it removes closed issues' worktrees."""
+    return _root(root) / "workspace-sweep.lock"
+
+
 def diagnosis_lock_file(root: Path | str | None = None) -> Path:
     """The lock a failure diagnosis session holds, so one runs on the machine at a time (issue #2055)."""
     return _root(root) / "failure-diagnosis.lock"

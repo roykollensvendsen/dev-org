@@ -100,6 +100,7 @@ def test_every_named_path_lives_under_the_state_folder(state: Path) -> None:
         forms.repos_dir(),
         forms.quality_checkout_dir(),
         forms.quality_lock_file(),
+        forms.workspace_sweep_lock_file(),
         forms.diagnosis_lock_file(),
         forms.diagnosis_work_dir(),
         forms.scratch_dir(),

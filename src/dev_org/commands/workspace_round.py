@@ -5,10 +5,16 @@ this module wires them for the running loop: git through ``subprocess``, the
 open issues from ``gh``, and "running" as a worktree touched in the last two
 hours. When the open issues cannot be read, nothing counts as closed, so a
 failing ``gh`` never removes a live worktree.
+
+A draining loop and the fresh loop beside it both run this round. One lock
+file lets one of them sweep at a time; the other skips its round, so no loop
+tags or reads a worktree the other is removing (seen 22 December).
 """
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import shutil
 import subprocess
@@ -23,7 +29,7 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 #: A worktree touched this recently is held by a running delivery.
 _HELD_SECONDS: Final = 2 * 3600
@@ -72,6 +78,20 @@ def held_recently(work_root: pathlib.Path, issue: str, now: float | None = None)
     return False
 
 
+@contextlib.contextmanager
+def _only_sweeper() -> Iterator[bool]:
+    """Whether this loop may sweep now; False while another loop on the machine does."""
+    path = forms.workspace_sweep_lock_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True  # closing the file frees the lock, also when the loop dies
+
+
 class WorkspaceRound:
     """Each round remove closed issues' worktrees; once a night run the full sweep."""
 
@@ -90,11 +110,16 @@ class WorkspaceRound:
         self._tried: dict[str, tuple[int, int]] = {}
 
     def __call__(self, now: datetime | None = None) -> int:
-        """Remove closed issues' worktrees; return how many went."""
+        """Remove closed issues' worktrees; return how many went, 0 while another loop sweeps."""
         moment = now or datetime.now(UTC)
         still_open = self._open_now()
         if still_open is None:
             return 0
+        with _only_sweeper() as mine:
+            return self._sweep(moment, still_open) if mine else 0
+
+    def _sweep(self, moment: datetime, still_open: set[str]) -> int:
+        """Remove the closed issues' worktrees that are there now; the caller holds the lock."""
         ports = SweepPorts(
             git=_git,
             closed=lambda issue: issue not in still_open,
