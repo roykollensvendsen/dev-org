@@ -79,6 +79,24 @@ def test_register_without_options_uses_the_owner_and_mcp(
     assert (session.organization_id, session.project_id) == ("o-1", "p-1")
 
 
+def test_revoke_withdraws_both_the_session_and_its_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A real token works until its session is revoked; then neither is live (issue #2756)."""
+    shared = InMemoryStore()
+    monkeypatch.setattr(service, "_durable_store", lambda: shared)
+    registry = session_registry.SessionRegistry(store=shared)
+
+    code, out, _err = _run(capsys, "register", "--actor", "roy")
+    token = out.rsplit(": ", 1)[1].strip()
+    (session,) = registry.sessions_for("roy")
+    assert (code, session.revoked, issued_tokens.valid(token, "session")) == (0, False, True)
+
+    assert _run(capsys, "revoke", "--session", session.id)[0] == 0
+    (session,) = registry.sessions_for("roy")
+    assert (session.revoked, issued_tokens.valid(token, "session")) == (True, False)
+
+
 @pytest.mark.parametrize("action", ["register", "revoke", "list"])
 @pytest.mark.parametrize("refused", [True, False])
 def test_the_privilege_check_runs_before_the_store_is_opened(
@@ -107,5 +125,5 @@ def test_no_function_here_passes_complexity_ten() -> None:
     """Registering, revoking and listing stay apart, each simple enough to read (issue #2743)."""
     tree = ast.parse(pathlib.Path(sessions.__file__).read_text(encoding="utf-8"))
     found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
-    assert "sessions_cmd" in found
+    assert {"sessions_cmd", "_register", "_revoke", "_list"} <= found.keys()
     assert {name: score for name, score in found.items() if score > 10} == {}
