@@ -27,13 +27,26 @@ and revokes what the store holds.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from dev_org.identity import ActorType, IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.state.models import ClientSession
 
-if TYPE_CHECKING:
-    from dev_org.state.store import Store
+
+class SessionRecords(Protocol):
+    """The stored client sessions, the only records the registry needs."""
+
+    def save_session(self, session: ClientSession) -> None:
+        """Persist a client session, replacing any previous version of the same ID."""
+        ...
+
+    def get_session(self, session_id: str) -> ClientSession | None:
+        """Return the stored client session, or None."""
+        ...
+
+    def sessions_for_actor(self, actor_id: str) -> list[ClientSession]:
+        """Return every session registered for an actor, in creation order."""
+        ...
 
 
 def _new_id() -> str:
@@ -49,7 +62,7 @@ class SessionRegistry:
     revoked session; ``revoke`` flips the flag so later calls are denied.
     """
 
-    def __init__(self, *, store: Store) -> None:
+    def __init__(self, *, store: SessionRecords) -> None:
         """Bind the registry to the durable store."""
         self.store = store
 
@@ -124,4 +137,4 @@ class SessionRegistry:
         return self.store.sessions_for_actor(actor_id)
 
 
-__all__ = ["SessionRegistry"]
+__all__ = ["SessionRecords", "SessionRegistry"]

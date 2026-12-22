@@ -22,11 +22,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from dev_org.state.models import Task
-    from dev_org.state.store import Store
 
 #: Scheduler classes in fixed priority order (ADR-DEV-010). The order is
 #: compiled in, like the kernel's sched_class chain; it is not swappable.
@@ -72,10 +71,18 @@ class ImprovementBudget:
             self.active_minutes_used = 0
 
 
+class ReadyTasks(Protocol):
+    """The one read the scheduler needs: which tasks are ready."""
+
+    def ready_tasks(self, project_id: str) -> list[Task]:
+        """Return the ready tasks for a project, in dispatch order."""
+        ...
+
+
 class Scheduler:
     """Pick the next task: production first, then a budgeted improvement candidate."""
 
-    def __init__(self, *, store: Store, budget: ImprovementBudget | None = None) -> None:
+    def __init__(self, *, store: ReadyTasks, budget: ImprovementBudget | None = None) -> None:
         """Bind the scheduler to the store and the improvement budget."""
         self.store = store
         self.budget = budget or ImprovementBudget()
@@ -120,4 +127,4 @@ class Scheduler:
         }
 
 
-__all__ = ["CLASS_ORDER", "IDLE", "IMPROVEMENT", "PRODUCTION", "ImprovementBudget", "Scheduler"]
+__all__ = ["CLASS_ORDER", "IDLE", "IMPROVEMENT", "PRODUCTION", "ImprovementBudget", "ReadyTasks", "Scheduler"]
