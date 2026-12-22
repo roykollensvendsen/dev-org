@@ -36,6 +36,21 @@ OWNER_CHECKLIST = (
 )
 
 
+#: How many characters of the diff the reviewing session reads at most, so a
+#: huge change cannot use up the review's time (issue #3036).
+DIFF_LIMIT = 60_000
+
+
+def cut_diff(diff: str) -> str:
+    """The diff, cut after its last whole line within ``DIFF_LIMIT``, with a line saying what is left out."""
+    if len(diff) <= DIFF_LIMIT:
+        return diff
+    end = diff.rfind("\n", 0, DIFF_LIMIT)
+    end = DIFF_LIMIT if end < 0 else end
+    left_out = len(diff) - end
+    return f"{diff[:end]}\n[The diff is cut here: {left_out} of its {len(diff)} characters are left out.]"
+
+
 class ReviewEngine(Protocol):
     """What the review step needs from an engine: one short session, text in, text out."""
 
@@ -78,7 +93,7 @@ def review_prompt(given: ReviewInput, flagged: dict[str, list[str]]) -> str:
         f"Check each point of the owner's list:\n{checklist}\n\n"
         f"## The issue\n{given.issue}\n\n## The commits\n{commits}\n\n"
         f"## Commit messages the checks flagged\n{flags}\n\n"
-        f"## The drafted body\n{given.body}\n\n## The diff\n{given.diff}\n\n"
+        f"## The drafted body\n{given.body}\n\n## The diff\n{cut_diff(given.diff)}\n\n"
         'Answer with one JSON object only: {"intent": [...], "changed": [...], '
         '"push_on": [...], "findings": [...], "commits": {"<sha>": "<new message>"}}. '
         "Each list holds plain sentences; reword only the flagged commits."

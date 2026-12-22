@@ -20,6 +20,7 @@ from claude_agent_sdk import ResultMessage
 from dev_org.agents import claude_code
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.core.delivery.pr_review import (
+    DIFF_LIMIT,
     REVIEW_MISSING_LABEL,
     ReviewAnswerError,
     ReviewInput,
@@ -29,6 +30,7 @@ from dev_org.core.delivery.pr_review import (
     _parse,
     _passes,
     review_delivery,
+    review_prompt,
 )
 from dev_org.state.models import Attempt, Checkpoint
 
@@ -104,6 +106,32 @@ def test_a_rewording_that_is_blank_or_not_text_is_refused() -> None:
 def test_offered_rewordings_that_are_not_a_mapping_are_refused() -> None:
     kept = _accepted_rewordings(json.loads('["fix: x"]'), {"b": ["no type"]}, _type_check)
     assert kept == {}
+
+
+def _prompt_for(diff: str) -> str:
+    return review_prompt(ReviewInput(issue="Board", diff=diff, commits={}, body=BODY), {})
+
+
+def test_a_long_diff_is_cut_with_a_line_saying_how_much_was_left_out() -> None:
+    line = "+" + "x" * 99  # 101 characters with its line break, so the limit falls inside a line
+    diff = "\n".join([line] * 1000)
+    prompt = _prompt_for(diff)
+    kept = prompt.count(line)
+    left_out = len(diff) - (kept * 101 - 1)
+    assert kept == DIFF_LIMIT // 101
+    assert f"\n[The diff is cut here: {left_out} of its {len(diff)} characters are left out.]\n" in prompt
+
+
+def test_a_long_diff_of_one_line_is_cut_at_the_limit() -> None:
+    prompt = _prompt_for("~" * (DIFF_LIMIT + 5))
+    assert prompt.count("~") == DIFF_LIMIT
+    assert f"5 of its {DIFF_LIMIT + 5} characters are left out" in prompt
+
+
+def test_a_diff_within_the_limit_is_given_whole() -> None:
+    prompt = _prompt_for("~" * DIFF_LIMIT)
+    assert prompt.count("~") == DIFF_LIMIT
+    assert "The diff is cut here" not in prompt
 
 
 class _SkippingSelector(selectors.DefaultSelector):
