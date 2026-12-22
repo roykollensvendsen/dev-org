@@ -23,6 +23,7 @@ from dev_org.agents import sandbox_room as room
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.sandbox_engine import RoomFiles, SandboxEngine, SandboxTimes
 from dev_org.agents.trajrl_adapter import COVER_HOURS, TrajrlAdapter, TrajrlRun, _machine_name, removal
+from dev_org.attempts import trajrl_machines
 from dev_org.providers.sandbox_io import SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
 from dev_org.providers.trajrl import (
@@ -85,8 +86,14 @@ def _program(table: Mapping[str, object]) -> Path:
     try:
         verify_pinned(PinnedProgram(path=path, sha256=ACCEPTED_SHA256))
     except (ProgramRefused, ValueError) as error:
-        raise PlaceRefused(str(error)) from error
+        msg = f"{error}; program under [trajrl] names the copy to use"
+        raise PlaceRefused(msg) from error
     return path
+
+
+def driver(table: Mapping[str, object]) -> TrajrlAdapter:
+    """What can end a machine another process rented, or ``PlaceRefused``; it rents nothing."""
+    return TrajrlAdapter(TrajrlRun(program=PinnedProgram(path=_program(table), sha256=ACCEPTED_SHA256)))
 
 
 def _sign_in(table: Mapping[str, object]) -> datetime:
@@ -109,7 +116,8 @@ def _policies(table: Mapping[str, object]) -> tuple[str, ...]:
     try:
         verify_policies(names)
     except ProgramRefused as error:
-        raise PlaceRefused(str(error)) from error
+        msg = f"{error}: set launch_policies under [trajrl]"
+        raise PlaceRefused(msg) from error
     return names
 
 
@@ -277,6 +285,8 @@ class PaidSandbox(TrajrlAdapter):
         except SpendRefused as error:
             raise EngineError(error.reason) from error
         key = f"{idempotency_key}-{self._rooms}"
+        # Written first: a process killed while TrajRL makes the machine must not leave it unknown.
+        self.told.rented(_machine_name(key))
         try:
             return super().create(spec=spec, idempotency_key=key)
         except BaseException as failure:
@@ -289,6 +299,7 @@ class PaidSandbox(TrajrlAdapter):
         with contextlib.suppress(Exception):  # the create's own failure is the one to report
             left = self.live(prefix=name)
         if not left:
+            self.told.returned(name)
             self._settle("that failed to start", None, tell=self.told)
             return
         self._settle(name, None, tell=self.told.still_running)
@@ -306,6 +317,7 @@ class PaidSandbox(TrajrlAdapter):
         except BaseException:
             self._settle(resource_id, None, tell=self.told.still_running)
             raise
+        self.told.returned(resource_id)
         self._settle(resource_id, cost, tell=self.told)
         return cost
 
@@ -343,6 +355,14 @@ class CostTeller:
             said,
             f"The delivery's TrajRL machine {machine} was told to end: {said}.",
         )
+
+    def rented(self, machine: str) -> None:
+        """Write that ``machine`` runs now, so the places view and the next loop can find it."""
+        self.trace(trajrl_machines.rented_row(NAME, machine, self.external_id))
+
+    def returned(self, machine: str) -> None:
+        """Write that ``machine`` is gone."""
+        self.trace(trajrl_machines.returned_row(NAME, machine, "its delivery ended"))
 
     def still_running(self, machine: str, cost: Decimal | None) -> None:
         """Tell that ``machine`` could not be removed, and the command a person can remove it with."""
