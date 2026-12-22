@@ -6,7 +6,8 @@ builds a record with :func:`make_record`, which checks the event against the
 closed catalogue (:mod:`dev_org.core.log_catalogue`) and its required
 payload. Readers are the tolerant side (LOG-R22): :meth:`LogRecord.from_dict`
 keeps a field, an event or a code it does not know. The words of the log
-page's code tables (pause, stop and idle reasons) live here too.
+page's code tables (pause, stop and idle reasons) live here too. The check
+of one payload field's value is :mod:`dev_org.core.log.field_checks`' job.
 """
 
 from __future__ import annotations
@@ -17,18 +18,48 @@ import secrets
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from functools import partial
-from typing import NoReturn, TypeGuard, cast
+from typing import NoReturn, cast
 
-from dev_org.core.log.payload_fields import (
-    BOOL_OR_NONE_FIELDS,
-    INT_FIELDS,
-    LIST_OF_INT_FIELDS,
-    LIST_OF_STR_FIELDS,
-    STRING_FIELDS,
-    STRING_OR_NONE_FIELDS,
+from dev_org.core.log.field_checks import (
+    _EVENT_ID,
+    InvalidRecordError,
+    LogError,
+    _check_field_type,
+    _invalid,
+    _is_int,
+    _is_timestamp,
 )
 from dev_org.core.log_catalogue import EVENT_CATALOGUE
+
+#: What other modules take from here. ``InvalidRecordError``, ``LogError``,
+#: ``_invalid`` and ``_is_int`` are defined in ``field_checks`` and passed on.
+__all__ = [
+    "CLAIMED_FIELDS",
+    "ENGINE_SOURCED",
+    "EVENT_TYPES",
+    "IDLE_REPEAT_S",
+    "KEPT_FILENAME",
+    "LOG_DIR_ENV",
+    "OPERATOR_LOG_MESSAGE",
+    "PAUSE_WORDS",
+    "QUIET_S",
+    "SCHEMA",
+    "SOURCE_VALUES",
+    "STORE_FILENAME",
+    "InvalidRecordError",
+    "LogError",
+    "LogRecord",
+    "OperatorLogWriteRefusedError",
+    "UnknownEventError",
+    "_invalid",
+    "_is_int",
+    "idle_words",
+    "make_record",
+    "pause_words",
+    "stop_words",
+    "validate_record",
+    "word_for",
+]
 
 #: The one record shape every event reaches the store in (LOG-R2).
 SCHEMA = "dev-org.event.v1"
@@ -54,9 +85,6 @@ OPERATOR_LOG_MESSAGE = (
     "  next: give the test a store and a state folder of its own"
 )
 
-_EVENT_ID = re.compile(r"^ev-[0-9a-f]{12}$")
-_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-_HEX40 = re.compile(r"^[0-9a-fA-F]{40}$")
 _TASK_ID = re.compile(r"^t-GH-\d+$")
 _ATTEMPT_ID = re.compile(r"^a-t-GH-\d+-[0-9a-f]{12}$")
 _SESSION_ID = re.compile(r"^ses-[0-9a-f]{12}$")
@@ -121,28 +149,9 @@ PAUSE_WORDS: dict[str, str] = {
     "github_unreachable": "GitHub cannot be reached",
 }
 
-#: The kinds in a ``removed`` or ``left_alone`` entry (the type table).
-_REMOVED_KINDS = frozenset(
-    {
-        "worktree",
-        "local_branch",
-        "remote_branch",
-        "tmux_window",
-        "engine_process",
-    }
-)
-
-
-class LogError(Exception):
-    """The log store could not be read or written. The message names no address."""
-
 
 class UnknownEventError(LogError):
     """A writer tried to write an event that is not in the closed catalogue."""
-
-
-class InvalidRecordError(LogError):
-    """A record does not carry the fields, names or payloads the page requires."""
 
 
 class OperatorLogWriteRefusedError(LogError):
@@ -243,35 +252,11 @@ def _format_ts(value: datetime) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _is_timestamp(value: object) -> TypeGuard[str]:
-    """Whether a value is a well-formed record timestamp."""
-    if not isinstance(value, str) or _TIMESTAMP.match(value) is None:
-        return False
-    try:
-        datetime(
-            int(value[0:4]),
-            int(value[5:7]),
-            int(value[8:10]),
-            int(value[11:13]),
-            int(value[14:16]),
-            int(value[17:19]),
-            tzinfo=UTC,
-        )
-    except ValueError:
-        return False
-    return True
-
-
 def _coerce_timestamp(value: object) -> str | None:
     """A timestamp as the record holds it, or None for a non-timestamp."""
     if isinstance(value, datetime):
         return _format_ts(value)
     return value if _is_timestamp(value) else None
-
-
-def _invalid(message: str) -> NoReturn:
-    """Refuse one record; the message names fields, never addresses."""
-    raise InvalidRecordError(message) from None
 
 
 def _unknown_event(event_type: str) -> NoReturn:
@@ -283,197 +268,6 @@ def _unknown_event(event_type: str) -> NoReturn:
 def _log_fail(message: str) -> NoReturn:
     """Refuse one store operation; the message names no address (LOG-R9)."""
     raise LogError(message) from None
-
-
-def _is_int(value: object) -> TypeGuard[int]:
-    """Whether a value is a whole number (a boolean is not one)."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _check_used(event_type: str, field_name: str, value: object) -> None:
-    """Check a ``used`` payload: what the engine reported, part by part null."""
-    if not isinstance(value, Mapping):
-        _invalid(f"{event_type} payload field {field_name!r} must be the engine's report")
-    unknown = sorted(set(value) - {"engine_s", "tokens", "money"})
-    if unknown:
-        _invalid(f"{event_type} payload field {field_name!r} has unknown part(s): {', '.join(unknown)}")
-    for part in ("engine_s", "tokens"):
-        if value.get(part) is not None and not _is_int(value[part]):
-            _invalid(f"{event_type} payload field {field_name!r} part {part!r} must be an integer")
-    _check_money(event_type, field_name, value.get("money"))
-
-
-def _check_money(event_type: str, field_name: str, money: object) -> None:
-    """Check the ``money`` part of a ``used`` payload: null, or amount and currency as text."""
-    if money is None:
-        return
-    if not isinstance(money, Mapping) or set(money) != {"amount", "currency"}:
-        _invalid(f"{event_type} payload field {field_name!r} money must name amount and currency")
-    if not all(isinstance(money[key], str) for key in ("amount", "currency")):
-        _invalid(f"{event_type} payload field {field_name!r} money must hold text")
-
-
-def _check_counted(event_type: str, field_name: str, value: object, parts: tuple[str, ...]) -> None:
-    """Check a nested counted payload such as ``kept`` or ``criteria``."""
-    if not isinstance(value, Mapping):
-        _invalid(f"{event_type} payload field {field_name!r} must be an object")
-    unknown = sorted(set(value) - set(parts))
-    if unknown:
-        _invalid(f"{event_type} payload field {field_name!r} has unknown part(s): {', '.join(unknown)}")
-    for part in parts:
-        if part not in value or not _is_int(value[part]):
-            _invalid(f"{event_type} payload field {field_name!r} part {part!r} must be an integer")
-
-
-def _check_removed(event_type: str, field_name: str, value: object) -> None:
-    """Check a ``removed`` or ``left_alone`` list of what was taken away."""
-    if not isinstance(value, Sequence) or isinstance(value, str):
-        _invalid(f"{event_type} payload field {field_name!r} must be a list")
-    for entry in value:
-        if (
-            not isinstance(entry, Mapping)
-            or set(entry) != {"kind", "name"}
-            or entry.get("kind") not in _REMOVED_KINDS
-            or not isinstance(entry.get("name"), str)
-        ):
-            _invalid(f"{event_type} payload field {field_name!r} entries must name a kind and a name")
-
-
-def _where(event_type: str, field_name: str) -> str:
-    """How a refusal names one payload field."""
-    return f"{event_type} payload field {field_name!r}"
-
-
-def _check_object(event_type: str, field_name: str, value: object) -> None:
-    """Check a value that must be a JSON object."""
-    if not isinstance(value, Mapping):
-        _invalid(f"{_where(event_type, field_name)} must be an object")
-
-
-def _check_int(event_type: str, field_name: str, value: object) -> None:
-    """Check a whole number: seconds or a count."""
-    if not _is_int(value):
-        _invalid(f"{_where(event_type, field_name)} must be whole seconds or an integer")
-
-
-def _check_time(event_type: str, field_name: str, value: object) -> None:
-    """Check a UTC time in the record's form."""
-    if not _is_timestamp(value):
-        _invalid(f"{_where(event_type, field_name)} must be a UTC time")
-
-
-def _check_commit(event_type: str, field_name: str, value: object) -> None:
-    """Check a commit named by its 40 hex digits."""
-    if not isinstance(value, str) or _HEX40.match(value) is None:
-        _invalid(f"{_where(event_type, field_name)} must be 40 hex digits")
-
-
-def _check_text(event_type: str, field_name: str, value: object) -> None:
-    """Check a value that must be text."""
-    if not isinstance(value, str):
-        _invalid(f"{_where(event_type, field_name)} must be text")
-
-
-def _check_event_ref(event_type: str, field_name: str, value: object) -> None:
-    """Check text that names an event by its id."""
-    _check_text(event_type, field_name, value)
-    if _EVENT_ID.match(cast("str", value)) is None:
-        _invalid(f"{_where(event_type, field_name)} must name an event by its id")
-
-
-def _is_list_of(value: object, item_check: Callable[[object], bool]) -> bool:
-    """Whether a value is a list (not text) whose every item passes one check."""
-    if not isinstance(value, Sequence) or isinstance(value, str):
-        return False
-    return all(item_check(item) for item in value)
-
-
-def _check_str_list(event_type: str, field_name: str, value: object) -> None:
-    """Check a list of strings."""
-    if not _is_list_of(value, lambda item: isinstance(item, str)):
-        _invalid(f"{_where(event_type, field_name)} must be a list of strings")
-
-
-def _check_int_list(event_type: str, field_name: str, value: object) -> None:
-    """Check a list of issue numbers."""
-    if not _is_list_of(value, _is_int):
-        _invalid(f"{_where(event_type, field_name)} must be a list of issue numbers")
-
-
-def _check_flag(event_type: str, field_name: str, value: object) -> None:
-    """Check a value that is always true or false."""
-    if not isinstance(value, bool):
-        _invalid(f"{_where(event_type, field_name)} must be true or false")
-
-
-def _check_bool_or_none(event_type: str, field_name: str, value: object) -> None:
-    """Check a boolean that is null when unknown (null passes before this)."""
-    if not isinstance(value, bool):
-        _invalid(f"{_where(event_type, field_name)} must be true, false or null")
-
-
-#: One check of a payload value: the event, the field's name, the value.
-_FieldCheck = Callable[[str, str, object], None]
-
-#: Checks for fields whose shape is itself the fact, so null is refused too.
-_NEVER_NULL_CHECKS: dict[str, _FieldCheck] = {"used": _check_used, "detail": _check_object}
-
-
-def _checks_by_name() -> dict[str, _FieldCheck]:
-    """The type table as field name to check, for fields named one by one."""
-    table: dict[str, _FieldCheck] = {}
-    table.update(dict.fromkeys(BOOL_OR_NONE_FIELDS, _check_bool_or_none))
-    table.update(dict.fromkeys(LIST_OF_INT_FIELDS, _check_int_list))
-    table.update(dict.fromkeys(LIST_OF_STR_FIELDS, _check_str_list))
-    table.update(dict.fromkeys(STRING_FIELDS | STRING_OR_NONE_FIELDS, _check_text))
-    table.update(
-        {
-            "asked_event": _check_event_ref,
-            "commit": _check_commit,
-            "merge_commit": _check_commit,
-            "ends_by": _check_time,
-            "repeat": _check_flag,
-            "kept": partial(_check_counted, parts=("commits", "uncommitted_files")),
-            "criteria": partial(_check_counted, parts=("met", "of")),
-            "removed": _check_removed,
-            "left_alone": _check_removed,
-        }
-    )
-    return table
-
-
-_CHECKS_BY_NAME = _checks_by_name()
-
-
-def _check_for(field_name: str) -> _FieldCheck | None:
-    """The check the type table names for one field, or None for a free field.
-
-    Whole numbers and times are also known by their name's ending; those
-    endings win over a name listed one by one, as the type table orders them.
-    """
-    if field_name in INT_FIELDS or field_name.endswith("_s"):
-        return _check_int
-    if field_name.endswith("_at"):
-        return _check_time
-    return _CHECKS_BY_NAME.get(field_name)
-
-
-def _check_field_type(event_type: str, field_name: str, value: object) -> None:
-    """Check one present payload value against the type table.
-
-    A field dev-org could not learn is null and passes here; the shape
-    of a learned value must be the type the page names. The few fields
-    whose learned shape is itself the fact (``used``, ``detail``,
-    ``criteria``) may not be null.
-    """
-    never_null = _NEVER_NULL_CHECKS.get(field_name)
-    if never_null is not None:
-        never_null(event_type, field_name, value)
-        return
-    check = _check_for(field_name)
-    # A null field passes; a field with no named type is carried as built.
-    if value is not None and check is not None:
-        check(event_type, field_name, value)
 
 
 def _validate_payload(event_type: str, payload: Mapping[str, object]) -> None:

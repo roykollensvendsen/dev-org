@@ -12,8 +12,10 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
 ## What is here
 
 - `__init__.py`: re-exports the names other modules import, and nothing else.
-- `schema.py`: owns the shape (`LogRecord`) and the check. `make_record` builds
-  a checked record to write; `LogRecord.from_dict` reads any stored one.
+- `schema.py`: owns the shape (`LogRecord`) and the check of a whole record.
+  `make_record` builds a checked record; `LogRecord.from_dict` reads any one.
+- `field_checks.py`: checks one payload field's value, and holds the table that
+  picks the check by the field's name. It never imports `schema.py`.
 - `payload_fields.py`: names which payload field holds a number, text or list.
 - `store.py`: owns the storage. `FileLogStore` numbers each record, appends it
   to `events.jsonl`, and keeps it in `kept.jsonl` while that cannot be written.
@@ -43,7 +45,8 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
   and never checks the payload. A view must cope with a field old records lack.
 - `flush_kept` checks kept records again, so a new required field on an existing
   event holds back the ones kept before it, and all kept after them.
-- `schema.py` is almost at the 800-line limit: put new code in another file.
+- A file may not pass 800 lines, and `schema.py` is the longest here: put a new
+  kind of field check in `field_checks.py`, and other new code in its own file.
 
 ## What it may use
 
