@@ -22,7 +22,7 @@ from tests.test_cli_status import NOW, story_env  # noqa: F401 - the held board,
 from dev_org import cli, cli_view, settings
 from dev_org.commands import places as places_module
 from dev_org.commands import status as status_module
-from dev_org.commands.status import show_gather
+from dev_org.commands.status import show_object
 from dev_org.follow import needs as follow_needs
 from dev_org.gateway.local import LocalBoard
 
@@ -146,7 +146,7 @@ def test_show_json_is_a_view_v1_document_and_names_what_its_text_names(
             "state": "open",
         },
     )
-    monkeypatch.setattr(show_gather, "_pull_request_member", lambda _issue: None)
+    monkeypatch.setattr(show_object, "_pull_request_member", lambda _issue: None)
     repo = f"local:{tmp_path}"
     document = _json(capsys, "show", "42", "--repo", repo)
     _valid(validator, document, "issue")
