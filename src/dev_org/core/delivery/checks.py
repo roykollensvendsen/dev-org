@@ -5,11 +5,14 @@ opens a pull request. This file runs them, each in a process group of its
 own, with a scratch folder of its own, and keeps the engine from spending
 the time the checks need (t-GH-931): it withholds the checks' last measured
 time plus a margin and journals both the reserve and the measured time.
+The checks run only the tests the change can affect (issue #2952), and the
+time kept for them shrinks to match.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import signal
@@ -18,9 +21,11 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.delivery import check_tests
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.junit_results import with_failed_cases
+from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -51,26 +56,36 @@ _REAP_GRACE_S = 30
 
 
 def last_check_time_from(lines: Iterable[str]) -> int | None:
-    """The newest measured check time among trace lines, or None when there is none.
+    """The newest measured time of the whole suite's check among trace lines, or None.
+
+    A check that ran only some tests names them in its record; its time says
+    nothing about the whole suite, so it is skipped (issue #2952).
 
     Lines that are not JSON, or not a ``delivery.checks_measured`` record with
     a whole, non-negative number of seconds, are skipped rather than trusted.
     """
     found: int | None = None
     for line in lines:
-        if CHECKS_MEASURED_EVENT not in line:
-            continue
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(record, dict) or record.get("event_type") != CHECKS_MEASURED_EVENT:
-            continue
-        payload = record.get("payload")
-        seconds = payload.get("checks_time_s") if isinstance(payload, dict) else None
-        if isinstance(seconds, int) and not isinstance(seconds, bool) and seconds >= 0:
-            found = seconds
+        seconds = _whole_suite_time(line) if CHECKS_MEASURED_EVENT in line else None
+        found = found if seconds is None else seconds
     return found
+
+
+def _whole_suite_time(line: str) -> int | None:
+    """The time one trace line measured for the whole suite's check, or None when it holds none."""
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or record.get("event_type") != CHECKS_MEASURED_EVENT:
+        return None
+    payload = record.get("payload")
+    if not isinstance(payload, dict) or payload.get("tests"):
+        return None
+    seconds = payload.get("checks_time_s")
+    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 0:
+        return None
+    return seconds
 
 
 def _kill_group(group: int) -> None:
@@ -141,6 +156,9 @@ class ChecksMixin:
     #: How one check is run; the caller of a real delivery replaces it with the sealed box.
     check_runner: CheckRunner = staticmethod(run_check)
 
+    #: The tests the check is expected to run, chosen before the engine starts; empty for all.
+    _expected_tests: tuple[str, ...] = ()
+
     if TYPE_CHECKING:
         engine_budget_s: int
         verify_commands: tuple[str, ...]
@@ -148,9 +166,35 @@ class ChecksMixin:
         last_check_time_s: int | None
         scratch_root: pathlib.Path | None
 
+        def _git(self, *args: str) -> str: ...
         def _emit(self, record: dict[str, object]) -> None: ...
         def _active_dir(self) -> pathlib.Path: ...
         def _end_leftover_processes_in_folder(self, external_id: str) -> None: ...
+
+    def _expect_tests(self, *, branch: str, expected_files: Iterable[str]) -> None:
+        """Choose the tests the check will likely run, before the engine has changed anything.
+
+        The issue's expected files stand in for the change, together with
+        what an earlier attempt left on the branch. An issue that names no
+        files says nothing, so the whole suite's time is kept.
+        """
+        expected = list(expected_files)
+        paths = [*expected, *check_tests.changed_files(self._git, branch)] if expected else []
+        self._expected_tests = check_tests.tests_for(paths, self._active_dir())
+
+    def _expected_check_time_s(self) -> int | None:
+        """The whole suite's measured time, cut to the expected tests' share of it.
+
+        None when nothing is measured and the whole suite is expected.
+        """
+        whole = self.last_check_time_s
+        if whole is not None and whole < 0:
+            whole = None
+        if not self._expected_tests:
+            return whole
+        if whole is None:
+            whole = CHECK_RESERVE_FALLBACK_S - CHECK_MARGIN_S
+        return math.ceil(whole * check_tests.share_of_suite(self._expected_tests, self._active_dir()))
 
     def _checks_reserve_s(self) -> int:
         """The time withheld from the engine so the local checks always run.
@@ -160,10 +204,11 @@ class ChecksMixin:
         leave the checks -- the very step that decides the delivery -- none.
         When a measured check time exists, the reserve is that time plus the
         two-minute margin; with none yet, the documented ten minutes are kept.
+        A check expected to run only some tests keeps only their share of
+        that time (issue #2952).
         """
-        if self.last_check_time_s is not None and self.last_check_time_s >= 0:
-            return self.last_check_time_s + CHECK_MARGIN_S
-        return CHECK_RESERVE_FALLBACK_S
+        expected = self._expected_check_time_s()
+        return CHECK_RESERVE_FALLBACK_S if expected is None else expected + CHECK_MARGIN_S
 
     def _engine_work_budget_s(self) -> int:
         """The engine's working budget: the delivery budget minus the checks' reserve.
@@ -194,7 +239,8 @@ class ChecksMixin:
                 "source": "dev-org",
                 "occurred_at": datetime.now(UTC).isoformat(),
                 "payload": {
-                    "checks_time_s": self.last_check_time_s,
+                    "checks_time_s": self._expected_check_time_s(),
+                    "tests": list(self._expected_tests),
                     "margin_s": CHECK_MARGIN_S,
                     "reserved_s": self._checks_reserve_s(),
                     "engine_budget_s": self._engine_work_budget_s(),
@@ -229,7 +275,7 @@ class ChecksMixin:
                 "external_id": external_id,
                 "source": "dev-org",
                 "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {"checks_time_s": sum(elapsed)},
+                "payload": {"checks_time_s": sum(elapsed), "tests": verification.get("tests") or []},
             }
         )
 
@@ -247,6 +293,8 @@ class ChecksMixin:
         reported alongside each result the way the result tail is, so a
         check that comes near it is visible, not silent. ``try_it`` is the
         command the issue names to try the change; it runs last (issue #2855).
+        The checks learn which tests the branch's changed files call for, by
+        the rule CI uses (issue #2952); with none named they run them all.
         """
         self._end_leftover_processes_in_folder(external_id)
         # Every check runs with the attempt's own dev-org home (#647): a test
@@ -267,6 +315,8 @@ class ChecksMixin:
         if tmpdir is not None:
             env["TMPDIR"] = str(tmpdir)
             env["TMP"] = str(tmpdir)
+        tests = check_tests.tests_for(check_tests.changed_files(self._git, branch), self._active_dir())
+        env[CHOSEN_TESTS_ENV] = " ".join(tests)
         try:
             results = [self._run_one_check(command, env) for command in self.verify_commands]
             if try_it:
@@ -276,7 +326,7 @@ class ChecksMixin:
                 shutil.rmtree(tmpdir, ignore_errors=True)
         return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
             {"branch": branch, "results": results, "ran_any": bool(results)}
-            | {"budget_s": self.verify_budget_s},
+            | {"budget_s": self.verify_budget_s, "tests": list(tests)},
             self._active_dir(),
         )
 
