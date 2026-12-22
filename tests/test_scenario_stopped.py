@@ -7,6 +7,7 @@ the board that files the issue and the loop are stand-ins.
 from __future__ import annotations
 
 import json
+import pathlib
 import subprocess
 from typing import TYPE_CHECKING, Any
 
@@ -19,8 +20,9 @@ from dev_org.core.comments import render_attempts_failed_comment
 from dev_org.gateway.scenario_watch import GhCaseWatch
 
 if TYPE_CHECKING:
-    import pathlib
     from collections.abc import Callable
+
+GUIDE = pathlib.Path(__file__).parent.parent / "docs" / "development" / "synthetic-scenario.md"
 
 SCENARIO = """
 [[case]]
@@ -106,3 +108,11 @@ def test_a_stopped_note_ends_the_case_and_without_it_time_runs_out(run_with: Cal
 def test_an_issue_that_merged_after_a_stop_is_not_stopped(run_with: Callable[..., Run]) -> None:
     code, row = run_with(STOPPED_NOTE, state="CLOSED")
     assert (code, row["actual"], row["passed"]) == (1, "merged", False)
+
+
+def test_the_guide_lists_the_outcome_the_case_and_how_a_run_knows() -> None:
+    guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
+    assert "`merged-after-retry` or `stopped`;" in guide
+    assert "| `never-succeeds` | an issue that can never be delivered | stopped |" in guide
+    assert "- `stopped`: the issue is open and carries dev-org's `stopped` note" in guide
+    assert STOPPED_NOTE.splitlines()[-1] in guide
