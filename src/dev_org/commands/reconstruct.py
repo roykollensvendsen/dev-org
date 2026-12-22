@@ -13,6 +13,11 @@ from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
+    import pathlib
+
+    import psycopg
+
+    from dev_org.state.models import Event
 
 
 def reconstruct(args: argparse.Namespace) -> int:
@@ -38,46 +43,61 @@ def reconstruct(args: argparse.Namespace) -> int:
     service._gate_privileged("reconstruct")
     if getattr(args, "from_copy", False):
         return reconstruct_from_copy()
-    trace = service.CONFIG_DIR / "follow.jsonl"
-    # Direct durable-store reach is hub-only (issue #211): without believable
-    # hub credentials this operator-recovery action refuses to connect at all.
-    if not service.hub_credentialed():
-        raise service._log_unreadable()
-    try:
-        dsn = require_hub_dsn()
-        conn = service.psycopg.connect(dsn)
-    except Exception:  # noqa: BLE001 - no durable log reachable
-        raise service._log_unreadable() from None
-    try:
-        store = service.PostgresStore(conn)
-        records = follow_trace.read_trace_records(trace)
-        events = [
-            # Each trace record names the run identity it describes (or is
-            # task-scoped when it has none); reconstruction preserves that so
-            # an attempt's history is rebuilt under its own attempt (issue
-            # #193), never mixed into the whole task. A record with no task id
-            # or no occurrence time is a non-attempt line (an observation or a
-            # test journal), so it is never mirrored into the durable store.
-            follow_trace._event_from_trace(
-                r,
-                task_id=str(r.get("task_id") or ""),
-                attempt_id=str(r.get("attempt_id") or ""),
-            )
-            for r in records
-            if r.get("task_id") is not None and r.get("occurred_at") is not None
-        ]
-        appended = store.reconstruct_events(events)
-        total = len(events)
-    except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
-        conn.close()
-        raise service._log_unreadable() from None
-    else:
-        conn.close()
+    appended, total = _add_missing_events(_open_log(), service.CONFIG_DIR / "follow.jsonl")
     print(  # noqa: T201
         f"dev-org reconstruct: appended {appended} event(s) from {total} trace record(s) "
         f"({total - appended} already present, skipped)"
     )
     return 0
+
+
+def _open_log() -> psycopg.Connection:
+    """A connection to the durable log, or the one "cannot be read" error.
+
+    Direct durable-store reach is hub-only (issue #211): without believable
+    hub credentials this operator-recovery action refuses to connect at all.
+    """
+    if not service.hub_credentialed():
+        raise service._log_unreadable()
+    try:
+        return service.psycopg.connect(require_hub_dsn())
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        raise service._log_unreadable() from None
+
+
+def _add_missing_events(conn: psycopg.Connection, trace: pathlib.Path) -> tuple[int, int]:
+    """Add the trace's events the log lacks, and close the connection either way.
+
+    Returns how many events were added, and how many the trace holds.
+    """
+    try:
+        store = service.PostgresStore(conn)
+        events = _events_that_count(follow_trace.read_trace_records(trace))
+        return store.reconstruct_events(events), len(events)
+    except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
+        raise service._log_unreadable() from None
+    finally:
+        conn.close()
+
+
+def _events_that_count(records: list[dict[str, object]]) -> list[Event]:
+    """The events of the records that name both a task and a time.
+
+    A record with no task id or no occurrence time is a non-attempt line (an
+    observation or a test journal), so it is never mirrored into the durable
+    store. Each event keeps the run identity its record names (or is
+    task-scoped when it has none), so an attempt's history is rebuilt under
+    its own attempt (issue #193), never mixed into the whole task.
+    """
+    return [
+        follow_trace._event_from_trace(
+            record,
+            task_id=str(record.get("task_id") or ""),
+            attempt_id=str(record.get("attempt_id") or ""),
+        )
+        for record in records
+        if record.get("task_id") is not None and record.get("occurred_at") is not None
+    ]
 
 
 def reconstruct_from_copy() -> int:
