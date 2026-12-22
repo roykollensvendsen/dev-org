@@ -65,6 +65,8 @@ elif command == "status":
     print(json.dumps([{"name": room.name} for room in rooms.iterdir()]))
 elif command == "new":
     (rooms / rest[0]).mkdir()
+    if (here / "late").exists():
+        sys.exit("the machine never answered")
 elif command == "rm":
     if (here / "stuck").exists() or "--yes" not in rest:
         sys.exit("rm needs --yes")
@@ -325,6 +327,36 @@ def test_the_machine_is_ended_and_its_cost_told_whatever_happened(rig: _Rig, *, 
     assert [row["cost"] for row in ended] == ["cost unknown"]
     [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
     assert held["status"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("flag", "own_failure"),
+    [("fail", "the engine in the sandbox ended with 3"), ("late", "the machine never answered")],
+)
+def test_a_machine_that_cannot_be_removed_is_named_on_the_issue_with_the_command(
+    rig: _Rig, capsys: pytest.CaptureFixture[str], flag: str, own_failure: str
+) -> None:
+    (rig.folder / flag).touch()
+    (rig.folder / "stuck").touch()
+    assert rig.deliver() == 1
+    [machine] = [room.name for room in rig.machines()]
+    [(issue, body)] = rig.comments
+    assert issue == "GH-349"
+    assert f"{machine} could not be removed. It is still running" in body
+    assert f"`trajrl rm {machine} --yes`" in body
+    kinds = [row.get("kind") for row in rig.rows]
+    assert "sandbox.still_running" in kinds
+    assert "sandbox.ended" not in kinds
+    said = capsys.readouterr().out
+    assert 0 <= said.index(own_failure) < said.index(f"removing the machine {machine} failed too")
+
+
+def test_a_machine_that_failed_to_start_and_was_removed_is_not_called_running(rig: _Rig) -> None:
+    (rig.folder / "late").touch()
+    assert rig.deliver() == 1
+    assert rig.machines() == []
+    [(_, body)] = rig.comments
+    assert "still running" not in body
 
 
 def test_a_delivery_told_to_stop_still_ends_its_machine(rig: _Rig) -> None:
