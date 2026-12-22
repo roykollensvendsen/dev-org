@@ -1,7 +1,7 @@
 ---
 name: dev-org-delivery-verification
 description: Verify a dev-org delivery before opening or merging its PR — the checks that catch a broken or half-finished delivery that lint alone misses. Use before opening any PR from a delivery worktree (loop-delivered or hand-built), when a delivery's CI is red, and when a delivery was aborted and its work preserved. Skip for a trivial doc-only change whose gates are already green.
-last_reviewed: 2026-12-10 (pre-push gate in full; help-text drift 09.12; worktree-venv fallback and editor trap)
+last_reviewed: 2026-12-22 (who runs the full checks, issue #2995; pre-push gate in full; help-text drift 09.12; worktree-venv fallback and editor trap)
 ---
 
 # Verify a dev-org delivery before it opens or merges
@@ -25,12 +25,17 @@ their own test files and tests that name the changed module, with lint and
 type checks on those files; never the whole suite or `dev-org check`, which
 dev-org runs after the engine stops, and CI runs again on the PR.
 On 15.12 whole-suite runs, about five minutes each, took most of four
-deliveries' time (issue #959). The full gate below is for the delivery as a
-whole, after the engine stops, or for a hand-built PR.
+deliveries' time (issue #959). On a rented machine a run of the whole suite
+or `dev-org check` is refused (issue #2995).
 
 ## The gate that catches what lint misses
 
-Run **all** of these before opening or updating a PR, in the delivery
+**If you are an engine working on a delivery, do not run this gate.** dev-org
+runs these full checks after the engine stops, not the engine while it works.
+The list is for a person or a session with a hand-built PR, and for whoever
+examines a delivery after its engine has stopped.
+
+Run **all** of these before opening or updating such a PR, in the delivery
 worktree with its own `.venv` synced (`uv sync --locked --all-extras`):
 
 1. `uv run ruff check src tests` and `uv run ruff format --check src tests`
