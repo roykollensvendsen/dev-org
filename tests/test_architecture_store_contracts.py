@@ -24,6 +24,10 @@ from dev_org.state.store import EventStore, TaskStore
 
 SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 
+#: The file that defines ``Store`` and the one that offers it by name. Every
+#: other file in ``state`` is held to the rule too (issue #3117).
+CONTRACT_FILES = ("state/__init__.py", "state/store.py")
+
 #: The composition roots that must take the whole ``Store`` to hand it on, each
 #: with its reason. None does today: the entries take small contracts too.
 COMPOSITION_ROOTS: dict[str, str] = {}
@@ -62,12 +66,12 @@ def _line_taking_the_whole_store(source: str) -> int | None:
 
 
 def _holders(src: pathlib.Path) -> dict[str, int]:
-    """Each file outside ``state`` that takes the whole ``Store``, with the first line that does."""
+    """Each file but the contract's own that takes the whole ``Store``, with the first line that does."""
     files = {path.relative_to(src).as_posix(): path for path in sorted(src.rglob("*.py"))}
     lines = {
         name: _line_taking_the_whole_store(path.read_text())
         for name, path in files.items()
-        if not name.startswith("state/")
+        if name not in CONTRACT_FILES
     }
     return {name: line for name, line in lines.items() if line is not None}
 
@@ -107,14 +111,30 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
     }
     for name, (source, _line) in ways_to_take_it.items():
         _write(tmp_path, name, source)
-    # The state module owns the contract, and these two never take it.
-    _write(tmp_path, "state/new.py", "from dev_org.state.store import Store\n")
+    # These two never take the contract.
     _write(tmp_path, "core/narrow.py", "from dev_org.state.store import InMemoryStore, TaskStore\n")
     _write(tmp_path, "core/words.py", '"""Mentions from dev_org.state.store import Store."""\n')
 
     assert _refusals(tmp_path) == [
         _refusal(name, ways_to_take_it[name][1]) for name in sorted(ways_to_take_it)
     ]
+
+
+def test_a_new_user_in_the_state_folder_is_refused_too(tmp_path: pathlib.Path) -> None:
+    _write(tmp_path, "state/new.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
+    _write(tmp_path, "state/near.py", "from .store import Store\n")
+    # Only the folder's own two are excused, not files elsewhere with the same names.
+    _write(tmp_path, "state/deeper/store.py", "from dev_org.state.store import Store\n")
+    for name in CONTRACT_FILES:
+        assert (SRC / name).is_file()
+        _write(tmp_path, name, "from dev_org.state.store import Store\n")
+
+    assert _refusals(tmp_path) == [
+        _refusal("state/deeper/store.py", 1),
+        _refusal("state/near.py", 1),
+        _refusal("state/new.py", 3),
+    ]
+    assert _refusal("state/new.py", 3).startswith("state/new.py:3 takes the whole Store")
 
 
 def test_a_sample_tree_refuses_only_the_new_holder(tmp_path: pathlib.Path) -> None:
