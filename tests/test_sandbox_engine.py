@@ -457,6 +457,34 @@ def test_another_working_copy_is_told_when_the_engine_wrote_no_report(
     assert str(elsewhere) in report.weak_points[0]
 
 
+#: Gives the inner repository its first commit.
+STARTED = "git -C side commit --quiet --allow-empty -m start"
+
+
+@pytest.mark.parametrize("first", ["", STARTED, f"{STARTED} && git add side"])
+def test_a_repository_made_inside_the_folder_does_not_cost_the_other_changes(
+    workspace: pathlib.Path, room: RentedRoom, first: str
+) -> None:
+    """Issue #2994: git refuses to stage an empty one, and the hub refuses one that has a commit."""
+    room.installer(
+        "install",
+        ".opencode/bin/opencode",
+        f"""[ "$1" = --version ] && exit 0
+git config --global user.name e && git config --global user.email e@x
+echo kept >kept.txt
+git init --quiet side && echo inner >side/inner.txt
+{first}
+exit 124""",
+    )
+    engine, _ = _rented(room, [])
+    with pytest.raises(DeliveryPartialError) as stopped:
+        _deliver(engine, workspace)
+    commit = stopped.value.commit
+    assert _git(workspace, "show", "--name-only", "--format=", commit) == "kept.txt"
+    report = json.loads((workspace / ".devorg" / "report.json").read_text())
+    assert str(room.home / "work" / "side") in report["weak_points"][0]
+
+
 def test_an_engine_stopped_by_the_real_clock_keeps_its_work(
     workspace: pathlib.Path, room: RentedRoom
 ) -> None:
