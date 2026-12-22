@@ -25,19 +25,32 @@ VIEWS = (
     "Responsibility",
     "Coverage",
     "Ratchet & trend",
+    "Coupling trend",
 )
 TITLE = "Grades for the whole system and, under it, each layer, worst first"
 #: The commit is named by its first characters, as the demo names it.
 COMMIT_CHARS = 8
+#: The widest the line of sub-views runs before the next name starts a new line.
+VIEWS_WIDTH = 120
 
 
 def views(chosen: str = "Summary") -> Text:
-    """The line of sub-views, the chosen one marked blue; as close as in the demo, to fit 120 columns."""
-    line = Text()
+    """The sub-views, the chosen one marked blue, as close as in the demo; a new line before 120 columns."""
+    line, run = Text(), 0
     for name in VIEWS:
         style = "bold #ddedf9 on #0178d4" if name == chosen else "dim"
+        if run + len(name) + 2 > VIEWS_WIDTH:
+            line.append("\n")
+            run = 0
         line.append(f" {name} ", style=style)
+        run += len(name) + 2
     return line
+
+
+def lines(width: int) -> int:
+    """How many lines :func:`head` takes at ``width``: the sub-views, wrapped when narrow, and the title."""
+    room = max(width, 1)
+    return 1 + sum(1 + (max(len(row), 1) - 1) // room for row in views().plain.split("\n"))
 
 
 def measured(doc: dict[str, Any]) -> str:

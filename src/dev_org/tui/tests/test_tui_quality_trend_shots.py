@@ -1,29 +1,55 @@
-"""Pictures of the Coverage and Ratchet & trend views beside the approved demo's (issue #1702).
+"""Pictures of the Coverage and trend views beside the approved demo's (issues #1702, #3095).
 
 Both sides draw the demo's own numbers, ``quality-measured.json``. A plain run
 saves the pictures in a temporary folder; ``DEVORG_UPDATE_SHOTS=1`` writes the
 committed ones under ``docs/design/tui-demo/shots/quality/``, named in
 ``coverage-trend.md`` with every difference.
+
+The Coupling trend is held to the draft approved on 22 December,
+``quality_draft.py``: both sides draw ``quality-draft.json``, and the text of
+the chart, the table and the line under it must read the same.
 """
 
 from __future__ import annotations
 
 import asyncio
+import functools
+import importlib.util
+import json
 import pathlib
+import re
+import sys
 import tempfile
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.tui import screens
+from dev_org.tui import quality_head, screens
+from dev_org.tui.quality import coupling_trend
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests import shots
-from dev_org.tui.tests.test_quality_matches_demo import DEMO_DIR, SIZE, _load_demo, _shoot, measured
+from dev_org.tui.tests.test_quality_matches_demo import (
+    DEMO_DIR,
+    SIZE,
+    _load_demo,
+    _region_text,
+    _shoot,
+    measured,
+)
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    import pytest
+
 #: The demo's key for each view, and the real tab's name for it.
 VIEWS = {"coverage": "Coverage", "trend": "Ratchet & trend"}
+
+#: The project screen spends two lines more around the tab than the draft does, and its head of
+#: views and title takes the rest; with them given back, both charts get the same room.
+TALLER = (SIZE[0], SIZE[1] + 2 + quality_head.lines(SIZE[0]))
 
 
 def _folder() -> pathlib.Path:
@@ -46,15 +72,14 @@ async def _demo(view: str) -> str:
         return await _shoot(app, pilot, view)
 
 
-async def _real(view: str) -> tuple[str, str]:
-    doc = measured()
+async def _real(name: str, doc: dict[str, Any], size: tuple[int, int] = SIZE) -> tuple[str, str, list[str]]:
 
     async def reader() -> dict[str, Any]:
         return doc
 
     app: Any = DevOrgTop(World())
     app.quality_reader = reader
-    async with app.run_test(size=SIZE) as pilot:
+    async with app.run_test(size=size) as pilot:
         app.speed = 0
         await app.push_screen(screens.ProjectScreen("shop"))
         await pilot.pause()
@@ -62,18 +87,93 @@ async def _real(view: str) -> tuple[str, str]:
         await pilot.pause(0.3)
         tab = app.screen.query_one(QualityTab)
         for _ in range(len(tab.BUILT)):
-            if tab.view == VIEWS[view]:
+            if tab.view == name:
                 break
             tab.action_view(1)
-        return await _shoot(app, pilot, view), tab.view
+        svg = await _shoot(app, pilot, name)
+        return svg, tab.view, _region_text(svg, tab.region)
 
 
 def test_the_coverage_and_trend_views_are_pictured_beside_the_demo() -> None:
     folder = _folder()
     for view, name in VIEWS.items():
         demo = asyncio.run(_demo(view))
-        real, shown = asyncio.run(_real(view))
+        real, shown, _ = asyncio.run(_real(name, measured()))
         (folder / f"demo-{view}.svg").write_text(demo)
         (folder / f"real-{view}.svg").write_text(real)
         assert shown == name
         assert real.startswith("<svg")
+
+
+@functools.cache
+def _load_draft() -> ModuleType:
+    """The draft approved on 22 December, loaded without leaving its data path or folder behind."""
+    spec = importlib.util.spec_from_file_location("quality_draft_reference", DEMO_DIR / "quality_draft.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _drafted() -> dict[str, Any]:
+    """The draft's numbers as the document the tab reads: its day counts as the history keeps them."""
+    draft: dict[str, Any] = json.loads((DEMO_DIR / "quality-draft.json").read_text())
+    history = [
+        {
+            "measured_at": f"{day['day']}T12:00:00+00:00",
+            "commit": day["commit"],
+            "system": {
+                "whole_store": ["x.py"] * day["wide_store"],
+                "sdp_clear": day["sdp_clear"],
+                "zone_of_pain": ["x"] * day["pain"],
+                "upward_imports": day["upward"],
+                "modules_in_cycles": day["cycles"],
+                "modules": day["modules"],
+            },
+        }
+        for day in draft["coupling_history"]
+    ]
+    history[-1]["system"]["whole_store"] = draft["wide_store_now"]
+    return {**draft, "history": history}
+
+
+async def _draft_view() -> tuple[str, list[str]]:
+    draft = _load_draft()
+    app = draft.Draft()
+    async with app.run_test(size=SIZE) as pilot:
+        app.speed = 0
+        await pilot.pause()
+        app.action_view([key for key, _ in draft.qd.VIEWS].index("ctrend"))
+        svg = await _shoot(app, pilot, "ctrend")
+        return svg, _region_text(svg, app.query_one(draft.qd.Quality).region)
+
+
+def _view_text(rows: list[str]) -> list[str]:
+    """The view alone, from the chart's title to the files that take the whole store, spaces left out."""
+    first = next(i for i, row in enumerate(rows) if "Coupling, last" in row)
+    last = next(i for i, row in enumerate(rows) if "Still taking the whole store" in row)
+    return ["".join(row.split()) for row in rows[first : last + 1]]
+
+
+def _line_colours(svg: str) -> list[str]:
+    """The colour of each line of the chart, top to bottom, from the marks before the names of the lines."""
+    fills = dict(re.findall(r"\.(\S+-r\d+) { fill: (#\w+)", svg))
+    return [fills[name] for name in re.findall(r'<text class="(\S+)"[^>]*>⢕⢕', svg)]
+
+
+def test_the_coupling_trend_reads_the_same_as_the_approved_draft(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEVORG_QUALITY_JSON", str(DEMO_DIR / "quality-draft.json"))
+    monkeypatch.setattr(sys, "path", [*sys.path])
+    folder = _folder()
+    svg, draft = asyncio.run(_draft_view())
+    built, shown, real = asyncio.run(_real(coupling_trend.VIEW, _drafted(), TALLER))
+    (folder / "demo-coupling-trend.svg").write_text(svg)
+    (folder / "real-coupling-trend.svg").write_text(built)
+    assert shown == coupling_trend.VIEW
+    # Each side has its own line of views and its own words on the bottleneck; the view between them is one.
+    assert _view_text(real) == _view_text(draft)
+    assert any("files taking the whole store" in row for row in real)
+    assert len(_line_colours(svg)) == len(coupling_trend.LINES)
+    assert _line_colours(built) == _line_colours(svg)
+    assert tuple(_load_draft().qd.VIEW_HELP["ctrend"]) == coupling_trend.HELP
