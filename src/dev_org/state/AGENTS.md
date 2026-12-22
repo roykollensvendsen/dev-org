@@ -20,6 +20,7 @@ may build on it, so a changed name or field here can reach all of them.
 - `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
 - `pg_graph.py`: the table of which issue waits on which.
 - `pg_operations.py`: the rows of kept operations: save, claim, reserve, release.
+- `pg_sessions.py`: the rows of registered client sessions: save, and read by id, actor or role.
 - `pg_migrations.py`: the numbered changes to the tables after the first ones.
 - `operation_journal.py`: remembers each outside action, so a retry skips it.
 - `messages.py`: a message inbox in memory that handles each message once.
@@ -39,8 +40,7 @@ may build on it, so a changed name or field here can reach all of them.
    `append_event` only adds: the database refuses to delete an event.
 3. `PostgresStore` saves the model as JSON and commits at once. Inside
    `atomic()` all writes land together or not at all.
-4. `get_task` and the other reads build the model again from that JSON, so a
-   new field needs a default or old rows can no longer be read.
+4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
 
 Opening a `PostgresStore` creates missing tables, unless it is `read_only`. A
 later change to a table is a new entry in `MIGRATIONS`; only a call to `migrate`

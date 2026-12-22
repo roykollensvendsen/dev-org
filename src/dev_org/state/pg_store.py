@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from dev_org.state import pg_graph, pg_migrations, pg_operations
+from dev_org.state import pg_graph, pg_migrations, pg_operations, pg_sessions
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
@@ -554,51 +554,19 @@ class PostgresStore:
         An UPSERT replaces the same id, so re-registering a session updates
         its record (e.g. a revocation) rather than duplicating it.
         """
-        with self.conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO devorg_sessions (id, data, actor_id)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, actor_id = EXCLUDED.actor_id
-                """,
-                (session.id, _dump(session), session.actor_id),
-            )
-        self._commit_if_standalone()
+        pg_sessions.save_session(self.conn, session, commit=self._tx_depth == 0)
 
     def get_session(self, session_id: str) -> ClientSession | None:
         """Return the stored client session, or None."""
-        with self.conn.cursor() as cur:
-            cur.execute("SELECT data FROM devorg_sessions WHERE id = %s", (session_id,))
-            row = cur.fetchone()
-        return _load(row[0], ClientSession) if row else None
+        return pg_sessions.get_session(self.conn, session_id)
 
     def sessions_for_actor(self, actor_id: str) -> list[ClientSession]:
         """Every session registered for an actor, in creation order."""
-        with self.conn.cursor() as cur:
-            cur.execute(
-                "SELECT data FROM devorg_sessions WHERE actor_id = %s ORDER BY data->>'created_at'",
-                (actor_id,),
-            )
-            return [_load(r[0], ClientSession) for r in cur.fetchall()]
+        return pg_sessions.sessions_for_actor(self.conn, actor_id)
 
     def sessions_for_role(self, role: str) -> list[ClientSession]:
-        """Every live session registered for a role, in creation order.
-
-        A revoked session is no longer current for the role (specification
-        section 2), so it is filtered out here rather than returned as live.
-        """
-        with self.conn.cursor() as cur:
-            cur.execute(
-                "SELECT data FROM devorg_sessions WHERE data->>'role' = %s ORDER BY data->>'created_at'",
-                (role,),
-            )
-            rows = cur.fetchall()
-        live: list[ClientSession] = []
-        for row in rows:
-            session = _load(row[0], ClientSession)
-            if not session.revoked:
-                live.append(session)
-        return live
+        """Every live session registered for a role, in creation order (revoked ones left out)."""
+        return pg_sessions.sessions_for_role(self.conn, role)
 
     def save_dependency_graph(self, edges: Mapping[int, tuple[int, ...]]) -> None:
         """Replace the kept dependency graph (issue #1249)."""
