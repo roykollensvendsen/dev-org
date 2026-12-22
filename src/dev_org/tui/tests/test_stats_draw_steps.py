@@ -7,13 +7,16 @@ title, an axis or the note beside the chart unnoticed.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import inspect
 from typing import TYPE_CHECKING, Any
 
 from textual.app import App
 from textual.widgets import Static
 from textual_plotext import PlotextPlot
 
+from dev_org.agents.quality_python import complexity
 from dev_org.tui import stats, stats_box
 from dev_org.tui.stats import StatsTab
 from dev_org.tui.stats_charts import DRAWERS
@@ -23,6 +26,9 @@ if TYPE_CHECKING:
 
     import pytest
     from textual.app import ComposeResult
+
+#: The highest complexity a function may have.
+LIMIT = 10
 
 Call = tuple[str, tuple[Any, ...], dict[str, Any]]
 #: The note beside the chart, whether the plot is on screen, and the calls the plot got.
@@ -146,3 +152,11 @@ def test_a_tab_whose_parts_are_gone_draws_nothing() -> None:
     tab = StatsTab()
     tab.docs[stats.WINDOWS[0]] = DOC
     tab.draw()
+
+
+def test_the_stats_tab_has_no_function_over_ten() -> None:
+    tree = ast.parse(inspect.getsource(stats))
+    functions = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    measured = {node.name: complexity(node) for node in functions}
+    assert "draw" in measured
+    assert {name: n for name, n in measured.items() if n > LIMIT} == {}
