@@ -8,6 +8,8 @@ import pytest
 
 from dev_org.core.engine_error import engine_error_record
 from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.flow.rate import DROPPED
+from dev_org.core.flow.response import LESSON_TITLES, FlowResponse
 
 NOW = datetime(2026, 12, 22, 3, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(hours=2)
@@ -113,3 +115,35 @@ def test_a_call_that_failed_just_before_the_window_still_counts() -> None:
     ended = datetime.fromisoformat(str(records[-1]["occurred_at"]))
     diagnosis = diagnose(records, since=ended, until=NOW)
     assert [finding.kind for finding in diagnosis.findings] == ["model-calls-fail"]
+
+
+class _Board:
+    """A board double that keeps the issues it was asked to create."""
+
+    def __init__(self) -> None:
+        self.created: list[tuple[str, str]] = []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return []
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        del labels, milestone
+        self.created.append((title, body))
+        return "3000"
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        raise AssertionError(external_id + body)
+
+
+def test_the_lesson_has_its_own_title_and_names_model_and_failure() -> None:
+    """AC3: a merge-rate fall files a lesson of its own for the failing model."""
+    board = _Board()
+    records = [*_attempt(1, LIMITED), *_attempt(2, LIMITED)]
+    response = FlowResponse(read=lambda: records, board=board, investigate=lambda _prompt: None)
+    response.on_event(DROPPED, {}, NOW)
+    ((title, body),) = board.created
+    assert title == "Lesson: failed model calls end deliveries"
+    assert list(LESSON_TITLES.values()).count(title) == 1
+    assert f"failed model call: {GLM}, rate limited" in body
+    assert LIMITED in body
+    assert "Calls to the model named in the evidence" in body

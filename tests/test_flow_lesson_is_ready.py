@@ -30,6 +30,7 @@ LONG_TEST = "tests/test_a_very_long_module_name_for_views.py::test_views_leave_n
 KINDS = {
     "same-test-fails": f"{LONG_TEST} failed on 12 issues; run it on main",
     "engine-stops-early": "14 attempts ended unfinished well under the engine's 40 minutes",
+    "model-calls-fail": "9 attempts ended unfinished on a failed model call: engy/glm-5.2, rate limited",
     "ran-out-of-time": "9 attempts ran to the engine's time",
     "repicked-with-ready-pr": "issue #1478 picked again with a ready PR",
     "guard-ended-delivery": "11 deliveries ended on a guard refusal",
