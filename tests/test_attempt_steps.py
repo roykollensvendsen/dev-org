@@ -7,12 +7,21 @@ service, and that no test patches them on the service any more.
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import re
+from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, _start_once_seamed
+from dev_org.commands import stop_issue
+from dev_org.commands.deliver import deliver
+from dev_org.core.log import LOG_DIR_ENV, make_record
+from dev_org.sinks.records import log_store
+
+if TYPE_CHECKING:
+    import pytest
 
 TESTS = pathlib.Path(__file__).parent
 #: A test that still patches a moved step on the service.
@@ -59,3 +68,35 @@ def test_the_priority_label_is_read_and_a_bad_one_falls_back_to_nine() -> None:
     assert _priority(["prio:2", "type:slice"]) == 2
     assert _priority(["prio:x"]) == 9
     assert _priority([]) == 9
+
+
+def _log_event(issue: int, title: str) -> None:
+    """Write one event of ``issue`` to the log, as a delivery does."""
+    payload = {"title": title, "priority": 1, "reason": "highest_priority"}
+    log_store().append(make_record("delivery.picked", "example/shop", payload, issue=issue, text=title))
+
+
+def test_a_followed_delivery_prints_its_events_and_keeps_its_exit_code(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #2844: the real command follows a fake delivery and prints only its new events."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    monkeypatch.setattr(stop_issue, "guard_deliverable", lambda *_a, **_k: None)
+    monkeypatch.setattr(stop_issue, "deliver_restart_stopped", lambda *_a: None)
+    _log_event(17, "before the delivery")
+
+    def fake_delivery(_args: argparse.Namespace, *, external_id: str) -> int:
+        assert external_id == "GH-17"
+        _log_event(17, "first event")
+        _log_event(18, "another issue")
+        _log_event(17, "second event")
+        return 7
+
+    monkeypatch.setattr(service, "_run_delivery", fake_delivery)
+    args = argparse.Namespace(issue="17", dry_run=False, wait=True, repo="example/shop")
+
+    assert deliver(args) == 7
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert "first event" in lines[0]
+    assert "second event" in lines[1]
