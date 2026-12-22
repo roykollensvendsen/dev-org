@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -70,6 +70,7 @@ from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.review_retry import ReviewRetry
+from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
@@ -407,15 +408,7 @@ def work(args: argparse.Namespace) -> int:
         # A red partial PR is closed so its ready issue is picked again (issue #1504).
         # An open draft no list names for an hour is then adopted onto the CI list (issue #2317).
         sweep=stranded_drafts.adopting(
-            RedPrSweep(
-                red_prs_on(lambda: _groom_board(args.repo)),
-                on_event,
-                # A draft whose issue a live delivery holds is left for it (issue #2196).
-                release=red_partials_released_on(lambda: _groom_board(args.repo), delivery_running),
-                # A PR red only from main is brought up to date, not handed back (issue #2019).
-                from_main=red_from_main_on(lambda: _groom_board(args.repo)),
-                update=branch_update_on(lambda: _groom_board(args.repo)),
-            ),
+            loop_red_sweep(args.repo, on_event),
             lambda: _pr_gateway(args.repo),
             on_event,
         ),
@@ -584,6 +577,25 @@ def _groom_board(repo: str) -> GitHubAdapter:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
     return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+
+
+def loop_red_sweep(repo: str, on_event: Callable[[str, dict[str, object]], None]) -> RedPrSweep:
+    """The loop's red-PR sweep, wired over GitHub and the stall watch's memory."""
+
+    def board() -> GitHubAdapter:
+        return _groom_board(repo)
+
+    return RedPrSweep(
+        red_prs_on(board),
+        on_event,
+        # A draft whose issue a live delivery holds is left for it (issue #2196).
+        release=red_partials_released_on(board, delivery_running),
+        # A PR red only from main is brought up to date, not handed back (issue #2019).
+        from_main=red_from_main_on(board),
+        update=branch_update_on(board),
+        # A stall the watch opened for a red PR makes the sweep look at once (issue #2645).
+        stalls=lambda: stall_watch.open_stalls(datetime.now(UTC)),
+    )
 
 
 def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool]:
