@@ -11,15 +11,18 @@ import dataclasses
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.state.models import Attempt, Event, Task
+from dev_org.state.store import AttemptStore, EventStore, TaskStore
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Mapping
 
-    from dev_org.state.store import InMemoryStore
+
+class TraceRecords(TaskStore, AttemptStore, EventStore, Protocol):
+    """The issues, attempts and events a trace is loaded into, and nothing else."""
 
 
 def read_trace(path: pathlib.Path) -> list[Mapping[str, object]]:
@@ -104,7 +107,7 @@ class RawTraceTail:
         return records
 
 
-def load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
+def load_trace(trace: pathlib.Path, store: TraceRecords) -> int:
     """Load every JSON line of the trace into the store; return the count.
 
     A line carrying task/progress data becomes a Task (if new) and an
@@ -130,7 +133,7 @@ def load_trace(trace: pathlib.Path, store: InMemoryStore) -> int:
     return count
 
 
-def _ingest_trace_record(record: dict[str, object], store: InMemoryStore) -> int:
+def _ingest_trace_record(record: dict[str, object], store: TraceRecords) -> int:
     """Load one trace record into the store; 1 when it added an event."""
     task_id = str(record.get("task_id") or "")
     if not task_id:
@@ -156,7 +159,7 @@ def _task_from_trace(record: dict[str, object], task_id: str) -> Task:
     )
 
 
-def _attempt_of_record(record: dict[str, object], task_id: str, store: InMemoryStore) -> str:
+def _attempt_of_record(record: dict[str, object], task_id: str, store: AttemptStore) -> str:
     """The id of the attempt a trace record belongs to, saved as running when it is new.
 
     A record that names its own run (issue #193) gets that run's own attempt
@@ -170,7 +173,7 @@ def _attempt_of_record(record: dict[str, object], task_id: str, store: InMemoryS
     return named
 
 
-def _latest_attempt(task_id: str, store: InMemoryStore) -> str:
+def _latest_attempt(task_id: str, store: AttemptStore) -> str:
     """The attempt a record without one joins (a loop summary or a legacy line).
 
     That is the task's most recent attempt, else a new one named after the task.
@@ -187,7 +190,7 @@ def _latest_attempt(task_id: str, store: InMemoryStore) -> str:
 _DELIVERY_ENDS = ("delivery.ended", "loop.delivered")
 
 
-def _close_attempts(store: InMemoryStore, task_id: str, ended_at: datetime) -> None:
+def _close_attempts(store: AttemptStore, task_id: str, ended_at: datetime) -> None:
     """Mark the ended delivery's running attempts completed, so a later skip folds into a closed row.
 
     The pick's own attempt-less record opened a task-scoped attempt too; the end closes it as well.
