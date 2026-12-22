@@ -25,10 +25,10 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.commands.status` and `.places`, only to read their `--json` documents.
 - `dev_org.commands.quality`, only `commit_of`, to keep its document per commit.
 - `dev_org.core.quality`: `history.read` and `stability.coupling_hotspots`, for the hotspot views.
+- `dev_org.follow.module_work`: which issues work on each module, for Hotspots.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, for the loop's `running_at_once` lanes.
-- `dev_org.core.flow.hourly`, only its pure counting, so "merged today"
-  is counted exactly as `dev-org flow --hourly` counts it (issue #1239).
+- `dev_org.core.flow.hourly`, only its pure counting, as `flow --hourly` (issue #1239).
 
 Nothing else may be imported here: `tests/test_architecture.py` refuses an
 import [module.toml](module.toml) does not name. Only `dev_org/commands/top.py`

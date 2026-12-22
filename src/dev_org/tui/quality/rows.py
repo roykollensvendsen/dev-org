@@ -72,6 +72,15 @@ GOOD_COVERAGE, WARN_COVERAGE = 80, 70
 #: A function this complex is shown red.
 RED_CC = 20
 THOUSAND = 1000
+#: How a piece of work on a module reads: worked on now, in review, ready to take, merged.
+WORK_MARK = {
+    "working": ("▶", "bold yellow"),
+    "pr": ("PR ", "cyan"),
+    "ready": ("", "white"),
+    "merged": ("✓", "green"),
+}
+#: How many issues a work cell names before it counts the rest.
+WORK_SHOWN = 2
 
 
 def grade(letter: str | None) -> Text:
@@ -79,6 +88,23 @@ def grade(letter: str | None) -> Text:
     if not letter:
         return Text(DASH, style="dim")
     return Text(f"{letter} ", style=f"bold {GRADE_COLOUR.get(letter, '')}")
+
+
+def work_cell(work: dict[str, list[dict[str, Any]]] | None, module: str) -> Text:
+    """The issues on a module, the strongest state first; '?' while nobody could say."""
+    if work is None:
+        return Text("?", style="dim")
+    items = work.get(module) or []
+    if not items:
+        return Text(DASH, style="dim")
+    cell = Text()
+    for item in items[:WORK_SHOWN]:
+        mark, style = WORK_MARK[item["state"]]
+        number = item["pr"] if item["state"] == "pr" else item["issue"]
+        cell.append(" " if cell else "").append(f"{mark}#{number}", style=style)
+    if len(items) > WORK_SHOWN:
+        cell.append(f" +{len(items) - WORK_SHOWN}", style="dim")
+    return cell
 
 
 def _k(n: int) -> str:

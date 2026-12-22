@@ -26,6 +26,7 @@ from textual.widgets import DataTable, Static
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
+from dev_org.follow import module_work
 from dev_org.tui import quality_head
 from dev_org.tui.quality import coupling as quality_coupling
 from dev_org.tui.quality import coverage as quality_coverage
@@ -230,6 +231,14 @@ class QualityTab(Vertical, can_focus=True):
         self.doc = doc
         self.draw_head()
         self.draw()
+        if doc and self.reader is read_quality:
+            await self._load_work(doc)
+
+    async def _load_work(self, doc: dict[str, Any]) -> None:
+        """Who works on each module, read last: GitHub takes seconds, and the grades must not wait."""
+        doc["work"] = await asyncio.to_thread(module_work.read)
+        if self.view == quality_hotspots.VIEW:
+            self.draw()
 
     def draw_head(self) -> None:
         """The line of views with the chosen one marked, and the chosen view's title."""
