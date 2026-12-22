@@ -17,3 +17,8 @@ uses = [
     "dev_org.agents.test_scope",
     "dev_org.state",
 ]
+
+# Who looks after the code that drives an engine: read by dev-org who and the
+# delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

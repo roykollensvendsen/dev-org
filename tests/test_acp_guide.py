@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from dev_org import cli
 from dev_org.core.expert_room import EXPERT_LIMIT
+
+if TYPE_CHECKING:
+    import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "src" / "dev_org" / "agents" / "acp"
@@ -35,6 +40,12 @@ def test_the_guide_is_short_and_has_its_sections_and_skills() -> None:
     assert [name for name in SECTIONS if not sections.get(name)] == []
     assert skills
     assert [link for link in skills if not (FOLDER / link).is_file()] == []
+
+
+def test_who_prints_the_guide_for_the_client(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["who", "src/dev_org/agents/acp/client.py"]) == 0
+
+    assert "module expert: src/dev_org/agents/acp/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
