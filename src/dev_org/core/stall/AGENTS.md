@@ -12,7 +12,8 @@ behind one that cannot merge (epic #1605). It checks its rules on every merge
 pass over what the pass already knows, records a stall once a rule stays
 broken past its limit, and never changes a pull request on GitHub itself.
 A green pull request whose reviewer was asked to look again waits for that
-person, so it is not named as one nobody armed (issue #3043).
+person, so it is not named as one nobody armed (issue #3043). Neither is one
+on a branch dev-org did not open: the merge gate never arms it (issue #3122).
 It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here

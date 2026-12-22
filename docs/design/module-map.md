@@ -509,6 +509,7 @@ dev_org.core.split
   -> dev_org.core.spec_surface [module]
   -> dev_org.core.verdicts [module]
 dev_org.core.stall
+  -> dev_org.core.branches [module]
   -> dev_org.core.ci_hold [module]
   -> dev_org.core.green_draft [module]
   -> dev_org.core.labels [module]
