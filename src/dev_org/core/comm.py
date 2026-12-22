@@ -33,7 +33,7 @@ Design — same surface for operator and session, no separate authority path:
   reproducible.
 
 Placement is the core (ADR-DEV-011/012): this service composes other core
-services and depends only on the ``Store`` contract; it never names an
+services and depends only on the ``CommsRecords`` contract; it never names an
 engine, a gateway, or a transport. Choosing how a message is carried to a
 running session (the engine sink) or which node/transport reaches the durable
 channel is the caller's job.
@@ -41,18 +41,42 @@ channel is the caller's job.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.core.message_channel import MessageChannel
-from dev_org.knowledge.memory import KnowledgeMemory, KnowledgeProposal, KnowledgeRetrieval
+from dev_org.core.message_channel import MessageChannel, MessageEvents
+from dev_org.knowledge.memory import (
+    KnowledgeMemory,
+    KnowledgeProposal,
+    KnowledgeRecords,
+    KnowledgeRetrieval,
+)
 from dev_org.state.messages import Message, MessageInbox
 
 if TYPE_CHECKING:
     from dev_org.state.models import ClientSession, Event, KnowledgeRecord, Task
-    from dev_org.state.store import Store
 
 #: The channel event types that carry a worker-to-worker message (A53).
 _MESSAGE_EVENT_TYPES = frozenset({"task.question", "task.answer", "task.handover.request"})
+
+
+class CommsRecords(MessageEvents, KnowledgeRecords, Protocol):
+    """The events, sessions and knowledge records the primitives use.
+
+    It combines what the channel and the memory ask for, because this service
+    hands its store on to both, and adds the reads it makes itself.
+    """
+
+    def all_events(self) -> list[Event]:
+        """Every event in the log, oldest first."""
+        ...
+
+    def get_session(self, session_id: str) -> ClientSession | None:
+        """The stored client session, or None."""
+        ...
+
+    def sessions_for_role(self, role: str) -> list[ClientSession]:
+        """Every live (not revoked) session registered for a role."""
+        ...
 
 
 class UnknownRoleError(Exception):
@@ -93,7 +117,7 @@ class SessionComms:
     def __init__(
         self,
         *,
-        store: Store,
+        store: CommsRecords,
         channel: MessageChannel | None = None,
         memory: KnowledgeMemory | None = None,
     ) -> None:
