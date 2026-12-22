@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.delivery.check_env import checks_environment
+from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.state import forms
 
@@ -232,7 +233,7 @@ class ChecksMixin:
             }
         )
 
-    def _verify(self, *, branch: str, external_id: str = "") -> dict[str, object]:
+    def _verify(self, *, branch: str, external_id: str = "", try_it: str = "") -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
 
         Each command in ``verify_commands`` runs in the workspace with the
@@ -244,7 +245,8 @@ class ChecksMixin:
         reported as a failed check carrying a timeout line, never silently
         dropped and never left to take the loop down. The budget itself is
         reported alongside each result the way the result tail is, so a
-        check that comes near it is visible, not silent.
+        check that comes near it is visible, not silent. ``try_it`` is the
+        command the issue names to try the change; it runs last (issue #2855).
         """
         self._end_leftover_processes_in_folder(external_id)
         # Every check runs with the attempt's own dev-org home (#647): a test
@@ -267,17 +269,24 @@ class ChecksMixin:
             env["TMP"] = str(tmpdir)
         try:
             results = [self._run_one_check(command, env) for command in self.verify_commands]
+            if try_it:
+                results.append(self._run_one_check(try_it, env, tried=True))
         finally:
             if tmpdir is not None:
                 shutil.rmtree(tmpdir, ignore_errors=True)
         return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
-            {"branch": branch, "results": results, "ran_any": bool(self.verify_commands)}
+            {"branch": branch, "results": results, "ran_any": bool(results)}
             | {"budget_s": self.verify_budget_s},
             self._active_dir(),
         )
 
-    def _run_one_check(self, command: str, env: Mapping[str, str]) -> dict[str, object]:
-        """Run one check and describe it: passed, how long it took, and its last lines."""
+    def _run_one_check(
+        self, command: str, env: Mapping[str, str], *, tried: bool = False
+    ) -> dict[str, object]:
+        """Run one check and describe it: passed, how long it took, and its last lines.
+
+        ``tried`` marks the issue's own command, whose first lines are kept too.
+        """
         started = time.monotonic()
         try:
             done = self.check_runner(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
@@ -286,6 +295,7 @@ class ChecksMixin:
             # crash: the delivery keeps moving and the PR reports the
             # timeout, so the loop cannot be stranded by the very bound
             # it sets.
+            late = f"timed out after {self.verify_budget_s}s"
             return {
                 "command": command,
                 "passed": False,
@@ -293,14 +303,15 @@ class ChecksMixin:
                 "elapsed_s": round(time.monotonic() - started),
                 "budget_s": self.verify_budget_s,
                 "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
-            }
+            } | ({FIRST_LINES: [late]} if tried else {})
+        printed = done.stdout or done.stderr
         return {
             "command": command,
             "passed": done.returncode == 0,
             "elapsed_s": round(time.monotonic() - started),
             "budget_s": self.verify_budget_s,
-            "tail": (done.stdout or done.stderr).strip().splitlines()[-6:],
-        }
+            "tail": printed.strip().splitlines()[-6:],
+        } | ({FIRST_LINES: first_lines(printed)} if tried else {})
 
     def _checks_scratch(self) -> pathlib.Path | None:
         """A per-attempt scratch folder for the checks' own temporary files.

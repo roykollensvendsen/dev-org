@@ -11,6 +11,7 @@ dev-org's own record when the engine's words fail that gate. It is mixed into
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import subprocess
@@ -25,6 +26,7 @@ from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
 from dev_org.core.delivery.title_words import fits_intent, title_in_details
+from dev_org.core.delivery.tried import split_results, tried_block
 from dev_org.core.delivery.unwired import (
     file_unwired_followup,
     unimported_modules,
@@ -32,6 +34,7 @@ from dev_org.core.delivery.unwired import (
     wired_in_line,
 )
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
+from dev_org.core.slice_parser import TRY_HEADING, try_command
 from dev_org.core.verdicts import ci_waiting_line
 
 if TYPE_CHECKING:
@@ -56,6 +59,9 @@ class PrBodyMixin:
 
     #: The new source files nothing but tests imports, which make the status partial (issue #1738).
     _unwired_paths: tuple[str, ...] = ()
+
+    #: The command the issue names to try the change, which the body must show run (issue #2855).
+    _try_it: str = ""
 
     if TYPE_CHECKING:
         engine_budget_s: int
@@ -184,6 +190,7 @@ class PrBodyMixin:
         listed under its details, so the work is never lost (issue #2263).
         """
         self._path_faults = ()
+        self._try_it = try_command(issue_body)
         faults = self._pr_body_faults(body)
         if not faults:
             return body
@@ -240,6 +247,8 @@ class PrBodyMixin:
             done = subprocess.run(  # noqa: S603 - the host's own pr-body gate with our own body
                 [sys.executable, str(script), "--file", file],
                 cwd=checkout,
+                # Only the command to try is passed on: the issue's decisions are the reviewer's to check.
+                env={**os.environ, "ISSUE_BODY": f"{TRY_HEADING}\n\n```\n{self._try_it}\n```\n"},
                 capture_output=True,
                 text=True,
                 timeout=120,
@@ -626,11 +635,14 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     the check actually took (t-GH-837).
     """
     raw = verification.get("results")
-    if not isinstance(raw, list) or not raw:
-        return "Local checks: not run."
-    items = [item for item in raw if isinstance(item, dict)]
+    results = [item for item in raw if isinstance(item, dict)] if isinstance(raw, list) else []
+    items, tried = split_results(results)
+    shown = [line for item in tried for line in tried_block(item, verified_head)]
+    if not items:
+        return "\n".join(["Local checks: not run.", *shown])
     lines = [_check_line(item, verified_head) for item in items]
-    lines.extend(_tail_block(raw[0]))
+    lines.extend(_tail_block(items[0]))
+    lines.extend(shown)
     budget = verification.get("budget_s")
     if budget:
         lines.append(_bound_line(budget, _last_elapsed(items)))
