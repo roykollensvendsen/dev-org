@@ -36,6 +36,7 @@ STALL_WHY = {
     stall_watch.LANE_ON_CLOSED: "stalled: a lane still runs for a closed issue",
     stall_watch.GREEN_BEHIND_BLOCKER: "stalled: green but waiting behind a blocked PR",
     stall_watch.RED_READY_PR: "stalled: a required check failed",
+    stall_watch.CHECKS_UNFINISHED: "stalled: a required check has not finished",
     GREEN_DRAFT_UNCHANGED: "stalled: a green draft nobody has moved on",
 }
 
