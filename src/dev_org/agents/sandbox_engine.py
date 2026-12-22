@@ -37,6 +37,9 @@ MAX_PROGRESS_GAP_S = 60.0
 #: The gap this engine keeps between two progress rows, in seconds.
 PROGRESS_EVERY_S = 30.0
 
+#: How much of a failed command's last output its error keeps, in characters.
+ERROR_TAIL = 1500
+
 #: Where the bundles sit inside the sandbox.
 IN_BUNDLE = "in.bundle"
 OUT_BUNDLE = "out.bundle"
@@ -155,7 +158,7 @@ class SandboxEngine:
         self.sandbox.put(resource_id=room, local=sent, remote=IN_BUNDLE)
         done = self._exec_with_progress(room, task_id)
         if done.exit_code != 0:
-            msg = f"the engine in the sandbox ended with {done.exit_code}: {done.output_tail[-300:]}"
+            msg = f"the engine in the sandbox ended with {done.exit_code}: {done.output_tail[-ERROR_TAIL:]}"
             raise EngineError(msg)
         back = scratch / OUT_BUNDLE
         self.sandbox.get(resource_id=room, remote=OUT_BUNDLE, local=back)
@@ -189,6 +192,7 @@ class SandboxEngine:
 
 
 __all__ = [
+    "ERROR_TAIL",
     "IN_BUNDLE",
     "MANDATE",
     "MAX_PROGRESS_GAP_S",
