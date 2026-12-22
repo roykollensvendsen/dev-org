@@ -5,14 +5,15 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+import pytest
+
 from dev_org.commands import flow_lessons
+from dev_org.core.flow.diagnosis import Finding
 from dev_org.core.flow.rate import DROPPED, RECOVERED
-from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, open_lessons
+from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, already_met, open_lessons
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
@@ -106,6 +107,53 @@ def test_an_unexplained_fall_starts_one_investigation() -> None:
     assert len(started) == 1
     assert "flow-diagnosis" in started[0]
     assert "a-t-GH-501" in started[0]  # the window's records travel with the brief
+
+
+FIX = "src/dev_org/core/limits.py"
+
+
+def _merged(minutes: int, *files: str) -> dict[str, object]:
+    """A merge ``minutes`` after :data:`NOW` that touched ``files``."""
+    at = (NOW + timedelta(minutes=minutes)).isoformat()
+    return {"event_type": "pr.merged", "occurred_at": at, "payload": {"pr": 7, "files": list(files)}}
+
+
+def _ended(minutes: int, task: str, attempt: str) -> dict[str, object]:
+    """A delivery of ``task`` that ended ``minutes`` after :data:`NOW`."""
+    at = (NOW + timedelta(minutes=minutes)).isoformat()
+    return {"event_type": "delivery.ended", "occurred_at": at, "task_id": task, "attempt_id": attempt}
+
+
+@pytest.mark.parametrize(
+    ("window", "met"),
+    [
+        pytest.param([], False, id="nothing-merged"),
+        pytest.param([_merged(0, "README.md")], False, id="only-other-files-merged"),
+        pytest.param([{**_merged(0, FIX), "occurred_at": "?"}], False, id="fix-without-a-time"),
+        pytest.param([_merged(0, FIX)], True, id="fix-and-nothing-after"),
+        pytest.param([_ended(-5, "t-GH-501", "a-1"), _merged(0, FIX)], True, id="failed-only-before"),
+        pytest.param([_merged(0, FIX), _ended(0, "t-GH-501", "a-1")], True, id="ended-as-the-fix-merged"),
+        pytest.param([_merged(0, FIX), _ended(5, "t-GH-777", "a-9")], True, id="another-issue-after"),
+        pytest.param([_merged(0, FIX), _ended(5, "", "")], True, id="nameless-end-after"),
+        pytest.param(
+            [_merged(0, FIX), {**_ended(5, "t-GH-501", "a-1"), "occurred_at": "?"}],
+            True,
+            id="end-without-a-time",
+        ),
+        pytest.param([_merged(0, FIX), _ended(5, "t-GH-501", "a-9")], False, id="same-issue-again"),
+        pytest.param([_merged(0, FIX), _ended(5, "", "a-1")], False, id="same-attempt-again"),
+        pytest.param(
+            [_merged(10, FIX), _ended(5, "t-GH-501", "a-9"), _merged(0, FIX)],
+            False,
+            id="again-after-the-first-of-two-fixes",
+        ),
+    ],
+)
+def test_a_lesson_is_met_only_when_its_cause_stays_away_after_a_fix(
+    window: list[dict[str, object]], *, met: bool
+) -> None:
+    finding = Finding("ran-out-of-time", "attempts ran out of time", (501,), ("a-1",), {})
+    assert already_met(finding, window) is met
 
 
 def test_other_events_are_ignored() -> None:
