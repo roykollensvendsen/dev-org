@@ -213,31 +213,54 @@ def criterion_evidence(  # noqa: PLR0913 - each flag is one read the caller alre
     """
     if not report_present:
         line = "Unknown: the engine left no report."
-        return CriterionEvidence(n=n, text=text, evidence=line)
-    if not named_test:
+    elif not named_test:
         line = "Not met: no evidence was named."
-        return CriterionEvidence(n=n, text=text, evidence=line)
-    document = named_document(named_test) if read_file is not None else None
-    if document is not None and read_file is not None:
-        content = read_file(document.path)
-        line = document_evidence_line(document, content, local_checks_passed=local_checks_passed)
-        return CriterionEvidence(n=n, text=text, evidence=line)
-    shown = named_test.partition("::")[2] or named_test
-    if not junit_present:
+    elif (read := _document_line(named_test, read_file, local_checks_passed=local_checks_passed)) is not None:
+        line = read
+    elif not junit_present:
         line = "Unknown: the checks name no tests."
-    elif test_result is None:
-        line = unreported_line(shown, changed_on_branch=test_changed)
-    elif test_result == "failed":
-        line = f"Not met: `{shown}` failed."
-    elif (reason := skip_reason(test_result)) is not None:
-        line = skipped_here_line(shown, reason)
-    elif not local_checks_passed:
-        line = f"Claimed: `{shown}` passed; the checks did not."
-    elif not test_changed:
-        line = unchanged_passed_line(shown)
     else:
-        line = f"Checked: `{shown}` passed."
+        line = _test_line(
+            named_test.partition("::")[2] or named_test,
+            test_result,
+            test_changed=test_changed,
+            local_checks_passed=local_checks_passed,
+        )
     return CriterionEvidence(n=n, text=text, evidence=line)
+
+
+def _document_line(
+    named: str, read_file: Callable[[str], str | None] | None, *, local_checks_passed: bool
+) -> str | None:
+    """The line for a named file and phrase, or None when a test is named or no file can be read."""
+    if read_file is None:
+        return None
+    document = named_document(named)
+    if document is None:
+        return None
+    content = read_file(document.path)
+    return document_evidence_line(document, content, local_checks_passed=local_checks_passed)
+
+
+def _test_line(shown: str, test_result: str | None, *, test_changed: bool, local_checks_passed: bool) -> str:
+    """The line for a named test, from what the local run's results say about it."""
+    if test_result is None:
+        return unreported_line(shown, changed_on_branch=test_changed)
+    if test_result == "failed":
+        return f"Not met: `{shown}` failed."
+    reason = skip_reason(test_result)
+    if reason is not None:
+        return skipped_here_line(shown, reason)
+    return _passed_line(shown, test_changed=test_changed, local_checks_passed=local_checks_passed)
+
+
+def _passed_line(shown: str, *, test_changed: bool, local_checks_passed: bool) -> str:
+    """The line for a named test that passed: claimed only, while another local check fails."""
+    if not local_checks_passed:
+        return f"Claimed: `{shown}` passed; the checks did not."
+    if not test_changed:
+        return unchanged_passed_line(shown)
+    return f"Checked: `{shown}` passed."
 
 
 def _utc_now() -> datetime:
