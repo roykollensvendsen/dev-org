@@ -21,6 +21,9 @@ from dev_org.state import forms
 from dev_org.tui.tests.test_top_live_refresh import _write_big
 
 LIMIT = 3.0
+#: How long, by the wall clock, to wait for a screen at all. It only ends a start
+#: that hangs: under the full suite's load a healthy start can pass 12 s (issue #3024).
+GIVE_UP = 60.0
 #: The best of five starts counts, since the parallel suite's load comes in bursts.
 STARTS = 5
 #: A word only the drawn view prints, in its key bar.
@@ -63,7 +66,7 @@ def _seconds_to_first_screen(config: pathlib.Path) -> float:
     os.close(follower)
     seen = b""
     try:
-        while time.perf_counter() - started < LIMIT * 4:
+        while time.perf_counter() - started < GIVE_UP:
             ready, _, _ = select.select([leader], [], [], 0.05)
             if ready:
                 try:
