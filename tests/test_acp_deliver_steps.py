@@ -134,3 +134,23 @@ def test_a_delivery_runs_its_session_steps_in_order(delivery: _Delivery) -> None
     )
     assert delivery.attempt.engine_session_id == "sid-1"
     assert delivery.scratch_folders() == []
+
+
+def test_a_dropped_session_still_normalizes_subjects_and_cleans_up(delivery: _Delivery) -> None:
+    """The work an engine committed before it dropped is tidied, and the same error comes out."""
+    delivery.drop = EngineError("the engine's session dropped")
+
+    with pytest.raises(EngineError) as raised:
+        delivery.run()
+
+    assert raised.value is delivery.drop
+    assert delivery.steps == [
+        "session opened",
+        "usage reset",
+        "brief sent",
+        "work awaited",
+        "subjects normalized",
+        "connection closed",
+        "scratch removed",
+    ]
+    assert delivery.scratch_folders() == []
