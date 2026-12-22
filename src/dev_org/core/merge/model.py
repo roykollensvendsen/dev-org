@@ -145,7 +145,9 @@ class PullRequest:
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
     likeness_wait: bool = False  # held only until a person compares the view with the demo
+    held_by_rule: bool = False  # the pass itself holds it (CI change, view check), whatever its labels say
     risk: str = "low"
+    risk_rule: str = ""  # the rule that set the risk class, in words
     review_present: bool = False
     review_required: bool = False
     approvals: int = 0
@@ -322,6 +324,7 @@ class MergeDecision:
     action: DecisionAction
     reason: str
     pr: str | None = None
+    needs_review: bool = False  # refused only because a review is missing (issue #2679)
 
     @property
     def armed(self) -> bool:
@@ -361,6 +364,8 @@ class MergeState:
     clean_since: dict[str, str] = field(default_factory=dict)
     #: How often each PR went back to its engine for a conflict, as ``<head>:<count>`` (issue #1956).
     conflict_returns: dict[str, str] = field(default_factory=dict)
+    #: Which PRs the owner was asked to review, as ``<head>:<mark>`` (issue #2679).
+    review_asked: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -385,6 +390,7 @@ class MergeState:
             "released_drafts": self.released_drafts,
             "clean_since": self.clean_since,
             "conflict_returns": self.conflict_returns,
+            "review_asked": self.review_asked,
         }
 
     @classmethod
@@ -402,6 +408,7 @@ class MergeState:
             released_drafts=_string_map(data.get("released_drafts")),
             clean_since=_string_map(data.get("clean_since")),
             conflict_returns=_string_map(data.get("conflict_returns")),
+            review_asked=_string_map(data.get("review_asked")),
         )
 
 
@@ -585,7 +592,9 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         labels=frozenset(labels),
         needs_human=fields.flag(data, "needs_human", "is_held"),
         likeness_wait=fields.flag(data, "likeness_wait"),
+        held_by_rule=fields.flag(data, "needs_human"),
         risk=fields.text(data, "risk", "risk_class", default="low"),
+        risk_rule=fields.text(data, "risk_rule"),
         review_present=fields.flag(data, "review_present", "review_exists", "review"),
         review_required=fields.flag(data, "review_required"),
         approvals=_as_int(data.get("approvals"), 0),
