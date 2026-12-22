@@ -89,9 +89,9 @@ def _line_taking_the_whole_store(source: str) -> int | None:
     return min((getattr(node, "lineno", 0) for node in found), default=None)
 
 
-def _refusals(src: pathlib.Path) -> list[str]:
+def _refusals(src: pathlib.Path, still_to_narrow: frozenset[str] = STILL_TO_NARROW) -> list[str]:
     """One message for each unlisted file outside ``state`` that takes the whole ``Store``, with its line."""
-    allowed = STILL_TO_NARROW | COMPOSITION_ROOTS.keys()
+    allowed = still_to_narrow | COMPOSITION_ROOTS.keys()
     files = {path.relative_to(src).as_posix(): path for path in sorted(src.rglob("*.py"))}
     lines = {
         name: _line_taking_the_whole_store(path.read_text())
@@ -139,23 +139,26 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
 def test_a_sample_tree_refuses_only_the_new_holder(tmp_path: pathlib.Path) -> None:
     _write(tmp_path, "core/new_holder.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
     _write(tmp_path, "core/small_holder.py", "from dev_org.state.store import TaskStore\n")
-    # On the list of files still to narrow, and already narrowed.
-    assert "core/scheduler.py" in STILL_TO_NARROW
-    _write(tmp_path, "core/scheduler.py", "from dev_org.state.store import TaskStore\n")
+    # On the list of files still to narrow: one narrowed already, one not yet.
+    _write(tmp_path, "core/listed_narrowed.py", "from dev_org.state.store import TaskStore\n")
+    _write(tmp_path, "core/listed_whole.py", "from dev_org.state.store import Store\n")
+    listed = frozenset({"core/listed_narrowed.py", "core/listed_whole.py"})
 
-    (refusal,) = _refusals(tmp_path)
+    (refusal,) = _refusals(tmp_path, listed)
     assert refusal.startswith("core/new_holder.py:3 ")
     assert "take the small contracts" in refusal
 
 
-def test_only_the_listed_files_take_the_whole_store(tmp_path: pathlib.Path) -> None:
+def test_an_empty_list_leaves_only_the_composition_roots(tmp_path: pathlib.Path) -> None:
+    for name in ("core/holder.py", "service.py"):
+        _write(tmp_path, name, "from dev_org.state.store import Store\n")
+
+    assert _refusals(tmp_path, frozenset()) == [_refusal("core/holder.py", 1)]
+
+
+def test_only_the_listed_files_take_the_whole_store() -> None:
     refused = _refusals(SRC)
     assert not refused, "; ".join(refused)
-
-    # A listed file passes both before and after it is narrowed.
-    _write(tmp_path, "core/scheduler.py", "from dev_org.state.store import Store\n")
-    _write(tmp_path, "core/comm.py", "from dev_org.state.store import TaskStore\n")
-    assert _refusals(tmp_path) == []
 
 
 def test_each_composition_root_gives_its_reason() -> None:
