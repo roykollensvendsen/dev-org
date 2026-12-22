@@ -12,3 +12,7 @@ name = "dev_org.providers"
 uses = [
     "dev_org.state.operation_journal",
 ]
+
+# Who looks after the rented machines: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
