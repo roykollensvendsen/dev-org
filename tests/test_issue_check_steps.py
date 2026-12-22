@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from dev_org import cli, service
+from dev_org.agents.quality_python import complexity
+from dev_org.commands import issue_check
 from dev_org.core.board import BoardIssue
 from dev_org.core.delivery import DeliveryError
 
@@ -128,3 +133,14 @@ def test_the_sweep_gives_the_same_json_and_error(
         assert cli.main(["issue-check", "--all", *flags]) == 3
         printed = capsys.readouterr()
         assert (printed.out, printed.err) == ("", _UNREADABLE)
+
+
+def test_no_function_of_the_issue_check_is_over_complexity_ten() -> None:
+    """Each function is measured the way the quality report measures it."""
+    source = Path(issue_check.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    measured = {node.name: complexity(node) for node in functions}
+
+    assert "_check_all" in measured
+    assert {name: value for name, value in measured.items() if value > 10} == {}
+    assert "noqa" not in source
