@@ -21,6 +21,11 @@ request up to date instead of handing it back.
 A stall the watch opens for a red ready pull request makes the sweep look at
 once instead of waiting out its hour (issue #2645). The caller wires the open
 stalls in as a callable; each open stall causes one early look.
+
+On 22 December PR #3067 sat red for 20 minutes while every lane was busy: the
+rerun that starts a hand-back was asked for only when a lane came free (issue
+#3078). The caller therefore also names each pull request the watch has just
+seen red, and the sweep asks for that first rerun itself.
 """
 
 from __future__ import annotations
@@ -46,8 +51,8 @@ PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
 
-#: The stall rule that makes the sweep look early, as the stall watch names it.
-STALL_RULE = "red-ready-pr"
+#: The stall rules that make the sweep look early, as the stall watch names them.
+STALL_RULES = frozenset({"red-ready-pr", "red-not-handed-back"})
 
 #: What the merge pass says about a red pull request, before and after its rerun.
 WAITING_RERUN = "red CI, waiting for its rerun"
@@ -72,11 +77,13 @@ class RedPrSweep:
     from_main: Callable[[str, str], bool] | None = None
     #: Brings a red PR up to date with main, given ``(issue, pr)`` (issue #1816).
     update: Callable[[str, str], None] | None = None
-    #: Answers the stall watch's open stalls, each with its ``rule`` and ``subject`` (issue #2645).
+    #: Asks for a newly held PR's first rerun, given its issue, so it waits for no lane (issue #3078).
+    rerun: Callable[[str], object] | None = None
+    #: Answers the stalls to look at early, each with its ``rule`` and ``subject`` (issue #2645).
     stalls: Callable[[], Iterable[Mapping[str, object]]] | None = None
     _last: float | None = field(default=None, init=False)
-    #: The open red stalls the last call saw, so each one causes a single early look.
-    _seen: frozenset[str] = field(default=frozenset(), init=False)
+    #: The red stalls the last call saw, by rule and subject, so each causes a single early look.
+    _seen: frozenset[tuple[str, str]] = field(default=frozenset(), init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
         """Hold each red pull request not held yet; answer the ones held now."""
@@ -99,6 +106,7 @@ class RedPrSweep:
             self.register.note_red(str(pr), WAITING_RERUN)
             self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
             held_now.append((str(issue), str(pr)))
+            self._ask_rerun(str(issue), str(pr))
         self._release_partials()
         return held_now
 
@@ -106,10 +114,20 @@ class RedPrSweep:
         """Whether a red stall opened since the last call; a closed one is forgotten (issue #2645)."""
         if self.stalls is None:
             return False
-        opened = frozenset(str(stall["subject"]) for stall in self.stalls() if stall["rule"] == STALL_RULE)
+        named = [(str(stall["rule"]), str(stall["subject"])) for stall in self.stalls()]
+        opened = frozenset(stall for stall in named if stall[0] in STALL_RULES)
         fresh = opened - self._seen
         self._seen = opened
         return bool(fresh)
+
+    def _ask_rerun(self, issue: str, pr: str) -> None:
+        """Ask for the PR's first rerun now; a refused one is left for the loop's own step (issue #3078)."""
+        if self.rerun is None:
+            return
+        try:
+            self.rerun(issue)
+        except (RuntimeError, OSError, ValueError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
 
     def _updated_from_main(self, issue: str, pr: str) -> bool:
         """Bring a PR red only from main up to date, answering whether it was (issue #1816)."""

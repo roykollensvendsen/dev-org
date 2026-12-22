@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
 
+from dev_org.commands import merge_step_wiring
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
 from dev_org.core.merge import MergePolicy, MergeService, PullRequest
@@ -16,10 +19,13 @@ from dev_org.core.red_pr_sweep import (
     RedPrSweep,
     noting,
 )
+from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github_ci_handback import red_prs_on, red_run_source, rerun_on
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    import pytest
+
+    from dev_org.gateway.github import GitHubAdapter
 
 
 class _FakeGitHub:
@@ -188,3 +194,118 @@ def test_the_merge_pass_names_a_red_pr_instead_of_leaving_it_for_its_delivery() 
 
     WAITING.release_handback("1474")
     assert "left for its delivery" in service.evaluate(_live_draft()).reason
+
+
+# PR #3067 of 22 December (issue #3078): red for 20 minutes while every lane was busy.
+_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_waits_for_a_lane.jsonl"
+_STALL: dict[str, Any] = json.loads(_TRACE.read_text(encoding="utf-8").splitlines()[-1])
+_STALLED_AT = datetime.fromisoformat(_STALL["occurred_at"])
+_RED_AT = _STALLED_AT - timedelta(seconds=_STALL["payload"]["age_seconds"])
+
+
+class _BusyLanesGitHub(_FakeGitHub):
+    """PR #3067 is green until ``red`` is set; a rerun leaves its checks running."""
+
+    red = False
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": "3067", "branch": "devorg/2964-rebuild", "head_sha": "21d78a", "labels": []}]
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        job: dict[str, object] = {
+            "name": "checks (3.14)",
+            "run_id": "51",
+            "head_sha": "21d78a",
+            "run_attempt": "1",
+            "log": "",
+        }
+        return [job] if self.red and pr == "3067" else []
+
+    def checks_in_progress(self, *, pr: str) -> bool:
+        return pr == "3067" and bool(self.reruns)
+
+    def main_failed_logs(self) -> list[str]:
+        return []
+
+    def red_only_from_main(self, *, pr: str) -> bool:
+        del pr
+        return False
+
+    def snapshot(self) -> dict[str, object]:
+        """The pull request as the merge pass reads it; running checks give no verdict."""
+        verdict = {"checks": "FAILURE"} if self.red and not self.reruns else {}
+        return {"number": "3067", "auto_merge_armed": True, **verdict}
+
+
+def _replayed(
+    github: _BusyLanesGitHub, monkeypatch: pytest.MonkeyPatch
+) -> list[tuple[str, dict[str, object]]]:
+    """The work loop's own sweep and stall watch at the trace's times, with no lane ever free."""
+    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def emit(name: str, payload: dict[str, object]) -> None:
+        events.append((name, payload))
+
+    sweep = merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)
+    sweep()  # the look on start finds nothing red, so the next plain look is an hour away
+    github.red = True
+    now = _RED_AT
+    while now < _STALLED_AT + timedelta(minutes=2):
+        sweep()
+        stall_watch.watch_pass([github.snapshot()], "replayed", emit, now)
+        now += timedelta(minutes=2)
+    return events
+
+
+def test_the_replayed_trace_no_longer_breaks_red_not_handed_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PR #3067 gets its rerun from the merge step, so the rule never reaches its limit."""
+    assert (_STALL["payload"]["rule"], _STALL["payload"]["subject"]) == ("red-not-handed-back", "PR #3067")
+    github = _BusyLanesGitHub()
+    events = _replayed(github, monkeypatch)
+    assert github.reruns == ["51"]
+    assert [name for name, _ in events] == [SWEPT_EVENT, "ci.rerun"]
+
+
+def test_without_the_early_rerun_the_replayed_trace_still_stalls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay itself can stall: take the rerun away and the recorded stall comes back."""
+    monkeypatch.setattr(merge_step_wiring, "first_rerun_on", lambda _board, _emit: lambda _issue: False)
+    events = _replayed(_BusyLanesGitHub(), monkeypatch)
+    stalls = [payload for name, payload in events if name == "flow.stalled"]
+    assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3067")]
+
+
+def test_the_loops_step_does_not_repeat_the_sweeps_rerun() -> None:
+    """A head the merge step reran goes straight to the engine when it is red again."""
+    github = _FakeGitHub()
+    heads: set[tuple[str, str]] = set()
+    early, full = (
+        CiHandback(
+            source=red_run_source(lambda: github),
+            give_up=lambda _red: None,
+            rerun=rerun_on(lambda: github),
+            rerun_heads=heads,
+        )
+        for _ in range(2)
+    )
+    issue = _issue("1458", has_open_pr=True)
+    assert early.rerun_first(issue) is True
+    assert early.rerun_first(issue) is False
+    assert full(issue) is not None
+    assert github.reruns == ["77"]
+
+
+def test_a_refused_early_rerun_is_left_for_the_loop(tmp_path: Path) -> None:
+    """GitHub refusing the rerun stops nothing: the pull request stays held for the loop's step."""
+    events: list[str] = []
+
+    def refuse(_issue: str) -> None:
+        raise RuntimeError
+
+    register = WaitingDrafts(tmp_path / "w.json")
+    sweep = RedPrSweep(
+        lambda: [("1458", "1474")], lambda name, _: events.append(name), register, rerun=refuse
+    )
+    assert sweep() == [("1458", "1474")]
+    assert register.handback_issues() == frozenset({"1458"})
+    assert events == [SWEPT_EVENT, "ci.red_sweep_failed"]
