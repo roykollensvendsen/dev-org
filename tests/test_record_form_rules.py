@@ -16,7 +16,7 @@ import re
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.state import record
+from dev_org.state import record, record_check
 
 #: The most separate paths a function may have, as the quality view counts them.
 COMPLEXITY_LIMIT = 10
@@ -206,8 +206,9 @@ def test_one_capability_left_out_is_named_in_the_singular():
 def test_the_check_and_the_middle_block_writer_stay_within_the_complexity_limit():
     """The quality view's own count, which is stricter than ruff's, holds both at 10 or less."""
     root = pathlib.Path(record.__file__).parent.parent
-    facts = PythonAdapter().read(root, pathlib.Path(record.__file__))
-    counts = {func.name: func.complexity for func in facts.functions or ()}
+    files = (pathlib.Path(record.__file__), pathlib.Path(record_check.__file__))
+    facts = [PythonAdapter().read(root, file) for file in files]
+    counts = {func.name: func.complexity for fact in facts for func in fact.functions or ()}
     assert counts["validate"] is not None
     assert counts["validate"] <= COMPLEXITY_LIMIT
     assert counts["_body"] is not None
