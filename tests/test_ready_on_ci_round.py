@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from dev_org.core import draft_body, ready_on_ci, ready_on_ci_round
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.core.lifecycle import OUTCOME_FAILED, OUTCOME_PARTIAL, AttemptOutcome, CriterionEvidence
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -68,6 +70,50 @@ def _keep_draft(
     )
     draft_body.refresh(github, pr=pr, body=_BODY, draft=True)
     return facts
+
+
+_PROVEN = "Claimed: `test_works` passed; the checks did not."
+_UNPROVEN = "Not checked: no test is named."
+_OWN_TEST = "tests/test_new.py::test_works"
+
+
+@pytest.mark.parametrize("kind", [OUTCOME_FAILED, OUTCOME_PARTIAL])
+@pytest.mark.parametrize(
+    ("evidence", "failing", "reason"),
+    [
+        pytest.param(_PROVEN, _UNRELATED, ready_on_ci.WAITING_ON_CI, id="only the checks failed"),
+        pytest.param(_UNPROVEN, _UNRELATED, ready_on_ci_round.CHECKS_FAILED, id="no proof"),
+        pytest.param(
+            _PROVEN, _OWN_TEST, ready_on_ci_round.CHECKS_FAILED, id="failing test in a changed file"
+        ),
+    ],
+)
+def test_the_reason_and_what_is_remembered(kind: str, evidence: str, failing: str, reason: str) -> None:
+    """Only a draft CI alone can judge waits; a failed attempt's draft is remembered for the retry too."""
+    register = ready_on_ci_round.WAITING
+    register.add(ready_on_ci.WaitingDraft(pr="1273", head="old", criteria={}, closing_line="Closes #1"))
+    outcome = AttemptOutcome(
+        kind=kind,
+        evidence=(CriterionEvidence(n=1, text="works", evidence=evidence),),
+        checks_failed=True,
+    )
+    found = ready_on_ci_round.draft_reason(
+        outcome,
+        criteria={"1": _OWN_TEST},
+        failing_tests=[failing],
+        changed=["src/new.py", "tests/test_new.py"],
+        where=("1273", "abc", "GH-2716"),
+    )
+    assert found == reason
+    remembered = ready_on_ci.WaitingDraft(
+        pr="1273",
+        head="abc",
+        criteria={"1": _OWN_TEST if evidence == _PROVEN else "named in the report"},
+        closing_line="Closes #2716",
+        local_failures=(failing,),
+    )
+    kept = kind == OUTCOME_FAILED or reason == ready_on_ci.WAITING_ON_CI
+    assert register.get("1273") == (remembered if kept else None)
 
 
 def test_claimed_criteria_write_a_draft_waiting_on_ci() -> None:
