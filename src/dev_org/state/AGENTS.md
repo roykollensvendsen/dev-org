@@ -12,8 +12,12 @@ may build on it, so a changed name or field here can reach all of them.
 
 - `__init__.py`: the names other modules may import straight from the folder.
 - `models.py`: the shape of each record, such as `Task`, `Attempt` and `Event`.
-- `store.py`: what a store must offer (`Store`, `GraphStore`, `JournalStore`),
-  and `InMemoryStore`, which forgets everything when the process ends.
+- `store.py`: `InMemoryStore`, which forgets everything when the process ends,
+  and what a store must offer. Take the smallest contract that holds what you
+  read: `TaskStore` (issues), `AttemptStore` (attempts), `ReservationStore`
+  (reservations), `EventStore` (events), `SessionStore` (sessions),
+  `WaitConditionStore` (CI waits) or `KnowledgeStore` (knowledge records).
+  `Store` is those seven together. `GraphStore` and `JournalStore` stand apart.
 - `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
 - `pg_graph.py`: the table of which issue waits on which.
 - `pg_migrations.py`: the numbered changes to the tables after the first ones.
@@ -46,7 +50,7 @@ applies it. Add a new table to `STORE_TABLES` too.
 
 No other dev-org module: `uses` in `module.toml` is empty, and
 `tests/test_architecture.py` refuses such an import. Let the caller pass in what
-is needed. A new store method goes in the contract and both stores;
+is needed. A new store method goes in its record's contract and both stores;
 `tests/test_store_contract.py` runs the same checks on each.
 
 ## Skills it loads
