@@ -6,11 +6,15 @@ that the mark changes nothing on that card but its ``Now`` text.
 
 from __future__ import annotations
 
+import ast
 import dataclasses
+import pathlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import board_states
 from dev_org.core.board_states import Card, IssueFacts, build_cards
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -69,3 +73,12 @@ def test_the_marked_card_differs_from_the_unmarked_one_only_in_its_now_text() ->
     assert left_out == []
     assert [name for name in names if getattr(marked, name) != getattr(unmarked, name)] == ["now"]
     assert (unmarked.now, marked.now) == ("○ ready, priority 2", f"○ ready, priority 2, {MARK}")
+
+
+def test_no_function_that_keeps_the_board_is_over_complexity_ten() -> None:
+    """Building a card, choosing the next pick and ordering are separate, and none is tangled."""
+    tree = ast.parse(pathlib.Path(board_states.__file__).read_text(encoding="utf-8"))
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+
+    assert "build_cards" in {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []

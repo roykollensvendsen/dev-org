@@ -23,12 +23,12 @@ a board must offer, never how GitHub implements it (ADR-DEV-012).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
 #: The six columns, in the order of BOARD-R17 (OD-BOARD-9).
 COLUMNS: tuple[str, ...] = ("Needs you", "Running", "Checking", "Ready", "Waiting", "Done")
@@ -367,41 +367,39 @@ def build_cards(facts: Iterable[IssueFacts], *, now: datetime) -> list[Card]:
     picked``, so the top of the column is the next pick.
     """
     items = list(facts)
-    cards: list[Card] = []
-    for fact in items:
-        state = state_of(fact, now=now)
-        if state is None:
-            continue
-        cards.append(
-            Card(
-                number=fact.number,
-                column=STATE_COLUMN[state],
-                now=now_of(fact, state, now=now),
-                priority=fact.priority if fact.priority is not None else 9,
-                ask_at=fact.ask_at,
-                started_at=fact.started_at,
-                done_at=fact.done_at or fact.merged_at,
-            )
-        )
-    cards.sort(key=order_key)
-    # The first Ready card that nothing holds is the next pick (BOARD-R19).
-    holds = {fact.number: fact.hold for fact in items}
-    for index, card in enumerate(cards):
-        if card.column != "Ready":
-            continue
-        if holds.get(card.number) is None:
-            fact = next(item for item in items if item.number == card.number)
-            cards[index] = Card(
-                number=card.number,
-                column=card.column,
-                now=now_of(fact, "ready", now=now, next_pick=True),
-                priority=card.priority,
-                ask_at=card.ask_at,
-                started_at=card.started_at,
-                done_at=card.done_at,
-            )
-            break
+    by_number = {fact.number: fact for fact in items}
+    built = (_card_of(fact, now=now) for fact in items)
+    cards = sorted((card for card in built if card is not None), key=order_key)
+    index = _next_pick(cards, by_number)
+    if index is not None:
+        card = cards[index]
+        marked = now_of(by_number[card.number], "ready", now=now, next_pick=True)
+        cards[index] = replace(card, now=marked)
     return cards
+
+
+def _card_of(fact: IssueFacts, *, now: datetime) -> Card | None:
+    """The issue's card, not yet marked as the next pick, or None when it gets none (BOARD-R2)."""
+    state = state_of(fact, now=now)
+    if state is None:
+        return None
+    return Card(
+        number=fact.number,
+        column=STATE_COLUMN[state],
+        now=now_of(fact, state, now=now),
+        priority=fact.priority if fact.priority is not None else 9,
+        ask_at=fact.ask_at,
+        started_at=fact.started_at,
+        done_at=fact.done_at or fact.merged_at,
+    )
+
+
+def _next_pick(cards: Sequence[Card], by_number: Mapping[str, IssueFacts]) -> int | None:
+    """Where the first ``Ready`` card that nothing holds stands, or None (BOARD-R19)."""
+    for index, card in enumerate(cards):
+        if card.column == "Ready" and by_number[card.number].hold is None:
+            return index
+    return None
 
 
 # --------------------------------------------------------------------------
