@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import pathlib
+import shlex
 import subprocess
 import tempfile
 from typing import TYPE_CHECKING
@@ -13,6 +14,7 @@ from dev_org import service
 from dev_org.cli_shell import failed
 from dev_org.commands.check_speed import left_out_note, speed_selection
 from dev_org.core.delivery.generators import GENERATORS
+from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.state import forms, trace_file
 
 if TYPE_CHECKING:
@@ -96,11 +98,20 @@ def _gates() -> list[str]:
         # an aggregate check can still run the whole suite across the jobs.
         # Off CI the wall-clock speed tests are left out: on a loaded
         # delivery machine they measured the load, not the change (#2294).
+        # A delivery names the tests its change can affect (issue #2952), and
+        # the gate then runs those alone; CI checks the pull request again.
         gates.append(
             "mkdir -p .devorg && uv run pytest -q "
             f"-n {_test_workers()} {split_args()} {speed_selection(os.environ)} --junitxml={_JUNIT_XML}"
+            f"{_chosen_tests()}"
         )
     return gates
+
+
+def _chosen_tests() -> str:
+    """The tests a delivery chose, as pytest's last arguments; nothing for the whole suite."""
+    named = os.environ.get(CHOSEN_TESTS_ENV, "").split()
+    return "".join(f" {shlex.quote(test)}" for test in named)
 
 
 @contextlib.contextmanager
@@ -178,9 +189,10 @@ def gate_environment(base: Mapping[str, str], home: pathlib.Path) -> dict[str, s
     check (issue #1402). The gates now get config, state and log folders
     under ``home``, a throwaway folder per run, so the guard watches only
     what this run's tests could write, and two checks at once never share
-    one. The real-engine opt-in is dropped as before (t-GH-384).
+    one. The real-engine opt-in is dropped as before (t-GH-384), and so is a
+    delivery's choice of tests, which is for this check and not for its tests.
     """
-    env = {key: value for key, value in base.items() if key != _REAL_ENGINES_ENV}
+    env = {key: value for key, value in base.items() if key not in {_REAL_ENGINES_ENV, CHOSEN_TESTS_ENV}}
     env.update(forms.check_sandbox(home))
     return env
 

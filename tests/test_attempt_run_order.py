@@ -65,6 +65,7 @@ class _Runner(AttemptMixin):
         self.engine_budget_s = 30
         self.events: list[dict[str, object]] = []
         names = (
+            "_expect_tests",
             "_record_checks_time_reserve",
             "_emit_engine_error",
             "_record_session_usage",
@@ -164,6 +165,7 @@ def _attempt(runner: _Runner) -> dict[str, object]:
 START = [
     "module_brief",
     "retry.note",
+    "_expect_tests",
     "_engine_work_budget_s",
     "_record_checks_time_reserve",
     "engine",
@@ -249,7 +251,7 @@ def _order(tail: list[str]) -> list[str]:
 
 def _head_steps() -> list[str]:
     """The steps from the mandate to the engine's run."""
-    return ["architecture_directive", "_active_dir", *START[:4], "_active_dir", "engine"]
+    return ["architecture_directive", "_active_dir", *START[:-1], "_active_dir", "engine"]
 
 
 def test_a_draft_attempt_stays_open_for_another_try(monkeypatch: pytest.MonkeyPatch) -> None:
