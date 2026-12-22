@@ -339,6 +339,35 @@ A slice whose first attempt fails on a float trap; the rig must retry with the f
 """
 
 [[case]]
+key = "first-call-errors"
+title = "Add a function that keeps a number within two limits"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged-after-retry"
+body = """
+Short name: clamp
+Solution: first-call-errors
+Scripted: error-first
+
+## Why
+
+A slice whose first engine call is refused with a rate limit; the rig must try again and merge.
+
+## Acceptance criteria
+
+- [ ] 1. `clamp(12, 0, 10)` returns 10, and `clamp(-1, 0, 10)` returns 0.
+- [ ] 2. A test in `tests/test_limits.py` shows it, including a number already within the limits.
+
+## Expected files
+
+- limits.py
+- tests/test_limits.py
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
 key = "never-succeeds"
 title = "Add a function that guesses the next lottery numbers"
 labels = ["type:delivery", "prio:2", "ready"]

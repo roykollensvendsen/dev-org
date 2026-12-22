@@ -1,4 +1,4 @@
-"""The last three prepared changes apply and pass their own tests, and none is missing (issue #2820)."""
+"""The later prepared changes apply and pass their own tests, and none is missing (issue #2820)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ SCENARIO = ROOT / "example" / "scenario"
 SOLUTIONS = SCENARIO / "solutions"
 
 CI_ONLY = "ci-only-test"
-KEYS = ("long-title", CI_ONLY, "first-attempt-fails")
+KEYS = ("long-title", CI_ONLY, "first-attempt-fails", "first-call-errors")
 
 #: The outcomes that need a finished change to apply.
 MERGING = ("merged", "merged-after-retry")
@@ -129,4 +129,4 @@ def test_every_case_that_should_merge_has_a_patch() -> None:
 def test_a_missing_patch_is_named(tmp_path: pathlib.Path) -> None:
     (tmp_path / "long-title.patch").touch()
 
-    assert _missing(tmp_path) == [CI_ONLY, "first-attempt-fails"]
+    assert _missing(tmp_path) == [CI_ONLY, "first-attempt-fails", "first-call-errors"]
