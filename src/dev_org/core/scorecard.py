@@ -230,9 +230,7 @@ def _tier_builder(
         builder_parent, builder_candidate = None, None
     else:
         builder_outcome = (
-            "not counted"
-            if stopped
-            else builder_verdict(parent_builder or 0, candidate_builder)
+            "not counted" if stopped else builder_verdict(parent_builder or 0, candidate_builder)
         )
         builder_parent = [parent_builder or 0, BUILDER_SET_SIZE]
         builder_candidate = [candidate_builder, BUILDER_SET_SIZE] if candidate_builder is not None else None
