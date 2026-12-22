@@ -31,6 +31,18 @@ next, so the measure, the history and the grooming all live here.
 4. `history.py` keeps a small record of each commit; `keep_document` in `measure.py` keeps the newest whole documents.
 5. `groom.py` takes the worst graded measure and files a cleanup issue for it, or closes one whose finding is gone.
 
+## Steps for adding a measure
+
+1. A new fact about source code is a field of `FileFacts` in `agents/protocol.py`,
+   `None` when not counted. `agents/quality_python.py` fills it in.
+2. Work the measure out in a file of its own: `measure.py` is near the 800-line limit.
+   What was not measured is `None`, never 0.
+3. Add it to the rows: `_document` for modules, `_layers` and `_system` for the rest.
+4. To grade it, add its cuts to `_CLEAN_CUTS` in `profile.py` and its letter to `_grades`.
+   For cleanup issues, add it to `_FIELDS`, `_SKILLS` and `_WORDS` in `groom.py`.
+5. Only a count that may never rise goes in `RATCHET_MEASURES`: CI then refuses each rise.
+6. Test it on a small source tree in `tests/test_quality_measures.py`.
+
 ## What it may use
 
 Only what `uses` in `module.toml` lists: the agents' engine contract, the runner

@@ -14,8 +14,10 @@ if TYPE_CHECKING:
     import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "src" / "dev_org" / "core" / "quality"
+PACKAGE = ROOT / "src" / "dev_org"
+FOLDER = PACKAGE / "core" / "quality"
 GUIDE = FOLDER / "AGENTS.md"
+STEPS = "Steps for adding a measure"
 
 
 def _sections(guide: str) -> dict[str, str]:
@@ -25,8 +27,8 @@ def _sections(guide: str) -> dict[str, str]:
 
 
 def _unnamed(folder: Path, guide: str) -> list[str]:
-    """The folder's Python files that have no entry in the guide's list of files."""
-    listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], flags=re.MULTILINE))
+    """The folder's Python files that have no entry with a job in the guide's list of files."""
+    listed = set(re.findall(r"^- `([^`]+)`: \S", _sections(guide)["What is here"], flags=re.MULTILINE))
     files = {path.relative_to(folder).as_posix() for path in folder.rglob("*.py")}
     return sorted(files - listed)
 
@@ -39,6 +41,7 @@ def test_the_guide_covers_purpose_files_flow_use_and_skills() -> None:
         "What it is for",
         "What is here",
         "How a measurement becomes a grade and a history",
+        STEPS,
         "What it may use",
         "Skills it loads",
     ]
@@ -50,6 +53,18 @@ def test_the_guide_covers_purpose_files_flow_use_and_skills() -> None:
     skills = re.findall(r"\]\(([^)]+/SKILL\.md)\)", sections["Skills it loads"])
     assert skills
     assert [link for link in skills if not (FOLDER / link).is_file()] == []
+
+
+def test_the_steps_for_a_new_measure_name_code_that_exists() -> None:
+    steps = _sections(GUIDE.read_text(encoding="utf-8"))[STEPS]
+    named = set(re.findall(r"`(_\w+|[A-Z][A-Z_]+)`", steps))
+    code = "\n".join(path.read_text(encoding="utf-8") for path in FOLDER.glob("*.py"))
+    defined = set(re.findall(r"^(?:def )?(\w+)(?:\(| = )", code, flags=re.MULTILINE))
+    assert {"_document", "_CLEAN_CUTS", "RATCHET_MEASURES"} <= named
+    assert sorted(named - defined) == []
+    paths = re.findall(r"`((?:agents|tests)/\w+\.py)`", steps)
+    assert paths
+    assert [path for path in paths if not any((top / path).is_file() for top in (ROOT, PACKAGE))] == []
 
 
 def test_the_guide_names_the_whole_measurement_flow() -> None:
