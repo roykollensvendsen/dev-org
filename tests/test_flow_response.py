@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import flow_lessons
+from dev_org.core.flow import response
 from dev_org.core.flow.diagnosis import Finding
 from dev_org.core.flow.rate import DROPPED, RECOVERED
 from dev_org.core.flow.response import LESSON_LABELS, FlowResponse, already_met, open_lessons
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 TEST = "tests/test_tmux_views.py::test_views_leave_no_server"
@@ -181,3 +180,10 @@ def test_the_loop_sink_answers_a_fall_and_never_fails_the_loop(
     )
     flow_lessons.responding_sink(lambda kind, _payload: seen.append(kind), "o/r", tmp_path / "t")(DROPPED, {})
     assert seen[-1] == "flow.response_failed"
+
+
+def test_no_function_that_answers_a_fall_passes_the_complexity_limit() -> None:
+    path = Path(response.__file__)
+    functions = PythonAdapter().read(path.parents[3], path).functions
+    assert functions, "the measure found no function to judge"
+    assert {f.name: f.complexity for f in functions if (f.complexity or 0) > 10} == {}
