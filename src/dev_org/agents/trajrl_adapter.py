@@ -198,6 +198,9 @@ class TrajrlAdapter:
         """
         command = self._argv(*args)
         env = os.environ.copy()
+        # The pinned copy must stay the pinned copy: TrajRL otherwise replaces
+        # itself with a newer release before a command, at most once an hour.
+        env["TRAJRL_NO_AUTO_UPDATE"] = "1"
         if self.run.token:
             env["TRAJRL_TOKEN"] = self.run.token
         completed = subprocess.run(  # noqa: S603 - the pinned program, fixed argv
