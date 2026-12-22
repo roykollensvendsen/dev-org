@@ -214,15 +214,20 @@ as_agent PYTHONPATH="$guard" OPENCODE_CONFIG=/tmp/opencode.json timeout "$second
     'cd ~/work && exec opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model" ||
     ended=$?
 work_git() { as_agent git -C $home/work -c core.hooksPath=/dev/null "$@"; }
-# The other working copies that hold the sent commit, in every folder the engine's user can write.
+# The other working copies that hold the sent commit, in every folder the engine's user can write,
+# and any repository made inside the given folder, unless the sent one ignores its place.
 shared="/tmp /var/tmp /dev/shm"
 other_copies() {
     local found
     as_agent bash -c 'cd && exec timeout 60 find "$@" -name .git' find $home $shared </dev/null 2>/dev/null |
         while IFS= read -r found; do
             [ "$found" != "$home/work/.git" ] || continue
-            ! as_agent git --git-dir="$found" cat-file -e "$sent" </dev/null 2>/dev/null ||
-                echo "${found%/.git}"
+            found=${found%/.git}
+            if as_agent git --git-dir="$found/.git" cat-file -e "$sent" </dev/null 2>/dev/null; then
+                echo "$found"
+            elif [ "$found" != "${found#$home/work/}" ]; then
+                work_git check-ignore -q "$found" </dev/null || echo "$found"
+            fi
         done
 }
 # Name the working copies in $1 in the report, also when the engine wrote none that can be read.
@@ -237,7 +242,7 @@ report = report if isinstance(report, dict) else {}
 report.setdefault("schema", "dev-org.engine-report.v1")
 said = report.get("weak_points") or []
 report["weak_points"] = (said if isinstance(said, list) else [said]) + [
-    f"The machine held another working copy of the repository at {path}; its changes were left there."
+    f"The machine held another working copy or repository at {path}; its changes were left there."
     for path in sys.argv[1].splitlines()
 ]
 json.dump(report, open("report.json", "w"))
@@ -246,11 +251,16 @@ json.dump(report, open("report.json", "w"))
 # Commit what the engine had changed but not committed, staged or not, under dev-org's own message.
 keep_leftovers() {
     rm -f $home/work/.git/index.lock
-    work_git add -A -- . ':(exclude).devorg'
-    # A working copy made inside this one would be packed as a submodule, which the hub refuses.
+    # A repository made inside this one would be packed as a submodule, which the hub refuses. One
+    # without a commit stops git from staging anything at all, so each is left out from the start.
+    local copy left_out=(':(exclude).devorg')
     while IFS= read -r copy; do
-        case "$copy" in $home/work/*) work_git reset --quiet -- "${copy#$home/work/}" ;; esac
+        case "$copy" in $home/work/*) ;; *) continue ;; esac
+        copy=${copy#$home/work/}
+        left_out+=(":(exclude,literal)$copy")
+        work_git reset --quiet -- ":(literal)$copy" # the engine may have staged it itself
     done <<<"$copies"
+    work_git add -A -- . "${left_out[@]}"
     work_git diff --cached --quiet && return 0
     { cat leftover.md && work_git diff --cached --name-only | sed 's/^/- /'; } |
         work_git commit --quiet -F -
@@ -259,7 +269,7 @@ pack_work() {
     work_git bundle create --quiet $home/out.bundle HEAD && as_agent cat $home/out.bundle >out.bundle
 }
 copies=$(other_copies) || true
-[ -z "$copies" ] || echo "other working copies of the repository on this machine: $copies"
+[ -z "$copies" ] || echo "other working copies or repositories on this machine: $copies"
 keep_leftovers || echo "the engine's uncommitted changes could not be kept"
 pack_work || {
     echo "the engine's work could not be packed"
