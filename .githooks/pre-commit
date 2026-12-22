@@ -1,5 +1,13 @@
 #!/bin/sh
-# Refuse a commit made in the main checkout rather than in an isolated worktree.
+# Refuse two things: an agent guide over its line limit, and a commit made in
+# the main checkout rather than in an isolated worktree.
+#
+# The guides: a module's AGENTS.md under src/ and each experts/*.md hold a set
+# number of lines (MOD-R8). tests/test_agent_files.py is the gate, but it runs
+# after an engine has finished, when there may be no time left to mend a guide
+# that grew too long (issue #2713). Here the engine hears it at the commit.
+#
+# The main checkout:
 # The discipline (ADR-DEV-020, work-protocol §1) is that every delivery commits
 # in its own git worktree, so the main checkout stays clean and two deliveries
 # cannot collide on it.
@@ -23,6 +31,23 @@
 set -e
 
 root="$(git rev-parse --show-toplevel)"
+
+# The limit is written once, in the module the guard test reads it from too.
+limit="$(sed -n 's/^EXPERT_LIMIT = \([0-9][0-9]*\)$/\1/p' "$root/src/dev_org/core/expert_room.py" 2>/dev/null || true)"
+if [ -n "$limit" ]; then
+    # The staged text is judged, since that is what the commit will hold.
+    too_long="$(git diff --cached --name-only --diff-filter=d -- 'src/**/AGENTS.md' 'experts/*.md' |
+        while IFS= read -r guide; do
+            lines="$(git show ":$guide" | wc -l | tr -d ' ')"
+            [ "$lines" -le "$limit" ] || echo "pre-commit: $guide holds $lines lines (the limit is $limit)."
+        done)"
+    if [ -n "$too_long" ]; then
+        echo "$too_long" >&2
+        echo "pre-commit: put the detail in the pull request or a design note, and leave at most one line here pointing to it." >&2
+        exit 1
+    fi
+fi
+
 if [ -f "$root/.git" ]; then
     # A linked worktree: .git is a file pointing back to the main repository,
     # so the work belongs here and the commit is allowed.

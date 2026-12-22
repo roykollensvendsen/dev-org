@@ -318,7 +318,9 @@ word while the same configuration requires a capital, so it can never fire;
 A `commit-msg` hook runs both while you are writing the message, rather than
 in CI afterwards. A `pre-commit` hook refuses a commit made in the main
 checkout, so the work stays in a worktree until it reaches `main` through a
-pull request. Turn both on once per worktree:
+pull request. It also refuses a module's `AGENTS.md` or an `experts/*.md` over
+60 lines, which `tests/test_agent_files.py` would refuse later. Turn both on
+once per worktree:
 
 <!-- not run: it is already on in this clone -->
 ```
