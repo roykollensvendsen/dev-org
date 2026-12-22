@@ -47,7 +47,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.merge import MergeGateway
-    from dev_org.state.store import Store
+    from dev_org.reconcilers import LockRecords
 
 
 def loop_event_sink(
@@ -338,7 +338,7 @@ def _repo_scripts() -> pathlib.Path | None:
     return pathlib.Path(done.stdout.strip()) / "scripts"
 
 
-def reconcile_hook(repo: str, store: Store | None) -> Callable[[bool], list[object]]:
+def reconcile_hook(repo: str, store: LockRecords | None) -> Callable[[bool], list[object]]:
     """The loop's startup leftover-state step (t-GH-255).
 
     Composes the concrete reconcilers from the operation's real sources and
@@ -366,7 +366,7 @@ def reconcile_hook(repo: str, store: Store | None) -> Callable[[bool], list[obje
     return reconcile
 
 
-def compose_reconcilers(repo: str, store: Store | None) -> list[Reconciler]:
+def compose_reconcilers(repo: str, store: LockRecords | None) -> list[Reconciler]:
     """Wire the concrete reconcilers for the loop's startup step.
 
     Each leftover kind is one :class:`Reconciler` over a real source. A kind
