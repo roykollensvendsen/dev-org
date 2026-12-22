@@ -82,9 +82,16 @@ this on 22 December, after PR #2968 waited for a person because of one file.
   reads the texts.
 - Anything uncertain stays high: a file that is not Python, one that cannot be
   read or parsed, and a new class or type alias.
-- The accepted cost: an import can change what runs, for example when a name
-  is taken from another module. Such a change alone no longer waits for a
-  person; the checks still judge it.
+- An import counts when the code uses its name, because the name may then run
+  something else. So does one that hands a name on, through `__all__`,
+  `import x as x` or `import *`. One that only types name does not count.
+- A type counts when it can change what runs. That is one with a call in it,
+  one that names `Annotated`, `ClassVar`, `Field`, `InitVar` or `KW_ONLY`, and
+  every type in a class with a base other than `Protocol` or `object`. Such a
+  base may read the types, as pydantic's does to check values.
+- The accepted cost: a decorator can read a function's plain types, and an
+  import nobody uses can still run code when it loads. Such a change alone does
+  not wait for a person; the checks still judge it.
 - The class and the first changed line that set it are told in the comment that
   asks for the review. A pull request's own text has no risk part (GIT-R13).
 

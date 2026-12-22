@@ -199,7 +199,11 @@ def test_types_imports_docstrings_and_comments_are_not_high_risk(old: str, new: 
         ("return store.start(tries)", "return store.start(0)", 17),
         ("        return store.start(tries)\n", "", 16),
         ("        tries = 0\n", "", 14),
-        ('"""Activate a version."""\n', '"""Activate."""\nimport os\nos.abort()\n', 3),
+        (
+            '"""Activate a version."""\n',
+            '"""Activate."""\nimport os\nos.abort()\n',
+            2,
+        ),  # the code uses the import
         ("return False", "return (", 16),  # not Python any more: compared line by line
     ],
 )
@@ -208,6 +212,89 @@ def test_any_other_change_stays_high_risk_and_names_its_line(old: str, new: str,
     facts = _facts(BEFORE, _edited(old, new))
     assert facts["risk"] == "high"
     assert str(facts["risk_rule"]).endswith(f"its first changed line that counts is {line}")
+
+
+CHECKED = (
+    "from dev_org.identity.check import verify\n\n\ndef enter(key: str) -> bool:\n    return verify(key)\n"
+)
+
+
+def _judged(before: str, after: str) -> str:
+    """The risk class, and the line that set it when the class is high."""
+    facts = _facts(before, after)
+    return f"{facts['risk']} {str(facts['risk_rule']).rpartition(' ')[2]}".strip()
+
+
+def test_an_import_that_swaps_the_function_the_code_calls_stays_high_risk() -> None:
+    """Issue #2975: every line that uses the name is the same, yet another function runs."""
+    assert _judged(CHECKED, CHECKED.replace("identity.check", "identity.lenient")) == "high 1"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "judged"),
+    [
+        ("import a.b\na.b.go()\n", "import c as a\na.b.go()\n", "high 1"),
+        ("from a import go\n__all__ = ['go']\n", "from b import go\n__all__ = ['go']\n", "high 1"),
+        ("from a import go as go\n", "from b import go as go\n", "high 1"),
+        ("from a import *\n", "from b import *\n", "high 1"),
+        ("from a import x\nx()\n", "if TYPE_CHECKING:\n    from a import x\nx()\n", "high 1"),
+        ("from a import x\nx()\n", "from a import x, T\nt: T\nx()\n", "high 2"),  # a new bare name is code
+        ("from a import x\nt: X\nx()\n", "from a import T, x\nt: T\nx()\n", "low"),
+        ("import a.b\nt: a.b.T\n", "import a.c\nt: a.c.T\n", "low"),
+    ],
+)
+def test_an_import_counts_when_code_uses_its_name(before: str, after: str, judged: str) -> None:
+    """Issue #2975: a name used only in types, or not at all, does not count."""
+    assert _judged(before, after) == judged
+
+
+def test_a_pydantic_field_type_stays_high_risk() -> None:
+    """Issue #2975: such a type is the check that runs on every value."""
+    model = "from pydantic import BaseModel\n\n\nclass Grant(BaseModel):\n    limit: int\n"
+    assert _judged(model, model.replace("limit: int", "limit: float")) == "high 5"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("def go(a: int): ...\n", "def go(a: Annotated[int, limit]): ...\n"),
+        ("def go(a: Option(1)): ...\n", "def go(a: Option(2)): ...\n"),
+        ("def go() -> int: ...\n", "def go() -> typing.Annotated[int, limit]: ...\n"),
+        ("async def go() -> int: ...\n", "async def go() -> 'Field': ...\n"),
+        ("class A:\n    b: int = 1\n", "class A:\n    b: ClassVar[int] = 1\n"),
+        ("class A:\n    b: int = 1\n", "class A:\n    b: 'InitVar[int]' = 1\n"),
+        ("class A:\n    b: int\n", "class A:\n    b: KW_ONLY\n"),
+        ("from t import List as L\nb: L[int]\n", "from t import ClassVar as L\nb: L[int]\n"),
+        (
+            "class A(Base):\n    def go(self, a: int): ...\n",
+            "class A(Base):\n    def go(self, a: str): ...\n",
+        ),
+        ("class A(metaclass=M):\n    b: int\n", "class A(metaclass=M):\n    b: str\n"),
+    ],
+)
+def test_a_type_that_can_change_what_runs_stays_high_risk(before: str, after: str) -> None:
+    """Issue #2975: a call, a name that acts, or a base class that may read the type."""
+    assert _facts(before, after)["risk"] == "high"
+
+
+@pytest.mark.parametrize("base", ["", "(object)", "(Protocol)", "(typing.Protocol[T])"])
+def test_a_type_in_a_class_with_no_reader_of_types_is_not_high_risk(base: str) -> None:
+    """Issue #2975: these bases never look at the types below them."""
+    text = f"class A{base}:\n    b: int\n"
+    assert _judged(text, text.replace("int", "str")) == "low"
+
+
+def test_a_store_narrowed_to_what_a_service_needs_is_not_high_risk() -> None:
+    """Issue #2975, the change that started it: a field and a parameter ask for less of the store."""
+    before = (
+        "from dataclasses import dataclass\n\nfrom dev_org.state.store import Store\n\n\n"
+        "@dataclass\nclass Service:\n    store: Store\n\n\n"
+        "def build(store: Store) -> Service:\n    return Service(store)\n"
+    )
+    after = before.replace("dev_org.state.store import Store", "dev_org.core.events import Events")
+    after = after.replace("store: Store", "store: Events")
+    assert after.count("Events") == 3
+    assert _judged(before, after) == "low"
 
 
 def test_a_file_that_is_not_python_counts_from_its_first_changed_line() -> None:
