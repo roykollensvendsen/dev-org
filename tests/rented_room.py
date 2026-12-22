@@ -70,6 +70,7 @@ class RentedRoom:
         self.installer("install.sh", ".local/bin/uv", "exit 0")
 
     def _program(self, path: pathlib.Path, text: str) -> None:
+        path.unlink(missing_ok=True)  # it may be a link to the system's own program, never to be written
         path.write_text(f"#!/bin/sh\n{text}\n")
         path.chmod(0o755)
 
