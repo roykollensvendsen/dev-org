@@ -542,4 +542,15 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         env:
           CI_COVERAGE_ARTIFACTS_DIR: coverage-artifacts
+          CI_COVERAGE_FIGURES: module-coverage.json
         run: uv run python scripts/ci_coverage.py
+      # Only main keeps its figures, so a pull request always compares with
+      # main (issue #2722). The name must not match the `coverage-*` pattern
+      # above, or a rerun would take the figures for a group's data file.
+      - name: Keep main's coverage of each module for later runs
+        if: needs.changes.outputs.code == 'true' && github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-coverage
+          path: module-coverage.json
+          overwrite: true
