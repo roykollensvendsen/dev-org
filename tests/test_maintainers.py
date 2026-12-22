@@ -130,6 +130,50 @@ def test_who_says_a_path_in_no_module_belongs_to_none(
     assert found["unowned"] == ["docs/x.md"]
 
 
+@pytest.mark.parametrize(
+    ("path", "expert"),
+    [
+        ("src/dev_org/core/views/needs.py", "experts/terminal-usability.md"),
+        ("src/dev_org/gateway/github/pulls.py", "experts/github-and-merge.md"),
+    ],
+)
+def test_who_names_the_guide_and_an_expert_of_the_views_and_github_modules(
+    path: str, expert: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = maintainers.default_root()
+    found = _who(capsys, path, root)
+    folder = path.rpartition("/")[0]
+    assert [module["module_expert"] for module in found["modules"]] == [f"{folder}/AGENTS.md"]
+    assert expert in found["modules"][0]["domain_experts"]
+    assert maintainers.problems(maintainers.read_all(root), root) == []
+
+
+# -- a module's guide is always named --------------------------------------------
+
+
+def _unnamed_guides(root: Path) -> list[str]:
+    """Each module folder whose ``AGENTS.md`` its ``[maintainers]`` table does not name."""
+    named = {table.module_expert for table in maintainers.read_all(root)}
+    folders = (path.parent for path in sorted((root / "src").rglob(maintainers.MODULE_FILE)))
+    guides = [folder / "AGENTS.md" for folder in folders]
+    paths = [guide.relative_to(root).as_posix() for guide in guides if guide.is_file()]
+    return [path for path in paths if path not in named]
+
+
+def test_every_module_with_a_guide_names_it_as_its_expert() -> None:
+    assert _unnamed_guides(maintainers.default_root()) == [], (
+        'add module_expert = "AGENTS.md" under [maintainers] in the module.toml beside each guide'
+    )
+
+
+@pytest.mark.parametrize("table", ["", '\n[maintainers]\nexperts = ["experts/view.md"]\n'])
+def test_a_guide_its_module_does_not_name_is_found(tmp_path: Path, table: str) -> None:
+    root = _repo(tmp_path)
+    assert _unnamed_guides(root) == []
+    (root / "src" / "pkg" / "tui" / "module.toml").write_text(f'[module]\nname = "pkg.tui"\n{table}')
+    assert _unnamed_guides(root) == ["src/pkg/tui/AGENTS.md"]
+
+
 # -- the delivery's engine is started with the experts ---------------------------
 
 
