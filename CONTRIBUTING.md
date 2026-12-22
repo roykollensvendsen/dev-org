@@ -118,6 +118,16 @@ You need not remember to look: `tests/test_durations_cover_the_suite.py` fails
 when more than a quarter of the test files have no recorded time, and names
 this command. A delivery that adds a few test files stays well inside that.
 
+The refresh of 22 December 2026 was read from two runs of `checks` whose code
+differs in that refresh alone. Each figure is the time of one group's job:
+
+- Before (run 50941788648), groups 1 to 4 took 2m11s, 2m44s, 2m41s and 2m17s.
+- After (run 50944413616), groups 1 to 4 took 2m52s, 2m59s, 2m37s and 2m07s.
+
+This pair shows no gain: the slowest group took 15 seconds longer. Every run
+shuffles the tests anew and gets other machines, so one pair cannot settle
+whether the refresh helps; compare several runs before drawing that conclusion.
+
 A stale file only imbalances the groups; it never drops a test. Keep the file
 in the repository and update it in its own change, not inside a delivery that
 edits code.
