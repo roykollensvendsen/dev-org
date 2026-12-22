@@ -426,6 +426,7 @@ dev_org.core.comments
   -> dev_org.core.verdicts [module]
 dev_org.core.delivery
   provides commit-message@1 (functions): dev_org.core.delivery.messages
+  provides live-session@1 (functions): dev_org.core.delivery.live_engine_session_from_trace
   -> dev_org.agents [engine@1]
   -> dev_org.core.aborted_work [module]
   -> dev_org.core.actual_files [module]
@@ -546,6 +547,7 @@ dev_org.follow
   -> dev_org.state.store [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
+  provides folder-seams@1 (settings): dev_org.gateway.board_dir.BOARD_DIR_ENV, dev_org.gateway.engine_script.SCRIPT_ENV, dev_org.gateway.github_dir.GITHUB_DIR_ENV
   -> dev_org.core.board [module]
   -> dev_org.core.board_states [module]
   -> dev_org.core.branches [module]
