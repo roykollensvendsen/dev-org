@@ -11,14 +11,15 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 ## What is here
 
 - `__init__.py`: re-exports the names other modules import, and nothing else.
-- `loop.py`: `BoardLoop`, made of the four classes below: one look, the pause
-  between looks, and start and stop.
+- `loop.py`: `BoardLoop`, made of the five classes below: one look, the pause
+  between looks, and how a run begins and ends.
 - `selection.py`: which issue is picked, and the reason every other one waits.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `lanes.py`: starts a delivery on a lane, frees the lane, and empties the
   lanes at a stop or restart.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
 - `policy.py`: the failure reasons and limits `accounting.py` decides by.
+- `stopping.py`: notices that somebody asked the loop to stop, and who.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
 - `upkeep_watch.py`: looks at the board again while those slow steps run.
 
