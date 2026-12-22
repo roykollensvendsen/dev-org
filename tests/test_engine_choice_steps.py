@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass
 
 import pytest
 
 from dev_org import engine_choice
 from dev_org.agents import registry
+from dev_org.agents.quality_python import complexity
 
 _PARTIAL = {"engine": "opencode", "outcome": "partial"}
 _FAILED = {"engine": "opencode", "outcome": "failed"}
@@ -91,3 +94,11 @@ def test_each_ending_gives_its_engine_and_exact_reason(name: str, monkeypatch: p
         claude_cap=2,
     )
     assert choice == engine_choice.EngineChoice(case.engine, case.why)
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """Reading the evidence and choosing stay apart, each simple enough to read."""
+    tree = ast.parse(pathlib.Path(engine_choice.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert "choose_engine" in found
+    assert {name: score for name, score in found.items() if score > 10} == {}
