@@ -9,12 +9,16 @@ that throws them in another order is caught even when the screens look alike.
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import pathlib
 from dataclasses import is_dataclass
 
 import pytest
 from rich.text import Text
 
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import world as world_module
 from dev_org.tui.world import World
 
 #: Every part of a new world with the seed the recorded screens use, by its fingerprint.
@@ -94,9 +98,10 @@ def test_a_new_world_holds_the_same_data() -> None:
 
 @pytest.mark.parametrize("place", AFTER_DOWN)
 def test_a_place_going_down_changes_the_same_parts(place: str) -> None:
-    """Only the recorded parts change, each to what was recorded."""
+    """From the recorded new world, only the recorded parts change, each to what was recorded."""
     world = World()
     before = _fingerprints(world)
+    assert before == NEW_WORLD
     world.place_down(place)
     assert _changed(before, _fingerprints(world)) == AFTER_DOWN[place]
 
@@ -132,3 +137,11 @@ def test_hubs_stay_when_no_machine_can_take_them() -> None:
     world.place_down("cloud")
     assert _homes(world) == homes
     assert world.banner == "cloud stopped answering at 14:32. Nothing ran there."
+
+
+def test_no_function_of_the_made_up_world_is_over_ten() -> None:
+    """Building the world and playing it out count at most 10 a step, as the quality ratchet counts."""
+    tree = ast.parse(pathlib.Path(world_module.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"__init__", "place_down"} <= found.keys()
+    assert {name: score for name, score in found.items() if score > 10} == {}

@@ -197,8 +197,28 @@ class World:
     real = False
 
     def __init__(self, seed: int = 11) -> None:
+        """Build the world step by step, in a fixed order the demo's dice rely on."""
         self.rng = random.Random(seed)
         self.clock = 14 * 60 + 20
+        self.sessions: list[Session] = []
+        self.moves: list[Move] = []
+        self.events: list[tuple] = []
+        self.banner: str | None = None
+        # minutes a lane of the hub has stood free while nothing could be picked
+        self.idle = {"dev-org": 34, "gen2": 0, "shop": 3, "docs": 12}
+        self._build_places()
+        self._build_hubs()
+        self._give_room()
+        self._fill_backlogs()
+        self._set_the_scene()
+        self._hold_back()
+        self._start_first()
+        for _ in range(12):
+            self.tick(quiet=True)
+
+    # building ------------------------------------------------------------
+    def _build_places(self) -> None:
+        """The places work may run, and the machines at each."""
         self.places = {
             "cloud": {"allow": "hubs, sessions", "note": "", "cap": 6.0, "spent": 6.0},
             "trajrl": {"allow": "hubs, sessions", "note": "TDX attested", "cap": 40.0, "spent": 24.1},
@@ -213,6 +233,9 @@ class World:
         ]
         self.machines += [Machine("cathedral", f"room-{i:02d}", 1) for i in range(1, 13)]
         self.machines += [Machine("laptop", "home-1", 2)]
+
+    def _build_hubs(self) -> None:
+        """One hub per project: dev-org's has paused itself, shop's has just merged."""
         self.hubs = [
             Hub(
                 "dev-org",
@@ -229,23 +252,32 @@ class World:
             Hub("shop", "cloud", "srv-2", "0.42.3", 40, 22.70, 40, "automatic; payments wait for you", 120),
             Hub("docs", "trajrl", "tee-h07", "0.42.3", 4, 0.80, 5, "automatic", 9),
         ]
+        dv = self.hub("dev-org")
+        dv.last_merge, dv.fail_streak = 302, 13
+        dv.pause = "/tmp is 96 % full on cloud›srv-1"
+        dv.pause_frees = "frees itself when old scratch is removed; you: dev-org doctor --fix"
+        sh = self.hub("shop")
+        sh.last_merge, sh.fail_streak = 7, 1
+
+    def _give_room(self) -> None:
+        """How much disk and memory each machine has free; the first cloud machine is nearly full."""
         for m in self.machines:
             m.tmp_free = round(self.rng.uniform(4, 14), 1)
             m.disk_free = round(self.rng.uniform(30, 300))
             m.mem_free = round(self.rng.uniform(3, 20), 1)
         srv1 = self.machine("cloud", "srv-1")
         srv1.tmp_free, srv1.disk_free, srv1.mem_free = 0.6, 22, 1.4
-        dv = next(h for h in self.hubs if h.project == "dev-org")
-        dv.last_merge, dv.fail_streak = 302, 13
-        dv.pause = "/tmp is 96 % full on cloud›srv-1"
-        dv.pause_frees = "frees itself when old scratch is removed; you: dev-org doctor --fix"
-        sh = next(h for h in self.hubs if h.project == "shop")
-        sh.last_merge, sh.fail_streak = 7, 1
+
+    def _fill_backlogs(self) -> None:
+        """Each project's ready issues, one per title."""
         self.issues: list[Issue] = []
         n0 = {"shop": 400, "dev-org": 740, "gen2": 80, "docs": 28}
         for p, titles in TITLES.items():
             for i, t in enumerate(titles):
                 self.issues.append(Issue(p, n0[p] + i * 3 + 1, t, "ready", prio=1 if i % 3 == 0 else 2))
+
+    def _set_the_scene(self) -> None:
+        """A failed issue, one that waits for it, and the questions only the owner can answer."""
         self.issue("shop", 401).state = "failed"
         self.issue("shop", 401).attempts = [
             ("trajrl", "tee-0b7e", "a", ENGINES[0], "28m", 0.11, "5 tests failed"),
@@ -258,41 +290,34 @@ class World:
         self.issue("shop", 407).blocked_by = 401
         self.issue("dev-org", 744).state = "needs you"
         self.issue("dev-org", 744).why = "a split proposal waits for your yes"
-        for p, counts in HELD_COUNTS.items():
-            n = max(i.n for i in self.issues if i.project == p) + 50
-            for (reason, _, _), k in zip(HELD, counts):
-                for j in range(k):
-                    n += 1
-                    self.issues.append(
-                        Issue(
-                            p,
-                            n,
-                            self.rng.choice(TITLES[p]) + self.rng.choice(["", ", part 2", " (follow-up)"]),
-                            "waiting",
-                            prio=2,
-                            why=reason,
-                        )
-                    )
-                    self.issues[-1].held_min = self.rng.randint(5, 900)
-        # minutes a lane of the hub has stood free while nothing could be picked
-        self.idle = {"dev-org": 34, "gen2": 0, "shop": 3, "docs": 12}
-        self.sessions: list[Session] = []
-        free = [m for m in self.machines if m.place in ("trajrl", "cathedral") and m.name != "tee-h07"]
-        for iss in [i for i in self.issues if i.state == "ready"][:14]:
-            m = free.pop(0)
-            self.start(iss, m, minutes=self.rng.uniform(1, 26))
-        self.sessions[2].state = "quiet"
-        self.moves: list[Move] = []
-        self.events: list[tuple] = []
         self.needs: list[tuple] = [
             ("shop", "PR #430", "touches payments, a protected class", 25),
             ("shop", "#401", "3 of 3 attempts failed: refund tests", 8),
             ("shop", "#410", "plan for payments needs your yes", 12),
             ("dev-org", "#744", "a split proposal waits for your yes", 31),
         ]
-        self.banner: str | None = None
-        for _ in range(12):
-            self.tick(quiet=True)
+
+    def _hold_back(self) -> None:
+        """The issues each project's loop passes over, as many per reason as the demo shows."""
+        for p, counts in HELD_COUNTS.items():
+            first = max(i.n for i in self.issues if i.project == p) + 51
+            reasons = [reason for (reason, _, _), k in zip(HELD, counts) for _ in range(k)]
+            for n, reason in enumerate(reasons, first):
+                self.issues.append(self._held_issue(p, n, reason))
+
+    def _held_issue(self, project: str, n: int, reason: str) -> Issue:
+        """One issue passed over for ``reason``, held for some minutes already."""
+        title = self.rng.choice(TITLES[project]) + self.rng.choice(["", ", part 2", " (follow-up)"])
+        iss = Issue(project, n, title, "waiting", prio=2, why=reason)
+        iss.held_min = self.rng.randint(5, 900)
+        return iss
+
+    def _start_first(self) -> None:
+        """The first ready issues are under way, one to a machine; one session has gone quiet."""
+        free = [m for m in self.machines if m.place in ("trajrl", "cathedral") and m.name != "tee-h07"]
+        for iss in [i for i in self.issues if i.state == "ready"][:14]:
+            self.start(iss, free.pop(0), minutes=self.rng.uniform(1, 26))
+        self.sessions[2].state = "quiet"
 
     # helpers -------------------------------------------------------------
     def issue(self, p: str, n: int) -> Issue:
@@ -542,47 +567,53 @@ class World:
         return "moving"
 
     def place_down(self, place: str) -> None:
-        lost = []
+        """A place stops answering: its hubs and sessions go on elsewhere, and the banner says how."""
         for m in self.machines:
             if m.place == place:
                 m.state = "down"
         self.event("down", Text(place, style="bold"), Text(""), "stopped answering")
-        spare = next(
-            (
-                m
-                for m in self.machines
-                if m.place != place
-                and m.state == "up"
-                and "hubs" in self.places[m.place]["allow"]
-                and m.lanes >= 4
-            ),
-            None,
-        )
-        for h in self.hubs:
-            if h.place == place and spare:
-                lost.append(
-                    f"hub {h.project} resumed on {spare.place}›{spare.name} from the log copy; no event lost"
-                )
-                h.place, h.machine = spare.place, spare.name
-                self.event(
-                    "up",
-                    Text(h.project, style="bold"),
-                    at(spare.place, spare.name),
-                    "hub resumed from its log",
-                )
-        moved = [s for s in self.sessions if s.place == place]
-        for s in moved:
-            lost.append(
-                f"session {s.project}#{s.issue} resumed from its checkpoint (turn {s.checkpoint}); "
-                f"{s.turn - s.checkpoint} turns to redo"
-            )
-        self.move_sessions(moved, "trajrl" if place != "trajrl" else "cathedral")
+        lost = self._resume_hubs(place) + self._resume_sessions(place)
         self.banner = (
             f"{place} stopped answering at {self.now()}. Its lease ran out and the parent moved its work:\n"
             + "\n".join("  ✓ " + x for x in lost)
             if lost
             else f"{place} stopped answering at {self.now()}. Nothing ran there."
         )
+
+    def _spare_for_hubs(self, place: str) -> Machine | None:
+        """The first machine outside ``place`` that is up, may hold hubs and has lanes enough."""
+        for m in self.machines:
+            answers = m.place != place and m.state == "up"
+            if answers and "hubs" in self.places[m.place]["allow"] and m.lanes >= 4:
+                return m
+        return None
+
+    def _resume_hubs(self, place: str) -> list[str]:
+        """Move the hubs of a lost place to a spare machine, if there is one; a line on each."""
+        spare = self._spare_for_hubs(place)
+        if spare is None:
+            return []
+        lines = []
+        for h in [h for h in self.hubs if h.place == place]:
+            lines.append(
+                f"hub {h.project} resumed on {spare.place}›{spare.name} from the log copy; no event lost"
+            )
+            h.place, h.machine = spare.place, spare.name
+            self.event(
+                "up", Text(h.project, style="bold"), at(spare.place, spare.name), "hub resumed from its log"
+            )
+        return lines
+
+    def _resume_sessions(self, place: str) -> list[str]:
+        """Move the sessions of a lost place to another; a line on what each has to redo."""
+        moved = [s for s in self.sessions if s.place == place]
+        lines = [
+            f"session {s.project}#{s.issue} resumed from its checkpoint (turn {s.checkpoint}); "
+            f"{s.turn - s.checkpoint} turns to redo"
+            for s in moved
+        ]
+        self.move_sessions(moved, "trajrl" if place != "trajrl" else "cathedral")
+        return lines
 
     def place_up(self, place: str) -> None:
         for m in self.machines:
