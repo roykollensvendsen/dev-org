@@ -983,9 +983,9 @@ def test_the_runner_adds_the_architecture_procedure_to_every_delivery_mandate(
         def deliver_issue(
             self, task: object, attempt: object, mandate: str, budget: str, workspace: str
         ) -> str:
-            del task, attempt, budget, workspace
+            del task, attempt, budget
             seen["mandate"] = mandate
-            return "deadbeef"
+            return _git_out(pathlib.Path(workspace), "commit", "--allow-empty", "-m", "docs: Improve docs")
 
     runner = DeliveryRunner(
         workspace=workspace,
@@ -3814,7 +3814,7 @@ def test_a_changes_requested_review_reaches_the_next_attempts_mandate_on_the_sam
             del task, attempt, budget
             seen["mandate"] = mandate
             seen["workspace"] = workspace
-            return "deadbeef"
+            return _git_out(pathlib.Path(workspace), "commit", "--allow-empty", "-m", "docs: Improve docs")
 
     class ReviewingGateway(FakeGateway):
         """A delivery gateway that also reports an operator's request for changes."""
