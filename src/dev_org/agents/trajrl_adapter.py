@@ -68,8 +68,11 @@ OFFERED = frozenset({"create", "describe", "exec", "put", "get", "end", "live"})
 #: default is two minutes; a driven job keeps its own budget from the spec).
 DEFAULT_TIMEOUT_S = 600
 
-#: How long TrajRL may take to name its prices, in seconds.
+#: How long TrajRL may take to name its prices or the account's balance, in seconds.
 PRICE_TIMEOUT_S = 60
+
+#: TrajRL starts a machine only when the balance pays every running one for this many hours.
+COVER_HOURS = 168
 
 #: Root-absolute paths to the machine: where the bundle clone and results sit.
 ROOM_ROOT = "/work"
@@ -113,11 +116,25 @@ def _price_of(size: str, listed: object) -> Decimal | None:
     """The positive ``per_hour`` of ``size`` in ``trajrl sizes --json``'s list, or ``None``."""
     rows = listed if isinstance(listed, list) else []
     named = [row.get("per_hour") for row in rows if isinstance(row, dict) and row.get("name") == size]
+    price = _amount(named[0]) if named else None
+    return price if price is not None and price > 0 else None
+
+
+def _amount(said: object) -> Decimal | None:
+    """The finite number of dollars TrajRL wrote, or ``None`` for anything else."""
     try:
-        price = Decimal(str(named[0]))
-    except IndexError, InvalidOperation:
+        amount = Decimal(str(said))
+    except InvalidOperation:
         return None
-    return price if price.is_finite() and price > 0 else None
+    return amount if amount.is_finite() else None
+
+
+@dataclass(frozen=True)
+class Credit:
+    """The account's balance, and what its running machines cost an hour, in dollars."""
+
+    balance: Decimal
+    burn_per_hour: Decimal
 
 
 def _machine_name(idempotency_key: str) -> str:
@@ -242,12 +259,24 @@ class TrajrlAdapter:
 
     def hourly_price(self, size: str) -> Decimal | None:
         """Dollars an hour TrajRL names for a machine of ``size`` now; ``None`` when it names none."""
+        return _price_of(size, self._asked("sizes"))
+
+    def credit(self) -> Credit | None:
+        """What the account holds and spends now; ``None`` when TrajRL does not say both."""
+        said = self._asked("billing")
+        if not isinstance(said, dict):
+            return None
+        balance, burn = _amount(said.get("balance")), _amount(said.get("burn_per_hour"))
+        return None if balance is None or burn is None else Credit(balance, burn)
+
+    def _asked(self, command: str) -> object:
+        """TrajRL's answer to a question that changes nothing; ``None`` when it gives none."""
         self._admit()
         try:
-            listed: object = json.loads(self._run("sizes", timeout_s=PRICE_TIMEOUT_S).stdout)
+            answer: object = json.loads(self._run(command, timeout_s=PRICE_TIMEOUT_S).stdout)
         except RuntimeError, ValueError, OSError, subprocess.TimeoutExpired:
             return None
-        return _price_of(size, listed)
+        return answer
 
     # -- SandboxIO contract ---------------------------------------------
 

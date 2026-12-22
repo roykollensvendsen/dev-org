@@ -17,6 +17,8 @@ from dev_org.providers.trajrl.pinned import (
     ProgramRefused,
     admit,
     verify_pinned,
+    verify_policies,
+    verify_sign_in,
 )
 
 __all__ = [
@@ -26,4 +28,6 @@ __all__ = [
     "ProgramRefused",
     "admit",
     "verify_pinned",
+    "verify_policies",
+    "verify_sign_in",
 ]

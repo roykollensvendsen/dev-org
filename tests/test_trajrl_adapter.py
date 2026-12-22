@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun, _said
+from dev_org.agents.trajrl_adapter import Credit, TrajrlAdapter, TrajrlRun, _said
 from dev_org.providers.sandbox_io import SandboxSpec, UnsupportedOperation
 from dev_org.providers.trajrl import PinnedProgram, ProgramRefused
 
@@ -279,6 +279,25 @@ def test_a_failed_price_question_is_no_price(tmp_path):
     program.write_text("#!/bin/sh\nexit 1\n")
     program.chmod(0o755)
     assert TrajrlAdapter(TrajrlRun(program=pinned_for(program))).hourly_price("small") is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "credit"),
+    [
+        ('{"balance": 4.95, "burn_per_hour": 0.02}', Credit(Decimal("4.95"), Decimal("0.02"))),
+        ('{"balance": 4.95}', None),
+        ('{"balance": "NaN", "burn_per_hour": 0}', None),
+        ("[]", None),
+        ("not json", None),
+    ],
+)
+def test_the_credit_is_what_trajrl_says_the_account_holds(tmp_path, answer, credit):
+    """``trajrl billing`` names the balance; half an answer is no answer, never a guess."""
+    (tmp_path / "answer").write_text(answer)
+    program = tmp_path / "trajrl-billing"
+    program.write_text(f'#!/bin/sh\n[ "$*" = "billing --json" ] && cat {tmp_path}/answer\n')
+    program.chmod(0o755)
+    assert TrajrlAdapter(TrajrlRun(program=pinned_for(program))).credit() == credit
 
 
 # The pin's own constructor refuses a malformed pin ---------------------------
