@@ -16,6 +16,9 @@ ROOM_FILE = "room.sh"
 MANDATE_FILE = "mandate.md"
 REPORT_FILE = "report.json"
 
+#: How the room script begins its last line when the machine has no Internet.
+NO_INTERNET = "setup stopped: no Internet on this machine"
+
 PROXY_SCRIPT = '''"""Pass model requests on with the key added; only root can read the key."""
 import http.server, os, sys, urllib.error, urllib.request
 
@@ -128,6 +131,7 @@ as_agent cat $home/work/.devorg/report.json >report.json 2>/dev/null || echo '{}
 __all__ = [
     "KEY_FILE",
     "MANDATE_FILE",
+    "NO_INTERNET",
     "PROXY_FILE",
     "PROXY_SCRIPT",
     "REPORT_FILE",

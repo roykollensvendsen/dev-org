@@ -701,6 +701,43 @@ def test_a_machine_with_no_internet_is_named_in_the_record_before_any_installer_
     assert not (room.folder / "fetched").exists()
 
 
+@pytest.mark.parametrize(
+    ("answer", "where"),
+    [
+        ('{"machine": "m-f218cc3b363ea1bd", "size": "2c4g"}', "ran on host m-f218cc3b363ea1bd."),
+        ("{}", "ran on a host TrajRL does not name."),
+        ("no answer", "ran on a host TrajRL does not name."),
+    ],
+)
+def test_the_record_of_no_internet_names_the_trajrl_machine_and_its_host(
+    rig: _Rig, tmp_path: pathlib.Path, answer: str, where: str
+) -> None:
+    """The real script's own words come back through the TrajRL program, which knows the host."""
+    room = _Room(tmp_path / "room")
+    room.play("getent", "exit 2")
+    files = {sandbox_room.ROOM_FILE: sandbox_room.ROOM_SCRIPT.encode(), sandbox_room.KEY_FILE: b""}
+    stopped = room.run(files, ("bash", sandbox_room.ROOM_FILE, "engy/model", "engy", "https://m", "30"), b"")
+    (rig.folder / "said").write_text(stopped.output_tail)
+    (rig.folder / "egress.json").write_text(answer)
+    program = trajrl_place.program_from(
+        {
+            "pinned program": rig.folder / "trajrl",
+            "sign-in date": datetime(2999, 1, 1, tzinfo=UTC),
+            "launch policies": ("p",),
+        }
+    )
+    events: list[dict[str, object]] = []
+    sandbox = trajrl_adapter.TrajrlAdapter(trajrl_adapter.TrajrlRun(program=program))
+    with pytest.raises(DeliveryError):
+        _deliver_in(room, tmp_path, events, sandbox)
+    [made] = rig.rentals()
+    assert (
+        f"no Internet on this machine: it cannot look up opencode.ai\nThe TrajRL machine {made[2]} {where}"
+        in (_recorded_error(events))
+    )
+    assert [call for call in rig.calls() if call[0] == "egress"] == [["egress", "--json", made[2]]]
+
+
 @pytest.mark.parametrize(("script", "program"), [("install", "opencode"), ("install.sh", "uv")])
 def test_a_program_that_was_not_installed_is_named_in_the_record_with_the_installers_last_lines(
     tmp_path: pathlib.Path, script: str, program: str
