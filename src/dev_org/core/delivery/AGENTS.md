@@ -13,16 +13,16 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 ## What is here
 
 - `__init__.py`: the runner itself, still large; it only shrinks.
-- `messages.py`: the commit message rules: the trailers (GIT-R7), the
-  message faults (GIT-R3) and the changelog expunge (GIT-R25).
+- `messages.py`: the rules for a message's text: trailers (GIT-R7), faults (GIT-R3).
+- `history_rewrite.py`: rewriting the branch's commits with git: the changelog
+  expunge (GIT-R25), the trailer pass and the hand-back of a refused message.
 - `pr_body.py`, `pr_review.py`, `open_pr.py`: the pull request's body and opening.
 - `claim.py`, `git_auth.py`, `publish_check.py`: the claim, Git sign-in and push check.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
   `errors.py`: reading what the engine reports and what it left out.
 - `checks.py`: running the project's local checks and the time kept for them.
-- `scratch.py`: the scratch space alone: measuring its disk and /tmp, the
-  doctor's warning, the loop's pause reason, and cleaning a dead attempt's
-  scratch.
+- `scratch.py`: the scratch space: measuring its disk and /tmp, the doctor's
+  warning, the loop's pause reason, and cleaning up after a dead attempt.
 - `workspace.py`: removing a closed issue's worktree, its loose work kept
   under a `partial/GH-N/<time>` tag, the nightly sweep (`work.swept`), and
   the runner's own worktree and branch steps (`WorkspaceStepsMixin`).
