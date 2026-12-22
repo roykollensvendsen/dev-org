@@ -13,3 +13,7 @@ uses = [
     "dev_org.core.runner",
     "dev_org.state.forms",
 ]
+
+# Who looks after the code-quality measure: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
