@@ -26,13 +26,11 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from dev_org.state import pg_graph, pg_migrations
+from dev_org.state import pg_graph, pg_migrations, pg_operations
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
@@ -45,17 +43,9 @@ from dev_org.state.models import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
+    from decimal import Decimal
 
     from psycopg import Connection
-
-#: How old a pending delivery claim must be before a newer run may take it
-#: over. A delivery killed mid-run (a connection drop, a crash) never releases
-#: its lease; after this window it is stale and the issue becomes deliverable
-#: again (issue #253). Long enough that a genuinely slow-but-alive delivery is
-#: never preempted; short enough that a dead one does not block the board
-#: overnight. A live delivery renews its claim by completing its work within
-#: the window; the delivery budget (engine_budget) is far below this.
-_LEASE_TTL_S = 60 * 60  # 1 hour
 
 #: The name of the database-wide lock that schema setup holds, so stores that
 #: open at the same moment set the schema up one at a time (issue #964).
@@ -505,27 +495,11 @@ class PostgresStore:
         (A39, A01). An UPSERT replaces the same key, so a retry updates the
         record rather than duplicating it.
         """
-        key = str(operation.get("operation_key") or "")
-        if not key:
-            msg = "operation has no operation_key; cannot journal it"
-            raise ValueError(msg)
-        with self.conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO devorg_operations (operation_key, data)
-                VALUES (%s, %s)
-                ON CONFLICT (operation_key) DO UPDATE SET data = EXCLUDED.data
-                """,
-                (key, _dump_operation(operation)),
-            )
-        self._commit_if_standalone()
+        pg_operations.save_operation(self.conn, operation, commit=self._tx_depth == 0)
 
     def get_operation(self, operation_key: str) -> dict[str, object] | None:
         """Return the recorded operation for a key, or None."""
-        with self.conn.cursor() as cur:
-            cur.execute("SELECT data FROM devorg_operations WHERE operation_key = %s", (operation_key,))
-            row = cur.fetchone()
-        return _load_operation(row[0]) if row else None
+        return pg_operations.get_operation(self.conn, operation_key)
 
     def try_claim_operation(self, operation: dict[str, object]) -> bool:
         """Conditionally acquire a durable lease on the operation key.
@@ -533,45 +507,12 @@ class PostgresStore:
         The durable delivery lease (issue #168) is a stable per-issue claim:
         acquiring it must succeed for exactly one of several concurrent or
         restarted workers, so a second delivery for the same issue never
-        starts. The insert is conditional (``ON CONFLICT DO NOTHING``): a
-        caller wins only when the key was free. A caller retrying a claim it
-        already holds (the stored record carries the same ``token``) is a
-        lost-answer retry of its own lease, so it counts as winning again and
-        is never refused; a different ``token`` (a restart or another worker)
-        is refused. Returns True when this caller holds the lease afterwards.
-
-        A claim whose ``claimed_at`` is older than ``_LEASE_TTL_S`` is a
-        stale lease from a delivery that was killed mid-run and never
-        released it (a connection drop, a crash; issue #253). It is taken
-        over: the new caller's record replaces the stale one, so a dead
-        delivery can never block its issue forever.
+        starts. A caller retrying a claim it already holds (the same
+        ``token``) wins again, and a claim left by a dead delivery is taken
+        over once it is stale (issue #253). Returns True when this caller
+        holds the lease afterwards.
         """
-        key = str(operation.get("operation_key") or "")
-        if not key:
-            msg = "operation has no operation_key; cannot claim it"
-            raise ValueError(msg)
-        with self.conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO devorg_operations (operation_key, data) VALUES (%s, %s) "
-                "ON CONFLICT (operation_key) DO NOTHING",
-                (key, _dump_operation(operation)),
-            )
-            if cur.rowcount == 1:
-                self._commit_if_standalone()
-                return True  # this caller won the free key
-        existing = self.get_operation(key)
-        if existing is not None and str(existing.get("token") or "") == str(operation.get("token") or ""):
-            return True  # the caller already holds this lease (a lost-answer retry)
-        if existing is not None and self._is_stale_lease(existing):
-            # A dead delivery left this claim; a genuinely new run takes it over.
-            with self.conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE devorg_operations SET data = %s WHERE operation_key = %s",
-                    (_dump_operation(operation), key),
-                )
-            self._commit_if_standalone()
-            return True
-        return False
+        return pg_operations.try_claim_operation(self.conn, operation, commit=self._tx_depth == 0)
 
     def reserve_within_cap(
         self, operation: dict[str, object], *, cap: Decimal
@@ -580,80 +521,15 @@ class PostgresStore:
 
         A group is the rows that share ``operation`` and ``day``; each row
         counts its ``charge_usd`` against the cap (issue #345, the spending
-        cap for rented machines). Two processes reserving at once must not
-        both pass a check made before either has written, so the check and
-        the insert run under one transaction-scoped advisory lock per group:
-        a second reserver waits until the first has committed and then sees
-        its row. A key that is already recorded is a retry and returns the
-        stored row without charging again; the caller decides whether that
-        row is the reservation it asked for. Any failure rolls back a
-        standalone call, so the lock is never left with a broken transaction.
+        cap for rented machines), also when two processes reserve at once. A
+        key that is already recorded is a retry and returns the stored row
+        without charging again; the caller decides whether that row is the
+        reservation it asked for.
 
         Returns the stored row, or ``None`` when the charge would pass the
         cap, together with the group's total before this charge.
         """
-        key = str(operation.get("operation_key") or "")
-        if not key:
-            msg = "operation has no operation_key; cannot reserve it"
-            raise ValueError(msg)
-        group = f"{operation.get('operation')}:{operation.get('day')}"
-        charge = Decimal(str(operation["charge_usd"]))
-        try:
-            with self.conn.cursor() as cur:
-                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (group,))
-                cur.execute("SELECT data FROM devorg_operations WHERE operation_key = %s", (key,))
-                existing = cur.fetchone()
-                cur.execute(
-                    "SELECT COALESCE(SUM((data->>'charge_usd')::numeric), 0) FROM devorg_operations "
-                    "WHERE data->>'operation' = %s AND data->>'day' = %s",
-                    (operation.get("operation"), operation.get("day")),
-                )
-                row = cur.fetchone()
-                total = Decimal(row[0]) if row else Decimal(0)
-                if existing is not None:
-                    stored: dict[str, object] | None = _load_operation(existing[0])
-                elif total + charge > cap:
-                    stored = None
-                else:
-                    cur.execute(
-                        "INSERT INTO devorg_operations (operation_key, data) VALUES (%s, %s)",
-                        (key, _dump_operation(operation)),
-                    )
-                    stored = operation
-        except BaseException:
-            # The lock is held until the transaction ends, and other processes
-            # wait for it without a timeout, so a failure must end it at once.
-            # Inside atomic() the outermost block owns that rollback.
-            if self._tx_depth == 0:
-                self.conn.rollback()
-            raise
-        self._commit_if_standalone()  # also releases the advisory lock
-        return stored, total
-
-    @staticmethod
-    def _is_stale_lease(operation: dict[str, object]) -> bool:
-        """Whether a stored claim is old enough to be a dead delivery's lease.
-
-        Only a ``pending`` ``start`` claim is ever stale: a finished
-        operation's row is inert and must not be silently overwritten. The
-        age is decided from the claim's own ``claimed_at`` timestamp; a claim
-        without one (written before the TTL existed) is not assumed stale.
-        """
-        if str(operation.get("status") or "") != "pending":
-            return False
-        if str(operation.get("operation") or "") != "start":
-            return False
-        claimed = operation.get("claimed_at")
-        if not isinstance(claimed, str):
-            return False
-        try:
-            claimed_at = datetime.fromisoformat(claimed)
-        except ValueError:
-            return False
-        if claimed_at.tzinfo is None:
-            claimed_at = claimed_at.replace(tzinfo=UTC)
-        age = (datetime.now(UTC) - claimed_at).total_seconds()
-        return age > _LEASE_TTL_S
+        return pg_operations.reserve_within_cap(self.conn, operation, cap=cap, commit=self._tx_depth == 0)
 
     def release_operation(self, operation_key: str) -> None:
         """Release a durable lease so a later, genuinely new delivery can retry.
@@ -664,18 +540,11 @@ class PostgresStore:
         lease) then marks the issue owned. Deleting the row is the sanctioned
         way to give the key back; it is a lease, not an append-only event.
         """
-        with self.conn.cursor() as cur:
-            cur.execute("DELETE FROM devorg_operations WHERE operation_key = %s", (operation_key,))
-        self._commit_if_standalone()
+        pg_operations.release_operation(self.conn, operation_key, commit=self._tx_depth == 0)
 
     def operations_of(self, operation: str) -> list[dict[str, object]]:
-        """Return every recorded operation of a kind, in insertion order."""
-        with self.conn.cursor() as cur:
-            cur.execute(
-                "SELECT data FROM devorg_operations WHERE data->>'operation' = %s ORDER BY data->>'status'",
-                (operation,),
-            )
-            return [_load_operation(r[0]) for r in cur.fetchall()]
+        """Return every recorded operation of a kind, ordered by status."""
+        return pg_operations.operations_of(self.conn, operation)
 
     # -- client sessions ---------------------------------------------------
 
@@ -746,16 +615,6 @@ class PostgresStore:
 def _dump(model: BaseModel) -> str:
     """A model as its JSONB representation."""
     return json.dumps(model.model_dump(mode="json"), default=str)
-
-
-def _dump_operation(operation: dict[str, object]) -> str:
-    """An external operation (a plain dict) as its JSONB representation."""
-    return json.dumps(operation, default=str)
-
-
-def _load_operation(data: object) -> dict[str, object]:
-    """Rebuild an external operation dict from its JSONB representation."""
-    return dict(data) if isinstance(data, dict) else {}
 
 
 def _load[T: BaseModel](data: object, model: type[T]) -> T:

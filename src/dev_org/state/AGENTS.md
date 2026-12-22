@@ -20,9 +20,9 @@ may build on it, so a changed name or field here can reach all of them.
   `Store` is those seven together. `GraphStore` and `JournalStore` stand apart.
 - `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
 - `pg_graph.py`: the table of which issue waits on which.
+- `pg_operations.py`: the rows of kept operations: save, claim, reserve, release.
 - `pg_migrations.py`: the numbered changes to the tables after the first ones.
-- `operation_journal.py`: remembers each outside action, such as opening a pull
-  request, so a retry after a restart does not do it twice.
+- `operation_journal.py`: remembers each outside action, so a retry skips it.
 - `messages.py`: a message inbox in memory that handles each message once.
 - `log_exporter.py`: exports the events with known secrets removed.
 - `backup.py`: backs up and restores the database; `STORE_TABLES` lists its tables.
