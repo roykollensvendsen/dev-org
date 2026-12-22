@@ -2,15 +2,28 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import slice_merge
 from dev_org.core.slice_merge import LineChange, SliceMerge, SliceMergeKind, _replacement_kind, decide
 
+_LIMIT = 10
 _PATH = "spec/delivery.md"
 _TARGET, _BUILT = "**DEL-R1** `target` Text.", "**DEL-R1** `built` Text."
 _OTHER_TARGET, _OTHER_BUILT = "**DEL-R2** `target` Text.", "**DEL-R2** `built` Text."
 _MARKER, _NEW_MARKER = "<!-- not run: no hub -->", "<!-- not run: needs a phone -->"
 _GONE, _RED, _GREEN = (f"tests/test_x.py::test_{name}" for name in ("gone", "red", "green"))
+
+
+def test_no_function_that_judges_a_change_is_over_ten() -> None:
+    path = Path(slice_merge.__file__)
+    facts = PythonAdapter().read(path.parents[2], path)
+    steps = {function.name: function.complexity or 0 for function in facts.functions or ()}
+    assert {"decide", "_replacement_kind"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
 
 
 def _odd(old: str, new: str) -> str:
