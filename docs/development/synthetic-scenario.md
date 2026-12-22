@@ -41,7 +41,8 @@ Two lines in an issue's body steer the engine, each on a line of its own:
 Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
 The `first-attempt-fails` case also carries `Scripted: fail-first`. A new case
-that should merge needs both the line and its branch in the test project.
+that should merge needs both the line and its branch in the test project;
+reset refuses to start while such a branch is missing.
 
 ## The cases
 
@@ -64,7 +65,12 @@ dev-org scenario reset --repo roykollensvendsen/dev-org-testprosjekt \
   --file example/scenario/scenario.toml
 ```
 
-Reset, in this order:
+Reset first checks that the test project holds the branch `solutions/<key>`
+of every case that expects `merged` or `merged-after-retry`. If any is
+missing it changes nothing, names every missing branch and exits with 1.
+`dev-org scenario run` begins with a reset, so it stops the same way.
+
+Then reset, in this order:
 
 1. closes every open pull request, without merging;
 2. closes every open issue, as not planned;
@@ -109,4 +115,5 @@ one:
   through the `gh` command.
 - `dev_org.commands.scenario` is the command that joins the two.
 - `tests/test_scenario_reset.py` runs the reset against an in-memory
-  stand-in board.
+  stand-in board, and `tests/test_scenario_solutions.py` proves that a
+  refused reset writes nothing.
