@@ -10,18 +10,22 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import cli, loop_control, service
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import next as next_module
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+#: The most paths one function may have.
+_LIMIT = 10
 _NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 _READ = "acme/shop, read 09:31 UTC"
 
@@ -243,3 +247,21 @@ def test_each_branch_keeps_its_text_and_exit_code(
     printed = capsys.readouterr()
     streams = (lines, []) if code == 0 else ([], lines)
     assert (printed.out.splitlines(), printed.err.splitlines()) == streams
+
+
+def _too_complex(path: Path) -> dict[str, int]:
+    """The functions in one file over the limit, counted the way the quality report counts them."""
+    facts = PythonAdapter().read(path.parent, path)
+    counts = {f.name: f.complexity or 0 for f in facts.functions or ()}
+    return {name: count for name, count in counts.items() if count > _LIMIT}
+
+
+def test_no_step_of_the_command_grows_past_complexity_ten(tmp_path: Path) -> None:
+    """Every function of the command is within the limit, and one that is not would be named."""
+    command = Path(next_module.__file__)
+    branches = "".join(f"    if x == {n}:\n        return {n}\n" for n in range(_LIMIT))
+    grown = tmp_path / "grown.py"
+    grown.write_text(f"{command.read_text(encoding='utf-8')}\n\ndef grown(x):\n{branches}", encoding="utf-8")
+
+    assert _too_complex(command) == {}
+    assert _too_complex(grown) == {"grown": _LIMIT + 1}
