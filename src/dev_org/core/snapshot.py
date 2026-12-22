@@ -25,7 +25,7 @@ from dev_org.state.store import InMemoryStore
 if TYPE_CHECKING:
     from dev_org.core.activation import ActivationService
     from dev_org.state.models import Checkpoint, Task
-    from dev_org.state.store import Store
+    from dev_org.state.store import TaskStore
 
 #: The schema this snapshot format uses (section 7.2: schema version).
 SNAPSHOT_SCHEMA = "dev-org.snapshot.v1"
@@ -67,10 +67,10 @@ class SnapshotService:
     def __init__(
         self,
         *,
-        store: Store,
+        store: TaskStore,
         activation: ActivationService | None = None,
     ) -> None:
-        """Bind the snapshot service to the store and the activation record."""
+        """Bind the snapshot service to the stored issues and the activation record."""
         self.store = store
         self._activation = activation
 
@@ -97,7 +97,7 @@ class SnapshotService:
 
     # -- restore -------------------------------------------------------
 
-    def restore(self, snapshot: Snapshot, *, old_service_lost_publishing: bool) -> Store:
+    def restore(self, snapshot: Snapshot, *, old_service_lost_publishing: bool) -> InMemoryStore:
         """Restore the snapshot into a fresh store on the target machine.
 
         Refuses when the old service still has publishing rights: active
@@ -118,7 +118,7 @@ class SnapshotService:
             target.save_task(task)
         return target
 
-    def _fresh_store(self) -> Store:
+    def _fresh_store(self) -> InMemoryStore:
         """A fresh store for the restored state (target machine)."""
         return InMemoryStore()
 
