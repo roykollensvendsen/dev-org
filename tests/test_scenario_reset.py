@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import re
 
 import pytest
 
@@ -17,6 +18,7 @@ from dev_org.gateway.scenario_board import GhScenarioBoard
 
 ROOT = pathlib.Path(__file__).parent.parent
 SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
+SCENARIO_PAGE = ROOT / "docs" / "development" / "synthetic-scenario.md"
 
 
 class StandInBoard:
@@ -126,6 +128,19 @@ def test_refused_case_has_exactly_the_one_fault_its_reason_names(loaded, key, re
     read = parse_issue(case.body, title=case.title, labels=case.labels)
     assert [fault.words for fault in read.faults] == [reason]
     assert not read.notes
+
+
+def _table_keys(page: str) -> set[str]:
+    """The case keys in the first column of the page's table of cases."""
+    section = page.split("\n## The cases\n", 1)[1].split("\n## ", 1)[0]
+    first_cells = [line.split("|")[1] for line in section.splitlines() if line.startswith("|")]
+    return {key for cell in first_cells for key in re.findall(r"`([^`]+)`", cell)}
+
+
+def test_document_table_lists_every_case_in_the_scenario_file(loaded):
+    listed = _table_keys(SCENARIO_PAGE.read_text(encoding="utf-8"))
+    missing = [case.key for case in loaded.cases if case.key not in listed]
+    assert not missing, f"add these cases to the table in {SCENARIO_PAGE.name}: {missing}"
 
 
 def test_reset_files_issues_with_labels_and_clears_old_work(loaded):
