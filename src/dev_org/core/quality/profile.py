@@ -125,6 +125,15 @@ _CLEAN_RANKS = {
     "voice": 5,
     "api": 5,
 }
+#: The order the module map names inside a layer, bottom first ("May use" in
+#: docs/design/module-map.md). The map's board is a core-common module here.
+_CLEAN_SUBLEVELS = {
+    "core": (
+        ("core.log", "core.workspace", "core.comments"),
+        ("core.delivery", "core.merge", "core.split", "core.report", "core.views"),
+        ("core.board_loop",),
+    ),
+}
 _CLEAN_LIMITS = {"big_file": 800, "long_function": 80, "complex": 10}
 _CLEAN_CUTS = {
     "complexity": (2.0, 4.0, 7.0, 12.0),
@@ -149,6 +158,8 @@ class Profile:
     ranks: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_RANKS))
     default_layer: str = "support"
     split: tuple[str, ...] = ("core", "commands")
+    #: Per layer, the order the module map gives its modules, bottom first (issue #3006).
+    sublevels: dict[str, tuple[tuple[str, ...], ...]] = field(default_factory=lambda: dict(_CLEAN_SUBLEVELS))
     limits: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_LIMITS))
     cuts: dict[str, tuple[float, ...]] = field(default_factory=lambda: dict(_CLEAN_CUTS))
     overall: tuple[str, ...] = ("complexity", "coupling", "coverage", "size")

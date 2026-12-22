@@ -3,7 +3,8 @@
 Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality`,
 and reads line and branch coverage from ``coverage.json`` when the checkout has
 one. ``--json`` prints the whole ``dev-org.quality.v1`` document, and
-``--hotspots`` the Hotspots ranking the Quality tab shows (issue #2214). ``--record``
+``--hotspots`` the Hotspots ranking the Quality tab shows (issue #2214). ``--sublevels``
+prints the inner order of one layer (issue #3006). ``--record``
 appends the system's record for the checked-out commit to the history file in
 the state folder, once per commit; ``--history`` prints that file.
 """
@@ -27,6 +28,7 @@ from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
 from dev_org.core.quality import stability as quality_stability
+from dev_org.core.quality import sublevels as quality_sublevels
 from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:
@@ -136,8 +138,8 @@ def _job_inputs(checkout: Path, root: Path, profile: quality_profile.Profile) ->
     )
 
 
-def document(checkout: Path) -> dict[str, Any]:
-    """The quality document of ``checkout``, with its commit and the time it was measured."""
+def _source_root(checkout: Path) -> Path:
+    """The measured source folder of ``checkout``; a usage error outside a dev-org checkout."""
     root = checkout / "src" / "dev_org"
     if not root.is_dir():
         raise cli_shell.usage(
@@ -145,6 +147,12 @@ def document(checkout: Path) -> dict[str, Any]:
             why="dev-org quality measures a dev-org checkout",
             next_step="run it from the root of a dev-org checkout",
         )
+    return root
+
+
+def document(checkout: Path) -> dict[str, Any]:
+    """The quality document of ``checkout``, with its commit and the time it was measured."""
+    root = _source_root(checkout)
     profile = quality_profile.load(checkout)
     adapter = PythonAdapter()
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
@@ -184,7 +192,8 @@ def quality_command(args: argparse.Namespace) -> int:
     """Code quality of this checkout: each module, each layer and the system, graded A to E.
 
     ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
-    ranking, worst first; ``--record`` appends this commit's record to the
+    ranking, worst first; ``--sublevels LAYER`` prints the inner order of one
+    layer, from the bottom up; ``--record`` appends this commit's record to the
     history once; ``--history`` prints the history.
     """
     if getattr(args, "history", False):
@@ -195,21 +204,29 @@ def quality_command(args: argparse.Namespace) -> int:
     if getattr(args, "hotspots", False):
         _print_hotspots(args)
         return 0
+    if getattr(args, "sublevels", None):
+        _print_sublevels(args)
+        return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(as_the_tab_sees_it(Path.cwd()), indent=2))
         return 0
     doc = document(Path.cwd())
     if getattr(args, "record", False):
-        record = history_record(doc, quality_history.read(history_path()))
-        written = quality_history.append(history_path(), record)
-        state = "recorded" if written else "already recorded"
-        cli_shell.result(f"{state}: {doc['commit'][:8]} in {history_path()}")
-        kept = quality.keep_document(documents_path(), doc)
-        state = "kept" if kept else "already kept"
-        cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents_path()}")
-        return 0
-    _print_lines(doc)
+        _record(doc)
+    else:
+        _print_lines(doc)
     return 0
+
+
+def _record(doc: dict[str, Any]) -> None:
+    """Keep this measurement in the history and its whole document beside it, each once per commit."""
+    record = history_record(doc, quality_history.read(history_path()))
+    written = quality_history.append(history_path(), record)
+    state = "recorded" if written else "already recorded"
+    cli_shell.result(f"{state}: {doc['commit'][:8]} in {history_path()}")
+    kept = quality.keep_document(documents_path(), doc)
+    state = "kept" if kept else "already kept"
+    cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents_path()}")
 
 
 def _backfill(days: str | None) -> int:
@@ -305,6 +322,38 @@ def _print_hotspots(args: argparse.Namespace) -> None:
         return
     for i, row in enumerate(rows, 1):
         cli_shell.result(hotspot_line(i, row))
+
+
+def sublevel_lines(found: dict[str, Any]) -> list[str]:
+    """One layer's sub-levels from the bottom up, then each import that points up the map's order."""
+    levels, up, unplaced = found["sublevels"], found["upward"], found["unplaced"]
+    count = sum(len(modules) for modules in levels)
+    lines = [f"layer {found['layer']}: {count} modules in {len(levels)} sub-levels, from the bottom up"]
+    lines += [f"sub-level {i} ({len(names)}): {', '.join(names)}" for i, names in enumerate(levels)]
+    lines.append(f"imports that point up the module map's order: {len(up)}")
+    lines += [f"  {e['file']}:{e['line']} imports {e['to']}" for e in up]
+    lines.append(
+        f"not checked, the module map's order does not name them: {len(unplaced)} of {count} modules"
+    )
+    return lines
+
+
+def _print_sublevels(args: argparse.Namespace) -> None:
+    checkout = Path.cwd()
+    root, profile, adapter = _source_root(checkout), quality_profile.load(checkout), PythonAdapter()
+    layers = quality_sublevels.layers_of(root, adapter=adapter, profile=profile)
+    if args.sublevels not in layers:
+        raise cli_shell.usage(
+            f"found no layer named {args.sublevels!r}",
+            why=f"the layers of this checkout are {', '.join(layers)}",
+            next_step="run dev-org quality --sublevels core",
+        )
+    found = quality_sublevels.show(root, args.sublevels, adapter=adapter, profile=profile)
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps(found, indent=2))
+        return
+    for line in sublevel_lines(found):
+        cli_shell.result(line)
 
 
 def _print_lines(doc: dict[str, Any]) -> None:

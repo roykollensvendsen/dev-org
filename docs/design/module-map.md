@@ -725,24 +725,30 @@ Its options:
 
 ```console
 $ dev-org quality --help
-usage: dev-org quality [-h] [--json] [--hotspots] [--record] [--history]
-                       [--module MODULE] [--backfill] [--days DAYS]
+usage: dev-org quality [-h] [--json] [--hotspots] [--sublevels SUBLEVELS]
+                       [--record] [--history] [--module MODULE] [--backfill]
+                       [--days DAYS]
 
 Code quality of this checkout: each module, each layer and the system, graded A to E.
 
 ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
-ranking, worst first; ``--record`` appends this commit's record to the
+ranking, worst first; ``--sublevels LAYER`` prints the inner order of one
+layer, from the bottom up; ``--record`` appends this commit's record to the
 history once; ``--history`` prints the history.
 
 options:
-  -h, --help       show this help message and exit
-  --json           print the measures as one dev-org.quality.v1 document
-  --hotspots       print the Hotspots ranking, worst first
-  --record         append this commit's record to the history, once
-  --history        print the quality history as JSON
-  --module MODULE  with --history: one line per kept record for this module
-  --backfill       rebuild the history from past days on main
-  --days DAYS      with --backfill: how many past days to rebuild
+  -h, --help            show this help message and exit
+  --json                print the measures as one dev-org.quality.v1 document
+  --hotspots            print the Hotspots ranking, worst first
+  --sublevels SUBLEVELS
+                        print the sub-levels inside this layer, from the
+                        bottom up
+  --record              append this commit's record to the history, once
+  --history             print the quality history as JSON
+  --module MODULE       with --history: one line per kept record for this
+                        module
+  --backfill            rebuild the history from past days on main
+  --days DAYS           with --backfill: how many past days to rebuild
 
 Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
@@ -752,6 +758,16 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   module its score, its changes on main in 30 days, its findings and its
   grades; with `--json` it prints one `dev-org.quality-hotspots.v1`
   document (issue #2214).
+- `--sublevels LAYER` prints the inner order of one layer (issue #3006).
+  First come the sub-levels its imports give, from the bottom up: a module
+  that imports nothing in the layer is at 0, others sit one above the
+  highest they import, and modules in a cycle share a sub-level. Then comes
+  each import that points up the order this map names (`log`, `workspace`
+  and `comments`, then `delivery`, `merge`, `split`, `report` and `views`,
+  then `board-loop`), with its file and line. `board` counts as core-common
+  in the measure, so it is not in `core` here. The last line counts the
+  modules the order does not name, whose imports are not checked. With
+  `--json` it prints one `dev-org.quality-sublevels.v1` document.
 - `--json` prints one `dev-org.quality.v1` document: `commit`,
   `measured_at`, and a list of `modules`, a list of `layers` and one
   `system` record.
