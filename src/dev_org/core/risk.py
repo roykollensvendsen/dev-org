@@ -151,11 +151,13 @@ def independent_review_required(cls: RiskClass, *, gate: bool) -> bool:
     return cls == "high" and gate
 
 
-def risk_section(cls: RiskClass, rules_version: str) -> str:
-    """The PR body's ``Risk`` section: the class and the rules that set it.
+def risk_section(cls: str, rules_version: str, rule: str = "") -> str:
+    """The ``Risk`` section a waiting pull request is told: the class, the rules and what set it.
 
     The section carries the rules version so a reader can say which table
     produced the class, and the class is the raise-only ``effective`` value a
-    model could only have moved toward high, never away from it.
+    model could only have moved toward high, never away from it. ``rule``
+    names the file and the first changed line that set it (issue #2975).
     """
-    return f"Risk class: **{cls.upper()}** (rules {rules_version})."
+    section = f"Risk class: **{cls.upper()}** (rules {rules_version})."
+    return f"{section} The rule that set it: {rule}." if rule else section
