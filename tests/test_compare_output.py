@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import service
+from dev_org.agents.quality_python import complexity
+from dev_org.commands import compare as compare_module
 from dev_org.commands.compare import compare
 
 if TYPE_CHECKING:
@@ -90,3 +94,10 @@ def test_hiding_a_column_removes_only_that_column(printed: Printed, hidden: str)
     assert printed([KNOWN], hidden) == (
         f"dev-org compare: 1 actor(s) (hidden: {hidden})\n  {line}\n  basis: what was counted\n"
     )
+
+
+def test_every_function_that_prints_the_comparison_stays_simple() -> None:
+    tree = ast.parse(inspect.getsource(compare_module))
+    measured = {node.name: complexity(node) for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert "_render_human" in measured
+    assert {name: score for name, score in measured.items() if score > 10} == {}
