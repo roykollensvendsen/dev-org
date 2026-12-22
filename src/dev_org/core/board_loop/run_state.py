@@ -1,0 +1,145 @@
+"""What the board loop remembers during a run, and what each value starts as (issue #3116).
+
+The class here is mixed into :class:`BoardLoop`, whose ``__init__`` calls
+:meth:`RunState._start_run_state` once. Every value is made anew there, so two
+loops never share one. What the caller hands in stays in ``loop.py``.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from dev_org.core.loop_cycle import SplitCadence
+
+if TYPE_CHECKING:
+    import threading
+    from collections.abc import Callable
+
+    from dev_org.core.board import AttemptText, BoardIssue
+
+
+class RunState:
+    """The board loop's memory of one run, mixed into :class:`BoardLoop`."""
+
+    _clock: Callable[[], float]  # set by BoardLoop before it calls _start_run_state
+
+    def _start_run_state(self) -> None:
+        """Set every value the loop remembers during a run to its start."""
+        self._start_lane_state()
+        self._start_look_state()
+        self._start_failure_state()
+        self._start_stop_state()
+
+    def _start_lane_state(self) -> None:
+        """No delivery is in flight, and no issue has been started."""
+        #: Issues this run has already started; they are never re-picked.
+        self._started: set[str] = set()
+        #: The issues whose deliveries this run started, in step with
+        #: ``_running_files``: the loop's best account of what is in flight.
+        self._running_issues: list[int] = []
+        #: Declared files of the started deliveries, one frozenset per issue.
+        #: The selection skips candidates whose expected files overlap one of
+        #: these, so two deliveries never touch the same file concurrently
+        #: (issue #335, interference gate).
+        self._running_files: list[frozenset[str]] = []
+        #: The live lanes: lane name -> the worker thread running that in-flight
+        #: delivery (t-GH-463, DEL-R15). A delivery starts on a free lane and
+        #: stays there until it finishes, so at most ``max_concurrent`` deliveries
+        #: run at once. The lane names arrive on ``loop.picked``/``loop.delivered``.
+        self._threads: dict[str, threading.Thread] = {}
+        #: Lane name -> the issue that lane is delivering (t-GH-878). A graceful
+        #: restart asks ``writing_code`` about each in-flight lane, so the
+        #: loop can tell a delivery still writing code from one that only has its
+        #: checks or its push left, and name what it waits for on the trace.
+        self._lane_issues: dict[str, BoardIssue] = {}
+        #: The engine of each running lane (issue #2498).
+        self._lane_engines: dict[str, str] = {}
+        #: When each lane freed, until a pick fills it (issue #2542).
+        self._freed_at: dict[str, float] = {}
+
+    def _start_look_state(self) -> None:
+        """No look at the board has been taken yet."""
+        #: How many selection rounds the run has had.
+        self._round = 0
+        #: When the last look at the board began (issue #2542).
+        self._last_look = self._clock()
+        #: The open-board peers of the last look, reused to fill more lanes.
+        self._last_peers: list[BoardIssue] = []
+        #: The last look's board when it picked nothing.
+        self._empty_look: list[BoardIssue] | None = None
+        #: The issues whose pull requests the upkeep reads (issue #2542).
+        self._sent_back_board: list[BoardIssue] | None = None
+        #: True once ``run`` has an upkeep beside its looks.
+        self._upkeep_reads_sent_back = False
+        #: When the slow split proposal is due again (t-GH-1070).
+        self._split_cadence = SplitCadence(self._clock)
+        #: The selection round at which each open issue was first seen. The
+        #: gap grows with every round the issue waits and is handed to the
+        #: selection as its age, so a long-waiting issue is not starved
+        #: (issue #335 AC5, ADR-DEV-023: anti-starvation aging).
+        self._first_seen: dict[str, int] = {}
+        #: What each attempt started with, so a later edit is noticed once
+        #: without changing the attempt's text (BOARD-R42).
+        self._attempt_text: dict[str, AttemptText] = {}
+        #: Issues whose edit line was already written: one line each.
+        self._reported_edits: set[str] = set()
+
+    def _start_failure_state(self) -> None:
+        """No delivery has failed, and nothing is paused."""
+        #: How many times each issue's delivery has failed this run (t-GH-752):
+        #: the count decides whether a transient failure still gets its one
+        #: retry, and how many attempts the ``loop.parked`` event names.
+        self._failed_attempts: dict[str, int] = {}
+        #: The failure reason codes of each issue's failed deliveries this run
+        #: (t-GH-752), for the ``loop.parked`` event's ``reasons``.
+        self._failure_reasons: dict[str, list[str]] = {}
+        #: The selection round at which a retried issue may be picked again
+        #: (t-GH-752): while the current round is before it, the issue stays
+        #: out of the candidates, so the retry waits a few looks.
+        self._retry_at: dict[str, int] = {}
+        #: Deliveries that failed in a row on each engine (t-GH-754): the count
+        #: that, at ``ENGINE_UNHEALTHY_AFTER``, stops new deliveries on that
+        #: engine. One delivery that succeeds resets the count, so it stays a
+        #: streak and a single answered issue breaks it.
+        self._engine_streak: dict[str, int] = {}
+        #: The monotonic time after which each unhealthy engine may be started
+        #: on its own again (t-GH-754), even without a successful probe: the
+        #: engines land in here keyed by name, at ``now + ENGINE_RECOVERY_S``
+        #: when the streak reached the stop. Missing keys mean the engine is
+        #: healthy or already recovered.
+        self._engine_resumes_at: dict[str, float] = {}
+        #: How many deliveries failed the local checks with each failing test
+        #: (t-GH-846): the count that, at ``CHECKS_BROKEN_AFTER``, pauses
+        #: the loop with ``checks_broken``. Keyed by test name so two broken
+        #: tests are told apart; a delivery that names a different or no test
+        #: clears the streak, so it stays a run of the same test back to back.
+        self._checks_streak: dict[str, int] = {}
+        #: The external id of the last issue that failed the local checks with
+        #: each test (t-GH-846): the pause needs two *different* issues in a
+        #: row (DEL-R64), so the same issue retried after its own failure is
+        #: not counted a second time.
+        self._checks_last_issue: dict[str, str] = {}
+        #: The monotonic time after which a checks-broken pause lifts on its
+        #: own (t-GH-846), or None while the loop is not paused on broken
+        #: checks. Set to ``now + CHECKS_BROKEN_RECOVERY_S`` when two issues
+        #: failed the local checks with the same test; while set, the loop
+        #: starts no new delivery until the time passes or a fresh run starts.
+        self._checks_paused_until: float | None = None
+        #: The failing test that holds the checks-broken pause now, when there
+        #: is one (t-GH-846): named on the ``loop.paused`` event and in the
+        #: skips written while paused, so the stop says what is broken.
+        self._checks_blocking_test: str | None = None
+
+    def _start_stop_state(self) -> None:
+        """Nobody has asked the loop to stop."""
+        #: True once somebody in this process asked for a stop (issue #225).
+        self._stop_requested = False
+        #: The author a pending loop-wide stop names, memorised the first time
+        #: the callable names one so two reads of the request do not disagree
+        #: (t-GH-828). None while no cross-process stop is pending.
+        self._remote_author: str | None = None
+        #: True while a draining loop hands its lanes to a fresh one (issue #2495).
+        self._handing_off = False
+
+
+__all__ = ["RunState"]

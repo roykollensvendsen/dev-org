@@ -11,8 +11,9 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 ## What is here
 
 - `__init__.py`: re-exports the names other modules import, and nothing else.
-- `loop.py`: `BoardLoop`, made of the five classes below: one look, the pause
-  between looks, and how a run begins and ends.
+- `loop.py`: `BoardLoop`, made of the six classes below: what the caller hands
+  in, one look, the pause between looks, and how a run begins and ends.
+- `run_state.py`: what the loop remembers during a run, and its starting values.
 - `selection.py`: which issue is picked, and the reason every other one waits.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
 - `lanes.py`: starts a delivery on a lane, frees the lane, and empties the
@@ -43,8 +44,9 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - Never start an issue twice: `_started` and the live sessions guard this.
 - Never let a failed delivery or caller's step stop the loop: write an event.
 - `run_once` delivers without a lane: change it together with `_start_lane`.
-- A new failure reason goes in `policy.py`. `loop.py` is almost at the 800-line
-  limit, so put new code in the file that owns the decision.
+- A new failure reason goes in `policy.py`, and a new value the loop remembers
+  in `run_state.py`. `loop.py` is long: put code in the file that owns the decision.
+- Explain a new argument in the text of the `BoardLoop` class.
 
 ## What it may use
 
