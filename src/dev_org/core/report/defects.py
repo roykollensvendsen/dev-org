@@ -291,31 +291,42 @@ def record_step_in_defects(
     list is saved; this function only names the sources. Returns how many
     defects it recorded.
     """
-    count = 0
-    for record in records:
-        event_type = record.event_type
-        if event_type == "operator.said":
-            recorder.record_operator_step_in(
-                needed=str(record.payload.get("text") or record.text or "the operator said something"),
-                issue=record.issue,
-                attempt=record.attempt,
-            )
-            count += 1
-        elif event_type == "operator.answered" and record.payload.get("kind") != "approval":
-            if record.issue is not None:
-                recorder.record_operator_step_in(
-                    needed=str(record.payload.get("text") or record.text or "the operator answered"),
-                    issue=record.issue,
-                    attempt=record.attempt,
-                )
-                count += 1
-        elif event_type == "operator.asked" and _asks_for_old_source(record):
-            recorder.record_builder_old_source(
-                needed="the old source",
-                found_by=f"a builder asked on #{record.issue}, attempt {record.attempt}",
-            )
-            count += 1
-    return count
+    return sum(_record_step_in(record, recorder) for record in records)
+
+
+def _record_step_in(record: LogRecord, recorder: DefectRecorder) -> bool:
+    """Record the one defect this record gives, if any, and say whether it gave one."""
+    if record.event_type == "operator.said":
+        _record_operator_words(record, recorder, otherwise="the operator said something")
+        return True
+    if _is_step_in_answer(record):
+        _record_operator_words(record, recorder, otherwise="the operator answered")
+        return True
+    if record.event_type == "operator.asked" and _asks_for_old_source(record):
+        recorder.record_builder_old_source(
+            needed="the old source",
+            found_by=f"a builder asked on #{record.issue}, attempt {record.attempt}",
+        )
+        return True
+    return False
+
+
+def _is_step_in_answer(record: LogRecord) -> bool:
+    """Whether the record is an answer on an issue that is not an approval (GEN-R25)."""
+    return (
+        record.event_type == "operator.answered"
+        and record.payload.get("kind") != "approval"
+        and record.issue is not None
+    )
+
+
+def _record_operator_words(record: LogRecord, recorder: DefectRecorder, *, otherwise: str) -> None:
+    """Record the operator's words as one defect, or ``otherwise`` when the record has none."""
+    recorder.record_operator_step_in(
+        needed=str(record.payload.get("text") or record.text or otherwise),
+        issue=record.issue,
+        attempt=record.attempt,
+    )
 
 
 _OLD_SOURCE_WORDS = ("old source", "old repository", "the old repo")
