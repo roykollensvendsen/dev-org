@@ -21,7 +21,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_time, gh_auth, hub_facts, settings
-from dev_org.attempts import dispatch, trajrl_place
+from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
 from dev_org.attempts.records import _issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
@@ -173,12 +173,8 @@ def _choose_place(run: _Run) -> None:
     named = getattr(run.args, "place", None)
     if not named or named == "local":
         return
-    reason = ""
-    if named != trajrl_place.NAME:
-        reason = f"unknown place {named!r}; expected local or {trajrl_place.NAME}"
-    elif run.node_id and run.node_id != "local":
-        reason = f"--place {named} and --node {run.node_id} name two places; give one"
-    else:
+    reason = _place_conflict(named, run.node_id)
+    if not reason:
         table = settings.settings_table(named)
         try:
             run.place = trajrl_place.open_place(table, engine=run.engine_choice, model=run.model or "")
@@ -186,6 +182,55 @@ def _choose_place(run: _Run) -> None:
             reason = str(refusal)
     if reason:
         raise _fail(run.seams, run.args, run.external_id, f"{reason}; nothing runs locally instead")
+
+
+def _place_conflict(named: str, node_id: str | None) -> str:
+    """Why ``--place`` cannot name this place, or nothing when it can."""
+    if named != trajrl_place.NAME:
+        return f"unknown place {named!r}; expected local or {trajrl_place.NAME}"
+    if node_id and node_id != "local":
+        return f"--place {named} and --node {node_id} name two places; give one"
+    return ""
+
+
+def place_checks(
+    seams: types.ModuleType, args: argparse.Namespace, *, external_id: str
+) -> list[trajrl_checks.Check]:
+    """Every check a real run makes before it rents ``--place``, each with its result (issue #2853).
+
+    It starts nothing and writes nothing; without a rented place there is
+    nothing to check.
+    """
+    named = getattr(args, "place", None)
+    if not named or named == "local":
+        return []
+    model = getattr(args, "model", None) or seams._engine_model() or ""
+
+    def place() -> str:
+        conflict = _place_conflict(named, getattr(args, "node", None))
+        if conflict:
+            raise trajrl_place.PlaceRefused(conflict)
+        return str(named)
+
+    def engine_key() -> str:
+        key = seams._resolve_engine_key(model)
+        if key is None or key.value is None:
+            reason = getattr(key, "reason", None) or f"no usable key for {model!r} in {settings.KEYS_FILE}"
+            raise trajrl_place.PlaceRefused(reason)
+        return str(key.name)
+
+    def engine_s() -> int:
+        trace = seams.CONFIG_DIR / "follow.jsonl"
+        return int(attempt_time.for_issue(seams._load_limits(), trace, external_id))
+
+    asked = trajrl_checks.Asked(
+        table=settings.settings_table(trajrl_place.NAME),
+        engine=seams.engine_settings.engine_setting(args),
+        model=model,
+        journal=seams._durable_operation_journal(),
+        engine_s=engine_s,
+    )
+    return trajrl_checks.before_renting(asked, first=(("engine key", engine_key), ("place", place)))
 
 
 def _placed_engine(run: _Run, place: trajrl_place.Place, board: Any) -> Any:
