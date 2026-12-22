@@ -24,9 +24,24 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
 DURATIONS = ROOT / ".test_durations"
 LIMIT_SECONDS = 60.0
-# Today's sum, 610.5 s recorded at a load average near 20 (22 December), rounded
-# up. Lower it when the view's tests get faster; never raise it.
-CEILING_SECONDS = 620.0
+# Today's sum, 481.3 s, rounded up; the entries issue #2713 changed were recorded
+# at a load average of 22 to 29 (22 December). Lower it when the view's tests get
+# faster; never raise it.
+CEILING_SECONDS = 490.0
+
+
+# The two walks that were slowest until issue #2713: 80.6 s and 60.6 s, 141 s together.
+SLOWEST_WALKS = (
+    (
+        "src/dev_org/tui/tests/test_top_key_timing.py::"
+        "test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second"
+    ),
+    (
+        "src/dev_org/tui/tests/test_tui_quality_modules.py::"
+        "test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second"
+    ),
+)
+WALKS_LIMIT_SECONDS = 40.0
 
 
 def view_test_folders(module_file: Path = MODULE) -> list[str]:
@@ -79,6 +94,14 @@ def test_the_views_own_tests_stay_under_todays_ceiling() -> None:
     assert message is None, message
 
 
+def test_the_two_slowest_key_walks_stay_under_forty_seconds() -> None:
+    """Issue #2713: a lookup by name, so a renamed walk fails here rather than going unwatched."""
+    recorded = recorded_view_durations()
+    walks = {name: recorded[name] for name in SLOWEST_WALKS}
+    message = over_limit_message(walks, WALKS_LIMIT_SECONDS)
+    assert message is None, message
+
+
 @pytest.mark.xfail(strict=True, reason="the view's tests sum to far over 60 s today (issue #2446)")
 def test_the_views_own_tests_recorded_durations_stay_below_the_limit() -> None:
     message = over_limit_message(recorded_view_durations())
@@ -106,6 +129,13 @@ def test_the_views_guide_records_both_measured_times_with_their_commits() -> Non
     guide = " ".join((ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split())
     for mode in ("-n 0", "-n auto"):
         assert re.search(rf"\d+ s with `{mode}` at commit [0-9a-f]{{7,}}", guide), mode
+
+
+def test_the_views_guide_says_where_the_slowest_walks_spent_their_time() -> None:
+    """Issue #2713: the guide gives a measured time for each part of the two walks."""
+    guide = " ".join((ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split())
+    for part in ("writing the trace", "reading it", "opening the view", "a round of keys", "fixed pauses"):
+        assert re.search(rf"{part} \d+\.\d s", guide), part
 
 
 def test_a_quick_suite_passes() -> None:
