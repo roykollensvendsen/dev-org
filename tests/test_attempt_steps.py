@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.attempts import run, steps
-from dev_org.attempts.steps import _STEP_WRITERS, _priority, _start_once_seamed
+from dev_org.attempts.steps import _STEP_WRITERS, _priority, start_once_seamed
 from dev_org.commands import stop_issue
 from dev_org.commands.deliver import deliver
 from dev_org.core.log import LOG_DIR_ENV, make_record
@@ -25,15 +25,15 @@ if TYPE_CHECKING:
 
 TESTS = pathlib.Path(__file__).parent
 #: A test that still patches a moved step on the service.
-_PATCHED_ON_SERVICE = re.compile(r"service\._start_attempt|service\._advance_")
-MOVED = ("_start_once_seamed", "_start_attempt", "_advance_attempt", "_advance_engine")
+_PATCHED_ON_SERVICE = re.compile(r"service\._start_attempt|service\._?advance_")
+MOVED = ("start_once_seamed", "_start_attempt", "_advance_attempt", "_advance_engine")
 
 
 def test_the_seamed_steps_live_in_the_attempts_module() -> None:
     for name in MOVED:
         assert getattr(steps, name).__module__ == "dev_org.attempts.steps"
     # The service only calls the look; the steps under it are not its own.
-    assert vars(service)["_start_once_seamed"] is _start_once_seamed
+    assert vars(service)["start_once_seamed"] is start_once_seamed
     assert not any(hasattr(service, name) for name in MOVED[1:])
 
 

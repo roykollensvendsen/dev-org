@@ -36,12 +36,9 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.attempts import run as _run
-from dev_org.attempts.finish import _advance_checking, _finish_attempt
-from dev_org.attempts.records import (
-    _issue_records,
-    _load_attempts,
-)
-from dev_org.attempts.steps import SeamedLook, Seams, _start_once_seamed
+from dev_org.attempts.finish import advance_checking, finish_attempt
+from dev_org.attempts.records import issue_records, load_attempts
+from dev_org.attempts.steps import SeamedLook, Seams, start_once_seamed
 from dev_org.core.board import (
     BoardIssue,
     eligible,
@@ -149,13 +146,13 @@ _RUN_SEAMS = (
     GatewayService,
     PUSH_FAILED,
     _apply_tmux_view,
-    _issue_records,
     _load_limits,
     _record_session_start,
     attempt_tmp_path,
     default_workspace,
     default_worktrees_root,
     ensure_delivery_workspace,
+    issue_records,
     log_store,
     make_policy,
 )
@@ -657,10 +654,10 @@ def _look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> S
     github = GitHubDirAdapter(github_dir, clock)
 
     def finish(number: str, state: dict[str, Any], look: SeamedLook) -> None:
-        _finish_attempt(number, state, look, github=github)
+        finish_attempt(number, state, look, github=github)
 
     def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
-        _advance_checking(number, state, look, board=board, github=github)
+        advance_checking(number, state, look, board=board, github=github)
 
     return Seams(
         board=board,
@@ -676,12 +673,12 @@ def _look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> S
 
 def _seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, script: str) -> int:
     """One seamed look with the board folder, the GitHub folder and the engine script."""
-    return _start_once_seamed(args, _look_seams(Clock(), board_dir, github_dir, script))
+    return start_once_seamed(args, _look_seams(Clock(), board_dir, github_dir, script))
 
 
 #: The attempt parts loop control's start, restart and update run (issue
 #: #2493): the service hands them in, so loop control never imports attempts.
-ATTEMPT_PARTS = AttemptParts(load=_load_attempts, look=_seamed_look)
+ATTEMPT_PARTS = AttemptParts(load=load_attempts, look=_seamed_look)
 
 
 __all__ = [

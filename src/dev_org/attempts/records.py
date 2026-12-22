@@ -47,7 +47,7 @@ def _seam_state_dir() -> pathlib.Path:
     return forms.state_dir()
 
 
-def _issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
+def issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
     """An issue's log records, newest last, with no store when no issue is named.
 
     A log that cannot be read is no follow, so any failure reads as no records.
@@ -76,7 +76,7 @@ def _duration_s(started_iso: str, until: datetime) -> int:
     return max(0, int((until - started).total_seconds()))
 
 
-def _load_attempts(state_dir: pathlib.Path) -> dict[str, dict[str, Any]]:
+def load_attempts(state_dir: pathlib.Path) -> dict[str, dict[str, Any]]:
     """The deliveries this state folder says are in flight, by issue number."""
     path = state_dir / "attempts.json"
     if not path.is_file():

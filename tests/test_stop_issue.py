@@ -34,7 +34,7 @@ def _store(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> dict[str,
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(stop_issue, "_seam_state_dir", lambda: tmp_path)
-    monkeypatch.setattr(stop_issue, "_load_attempts", lambda _place: attempts)
+    monkeypatch.setattr(stop_issue, "load_attempts", lambda _place: attempts)
     monkeypatch.setattr(stop_issue, "_save_attempts", lambda _place, data: saved.append(data))
     monkeypatch.setattr(stop_issue, "FileLogStore", _FakeLog)
     monkeypatch.delenv(stop_issue.BOARD_DIR_ENV, raising=False)

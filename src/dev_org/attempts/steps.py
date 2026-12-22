@@ -24,13 +24,13 @@ from dev_org.attempts.records import (
     _delivery_branch_for,
     _duration_s,
     _git_bin,
-    _load_attempts,
     _PrFinder,
     _save_attempts,
     _seam_created_store,
     _seam_state_dir,
     _seamed_issues,
     _utc_ts,
+    load_attempts,
 )
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_error import DeliveryError
@@ -121,7 +121,7 @@ class SeamedLook:
     created: _CreatedStore
 
 
-def _start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
+def start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
     """One look through the seams: the story's whole, end to end (BOARD-R27)."""
     now = seams.clock()
     state_dir = _seam_state_dir()
@@ -129,7 +129,7 @@ def _start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
     log = FileLogStore(log_place, clock=seams.clock)
     project = seams.board.project_name() or "example/shop"
     workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
-    attempts = _load_attempts(state_dir)
+    attempts = load_attempts(state_dir)
 
     def emit(
         event_type: str,

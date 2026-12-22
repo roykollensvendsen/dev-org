@@ -46,7 +46,7 @@ def test_loop_control_never_imports_the_attempts() -> None:
 
 def test_the_rule_catches_an_attempts_import(tmp_path: pathlib.Path) -> None:
     (tmp_path / "start.py").write_text(
-        "from dev_org.attempts.records import _load_attempts\n", encoding="utf-8"
+        "from dev_org.attempts.records import load_attempts\n", encoding="utf-8"
     )
     (tmp_path / "other.py").write_text(
         "import dev_org.attempts\nfrom dev_org import attempts\n", encoding="utf-8"

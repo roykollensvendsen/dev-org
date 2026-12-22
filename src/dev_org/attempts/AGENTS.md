@@ -39,7 +39,7 @@ Live, all driven by `run_delivery` in `run.py`:
 4. Record the start and deliver. The runner in `core/delivery` opens the pull
    request; the merge step in `core/merge` merges it later.
 
-Seamed, one look at a time, from `_start_once_seamed` in `steps.py`:
+Seamed, one look at a time, from `start_once_seamed` in `steps.py`:
 
 1. Load the stored attempts (`records.py`) and move each on by its phase.
 2. Phase `engine`: play the due steps; the last one pushes and opens the pull
