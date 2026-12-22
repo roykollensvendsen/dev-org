@@ -153,16 +153,28 @@ def _session_id_for_attempt(events: list[Event], task_id: str, attempt_id: str |
     with it, events not tagged with that run identity are skipped, so a prior
     attempt's own session can be selected even after a later one exists.
     """
+    found = _newest_session(events, task_id, attempt_id)
+    return found[1] if found else None
+
+
+def _newest_session(events: list[Event], task_id: str, attempt_id: str | None) -> tuple[Event, str] | None:
+    """The newest matching ``session.started`` event that names an engine session, with that id."""
     for event in reversed(events):
         if event.event_type != "session.started" or event.task_id != task_id:
             continue
         if attempt_id and event.attempt_id != attempt_id:
             continue
-        payload = event.payload if isinstance(event.payload, dict) else {}
-        session_id = payload.get("engine_session_id")
-        if isinstance(session_id, str) and session_id:
-            return session_id
+        session_id = _engine_session_id(event)
+        if session_id:
+            return event, session_id
     return None
+
+
+def _engine_session_id(event: Event) -> str | None:
+    """The engine session id the event carries; None when it is missing, empty, or not text."""
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    session_id = payload.get("engine_session_id")
+    return session_id if isinstance(session_id, str) and session_id else None
 
 
 def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dict[str, object] | None:
@@ -177,25 +189,16 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
     considered, so a prior attempt's own session and scope can be selected
     (issue #193), the same rule ``_session_id_for_attempt`` applies.
     """
-    events = durable_events()
-    if not events:
+    found = _newest_session(durable_events() or [], task_id, attempt_id)
+    if found is None:
         return None
-    for event in reversed(events):
-        if event.event_type != "session.started" or event.task_id != task_id:
-            continue
-        if attempt_id and event.attempt_id != attempt_id:
-            continue
-        payload = event.payload if isinstance(event.payload, dict) else {}
-        session_id = payload.get("engine_session_id")
-        if not (isinstance(session_id, str) and session_id):
-            continue
-        return {
-            "session_id": session_id,
-            "engine": event.source or "acp",
-            "organization_id": event.organization_id,
-            "project_id": event.project_id,
-        }
-    return None
+    event, session_id = found
+    return {
+        "session_id": session_id,
+        "engine": event.source or "acp",
+        "organization_id": event.organization_id,
+        "project_id": event.project_id,
+    }
 
 
 def _operator_scope(args: argparse.Namespace, *, verb: str) -> PrincipalContext:

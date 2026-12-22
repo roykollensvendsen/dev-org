@@ -8,12 +8,18 @@ relies on that answer. These tests pin which record is chosen.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from dev_org import steer
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
 from dev_org.state.models import Event
 from dev_org.steer import _session_record_for_task
+
+#: The measured package, as ``dev-org quality`` measures it.
+PACKAGE = Path(__file__).parent.parent / "src" / "dev_org"
 
 TASK = "t-GH-1"
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -96,3 +102,11 @@ def test_an_empty_or_unreadable_log_gives_no_record(
 ) -> None:
     _log(monkeypatch, events)
     assert _session_record_for_task(TASK) is None
+
+
+def test_no_function_that_guards_steering_is_too_complex() -> None:
+    """The ``steer`` module keeps the limit of 10, measured as ``dev-org quality`` does."""
+    doc = quality.measure(PACKAGE, adapter=PythonAdapter())
+    (row,) = [m for m in doc["modules"] if m["module"] == "steer"]
+    assert row["functions"] > 0
+    assert row["complex"]["over_10"] == []
