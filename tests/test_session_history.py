@@ -9,20 +9,23 @@ database file. Nothing here ever connects to the engine through ACP.
 
 from __future__ import annotations
 
+import ast
 import json
 import pathlib
+import re
 import sqlite3
 from datetime import UTC, datetime
 
+from dev_org import service
+from dev_org.agents import session_history, session_store
 from dev_org.agents.redaction import redact
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
-    SqliteSessionStore,
-    opencode_store_path,
     transcript_entries,
     transcript_supported,
 )
+from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -69,6 +72,41 @@ def _msg(message_id: str, mtype: str, **data: object) -> dict[str, object]:
 def _part(message_id: str, ptype: str, **data: object) -> dict[str, object]:
     """One part row as the store returns it."""
     return {"message_id": message_id, "type": ptype, "data": json.dumps(data)}
+
+
+def _imported_modules(source: str) -> set[str]:
+    """Every module a source file imports, by its top-level name."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            found.add(str(node.module).split(".")[0])
+    return found
+
+
+def test_only_the_session_store_opens_the_engine_database() -> None:
+    """The transcript never touches SQLite; the store file holds the reading, and the service uses it."""
+    history = pathlib.Path(session_history.__file__).read_text(encoding="utf-8")
+    store = pathlib.Path(session_store.__file__).read_text(encoding="utf-8")
+
+    assert "sqlite3" not in _imported_modules(history)
+    assert "sqlite3" in _imported_modules(store)
+    moved = {"SessionReads", "SqliteSessionStore", "opencode_store_path", "opencode_session_store"}
+    assert set(session_store.__all__) == moved
+    assert {getattr(session_store, name).__module__ for name in moved} == {"dev_org.agents.session_store"}
+    assert service.opencode_session_store is session_store.opencode_session_store
+
+
+def test_the_guide_gives_the_reading_and_the_showing_one_line_each() -> None:
+    """The folder's guide names both files, each with a job of its own."""
+    guide = (ROOT / "src/dev_org/agents/AGENTS.md").read_text(encoding="utf-8")
+
+    jobs = dict(re.findall(r"^- `(session_store|session_history)\.py`: (.+)$", guide, re.MULTILINE))
+
+    assert "database" in jobs["session_store"]
+    assert "transcript" in jobs["session_history"]
+    assert "database" not in jobs["session_history"]
 
 
 def test_an_unknown_session_renders_one_honest_line() -> None:
