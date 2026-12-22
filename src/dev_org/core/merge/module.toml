@@ -3,6 +3,7 @@
 # conflicted pull request is repaired, and the service that arms merges.
 # partial_release.py releases a stale partial draft for the service; it uses
 # dev_org.core.green_draft and dev_org.core.red_pr_sweep (issue #2079).
+# review_ask.py tells the owner the risk class with dev_org.core.risk (issue #2975).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
@@ -18,6 +19,7 @@ uses = [
     "dev_org.core.merge_pass",
     "dev_org.core.red_pr_sweep",
     "dev_org.core.review_facts",
+    "dev_org.core.risk",
     "dev_org.core.stale_review",
     "dev_org.gateway:gateway@1",
     "dev_org.policy.engine",
