@@ -17,18 +17,29 @@ as unknown rather than fabricated.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.core.work_view import STALE_AFTER, WorkView
+from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import CiWaitCondition
-    from dev_org.state.store import Store
+    from dev_org.state.models import CiWaitCondition, Event
 
 #: A clock the caller hands in: called with nothing, it returns the current time.
 type Now = Callable[[], datetime]
+
+
+class DelayRecords(WorkRecords, Protocol):
+    """The records the delay explanation reads: the work overview's, and what a task waits on."""
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        """Return every event recorded for a task, in order."""
+        ...
+
+    def get_wait_condition(self, task_id: str) -> CiWaitCondition | None:
+        """Return the stored wait condition for a task, or None."""
+        ...
 
 
 def _wall_clock() -> datetime:
@@ -76,11 +87,11 @@ class QueueInsight:
     def __init__(
         self,
         *,
-        store: Store,
+        store: DelayRecords,
         now: datetime | None = None,
         clock: Now | None = None,
     ) -> None:
-        """Bind the insight to the authoritative store and a clock (injectable).
+        """Bind the insight to the records it reads and a clock (injectable).
 
         ``now`` pins one instant; ``clock`` is read afresh on every call, so a
         long-lived service never answers from the time it was built. With
@@ -147,7 +158,7 @@ class QueueInsight:
 
         The insight reuses the same view the follow command reads, so a delay
         reason and the follow output cannot disagree about the facts; the
-        source is the shared WorkView over the same Store.
+        source is the shared WorkView over the same records.
         """
         for row in self._view.snapshot():
             if row["task_id"] == task_id:
@@ -165,4 +176,4 @@ class QueueInsight:
         }
 
 
-__all__ = ["Now", "QueueInsight"]
+__all__ = ["DelayRecords", "Now", "QueueInsight"]
