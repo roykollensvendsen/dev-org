@@ -25,6 +25,7 @@ def test_the_journal_declares_its_uses_and_keeps_to_them() -> None:
     modules = module_map.read_modules(SRC)
     journal = next(module for module in modules if module.name == NAME)
     assert journal.folder == LOG
+    assert journal.uses, "the journal's module.toml lists no uses"
     assert [use.module for use in journal.uses] == [
         "dev_org.core.log_catalogue",
         "dev_org.state.forms",
