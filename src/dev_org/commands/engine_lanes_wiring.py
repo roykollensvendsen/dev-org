@@ -195,12 +195,12 @@ class WiredLanes:
         return None if name == HUB_LANE else name
 
     def args_for(self, args: argparse.Namespace, issue: BoardIssue) -> argparse.Namespace:
-        """The delivery's arguments, naming the rented machine when its lane is on one."""
-        room = None if self.rented is None else self.rented.room_of(str(issue.external_id))
-        return args if room is None else argparse.Namespace(**{**vars(args), "rented": room})
+        """The delivery's arguments, with ``--place`` named when its lane is on a rented place."""
+        place = None if self.rented is None else self.rented.place_of(str(issue.external_id))
+        return args if place is None else argparse.Namespace(**{**vars(args), "place": place})
 
     def releasing[R](self, deliver: Callable[[BoardIssue], R]) -> Callable[[BoardIssue], R]:
-        """``deliver`` giving back the issue's room, on the hub or a machine, when it ends."""
+        """``deliver`` giving back the issue's room, on the hub or a rented place, when it ends."""
         rented = self.rented
         if rented is None:
             return deliver
@@ -221,18 +221,6 @@ class WiredLanes:
     def places(self, hub: Callable[[], Places], held: Callable[[], Sized]) -> Callable[[], Places]:
         """The loop's places: the hub's, plus the rented lanes when there are any."""
         return hub if self.rented is None else self.rented.with_places(hub, held)
-
-    def ticking(self, tick: Callable[[], None]) -> Callable[[], None]:
-        """The loop's tick, also giving back idle machines."""
-        return tick if self.rented is None else self.rented.ticking(tick)
-
-    def closing[R](self, run: Callable[[], R]) -> R:
-        """Run the loop, and give back every rented machine however it ends."""
-        try:
-            return run()
-        finally:
-            if self.rented is not None:
-                self.rented.close()
 
 
 def from_settings(

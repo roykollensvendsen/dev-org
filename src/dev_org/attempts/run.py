@@ -223,14 +223,20 @@ def place_checks(
         trace = seams.CONFIG_DIR / "follow.jsonl"
         return int(attempt_time.for_issue(seams._load_limits(), trace, external_id))
 
+    journal = seams._durable_operation_journal()
     asked = trajrl_checks.Asked(
         table=settings.settings_table(trajrl_place.NAME),
         engine=seams.engine_settings.engine_setting(args),
         model=model,
-        journal=seams._durable_operation_journal(),
+        journal=journal,
         engine_s=engine_s,
     )
-    return trajrl_checks.before_renting(asked, first=(("engine key", engine_key), ("place", place)))
+    try:
+        return trajrl_checks.before_renting(asked, first=(("engine key", engine_key), ("place", place)))
+    finally:  # The loop asks at every look, so no look may leave a database connection open.
+        connection = getattr(getattr(journal, "store", None), "conn", None)
+        if connection is not None:
+            connection.close()
 
 
 def _placed_engine(run: _Run, place: trajrl_place.Place, board: Any) -> Any:
@@ -287,11 +293,6 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     ambient credential (ADR-DEV-039). A node that cannot be dispatched
     releases the lease and ends the run, never runs locally instead.
     """
-    # A lane on a rented place brings the machine its engine works on (issue #2575).
-    rented = getattr(run.args, "rented", None)
-    if rented is not None:
-        run.node_id = rented.node
-        return rented.engine()
     seams = run.seams
     own_login = run.engine_spec.own_login
     engine = run.engine_spec.build(
@@ -366,7 +367,7 @@ def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
         "model": run.model,
         # The run token that fences the lease is the attempt's own id.
         "attempt_id": f"a-{task_id}-{run.run_token}",
-        "node": run.node_id or "local",
+        "node": trajrl_place.NAME if run.place else run.node_id or "local",
     }
     if durable_sink is not None:
         seams.record_session_start(start, durable=durable_sink)

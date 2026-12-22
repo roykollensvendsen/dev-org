@@ -1,10 +1,11 @@
 # ADR-DEV-041: Deliveries on a rented place share its machines, and a pool on the hub owns them
 
-How it is enforced: `tests/test_rented_lanes.py`.
+How it is enforced: not enforceable, because it is superseded by
+[ADR-DEV-042](ADR-DEV-042-each-rented-delivery-has-its-own-machine.md) and the pool is gone.
 
 ## Status
 
-Proposed. The owner decided on 2026-12-21 that lanes are set per place
+Superseded by ADR-DEV-042. It was proposed, never accepted. The owner decided on 2026-12-21 that lanes are set per place
 (issue #2575). How the machines are shared is this delivery's choice, and it
 waits for his review.
 
