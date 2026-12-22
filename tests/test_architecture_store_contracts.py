@@ -70,6 +70,11 @@ def _refusals(src: pathlib.Path) -> list[str]:
     return [_refusal(name, line) for name, line in _holders(src).items() if name not in COMPOSITION_ROOTS]
 
 
+def _needless_roots(src: pathlib.Path) -> list[str]:
+    """The composition roots that do not take the whole ``Store``, so need no exception."""
+    return sorted(COMPOSITION_ROOTS.keys() - _holders(src).keys())
+
+
 def _refusal(name: str, line: int) -> str:
     """What the author of a new holder is told."""
     return (
@@ -127,6 +132,19 @@ def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pa
 def test_only_the_composition_roots_take_the_whole_store() -> None:
     refused = _refusals(SRC)
     assert not refused, "; ".join(refused)
+
+
+def test_a_composition_root_that_was_narrowed_or_removed_is_needless(tmp_path: pathlib.Path) -> None:
+    _write(tmp_path, "service.py", "from dev_org.state.store import Store\n")
+    _write(tmp_path, "mcp/service.py", "from dev_org.state.store import TaskStore\n")
+
+    # The narrowed entry, and the one whose file is gone.
+    assert _needless_roots(tmp_path) == ["mcp/service.py", "rest/service.py"]
+
+
+def test_each_composition_root_still_takes_the_whole_store() -> None:
+    needless = _needless_roots(SRC)
+    assert not needless, f"take these off COMPOSITION_ROOTS, they need no exception: {needless}"
 
 
 def test_each_composition_root_gives_its_reason() -> None:
