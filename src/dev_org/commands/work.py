@@ -49,6 +49,7 @@ from dev_org.core import (
 )
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import (
+    RERUN_HEADS,
     CiHandback,
     dropping_closed_drafts,
     holding_red_drafts,
@@ -564,6 +565,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         source=red_run_source(board),
         give_up=releasing(give_up_on(board), ready_on_ci_round.WAITING.release_handback),
         rerun=rerun_on(board),
+        # The merge step may already have asked for this head's one rerun (issue #3078).
+        rerun_heads=RERUN_HEADS,
         main_failures=main_failures_from(main_logs_on(board)),
         emit=noting(loop.on_event),
         released=same_failure.MEMORY.record,

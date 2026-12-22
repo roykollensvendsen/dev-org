@@ -13,17 +13,27 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import quality_refresh
+from dev_org import quality_refresh, settings
 from dev_org.commands import workspace_round
 from dev_org.core import ready_on_ci_round, stranded_drafts, waiting_conflicts
+from dev_org.core.board import BoardIssue
+from dev_org.core.ci_handback import RERUN_HEADS, CiHandback, main_failures_from
+from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.delivery import default_workspace
 from dev_org.core.delivery.claim import delivery_running
 from dev_org.core.merge import make_merge_policy
 from dev_org.core.merge.conflict_resolve import hand_on_any
 from dev_org.core.merge_timer import MergeTimer
-from dev_org.core.red_pr_sweep import RedPrSweep
+from dev_org.core.quality.deliveries import read_trace
+from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github_ci_handback import red_partials_released_on, red_prs_on
+from dev_org.gateway.github_ci_handback import (
+    main_logs_on,
+    red_partials_released_on,
+    red_prs_on,
+    red_run_source,
+    rerun_on,
+)
 from dev_org.gateway.service import GatewayService
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 
@@ -111,9 +121,30 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         # A PR red only from main is brought up to date, not handed back (issue #2019).
         from_main=red_from_main_on(board),
         update=branch_update_on(board),
-        # A stall the watch opened for a red PR makes the sweep look at once (issue #2645).
-        stalls=lambda: stall_watch.open_stalls(datetime.now(UTC)),
+        # The first rerun waits for no free lane (issue #3078).
+        rerun=first_rerun_on(board, on_event),
+        # A stall the watch opened for a red PR makes the sweep look at once (issue #2645),
+        # and so does a PR it has just seen red, before that is a stall (issue #3078).
+        stalls=lambda: [*stall_watch.open_stalls(datetime.now(UTC)), *stall_watch.seen_red()],
     )
+
+
+def first_rerun_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Callable[[str], bool]:
+    """Ask for the rerun that starts an issue's red-CI hand-back, by the loop step's own rules.
+
+    The loop's step runs only when a lane is free; the merge step runs every
+    two minutes. Both share the heads already rerun, so each is rerun once.
+    """
+    step = CiHandback(
+        source=red_run_source(board),
+        give_up=lambda _red: None,  # only the loop's own step gives up on a pull request
+        rerun=rerun_on(board),
+        main_failures=main_failures_from(main_logs_on(board)),
+        emit=noting(on_event),
+        local_failures=local_failures_on(lambda: read_trace(settings.CONFIG_DIR / "follow.jsonl")),
+        rerun_heads=RERUN_HEADS,
+    )
+    return lambda issue: step.rerun_first(BoardIssue(external_id=f"GH-{issue}", title="", has_open_pr=True))
 
 
 def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool]:

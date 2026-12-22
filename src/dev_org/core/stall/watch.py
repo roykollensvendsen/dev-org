@@ -552,6 +552,11 @@ def open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str,
     return stalls
 
 
+def seen_red(state_path: Path | None = None) -> list[dict[str, object]]:
+    """Each red PR not handed back that the watch remembers, before its limit too (issue #3078)."""
+    return [e for e in _load(_path(state_path)).values() if e.get("rule") == RED_NOT_HANDED_BACK]
+
+
 def _load(path: Path) -> dict[str, dict[str, object]]:
     """The memory; missing or unreadable starts empty."""
     try:

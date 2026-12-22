@@ -65,6 +65,11 @@ MAIN_FAILURE_EVENT = "ci.main_failure"
 FAILED_AGAIN_EVENT = "ci.failed_again"
 
 
+#: Each PR head whose failed jobs were rerun once in this process, shared by the loop's
+#: red-CI step and the merge step's sweep, so neither repeats the other's rerun (issue #3078).
+RERUN_HEADS: set[tuple[str, str]] = set()
+
+
 def failing_tests(log: str) -> tuple[str, ...]:
     """The pytest test ids a job log names as failed, in order, each once (issue #1383)."""
     names: dict[str, None] = {}
@@ -119,10 +124,11 @@ class CiHandback:
     stuck: Callable[[str, str], None] | None = None
     #: The tests the PR's delivery saw fail in its own checks; those skip the rerun (issue #2283).
     local_failures: Callable[[RedRun], Iterable[str]] | None = None
+    #: The heads already rerun once, as ``(pr, head)``; the caller shares one set between steps.
+    rerun_heads: set[tuple[str, str]] = field(default_factory=set)
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
-    _rerun_heads: set[tuple[str, str]] = field(default_factory=set)
 
     def __call__(self, issue: BoardIssue) -> SentBack | None:
         """The hand-back for one issue's red run, or None when there is nothing to do."""
@@ -142,6 +148,17 @@ class CiHandback:
         reran = self._reran(red)  # only a burst-limited rerun raises, so the red run is asked again
         self._handled.add(key)
         return None if reran else self._hand_back(red, issue.external_id)
+
+    def rerun_first(self, issue: BoardIssue) -> bool:
+        """Only the rerun that comes before any hand-back, which needs no free lane (issue #3078).
+
+        A head already rerun, a run that never reached GitHub and a failure
+        that is main's are all left for the full step.
+        """
+        red = self.source(issue)
+        if red is None or (red.pr, red.head_sha) in self.rerun_heads or unreachable(red.log):
+            return False
+        return not self._mains(red) and self._reran(red)
 
     def _mains(self, red: RedRun) -> bool:
         """Whether every test the red run failed also failed on main's latest run."""
@@ -172,7 +189,7 @@ class CiHandback:
         if self.rerun is None:
             return False
         head = (red.pr, red.head_sha)
-        if head in self._rerun_heads:
+        if head in self.rerun_heads:
             self._trace(FAILED_AGAIN_EVENT, red)
             return False
         if self._failed_locally(red):
@@ -184,7 +201,7 @@ class CiHandback:
                 raise  # a burst limit or a lost connection: the red run is asked about again
             self._trace(RERUN_REFUSED_EVENT, red, reason=f"GitHub refused the rerun: {error}")
             return False
-        self._rerun_heads.add(head)
+        self.rerun_heads.add(head)
         self._trace(RERUN_EVENT, red)
         return True
 
@@ -411,6 +428,7 @@ __all__ = [
     "MAIN_FAILURE_EVENT",
     "MAX_TURNS",
     "RERUN_EVENT",
+    "RERUN_HEADS",
     "TAIL_LINES",
     "CiHandback",
     "Continuation",

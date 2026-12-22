@@ -100,6 +100,7 @@ def test_the_work_loops_sweep_reads_the_stall_watch(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(merge_step_wiring, "red_prs_on", lambda _gateway: lambda: list(red))
     monkeypatch.setattr(merge_step_wiring, "red_partials_released_on", lambda _gateway, _running: list)
     monkeypatch.setattr(merge_step_wiring, "red_from_main_on", lambda _gateway: lambda _issue, _pr: False)
+    monkeypatch.setattr(merge_step_wiring, "first_rerun_on", lambda _gateway, _emit: lambda _issue: False)
     events: list[str] = []
     sweep = merge_step_wiring.loop_red_sweep(
         lambda: cast("GitHubAdapter", None), lambda name, _: events.append(name)
@@ -118,5 +119,5 @@ def test_the_work_loops_sweep_reads_the_stall_watch(monkeypatch: pytest.MonkeyPa
     assert events == [SWEPT_EVENT]
 
 
-def test_the_sweep_and_the_stall_watch_name_the_same_rule() -> None:
-    assert red_pr_sweep.STALL_RULE == stall_watch.RED_READY_PR
+def test_the_sweep_and_the_stall_watch_name_the_same_rules() -> None:
+    assert {stall_watch.RED_READY_PR, stall_watch.RED_NOT_HANDED_BACK} == red_pr_sweep.STALL_RULES
