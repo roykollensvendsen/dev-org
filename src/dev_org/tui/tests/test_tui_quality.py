@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 import functools
 import json
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from rich.style import Style
@@ -16,9 +17,12 @@ from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as core_quality
+from dev_org.follow import module_work
 from dev_org.tui import quality_head, screens
+from dev_org.tui.quality import hotspots
 from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import Explain, QualityTab
@@ -27,6 +31,9 @@ from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_key_speed import LIMIT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
+
+if TYPE_CHECKING:
+    from rich.text import Text
 
 PACKAGE = Path(__file__).resolve().parents[2]
 
@@ -479,3 +486,52 @@ def test_the_quality_summary_fits_120_columns() -> None:
         assert all(len(line) <= 120 for line in head.splitlines())
 
     _shown(doc, (120, 40), check)
+
+
+def test_each_hotspot_shows_who_works_on_its_module_once_the_board_answers(monkeypatch: Any) -> None:
+    names = ("claimed", "reviewed", "waiting", "done", "alone")
+    doc = {"modules": [{"module": name, "lines": 100, "over_10": 9 - i} for i, name in enumerate(names)]}
+    work = {
+        "claimed": [{"issue": n, "state": "working", "pr": None} for n in (5, 4, 3)],
+        "reviewed": [{"issue": 6, "state": "pr", "pr": 60}, {"issue": 7, "state": "ready", "pr": None}],
+        "waiting": [{"issue": 8, "state": "ready", "pr": None}],
+        "done": [{"issue": 9, "state": "merged", "pr": 90}],
+    }
+    answered = threading.Event()
+
+    async def kept() -> dict[str, Any]:
+        return dict(doc)
+
+    def board() -> dict[str, Any]:
+        assert answered.wait(30)
+        return work
+
+    # The tab's own reader, with stand-ins for the kept document, the trace, the history and GitHub.
+    monkeypatch.setattr(quality_tab, "read_quality", kept)
+    monkeypatch.setattr(quality_tab, "read_history", list)
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+    monkeypatch.setattr(module_work, "read", board)
+
+    class Host(App[None]):
+        def compose(self) -> ComposeResult:
+            yield QualityTab()
+
+    async def go() -> tuple[list[Text], list[Text]]:
+        host = Host()
+        async with host.run_test(size=(120, 40)) as pilot:
+            tab = host.query_one(QualityTab)
+            table = tab.query_one("#quality_t", DataTable)
+            tab.shown()
+            await _until_read(pilot)
+            tab.action_view(1)
+            assert tab.view == hotspots.VIEW
+            before = [table.get_row_at(i)[-1] for i in range(table.row_count)]
+            answered.set()
+            await host.workers.wait_for_complete()
+            assert table.virtual_size.width <= 120
+            return before, [table.get_row_at(i)[-1] for i in range(table.row_count)]
+
+    before, after = asyncio.run(go())
+    assert [cell.plain for cell in before] == ["?"] * len(names)  # unknown, which is not "nobody"
+    assert [cell.plain for cell in after] == ["▶#5 ▶#4 +1", "PR #60 #7", "#8", "✓#9", "\N{EN DASH}"]
+    assert [str(cell.spans[0].style) for cell in after[:4]] == ["bold yellow", "cyan", "white", "green"]

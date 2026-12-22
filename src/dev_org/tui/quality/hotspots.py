@@ -3,7 +3,8 @@
 Pure functions, no widget, drawn as the approved demo
 ``docs/design/tui-demo/quality_demo.py`` draws its Hotspots view. The order
 is the cleanup groomer's own, ``quality_groom.hotspots``, so the owner sees
-what dev-org cleans next and why.
+what dev-org cleans next and why. The work column is the one of the approved
+draft ``quality_draft.py``: who already works on each module (issue #3096).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any, Literal
 from rich.text import Text
 
 from dev_org.core.quality import groom as quality_groom
+from dev_org.tui.quality import rows as quality_rows
 
 VIEW = "Hotspots"
 #: The history column's header when no history is kept yet.
@@ -32,7 +34,7 @@ COLUMNS = (
     ("tries", 7),
     ("failed", 6),
     ("confl", 5),
-    ("cleanup", 20),
+    ("work", 22),
 )
 NONE = "\N{EN DASH}"
 #: Findings per thousand lines drawn red, and yellow.
@@ -51,7 +53,8 @@ EXPLAIN = (
     "tries    attempts / merged; red when it took four tries or more per merge\n"
     "failed   attempts that ended without a ready pull request\n"
     "confl    conflicts handed back on the module's files\n"
-    "cleanup  the open cleanup issues on the module"
+    "work     the issues on the module: ▶ being worked on now, PR in review, plain ready, ✓ merged\n"
+    "         in the last days; ? until GitHub has answered"
 )
 
 
@@ -80,7 +83,7 @@ def columns(doc: dict[str, Any] | None = None) -> list[tuple[Text, int]]:
 
 
 def _justify(label: str) -> Literal["left", "right"]:
-    return "left" if label in ("module", "cleanup") else "right"
+    return "left" if label in ("module", "work") else "right"
 
 
 def _then(module: str, dens: float, history: dict[str, Any]) -> Text:
@@ -128,12 +131,16 @@ def _density_style(dens: float) -> str:
     return "yellow" if dens >= DENSE_YELLOW else ""
 
 
-def cells(i: int, h: dict[str, Any], history: dict[str, Any] | None = None) -> list[Text]:
-    """One hotspot's row, coloured as the demo colours it."""
+def cells(
+    i: int,
+    h: dict[str, Any],
+    history: dict[str, Any] | None = None,
+    work: dict[str, list[dict[str, Any]]] | None = None,
+) -> list[Text]:
+    """One hotspot's row, coloured as the demo colours it; ``work`` is None until it is read."""
     found = int(h["findings"])
     dens = 1000 * found / max(int(h.get("lines") or 1), 1)
     issues, failed, confl = int(h.get("issues", 0)), int(h.get("failed", 0)), int(h.get("conflicts", 0))
-    cleanups = h.get("cleanups") or []
     return [
         Text(str(i), justify="right"),
         Text(str(h["module"])[:20]),
@@ -145,11 +152,12 @@ def cells(i: int, h: dict[str, Any], history: dict[str, Any] | None = None) -> l
         _tries(h),
         _num(failed, _level(failed, 10)),
         _num(confl, _level(confl, 20)),
-        Text(" ".join(f"#{n}" for n in cleanups) or NONE, style="cyan" if cleanups else "dim"),
+        quality_rows.work_cell(work, str(h["module"])),
     ]
 
 
 def rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
     """Every hotspot's key and cells, worst first."""
     history = doc.get("history_first") or {}
-    return [(str(h["module"]), cells(i, h, history)) for i, h in enumerate(ranked(doc), 1)]
+    work = doc.get("work")
+    return [(str(h["module"]), cells(i, h, history, work)) for i, h in enumerate(ranked(doc), 1)]
