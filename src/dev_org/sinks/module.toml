@@ -14,3 +14,7 @@ uses = [
     "dev_org.settings",
     "dev_org.state",
 ]
+
+# Who looks after the event writers: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
