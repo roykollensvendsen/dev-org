@@ -1,0 +1,55 @@
+# The stored records
+
+Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+
+## What it is for
+
+This folder keeps what dev-org must still know after a restart: its records,
+the stores that hold them, and the paths of its folders. Every other module
+may build on it, so a changed name or field here can reach all of them.
+
+## What is here
+
+- `__init__.py`: the names other modules may import straight from the folder.
+- `models.py`: the shape of each record, such as `Task`, `Attempt` and `Event`.
+- `store.py`: what a store must offer (`Store`, `GraphStore`, `JournalStore`),
+  and `InMemoryStore`, which forgets everything when the process ends.
+- `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
+- `pg_graph.py`: the table of which issue waits on which.
+- `pg_migrations.py`: the numbered changes to the tables after the first ones.
+- `operation_journal.py`: remembers each outside action, such as opening a pull
+  request, so a retry after a restart does not do it twice.
+- `messages.py`: a message inbox in memory that handles each message once.
+- `log_exporter.py`: exports the events with known secrets removed.
+- `backup.py`: backs up and restores the database; `STORE_TABLES` lists its tables.
+- `forms.py`: every folder, file and branch name dev-org keeps, defined once.
+- `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
+- `generations.py`: the installed generations' folders and their record files.
+- `record.py`: checks a generation's record and prints its text; it opens no file.
+
+## How a record is written and read back
+
+1. The caller builds a model from `models.py`, which checks the fields.
+2. `save_task` and the other `save_` methods replace the row with the same ID.
+   `append_event` only adds: the database refuses to delete an event.
+3. `PostgresStore` saves the model as JSON and commits at once. Inside
+   `atomic()` all writes land together or not at all.
+4. `get_task` and the other reads build the model again from that JSON, so a
+   new field needs a default or old rows can no longer be read.
+
+Opening a `PostgresStore` creates missing tables, unless it is `read_only`. A
+later change to a table is a new entry in `MIGRATIONS`; only a call to `migrate`
+applies it. Add a new table to `STORE_TABLES` too.
+
+## What it may use
+
+No other dev-org module: `uses` in `module.toml` is empty, and
+`tests/test_architecture.py` refuses such an import. Let the caller pass in what
+is needed. A new store method goes in the contract and both stores;
+`tests/test_store_contract.py` runs the same checks on each.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-fix-upward-import](../../../skills/dev-org-fix-upward-import/SKILL.md)
+- [dev-org-responsibility-split](../../../skills/dev-org-responsibility-split/SKILL.md)
