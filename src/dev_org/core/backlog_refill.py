@@ -121,6 +121,12 @@ class DraftMend:
 
     issue_for: IssueFor | None = None
     redraft: Redraft | None = None
+    #: Every open issue, also those being delivered, which the loop's list to pick from leaves out.
+    open_issues: tuple[BoardIssue, ...] = ()
+
+    def covering(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> str | None:
+        """The open issue the draft repeats, looked for in ``issues`` when no whole board was given."""
+        return covering_issue(candidate, self.open_issues or issues)
 
     def judge(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> tuple[Candidate, list[str], str]:
         """The draft to judge, its ready-check reasons, and the first draft's fault when sent back.
@@ -247,7 +253,11 @@ def _plan(
         candidate, unready, first = mend.judge(draft, issues)
         if first:
             redrafted.append((candidate, first))
-        why = _unready_words(first, unready) if unready else _blocked(candidate, claims)
+        why = (
+            _unready_words(first, unready)
+            if unready
+            else _blocked(candidate, claims, mend.covering(candidate, issues))
+        )
         if why:
             passed.append((candidate, why))
         else:
@@ -262,11 +272,44 @@ def _plan(
     )
 
 
-def _blocked(candidate: Candidate, claims: _Claims) -> str | None:
-    """Why a draft that passed the ready-check is still not filed, or None; the first claim wins."""
+def _is_test(path: str) -> bool:
+    """Whether a path is a test file; the merge step's own rule sits in a layer this module may not read."""
+    name = path.rsplit("/", 1)[-1]
+    return path.startswith("tests/") or (name.startswith("test_") and name.endswith(".py"))
+
+
+def _plain(files: Iterable[str]) -> frozenset[str]:
+    """The file names without the backticks some issues put around them."""
+    return frozenset(name.strip("`") for name in files)
+
+
+def _repeats(draft: frozenset[str], named: frozenset[str]) -> bool:
+    """Whether an issue naming the files ``named`` already covers a draft naming ``draft``.
+
+    It does when it names every source file of the draft. A shared test file
+    alone is no repeat, unless the draft has no source file and the two lists
+    are the same, as when issue #2989 repeated issue #2985.
+    """
+    sources = frozenset(path for path in draft if not _is_test(path))
+    return sources <= named if sources else draft == named
+
+
+def covering_issue(candidate: Candidate, issues: Iterable[BoardIssue]) -> str | None:
+    """The number of the open delivery issue the draft repeats, or None (issue #3001)."""
+    files = _plain(candidate.files)
+    for issue in issues:
+        if TYPE_DELIVERY_LABEL in issue.labels and _repeats(files, _plain(expected_files(issue.body))):
+            return issue.external_id.removeprefix("GH-")
+    return None
+
+
+def _blocked(candidate: Candidate, claims: _Claims, covering: str | None) -> str | None:
+    """Why a draft that passed the ready-check is still not filed, or None; the first reason wins."""
     held = triage_holds(candidate)
     if held:
         return f"the triage would hold it: {held}"
+    if covering:
+        return f"open issue #{covering} already covers its files"
     return next((f"its files overlap {holder}" for files, holder in claims if candidate.files & files), None)
 
 

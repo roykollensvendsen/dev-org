@@ -6,6 +6,7 @@ from dev_org.core.backlog_refill import (
     REFILL_EVENT,
     Candidate,
     DraftMend,
+    covering_issue,
     free_ready,
     plan_mended,
     plan_refill,
@@ -106,6 +107,45 @@ def test_each_refill_writes_one_event_naming_filed_and_passed_over() -> None:
     assert data["passed_over"] == [
         {"epic": "100", "title": "busy", "why": "its files overlap a delivery in flight"}
     ]
+
+
+def _delivery(number: str, *files: str) -> BoardIssue:
+    """An open delivery issue that is not ready, so only the repeat check can stop a draft."""
+    return BoardIssue(number, f"issue {number}", labels=frozenset({"type:delivery"}), body=_body(*files))
+
+
+def test_a_draft_repeating_an_open_issue_is_not_filed_but_a_shared_test_is() -> None:
+    issues = [_delivery("2958", "src/a.py", "src/b.py", "tests/test_a.py")]
+    repeat = _slice("repeat", "src/a.py", "src/b.py", "tests/test_new_name.py")
+    shared_test = _slice("shared test", "src/c.py", "tests/test_a.py")
+    plan = plan_refill(issues, [repeat, shared_test], lanes=1)
+    assert [c.title for c in plan.chosen] == ["shared test"]
+    assert [c.title for c, _why in plan.passed_over] == ["repeat"]
+
+
+def test_the_event_names_the_open_issue_that_covers_a_draft() -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    plan = plan_refill([_delivery("2958", "src/a.py")], [_slice("repeat", "src/a.py")], lanes=1)
+    assert refill(plan, FakeBoard(), lambda name, data: events.append((name, data))) == []
+    assert events[0][1]["passed_over"] == [
+        {"epic": "100", "title": "repeat", "why": "open issue #2958 already covers its files"}
+    ]
+
+
+def test_a_draft_is_a_repeat_only_when_one_issue_names_all_its_source_files() -> None:
+    draft = _slice("two files", "src/a.py", "src/b.py")
+    apart = [_delivery("1", "src/a.py"), _delivery("2", "src/b.py")]
+    assert covering_issue(draft, apart) is None
+    epic = BoardIssue("3", "epic", labels=frozenset({"type:epic"}), body=draft.body)
+    assert covering_issue(draft, [epic]) is None
+    assert covering_issue(draft, [*apart, _delivery("4", "src/a.py", "src/b.py", "src/c.py")]) == "4"
+    assert covering_issue(draft, [_delivery("5", "`src/a.py`", "`src/b.py`")]) == "5"
+
+
+def test_a_draft_of_tests_alone_repeats_only_an_issue_with_the_same_files() -> None:
+    draft = _slice("guard", "tests/test_guard.py")
+    assert covering_issue(draft, [_delivery("1", "src/a.py", "tests/test_guard.py")]) is None
+    assert covering_issue(draft, [_delivery("2985", "tests/test_guard.py")]) == "2985"
 
 
 def _draft(title: str, depends: str | None, *files: str) -> Candidate:
