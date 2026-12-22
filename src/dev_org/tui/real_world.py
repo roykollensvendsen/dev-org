@@ -56,26 +56,44 @@ def running(
     An issue in ``closed`` is never running; with ``now`` given, neither is one
     whose last event is older than :data:`QUIET_AFTER` unless it is in ``live``.
     """
+    open_, last = _open_deliveries(records)
+    return {
+        number: payload
+        for number, payload in open_.items()
+        if number not in closed and (number in live or not _silent(last.get(number), now))
+    }
+
+
+def _open_deliveries(
+    records: list[dict[str, object]],
+) -> tuple[dict[int, dict[str, object]], dict[int, object]]:
+    """Each delivery started and not ended, by issue number, and when each was last heard from."""
     open_: dict[int, dict[str, object]] = {}
     last: dict[int, object] = {}
     for record in records:
         number = record_issue(record)
         if number is None:
             continue
-        if record.get("event_type") in STARTS:
-            open_[number] = {**_payload(record), "picked_at": record.get("occurred_at")}
-        elif record.get("event_type") == "loop.engine_chosen" and number in open_:
-            open_[number]["engine"] = _payload(record).get("engine")
-        elif record.get("event_type") in ENDS:
-            open_.pop(number, None)
+        _follow(open_, number, record)
         if number in open_ and record.get("event_type") != "loop.skipped":
             last[number] = record.get("occurred_at")
-    for number in list(open_):
-        silent = now is not None and minutes_since(last.get(number), now) > _QUIET_MINUTES
-        quiet = silent and number not in live
-        if number in closed or quiet:
-            del open_[number]
-    return open_
+    return open_, last
+
+
+def _follow(open_: dict[int, dict[str, object]], number: int, record: dict[str, object]) -> None:
+    """Change the open deliveries by one record: a start, the engine chosen, or an end."""
+    kind = record.get("event_type")
+    if kind in STARTS:
+        open_[number] = {**_payload(record), "picked_at": record.get("occurred_at")}
+    elif kind == "loop.engine_chosen" and number in open_:
+        open_[number]["engine"] = _payload(record).get("engine")
+    elif kind in ENDS:
+        open_.pop(number, None)
+
+
+def _silent(when: object, now: datetime | None) -> bool:
+    """Whether a delivery last heard from at ``when`` has been quiet too long; never without ``now``."""
+    return now is not None and minutes_since(when, now) > _QUIET_MINUTES
 
 
 _QUIET_MINUTES = QUIET_AFTER.total_seconds() / 60
@@ -110,6 +128,27 @@ def _priority(payload: dict[str, object]) -> int:
     return int(raw) if raw.isdigit() else 2
 
 
+def _waiting_issue(project: str, number: int, payload: dict[str, object]) -> Issue:
+    """The board's row for an issue the loop passed over, with the reason it gave."""
+    reason = str(payload.get("reason") or "")
+    state = "ready" if board_order.readiness(reason) == "ready" else "waiting"
+    title = str(payload.get("title") or "")
+    return Issue(project, number, title, state, prio=_priority(payload), why=reason)
+
+
+def _running_issue(project: str, number: int, payload: dict[str, object]) -> Issue:
+    """The board's row for an issue a delivery is working on."""
+    return Issue(project, number, str(payload.get("title") or ""), "running", prio=_priority(payload))
+
+
+def _session(project: str, number: int, payload: dict[str, object], now: datetime) -> Session:
+    """The session working on an issue: its lane, its engine and how long it has run."""
+    lane = str(payload.get("lane") or "a")
+    engine = str(payload.get("engine") or "")
+    minutes = minutes_since(payload.get("picked_at"), now)
+    return Session(project, number, "hub", "this machine", lane, engine, minutes=minutes)
+
+
 def build(
     records: list[dict[str, object]],
     *,
@@ -136,37 +175,13 @@ def build(
         project, "hub", "this machine", "", lanes, 0.0, 0.0, "", merged_today(records, now=now, zone=zone)
     )
     world.hubs = [hub]
-    world.issues = []
-    for number, payload in skipped(records).items():
-        if number in busy:
-            continue
-        reason = str(payload.get("reason") or "")
-        world.issues.append(
-            Issue(
-                project,
-                number,
-                str(payload.get("title") or ""),
-                "ready" if board_order.readiness(reason) == "ready" else "waiting",
-                prio=_priority(payload),
-                why=reason,
-            )
-        )
-    world.sessions = []
-    for number, payload in busy.items():
-        title = str(payload.get("title") or "")
-        world.issues.append(Issue(project, number, title, "running", prio=_priority(payload)))
-        lane = str(payload.get("lane") or "a")
-        world.sessions.append(
-            Session(
-                project,
-                number,
-                "hub",
-                "this machine",
-                lane,
-                str(payload.get("engine") or ""),
-                minutes=minutes_since(payload.get("picked_at"), now),
-            )
-        )
+    waiting = [
+        _waiting_issue(project, number, payload)
+        for number, payload in skipped(records).items()
+        if number not in busy
+    ]
+    world.issues = waiting + [_running_issue(project, number, payload) for number, payload in busy.items()]
+    world.sessions = [_session(project, number, payload, now) for number, payload in busy.items()]
     world.idle = {project: 0}
     world.moves = []
     world.events = real_events.events(records, project=project, zone=zone)
