@@ -22,15 +22,18 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
+from dev_org.core.flow.ends import End, end_of, issue_of, moment_of, payload_of
 from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import ready_pr_at
-from dev_org.core.verdicts import SKIPPED_HERE, VerdictKind
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 #: The stall watch's rule for one subject skipped again and again; the merge
 #: pass's own repeated skips share it (issue #1623).
@@ -61,11 +64,6 @@ _REFUSED = re.compile(r"\brefused\b", re.IGNORECASE)
 #: ``[Errno 122] Disk quota exceeded``. The machine stopped that attempt,
 #: not the engine, so it is no early-stop lesson (issue #2015).
 _OS_ERROR = re.compile(r"\[Errno \d+\]")
-
-#: How dev-org ends a delivery whose issue closed or merged meanwhile (issue
-#: #1409). dev-org stopped it, not the engine, so it is no early-stop lesson
-#: either (issue #2638).
-_DONE_ELSEWHERE = re.compile(r"^no new PR for issue #.+; the work stays on its branch$")
 
 
 @dataclass(frozen=True)
@@ -109,96 +107,7 @@ class Diagnosis:
     findings: tuple[Finding, ...] = field(default=())
 
 
-@dataclass(frozen=True)
-class _End:
-    """One ``delivery.ended`` event, read once."""
-
-    issue: int
-    attempt: str
-    at: datetime
-    outcome: str
-    reason: str
-    pr: str | None
-    verdict: str = ""
-    why: tuple[str, ...] = ()
-
-
-def _verdict(payload: Mapping[str, object]) -> tuple[str, tuple[str, ...]]:
-    """The verdict kind that refused the attempt's criteria, and each reason given.
-
-    ``delivery.ended`` lists the criteria left unchecked with the evidence
-    line saying why (issue #1117); a refusal with a reason is a verdict, not
-    an engine that stopped early (issue #1291).
-    """
-    reasons = _unchecked_reasons(payload.get("unchecked_criteria"))
-    if not reasons:
-        return "", ()
-    kinds = Counter(_verdict_of(why) for why in reasons)
-    return kinds.most_common(1)[0][0].replace("_", "-"), reasons
-
-
-def _unchecked_reasons(items: object) -> tuple[str, ...]:
-    """The non-empty reason given for each unchecked criterion; anything not a list of mappings gives none."""
-    entries = items if isinstance(items, list) else []
-    reasons = (str(item.get("why") or "").strip() for item in entries if isinstance(item, Mapping))
-    return tuple(why for why in reasons if why)
-
-
-#: Each evidence line's opening word and the verdict it names; skipped-here is its own (issue #1647).
-_VERDICT_LABELS = (*((kind.label, kind.value) for kind in VerdictKind), (SKIPPED_HERE, "skipped-here"))
-
-
-def _verdict_of(why: str) -> str:
-    """The verdict a reason line opens with, or ``unchecked`` when it opens with none."""
-    return next((value for label, value in _VERDICT_LABELS if why.startswith(label)), "unchecked")
-
-
-def _moment(record: Mapping[str, object]) -> datetime | None:
-    try:
-        return datetime.fromisoformat(str(record.get("occurred_at") or ""))
-    except ValueError:
-        return None
-
-
-def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
-    value = record.get("payload")
-    return value if isinstance(value, Mapping) else {}
-
-
-def _issue(record: Mapping[str, object]) -> int | None:
-    payload = _payload(record)
-    for raw in (payload.get("external_id"), payload.get("issue"), record.get("task_id")):
-        digits = re.sub(r"\D", "", str(raw or ""))
-        if digits:
-            return int(digits)
-    return None
-
-
-def _outcome(payload: Mapping[str, object]) -> str:
-    """How an attempt ended: ``ready``, ``draft``, ``not-started``, ``done-elsewhere`` or ``no-pr``."""
-    if payload.get("step") == "start":
-        return "not-started"
-    if _DONE_ELSEWHERE.search(str(payload.get("reason") or "")):
-        return "done-elsewhere"
-    if payload.get("pr_opened") and not payload.get("draft") and not payload.get("partial"):
-        return "ready"
-    if payload.get("pr_opened"):
-        return "draft"
-    return "no-pr"
-
-
-def _end(record: Mapping[str, object]) -> _End | None:
-    issue, at = _issue(record), _moment(record)
-    if issue is None or at is None:
-        return None
-    payload = _payload(record)
-    attempt = str(record.get("attempt_id") or payload.get("attempt_id") or "")
-    pr = payload.get("pr")
-    reason = str(payload.get("reason") or "")
-    return _End(issue, attempt, at, _outcome(payload), reason, str(pr) if pr else None, *_verdict(payload))
-
-
-def _words(end: _End, last_words: Mapping[str, str]) -> str | None:
+def _words(end: End, last_words: Mapping[str, str]) -> str | None:
     """The transcript's last words for an end, keyed by its attempt or by its issue."""
     return last_words.get(end.attempt) or last_words.get(str(end.issue))
 
@@ -211,17 +120,17 @@ def _merges(records: Iterable[Mapping[str, object]]) -> dict[str, datetime]:
     """Each merged pull request's number and the moment of its first ``pr.merged``."""
     merged: dict[str, datetime] = {}
     for record in _of(records, "pr.merged"):
-        pr, at = str(_payload(record).get("pr") or "").removeprefix("#"), _moment(record)
+        pr, at = str(payload_of(record).get("pr") or "").removeprefix("#"), moment_of(record)
         if pr and at is not None and (pr not in merged or at < merged[pr]):
             merged[pr] = at
     return merged
 
 
 def _in(records: list[Mapping[str, object]], since: datetime, until: datetime) -> list[Mapping[str, object]]:
-    return [r for r in records if (at := _moment(r)) is not None and since <= at <= until]
+    return [r for r in records if (at := moment_of(r)) is not None and since <= at <= until]
 
 
-def _finding(kind: str, summary: str, ends: list[_End], evidence: Mapping[str, object]) -> Finding:
+def _finding(kind: str, summary: str, ends: list[End], evidence: Mapping[str, object]) -> Finding:
     issues = tuple(sorted({end.issue for end in ends}))
     attempts = tuple(end.attempt for end in ends if end.attempt)
     return Finding(kind, summary, issues, attempts, evidence)
@@ -231,13 +140,13 @@ def _starts(records: list[Mapping[str, object]]) -> dict[str, datetime]:
     """The first moment each attempt shows in the trace."""
     first: dict[str, datetime] = {}
     for record in records:
-        attempt, at = str(record.get("attempt_id") or ""), _moment(record)
+        attempt, at = str(record.get("attempt_id") or ""), moment_of(record)
         if attempt and at is not None and (attempt not in first or at < first[attempt]):
             first[attempt] = at
     return first
 
 
-def _durations(records: list[Mapping[str, object]], ends: list[_End]) -> dict[str, int]:
+def _durations(records: list[Mapping[str, object]], ends: list[End]) -> dict[str, int]:
     starts = _starts(records)
     return {e.attempt: int((e.at - starts[e.attempt]).total_seconds()) for e in ends if e.attempt in starts}
 
@@ -245,7 +154,7 @@ def _durations(records: list[Mapping[str, object]], ends: list[_End]) -> dict[st
 def issue_durations(records: Iterable[Mapping[str, object]], issue: int) -> list[int]:
     """How long each unfinished attempt of one issue ran, in seconds, oldest first (issue #1539)."""
     every = list(records)
-    ends = [e for r in _of(every, "delivery.ended") if (e := _end(r)) and e.issue == issue]
+    ends = [e for r in _of(every, "delivery.ended") if (e := end_of(r)) and e.issue == issue]
     unfinished = sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
     durations = _durations(every, unfinished)
     return [durations[e.attempt] for e in unfinished if e.attempt in durations]
@@ -253,7 +162,7 @@ def issue_durations(records: Iterable[Mapping[str, object]], issue: int) -> list
 
 def _step_durations(
     records: list[Mapping[str, object]],
-    ends: list[_End],
+    ends: list[End],
     budget_s: int,
     transcripts: Transcripts,
 ) -> tuple[list[Step], list[Finding]]:
@@ -276,7 +185,7 @@ def _step_durations(
     return [step2, _transcript_step(early, transcripts)], findings
 
 
-def _split_refused(ends: list[_End]) -> tuple[list[_End], list[_End]]:
+def _split_refused(ends: list[End]) -> tuple[list[End], list[End]]:
     """The unfinished ends whose evidence the verdict refused, and the rest.
 
     A refusal is dev-org's own evidence rule whatever the time (issue #2521);
@@ -287,15 +196,15 @@ def _split_refused(ends: list[_End]) -> tuple[list[_End], list[_End]]:
     return refused, [end for end in unfinished if end not in refused]
 
 
-def _split_on_calls(ends: list[_End], calls: Mapping[str, FailedCall]) -> tuple[list[_End], list[_End]]:
+def _split_on_calls(ends: list[End], calls: Mapping[str, FailedCall]) -> tuple[list[End], list[End]]:
     """The unfinished ends a failed model call caused, and every other end."""
     on_a_call = [end for end in ends if end.outcome in {"draft", "no-pr"} and end.attempt in calls]
     return on_a_call, [end for end in ends if end not in on_a_call]
 
 
-def _model_calls(ends: list[_End], calls: Mapping[str, FailedCall]) -> list[Finding]:
+def _model_calls(ends: list[End], calls: Mapping[str, FailedCall]) -> list[Finding]:
     """The ends a failed model call caused: one finding per model and kind of failure (issue #2665)."""
-    by_cause: dict[Cause, list[_End]] = defaultdict(list)
+    by_cause: dict[Cause, list[End]] = defaultdict(list)
     for end in ends:
         by_cause[calls[end.attempt].cause].append(end)
     return [
@@ -314,7 +223,7 @@ def _model_calls(ends: list[_End], calls: Mapping[str, FailedCall]) -> list[Find
     ]
 
 
-def _untimed(unfinished: list[_End]) -> list[Step]:
+def _untimed(unfinished: list[End]) -> list[Step]:
     """Steps 2 and 4 when nothing was timed: clear with no unfinished end, missing when no start is traced."""
     if not unfinished:
         return [
@@ -328,14 +237,14 @@ def _untimed(unfinished: list[_End]) -> list[Step]:
 
 
 def _timed_within(
-    ends: list[_End], durations: Mapping[str, int], *, below: float = float("inf"), at_least: float = 0
-) -> list[_End]:
+    ends: list[End], durations: Mapping[str, int], *, below: float = float("inf"), at_least: float = 0
+) -> list[End]:
     """The timed ends whose run lasted at least ``at_least`` seconds and less than ``below``."""
     return [e for e in ends if e.attempt in durations and at_least <= durations[e.attempt] < below]
 
 
 def _stopped_early(
-    early: list[_End], durations: Mapping[str, int], budget_s: int, last_words: Mapping[str, str]
+    early: list[End], durations: Mapping[str, int], budget_s: int, last_words: Mapping[str, str]
 ) -> list[Finding]:
     """The early ends the engine stopped itself, not a refusing verdict or a machine error."""
     stopped = [e for e in early if not e.verdict and not _OS_ERROR.search(e.reason)]
@@ -351,7 +260,7 @@ def _stopped_early(
     return [_finding("engine-stops-early", summary, stopped, evidence)]
 
 
-def _ran_out_of_time(late: list[_End], durations: Mapping[str, int], budget_s: int) -> list[Finding]:
+def _ran_out_of_time(late: list[End], durations: Mapping[str, int], budget_s: int) -> list[Finding]:
     """The attempts that ran to the engine's time, with how long each ran; none when none did."""
     if not late:
         return []
@@ -376,12 +285,12 @@ REFUSALS = (
 )
 
 
-def _refusals(end: _End) -> tuple[str, ...]:
+def _refusals(end: End) -> tuple[str, ...]:
     """The verdict lines of an end that name a refusal of its evidence."""
     return tuple(why for why in end.why if any(words in why for words in REFUSALS))
 
 
-def _evidence_refused(refused: list[_End]) -> list[Finding]:
+def _evidence_refused(refused: list[End]) -> list[Finding]:
     """Attempts whose evidence the verdict refused, with the lines quoted; none when none were."""
     if not refused:
         return []
@@ -393,9 +302,9 @@ def _evidence_refused(refused: list[_End]) -> list[Finding]:
     return [_finding("evidence-refused", summary, refused, evidence)]
 
 
-def _refused_on_criteria(refused: list[_End]) -> list[Finding]:
+def _refused_on_criteria(refused: list[End]) -> list[Finding]:
     """Attempts ended early on criteria a verdict refused: one finding per verdict kind."""
-    by_kind: dict[str, list[_End]] = defaultdict(list)
+    by_kind: dict[str, list[End]] = defaultdict(list)
     for end in refused:
         by_kind[end.verdict].append(end)
     return [
@@ -413,9 +322,9 @@ def _refused_on_criteria(refused: list[_End]) -> list[Finding]:
     ]
 
 
-def _step_failures(ends: list[_End]) -> list[Finding]:
+def _step_failures(ends: list[End]) -> list[Finding]:
     """Unfinished ends whose reason names a dev-org step: one finding per step and reason (issue #2236)."""
-    by_cause: dict[tuple[str, str], list[_End]] = defaultdict(list)
+    by_cause: dict[tuple[str, str], list[End]] = defaultdict(list)
     causes: list[tuple[str, str]] = []
     for end in sorted(ends, key=lambda e: e.at):
         step = step_of(end.reason) if end.outcome in {"draft", "no-pr"} else None
@@ -448,7 +357,7 @@ def _as_transcripts(last_words: Mapping[str, str] | Transcripts | None) -> Trans
     return Transcripts(last_words or {}, {})
 
 
-def _said(end: _End, transcripts: Transcripts) -> str:
+def _said(end: End, transcripts: Transcripts) -> str:
     """One early end's last words, or the folder where no transcript was found."""
     words = _words(end, transcripts.words)
     if words:
@@ -457,7 +366,7 @@ def _said(end: _End, transcripts: Transcripts) -> str:
     return f"issue #{end.issue}: no transcript at {folder}"
 
 
-def _transcript_step(early: list[_End], transcripts: Transcripts) -> Step:
+def _transcript_step(early: list[End], transcripts: Transcripts) -> Step:
     """Step 4: each early end's last words, or the folder it was looked for in."""
     if not early:
         return Step(4, "transcripts", "clear", "no engine stopped early")
@@ -469,9 +378,9 @@ def _transcript_step(early: list[_End], transcripts: Transcripts) -> Step:
     )
 
 
-def _step_tests(ends: list[_End]) -> tuple[Step, list[Finding]]:
+def _step_tests(ends: list[End]) -> tuple[Step, list[Finding]]:
     """Step 3: one failing test named by several issues' ends."""
-    by_test: dict[str, list[_End]] = defaultdict(list)
+    by_test: dict[str, list[End]] = defaultdict(list)
     for end in ends:
         for name in set(_TEST_NAME.findall(end.reason)):
             by_test[name].append(end)
@@ -499,13 +408,13 @@ def _step_repicks(
     picks = _in(_of(records, "loop.picked"), since, until)
     if not picks:
         return Step(5, "re-picks", "missing", "no pick in the window"), []
-    ends: dict[int, list[_End]] = defaultdict(list)
-    for end in filter(None, map(_end, _of(records, "delivery.ended"))):
+    ends: dict[int, list[End]] = defaultdict(list)
+    for end in filter(None, map(end_of, _of(records, "delivery.ended"))):
         ends[end.issue].append(end)
     merged = _merges(records)
     hits: dict[int, list[str]] = defaultdict(list)
     for pick in picks:
-        issue, at = _issue(pick), _moment(pick)
+        issue, at = issue_of(pick), moment_of(pick)
         if issue is None or at is None:
             continue
         pr = ready_pr_at([(end.at, end.outcome, end.pr) for end in ends.get(issue, [])], at, merged)
@@ -524,7 +433,7 @@ def _step_repicks(
     return Step(5, "re-picks", "found" if findings else "clear", f"{len(picks)} picks read"), findings
 
 
-def _step_guard(ends: list[_End]) -> tuple[Step, list[Finding]]:
+def _step_guard(ends: list[End]) -> tuple[Step, list[Finding]]:
     """Step 6: a guard refusal that ended a delivery instead of being told to the engine."""
     refused = [end for end in ends if end.outcome != "not-started" and _REFUSED.search(end.reason)]
     if not refused:
@@ -545,9 +454,9 @@ def _step_lanes(window: list[Mapping[str, object]]) -> tuple[Step, list[Finding]
     waits = _of(window, "loop.restart_wait")
     if not no_place and not waits:
         return Step(7, "lanes", "clear", "no lane waited for a place or a restart"), []
-    resources = Counter(str(_payload(r).get("resource") or "unknown") for r in no_place)
+    resources = Counter(str(payload_of(r).get("resource") or "unknown") for r in no_place)
     waited = _restart_waited_s(waits)
-    issues = tuple(sorted({i for r in no_place if (i := _issue(r)) is not None}))
+    issues = tuple(sorted({i for r in no_place if (i := issue_of(r)) is not None}))
     evidence = {
         "no_place": len(no_place),
         "resources": dict(resources),
@@ -560,7 +469,7 @@ def _step_lanes(window: list[Mapping[str, object]]) -> tuple[Step, list[Finding]
 
 def _restart_waited_s(waits: list[Mapping[str, object]]) -> int:
     """The seconds lanes waited on restarts; a wait not written as whole seconds counts as none."""
-    written = (str(_payload(r).get("waited_for_s") or "0") for r in waits)
+    written = (str(payload_of(r).get("waited_for_s") or "0") for r in waits)
     return sum(int(seconds) for seconds in written if seconds.isdigit())
 
 
@@ -568,18 +477,18 @@ def _stall_minutes(
     stalled: Mapping[str, object], every: list[Mapping[str, object]], until: datetime
 ) -> tuple[str, str, int]:
     """A stall record's rule, subject, and minutes stalled until it recovered or the window ended."""
-    payload = _payload(stalled)
+    payload = payload_of(stalled)
     rule, subject = str(payload.get("rule") or "unknown"), str(payload.get("subject") or "?")
-    at = _moment(stalled) or until
+    at = moment_of(stalled) or until
     age = payload.get("age_seconds")
     start = at - timedelta(seconds=int(age) if isinstance(age, int) else 0)
     recovered = [
         moment
         for r in _of(every, "flow.unstalled")
-        if (moment := _moment(r)) is not None
+        if (moment := moment_of(r)) is not None
         and at <= moment
-        and _payload(r).get("rule") == rule
-        and _payload(r).get("subject") == subject
+        and payload_of(r).get("rule") == rule
+        and payload_of(r).get("subject") == subject
     ]
     end = min([*recovered, until])
     return rule, subject, max(int((end - start).total_seconds() // 60), 0)
@@ -588,7 +497,11 @@ def _stall_minutes(
 def _passed_over(window: list[Mapping[str, object]], until: datetime) -> dict[str, tuple[str, int]]:
     """Each PR the merge pass passed over for one reason on every pass, with that reason and the minutes."""
     passes = sorted(
-        ((at, str(_payload(r).get("pass") or "")) for r in _of(window, "loop.merge") if (at := _moment(r))),
+        (
+            (at, str(payload_of(r).get("pass") or ""))
+            for r in _of(window, "loop.merge")
+            if (at := moment_of(r))
+        ),
         key=lambda item: item[0],
     )
     if len(passes) < SEVERAL:
@@ -648,7 +561,7 @@ def _step_merge(
     findings = [_rule_finding(rule, lost, skipped) for rule, lost in sorted(minutes.items())]
     findings += [  # the queue's own stalls (issue #1750), with age and records (issue #2202)
         Finding(s.kind, s.summary, (), (), s.evidence, s.subjects, s.minutes)
-        for s in merge_findings(window, until=until, moment=_moment)
+        for s in merge_findings(window, until=until, moment=moment_of)
     ]
     state = "found" if findings else "clear"
     return Step(8, "merge", state, f"{len(findings)} merge-side causes"), findings
@@ -664,7 +577,7 @@ def _lost(finding: Finding, durations: Mapping[str, int]) -> Finding:
     return replace(finding, minutes=seconds // 60)
 
 
-def _step_ends(ends: list[_End], on_a_call: list[_End]) -> Step:
+def _step_ends(ends: list[End], on_a_call: list[End]) -> Step:
     """Step 1: how many attempts ended, and how many of them on a failed model call."""
     if not ends:
         return Step(1, "ends", "missing", "no end in the window")
@@ -690,7 +603,7 @@ def diagnose(
     transcripts = _as_transcripts(last_words)
     every = list(records)
     window = _in(every, since, until)
-    ends = [end for end in map(_end, _of(window, "delivery.ended")) if end is not None]
+    ends = [end for end in map(end_of, _of(window, "delivery.ended")) if end is not None]
     tally = dict(Counter(end.outcome for end in ends))
     if not every:
         missing = tuple(Step(n, "trace", "missing", "the trace has no events") for n in range(1, 9))

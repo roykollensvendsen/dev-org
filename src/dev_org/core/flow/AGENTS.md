@@ -14,7 +14,9 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `rate.py`: merges per hour and the share of drafts, over two hours and over a
   day; the watch that reports a fall and a recovery; the status line.
 - `diagnosis.py`: runs the diagnosis steps over a time window and returns the
-  findings, the most minutes lost first. The three files below feed it.
+  findings, the most minutes lost first. The four files below feed it.
+- `ends.py`: reads one finished attempt out of a trace record; the diagnosis
+  and `core/issue_diagnosis.py` read ends through it, and it judges nothing.
 - `step_failures.py`: tells a failed dev-org step from an engine that stopped.
 - `model_calls.py`: finds the attempts that a failed model call ended.
 - `merge_findings.py`: turns the merge pass's stalls into findings, with their

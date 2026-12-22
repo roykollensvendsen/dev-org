@@ -271,7 +271,8 @@ def open_lessons(issues: Iterable[Mapping[str, object]]) -> dict[str, str]:
     return found
 
 
-def _evidence(finding: Finding) -> str:
+def evidence_json(finding: Finding) -> str:
+    """A finding's evidence as indented JSON, the way a lesson quotes it."""
     return json.dumps(dict(finding.evidence), indent=2, sort_keys=True, default=str)
 
 
@@ -295,7 +296,7 @@ def lesson_body(finding: Finding, diagnosis: Diagnosis) -> str:
         "## Evidence",
         "",
         "```json",
-        _evidence(finding),
+        evidence_json(finding),
         "```",
         "",
         "## Acceptance criteria",
@@ -316,7 +317,7 @@ def comment_body(finding: Finding, diagnosis: Diagnosis) -> str:
     return (
         f"The merge rate fell again ({diagnosis.since.isoformat()} to {diagnosis.until.isoformat()}), "
         f"and this cause showed again: {finding.summary}. {_covers(finding)}\n\n"
-        f"```json\n{_evidence(finding)}\n```\n"
+        f"```json\n{evidence_json(finding)}\n```\n"
     )
 
 
@@ -409,6 +410,7 @@ __all__ = [
     "Response",
     "already_met",
     "comment_body",
+    "evidence_json",
     "expected_files",
     "explained",
     "investigation_prompt",
