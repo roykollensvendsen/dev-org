@@ -47,6 +47,7 @@ class _World:
     board: tuple[BoardIssue, ...] | None
     log: tuple[_Entry, ...] | None = ()
     stopped: bool = False
+    running_loop: bool = False
 
     def open_issues(self, _repo: str) -> list[BoardIssue]:
         """The board, or the failure to read it."""
@@ -94,6 +95,7 @@ _EPICS = (_issue("10", "type:epic"), _issue("11", "type:epic"))
 _NOT_READY = _issue("26")
 _FAR = _issue("27", "ready", waits_on="26")
 _NEAR = _issue("20", "ready", waits_on="21")
+_ASKING = _issue("28", "needs:human")
 
 #: Entries that hold nothing back: an ended attempt, a task off the board, a task with no issue.
 _IDLE = (_Entry("t-GH-23", status="failed", ended=_NOW), _Entry("t-GH-99"), _Entry("tidy-up"))
@@ -116,9 +118,10 @@ _ONLY_FIRST = _picked("21", ", priority 2", "the only ready issue (priority 2)")
 _PAST_THE_RUNNING_ONE = [
     *_picked("23", ", priority 3", "the only ready issue (priority 3)"),
     "",
-    "the other 2 open issues",
+    "the other 3 open issues",
     "  1 in flight   #22",
-    "  1 need you    #25",
+    "  1 waiting     #25, shares files with #22",
+    "  1 need you    #28",
 ]
 
 
@@ -204,13 +207,13 @@ def _still_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             id="the lowest number breaks a tie",
         ),
         pytest.param(
-            _World(board=(_TIED, _SAME_FILE, _LOWER), log=(_Entry("task-1", number="22"), *_IDLE)),
+            _World(board=(_TIED, _SAME_FILE, _LOWER, _ASKING), log=(_Entry("task-1", number="22"), *_IDLE)),
             0,
             _PAST_THE_RUNNING_ONE,
             id="a running delivery holds the same file",
         ),
         pytest.param(
-            _World(board=(_TIED, _SAME_FILE, _LOWER), log=(_Entry("t-GH-22"), *_IDLE)),
+            _World(board=(_TIED, _SAME_FILE, _LOWER, _ASKING), log=(_Entry("t-GH-22"), *_IDLE)),
             0,
             _PAST_THE_RUNNING_ONE,
             id="a running delivery known by its task name",
@@ -220,6 +223,12 @@ def _still_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             0,
             [*_ONLY_FIRST[:-1], "  when: when the loop starts again"],
             id="the loop is stopped",
+        ),
+        pytest.param(
+            _World(board=(_FIRST,), stopped=True, running_loop=True),
+            0,
+            _ONLY_FIRST,
+            id="the loop is draining but another runs and picks",
         ),
         pytest.param(_World(board=(_FIRST,), log=None), 0, _ONLY_FIRST, id="the log cannot be read"),
         pytest.param(
@@ -241,6 +250,7 @@ def test_each_branch_keeps_its_text_and_exit_code(
     monkeypatch.setattr(service, "_fetch_open_issues", world.open_issues)
     monkeypatch.setattr(service, "_durable_store", world.store)
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: world.stopped))
+    monkeypatch.setattr(next_module, "_running_loop", lambda: world.running_loop)
 
     assert cli.main(["next", "--repo", "acme/shop"]) == code
 
