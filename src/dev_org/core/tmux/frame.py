@@ -213,35 +213,49 @@ class DevorgFrame:
         role with a ``window_commands`` entry runs that command in its pane
         (TMUX-R13); a reused initial window is respawned onto it.
         """
-        diagnostics: list[str] = []
         command = self._role_command(role)
-        window_id = self._window_for(role=role)[0]
-        reused = False
+        window_id, reused, diagnostics = self._find_or_make_role_window(role, command)
         if window_id is None:
-            window_id = self._first_unclaimed()
-            reused = window_id is not None
-        if window_id is None:
-            spawned, created = self._spawn_window(role, command)
-            if spawned is None:
-                diagnostics.append(f"{DEVORG}: cannot create the {role} window: {created}")
-            else:
-                window_id = spawned
-        at_index = self._index_of(window_id) if window_id is not None else None
-        if window_id is not None and at_index != index:
+            return diagnostics
+        if self._index_of(window_id) != index:
             diagnostics.extend(self._place_window(window_id, index))
-        if window_id is not None:
-            code, out = self.run(
-                ["tmux", "set-window-option", "-t", window_target(window_id), "@devorg_view", role]
-            )
-            if code != 0:
-                diagnostics.append(f"{DEVORG}: cannot mark {role}: {out.strip()}")
-        if window_id is not None and command is not None and reused:
-            code, out = self.run(
-                ["tmux", "respawn-pane", "-t", f"{window_target(window_id)}.0", "-k", command]
-            )
-            if code != 0:
-                diagnostics.append(f"{DEVORG}: cannot start the {role} view: {out.strip()}")
+        diagnostics.extend(self._mark_role_window(window_id, role))
+        if reused and command is not None:
+            diagnostics.extend(self._start_role_command(window_id, role, command))
         return diagnostics
+
+    def _find_or_make_role_window(self, role: str, command: str | None) -> tuple[str | None, bool, list[str]]:
+        """The window for ``role`` as ``(id, reused, diagnostics)``; the id is None when none could be made.
+
+        ``reused`` is true only for an unclaimed window taken over, whose pane
+        does not run ``command`` yet; a new window starts with it.
+        """
+        window_id = self._window_for(role=role)[0]
+        if window_id is not None:
+            return window_id, False, []
+        window_id = self._first_unclaimed()
+        if window_id is not None:
+            return window_id, True, []
+        window_id, error = self._spawn_window(role, command)
+        if window_id is None:
+            return None, False, [f"{DEVORG}: cannot create the {role} window: {error}"]
+        return window_id, False, []
+
+    def _mark_role_window(self, window_id: str, role: str) -> list[str]:
+        """Claim one window for ``role`` in ``@devorg_view``; return diagnostics."""
+        code, out = self.run(
+            ["tmux", "set-window-option", "-t", window_target(window_id), "@devorg_view", role]
+        )
+        if code != 0:
+            return [f"{DEVORG}: cannot mark {role}: {out.strip()}"]
+        return []
+
+    def _start_role_command(self, window_id: str, role: str, command: str) -> list[str]:
+        """Replace what a reused window's pane runs with ``command``; return diagnostics."""
+        code, out = self.run(["tmux", "respawn-pane", "-t", f"{window_target(window_id)}.0", "-k", command])
+        if code != 0:
+            return [f"{DEVORG}: cannot start the {role} view: {out.strip()}"]
+        return []
 
     def _role_command(self, role: str) -> str | None:
         """The pane command a role window runs, or None for a plain shell."""

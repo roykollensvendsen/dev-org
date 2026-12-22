@@ -5,11 +5,14 @@ A stand-in answers every command, so no real tmux server is ever reached.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.core.tmux import TmuxSessions
+from dev_org.agents.quality_python import complexity
+from dev_org.core.tmux import TmuxSessions, frame
 
 #: The pane command the ``loop`` window runs in these tests.
 VIEW = "dev-org log --follow"
@@ -145,3 +148,11 @@ def test_windows_that_cannot_be_listed_are_made_anew() -> None:
     status = [LIST, LIST, new_status, OWN, LIST, _move("@9", 0), _mark("@9", "status")]
     assert tmux.seen == [*SESSION, *status, *CREATE]
     assert messages == []
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """Finding, marking and starting a window are steps of their own, and every function stays simple."""
+    tree = ast.parse(pathlib.Path(frame.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"_find_or_make_role_window", "_mark_role_window", "_start_role_command"} <= set(found)
+    assert {name: score for name, score in found.items() if score > 10} == {}
