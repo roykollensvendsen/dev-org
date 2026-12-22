@@ -31,6 +31,8 @@ LINES = (
     ("noqa", "switched-off complexity rules", 1),
     ("functions_over_80", "functions over 80 lines", 6),
 )
+#: One line of a chart: its label, its colour, and a value per day, None where it was not measured.
+type Line = tuple[str, int, tuple[float | None, ...]]
 #: The small table's rows under the chart: label, measure and format.
 MEASURES = (
     ("switched-off rules", "noqa", "{:,.0f}"),
@@ -98,28 +100,32 @@ def chart(doc: dict[str, Any], width: int, height: int) -> Text:
     if not points:
         return Text("No history kept yet: the chart starts with the first day measured on main.", style="dim")
     labels = tuple(short(p["day"]) for p in points)
-    series = tuple(tuple(p[key] or 0 for p in points) for key, _, _ in LINES)
-    return drawn(labels, series, (width, height)).copy()
+    lines = tuple((label, colour, tuple(p[key] or 0 for p in points)) for key, label, colour in LINES)
+    title = f"Last {len(labels)} days on main, one commit per day (its last)"
+    return drawn(title, labels, lines, (width, height)).copy()
 
 
 @lru_cache(maxsize=8)
-def drawn(labels: tuple[str, ...], series: tuple[tuple[float, ...], ...], size: tuple[int, int]) -> Text:
-    """The chart of these days' lines at this size, built once.
+def drawn(title: str, labels: tuple[str, ...], lines: tuple[Line, ...], size: tuple[int, int]) -> Text:
+    """The chart of these days' lines at this size, built once; a day without a value has no point.
 
     Building it took most of the key that opens the view, up to 0.09 s on a busy
     machine against TUI-17's 0.1 s; the chart only changes with the history or the size.
     """
-    xs = list(range(len(labels)))
     plotext.clear_figure()
     plotext.theme("clear")
+    # The tab knows its size; plotext would cut it to the terminal it finds.
+    plotext.limitsize(width=False, height=False)
     plotext.plotsize(*size)
     top: float = 1
-    for (_, label, colour), ys in zip(LINES, series, strict=True):
-        top = max(top, *ys)
-        plotext.plot(xs, list(ys), marker="braille", label=label, color=colour)
-    plotext.xticks(xs, list(labels))
+    for label, colour, values in lines:
+        known = {x: y for x, y in enumerate(values) if y is not None}
+        if known:
+            top = max(top, *known.values())
+            plotext.plot(list(known), list(known.values()), marker="braille", label=label, color=colour)
+    plotext.xticks(list(range(len(labels))), list(labels))
     plotext.ylim(0, top * 1.15)
-    plotext.title(f"Last {len(labels)} days on main, one commit per day (its last)")
+    plotext.title(title)
     return Text.from_ansi(plotext.build())
 
 

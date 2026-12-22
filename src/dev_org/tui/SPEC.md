@@ -110,8 +110,9 @@ How the numbers are made, for any language and any view of quality, is
   kept, so no key ever measures the checkout again. The views lie side by
   side, and Left and Right move between them: Summary, Hotspots, Coupling
   hotspots, Modules, Complexity, Layers & cycles, Responsibility, Coverage,
-  Ratchet & trend. Coupling hotspots ranks the modules at least three others
-  use by users times changes in 30 days, highest first. The last line
+  Ratchet & trend, Coupling trend (issue #3095). Coupling hotspots ranks the
+  modules at least three others use by users times changes in 30 days,
+  highest first. The last line
   always gives the system's grade and its bottleneck, the worst grade, in
   words.
 - **TUI-12. Summary is a tree of grades.** The whole system sits at the

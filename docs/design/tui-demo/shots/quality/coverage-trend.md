@@ -10,6 +10,20 @@ demo is `docs/design/tui-demo/quality_demo.py`, approved at fffa1800 on
 | ![demo, Coverage](demo-coverage.svg) | ![built, Coverage](real-coverage.svg) |
 | ![demo, Ratchet & trend](demo-trend.svg) | ![built, Ratchet & trend](real-trend.svg) |
 
+## Coupling trend beside its approved draft (issue #3095)
+
+Both sides draw `quality-draft.json`. The draft is
+`docs/design/tui-demo/quality_draft.py`, approved on 22 December. The test
+fails when the chart, the table or the line under it reads differently.
+
+| Approved draft | Built tab |
+| --- | --- |
+| ![draft, Coupling trend](demo-coupling-trend.svg) | ![built, Coupling trend](real-coupling-trend.svg) |
+
+The views above differ: the built tab lists only the views it has, and gives
+each a title with the time it was measured. A count first measured later than
+the history's first day names its own day, as in `3 (03.12)`.
+
 ## Every difference
 
 1. Coverage: the demo draws one bar per layer and a short list of the six
