@@ -26,6 +26,7 @@ from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
+from dev_org.core.quality import stability as quality_stability
 from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:
@@ -151,6 +152,7 @@ def document(checkout: Path) -> dict[str, Any]:
     quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
     _attach_changes(doc, module_changes(inputs.commits, profile))
+    quality_stability.mark_painful(doc)
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -240,12 +242,14 @@ def kept_or_measured(checkout: Path) -> dict[str, Any]:
 def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
     """The kept or measured document with each module's changes and the recent delivery counts.
 
-    A document kept before the changes were measured gets them from main now;
+    A document kept before the changes were measured gets them from main now,
+    and one kept before painful modules were marked gets the marks;
     the delivery counts come from dev-org's trace, as the Quality tab reads them.
     """
     doc = kept_or_measured(checkout)
     if any("changes" not in row for row in doc.get("modules", [])):
         _attach_changes(doc, module_changes(main_commits(checkout), quality_profile.load(checkout)))
+    quality_stability.mark_painful(doc)
     doc["deliveries"] = quality_deliveries.recent()
     return doc
 
