@@ -57,14 +57,4 @@ The first line runs only the view's own tests; `tests/test_tui_suite_time.py`
 holds their summed time under a falling ceiling (issue #2446). On the rig
 (12 cores) they took 513 s with `-n 0` at commit 98b8a3ed and 169 s with
 `-n auto` at commit c4892bf6 (issue #2510); issue #2528 speeds up the slowest.
-
-Issue #2713 measured the two slowest walks, 141 s together, before changing them:
-
-- Tab on a project screen: writing the trace 7.1 s, reading it 3.0 s again in
-  every round, opening the view 1.1 s, a round of keys 2.7 s.
-- Modules view: opening the view 2.8 s, fixed pauses 0.4 s, a round of keys 2.3 s.
-- Repeated rounds were the rest: at a load average of 22 to 30, seven of seven
-  Modules rounds had a key over 0.1 s. With the once-a-second redraw paused, none had.
-
-So pause `screen.redraw` before timing a key, and read the trace once per test.
 Set `UPDATE_SNAPSHOTS=1` to record the screens anew, then read the difference.

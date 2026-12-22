@@ -131,11 +131,12 @@ def test_the_views_guide_records_both_measured_times_with_their_commits() -> Non
         assert re.search(rf"\d+ s with `{mode}` at commit [0-9a-f]{{7,}}", guide), mode
 
 
-def test_the_views_guide_says_where_the_slowest_walks_spent_their_time() -> None:
-    """Issue #2713: the guide gives a measured time for each part of the two walks."""
-    guide = " ".join((ROOT / "src" / "dev_org" / "tui" / "AGENTS.md").read_text(encoding="utf-8").split())
+def test_the_views_speed_skill_says_where_the_slowest_walks_spent_their_time() -> None:
+    """Issue #2713: the skill gives a measured time for each part of the two walks."""
+    page = ROOT / "skills" / "dev-org-tui-responsiveness" / "SKILL.md"
+    skill = " ".join(page.read_text(encoding="utf-8").split())
     for part in ("writing the trace", "reading it", "opening the view", "a round of keys", "fixed pauses"):
-        assert re.search(rf"{part} \d+\.\d s", guide), part
+        assert re.search(rf"{part} \d+\.\d s", skill), part
 
 
 def test_a_quick_suite_passes() -> None:

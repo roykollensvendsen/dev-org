@@ -91,6 +91,16 @@ on start. Run the sweep with an idle loop as well as a busy one.
 Time bounds in tests use `time.process_time()`, not the wall clock. Beside the
 full parallel suite, the wall clock measures the machine's load.
 
+Pause `screen.redraw` before timing a key, and read the trace once per test.
+Issue #2713 measured why, on the two slowest walks, 141 s together:
+
+- Tab on a project screen: writing the trace 7.1 s, reading it 3.0 s again in
+  every round, opening the view 1.1 s, a round of keys 2.7 s.
+- Modules view: opening the view 2.8 s, fixed pauses 0.4 s, a round of keys 2.3 s.
+- Repeated rounds were the rest: at a load average of 22 to 30, seven of seven
+  Modules rounds had a key over 0.1 s. With the once-a-second redraw paused,
+  none had.
+
 ## Imports
 
 The view lists everything in dev-org it may use in
