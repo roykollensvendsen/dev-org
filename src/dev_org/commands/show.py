@@ -12,7 +12,7 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell
-from dev_org.commands.status import show_gather, show_render
+from dev_org.commands.status import show_gather, show_object, show_render
 from dev_org.commands.status.show_gather import REPO
 
 if TYPE_CHECKING:
@@ -27,7 +27,7 @@ def _json_show(args: argparse.Namespace) -> int:
     """
     number = str(cli_shell.issue_arg(getattr(args, "issue", "") or None, command="show"))
     repo = str(getattr(args, "repo", REPO))
-    obj = show_gather.issue_object(repo, number)
+    obj = show_object.issue_object(repo, number)
     if obj is None:
         absent: dict[str, object] = {"schema": "dev-org.issue.v1", "issue": int(number), "exists": False}
         print(json.dumps(show_render.as_view(absent)))  # noqa: T201
@@ -52,7 +52,7 @@ def show(args: argparse.Namespace) -> int:
     number = str(cli_shell.issue_arg(getattr(args, "issue", None), command="show"))
     repo = str(getattr(args, "repo", REPO))
     if repo.startswith("local:"):
-        print(show_render.human_view(number, show_gather.local_object(repo, number)))  # noqa: T201
+        print(show_render.human_view(number, show_object.local_object(repo, number)))  # noqa: T201
         return 0
     shown = show_gather.gather(number, narrow=bool(getattr(args, "narrow", False)))
     for line in show_render.render(shown):
