@@ -28,7 +28,7 @@ class SettlingRecords(Protocol):
     """The stored records an ending is written to: the attempt, and its event.
 
     Settling asks for these operations only, so a change to any other stored
-    record does not reach it. Every ``Store`` already offers them.
+    record does not reach it. The durable store already offers them.
     """
 
     def save_attempt(self, attempt: Attempt) -> None:

@@ -407,7 +407,6 @@ dev_org.attempts
   -> dev_org.runtime.check_box [module]
   -> dev_org.state.forms [module]
   -> dev_org.state.models [module]
-  -> dev_org.state.store [module]
 dev_org.core.board_loop
   -> dev_org.core.already_on_main [module]
   -> dev_org.core.attempt_count [module]
