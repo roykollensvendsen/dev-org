@@ -17,7 +17,8 @@ After the total comes one figure per module, lowest first, measured the way
 ``dev-org quality`` measures it, so a module that loses its tests is seen even
 when the total hardly moves (issue #2678). The table goes to the run's summary
 page, or to the log outside GitHub. It only informs: a table that cannot be
-made is a warning, and the job still passes.
+made is a warning, and the job still passes. The same figures are also kept in
+a file, which ``coverage_change.py`` compares with main's (issue #2722).
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ from dev_org.core.quality import profile as quality_profile
 _SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
 #: The environment variable naming the directory of downloaded artifacts.
 _ARTIFACTS_ENV = "CI_COVERAGE_ARTIFACTS_DIR"
+#: The environment variable naming the file the figures per module are kept in (issue #2722).
+_FIGURES_ENV = "CI_COVERAGE_FIGURES"
 #: Fallback directory name, matching the workflow's download path.
 _DEFAULT_ARTIFACTS_DIR = "coverage-artifacts"
 _ROOT = Path(__file__).resolve().parent.parent
@@ -109,10 +112,21 @@ def write_table(table: str) -> None:
         page.write(table)
 
 
+def keep_figures(rows: list[tuple[str, float | None]]) -> None:
+    """Write the figures and their commit to the file the workflow names, if it names one."""
+    target = os.environ.get(_FIGURES_ENV, "").strip()
+    if not target:
+        return
+    figures = {"commit": os.environ.get("GITHUB_SHA", ""), "modules": dict(rows)}
+    Path(target).write_text(json.dumps(figures, indent=2) + "\n", encoding="utf-8")
+
+
 def show_modules(checkout: Path, data_file: Path) -> None:
-    """Show every module's coverage; whatever goes wrong is a warning, never a failed job."""
+    """Show and keep every module's coverage; whatever goes wrong is a warning, never a failed job."""
     try:
-        write_table(module_table(module_coverage(checkout, coverage_by_file(data_file))))
+        rows = module_coverage(checkout, coverage_by_file(data_file))
+        write_table(module_table(rows))
+        keep_figures(rows)
     except Exception as error:
         logging.getLogger(__name__).exception("the coverage table per module failed")
         sys.stdout.write(f"::warning::no coverage table per module: {type(error).__name__}\n")
