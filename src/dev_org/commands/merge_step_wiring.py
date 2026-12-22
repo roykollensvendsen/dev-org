@@ -1,0 +1,112 @@
+"""Build the loop's merge step and the timer that runs it (issue #2798).
+
+One merge step does five things, in this order: hand red pull requests back
+and adopt stray drafts, turn green waiting drafts ready, run the merge pass,
+remove closed issues' worktrees, and measure main when it moved. The ``work``
+command supplies its GitHub adapters; this seam puts the parts together, so
+the core keeps knowing only callables (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from dev_org import quality_refresh
+from dev_org.commands import workspace_round
+from dev_org.core import ready_on_ci_round, stranded_drafts
+from dev_org.core.delivery import default_workspace
+from dev_org.core.delivery.claim import delivery_running
+from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.red_pr_sweep import RedPrSweep
+from dev_org.core.stall import watch as stall_watch
+from dev_org.gateway.github_ci_handback import red_partials_released_on, red_prs_on
+from dev_org.gateway.service import GatewayService
+from dev_org.loop_wiring import merge_pass as loop_merge_pass
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable
+
+    from dev_org.gateway.github import GitHubAdapter
+
+    #: The loop's event sink: an event type and its payload.
+    Sink = Callable[[str, dict[str, object]], None]
+
+
+def step_and_timer(
+    args: argparse.Namespace,
+    on_event: Sink,
+    board: Callable[[str], GitHubAdapter],
+    pr_gateway: Callable[[str], object],
+) -> tuple[Callable[[], object] | None, MergeTimer | None]:
+    """The step the loop's cycle runs, and the timer that runs it instead.
+
+    Exactly one is set. A single look merges once in its cycle; the running
+    loop merges on its own two-minute timer, busy lanes or not (issue #1572).
+    """
+    step = merge_step(args.repo, on_event, board, pr_gateway)
+    if getattr(args, "loop", False):
+        return None, MergeTimer(step, on_event)
+    return step, None
+
+
+def merge_step(
+    repo: str,
+    on_event: Sink,
+    board: Callable[[str], GitHubAdapter],
+    pr_gateway: Callable[[str], object],
+) -> Callable[[], object]:
+    """The whole merge step; each adapter is opened when a part first asks for it."""
+    merge_pass = loop_merge_pass.loop_merge_pass(
+        repo, gateway_type=GatewayService, delivery_running=delivery_running
+    )
+    # After each merge pass, closed issues' worktrees go, loose work tagged first (issue #1788).
+    swept_merge = workspace_round.sweeping(merge_pass, repo, on_event)
+    # After a merge, main's newest commit is measured once in the background (issue #1791).
+    refresher = quality_refresh.loop_refresher(default_workspace())
+    # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
+    # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
+    return ready_on_ci_round.with_ready_on_ci(
+        quality_refresh.after_each_merge(swept_merge, refresher),
+        lambda: pr_gateway(repo),
+        on_event,
+        # A red partial PR is closed so its ready issue is picked again (issue #1504).
+        # An open draft no list names for an hour is then adopted onto the CI list (issue #2317).
+        sweep=stranded_drafts.adopting(
+            loop_red_sweep(lambda: board(repo), on_event),
+            lambda: pr_gateway(repo),
+            on_event,
+        ),
+    )
+
+
+def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrSweep:
+    """The loop's red-PR sweep, wired over GitHub and the stall watch's memory."""
+    return RedPrSweep(
+        red_prs_on(board),
+        on_event,
+        # A draft whose issue a live delivery holds is left for it (issue #2196).
+        release=red_partials_released_on(board, delivery_running),
+        # A PR red only from main is brought up to date, not handed back (issue #2019).
+        from_main=red_from_main_on(board),
+        update=branch_update_on(board),
+        # A stall the watch opened for a red PR makes the sweep look at once (issue #2645).
+        stalls=lambda: stall_watch.open_stalls(datetime.now(UTC)),
+    )
+
+
+def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool]:
+    """The sweep's question, whether every failure of a red PR also failed on main (issue #2019)."""
+    return lambda _issue, pr: gateway().red_only_from_main(pr=pr)
+
+
+def branch_update_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], None]:
+    """The sweep's branch update; a refused one raises, so the PR is handed back (issue #2019)."""
+
+    def update(_issue: str, pr: str) -> None:
+        if not gateway().rebase_pr(pr=pr):
+            msg = f"GitHub refused to bring PR #{pr} up to date with main"
+            raise RuntimeError(msg)
+
+    return update

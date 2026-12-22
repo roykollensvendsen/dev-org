@@ -6,7 +6,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.commands.work import branch_update_on, red_from_main_on
+from dev_org.commands.merge_step_wiring import branch_update_on, red_from_main_on
 from dev_org.core.ready_on_ci_round import WaitingDrafts
 from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
 from dev_org.gateway.github.ci import GitHubCiMixin, failed_test_names, failures_were_mains
@@ -121,6 +121,6 @@ def test_the_sweep_hands_back_a_pr_github_would_not_update(tmp_path: Path) -> No
 
 
 def test_the_work_loop_hands_both_to_the_sweep() -> None:
-    source = (ROOT / "src/dev_org/commands/work.py").read_text()
+    source = (ROOT / "src/dev_org/commands/merge_step_wiring.py").read_text()
     assert "from_main=red_from_main_on(" in source
     assert "update=branch_update_on(" in source
