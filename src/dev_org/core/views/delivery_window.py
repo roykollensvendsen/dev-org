@@ -151,6 +151,20 @@ def _inline_claimed(record: LogRecord) -> bool:
     return any(name != "used" for name in record.claimed)
 
 
+def _until_engine_done(issue_records: Sequence[LogRecord], current: int | None) -> Sequence[LogRecord]:
+    """The records up to the current attempt's newest ``engine done``; all of them without one."""
+    for index in range(len(issue_records) - 1, -1, -1):
+        record = issue_records[index]
+        if record.event_type == "session.ended" and record.attempt == current:
+            return issue_records[: index + 1]
+    return issue_records
+
+
+def _is_sign_of_life(record: LogRecord, current: int | None) -> bool:
+    """Whether the record is a sign of life of the current attempt, or of any when none is known."""
+    return (current is None or record.attempt == current) and record.event_type not in NOT_A_SIGN_OF_LIFE
+
+
 def _last_sign_time(
     issue_records: Sequence[LogRecord], current: int | None, read_at: datetime
 ) -> datetime | None:
@@ -159,19 +173,33 @@ def _last_sign_time(
     The engine's own signs end with its turn: events after ``engine done``
     are dev-org checking, and move ``checked``, never ``seen`` (TMUX-E18).
     """
-    ended_at: int | None = None
-    for index, record in enumerate(issue_records):
-        if record.event_type == "session.ended" and record.attempt == current:
-            ended_at = index
-    pool = issue_records[: ended_at + 1] if ended_at is not None else issue_records
     moments = [
         moment
-        for record in pool
-        if (current is None or record.attempt == current)
-        and record.event_type not in NOT_A_SIGN_OF_LIFE
-        and (moment := _at(record, read_at)) is not None
+        for record in _until_engine_done(issue_records, current)
+        if _is_sign_of_life(record, current) and (moment := _at(record, read_at)) is not None
     ]
-    return max(moments) if moments else None
+    return max(moments, default=None)
+
+
+def _newest_seen(
+    issue_records: Sequence[LogRecord], current: int | None, read_at: datetime, sign_at: datetime
+) -> LogRecord | None:
+    """The engine's newest own event of the attempt, at or before its newest sign of life."""
+    for record in reversed(issue_records):
+        if record.event_type in SEEN_EVENTS and record.attempt == current:
+            moment = _at(record, read_at)
+            if moment is not None and moment <= sign_at:
+                return record
+    return None
+
+
+def _event_value(record: LogRecord, when: str, *, narrow: bool) -> str:
+    """``<time> <word> <text>`` of one event; the narrow form leaves some words out."""
+    word = clean_text(record.word or word_for(record.event_type, record.payload))
+    text = _clean_text(record.text)
+    if narrow and word in NARROW_DROPPED_WORDS:
+        return f"{when} {text}".strip()
+    return f"{when} {word} {text}".strip()
 
 
 def _seen_row_value(
@@ -181,23 +209,11 @@ def _seen_row_value(
     sign_at = _last_sign_time(issue_records, facts.current_attempt, read_at)
     if sign_at is None:
         return "nothing yet", False
-    candidates = [
-        record
-        for record in issue_records
-        if record.event_type in SEEN_EVENTS
-        and record.attempt == facts.current_attempt
-        and (moment := _at(record, read_at)) is not None
-        and moment <= sign_at
-    ]
-    if not candidates:
+    record = _newest_seen(issue_records, facts.current_attempt, read_at, sign_at)
+    if record is None:
         return "nothing yet", False
-    record = candidates[-1]
-    word = clean_text(record.word or word_for(record.event_type, record.payload))
-    text = _clean_text(record.text)
-    when = _moment_short(sign_at, read_at)
-    if narrow and word in NARROW_DROPPED_WORDS:
-        return f"{when} {text}".strip(), record.event_type == "work.edited"
-    return f"{when} {word} {text}".strip(), record.event_type == "work.edited"
+    value = _event_value(record, _moment_short(sign_at, read_at), narrow=narrow)
+    return value, record.event_type == "work.edited"
 
 
 def _checked_row_value(
@@ -214,11 +230,7 @@ def _checked_row_value(
     record = candidates[-1]
     moment = _at(record, read_at)
     when = _moment_short(moment, read_at) if moment is not None else "--:--"
-    word = clean_text(record.word or word_for(record.event_type, record.payload))
-    text = _clean_text(record.text)
-    if narrow and word in NARROW_DROPPED_WORDS:
-        return f"{when} {text}".strip(), False
-    return f"{when} {word} {text}".strip(), False
+    return _event_value(record, when, narrow=narrow), False
 
 
 def _state_change_time(
@@ -435,6 +447,43 @@ def _labelled_seen_checked(label: str, value: str, *, width: int, utf8: bool, is
     return f"{head}{_fit_text(value, room, utf8=utf8, is_path=False)}"
 
 
+@dataclass(frozen=True)
+class _LogReading:
+    """How the view's last read of the log went, for the truth bar (TMUX-R12).
+
+    ``broken_since`` is set only when the read failed: the rows that rest on
+    the log then say ``unknown since`` (TMUX-E16).
+    """
+
+    state: str
+    moment: datetime
+    broken_since: datetime | None = None
+
+
+def _failed_reading(
+    read_at: datetime, last_good_read_at: datetime | None, failed_since: datetime | None
+) -> _LogReading:
+    """A log that could not be read: the last good moment, and since when it is broken."""
+    return _LogReading(
+        state="unreachable",
+        moment=last_good_read_at or failed_since or read_at,
+        broken_since=failed_since or last_good_read_at or read_at,
+    )
+
+
+def _good_reading(read_at: datetime, last_good_read_at: datetime | None) -> _LogReading:
+    """A log that was read: ``stale`` once its last good read is too old, else ``ok``."""
+    moment = last_good_read_at or read_at
+    stale = read_at - moment > timedelta(seconds=LOG_STALE_AFTER_S)
+    return _LogReading(state="stale" if stale else "ok", moment=moment)
+
+
+def _truth_prefix(reading: _LogReading) -> str:
+    """The truth bar's words: the log's state, and when it was last read, with the zone."""
+    zone = reading.moment.tzname() or ""
+    return f"-- log {reading.state}, read {reading.moment:%H:%M:%S} {zone}".rstrip()
+
+
 def render_delivery_window(  # noqa: PLR0913 - one argument per input the caller owns
     records: Sequence[LogRecord],
     issue: int,
@@ -464,20 +513,10 @@ def render_delivery_window(  # noqa: PLR0913 - one argument per input the caller
     facts = _facts(records, issue_records, read_at=read_at)
 
     if read_failed:
-        log_state = "unreachable"
-        read_moment = last_good_read_at or failed_since or read_at
-        broken_since = failed_since or last_good_read_at or read_at
-    elif last_good_read_at is not None and read_at - last_good_read_at > timedelta(seconds=LOG_STALE_AFTER_S):
-        log_state = "stale"
-        read_moment = last_good_read_at
-        broken_since = None
+        reading = _failed_reading(read_at, last_good_read_at, failed_since)
     else:
-        log_state = "ok"
-        read_moment = last_good_read_at or read_at
-        broken_since = None
-
-    zone = read_moment.tzname() or ""
-    truth_prefix = f"-- log {log_state}, read {read_moment:%H:%M:%S} {zone}".rstrip()
+        reading = _good_reading(read_at, last_good_read_at)
+    broken_since = reading.broken_since
     seen_row, checked_row = _seen_checked_rows(
         issue_records, facts, width=width, read_at=read_at, utf8=utf8, broken_since=broken_since
     )
@@ -501,7 +540,7 @@ def render_delivery_window(  # noqa: PLR0913 - one argument per input the caller
         5: seen_row,
         6: checked_row,
         7: _cut_right(f"{'next':<{LABEL_WIDTH}}{next_value}", width, utf8=utf8),
-        8: _bar(truth_prefix, width, utf8=utf8),
+        8: _bar(_truth_prefix(reading), width, utf8=utf8),
     }
     needs = _needs_for(facts, issue, broken_since=broken_since, log_error=log_error, read_at=read_at)
     parts = _needs_parts(needs, issue, width=width, utf8=utf8)

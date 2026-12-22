@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
 from tests.test_tmux import READ_AT, _committed, _edited, _picked, _started, _win_rec
 
+from dev_org.agents.quality_python import complexity
 from dev_org.core.views import delivery_window
 
 if TYPE_CHECKING:
@@ -155,3 +158,11 @@ def test_each_delivery_draws_its_exact_window(name: str) -> None:
         case.records, 13, width=case.width, height=len(expected), read_at=READ_AT
     )
     assert drawn == expected
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """The three functions that were split, and every step beside them, stay simple."""
+    tree = ast.parse(pathlib.Path(delivery_window.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"_last_sign_time", "_seen_row_value", "render_delivery_window"} <= set(found)
+    assert {name: score for name, score in found.items() if score > 10} == {}
