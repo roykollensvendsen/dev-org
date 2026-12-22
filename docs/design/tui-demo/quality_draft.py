@@ -28,7 +28,9 @@ This prototype is kept as written and is not held to the repository's lint.
 
 from __future__ import annotations
 
+import html
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -201,6 +203,24 @@ qd.VIEW_HELP.update({
 
 class Draft(qd.QualityDemo):
     SUB_TITLE = "Quality draft: coupling, work and sub-levels"
+
+    def export_screenshot(self, *, title: str | None = None, simplify: bool = False) -> str:
+        """The picture with the blanks before a number in a run of their own, as the real view's (issue #3113).
+
+        Some picture programs drop the blanks a run starts with, which moved the
+        plain numbers left and not the coloured ones. The demo runs without
+        dev-org installed, so it carries its own copy of dev_org.tui.pictures.
+        """
+        def split(run: re.Match[str]) -> str:
+            start, x, middle, length, end, blanks, text = run.groups()
+            count = len(html.unescape(blanks))
+            led = count * float(length) / (count + len(html.unescape(text)))
+            return (f"{start}{x}{middle}{led:g}{end}{blanks}</text>"
+                    f"{start}{float(x) + led:g}{middle}{float(length) - led:g}{end}{text}</text>")
+
+        return re.sub(
+            r'(<text [^>]*?\bx=")([\d.]+)("[^>]*? textLength=")([\d.]+)("[^>]*>)((?:&#160;)+)([^<]+)</text>',
+            split, super().export_screenshot(title=title, simplify=simplify))
 
     def _draw_hotspots(self, text, text2) -> None:
         self.fill(hotspots(self.d), qd.hotspots_note(self.d))
