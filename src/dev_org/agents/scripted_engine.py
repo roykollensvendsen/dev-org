@@ -12,10 +12,11 @@ whatever number the issue was filed with; without the line the key is the
 issue's number.
 
 An issue line ``Scripted: fail-first`` makes the first attempt leave the
-work undone and a later one apply it; ``Scripted: never`` always leaves it
-undone. Which attempts the engine has already seen for an issue is kept in
-the repository's shared git folder, so every worktree of the test project
-sees the same count.
+work undone and a later one apply it; ``Scripted: error-first`` makes the
+first attempt raise an engine error that reads as a rate limit and a later
+one apply it; ``Scripted: never`` always leaves it undone. Which attempts
+the engine has already seen for an issue is kept in the repository's shared
+git folder, so every worktree of the test project sees the same count.
 """
 
 from __future__ import annotations
@@ -35,9 +36,11 @@ if TYPE_CHECKING:
 
     from dev_org.state.models import Attempt, Task
 
-Mode = Literal["apply", "fail-first", "never"]
+Mode = Literal["apply", "fail-first", "error-first", "never"]
 
 _MODE_LINE = re.compile(r"^\s*Scripted:\s*(?P<mode>[a-z-]+)\s*$", re.IGNORECASE | re.MULTILINE)
+
+_ERROR_FIRST_TEXT = "Scripted: error-first: the engine session failed: rate limit reached"
 _SOLUTION_LINE = re.compile(r"^[ \t]*Solution:(?P<key>.*)$", re.IGNORECASE | re.MULTILINE)
 _SOLUTION_KEY = re.compile(r"[a-z0-9][a-z0-9-]*")
 _IDENTITY = ("-c", "user.name=dev-org scripted engine", "-c", "user.email=scripted@dev-org.invalid")
@@ -51,9 +54,11 @@ def scripted_mode(text: str) -> Mode:
     mode = found.group("mode").lower()
     if mode == "fail-first":
         return "fail-first"
+    if mode == "error-first":
+        return "error-first"
     if mode == "never":
         return "never"
-    msg = f"unknown Scripted mode {mode!r}: expected fail-first or never"
+    msg = f"unknown Scripted mode {mode!r}: expected error-first, fail-first or never"
     raise EngineError(msg)
 
 
@@ -154,6 +159,8 @@ class ScriptedEngine:
         issue = issue_number(task)
         mode = scripted_mode("\n".join([mandate, *task.acceptance_criteria]))
         first = self._note_attempt(workspace, issue, attempt.id)
+        if mode == "error-first" and first:
+            raise EngineError(_ERROR_FIRST_TEXT)
         if mode == "never" or (mode == "fail-first" and first):
             head = _git(workspace, "rev-parse", "HEAD").decode().strip()
             why = "never applies" if mode == "never" else "leaves the first attempt undone"
