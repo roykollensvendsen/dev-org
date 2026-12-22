@@ -38,3 +38,7 @@ uses = [
     "dev_org.state.models",
     "dev_org.state.store",
 ]
+
+# Who looks after the attempts: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
