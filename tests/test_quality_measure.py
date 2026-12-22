@@ -7,15 +7,15 @@ import ast
 import json
 import subprocess
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import pytest
+
+from dev_org import cli_shell
 from dev_org.agents import quality_python
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
 from dev_org.core.quality import measure as quality
-
-if TYPE_CHECKING:
-    import pytest
+from dev_org.core.quality import profile as quality_profile
 
 CORE_A = """from dev_org.state import thing
 
@@ -157,6 +157,96 @@ def test_a_module_in_the_zone_is_painful_only_when_it_changes_often(
     assert doc["system"]["zone_of_pain"] == ["busy", "edge", "near", "still"]
     assert doc["system"]["painful"] == ["busy", "edge"]
     assert doc["system"]["painful_count"] == 2
+
+
+def _layered_checkout(tmp_path: Path) -> Path:
+    """A core with a map-placed log, merge and board loop, two modules in a cycle, and a labels helper."""
+    core = tmp_path / "src" / "dev_org" / "core"
+    files = {
+        "labels.py": "",
+        "log/__init__.py": "",
+        "log/store.py": "import json\n\nfrom dev_org.core.merge import gate\n",
+        "merge.py": "from dev_org.core import labels, left\n",
+        "left.py": "from dev_org.core import right\n",
+        "right.py": "from dev_org.core import left\n",
+        "board_loop.py": "from dev_org.core import log, merge\n",
+        "report.py": "\n\ndef text():\n    from dev_org.core import board_loop\n",
+    }
+    for name, text in files.items():
+        path = core / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return tmp_path
+
+
+def _sublevels(capsys: pytest.CaptureFixture[str], *, as_json: bool) -> str:
+    assert command.quality_command(argparse.Namespace(sublevels="core", json=as_json)) == 0
+    return capsys.readouterr().out
+
+
+def test_sublevels_are_printed_from_the_bottom_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(_layered_checkout(tmp_path))
+    lines = _sublevels(capsys, as_json=False).splitlines()
+    # labels is core-common, so it is not listed; left and right import each other and share a sub-level.
+    assert lines[:6] == [
+        "layer core: 6 modules in 5 sub-levels, from the bottom up",
+        "sub-level 0 (2): core.left, core.right",
+        "sub-level 1 (1): core.merge",
+        "sub-level 2 (1): core.log",
+        "sub-level 3 (1): core.board_loop",
+        "sub-level 4 (1): core.report",
+    ]
+
+
+def test_sublevels_list_each_import_up_the_map_s_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(_layered_checkout(tmp_path))
+    assert _sublevels(capsys, as_json=False).splitlines()[6:] == [
+        "imports that point up the module map's order: 2",
+        "  core/log/store.py:3 imports core.merge",
+        "  core/report.py:4 imports core.board_loop",
+        "not checked, the module map's order does not name them: 2 of 6 modules",
+    ]
+
+
+def test_sublevels_and_upward_imports_of_a_sample_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(_layered_checkout(tmp_path))
+    found = json.loads(_sublevels(capsys, as_json=True))
+    assert (found["schema"], found["layer"]) == ("dev-org.quality-sublevels.v1", "core")
+    assert found["sublevels"] == [
+        ["core.left", "core.right"],
+        ["core.merge"],
+        ["core.log"],
+        ["core.board_loop"],
+        ["core.report"],
+    ]
+    assert [(e["file"], e["line"], e["to"]) for e in found["upward"]] == [
+        ("core/log/store.py", 3, "core.merge"),
+        ("core/report.py", 4, "core.board_loop"),
+    ]
+    assert found["unplaced"] == ["core.left", "core.right"]
+
+
+def test_sublevels_of_an_unknown_layer_name_the_real_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(_layered_checkout(tmp_path))
+    with pytest.raises(cli_shell.CliError) as refused:
+        command.quality_command(argparse.Namespace(sublevels="nope"))
+    assert "core, core-common" in str(vars(refused.value))
+
+
+def test_the_map_s_order_names_modules_that_exist() -> None:
+    source = Path(quality.__file__).parents[2]
+    for layer, groups in quality_profile.CLEAN.sublevels.items():
+        for module in (m for group in groups for m in group):
+            assert (source / module.replace(".", "/")).is_dir(), module
+            assert quality_profile.CLEAN.layer_of(module) == layer
 
 
 def _doc(commit: str, when: str) -> dict[str, object]:
