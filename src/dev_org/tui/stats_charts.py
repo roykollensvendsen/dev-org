@@ -124,32 +124,47 @@ def draw_outcomes(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> 
     plt.ylabel("deliveries")
 
 
-def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
-    """Median minutes per block the engine worked and the PR waited, with the number merged above."""
-    plt = plot.plt
-    stages = _part(doc, "stages")
-    block = int(stages.get("block", 2)) or 2
+def _stage_minutes(stages: dict[str, Any]) -> list[list[float]]:
+    """The minutes of each stage per block; a stage of another length than the first counts as zeros."""
     parts = [[float(v) for v in stages.get(key, [])] for key, _, _ in STAGE_PARTS]
-    counts = [int(n) for n in stages.get("merged", [])]
-    if not parts[0]:
-        return
     n_blocks = len(parts[0])
-    parts = [p if len(p) == n_blocks else [0.0] * n_blocks for p in parts]
-    xs = [i * block + block / 2 for i in range(n_blocks)]
+    return [p if len(p) == n_blocks else [0.0] * n_blocks for p in parts]
+
+
+def _stage_lines(plot: PlotextPlot, xs: list[float], parts: list[list[float]]) -> None:
+    for ys, (_, label, colour) in zip(parts, STAGE_PARTS, strict=True):
+        plot.plt.plot(xs, ys, marker="braille", label=label, color=colour)
+
+
+def _stage_bars(plot: PlotextPlot, xs: list[float], parts: list[list[float]], block: int) -> None:
     labels = [label for _, label, _ in STAGE_PARTS]
     tints = [colour for _, _, colour in STAGE_PARTS]
-    if curve:
-        for ys, label, colour in zip(parts, labels, tints, strict=True):
-            plt.plot(xs, ys, marker="braille", label=label, color=colour)
-    else:
-        _stacked(plot)(xs, parts, labels=labels, width=block * 0.55, color=tints)
-    top = max([sum(col) for col in zip(*parts, strict=True)] + [1])
+    _stacked(plot)(xs, parts, labels=labels, width=block * 0.55, color=tints)
+
+
+def _merged_counts(plot: PlotextPlot, xs: list[float], counts: list[int], top: float) -> None:
+    """The number of PRs merged above each block that had any."""
     for x, n in zip(xs, counts, strict=False):
         if n:
-            plt.text(f"{n}", x, top * 1.05, alignment="center", color="gray")
+            plot.plt.text(f"{n}", x, top * 1.05, alignment="center", color="gray")
+
+
+def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
+    """Median minutes per block the engine worked and the PR waited, with the number merged above."""
+    stages = _part(doc, "stages")
+    block, xs = _block_xs(stages, STAGE_PARTS[0][0])
+    if not xs:
+        return
+    parts = _stage_minutes(stages)
+    if curve:
+        _stage_lines(plot, xs, parts)
+    else:
+        _stage_bars(plot, xs, parts, block)
+    top = max([sum(col) for col in zip(*parts, strict=True)] + [1])
+    _merged_counts(plot, xs, [int(n) for n in stages.get("merged", [])], top)
     # Head room for the four-line legend in the top left, so the counts sit below it.
-    plt.ylim(0, top * 1.8)
-    plt.ylabel(f"median minutes per {block} h (number: PRs merged)")
+    plot.plt.ylim(0, top * 1.8)
+    plot.plt.ylabel(f"median minutes per {block} h (number: PRs merged)")
 
 
 def draw_skips(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
