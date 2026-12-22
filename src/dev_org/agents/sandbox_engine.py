@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.agents.protocol import REPORT_PATH, DeliveryPartialError, EngineError
 from dev_org.agents.sandbox_quarantine import git, take_bundle
-from dev_org.agents.sandbox_room import LEFTOVER_FILE, OUT_OF_TIME
+from dev_org.agents.sandbox_room import LEFTOVER_FILE, OUT_OF_TIME, WORK_HERE_RULE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -142,7 +142,10 @@ class SandboxEngine:
         room = self.sandbox.create(spec=self.spec, idempotency_key=f"devorg-{attempt.id}")
         try:
             with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
-                texts = {self.files.mandate: mandate, LEFTOVER_FILE: _leftover_message(here, task, attempt)}
+                texts = {
+                    self.files.mandate: f"{mandate}\n\n{WORK_HERE_RULE}\n",
+                    LEFTOVER_FILE: _leftover_message(here, task, attempt),
+                }
                 self._send_files(room, Path(scratch), texts)
                 commit, cut_short = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
         except BaseException as failure:
