@@ -24,6 +24,7 @@ VIEWS = (
     "Responsibility",
     "Coverage",
     "Ratchet & trend",
+    "Coupling trend",
 )
 TITLE = "Grades for the whole system and, under it, each layer, worst first"
 #: The commit is named by its first characters, as the demo names it.
@@ -31,13 +32,20 @@ COMMIT_CHARS = 8
 
 
 def views(chosen: str = "Summary") -> Text:
-    """The line of sub-views, the chosen one marked blue like the active tab above it."""
+    """The line of sub-views, the chosen one marked blue like the active tab above it.
+
+    The names stand two spaces apart, so all nine fit on one line of 120 columns.
+    """
     line = Text(" ")
     for name in VIEWS:
         style = "bold #ddedf9 on #0178d4" if name == chosen else "dim"
         line.append(f" {name} ", style=style)
-        line.append(" ")
     return line
+
+
+def lines(width: int) -> int:
+    """How many lines :func:`head` takes at ``width``: the sub-views, wrapped when narrow, and the title."""
+    return 2 + (views().cell_len - 1) // max(width, 1)
 
 
 def measured(doc: dict[str, Any]) -> str:

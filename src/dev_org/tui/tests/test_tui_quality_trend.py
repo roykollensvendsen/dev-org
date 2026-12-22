@@ -1,23 +1,33 @@
-"""The Quality tab's Coverage and Ratchet & trend views (issue #1702)."""
+"""The Quality tab's Coverage and trend views (issues #1702, #3095)."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from rich.console import Console
 from textual.widgets import DataTable, Static
 
+from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import measure as quality_measure
+from dev_org.tui.quality import coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import trend as quality_trend
-from dev_org.tui.quality.screen import QualityTab
+from dev_org.tui.quality.screen import Explain, QualityTab
 from dev_org.tui.tests.key_rounds import best_of_rounds
+from dev_org.tui.tests.test_top_matches_demo import _text
 from dev_org.tui.tests.test_tui_quality_jobs import TO_JOBS, _open
 from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from rich.text import Text
 
 TO_COVERAGE = (*TO_JOBS, "right")
 TO_TREND = (*TO_COVERAGE, "right")
@@ -162,7 +172,8 @@ def test_the_tab_reaches_coverage_and_then_the_trend() -> None:
 
 @pytest.mark.speed
 def test_switching_to_coverage_and_the_trend_and_moving_rows_stays_inside_a_tenth_of_a_second() -> None:
-    keys = [*TO_COVERAGE, "down", "down", "end", "home", "right", "down", "down", "end", "home", "left"]
+    keys = [*TO_COVERAGE, "down", "down", "end", "home", "right", "down", "down", "end", "home"]
+    keys += ["right", "down", "left", "left"]
 
     async def run() -> list[float]:
         took: list[float] = []
@@ -188,3 +199,122 @@ def test_switching_to_coverage_and_the_trend_and_moving_rows_stays_inside_a_tent
     best = best_of_rounds(run, LIMIT)
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
+
+
+def _coupled(
+    day: str, counts: tuple[int, int, int, int, int], store: list[str] | None = None
+) -> dict[str, Any]:
+    """One kept record: clear breaks, zone of pain, imports up, cycles, modules, and the store's users."""
+    clear, pain, up, cycles, modules = counts
+    system: dict[str, Any] = {
+        "sdp_clear": clear,
+        "zone_of_pain": [f"m{i}" for i in range(pain)],
+        "upward_imports": up,
+        "modules_in_cycles": cycles,
+        "modules": modules,
+    }
+    if store is not None:
+        system["whole_store"] = store
+    return {"measured_at": f"{day}T12:00:00+00:00", "commit": day, "system": system}
+
+
+#: A made-up history: two measures on the first day, and the store's users known from the third day.
+COUPLED = [
+    _coupled("2026-12-01", (9, 9, 9, 9, 90)),
+    _coupled("2026-12-01", (4, 6, 8, 2, 100)),
+    _coupled("2026-12-02", (5, 6, 7, 2, 1100)),
+    _coupled("2026-12-03", (5, 7, 7, 0, 1200), ["core/a.py", "core/b.py", "core/c.py"]),
+    _coupled("2026-12-04", (5, 8, 3, 0, 1300), ["core/a.py", "core/b.py"]),
+]
+
+
+def test_the_coupling_trend_shows_each_count_per_day_from_the_kept_history(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The arrows reach the view in the running tab, which reads the real history file."""
+    kept = tmp_path / "quality-history.jsonl"
+    kept.write_text("".join(json.dumps(rec) + "\n" for rec in COUPLED))
+    monkeypatch.setattr(quality_measure, "history_file", lambda: kept)
+    monkeypatch.setattr(quality_measure, "latest", lambda _root: dict(DOC))
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+
+    async def run() -> tuple[str, str]:
+        view: Any = DevOrgTop(World())
+        async with view.run_test(size=(160, 44)) as pilot:
+            await _open(view, pilot)
+            await pilot.pause(0.3)
+            await view.workers.wait_for_complete()
+            await pilot.press(*TO_TREND, "right")
+            await pilot.pause()
+            assert view.screen.query_one(QualityTab).view == coupling_trend.VIEW
+            shown = _text(view.export_screenshot())
+            await pilot.press("question_mark")
+            await pilot.pause()
+            assert isinstance(view.screen, Explain)
+            return shown, _text(view.export_screenshot())
+
+    shown, explained = asyncio.run(run())
+    assert "last 4 days on main" in shown
+    assert all(day in shown for day in ("01.12", "02.12", "03.12", "04.12"))
+    rows = [
+        " ".join(line.split())
+        for line in _plain(coupling_trend.table(coupling_trend.days(COUPLED))).splitlines()
+    ]
+    assert rows[:7] == [
+        "now last day 01.12",
+        "files taking the whole store 2 ↓ 3 (03.12)",
+        "clear stability breaks 5 = 4",
+        "modules in the zone of pain 8 ↑ 6",
+        "imports up the layers 3 ↓ 8",
+        "modules in cycles 0 = 2",
+        "modules 1,300 ↑ 100",
+    ]
+    assert all(label in shown for label, _ in coupling_trend.ROWS)
+    assert "Still taking the whole store: core/a.py, core/b.py" in shown
+    assert "files outside the record store" in explained
+
+
+def test_the_coupling_trend_starts_the_store_line_on_the_first_day_that_measured_it() -> None:
+    points = coupling_trend.days(COUPLED)
+    assert [p["whole_store"] for p in points] == [None, None, 3, 2]
+    chart = coupling_trend.chart(points, 120, 20)
+    rows = [line for line in chart.plain.splitlines() if "┤" in line or "│" in line]
+    store = [_columns(chart, row) for row in rows[4:]]
+    starts = min(start for row in store for start in row)
+    assert starts > 120 // 2  # two of three steps along: nothing is drawn as zero before it
+    # A history from before the measure says so, and one day alone has no trend.
+    assert coupling_trend.first_value(points[:2], "whole_store") == quality_trend.NONE
+    assert "not measured yet" in coupling_trend.rest(COUPLED[:2]).plain
+    assert "no history yet" in _plain(coupling_trend.table(points[:1]))
+    assert (
+        "none; only the entries do"
+        in coupling_trend.rest([_coupled("2026-12-05", (0, 0, 0, 0, 1), [])]).plain
+    )
+
+
+def _columns(chart: Text, row: str) -> list[int]:
+    """The columns of one chart row drawn in the store line's colour."""
+    start = chart.plain.index(row)
+    spans = [s for s in chart.spans if str(s.style) == "color(12)"]
+    return [s.start - start for s in spans if start <= s.start < start + len(row)]
+
+
+@pytest.mark.parametrize("size", [(80, 24), (120, 40)])
+def test_a_narrow_terminal_keeps_the_coupling_table_and_the_line_under_it_on_screen(
+    size: tuple[int, int],
+) -> None:
+    async def run() -> str:
+        async def reader() -> dict[str, Any]:
+            return {**DOC, "history": COUPLED}
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=size) as pilot:
+            await _open(view, pilot)
+            await pilot.press(*TO_TREND, "right")
+            await pilot.pause()
+            return _text(view.export_screenshot())
+
+    shown = asyncio.run(run())
+    assert "modules in cycles" in shown
+    assert "Still taking the whole store: core/a.py, core/b.py" in shown

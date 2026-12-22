@@ -27,6 +27,7 @@ from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
 from dev_org.tui import quality_head
+from dev_org.tui.quality import coupling_trend as quality_coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
@@ -52,10 +53,21 @@ PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_hotspots.VIEW: quality_hotspots.columns,
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
     quality_trend.VIEW: lambda _doc: [],
+    quality_coupling_trend.VIEW: lambda _doc: [],
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
     quality_coverage.VIEW: quality_coverage.rows,
+    quality_trend.VIEW: lambda _doc: [],
+    quality_coupling_trend.VIEW: lambda _doc: [],
+}
+#: The views drawn as a chart over a small table, in place of the tab's own table.
+CHARTS = (quality_trend.VIEW, quality_coupling_trend.VIEW)
+#: The views whose '?' is a text of their own.
+EXPLAINS = {
+    quality_hotspots.VIEW: quality_hotspots.EXPLAIN,
+    quality_trend.VIEW: quality_trend.EXPLAIN,
+    quality_coupling_trend.VIEW: quality_coupling_trend.EXPLAIN,
 }
 
 
@@ -113,10 +125,8 @@ class Explain(ModalScreen[None]):
             yield Static(Text("Quality: what you see", style="bold"))
             if self.view == LAYERS:
                 yield Static(quality_layers.notes(self.doc))
-            elif self.view == quality_hotspots.VIEW:
-                yield Static(quality_hotspots.EXPLAIN)
-            elif self.view == quality_trend.VIEW:
-                yield Static(quality_trend.EXPLAIN)
+            elif self.view in EXPLAINS:
+                yield Static(EXPLAINS[self.view])
             else:
                 yield Static(quality_rows.explain(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
@@ -156,6 +166,7 @@ class QualityTab(Vertical, can_focus=True):
         quality_jobs.VIEW,
         quality_coverage.VIEW,
         quality_trend.VIEW,
+        quality_coupling_trend.VIEW,
     )
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
@@ -192,14 +203,19 @@ class QualityTab(Vertical, can_focus=True):
         self.query_one("#quality_chart", Static).display = False
 
     def draw_chart(self) -> bool:
-        """On the trend, hide the table and draw the chart with its small table; False on any other view."""
+        """On a trend, hide the table and draw the chart with its small table; False on any other view."""
         chart = self.query_one("#quality_chart", Static)
-        chart.display = self.view == quality_trend.VIEW
+        chart.display = self.view in CHARTS
         if not chart.display:
             return False
         self.query_one("#quality_t", DataTable).display = False
-        width, height = max(self.size.width - 2, 40), max(self.size.height - 12, 10)
-        chart.update(quality_trend.body(self.doc, width, height))
+        width, height = max(self.size.width, 40), self.size.height
+        if self.view == quality_trend.VIEW:
+            chart.update(quality_trend.body(self.doc, width - 2, max(height - 12, 10)))
+        else:
+            under = Text.from_markup(quality_rows.bottleneck(self.doc)).cell_len
+            room = height - quality_head.lines(width) - 1 - under // width
+            chart.update(quality_coupling_trend.body(self.doc, width, room))
         return True
 
     def shown(self) -> None:
@@ -234,6 +250,7 @@ class QualityTab(Vertical, can_focus=True):
             quality_jobs.VIEW: quality_jobs.title(self.doc),
             quality_coverage.VIEW: quality_coverage.title(self.doc),
             quality_trend.VIEW: quality_trend.TITLE,
+            quality_coupling_trend.VIEW: quality_coupling_trend.TITLE,
         }
         text = titles.get(self.view, quality_head.TITLE)
         self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
@@ -286,8 +303,6 @@ class QualityTab(Vertical, can_focus=True):
             return list(PLAIN_ROWS[self.view](self.doc))
         if self.view == LAYERS:
             return self.layer_grid().rows
-        if self.view == quality_trend.VIEW:
-            return []
         return list(quality_rows.tree(self.doc, self.open_layers))
 
     @on(DataTable.RowHighlighted, "#quality_t")
