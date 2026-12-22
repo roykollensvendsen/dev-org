@@ -6,9 +6,14 @@ the privilege check that comes first are pinned through the real command line.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
 import pytest
 
 from dev_org import cli, cli_errors, issued_tokens, service
+from dev_org.agents.quality_python import complexity
+from dev_org.commands import sessions
 from dev_org.core import session_registry
 from dev_org.state.store import InMemoryStore
 
@@ -96,3 +101,11 @@ def test_the_privilege_check_runs_before_the_store_is_opened(
 
     expected = (4, ["check sessions"]) if refused else (3, ["check sessions", "open store"])
     assert (cli.main(["sessions", action]), steps) == expected
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """Registering, revoking and listing stay apart, each simple enough to read (issue #2743)."""
+    tree = ast.parse(pathlib.Path(sessions.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert "sessions_cmd" in found
+    assert {name: score for name, score in found.items() if score > 10} == {}

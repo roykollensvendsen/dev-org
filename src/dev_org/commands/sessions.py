@@ -18,50 +18,71 @@ def sessions_cmd(args: argparse.Namespace) -> int:
     new session for the actor and client (dashboard, mcp, or voice) and
     prints its id; ``dev-org sessions revoke --session <id>`` revokes it so
     later calls are denied immediately; ``dev-org sessions list`` lists them.
-    The verb is a word like every other command's (issue #280); the old
-    ``--sessions-action <verb>`` still works for one generation and warns.
     Each registration is a fresh session id, so one actor on several clients
-    has separately revocable sessions.
+    has separately revocable sessions. The privilege check comes first: a
+    refused caller never reaches the store.
     """
     service._gate_privileged("sessions")
+    action = _chosen_action(args)
+    registry = _open_registry()
+    if action == "register":
+        return _register(registry, actor_id=args.actor_id, client_type=args.client_type)
+    if action == "revoke":
+        return _revoke(registry, args.session_id or "")
+    return _list(registry, args.actor_id or "")
+
+
+def _chosen_action(args: argparse.Namespace) -> str:
+    """The verb the caller typed, or ``list`` when there is none.
+
+    The verb is a word like every other command's (issue #280); the old
+    ``--sessions-action <verb>`` still works for one generation and warns.
+    """
     old_action = getattr(args, "sessions_action", None)
     if old_action:
         cli_shell.warning(old_option_warning("sessions", "--sessions-action", old_action))
-    action = getattr(args, "verb", None) or old_action or "list"
-    actor_id = args.actor_id or ""
-    client_type = args.client_type or ""
-    session_id = args.session_id or ""
-    del args
+    return getattr(args, "verb", None) or old_action or "list"
+
+
+def _open_registry() -> service.SessionRegistry:
+    """The session registry on the durable log; raises when the log cannot be read."""
     store = service._durable_store()
     if store is None:
         raise service._log_unreadable()
-    registry = service.SessionRegistry(store=store)
-    if action == "register":
-        session = registry.register(
-            actor_id=actor_id or "human-1",
-            actor_type="human",
-            client_type=client_type or "mcp",
-            organization_id="o-1",
-            project_id="p-1",
-            role="owner",
-        )
-        token = issued_tokens.issue("session", session.id, actor_id=session.actor_id)
-        shown = f"dev-org sessions: token (shown once, only its hash is kept): {token}"
-        print(f"dev-org sessions: registered {session.client_type} session {session.id}\n{shown}")  # noqa: T201
-        return 0
-    if action == "revoke":
-        revoked = registry.revoke(session_id)
-        issued_tokens.revoke(session_id)
-        if revoked:
-            print(f"dev-org sessions: revoked {session_id}")  # noqa: T201
-        else:
-            print(f"dev-org sessions: no live session {session_id}")  # noqa: T201
-        return 0
+    return service.SessionRegistry(store=store)
+
+
+def _register(registry: service.SessionRegistry, *, actor_id: str | None, client_type: str | None) -> int:
+    """Issue one session and show its token, this once."""
+    session = registry.register(
+        actor_id=actor_id or "human-1",
+        actor_type="human",
+        client_type=client_type or "mcp",
+        organization_id="o-1",
+        project_id="p-1",
+        role="owner",
+    )
+    token = issued_tokens.issue("session", session.id, actor_id=session.actor_id)
+    shown = f"dev-org sessions: token (shown once, only its hash is kept): {token}"
+    print(f"dev-org sessions: registered {session.client_type} session {session.id}\n{shown}")  # noqa: T201
+    return 0
+
+
+def _revoke(registry: service.SessionRegistry, session_id: str) -> int:
+    """End a session and its token, and say whether a live one was found."""
+    revoked = registry.revoke(session_id)
+    issued_tokens.revoke(session_id)
+    outcome = "revoked" if revoked else "no live session"
+    print(f"dev-org sessions: {outcome} {session_id}")  # noqa: T201
+    return 0
+
+
+def _list(registry: service.SessionRegistry, actor_id: str) -> int:
+    """Print one row per session of the actor, or say that there are none."""
     rows = registry.sessions_for(actor_id)
     if not rows:
         print(f"dev-org sessions: no sessions for {actor_id}")  # noqa: T201
-        return 0
-    for s in rows:
-        state = "revoked" if s.revoked else "live"
-        print(f"  {s.id} {s.client_type} {state}")  # noqa: T201
+    for session in rows:
+        state = "revoked" if session.revoked else "live"
+        print(f"  {session.id} {session.client_type} {state}")  # noqa: T201
     return 0
