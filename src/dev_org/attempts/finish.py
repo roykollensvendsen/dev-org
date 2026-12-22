@@ -71,7 +71,7 @@ def _failed_names(checks: list[dict[str, object]]) -> list[str]:
     return [str(check.get("name") or check.get("context") or "?") for check in failed]
 
 
-def _finish_attempt(number: str, state: dict[str, Any], look: SeamedLook, *, github: _SeamGitHub) -> None:
+def finish_attempt(number: str, state: dict[str, Any], look: SeamedLook, *, github: _SeamGitHub) -> None:
     """The attempt ended in time: push the branch and open the pull request."""
     if look.workspace is None:
         msg = f"#{number} needs a working copy; give --workspace"
@@ -125,7 +125,7 @@ def _mergeable(pr: str, github: _SeamGitHub, *, green: bool) -> bool:
     return green and complete and not protected and not held_back
 
 
-def _advance_checking(
+def advance_checking(
     number: str,
     state: dict[str, Any],
     look: SeamedLook,

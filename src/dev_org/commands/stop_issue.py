@@ -13,7 +13,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, service
-from dev_org.attempts.records import _duration_s, _load_attempts, _save_attempts, _seam_state_dir
+from dev_org.attempts.records import _duration_s, _save_attempts, _seam_state_dir, load_attempts
 from dev_org.core.board import wait_reasons
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
@@ -36,7 +36,7 @@ def stop_issue(args: argparse.Namespace, *, number: int) -> int:
     """
     del args
     state_dir = _seam_state_dir()
-    attempts = _load_attempts(state_dir)
+    attempts = load_attempts(state_dir)
     key = str(number)
     entry = attempts.get(key)
     if entry is None or str(entry.get("phase") or "") in ("done", "stopped"):
@@ -59,7 +59,7 @@ def deliver_restart_stopped(number: int) -> None:
     the hot path is never delayed by the check.
     """
     state_dir = _seam_state_dir()
-    attempts = _load_attempts(state_dir)
+    attempts = load_attempts(state_dir)
     key = str(number)
     entry = attempts.get(key)
     if entry is None or str(entry.get("phase") or "") != "stopped":

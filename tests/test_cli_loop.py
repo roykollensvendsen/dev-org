@@ -169,7 +169,7 @@ def test_stop_issue_ends_a_running_attempt(
     assert "stopped" in out
     assert "the work stays on its branch" in out
     assert "dev-org deliver 17" in out
-    attempts = records._load_attempts(state)  # noqa: SLF001 - the test reads the store
+    attempts = records.load_attempts(state)
     assert attempts["17"]["phase"] == "stopped"
 
 
@@ -206,11 +206,11 @@ def test_deliver_releases_a_stopped_attempt(monkeypatch: pytest.MonkeyPatch, tmp
     state.mkdir(parents=True, exist_ok=True)
     records._save_attempts(state, {"17": _attempt(17, phase="stopped")})  # noqa: SLF001
     stop_issue.deliver_restart_stopped(17)
-    assert records._load_attempts(state) == {}  # noqa: SLF001
+    assert records.load_attempts(state) == {}
     # An issue with no stopped attempt is left untouched.
     records._save_attempts(state, {"18": _attempt(18, phase="running")})  # noqa: SLF001
     stop_issue.deliver_restart_stopped(18)
-    assert "18" in records._load_attempts(state)  # noqa: SLF001
+    assert "18" in records.load_attempts(state)
 
 
 # -- AC3: deliver answers first with the DEL-R33 checks and refuses clearly -----

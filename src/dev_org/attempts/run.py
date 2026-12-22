@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_time, gh_auth, hub_facts, settings
 from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
-from dev_org.attempts.records import _issue_records
+from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limits import LimitsError
@@ -489,7 +489,7 @@ def run_delivery_followed(
     number = external_id.removeprefix("GH-")
     the_number = int(number) if number.isdigit() else None
     store = log_store()
-    seen = {record.seq for record in _issue_records(store, the_number)}
+    seen = {record.seq for record in issue_records(store, the_number)}
     ran: list[int] = [0]
 
     def deliver() -> None:
@@ -499,7 +499,7 @@ def run_delivery_followed(
             ran[0] = seams._refused_exit(refusal)
 
     def show_new() -> None:
-        for record in _issue_records(store, the_number):
+        for record in issue_records(store, the_number):
             if record.seq is not None and record.seq not in seen:
                 seen.add(record.seq)
                 show(str(record))
