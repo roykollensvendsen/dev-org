@@ -21,14 +21,14 @@ SCENARIO_FILE = ROOT / "example" / "scenario" / "scenario.toml"
 class StandInBoard:
     """An in-memory test project: issues, pull requests, branches and labels."""
 
-    def __init__(self) -> None:
+    def __init__(self, solutions: tuple[str, ...] = ()) -> None:
         self.issues: dict[str, dict[str, object]] = {
             "1": {"title": "old one", "state": "open", "labels": ()},
             "2": {"title": "old two", "state": "open", "labels": ()},
             "3": {"title": "long gone", "state": "closed", "labels": ()},
         }
         self.prs: dict[str, str] = {"4": "open", "5": "open", "6": "merged"}
-        self.branch_names = ["main", "devorg/1-old-one", "devorg/2-old-two", "keep-me"]
+        self.branch_names = ["main", "devorg/1-old-one", "devorg/2-old-two", "keep-me", *solutions]
         self.labels: set[str] = {"ready"}
         self._next = 7
 
@@ -67,6 +67,11 @@ def loaded() -> core.Scenario:
     return core.load_scenario(SCENARIO_FILE)
 
 
+def _solutions(scenario: core.Scenario) -> tuple[str, ...]:
+    """The prepared branches a complete test project holds for the scenario."""
+    return tuple(f"solutions/{case.key}" for case in scenario.cases if case.outcome.startswith("merged"))
+
+
 def test_scenario_file_holds_every_fault_class(loaded):
     keys = {case.key for case in loaded.cases}
     assert len(loaded.cases) >= 8
@@ -102,14 +107,15 @@ def test_scenario_cases_carry_the_fault_they_name(loaded):
 
 
 def test_reset_files_issues_with_labels_and_clears_old_work(loaded):
-    board = StandInBoard()
+    solutions = _solutions(loaded)
+    board = StandInBoard(solutions)
 
     report = core.reset(board, loaded)
 
     assert sorted(report.closed_prs) == ["4", "5"]
     assert all(state != "open" for state in board.prs.values())
     assert sorted(report.closed_issues) == ["1", "2"]
-    assert board.branch_names == ["main", "keep-me"]
+    assert board.branch_names == ["main", "keep-me", *solutions]
     assert sorted(report.deleted_branches) == ["devorg/1-old-one", "devorg/2-old-two"]
     open_now = [board.issues[n] for n in board.open_issues()]
     assert [issue["title"] for issue in open_now] == [case.title for case in loaded.cases]
@@ -120,8 +126,8 @@ def test_reset_files_issues_with_labels_and_clears_old_work(loaded):
     assert "{issue:" not in str(chain_second["body"])
 
 
-def test_reset_command_runs_through_the_cli(monkeypatch, capsys):
-    board = StandInBoard()
+def test_reset_command_runs_through_the_cli(monkeypatch, capsys, loaded):
+    board = StandInBoard(_solutions(loaded))
     seen: list[str] = []
 
     def factory(repo: str) -> StandInBoard:

@@ -31,7 +31,8 @@ def scenario(args: argparse.Namespace) -> int:
     Reset closes the test project's open pull requests and issues, deletes
     its ``devorg/`` branches, and files the scenario's issues again. Both
     ``--repo`` and ``--file`` must be given: reset closes everything open in
-    the repository, so it never falls back to the hub's own project.
+    the repository, so it never falls back to the hub's own project. A
+    project that lacks a prepared change is refused before anything is closed.
     """
     action = getattr(args, "action", None) or "reset"
     if action not in {"reset", "run"}:

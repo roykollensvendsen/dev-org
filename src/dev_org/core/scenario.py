@@ -4,7 +4,8 @@ A scenario file names one issue per fault class seen on the rig, each with
 its body, its labels and the outcome a healthy rig reaches on it. ``reset``
 brings a test project back to the start: it closes the open pull requests
 and issues, deletes the ``devorg/`` branches, and files the scenario's
-issues again, in file order.
+issues again, in file order. Before it changes anything it checks that the
+project holds the prepared change of every case that should merge.
 
 The core knows only the ``ScenarioBoard`` contract; the caller picks the
 adapter (the ``gh`` one in ``dev_org.gateway.scenario_board``, or a stand-in
@@ -27,12 +28,26 @@ OUTCOMES = frozenset({"merged", "split", "refused", "merged-after-retry"})
 #: The branch prefix dev-org's deliveries push to; reset deletes these.
 BRANCH_PREFIX = "devorg/"
 
+#: Where a test project keeps the prepared change of a case, by the case's key.
+SOLUTION_PREFIX = "solutions/"
+
+#: The outcomes that need a prepared change to merge.
+MERGING_OUTCOMES = frozenset({"merged", "merged-after-retry"})
+
 #: A reference in a body to an earlier case, filled with its issue number.
 _REF = re.compile(r"\{issue:([a-z0-9-]+)\}")
 
 
 class ScenarioError(ValueError):
     """A scenario file that cannot be read as a scenario."""
+
+
+class MissingSolutionsError(RuntimeError):
+    """A test project that lacks prepared changes; reset stopped before any write."""
+
+    def __init__(self, missing: list[str]) -> None:
+        """Name every missing branch."""
+        super().__init__(f"nothing was changed; missing prepared branches: {', '.join(missing)}")
 
 
 @dataclass(frozen=True)
@@ -168,8 +183,23 @@ def fill_body(body: str, filed: dict[str, str]) -> str:
     return _REF.sub(lambda match: f"#{filed[match.group(1)]}", body)
 
 
+def missing_solutions(board: ScenarioBoard, scenario: Scenario) -> list[str]:
+    """The prepared branches the scenario needs and the test project lacks, in file order."""
+    present = set(board.branches())
+    needed = [SOLUTION_PREFIX + case.key for case in scenario.cases if case.outcome in MERGING_OUTCOMES]
+    return [name for name in needed if name not in present]
+
+
 def reset(board: ScenarioBoard, scenario: Scenario) -> ResetReport:
-    """Bring the test project back to the start and file the scenario again."""
+    """Bring the test project back to the start and file the scenario again.
+
+    Raises ``MissingSolutionsError``, with nothing written, when a case that
+    should merge has no prepared change: it could only fail later, as a
+    delivery that looks like a fault in dev-org.
+    """
+    missing = missing_solutions(board, scenario)
+    if missing:
+        raise MissingSolutionsError(missing)
     report = ResetReport()
     for number in board.open_pull_requests():
         board.close_pull_request(number)

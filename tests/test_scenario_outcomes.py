@@ -51,7 +51,7 @@ def _ended(attempt: str, at: datetime, number: int = 1) -> dict[str, object]:
 
 
 class OneIssueBoard:
-    """A test project that is empty and files its one issue as number 1."""
+    """A test project with nothing open and one prepared change; it files its one issue as number 1."""
 
     def open_pull_requests(self) -> list[str]:
         return []
@@ -60,7 +60,7 @@ class OneIssueBoard:
         return []
 
     def branches(self) -> list[str]:
-        return []
+        return ["solutions/one"]
 
     def file_issue(self, *, title: str, body: str, labels: tuple[str, ...]) -> str:
         assert (title, body, labels) == ("A case", "Do it.", ())
