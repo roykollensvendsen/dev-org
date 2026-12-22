@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import ast
+from pathlib import Path
 
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import modules as module_map
 from dev_org.commands.modules import Contract, Module, parse_use
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _ENGINE = Contract("engine", 1, "protocol", ("dev_org.agents.protocol",), "contracts/engine.md")
 
@@ -106,3 +105,11 @@ def test_a_module_inside_the_providers_folder_may_use_its_helpers(tmp_path: Path
     assert module_map.unprovided(outside, helper, modules) == [
         "dev_org.agents_extra imports dev_org.agents.helpers, which dev_org.agents does not provide"
     ]
+
+
+def test_no_function_checking_the_contracts_is_over_complexity_ten() -> None:
+    """Counted the way the quality report counts, which is stricter than the linter."""
+    tree = ast.parse(Path(module_map.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"contract_problems", "unprovided"} <= set(found)
+    assert {name: score for name, score in found.items() if score > 10} == {}

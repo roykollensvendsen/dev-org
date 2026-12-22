@@ -103,24 +103,30 @@ def read_modules(src: Path) -> list[Module]:
     return sorted((read_module(path) for path in src.rglob(MODULE_FILE)), key=lambda module: module.name)
 
 
-def contract_problems(modules: list[Module]) -> list[str]:
-    """Each contract whose file is missing and each use of a contract nobody provides."""
-    by_name = {module.name: module for module in modules}
-    problems = [
+def _missing_files(modules: list[Module]) -> list[str]:
+    """Each provided contract that is not written down where its module says."""
+    return [
         f"{module.name} provides {contract.name}@{contract.version}, but {contract.file} is missing"
         for module in modules
         for contract in module.provides
         if not (module.folder / contract.file).is_file()
     ]
-    for module in modules:
-        for use in module.uses or ():
-            if use.contract is None:
-                continue
-            provider = by_name.get(use.module)
-            offered = {(c.name, c.version) for c in provider.provides} if provider else set()
-            if (use.contract, use.version) not in offered:
-                problems.append(f"{module.name} uses {use.module}:{use.label}, which is not provided")
-    return problems
+
+
+def _unmet_uses(modules: list[Module]) -> list[str]:
+    """Each use of a contract, in that major version, which its module does not provide."""
+    offered = {(module.name, c.name, c.version) for module in modules for c in module.provides}
+    return [
+        f"{module.name} uses {use.module}:{use.label}, which is not provided"
+        for module in modules
+        for use in module.uses or ()
+        if use.contract is not None and (use.module, use.contract, use.version) not in offered
+    ]
+
+
+def contract_problems(modules: list[Module]) -> list[str]:
+    """Each contract whose file is missing and each use of a contract nobody provides."""
+    return _missing_files(modules) + _unmet_uses(modules)
 
 
 def allowed_names(module: Module, modules: list[Module]) -> list[str]:
@@ -141,6 +147,17 @@ def allowed_names(module: Module, modules: list[Module]) -> list[str]:
     return allowed
 
 
+def _owner(target: str, providers: list[Module]) -> Module | None:
+    """The innermost of ``providers`` that ``target`` falls in, if any."""
+    around = [provider for provider in providers if within(target, provider.name)]
+    return max(around, key=lambda provider: len(provider.name), default=None)
+
+
+def _carries(provider: Module, target: str) -> bool:
+    """Whether one of the provider's contracts carries ``target``."""
+    return any(within(target, name) for contract in provider.provides for name in contract.names)
+
+
 def unprovided(module: Module, targets: set[str], modules: list[Module]) -> list[str]:
     """Each imported name that falls in another module which provides contracts but not that name.
 
@@ -149,11 +166,10 @@ def unprovided(module: Module, targets: set[str], modules: list[Module]) -> list
     providers = [other for other in modules if other.provides and not within(module.name, other.name)]
     offenders = []
     for target in sorted(targets):
-        owner = max((p for p in providers if within(target, p.name)), key=lambda p: len(p.name), default=None)
+        owner = _owner(target, providers)
         if owner is None or within(target, module.name):
             continue
-        carried = [name for contract in owner.provides for name in contract.names]
-        if not any(within(target, name) for name in carried):
+        if not _carries(owner, target):
             offenders.append(f"{module.name} imports {target}, which {owner.name} does not provide")
     return offenders
 
