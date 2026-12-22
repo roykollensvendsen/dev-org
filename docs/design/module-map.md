@@ -212,7 +212,7 @@ it names a `src/dev_org` path that is missing.
   `src/dev_org/voice/look/`.
 - **status-commands** sits in `src/dev_org/commands/status/`:
   `gather.py`, `render.py`, `health_gather.py`, `health_render.py`,
-  `show_gather.py` and `show_render.py`.
+  `show_gather.py`, `show_object.py` and `show_render.py`.
 - **doctor** sits in `src/dev_org/commands/doctor/`: `checks.py` and
   `report.py`.
 
