@@ -21,9 +21,9 @@ from dev_org.core import board as board_core
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from dev_org.commands.status.gather import StatusRecords
     from dev_org.core.board import BoardIssue
     from dev_org.state.models import Attempt, Event
-    from dev_org.state.store import Store
 
 NONE = "none"
 UNKNOWN = "unknown"
@@ -35,7 +35,7 @@ PULL_URL = "https://github.com/roykollensvendsen/dev-org/pull/{pr}"
 _PR_EVENTS = frozenset({"pr.opened", "pr.checks", "pr.blocked", "pr.merged"})
 
 
-def _events(store: Store, number: int) -> list[Event]:
+def _events(store: StatusRecords, number: int) -> list[Event]:
     """Every event the log holds for the issue's tasks, oldest first."""
     events: list[Event] = []
     for task in store.all_tasks():
@@ -48,7 +48,7 @@ def _when(event: Event) -> str:
     return event.occurred_at.strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _last_event(store: Store | None, events: list[Event]) -> str:
+def _last_event(store: StatusRecords | None, events: list[Event]) -> str:
     if store is None:
         return UNKNOWN
     if not events:
@@ -72,7 +72,7 @@ def _pr_state(event: Event) -> str:
     return "open"
 
 
-def _pull_request(issue: BoardIssue, store: Store | None, events: list[Event]) -> str:
+def _pull_request(issue: BoardIssue, store: StatusRecords | None, events: list[Event]) -> str:
     """The newest pull request the log names for the issue, with its state and link."""
     number: str | None = None
     state = ""
@@ -93,7 +93,7 @@ def _pull_request(issue: BoardIssue, store: Store | None, events: list[Event]) -
     return UNKNOWN if store is None else NONE
 
 
-def _delivery(store: Store | None, attempt: Attempt | None) -> str:
+def _delivery(store: StatusRecords | None, attempt: Attempt | None) -> str:
     """The attempt holding the issue now: one that runs or waits for an answer."""
     if store is None:
         return UNKNOWN
@@ -113,7 +113,7 @@ def _reason(issue: BoardIssue, row: Mapping[str, Any], facts: Mapping[str, Any],
     return status_state or NONE
 
 
-def _status_state(issue: BoardIssue, store: Store | None) -> str:
+def _status_state(issue: BoardIssue, store: StatusRecords | None) -> str:
     """The state ``dev-org status`` gives the issue, or an empty string."""
     blocks = _status._classify([issue], store, now=_status._now())
     for entries in blocks.values():
@@ -141,7 +141,7 @@ def _listed(words: Iterable[str]) -> str:
 
 
 def card(
-    number: int, issues: list[BoardIssue], store: Store | None, facts: Mapping[str, Any]
+    number: int, issues: list[BoardIssue], store: StatusRecords | None, facts: Mapping[str, Any]
 ) -> dict[str, str] | None:
     """The card of one issue as named fields, or None when the board has no such open issue."""
     found = _find(number, issues, facts)

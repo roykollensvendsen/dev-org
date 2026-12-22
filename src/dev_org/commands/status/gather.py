@@ -15,7 +15,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from dev_org import cli_view, hub_repo, loop_control, service
 from dev_org.attempts import settle
@@ -28,10 +28,35 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.board import BoardIssue
-    from dev_org.state.models import Attempt, Event
-    from dev_org.state.store import Store
+    from dev_org.state.models import Attempt, Event, Task
 
 _PACKAGE = "dev_org.commands.status"
+
+
+class StatusRecords(settle.SettlingRecords, Protocol):
+    """The stored records the overview reads: issues (kept as tasks), attempts and events.
+
+    It also writes the ending of an attempt found dead, through the contract
+    that settling declares. The view asks for these operations only, so a
+    change to any other stored record does not reach it.
+    """
+
+    def all_tasks(self) -> list[Task]:
+        """Return every task in the store, in no guaranteed order."""
+        ...
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        """Return every attempt recorded for a task, oldest first."""
+        ...
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        """Return every event recorded for a task, in order."""
+        ...
+
+    def events_for_attempt(self, attempt_id: str) -> list[Event]:
+        """Return every event recorded for one attempt's run, in order."""
+        ...
+
 
 type LaneFacts = tuple[bool, str | None, str | None, str | None, str | None, str | None]
 
@@ -77,7 +102,7 @@ def _board(repo: str) -> list[BoardIssue]:
     return service._fetch_open_issues(repo)
 
 
-def _store() -> Store | None:
+def _store() -> StatusRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
         return service._durable_store(read_only=True)
@@ -116,7 +141,7 @@ def _issue_number(task_id: str, external_id: str | None) -> str | None:
     return None
 
 
-def _attempt_of(store: Store | None, number: str) -> Attempt | None:
+def _attempt_of(store: StatusRecords | None, number: str) -> Attempt | None:
     """The newest attempt of the issue's task, or None when there is none."""
     if store is None:
         return None
@@ -130,7 +155,7 @@ def _attempt_of(store: Store | None, number: str) -> Attempt | None:
     return newest
 
 
-def _last_sign(store: Store | None, attempt: Attempt | None) -> datetime | None:
+def _last_sign(store: StatusRecords | None, attempt: Attempt | None) -> datetime | None:
     """The newest event of an attempt: its last sign of life."""
     if store is None or attempt is None:
         return None
@@ -179,7 +204,7 @@ def _newest_lane(events: Iterable[object]) -> tuple[bool, str | None]:
 
 
 def _lane_facts(
-    store: Store | None, attempt: Attempt | None
+    store: StatusRecords | None, attempt: Attempt | None
 ) -> tuple[bool, str | None, str | None, str | None, str | None, str | None]:
     """Whether an attempt is a live lane, and its lane, agent, node, model, PR.
 
@@ -208,7 +233,7 @@ def _lane_facts(
     return live, lane, found["agent"], found["node"], found["model"], found["pr"]
 
 
-def _events_or_none(store: Store | None, attempt: Attempt | None) -> list[Event] | None:
+def _events_or_none(store: StatusRecords | None, attempt: Attempt | None) -> list[Event] | None:
     """The attempt's logged events, or None when the log cannot say."""
     if store is None or attempt is None:
         return None
@@ -232,7 +257,7 @@ def _read_event(event: Event, found: dict[str, str | None]) -> None:
             found[key] = str(payload[key])
 
 
-def _settle(store: Store | None, attempt: Attempt, *, now: datetime) -> tuple[Attempt, bool]:
+def _settle(store: StatusRecords | None, attempt: Attempt, *, now: datetime) -> tuple[Attempt, bool]:
     """A running attempt as it really stands, and whether its session answers.
 
     An attempt past its claim whose session does not answer is written as
@@ -268,7 +293,9 @@ def _needs_you_kind(issue: BoardIssue, attempt: Attempt | None) -> str | None:
     return None
 
 
-def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -> dict[str, list[Entry]]:
+def _classify(
+    issues: list[BoardIssue], store: StatusRecords | None, *, now: datetime
+) -> dict[str, list[Entry]]:
     """Every open issue that is not an epic, in exactly one block (CLI-R11).
 
     Quiet counts in RUNNING, failed in NEXT, partial in NEEDS YOU; an issue
@@ -286,7 +313,7 @@ def _classify(issues: list[BoardIssue], store: Store | None, *, now: datetime) -
 
 
 def _place(
-    issue: BoardIssue, attempt: Attempt | None, store: Store | None, now: datetime
+    issue: BoardIssue, attempt: Attempt | None, store: StatusRecords | None, now: datetime
 ) -> tuple[str, Entry]:
     """The block one issue stands in, and its entry there.
 
@@ -304,7 +331,7 @@ def _place(
 
 
 def _place_running(
-    issue: BoardIssue, attempt: Attempt, store: Store | None, now: datetime
+    issue: BoardIssue, attempt: Attempt, store: StatusRecords | None, now: datetime
 ) -> tuple[str, Entry]:
     """A running attempt: running or quiet, or in NEXT when it died or went stale."""
     attempt, answers = _settle(store, attempt, now=now)
@@ -323,14 +350,14 @@ def _place_running(
 
 
 def _place_failed(
-    issue: BoardIssue, attempt: Attempt, _store: Store | None, _now: datetime
+    issue: BoardIssue, attempt: Attempt, _store: StatusRecords | None, _now: datetime
 ) -> tuple[str, Entry]:
     """A failed attempt waits in NEXT to be tried again."""
     return "next", (issue, attempt, "failed")
 
 
 def _place_ended(
-    issue: BoardIssue, attempt: Attempt, _store: Store | None, now: datetime
+    issue: BoardIssue, attempt: Attempt, _store: StatusRecords | None, now: datetime
 ) -> tuple[str, Entry]:
     """A completed attempt, placed by ``_place_completed``."""
     block, state = _place_completed(issue, attempt, now)
@@ -338,7 +365,7 @@ def _place_ended(
 
 
 #: The rule for each attempt status that decides the block on its own.
-_BY_STATUS: dict[str, Callable[[BoardIssue, Attempt, Store | None, datetime], tuple[str, Entry]]] = {
+_BY_STATUS: dict[str, Callable[[BoardIssue, Attempt, StatusRecords | None, datetime], tuple[str, Entry]]] = {
     "running": _place_running,
     "failed": _place_failed,
     "completed": _place_ended,
@@ -373,7 +400,7 @@ def _is_today(moment: datetime, now: datetime) -> bool:
 
 
 def _today_endings(
-    store: Store | None, open_numbers: frozenset[str], *, now: datetime
+    store: StatusRecords | None, open_numbers: frozenset[str], *, now: datetime
 ) -> dict[str, set[str]]:
     """The issues merged, failed or ended partial today, read from the log (t-GH-991).
 
@@ -403,7 +430,7 @@ def _today_endings(
     return endings
 
 
-def _ending_of(store: Store, task_id: str, is_open: bool, *, now: datetime) -> str | None:  # noqa: FBT001
+def _ending_of(store: StatusRecords, task_id: str, is_open: bool, *, now: datetime) -> str | None:  # noqa: FBT001
     """How one task ended today: ``merged``, ``failed``, ``partial``, or None."""
     events = store.events_for_task(task_id)
     if _merged_today(events, now):
@@ -453,7 +480,7 @@ class _View:
     width: int
     ascii_marks: bool
     picked: str | None = None
-    store: Store | None = None
+    store: StatusRecords | None = None
 
     def lane_facts(self, attempt: Attempt | None) -> LaneFacts:
         """The lane facts of one attempt, read from this view's log for the drawing."""
