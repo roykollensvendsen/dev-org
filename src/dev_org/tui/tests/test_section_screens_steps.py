@@ -7,12 +7,16 @@ a row is caught here. Each text is written with ``[style]`` wherever its style c
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import pathlib
 from typing import Any
 
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import sections
 from dev_org.tui.sections import FollowScreen, MachinesScreen, PlacesScreen
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import BLUE, GREEN, RED, Hub, Machine, Session, World, ref
@@ -228,3 +232,12 @@ def test_the_three_screens_keep_their_text_at_both_widths() -> None:
     """Every heading, row, word and colour is as recorded, at a narrow and a wide window."""
     assert _shown(NARROW) == EXPECTED[NARROW]
     assert _shown(WIDE) == EXPECTED[WIDE]
+
+
+def test_the_section_steps_stay_within_complexity_ten() -> None:
+    """Every function behind the section screens counts at most 10, as the quality ratchet counts."""
+    tree = ast.parse(pathlib.Path(sections.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    assert {"update_body", "draw_grid"} <= {node.name for node in functions}
+    over = {f"{node.name}:{node.lineno}": score for node in functions if (score := complexity(node)) > 10}
+    assert not over, f"functions over complexity 10: {over}"
