@@ -1,0 +1,16 @@
+# The MCP entry, which lets AI tools reach dev-org (issue #3044,
+# docs/design/module-map.md). It hands each request to the shared service and
+# never uses the REST entry. tests/test_architecture.py refuses an import from
+# this folder's code into any dev_org module not listed under uses; the
+# module's own parts are always allowed.
+
+[module]
+name = "dev_org.mcp"
+uses = [
+    "dev_org.access_levels",
+    "dev_org.core.session_registry",
+    "dev_org.identity",
+    "dev_org.policy.engine",
+    "dev_org.policy.owner_only",
+    "dev_org.service",
+]
