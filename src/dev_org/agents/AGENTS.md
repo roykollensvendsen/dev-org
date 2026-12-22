@@ -35,7 +35,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `ssh_node.py`, `ssh_lanes.py`: the owner's own ssh machines; the loop's deliveries sent to them.
 - `sandbox_engine.py`, `sandbox_room.py`: deliver from a rented sandbox; the programs run inside it.
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
-- `leased_room.py`, `trajrl_adapter.py`: a folder on a shared rented machine; a sealed TrajRL machine.
+- `trajrl_adapter.py`: drives a sealed TrajRL machine through dev-org's pinned program.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
 - `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
 - `refill_source.py`, `refill_hotspots.py`: new slices an engine drafts; cleanups from the hotspot list.
