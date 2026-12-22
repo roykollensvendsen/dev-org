@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.reconcile import KINDS, Leftover, ReconcileOperation
 from dev_org.reconcilers import (
+    AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
     StaleStopMarkerReconciler,
@@ -164,6 +165,7 @@ def test_kinds_cover_the_whole_reconcile_surface():
         "worktree_without_delivery",
         "engine_without_owner",
         "stale_stop_marker",
+        "attempt_on_closed_issue",
     }
 
 
@@ -302,6 +304,29 @@ def test_a_fresh_stop_marker_is_not_leftover():
 
 
 # -- the loop runs reconcile once at start --------------------------------
+
+
+def test_attempt_on_closed_issue_reconciler_ends_only_the_closed_issues_engine():
+    """An open issue's engine, and an attempt with no engine left, are not touched (issue #2760)."""
+    engines = {"a-1": [11, 12], "a-2": [21], "a-3": []}
+    killed: list[int] = []
+    lanes = [
+        {"issue": 1, "attempt": "a-1", "issue_state": "closed"},
+        {"issue": 2, "attempt": "a-2", "issue_state": "open"},
+        {"issue": 3, "attempt": "a-3", "issue_state": "closed"},
+    ]
+    reconciler = AttemptOnClosedIssueReconciler(
+        lanes=lanes, processes=engines.__getitem__, kill=killed.append
+    )
+    found = ReconcileOperation(reconcilers=[reconciler]).run()
+    assert [(item.id, item.detail) for item in found] == [("a-1", "issue #1 is closed")]
+    assert killed == [11, 12]
+
+
+def test_unread_attempts_end_nothing():
+    """When the attempts or the board cannot be read, no engine is ended."""
+    reconciler = AttemptOnClosedIssueReconciler(lanes=None, processes=lambda _a: [1], kill=lambda _p: None)
+    assert reconciler.list_leftover() == []
 
 
 def test_the_loop_runs_reconcile_once_before_the_first_cycle():

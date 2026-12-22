@@ -552,6 +552,7 @@ dev_org.loop_wiring
   -> dev_org.core.labels [module]
   -> dev_org.core.merge [module]
   -> dev_org.core.pr_risk [module]
+  -> dev_org.core.processes [module]
   -> dev_org.core.protected_paths [module]
   -> dev_org.core.reconcile [module]
   -> dev_org.core.released_split [module]

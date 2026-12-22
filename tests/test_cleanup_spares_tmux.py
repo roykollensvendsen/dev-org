@@ -77,3 +77,18 @@ def test_a_marked_engine_process_is_still_ended(
 
     assert not processes.spared(30)
     assert ended == [30]
+
+
+def test_an_attempts_processes_leave_out_a_tmux_server_it_started(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Programs in a tmux window carry the attempt's mark too, but only the engine is its own (#2760)."""
+    root = _tree(tmp_path, monkeypatch)
+    _proc(root, 22, parent=21, command="vim notes")
+    _proc(root, 31, parent=30, command="pytest")
+    _proc(root, 32, parent=1, command="claude")
+    marks = {20: "7.ab", 21: "7.ab", 22: "7.ab", 30: "7.ab", 31: "7.ab", 32: "8.cd"}
+    for pid, mark in marks.items():
+        (root / str(pid) / "environ").write_bytes(f"A=1\0DEVORG_ATTEMPT={mark}\0".encode())
+    assert sorted(processes.attempt_processes("a-t-GH-7-ab")) == [30, 31]
+    assert processes.attempt_processes("") == []

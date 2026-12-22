@@ -14,6 +14,10 @@ the store's reservations, the git worktrees and remote branches, the engine
 processes, the stop marker — is the caller's job (the CLI). This keeps the
 core engine-neutral and lets a dry run list every leftover without changing
 anything.
+
+One kind is not left by a crash: an attempt whose issue closed while it ran
+(issue #2760). The merge pass runs the operation for that kind on every round,
+because the work it wastes is going on now.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ KINDS: tuple[str, ...] = (
     "worktree_without_delivery",
     "engine_without_owner",
     "stale_stop_marker",
+    "attempt_on_closed_issue",
 )
 
 

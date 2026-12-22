@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
-from dev_org.core import ci_hold, spec_label, stale_review, workspace
+from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.pr_risk import decided_risk, deciding_rule, label_names
@@ -32,6 +32,7 @@ from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.loop_wiring import stall_facts
 from dev_org.reconcilers import (
+    AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
     StaleStopMarkerReconciler,
@@ -42,7 +43,7 @@ from dev_org.sinks import records as _sinks
 from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.merge import MergeGateway
@@ -116,7 +117,8 @@ def loop_merge_pass(
 
     Each pass also hands the stall watch the attempts the trace shows as
     running, with their issues' states (issue #2682). The reader lives as
-    long as the loop, so a pass reads only what the trace gained since.
+    long as the loop, so a pass reads only what the trace gained since. An
+    attempt whose issue has closed is ended first (issue #2760).
     """
     attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
 
@@ -141,10 +143,26 @@ def loop_merge_pass(
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
-        live = stall_watch.LiveFacts(lanes=stall_facts.running_lanes(attempts, adapter))
+        lanes = stall_facts.running_lanes(attempts, adapter)
+        end_closed_attempts(lanes, sink)
+        live = stall_watch.LiveFacts(lanes=lanes)
         return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
 
     return _pass
+
+
+def end_closed_attempts(
+    lanes: Sequence[Mapping[str, object]] | None, record: Callable[[str, dict[str, object]], None]
+) -> None:
+    """End each attempt whose issue has closed, so it wastes no more work (BOARD-R42, issue #2760).
+
+    On 22 Dec another pull request closed issue #2723, and its attempt worked
+    on for 26 minutes. Each one ended is written to the trace.
+    """
+    closed = AttemptOnClosedIssueReconciler(
+        lanes=lanes, processes=processes.attempt_processes, kill=processes.kill
+    )
+    ReconcileOperation(reconcilers=[closed], on_event=record).run()
 
 
 def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:

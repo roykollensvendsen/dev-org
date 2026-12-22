@@ -24,7 +24,7 @@ import pathlib
 import signal
 from dataclasses import dataclass
 
-from dev_org.agents.protocol import OWNER_ENV
+from dev_org.agents.protocol import ATTEMPT_ENV, OWNER_ENV, attempt_mark
 
 #: Where the kernel shows every process. A test points this at a made-up tree.
 _PROBE_ROOT = pathlib.Path("/proc")
@@ -46,6 +46,18 @@ class ProcessInfo:
     owner: str | None
 
 
+def _marked(pid: int, name: str) -> str | None:
+    """The value of one mark in a process's environment; None without it or when unreadable."""
+    try:
+        environment = (_PROBE_ROOT / str(pid) / "environ").read_bytes()
+    except OSError:
+        return None
+    entries = (entry.partition(b"=") for entry in environment.split(b"\0"))
+    return next(
+        (value.decode(errors="replace").strip() for key, _, value in entries if key == name.encode()), None
+    )
+
+
 def process_owner(pid: int) -> str | None:
     """The starter an engine-started process names; "" when that is gone.
 
@@ -55,17 +67,11 @@ def process_owner(pid: int) -> str | None:
     never ours to stop (``None``); a mark whose starter is no longer alive
     means a past session left it behind ("").
     """
-    try:
-        environment = (_PROBE_ROOT / str(pid) / "environ").read_bytes()
-    except OSError:
+    starter = _marked(pid, OWNER_ENV)
+    if starter is None:
         return None
-    for entry in environment.split(b"\0"):
-        name, _, value = entry.partition(b"=")
-        if name == OWNER_ENV.encode():
-            starter = value.decode(errors="replace").strip()
-            alive = starter.isdigit() and (_PROBE_ROOT / starter).exists()
-            return starter if alive else ""
-    return None
+    alive = starter.isdigit() and (_PROBE_ROOT / starter).exists()
+    return starter if alive else ""
 
 
 def _command_of(pid: int) -> str:
@@ -153,6 +159,36 @@ def _is_tmux(pid: int) -> bool:
     return pathlib.PurePath(program).name.startswith("tmux")
 
 
+def _in_marked_tmux(pid: int, mark: str) -> bool:
+    """Whether ``pid`` got its attempt mark from a tmux server an engine once started.
+
+    Everything in such a server's windows carries the mark, the operator's
+    own programs too, so none of it is the attempt's to end (issue #1987).
+    """
+    while pid > 1 and _marked(pid, ATTEMPT_ENV) == mark:
+        if _is_tmux(pid):
+            return True
+        pid = _parent_of(pid)
+    return False
+
+
+def attempt_processes(attempt_id: str) -> list[int]:
+    """The engine processes of one attempt, found by the mark they carry (issue #2760).
+
+    A process :func:`spared` names, or one in a tmux window, is left out.
+    ``[]`` when the process table cannot be read.
+    """
+    mark = attempt_mark(attempt_id).get(ATTEMPT_ENV)
+    if mark is None:
+        return []
+    try:
+        pids = [int(entry.name) for entry in _PROBE_ROOT.iterdir() if entry.name.isdigit()]
+    except OSError:
+        return []
+    ours = [pid for pid in pids if _marked(pid, ATTEMPT_ENV) == mark]
+    return [pid for pid in ours if not (spared(pid) or _in_marked_tmux(pid, mark))]
+
+
 def leftovers(folder: pathlib.Path) -> list[ProcessInfo]:
     """The marked processes in ``folder`` a delivery may end: never a spared one."""
     return [info for info in processes_with_cwd(folder) if info.owner is not None and not spared(info.pid)]
@@ -171,4 +207,12 @@ def kill(pid: int) -> None:
         return
 
 
-__all__ = ["ProcessInfo", "kill", "leftovers", "process_owner", "processes_with_cwd", "spared"]
+__all__ = [
+    "ProcessInfo",
+    "attempt_processes",
+    "kill",
+    "leftovers",
+    "process_owner",
+    "processes_with_cwd",
+    "spared",
+]
