@@ -14,6 +14,7 @@ from dev_org.gateway.github.shapes import (
     shape_pull_request_v1,
     shape_review,
     tree_files,
+    unfinished_checks,
 )
 
 # Trimmed from real GitHub REST answers; only the fields the shapes read.
@@ -79,6 +80,21 @@ def test_only_the_newest_failed_run_of_a_required_check_counts() -> None:
     }
     assert failed_checks(runs, frozenset({"tests", "lint"})) == ["lint"]
     assert failed_checks(runs, frozenset()) == ["extra", "lint"]
+
+
+def test_a_required_check_that_runs_or_never_started_is_unfinished() -> None:
+    """An optional check never counts, and an answer that leaves runs out tells nothing."""
+    runs = [
+        {"name": "lint", "status": "completed", "conclusion": "success"},
+        {"name": "tests", "status": "in_progress"},
+        {"name": "extra", "status": "queued"},
+    ]
+    required = frozenset({"docs", "lint", "tests"})
+    assert unfinished_checks({"check_runs": runs, "total_count": 3}, required) == ["docs", "tests"]
+    assert unfinished_checks({"check_runs": runs}, frozenset({"lint"})) == []
+    assert unfinished_checks({"check_runs": runs, "total_count": 101}, required) is None
+    assert unfinished_checks({"check_runs": runs}, frozenset()) is None
+    assert unfinished_checks({}, required) is None
 
 
 def test_the_required_checks_come_from_both_protection_lists() -> None:
