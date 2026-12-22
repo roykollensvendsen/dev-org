@@ -9,6 +9,9 @@ from dev_org import service
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.core.message_channel import MessageChannel
+    from dev_org.state.models import Event, Task
+
 
 def message(args: argparse.Namespace) -> int:
     """Send a question, answer, or handover through the worker channel (#99).
@@ -21,12 +24,6 @@ def message(args: argparse.Namespace) -> int:
     never fails the channel: the event is the record.
     """
     task_id = args.task_id or ""
-    sender = args.from_role or "operator"
-    recipient = args.to_role or "worker"
-    text = args.text or ""
-    kind = args.kind or "question"
-    reply_to = args.reply_to
-    del args
     store = service._durable_store()
     if store is None:
         raise service._log_unreadable()
@@ -35,16 +32,23 @@ def message(args: argparse.Namespace) -> int:
         print(f"dev-org message: no task {task_id} in the durable log.")  # noqa: T201
         return 0
     channel = service.MessageChannel(store=store, sink=service._delivery_sink())
-    if kind == "answer" and reply_to:
-        event = channel.answer(
-            task=task, from_role=sender, to_role=recipient, text=text, question_id=reply_to
-        )
-    elif kind == "handover":
+    if args.kind == "handover":
         print(  # noqa: T201
             "dev-org message: a handover needs the receiving engine; use the handover command"
         )
         return 1
-    else:
-        event = channel.ask(task=task, from_role=sender, to_role=recipient, text=text)
+    event = _send(channel, task, args)
     print(f"dev-org message: {event.event_type} for {task_id} ({event.id}).")  # noqa: T201
     return 0
+
+
+def _send(channel: MessageChannel, task: Task, args: argparse.Namespace) -> Event:
+    """Send an answer when it names its question, and a question otherwise."""
+    sender = args.from_role or "operator"
+    recipient = args.to_role or "worker"
+    text = args.text or ""
+    if args.kind == "answer" and args.reply_to:
+        return channel.answer(
+            task=task, from_role=sender, to_role=recipient, text=text, question_id=args.reply_to
+        )
+    return channel.ask(task=task, from_role=sender, to_role=recipient, text=text)

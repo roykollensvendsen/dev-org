@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 
 from dev_org import cli, service
+from dev_org.agents.quality_python import complexity
+from dev_org.commands import message
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
 
+#: The most paths one function may have.
+_LIMIT = 10
 TASK = "t-GH-2987"
 TEXT = "Which file holds the limit?"
 
@@ -152,3 +158,19 @@ def test_a_message_that_cannot_be_sent_says_why_and_sends_nothing(
     assert capsys.readouterr() == (refusal.out, refusal.err)
     assert channel.store.all_events() == []
     assert channel.delivered == []
+
+
+def _over_the_limit(source: str) -> dict[str, int]:
+    """The functions with too many paths, counted as the project's quality measure counts them."""
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    counts = {node.name: complexity(node) for node in functions}
+    return {name: count for name, count in counts.items() if count > _LIMIT}
+
+
+def test_no_step_of_the_command_is_over_complexity_ten() -> None:
+    """Every function of the command is within the limit, and one that is not would be named."""
+    source = Path(message.__file__).read_text(encoding="utf-8")
+    branches = "".join(f"    if x == {n}:\n        return {n}\n" for n in range(_LIMIT))
+
+    assert _over_the_limit(source) == {}
+    assert _over_the_limit(f"{source}\n\ndef grown(x):\n{branches}") == {"grown": _LIMIT + 1}
