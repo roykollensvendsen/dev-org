@@ -46,6 +46,8 @@ NOT_RUN_MARKER = re.compile(r"^<!-- not run: ")
 PROOF_LINE = re.compile(r"^Proof: ")
 #: A ``Today:`` sentence, which a status ends and a ``built`` status removes.
 TODAY_LINE = re.compile(r"^Today:")
+#: The permitted turns of one rule's status, old and new, and the kind of each.
+_STATUS_TURNS = {("target", "built"): "target_to_built", ("built", "built"): "proof_added"}
 
 #: The paths a candidate's ``specification`` protected class covers (GEN-E16).
 #: The canonical list lives in :mod:`dev_org.core.protected_paths`, which
@@ -153,18 +155,18 @@ def _line_change_kind(change: LineChange) -> str | None:
 
 def _replacement_kind(old: str | None, new: str | None) -> str | None:
     """A line that became another: target->built, a proof, or a marker's reason."""
-    old_id = _rule_id_and_status(old)
-    new_id = _rule_id_and_status(new)
-    if old_id is not None and new_id is not None and old_id[0] == new_id[0]:
-        if old_id[1] == "target" and new_id[1] == "built":
-            return "target_to_built"
-        if old_id[1] == "built" and new_id[1] == "built":
-            return "proof_added"
-        if old_id[1] == "built" and new_id[1] == "target":
-            return None
-    if NOT_RUN_MARKER.match(old or "") and NOT_RUN_MARKER.match(new or ""):
+    if old is None or new is None:
+        return None
+    if NOT_RUN_MARKER.match(old) and NOT_RUN_MARKER.match(new):
         return "marker_rewritten"
-    return None
+    return _status_turn_kind(_rule_id_and_status(old), _rule_id_and_status(new))
+
+
+def _status_turn_kind(old: tuple[str, str] | None, new: tuple[str, str] | None) -> str | None:
+    """A status line that became another: permitted only for the same rule, ending ``built``."""
+    if old is None or new is None or old[0] != new[0]:
+        return None
+    return _STATUS_TURNS.get((old[1], new[1]))
 
 
 def _removal_kind(old: str | None) -> str | None:
@@ -257,6 +259,38 @@ def map_id_to_status(lines: Iterable[LineChange]) -> Mapping[str, str]:
     return dict.fromkeys(sorted(removed & added), "built")
 
 
+def _line_concerns(changes: Iterable[LineChange]) -> list[str]:
+    """One concern for each changed line that is none of GEN-R15's four shapes."""
+    return [
+        f"{change.path}: a change to the specification that is not one of "
+        f"GEN-R15's four: {change.old or ''!r} -> {change.new or ''!r}"
+        for change in changes
+        if _line_change_kind(change) is None
+    ]
+
+
+def _pairing_concerns(removed: set[str], added: set[str]) -> list[str]:
+    """One concern for each target->built rewrite that has only one of its two sides."""
+    return [
+        *(
+            f"`{ident}` target was removed without its built line (`target` to nothing)"
+            for ident in sorted(removed - added)
+        ),
+        *(f"`{ident}` built was added without removing its target line" for ident in sorted(added - removed)),
+    ]
+
+
+def _test_concerns(named: Iterable[str], on_branch: set[str], passing: set[str]) -> list[str]:
+    """One concern for each named test that is not on the branch, or does not pass there."""
+    concerns: list[str] = []
+    for test in named:
+        if test not in on_branch:
+            concerns.append(f"`{test}` is not on the branch")
+        elif test not in passing:
+            concerns.append(f"`{test}` does not pass in the checks")
+    return concerns
+
+
 def decide(
     changes: list[LineChange],
     *,
@@ -275,36 +309,13 @@ def decide(
     owner and is judged ``protected``.
     """
     spec_changes = [change for change in changes if is_spec_path(change.path)]
-    concerns: list[str] = []
-
-    for change in spec_changes:
-        if _line_change_kind(change) is None:
-            pair = (change.old or "", change.new or "")
-            concerns.append(
-                f"{change.path}: a change to the specification that is not one of "
-                f"GEN-R15's four: {pair[0]!r} -> {pair[1]!r}"
-            )
-
     removed = _removed_target_rules(spec_changes)
     added = _added_built_rules(spec_changes)
-    if removed - added:
-        concerns.extend(
-            f"`{ident}` target was removed without its built line (`target` to nothing)"
-            for ident in sorted(removed - added)
-        )
-    if added - removed:
-        concerns.extend(
-            f"`{ident}` built was added without removing its target line" for ident in sorted(added - removed)
-        )
-
-    on_branch = set(branch_tests)
-    passing = set(passing_tests)
-    for test in _named_tests(spec_changes):
-        if test not in on_branch:
-            concerns.append(f"`{test}` is not on the branch")
-        elif test not in passing:
-            concerns.append(f"`{test}` does not pass in the checks")
-
+    concerns = [
+        *_line_concerns(spec_changes),
+        *_pairing_concerns(removed, added),
+        *_test_concerns(_named_tests(spec_changes), set(branch_tests), set(passing_tests)),
+    ]
     rules_built = tuple(sorted(removed & added))
     if concerns:
         return SliceMerge(
