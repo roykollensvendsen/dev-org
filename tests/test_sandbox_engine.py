@@ -19,6 +19,7 @@ import pytest
 from dev_org.agents import sandbox_quarantine
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.sandbox_engine import (
+    ERROR_TAIL,
     IN_BUNDLE,
     MAX_PROGRESS_GAP_S,
     OUT_BUNDLE,
@@ -238,6 +239,19 @@ def test_an_engine_that_fails_in_the_sandbox_is_a_blockage(workspace: pathlib.Pa
     with pytest.raises(EngineError, match="boom"):
         _deliver(_engine(sandbox), workspace)
     assert sandbox.live(prefix="devorg-") == []
+
+
+def test_a_failed_commands_last_lines_are_kept_up_to_the_limit(workspace: pathlib.Path) -> None:
+    """A setup's named reason stands above the lines it quotes, so both must fit."""
+    kept = "the reason" + "." * (ERROR_TAIL - len("the reason"))
+
+    def failing(files: dict[str, bytes], argv: Sequence[str], stdin: bytes) -> ExecResult:
+        del files, argv, stdin
+        return ExecResult(exit_code=1, timed_out=False, output_tail=f"dropped{kept}")
+
+    with pytest.raises(EngineError) as failed:
+        _deliver(_engine(FakeSandbox(run=failing)), workspace)
+    assert str(failed.value) == f"the engine in the sandbox ended with 1: {kept}"
 
 
 class _StuckSandbox(FakeSandbox):
