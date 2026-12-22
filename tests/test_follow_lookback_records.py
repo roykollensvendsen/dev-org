@@ -6,7 +6,9 @@ else, so a look that reached for another record would fail with AttributeError.
 
 from __future__ import annotations
 
+from annotationlib import Format, get_annotations
 from datetime import UTC, datetime, timedelta
+from typing import get_protocol_members
 
 import pytest
 
@@ -112,3 +114,12 @@ def test_a_look_back_at_a_time_range_needs_only_the_event_reads(
     ]
     later = "2026-12-11T00:00:00+00:00"
     assert _printed(capsys, two_deliveries, since=later) == ["dev-org follow: no events in that range."]
+
+
+def test_a_look_back_asks_for_no_more_than_the_event_reads() -> None:
+    """Neither function takes a concrete store or the whole ``Store``, and the contract stays small."""
+    # Read as text, since the module imports some of its types for checking only.
+    looks = (watch.follow_lookback, watch._lookback_events)  # noqa: SLF001 - the contract of both is the point
+    takes = [get_annotations(look, format=Format.STRING)["store"] for look in looks]
+    assert takes == ["LookbackEvents | None", "LookbackEvents"]
+    assert get_protocol_members(watch.LookbackEvents) == {"all_events", "events_for_task"}
