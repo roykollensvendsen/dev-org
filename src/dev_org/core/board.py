@@ -556,24 +556,29 @@ def slice_reasons(
     if len(types) == 1 and types[0] == "type:epic":
         return ["it is an epic, not a delivery"]
     parsed = read_slice(issue, issues)
-    reasons = [fault.words for fault in parsed.faults]
-    if READY_LABEL not in issue.labels:
-        reasons.append("it is not labelled ready")
-    elif not issue.ready_by_operator:
-        reasons.append("ready set by someone else")
-    if issue.edited_by_other:
-        reasons.append("edited by someone else")
-    if "needs:human" in issue.labels:
-        reasons.append("it needs a human decision")
-    if "needs:split" in issue.labels:
-        reasons.append("it must be split first")
-    reasons.extend(_dependency_reasons(parsed.depends_on, issue.dependencies))
-    reasons.extend(full_expert_reasons(issue.expert_lines))
-    if issue.has_open_pr:
-        reasons.append("it already has an open PR")
-    if issue.has_branch:
-        reasons.append("a branch already exists for it")
-    return reasons
+    return [
+        *(fault.words for fault in parsed.faults),
+        *_failing(_SLICE_LABEL_AND_EDIT_GATES, issue),
+        *_dependency_reasons(parsed.depends_on, issue.dependencies),
+        *full_expert_reasons(issue.expert_lines),
+        *_failing(_SLICE_WORK_GATES, issue),
+    ]
+
+
+def _not_ready(issue: BoardIssue) -> str | None:
+    """An issue waits until it is marked ``ready``."""
+    return None if READY_LABEL in issue.labels else "it is not labelled ready"
+
+
+def _split_first(issue: BoardIssue) -> str | None:
+    """``needs:split`` in the words of the slice list; ``_needs_split`` words the waiting report."""
+    return "it must be split first" if NEEDS_SPLIT_LABEL in issue.labels else None
+
+
+#: What the labels and later edits say against a slice, in reading order.
+_SLICE_LABEL_AND_EDIT_GATES = (_not_ready, _ready_by_other, _edited_by_other, _needs_human, _split_first)
+#: The work already under way on a slice, reported last.
+_SLICE_WORK_GATES = (_has_open_pr, _has_branch)
 
 
 def pick(
