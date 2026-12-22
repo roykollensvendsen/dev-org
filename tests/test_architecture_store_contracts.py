@@ -17,6 +17,10 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
+from typing import Protocol
+
+from dev_org.state import log_exporter
+from dev_org.state.store import EventStore, TaskStore
 
 SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 
@@ -159,6 +163,13 @@ def test_no_narrowed_entry_is_still_excused(tmp_path: pathlib.Path) -> None:
 def test_each_composition_root_still_takes_the_whole_store() -> None:
     needless = _needless_roots(SRC)
     assert not needless, f"take these off COMPOSITION_ROOTS, they need no exception: {needless}"
+
+
+def test_the_event_export_asks_only_for_issues_and_events() -> None:
+    # The class line lists the contracts, and the exporter takes that class (issue #3117).
+    assert set(log_exporter.ExportRecords.__bases__) - {Protocol} == {TaskStore, EventStore}
+    assert log_exporter.LogExporter.__init__.__annotations__["store"] == "ExportRecords"
+    assert _line_taking_the_whole_store((SRC / "state" / "log_exporter.py").read_text()) is None
 
 
 def test_each_composition_root_gives_its_reason() -> None:
