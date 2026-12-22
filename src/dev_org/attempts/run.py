@@ -424,7 +424,13 @@ def run_delivery(
         return stop.code
 
 
-def run_delivery_followed(seams: types.ModuleType, args: argparse.Namespace, *, external_id: str) -> int:
+def run_delivery_followed(
+    seams: types.ModuleType,
+    args: argparse.Namespace,
+    *,
+    external_id: str,
+    show: Callable[[str], None],
+) -> int:
     """``dev-org deliver <issue> --wait``: the delivery, followed to its end.
 
     The delivery runs as :func:`run_delivery` does; while it runs this
@@ -432,6 +438,8 @@ def run_delivery_followed(seams: types.ModuleType, args: argparse.Namespace, *, 
     the issue as it reaches the log store — until the attempt ends. When the
     delivery cannot run on the hub (no model, no engine, an unreachable
     board) it is refused before anything starts, and nothing is followed.
+    ``show`` prints one line; the command hands in the shell's own printer,
+    which lies in a layer above this module.
     """
     number = external_id.removeprefix("GH-")
     the_number = int(number) if number.isdigit() else None
@@ -449,7 +457,7 @@ def run_delivery_followed(seams: types.ModuleType, args: argparse.Namespace, *, 
         for record in _issue_records(store, the_number):
             if record.seq is not None and record.seq not in seen:
                 seen.add(record.seq)
-                seams.cli_shell.result(str(record))
+                show(str(record))
 
     worker = threading.Thread(target=deliver, name=f"deliver-follow-{external_id}", daemon=True)
     worker.start()

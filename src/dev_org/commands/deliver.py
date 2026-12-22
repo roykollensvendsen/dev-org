@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.cli_shell import issue_arg
+from dev_org.cli_shell import issue_arg, result
 from dev_org.commands import dry_run, stop_issue
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ def deliver(args: argparse.Namespace) -> int:
     stop_issue.deliver_restart_stopped(issue)
     try:
         if getattr(args, "wait", False):
-            return service._run_delivery_followed(args, external_id=f"GH-{issue}")
+            return service._run_delivery_followed(args, external_id=f"GH-{issue}", show=result)
         return service._run_delivery(args, external_id=f"GH-{issue}")
     except service.DeliveryRefusedError as refusal:
         # A refused delivery carries its full diagnosis (t-GH-615): print the
