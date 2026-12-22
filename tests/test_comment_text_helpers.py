@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.comments import _sentence_segments
 from dev_org.core.comments.guidance import _looks_like_path
+from dev_org.core.comments.sentences import _sentence_segments
 
 SENTENCE_CASES = [
     ("One. Two! Three?", ["One.", "Two!", "Three?"]),

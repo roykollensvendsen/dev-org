@@ -25,8 +25,9 @@ dev-org never edits a comment it wrote (BOARD-R24).
 
 The folder keeps the parts apart (issue #1588): the ``done`` comment
 stands in :mod:`.done`, the ``not-a-slice`` guidance text in
-:mod:`.guidance`, and the sentence helpers both share stay here. Every
-name stays importable from ``dev_org.core.comments`` as before.
+:mod:`.guidance`, and the sentence helpers they all share in
+:mod:`.sentences` (issue #3056), which imports nothing from here. Every
+public name stays importable from ``dev_org.core.comments`` as before.
 """
 
 from __future__ import annotations
@@ -38,14 +39,22 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.comments.done import post_done, render_done_comment
 from dev_org.core.comments.guidance import maybe_write_not_a_slice, render_not_a_slice_comment
+from dev_org.core.comments.sentences import (
+    MAX_LINE_LENGTH,
+    SECONDS_PER_MINUTE,
+    as_sentence,
+    format_absolute_time,
+    format_duration,
+    item_lines,
+    quote_lines,
+    wrap_paragraph,
+    wrap_words,
+)
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
     from datetime import datetime
-
-#: The widest line dev-org writes on GitHub (BOARD-R7).
-MAX_LINE_LENGTH = 80
 
 # dev-org's own labels (BOARD-R12) stand in dev_org.core.labels and are
 # imported above; the names stay importable from here as before.
@@ -90,9 +99,6 @@ DIRECT_OCCASIONS: dict[str, str] = {
     "answered": ANSWERED,
     "pr_merged": DONE,
 }
-
-#: Seconds in a minute, for the spans BOARD-E4 writes.
-SECONDS_PER_MINUTE = 60
 
 #: Every fault code, in the order BOARD-R6 reports them. The parser
 #: reports in this order; the ``not-a-slice`` note keeps it.
@@ -267,148 +273,7 @@ def comment_kind_for_occasion(
     raise CommentFormatError(msg)
 
 
-# -- text shape (BOARD-R7, BOARD-R24) --------------------------------------
-
-
-def format_absolute_time(when: datetime) -> str:
-    """An absolute moment as BOARD-R7 writes one: ``2 Dec at 09:20 CET``."""
-    zone = when.tzname() or "UTC"
-    return f"{when.day} {when.strftime('%b')} at {when.strftime('%H:%M')} {zone}"
-
-
-def format_duration(seconds: float) -> str:
-    """A span as the board writes one: ``38s``, or ``7m 42s`` past a minute."""
-    total = round(seconds)
-    if total < SECONDS_PER_MINUTE:
-        return f"{total}s"
-    minutes, rest = divmod(total, SECONDS_PER_MINUTE)
-    return f"{minutes}m {rest:02d}s"
-
-
-def _sentence_segments(text: str) -> list[str]:
-    """A text cut where sentences end, keeping each ending punctuation."""
-    segments: list[str] = []
-    start = 0
-    index = 0
-    while index < len(text):
-        end = _sentence_end(text, index)
-        if end is None:
-            index += 1
-            continue
-        _append_piece(segments, text[start:end])
-        start = index = end + 1
-    _append_piece(segments, text[start:])
-    return segments
-
-
-def _is_decimal_point(text: str, index: int) -> bool:
-    """Whether the dot at index sits between two digits, as in 1.2."""
-    if text[index] != "." or not 0 < index < len(text) - 1:
-        return False
-    return text[index - 1].isdigit() and text[index + 1].isdigit()
-
-
-def _sentence_end(text: str, index: int) -> int | None:
-    """Where a sentence ending at index stops, a closing quote included."""
-    if text[index] not in ".!?" or _is_decimal_point(text, index):
-        return None
-    end = index + 1
-    if end < len(text) and text[end] in "\"'":
-        end += 1
-    return end if end >= len(text) or text[end] == " " else None
-
-
-def _append_piece(segments: list[str], piece: str) -> None:
-    """Keep a piece of text, trimmed, unless nothing is left of it."""
-    trimmed = piece.strip()
-    if trimmed:
-        segments.append(trimmed)
-
-
-def wrap_words(text: str, first_prefix: str, continuation: str) -> list[str]:
-    """Words packed to the limit; a word too long stands alone on its line."""
-    lines: list[str] = []
-    line = first_prefix
-    started = False
-    for word in text.split():
-        if not started:
-            line = f"{line}{word}"
-            started = True
-            continue
-        separator = "" if line.endswith(" ") else " "
-        if len(line) + len(separator) + len(word) <= MAX_LINE_LENGTH:
-            line = f"{line}{separator}{word}"
-            continue
-        lines.append(line)
-        line = f"{continuation}{word}"
-    if line.strip():
-        lines.append(line)
-    return lines
-
-
-def wrap_paragraph(text: str, *, prefix: str = "") -> list[str]:
-    """One paragraph as BOARD-R7 lays it out, at most 80 characters a line.
-
-    Whole sentences stand together on a line while they fit; a sentence
-    that does not fit whole is broken at the last space before the
-    limit, and its next line is indented to the item's text.
-    """
-    continuation = " " * len(prefix)
-    lines: list[str] = []
-    current = ""
-    for segment in _sentence_segments(" ".join(text.split())):
-        candidate = f"{current} {segment}" if current else segment
-        if len(prefix) + len(candidate) <= MAX_LINE_LENGTH:
-            current = candidate
-            continue
-        if current:
-            lines.append(f"{prefix}{current}")
-            current = ""
-        if len(prefix) + len(segment) <= MAX_LINE_LENGTH:
-            current = segment
-        else:
-            wrapped = wrap_words(segment, prefix, continuation)
-            lines.extend(wrapped[:-1])
-            current = wrapped[-1][len(prefix) :] if wrapped else ""
-    if current:
-        lines.append(f"{prefix}{current}")
-    return lines
-
-
-def item_lines(prefix: str, text: str) -> list[str]:
-    """One list item wrapped (BOARD-R7): continuations align under its text."""
-    return wrap_words(" ".join(text.split()), prefix, " " * len(prefix))
-
-
-def _quote_lines(spoken: str) -> list[str]:
-    """Engine words in quotation marks, one colon clause to a line (BOARD-R24)."""
-    text = _without_outer_quotes(" ".join(spoken.split()).strip())
-    clauses = _colon_clauses(text)
-    lines: list[str] = []
-    for index, clause in enumerate(clauses):
-        quoted = _quote_clause(clause, first=index == 0, last=index == len(clauses) - 1)
-        lines.extend([quoted] if len(quoted) <= MAX_LINE_LENGTH else wrap_words(quoted, "", ""))
-    return lines
-
-
-def _without_outer_quotes(text: str) -> str:
-    """The text with one pair of surrounding quotation marks taken off."""
-    if len(text) > 1 and text.startswith('"') and text.endswith('"'):
-        return text[1:-1].strip()
-    return text
-
-
-def _colon_clauses(text: str) -> list[str]:
-    """The text cut after each colon, or the whole text when nothing is left."""
-    clauses = [clause.strip() for clause in re.split(r"(?<=:)\s+", text)]
-    return [clause for clause in clauses if clause] or [text]
-
-
-def _quote_clause(clause: str, *, first: bool, last: bool) -> str:
-    """One clause with the opening and closing quotation marks it carries."""
-    opening = '"' if first else ""
-    closing = '"' if last else ""
-    return f"{opening}{clause}{closing}"
+# -- the parts of a comment body (BOARD-R24) --------------------------------
 
 
 def _answer_block(command: str) -> list[str]:
@@ -419,12 +284,6 @@ def _answer_block(command: str) -> list[str]:
             msg = f"the answer command does not fit in {MAX_LINE_LENGTH} characters: {line.strip()!r}"
             raise CommentFormatError(msg)
     return lines
-
-
-def _sentence(text: str) -> str:
-    """One sentence as given, with its ending punctuation made sure of."""
-    cleaned = " ".join(text.split())
-    return cleaned if cleaned.endswith((".", "!", "?")) else f"{cleaned}."
 
 
 def finish(lines: list[str], kind: str, extra: str = "") -> str:
@@ -490,7 +349,7 @@ def render_question_comment(
 ) -> str:
     """The ``question`` comment of BOARD-E7: the engine asked, and stopped."""
     lines = wrap_paragraph(f"{OPENINGS[QUESTION]} The engine working on #{issue} asks:")
-    lines.extend(_quote_lines(question))
+    lines.extend(quote_lines(question))
     lines.append("")
     sentences = [f"It asked in attempt {attempt} on {format_absolute_time(when)}, and stopped."]
     if nothing_committed:
@@ -520,10 +379,10 @@ def render_attempts_failed_comment(  # noqa: PLR0913 - the occasion's own facts;
     """The ``stopped`` comment of BOARD-E14: every attempt has failed."""
     first = (
         f"{OPENINGS[STOPPED]} #{issue} failed {attempts_failed} of {attempts_max} attempts, "
-        f"so dev-org starts no more. {_sentence(last_failure)}"
+        f"so dev-org starts no more. {as_sentence(last_failure)}"
     )
     lines = wrap_paragraph(first)
-    notes = [_sentence(note) for note in attempt_notes]
+    notes = [as_sentence(note) for note in attempt_notes]
     if branch:
         notes.append(f"Its branch `{branch}` is pushed, so the work can be read.")
     if notes:
@@ -545,7 +404,7 @@ def render_operator_stopped_comment(
     """The ``stopped`` comment for an attempt the operator stopped by hand."""
     sentences = [f"{OPENINGS[STOPPED]} You stopped the attempt on #{issue} at {format_absolute_time(when)}."]
     if note:
-        sentences.append(_sentence(note))
+        sentences.append(as_sentence(note))
     lines = wrap_paragraph(" ".join(sentences))
     lines.append("")
     lines.extend(wrap_paragraph("To go on, run on the hub:"))
@@ -568,7 +427,7 @@ def render_split_comment(
     block and the hidden line, and :func:`post_split_note` adds
     ``needs:split`` in the same step.
     """
-    lines = wrap_paragraph(f"{OPENINGS[SPLIT]} {_sentence(summary)}")
+    lines = wrap_paragraph(f"{OPENINGS[SPLIT]} {as_sentence(summary)}")
     for detail in details:
         lines.append("")
         lines.extend(wrap_paragraph(detail))
@@ -587,7 +446,7 @@ def render_answer_comment(
     note: str = "The next attempt gets your answer.",
 ) -> str:
     """The ``answered`` comment: the operator answered, and work goes on."""
-    first = f"{OPENINGS[ANSWERED]} You answered #{issue} on {format_absolute_time(when)}. {_sentence(note)}"
+    first = f"{OPENINGS[ANSWERED]} You answered #{issue} on {format_absolute_time(when)}. {as_sentence(note)}"
     return finish(wrap_paragraph(first), ANSWERED)
 
 
@@ -720,6 +579,7 @@ __all__ = [
     "OPENINGS",
     "QUESTION",
     "READY_LABEL",
+    "SECONDS_PER_MINUTE",
     "SECTION_HEADINGS",
     "SILENT_OCCASIONS",
     "SPLIT",
@@ -733,6 +593,7 @@ __all__ = [
     "comment_kind_for_occasion",
     "format_absolute_time",
     "format_duration",
+    "item_lines",
     "marker_for",
     "maybe_write_not_a_slice",
     "newest_not_a_slice_codes",
@@ -748,4 +609,5 @@ __all__ = [
     "render_done_comment",
     "render_not_a_slice_comment",
     "wrap_paragraph",
+    "wrap_words",
 ]
