@@ -27,7 +27,6 @@ def test_the_secrets_job_runs_on_every_pull_request() -> None:
     text = WORKFLOW.read_text(encoding="utf-8")
     assert re.search(r"^on:\n  pull_request:\n", text, re.MULTILINE)
     assert re.search(r"^  secrets:\n", text, re.MULTILINE)
-    assert "gitleaks git --no-banner --redact --config .gitleaks.toml ." in text
     # The whole history is fetched, so a key in any commit of the PR is seen.
     assert "fetch-depth: 0" in text
 

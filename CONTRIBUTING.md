@@ -43,9 +43,12 @@ way to learn that the gates are not a ritual performed once.
 ## The secret scan
 
 The repository is public and engines push on their own, so the `secrets`
-workflow runs gitleaks over the whole history on every pull request and fails
-when it finds a key, token or password. gitleaks is pinned to one release by
-the SHA-256 of its archive; bump the version and the checksum together.
+workflow runs gitleaks over the whole history of every pull request and fails
+when it finds a key, token or password. The log names the file, line and rule,
+and hides the value. Every six hours the same workflow scans all other branches
+and tags, so a finding there never fails an unrelated change. gitleaks is
+pinned to one release by the SHA-256 of its archive; bump the version and the
+checksum together.
 
 A test that needs something shaped like a key must use a value that is plainly
 fake, and add that exact value to the allow list in `.gitleaks.toml` with a
@@ -60,7 +63,7 @@ to pass. With gitleaks on your path you can run the same checks yourself:
 <!-- not run: needs gitleaks installed, which the test suite does not require -->
 ```
 scripts/secret_scan_selftest.sh .gitleaks.toml
-gitleaks git --no-banner --redact --config .gitleaks.toml .
+gitleaks git --no-banner --redact --verbose --config .gitleaks.toml "--log-opts=--full-history HEAD" .
 ```
 
 ## The split test suite
