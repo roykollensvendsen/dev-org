@@ -341,38 +341,53 @@ def _stalks_line(top: Top, pen: Pen) -> str:
     return "  " + " · ".join(parts)
 
 
-def _overview(top: Top, pen: Pen) -> list[str]:
+def _hub_row(top: Top, pen: Pen) -> str:
+    """The hub's own row: its lanes, today's flow and how much waits for the owner."""
     counts = model.counts(top)
-    lines = [_section("Project hubs", pen)]
-    lines.append(_columns([("project hub", 3), ("lanes", 2), ("flow today", 4), ("you", 1)], pen))
     blocks = model.as_dict(model.body(top.status).get("blocks"))
     at_once = model.as_dict(blocks.get("running")).get("at_once") or "?"
     ready = model.as_dict(blocks.get("next")).get("ready") or 0
     flow = f"○{ready} ●{counts['running']} ✗{counts['failed']} ✓{counts['done']}"
     you = f"?{counts['needs you']}" if counts["needs you"] else "—"
-    hub_row = _columns(
+    return _columns(
         [("● " + project(top), 3), (f"{counts['running']}/{at_once}", 2), (flow, 4), (you, 1)], pen
     )
-    on_project = top.target == 0
-    lines.append(_cursor(hub_row, pen) if on_project and top.rows[0] == 0 else hub_row)
-    stalls = _stalks_line(top, pen)
-    lines.append(_cursor(stalls, pen) if on_project and top.rows[0] == 1 else stalls)
-    lines.append("")
-    lines.append(_section("Places", pen))
-    lines.append(_columns([("place", 3), ("lanes busy", 3), ("spent of cap", 4)], pen))
-    on_places = top.target == 1
-    for index, place in enumerate(model.as_list(model.body(top.places).get("places"))):
-        lanes = model.as_dict(place.get("lanes"))
-        spend = model.as_dict(place.get("spend"))
-        spent = spend.get("spent_usd")
-        cap = spend.get("cap_usd")
-        money = ("unknown" if spent is None else f"${float(str(spent)):.2f}") + (
-            f" of ${float(str(cap)):.0f}" if cap is not None else ""
-        )
-        busy = f"{lanes.get('busy') or 0}" + (f"/{lanes['at_once']}" if lanes.get("at_once") else "")
-        row = _columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen)
-        lines.append(_cursor(row, pen) if on_places and index == top.rows[0] else row)
-    return lines
+
+
+def _money(spend: dict[str, object]) -> str:
+    """What a place has spent, or ``unknown``, and its cap when it has one."""
+    spent, cap = spend.get("spent_usd"), spend.get("cap_usd")
+    amount = "unknown" if spent is None else f"${float(str(spent)):.2f}"
+    return amount if cap is None else f"{amount} of ${float(str(cap)):.0f}"
+
+
+def _place_row(place: dict[str, object], pen: Pen) -> str:
+    """One place: its name, its busy lanes and what it has spent."""
+    lanes = model.as_dict(place.get("lanes"))
+    busy = f"{lanes.get('busy') or 0}" + (f"/{lanes['at_once']}" if lanes.get("at_once") else "")
+    money = _money(model.as_dict(place.get("spend")))
+    return _columns([(str(place.get("name")), 3), (busy, 3), (money, 4)], pen)
+
+
+def _picked(rows: list[str], picked: int | None, pen: Pen) -> list[str]:
+    """The rows of one table, with the cursor on the picked one when the table has it."""
+    return [_cursor(row, pen) if index == picked else row for index, row in enumerate(rows)]
+
+
+def _overview(top: Top, pen: Pen) -> list[str]:
+    """The project hubs with their stalls, then the places work runs on."""
+    hubs = [_hub_row(top, pen), _stalks_line(top, pen)]
+    found = model.as_list(model.body(top.places).get("places"))
+    places = [_place_row(place, pen) for place in found]
+    return [
+        _section("Project hubs", pen),
+        _columns([("project hub", 3), ("lanes", 2), ("flow today", 4), ("you", 1)], pen),
+        *_picked(hubs, top.rows[0] if top.target == 0 else None, pen),
+        "",
+        _section("Places", pen),
+        _columns([("place", 3), ("lanes busy", 3), ("spent of cap", 4)], pen),
+        *_picked(places, top.rows[0] if top.target == 1 else None, pen),
+    ]
 
 
 def _pause_row(top: Top, pen: Pen) -> list[str]:

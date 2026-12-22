@@ -7,13 +7,20 @@ the cursor is caught here.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import functools
+import pathlib
+from typing import TYPE_CHECKING
 
-from dev_org.tui import app
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import app, keybar
 from dev_org.tui.keybar import DOES, KEY, KeyBar
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 WIDTHS = WIDE, NARROW, TINY = 200, 60, 20
 READ_AT = "2026-12-15T14:32:00+00:00"
@@ -63,6 +70,30 @@ def _bars() -> dict[int, list[tuple[str, str]]]:
 def _pieces(*entries: tuple[str, str]) -> list[tuple[str, str]]:
     """The pieces of these entries: the keys in their colour, then what they do in its own."""
     return [piece for keys, does in entries for piece in ((f" {keys}", KEY), (f" {does} ", DOES))]
+
+
+def _steps(module: ModuleType, start: str) -> dict[str, int]:
+    """The complexity of ``start`` and of each function or method of its module it reaches."""
+    tree = ast.parse(pathlib.Path(str(module.__file__)).read_text(encoding="utf-8"))
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    found: dict[str, int] = {}
+    left = [start]
+    while left:
+        name = left.pop()
+        if name in functions and name not in found:
+            found[name] = complexity(functions[name])
+            inside = list(ast.walk(functions[name]))
+            left += [node.id for node in inside if isinstance(node, ast.Name)]
+            left += [node.attr for node in inside if isinstance(node, ast.Attribute)]
+    return found
+
+
+def test_no_step_of_the_overview_or_the_key_bar_is_over_ten() -> None:
+    """Both functions and each step they are built from count at most 10, as the quality ratchet counts."""
+    overview, bar = _steps(app, "_overview"), _steps(keybar, "line")
+    assert {"_hub_row", "_place_row", "_money"} <= set(overview)
+    assert {"_entries", "_shown", "_that_fit"} <= set(bar)
+    assert not {name: n for name, n in [*overview.items(), *bar.items()] if n > 10}
 
 
 def test_the_overview_shows_unknown_spend_and_the_spending_cap() -> None:
