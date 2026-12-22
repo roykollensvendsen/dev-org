@@ -13,7 +13,7 @@ the cases in the order they are filed. Each `[[case]]` has:
 
 - `key`: a short name, unique in the file;
 - `title`, `body` and `labels`: the issue as it is filed;
-- `outcome`: `merged`, `split`, `refused` or `merged-after-retry`;
+- `outcome`: `merged`, `split`, `refused`, `merged-after-retry` or `stopped`;
 - `reason`: for a `refused` case, the fault the rig must name (in the words
   `issue-check` uses, for example `no list of files`).
 
@@ -45,7 +45,9 @@ Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
 The `first-attempt-fails` case also carries `Scripted: fail-first`. A new case
 that should merge needs both the line and its branch in the test project;
-reset refuses to start while such a branch is missing.
+reset refuses to start while such a branch is missing. The `never-succeeds`
+case carries `Scripted: never` and no `Solution:` line: nothing is ever applied,
+so it needs no branch.
 
 ## The cases
 
@@ -59,6 +61,7 @@ reset refuses to start while such a branch is missing.
 | `long-title` | a 61-character title | merged (the long title is only a note) |
 | `ci-only-test` | a test that only runs in CI | merged |
 | `first-attempt-fails` | a first attempt that fails | merged after a retry |
+| `never-succeeds` | an issue that can never be delivered | stopped |
 
 ## Resetting the test project
 
@@ -108,7 +111,16 @@ one:
 - `refused`: the issue is open with dev-org's note that it is not a slice, or
   it was closed as not planned. The case passes only when the note names
   exactly the case's `reason`; the report shows both reasons;
+- `stopped`: the issue is open and carries dev-org's `stopped` note, the one that
+  says every attempt failed and dev-org starts no more. The run reads the hidden
+  last line of the note, `<!-- devorg:stopped -->`, so a person's comment that
+  only uses the word does not count;
 - `timed-out`: none of these before the time limit.
+
+The loop does not write the `stopped` note yet: the text exists, but nothing
+posts it when the last attempt fails (BOARD-R23 is still a target). Until it
+does, a live run reports `never-succeeds` as `timed-out`, which is the fault
+the case is there to show.
 
 ## Where the code is
 
