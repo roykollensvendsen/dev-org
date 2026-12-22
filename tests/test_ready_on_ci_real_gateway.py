@@ -149,3 +149,15 @@ def test_a_merged_draft_leaves_the_register(monkeypatch: pytest.MonkeyPatch, tmp
     outcomes = ready_on_ci_round.look_round(_gateway(monkeypatch, github), lambda *_: None, register)
     assert outcomes == {"7": ready_on_ci.GONE}
     assert register.all() == ()
+
+
+@pytest.mark.parametrize(("mergeable", "conflicts"), [(False, True), (None, False), (True, False)])
+def test_the_gateway_says_whether_a_draft_conflicts(
+    monkeypatch: pytest.MonkeyPatch, *, mergeable: bool | None, conflicts: bool
+) -> None:
+    """GitHub's own answer decides; one it is still working out is not a conflict."""
+    github = FakeGitHub()
+    github.pull |= {"mergeable": mergeable, "mergeable_state": "dirty" if conflicts else "unknown"}
+    gateway = _gateway(monkeypatch, github)
+    assert isinstance(gateway, ready_on_ci.PrHeads)
+    assert gateway.pr_head(pr="7")["conflicts"] is conflicts
