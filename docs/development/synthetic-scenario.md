@@ -36,7 +36,10 @@ Two lines in an issue's body steer the engine, each on a line of its own:
   refused. An issue without the line uses its number: issue 7 gets
   `solutions/7`.
 - `Scripted: fail-first` makes it leave the first attempt undone and apply the
-  change on the next one. `Scripted: never` always leaves the work undone.
+  change on the next one. `Scripted: error-first` makes the first attempt
+  raise an engine error that reads as a rate limit and apply the change on the
+  next one. `Scripted: never` always leaves the work undone. Anything else on
+  the line is refused, and the refusal names all three accepted modes.
 
 Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
