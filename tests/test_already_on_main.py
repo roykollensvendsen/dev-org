@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import subprocess
 from typing import TYPE_CHECKING, cast
@@ -14,6 +15,7 @@ from dev_org.core.already_on_main import AlreadyOnMain, MergedWork
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import DeliveryRunner, make_policy
+from dev_org.core.delivery.engine_report import SCHEMA
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
 from dev_org.gateway.service import GatewayService
@@ -166,10 +168,14 @@ _ISSUE_2281 = (
 
 
 class _IdleEngine:
-    """An engine that finds the work already done and commits nothing."""
+    """An engine that finds the work already done, says so, and commits nothing."""
 
     def deliver_issue(self, task: object, attempt: object, mandate: str, budget: str, workspace: str) -> str:
         del task, attempt, mandate, budget
+        report = pathlib.Path(workspace) / ".devorg" / "report.json"
+        report.parent.mkdir(exist_ok=True)
+        changed = ["Nothing: the work is already on main."]
+        report.write_text(json.dumps({"schema": SCHEMA, "changed": changed}))
         return _git(pathlib.Path(workspace), "rev-parse", "HEAD")
 
     def session_usage(self) -> object | None:

@@ -13,25 +13,45 @@ whose subject main repeats, or else main's last commit touching the issue's
 expected files), asks the gateway which merged pull request brought that
 commit, and closes the issue with a comment naming it.
 
+An empty branch alone proves nothing: an engine that did no work leaves one
+too (issue #2818). So the issue is closed only when the branch had commits of
+its own before the rebase, or when the engine's report says the work is
+already on main. Any other empty branch ends as a failed attempt.
+
 The core knows only the gateway's contracts below; how GitHub answers them is
 the adapter's business (ADR-DEV-012).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.already_on_main import ON_MAIN_NOTE
 from dev_org.core.board_files import expected_files
+from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.core.delivery.engine_report import EngineReport
+
     Git = Callable[..., str]
 
 #: The outcome and the ending step a delivery already on main reports.
 ON_MAIN = "already_on_main"
+
+#: The failure's code when the attempt did nothing: a new try may pass (DEL-R14).
+NO_CHANGE = "no_change"
+UNDONE = (
+    "the engine changed nothing: the branch had no commit of its own, "
+    "and the engine's report does not say that the work was done before"
+)
+
+#: A sentence that denies what :data:`ON_MAIN_NOTE` looks for.
+_DENIED = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:yet\s+)?already", re.IGNORECASE)
 
 
 @runtime_checkable
@@ -62,7 +82,8 @@ class Branch:
 
     ``cut_short`` is the reason the engine stopped early, or empty: a run cut
     short with nothing committed keeps its own draft path and is never read
-    as work already on main.
+    as work already on main. ``report`` is what the engine wrote about its
+    work, or None when it left no report.
     """
 
     external_id: str
@@ -70,6 +91,7 @@ class Branch:
     before: str
     issue_body: str
     cut_short: str = ""
+    report: EngineReport | None = None
 
 
 def _base(git: Git) -> str:
@@ -80,6 +102,30 @@ def _base(git: Git) -> str:
 def nothing_ahead(git: Git, branch: str) -> bool:
     """True when ``branch`` has no commit that main lacks."""
     return git("rev-list", "--count", f"{_base(git)}..{branch}").strip() == "0"
+
+
+def had_own_commits(git: Git, branch: Branch) -> bool:
+    """Whether the branch held a commit of its own before the rebase.
+
+    A commit main lacks under that id is the branch's own. So is a head main
+    reached only through a merge commit: main itself never stood there.
+    """
+    base = _base(git)
+    if git("rev-list", "--count", f"{base}..{branch.before}").strip() != "0":
+        return True
+    return branch.before.strip() not in git("rev-list", "--first-parent", base).split()
+
+
+def reported_on_main(report: EngineReport | None) -> bool:
+    """Whether the engine's report says the work is already on main.
+
+    Only what the change is for and what changed are read: a weak point often
+    names a part that exists already, which says nothing of the whole.
+    """
+    if report is None:
+        return False
+    lines = (*report.intent, *report.changed)
+    return any(ON_MAIN_NOTE.search(line) and not _DENIED.search(line) for line in lines)
 
 
 def carrier_commit(git: Git, branch: Branch) -> str | None:
@@ -152,9 +198,15 @@ def _unready(gateway: object, external_id: str) -> str:
 
 
 def end_on_main(git: Git, gateway: object, branch: Branch) -> dict[str, object] | None:
-    """Close the issue when the branch adds nothing to main; the delivery's summary, or None."""
+    """Close the issue when the branch adds nothing to main; the delivery's summary, or None.
+
+    Raises ``DeliveryError`` when nothing shows that the work was ever done:
+    the attempt failed, and the issue stays open (issue #2818).
+    """
     if branch.cut_short or not nothing_ahead(git, branch.name):
         return None
+    if not (had_own_commits(git, branch) or reported_on_main(branch.report)):
+        raise DeliveryError(UNDONE, reason=NO_CHANGE)
     sha = carrier_commit(git, branch)
     pr = gateway.merged_pr_for_commit(sha) if sha and isinstance(gateway, CommitPullGateway) else None
     failed = _close(gateway, branch.external_id, closing_comment(pr, sha))

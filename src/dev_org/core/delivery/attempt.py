@@ -146,7 +146,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._step = "work"
         report = self._read_engine_report()
         self._note_report_unread(report, task=task, attempt=attempt, external_id=external_id)
-        catch_up, ended_on_main = self._catch_up_with_main(run)
+        catch_up, ended_on_main = self._catch_up_with_main(run, report)
         if ended_on_main is not None:
             self._step = on_main.ON_MAIN
             return {"task_id": task.id, "commit": run.commit, **ended_on_main}
@@ -213,7 +213,9 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             # unknown cost. The write is best-effort and never changes the delivery.
             self._record_session_usage(task=task, attempt=attempt, external_id=external_id)
 
-    def _catch_up_with_main(self, run: _Run) -> tuple[Callable[[], object], dict[str, object] | None]:
+    def _catch_up_with_main(
+        self, run: _Run, report: EngineReport | None
+    ) -> tuple[Callable[[], object], dict[str, object] | None]:
         """Rebase onto main, and end here when nothing is left ahead of it (issue #2335)."""
         host = self._rebase_host()  # main may have moved: rebase now and after a hand-back fix (#2152, #1075)
         catch_up = partial(
@@ -227,8 +229,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         before = self._head(branch=run.branch)
         catch_up()
         # A finished engine's branch with nothing ahead of main closes its issue, never asks for a PR
-        # (issue #2335); a run cut short keeps its draft path.
-        facts = on_main.Branch(run.external_id, run.branch, before, run.issue_text, cut_short=run.cut_short)
+        # (issue #2335); a run cut short keeps its draft path, and one that did nothing fails (issue #2818).
+        facts = on_main.Branch(
+            run.external_id, run.branch, before, run.issue_text, cut_short=run.cut_short, report=report
+        )
         return catch_up, on_main.end_on_main(self._git, self.gateway, facts)
 
     def _publish_and_verify(self, run: _Run, catch_up: Callable[[], object]) -> _Verified:
