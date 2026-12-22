@@ -7,6 +7,7 @@ are stood in for, so the branches that read them are run too.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -19,6 +20,7 @@ import pytest
 from dev_org import cli, loop_control, service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import next as next_module
+from dev_org.core import loop_handover
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
@@ -303,6 +305,23 @@ def test_only_a_label_that_asks_the_owner_puts_an_issue_under_need_you(
         "  2 waiting     #25, shares files with #22 #24 for its turn",
         "  1 need you    #28",
     ]
+
+
+def test_a_draining_loop_beside_a_running_one_picks_at_the_next_look(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The stop marker of the old loop stops nothing once a new loop holds the picking lease."""
+    old, new = os.getppid(), os.getpid()
+    assert loop_handover.claim(pid=old) is None
+    loop_control.STOP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+    loop_control.STOP_MARKER.write_text("{}\n", encoding="utf-8")
+    loop_handover.release(pid=old)
+
+    assert "  when: when the loop starts again" in _printed(monkeypatch, capsys, _MIXED)
+
+    assert loop_handover.claim(pid=new) is None
+
+    assert "  when: at the next look, within 60s" in _printed(monkeypatch, capsys, _MIXED)
 
 
 def _too_complex(path: Path) -> dict[str, int]:
