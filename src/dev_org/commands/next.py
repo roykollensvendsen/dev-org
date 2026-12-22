@@ -18,8 +18,8 @@ from dev_org.core import board as board_core
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.commands.status.show_gather import IssueRecords
     from dev_org.core.board import BoardIssue
-    from dev_org.state.store import Store
 
 #: The labels that mark an issue as waiting on the operator.
 NEEDS_YOU_LABELS = ("needs:human", "partial", "needs:split", "needs:decision")
@@ -35,7 +35,7 @@ def _board(repo: str) -> list[BoardIssue]:
     return service._fetch_open_issues(repo)
 
 
-def _store() -> Store | None:
+def _store() -> IssueRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
         return service._durable_store(read_only=True)
@@ -54,7 +54,7 @@ def _issue_number(task_id: str, external_id: str | None) -> str | None:
     return None
 
 
-def _in_flight(issues: list[BoardIssue], store: Store | None) -> dict[str, BoardIssue]:
+def _in_flight(issues: list[BoardIssue], store: IssueRecords | None) -> dict[str, BoardIssue]:
     """The issues whose attempt is in flight now, by issue number."""
     if store is None:
         return {}

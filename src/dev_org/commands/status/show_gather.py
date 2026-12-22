@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_shell, cli_view, gh_auth, service, settings
 from dev_org.commands.ready_check import _read_one_issue
@@ -29,12 +29,21 @@ from dev_org.core import board as board_core
 from dev_org.core import log as log_core
 from dev_org.core.branches import delivery_branch
 from dev_org.core.show import show_object
+from dev_org.state.store import AttemptStore, EventStore, TaskStore
 
 if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
     from dev_org.gateway.local import LocalBoardAdapter
     from dev_org.state.models import Attempt, Event, Task
-    from dev_org.state.store import Store
+
+
+class IssueRecords(TaskStore, AttemptStore, Protocol):
+    """The stored issues and their attempts: all ``next`` and ``transcript`` read."""
+
+
+class ShownRecords(IssueRecords, EventStore, Protocol):
+    """The issues, attempts and events the facts of ``show`` are read from."""
+
 
 #: The repository the command reads, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
@@ -180,7 +189,7 @@ def _issue_is_known(repo: str, number: str) -> bool:
     return "404" not in probe.stderr
 
 
-def _store() -> Store | None:
+def _store() -> ShownRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
         return service._durable_store(read_only=True)
@@ -188,7 +197,7 @@ def _store() -> Store | None:
         return None
 
 
-def _task_of(store: Store | None, number: str) -> Task | None:
+def _task_of(store: TaskStore | None, number: str) -> Task | None:
     """The stored task an issue number stands for, or None."""
     if store is None:
         return None
@@ -358,7 +367,7 @@ def _blank_issue(number: str) -> BoardIssue:
     return board_core.BoardIssue(external_id=number, title="", labels=frozenset())
 
 
-def _question_of(store: Store, task_id: str) -> tuple[str, datetime] | None:
+def _question_of(store: EventStore, task_id: str) -> tuple[str, datetime] | None:
     """The newest question dev-org asked of the engine, with its moment."""
     newest: tuple[str, datetime] | None = None
     for event in store.all_events():
@@ -372,7 +381,7 @@ def _question_of(store: Store, task_id: str) -> tuple[str, datetime] | None:
 
 
 def _you_facts(
-    store: Store, task: Task, number: str, newest: Attempt
+    store: EventStore, task: Task, number: str, newest: Attempt
 ) -> tuple[str | None, datetime | None, tuple[str, ...]]:
     """What is asked of the operator, when the need began, and the command."""
     issue = _issue_of(number) or _blank_issue(number)
@@ -389,7 +398,7 @@ def _you_facts(
     return None, None, ()
 
 
-def _facts(store: Store | None, number: str) -> Facts:
+def _facts(store: ShownRecords | None, number: str) -> Facts:
     """What the log holds about one issue: its attempts and their rows.
 
     The newest attempt is the one the rows describe. Its engine, model and
@@ -480,7 +489,7 @@ def _state_of(issue: BoardIssue, facts: Facts, page: Page) -> str:
 # --------------------------------------------------------------------------
 
 
-def _blocker(issue: BoardIssue, state: str, store: Store | None, page: Page) -> Blocker | None:
+def _blocker(issue: BoardIssue, state: str, store: ShownRecords | None, page: Page) -> Blocker | None:
     """The issue a waiting issue waits for, read only while it waits."""
     if state != "waiting":
         return None
