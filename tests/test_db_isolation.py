@@ -17,7 +17,11 @@ local environment with no database.
 
 from __future__ import annotations
 
+import os
 import pathlib
+import subprocess
+import sys
+from types import SimpleNamespace
 
 import _pg
 import psycopg
@@ -80,6 +84,53 @@ def test_the_end_of_run_cleanup_drops_a_database_with_an_open_connection(
         assert _pg.dbname_of(dsn) not in _database_names(pg_test_dsn)
     finally:
         forgotten.close()
+
+
+def _dead_pid() -> int:
+    """The id of a process that has just ended."""
+    process = subprocess.Popen([sys.executable, "-c", ""])
+    process.wait()
+    return process.pid
+
+
+def test_a_new_run_drops_a_dead_runs_database_and_keeps_a_live_ones(
+    pg_test_dsn: str | None,
+) -> None:
+    """Making a database removes a dead run's leftover, and nothing else."""
+    if pg_test_dsn is None:
+        pytest.skip(_pg.SKIP_REASON)
+    dead = f"devorg_test_{_dead_pid()}_abcdef"
+    live = f"devorg_test_{os.getppid()}_abcdef"
+    unrelated = f"devorg_kept_{os.getpid()}"
+    with psycopg.connect(pg_test_dsn, autocommit=True) as conn:
+        for name in (dead, live, unrelated):
+            conn.execute(f'CREATE DATABASE "{name}"')
+        new = None
+        try:
+            new = _pg.create_disposable_dsn()
+            names = _database_names(pg_test_dsn)
+            assert dead not in names
+            assert {live, unrelated, _pg.dbname_of(pg_test_dsn)} <= names
+        finally:
+            if new is not None:
+                _pg.drop_disposable_dsn(new)
+            for name in (dead, live, unrelated):
+                conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+def test_only_a_dead_runs_database_counts_as_a_leftover(monkeypatch) -> None:
+    """With every process gone, the operational and server databases still stay."""
+    monkeypatch.setattr(_pg, "pid_alive", lambda _pid: False)
+    assert _pg.is_leftover("devorg_test_123_abcdef")
+    for name in (*_pg.PROTECTED_DBNAMES, "devorg_test_notes", "my_devorg_test_123_abcdef"):
+        assert not _pg.is_leftover(name)
+
+
+def test_nothing_is_dropped_on_another_machines_server() -> None:
+    """A process id says nothing about a run on another machine, so all is kept."""
+    # A fake without ``execute``: any query at all would fail the test.
+    remote = SimpleNamespace(info=SimpleNamespace(host="db.example.org"))
+    _pg.drop_leftovers(remote)
 
 
 def test_no_pg_module_defaults_to_the_operational_database() -> None:
