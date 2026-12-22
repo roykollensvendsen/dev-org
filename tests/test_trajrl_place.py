@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import pathlib
+import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -15,20 +17,23 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.test_limits import _wire_delivery_entry
+from tests.test_sandbox_engine import _Board, _engine, _Git
 
 from dev_org import cli, hub_facts, service, settings
-from dev_org.agents import trajrl_adapter
+from dev_org.agents import sandbox_room, trajrl_adapter
+from dev_org.agents.sandbox_engine import RoomFiles
 from dev_org.attempts import trajrl_place
 from dev_org.commands import stop_issue
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.gateway.service import OperationJournal
+from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.providers.sandbox_io import ExecResult, FakeSandbox
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 from dev_org.state.models import Attempt, Task
 from dev_org.state.operation_journal import PostgresOperationJournal
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 KEY = "sk-disposable-model-key"
 DISK_WORDS = "the-disk-keys-own-words"
@@ -162,7 +167,7 @@ class _Rig:
 
 def _checkout(where: pathlib.Path) -> None:
     where.mkdir()
-    for words in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "init"]):
+    for words in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "init"]):
         named = ["-c", "user.name=t", "-c", "user.email=t@t"]
         subprocess.run(["git", "-C", str(where), *named, *words], check=True)
 
@@ -547,3 +552,144 @@ def test_a_model_key_others_can_read_is_refused_by_its_path(
     assert rig.deliver() == 1
     assert f"the model key must be in {key}" in capsys.readouterr().out
     assert (rig.calls(), rig.local_engines, rig.delivered) == ([], [], [])
+
+
+# -- the setup script itself, run for real with fake installers (issue #2897) ----------------
+
+#: The system's own programs the setup script may use here; nothing else is on its path.
+SYSTEM = ("bash", "cat", "chmod", "cp", "env", "git", "mkdir", "sed", "sh", "tail", "timeout", "tr")
+#: What only root, a network or time could do, played by a line of shell.
+PLAYED = {
+    "id": "exit 0",
+    "runuser": 'shift 3; exec "$@"',
+    "install": "exec cp in.bundle mandate.md home/",
+    "setsid": "exit 0",
+    "sleep": "exit 0",
+}
+#: An installer that says what a real one says, and leaves no program.
+BROKEN = r"""printf '######  60.0%%\r###### 100.0%%\n' >&2
+printf '\033[0;31mno space left on the disk\033[0m\n\n' >&2
+exit 4"""
+MAKES_A_COMMIT = """[ "$1" = --version ] && exit 0
+echo made >made.txt && git add made.txt && git commit --quiet -m "docs: Record the work the machine made"
+"""
+
+
+class _Room:
+    """A rented machine played by a folder, where the real setup script runs."""
+
+    def __init__(self, folder: pathlib.Path) -> None:
+        self.folder, self.bin, self.home = folder, folder / "bin", folder / "home"
+        for made in (folder, self.bin, self.home):
+            made.mkdir()
+        for name in SYSTEM:
+            found = shutil.which(name)
+            assert found, name
+            (self.bin / name).symlink_to(found)
+        fetch = f'for url; do :; done; echo "$url" >>{folder}/fetched; exec cat "{folder}/${{url##*/}}"'
+        for name, line in {**PLAYED, "curl": fetch}.items():
+            self._program(self.bin / name, line)
+        self.installer("install", ".opencode/bin/opencode", MAKES_A_COMMIT)
+        self.installer("install.sh", ".local/bin/uv", "exit 0")
+
+    def _program(self, path: pathlib.Path, text: str) -> None:
+        path.write_text(f"#!/bin/sh\n{text}\n")
+        path.chmod(0o755)
+
+    def installer(self, script: str, program: str, text: str, *, fails_first: bool = False) -> None:
+        """Serve an installer that puts ``program`` in the home folder, perhaps only the second time."""
+        ready = self.folder / f"{script}-program"
+        self._program(ready, text)
+        once = f"[ -e {ready}.tried ] || {{ : >{ready}.tried; {BROKEN}; }}\n" if fails_first else ""
+        target = self.home / program
+        (self.folder / script).write_text(f"{once}mkdir -p {target.parent} && cp {ready} {target}\n")
+
+    def fetched(self) -> list[str]:
+        return (self.folder / "fetched").read_text().split()
+
+    def run(self, files: dict[str, bytes], argv: Sequence[str], stdin: bytes) -> ExecResult:
+        """Run the sent setup script, its machine-wide folders moved into this one."""
+        del stdin
+        for name, content in files.items():
+            (self.folder / name).write_bytes(content)
+        places = {
+            "/usr/bin:/bin": self.bin,
+            "/home/agent": self.home,
+            "/root": self.folder,
+            "tmp/opencode.json": self.folder / "opencode.json",
+        }
+        script = self.folder / sandbox_room.ROOM_FILE
+        moved = re.sub("|".join(places), lambda at: str(places[at[0]]), script.read_text())
+        script.write_text(moved)
+        done = subprocess.run(
+            [str(self.bin / argv[0]), *argv[1:]],
+            cwd=self.folder,
+            env={"PATH": str(self.bin)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
+        for name in ("out.bundle", "report.json"):
+            if (self.folder / name).exists():
+                files[name] = (self.folder / name).read_bytes()
+        return ExecResult(exit_code=done.returncode, timed_out=False, output_tail=done.stdout)
+
+
+def _deliver_in(room: _Room, tmp_path: pathlib.Path, events: list[dict[str, object]]) -> pathlib.Path:
+    """Deliver one issue with the real runner, its engine set up by the real script."""
+    checkout = tmp_path / "hub"
+    _checkout(checkout)
+    engine = _engine(FakeSandbox(run=room.run))
+    engine.command = ("bash", sandbox_room.ROOM_FILE, "engy/model", "engy", "https://model.example", "30")
+    engine.files = RoomFiles(
+        written={sandbox_room.KEY_FILE: KEY, sandbox_room.ROOM_FILE: sandbox_room.ROOM_SCRIPT}
+    )
+    gateway = GatewayService(board=_Board(), git=_Git(), policy=make_policy(), journal=OperationJournal())
+    runner = DeliveryRunner(
+        workspace=checkout, gateway=gateway, engine=engine, engine_budget_s=30, event_sink=events.append
+    )
+    runner.deliver(external_id="GH-2897")
+    return checkout
+
+
+@pytest.mark.parametrize(("script", "program"), [("install", "opencode"), ("install.sh", "uv")])
+def test_a_program_that_was_not_installed_is_named_in_the_record_with_the_installers_last_lines(
+    tmp_path: pathlib.Path, script: str, program: str
+) -> None:
+    room = _Room(tmp_path / "room")
+    (room.folder / script).write_text(BROKEN)
+    events: list[dict[str, object]] = []
+    with pytest.raises(DeliveryError, match=f"{program} does not answer --version"):
+        _deliver_in(room, tmp_path, events)
+    [recorded] = [event for event in events if event["event_type"] == "session.engine_error"]
+    payload = recorded["payload"]
+    assert isinstance(payload, dict)
+    said = payload["error"]
+    assert f"setup stopped: {program} does not answer --version after two installs" in said
+    assert "(installer exit 4, --version exit 127). The installer's last lines:\nno space left" in said
+    assert f"{program}: command not found" in said
+    assert "100.0%" not in said
+
+
+def test_a_failed_install_is_tried_once_more_and_the_delivery_goes_on(tmp_path: pathlib.Path) -> None:
+    room = _Room(tmp_path / "room")
+    room.installer("install", ".opencode/bin/opencode", MAKES_A_COMMIT, fails_first=True)
+    checkout = _deliver_in(room, tmp_path, [])
+    opencode, uv = "https://opencode.ai/install", "https://astral.sh/uv/install.sh"
+    assert room.fetched() == [opencode, opencode, uv]
+    kept = subprocess.run(
+        ["git", "-C", str(checkout), "log", "--all", "--format=%s"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "docs: Record the work the machine made" in kept.stdout
+
+
+def test_a_program_that_never_answers_is_installed_twice_and_no_more(tmp_path: pathlib.Path) -> None:
+    room = _Room(tmp_path / "room")
+    (room.folder / "install").write_text(BROKEN)
+    with pytest.raises(DeliveryError):
+        _deliver_in(room, tmp_path, [])
+    assert room.fetched() == ["https://opencode.ai/install"] * 2
