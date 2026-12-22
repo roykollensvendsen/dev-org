@@ -1,0 +1,11 @@
+# The journal's record shape and store, the contract every writer and view
+# shares (issue #2714, docs/design/module-map.md). tests/test_architecture.py
+# refuses an import from this folder's code into any dev_org module not
+# listed under uses; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.core.log"
+uses = [
+    "dev_org.core.log_catalogue",
+    "dev_org.state.forms",
+]
