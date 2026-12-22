@@ -15,7 +15,22 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 #: The system's own programs the setup script may use here; nothing else is on its path.
-SYSTEM = ("bash", "cat", "chmod", "cp", "env", "git", "mkdir", "rm", "sed", "sh", "tail", "tr")
+SYSTEM = (
+    "bash",
+    "cat",
+    "chmod",
+    "cp",
+    "env",
+    "find",
+    "git",
+    "mkdir",
+    "python3",
+    "rm",
+    "sed",
+    "sh",
+    "tail",
+    "tr",
+)
 #: What only root, a network or time could do, played by a line of shell.
 PLAYED = {
     "id": "exit 0",
@@ -40,8 +55,9 @@ class RentedRoom:
 
     def __init__(self, folder: pathlib.Path) -> None:
         self.folder, self.bin, self.home = folder, folder / "bin", folder / "home"
+        self.shared = folder / "shared"
         self.exit_codes: list[int] = []
-        for made in (folder, self.bin, self.home):
+        for made in (folder, self.bin, self.home, self.shared):
             made.mkdir()
         for name in SYSTEM:
             found = shutil.which(name)
@@ -79,6 +95,7 @@ class RentedRoom:
             (self.folder / name).write_bytes(content)
         places = {
             "/usr/bin:/bin": self.bin,
+            '"/tmp /var/tmp /dev/shm"': self.shared,
             "/home/agent": self.home,
             "/root": self.folder,
             "tmp/opencode.json": self.folder / "opencode.json",
