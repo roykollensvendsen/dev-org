@@ -9,14 +9,18 @@ from __future__ import annotations
 
 import argparse
 import json
-from typing import NamedTuple
+from dataclasses import replace
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
-from tests.test_audit import FakeRepairer, FakeSource
+from tests.test_audit import FakeRepairer, FakeSource, _issue
 
 from dev_org.commands import audit as command
 from dev_org.core import audit
 from dev_org.core.audit import AuditFinding
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 type Event = tuple[str, dict[str, object]]
 
@@ -153,3 +157,107 @@ def test_the_command_prints_exactly_this_report(
         assert command.audit(argparse.Namespace(repo="shop/shop", json=as_json, **case.flags)) == 0
         printed.append(capsys.readouterr().out)
     assert printed == [case.text, json.dumps(case.answer, ensure_ascii=False) + "\n"]
+
+
+NO_DEPENDS = AuditFinding(
+    kind="grammar",
+    issue="5",
+    detail="no dependencies section",
+    plan="append an empty '## Depends on' list to issue #5",
+)
+NO_PLAN = AuditFinding(kind="grammar", issue="6", detail="no criteria")
+NO_PLAN_COMMENT = (
+    "dev-org audit: no criteria.\n\n"
+    "This needs a decision (the audit does not guess). Please reconcile the board."
+)
+
+
+class _Board:
+    """The board a repair writes to: every write in order, among the events."""
+
+    def __init__(self) -> None:
+        self.steps: list[tuple[object, ...]] = []
+
+    def append_empty_depends(self, issue: str) -> None:
+        self.steps.append(("append", issue))
+
+    def close_hold(self, pr: str, branch: str) -> None:
+        self.steps.append(("close", pr, branch))
+
+    def comment(self, issue: str, body: str) -> None:
+        self.steps.append(("comment", issue, body))
+
+    def event(self, name: str, payload: dict[str, object]) -> None:
+        self.steps.append((name, payload))
+
+
+class Mended(NamedTuple):
+    """One finding given to the repair, and all that must follow from it."""
+
+    finding: AuditFinding
+    steps: list[tuple[object, ...]]
+    left: list[AuditFinding]
+    live: Collection[str] = frozenset()
+    held: Collection[str] = frozenset()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            Mended(
+                NO_DEPENDS, [("audit.grammar.skipped_live", _facts(NO_DEPENDS))], [NO_DEPENDS], live={"5"}
+            ),
+            id="live",
+        ),
+        pytest.param(
+            Mended(
+                PULL_REQUEST,
+                [("audit.dead_hold.skipped_owned", _facts(PULL_REQUEST))],
+                [PULL_REQUEST],
+                held={"7"},
+            ),
+            id="owner-held",
+        ),
+        pytest.param(
+            Mended(
+                NO_DEPENDS,
+                [("audit.grammar.skipped_live", _facts(NO_DEPENDS))],
+                [NO_DEPENDS],
+                live={"5"},
+                held={"5"},
+            ),
+            id="live-and-owner-held",
+        ),
+        pytest.param(
+            Mended(NO_DEPENDS, [("append", "5"), ("audit.grammar.repaired", _facts(NO_DEPENDS))], []),
+            id="mended-body",
+        ),
+        pytest.param(
+            Mended(
+                PULL_REQUEST,
+                [("close", "71", "devorg/7-prices"), ("audit.dead_hold.repaired", _facts(PULL_REQUEST))],
+                [],
+            ),
+            id="mended-hold",
+        ),
+        pytest.param(
+            Mended(
+                NO_PLAN,
+                [("comment", "6", NO_PLAN_COMMENT), ("audit.grammar.needs_decision", _facts(NO_PLAN))],
+                [NO_PLAN],
+            ),
+            id="undecided",
+        ),
+        pytest.param(
+            Mended(WHOLE_BOARD, [("audit.divergence.needs_decision", _facts(WHOLE_BOARD))], [WHOLE_BOARD]),
+            id="undecided-without-an-issue",
+        ),
+    ],
+)
+def test_the_repair_makes_exactly_these_writes_and_events(case: Mended) -> None:
+    """A guarded finding writes nothing; a mended one leaves the list; the rest get a comment."""
+    held = [replace(_issue(number), labels=frozenset({"needs:human"})) for number in case.held]
+    board = _Board()
+    left = audit.repair([case.finding], FakeSource(issues=held, live=case.live), board, on_event=board.event)
+    assert (board.steps, left) == (case.steps, case.left)
