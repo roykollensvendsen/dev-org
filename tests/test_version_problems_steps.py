@@ -7,6 +7,11 @@ off the old one.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
+from dev_org.agents.quality_python import complexity
+from dev_org.core import contracts
 from dev_org.core.contracts import Declared, Provided, version_problems
 
 ENGINE_FILE = "shop/engine/contracts/engine.md"
@@ -51,3 +56,12 @@ def test_a_new_contract_and_a_raised_minor_version_are_accepted() -> None:
     # The store is new, and at major version 2 while a consumer names 1: still not refused.
     assert version_problems([STORE_FILE], before, [_provider("engine", 1), _provider("store", 2), view]) == []
     assert version_problems([ENGINE_FILE], before, [_provider("engine", 1, 1), view]) == []
+
+
+def test_no_function_of_the_contract_checks_is_over_complexity_ten() -> None:
+    """Each version rule is a function of its own, and none in the module is tangled."""
+    tree = ast.parse(pathlib.Path(contracts.__file__).read_text(encoding="utf-8"))
+    counts = {n.name: complexity(n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+
+    assert {"_unraised_version", "_left_behind"} <= counts.keys()
+    assert {name: count for name, count in counts.items() if count > 10} == {}

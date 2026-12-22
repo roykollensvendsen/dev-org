@@ -143,20 +143,32 @@ def version_problems(
         previous = old.get((module.name, contract.name))
         if previous is None:
             continue
-        if contract.level <= previous.level:
-            problems.append(
-                f"{module.name} changed {module.contract_path(contract)} without raising "
-                f"{contract.name} above {previous.version}.{previous.minor}"
-            )
+        problems.extend(_unraised_version(module, contract, previous))
         if contract.version > previous.version:
-            problems.extend(
-                f"{consumer.name} still uses {module.name}:{contract.name}@{version}, "
-                f"so {contract.name}@{contract.version} would break it"
-                for consumer in now
-                for target, name, version in consumer.uses
-                if (target, name) == (module.name, contract.name) and version < contract.version
-            )
+            problems.extend(_left_behind(module, contract, now))
     return problems
+
+
+def _unraised_version(module: Declared, contract: Provided, previous: Provided) -> list[str]:
+    """The refusal of a changed contract whose version is not above the previous one, if it is so."""
+    if contract.level > previous.level:
+        return []
+    refusal = (
+        f"{module.name} changed {module.contract_path(contract)} without raising "
+        f"{contract.name} above {previous.version}.{previous.minor}"
+    )
+    return [refusal]
+
+
+def _left_behind(module: Declared, contract: Provided, modules: Iterable[Declared]) -> list[str]:
+    """One refusal for each use of a contract at a major version older than its new one."""
+    return [
+        f"{consumer.name} still uses {module.name}:{contract.name}@{version}, "
+        f"so {contract.name}@{contract.version} would break it"
+        for consumer in modules
+        for target, name, version in consumer.uses
+        if (target, name) == (module.name, contract.name) and version < contract.version
+    ]
 
 
 def consumers_of(
