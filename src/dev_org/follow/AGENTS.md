@@ -13,14 +13,14 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 
 - `__init__.py`: says what the folder is, and holds no code.
 - `context.py`: the lane, node, model or pull request one event names.
-- `needs.py`: the rows of the Needs you screen: pull requests held for the
-  operator and stalled work. It also releases a hold.
+- `module_work.py`: which issues already work on each module, for Hotspots.
+- `needs.py`: the rows of the Needs you screen: held pull requests and stalled
+  work. It also releases a hold.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
 - `text_fit.py`: fits lines to the screen; writes clock times and warnings.
 - `trace.py`: reads the trace and turns its records into tasks and events.
 - `trace_tail.py`: keeps the trace records `dev-org top` draws from.
-- `watch.py`: prints the durable log's new steps, or falls back on the trace. No
-  command calls that today, only its `durable_events`.
+- `watch.py`: the durable log's new steps; only `durable_events` is called today.
 
 ## How a trace line becomes a shown step
 
