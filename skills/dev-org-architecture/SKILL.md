@@ -1,7 +1,7 @@
 ---
 name: dev-org-architecture
 description: Evaluate architecture decisions in dev-org before and during a change: which layer owns the decision, whether the core depends only on contracts, whether a new abstraction has real consumers, and when a decision becomes an ADR. Use when a change crosses a module/layer boundary, introduces an adapter, port, or service, moves code between modules, or asks whether a design is well-placed.
-last_reviewed: 2026-12-22 (the six levels, issue #3008)
+last_reviewed: 2026-12-22 (improving over time, issue #3008)
 ---
 
 # Architecture decisions in dev-org
@@ -37,8 +37,6 @@ point sideways or down. `src/dev_org/core/quality/profile.py` places each module
    (specification 3.3): no port, service, or adapter for one hypothetical
    user. Before creating one, name at least two real or simulated users.
 
-Splitting a module that does several jobs, inside its own layer, is the
-[responsibility split skill](../dev-org-responsibility-split/SKILL.md).
 Cutting a contract that many modules take whole but use little of is the
 [narrow contract skill](../dev-org-narrow-contract/SKILL.md).
 
@@ -71,7 +69,7 @@ any answer is unclear:
      before it refuses finished work?
    - RUN-R2, crash-only and leases: does every exit, a crash or a refusal too,
      keep the work and give back the claim?
-   - RUN-R3, hermetic builds: do its checks run locally as they do in CI?
+   - RUN-R3, hermetic builds: do its checks run locally, isolated as in CI?
    - RUN-R4, flow and queues: does only the one scheduler start or finish it?
    - RUN-R5, contract tests: is each contract a versioned schema, tested on
      both sides?
@@ -83,6 +81,33 @@ A decision that costs more to reverse than to take is an ADR **before** the
 code that rests on it, in the form [`decisions/README.md`](../../decisions/README.md)
 gives, with its row in the index. The ADR is what a reviewer reads; the guards
 in `tests/test_architecture.py` enforce the rule it records.
+
+## Improving the architecture over time
+
+Measure the architecture; never draw a new one. The six levels are roles and
+stay: **never add a top level.** Propose a sub-level inside a big level only
+with a measurement behind it. With no finding, change nothing. Take one finding
+through four steps:
+
+1. **Measure** with `uv run dev-org quality --json`, and quote the numbers.
+   - *The pain measure*: `system.painful` names the modules many others lean on
+     that also change often. Start there; leave pain nobody touches alone.
+   - *Sub-levels*: the order, bottom up, that imports inside one level already
+     give. Issue #3006 adds the printout; until then, count the imports.
+   - *Upward imports*: `upward` lists those between levels.
+2. **Decide** in a decision record: the numbers, the options, the choice.
+3. **Move in small steps**: one module or import per pull request, behaviour
+   unchanged. Measure again; the number in the decision must have improved.
+4. **Guard** with a test that refuses new breaches. *Its list of exceptions*
+   holds today's breaches, each with a reason or issue. It only shrinks.
+
+What the measurement can reveal:
+
+- **A cluster of modules that mostly use each other** becomes one module.
+- **A module doing two jobs** (`jobs.extra_jobs`, or two groups of users) is
+  [split by responsibility](../dev-org-responsibility-split/SKILL.md).
+- **A module in the wrong level** (most imports point up) moves. Mend a
+  [single upward import](../dev-org-fix-upward-import/SKILL.md) in place.
 
 ## The commonest failure and its fix
 
