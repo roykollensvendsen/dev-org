@@ -20,17 +20,20 @@ locking under two processes is #345's to prove.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import shlex
 import subprocess
 import tempfile
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import service
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import sandbox as sandbox_cmd
 from dev_org.providers.jobs import KEY_PREFIX, ROOM_BUNDLE, ROOM_CHECKOUT, JobResult, new_key, run_job
 from dev_org.providers.sandbox_io import (
@@ -45,7 +48,6 @@ from dev_org.state.operation_journal import PostgresOperationJournal
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
 GO = {GO_SWITCH: "on", CAP_SETTING: "1.00"}
 RATE = Decimal("0.60")  # USD per hour: a 2400 s room reserves 0.40 USD
@@ -664,7 +666,7 @@ def test_a_run_that_broke_prints_its_error_and_notes_and_exits_1(
             "  the second note\n"
         ),
     )
-    assert wired[1].store.conn.closed  # type: ignore[attr-defined]
+    assert wired[1].store.conn.closed
 
 
 def test_the_defaults_used_when_no_option_is_given(
@@ -693,3 +695,16 @@ def test_the_defaults_used_when_no_option_is_given(
     assert (job["repo"], job["commit"], job["results_dir"]) == (repo, _head(repo), None)
     assert (job["sandbox"], job["backend"], job["rate_usd_per_hour"]) == (wired[0], "fake", RATE)
     assert (job["image"], job["size"]) == ("i", "s")
+
+
+def test_no_function_of_the_command_is_over_complexity_ten() -> None:
+    """Counted as the quality ratchet counts, which is stricter than ruff."""
+    tree = ast.parse(Path(sandbox_cmd.__file__).read_text(encoding="utf-8"))
+    counted = {
+        node.name: complexity(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+
+    assert "sandbox" in counted
+    assert {name: found for name, found in counted.items() if found > 10} == {}
