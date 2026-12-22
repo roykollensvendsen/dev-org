@@ -90,5 +90,7 @@ def test_an_attempts_processes_leave_out_a_tmux_server_it_started(
     marks = {20: "7.ab", 21: "7.ab", 22: "7.ab", 30: "7.ab", 31: "7.ab", 32: "8.cd"}
     for pid, mark in marks.items():
         (root / str(pid) / "environ").write_bytes(f"A=1\0DEVORG_ATTEMPT={mark}\0".encode())
-    assert sorted(processes.attempt_processes("a-t-GH-7-ab")) == [30, 31]
+    _proc(root, 33, parent=1, command="sh -c checks")
+    (root / "33" / "environ").write_bytes(b"DEVORG_CHECK_ATTEMPT=7.ab\0")  # its local checks (#3004)
+    assert sorted(processes.attempt_processes("a-t-GH-7-ab")) == [30, 31, 33]
     assert processes.attempt_processes("") == []
