@@ -72,7 +72,7 @@ class _Rig:
         self.events: list[dict[str, object]] = []
         self.patch = monkeypatch
 
-    def _deliver(self, engine: object) -> dict[str, object]:
+    def deliver(self, engine: object) -> dict[str, object]:
         runner = DeliveryRunner(
             workspace=self.work,
             gateway=cast("Any", self.gateway),
@@ -89,7 +89,7 @@ class _Rig:
     def crash(self) -> str:
         """One attempt whose engine fails; the error the delivery ends with."""
         with pytest.raises(DeliveryError) as raised:
-            self._deliver(_BrokenEngine())
+            self.deliver(_BrokenEngine())
         return str(raised.value)
 
     def opens(self, kind: str, evidence: str) -> dict[str, object]:
@@ -100,7 +100,7 @@ class _Rig:
             return judged
 
         self.patch.setattr("dev_org.core.delivery.attempt.attempt_outcome", outcome)
-        return self._deliver(self.engine)
+        return self.deliver(self.engine)
 
     def event_types(self) -> list[object]:
         """The types of the trace events, in order."""
