@@ -11,6 +11,42 @@ from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.identity import PrincipalContext
+
+
+def _permitted_scope(args: argparse.Namespace, record: dict[str, object], task_id: str) -> PrincipalContext:
+    """The caller's verified scope, once it covers the task and may write; raise when refused.
+
+    The order is part of the answer: identity first, then the project scope,
+    then the role, so a caller outside the project learns nothing about roles.
+    """
+    scope = _steer._operator_scope(args, verb="steer")
+    if not _steer._in_task_scope(scope, record):
+        raise not_allowed(
+            f"you may not steer {task_id}",
+            why=f"caller {scope.actor_id} is outside the project scope of the task",
+            next_step="on the hub, run this as the operator",
+        )
+    if not _steer._can_steer(scope.role):
+        raise not_allowed(
+            f"you may not steer {task_id}",
+            why=f"role {scope.role} is read-only",
+            next_step="ask an operator or worker role to steer",
+        )
+    return scope
+
+
+def _send(session_id: str, text: str, task_id: str) -> str:
+    """Send the text to the engine session and return its receipt; raise when it is unreachable."""
+    try:
+        return service.SessionSteer().steer(session_id=session_id, text=text)
+    except service.SteerError as error:
+        raise unreachable(
+            "the engine could not be reached",
+            why=str(error),
+            next_step="dev-org session --task " + task_id,
+        ) from error
+
 
 def steer(args: argparse.Namespace) -> int:
     """Send a prompt into a running delivery session to debug and steer (#156).
@@ -45,34 +81,14 @@ def steer(args: argparse.Namespace) -> int:
     service._gate_privileged("steer")
     record = _steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
-        del args
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
         result(f"no engine session recorded {suffix} task {task_id}.")
         return Exit.OK
-    # 1. verified identity and project scope, before any engine session write.
-    scope = _steer._operator_scope(args, verb="steer")
-    if not _steer._in_task_scope(scope, record):
-        raise not_allowed(
-            f"you may not steer {task_id}",
-            why=f"caller {scope.actor_id} is outside the project scope of the task",
-            next_step="on the hub, run this as the operator",
-        )
-    # 2. a read-only operator cannot steer: the role must be able to write.
-    if not _steer._can_steer(scope.role):
-        raise not_allowed(
-            f"you may not steer {task_id}",
-            why=f"role {scope.role} is read-only",
-            next_step="ask an operator or worker role to steer",
-        )
+    # 1. every check of the caller, before any engine session write.
+    scope = _permitted_scope(args, record, task_id)
+    # 2. the engine session write itself.
     session_id = str(record["session_id"])
-    try:
-        message_id = service.SessionSteer().steer(session_id=session_id, text=text)
-    except service.SteerError as error:
-        raise unreachable(
-            "the engine could not be reached",
-            why=str(error),
-            next_step="dev-org session --task " + task_id,
-        ) from error
+    message_id = _send(session_id, text, task_id)
     # 3. admission (the server receipt) and consumption evidence, attributed
     #    to the operator and the session, appended to the durable log.
     _steer._record_steer_evidence(

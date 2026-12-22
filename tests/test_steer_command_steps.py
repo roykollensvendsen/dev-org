@@ -6,6 +6,8 @@ and the evidence it leaves are pinned through the real command line.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -13,7 +15,9 @@ import pytest
 
 from dev_org import cli, cli_errors, issued_tokens, service, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org.agents.quality_python import complexity
 from dev_org.agents.session_steer import SteerError
+from dev_org.commands import steer as steer_command
 from dev_org.state.models import Event
 
 TASK = "t-GH-2880"
@@ -181,3 +185,13 @@ def test_steer_reports_the_same_outcome_and_evidence(
     )
     assert _run(capsys) == (3, "", unreachable)
     assert (engine.sent, engine.evidence) == ([], [])
+
+
+def test_the_steer_command_stays_in_small_steps() -> None:
+    """The checks and the send stand apart, each at complexity ten or less, with no lint limit off."""
+    source = pathlib.Path(steer_command.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+
+    assert {"steer", "_permitted_scope", "_send"} <= {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []
+    assert "noqa" not in source
