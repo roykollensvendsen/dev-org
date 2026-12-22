@@ -146,6 +146,21 @@ def failed_checks(answer: JSON, required: frozenset[str]) -> list[str]:
     ]
 
 
+def unfinished_checks(answer: JSON, required: frozenset[str]) -> list[str] | None:
+    """The required checks that still run or never started, sorted; None when that cannot be told.
+
+    It cannot be told when no required name is known, or when the answer
+    leaves out some of the runs: a check on a later page would look unstarted.
+    """
+    runs, total = answer.get("check_runs"), answer.get("total_count")
+    if not required or not isinstance(runs, list):
+        return None
+    if isinstance(total, int) and total > len(runs):
+        return None
+    done = {name for name, run in latest_runs(answer).items() if _text(run, "status") == "completed"}
+    return sorted(required - done)
+
+
 def required_check_names(protection: JSON) -> frozenset[str]:
     """The required check names in a branch-protection answer; empty when it names none."""
     checks = protection.get("required_status_checks")

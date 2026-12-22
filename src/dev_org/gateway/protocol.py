@@ -156,7 +156,7 @@ class MergeAdapter(Protocol):
         ...
 
     def pr_merge_status(self, *, pr: str) -> dict[str, object]:
-        """GitHub's merge state (``behind``, ``dirty``, ...) and failed required checks."""
+        """GitHub's merge state (``behind``, ``dirty``, ...), and failed and unfinished required checks."""
         ...
 
     def main_head_sha(self) -> str:
