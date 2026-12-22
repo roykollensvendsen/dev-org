@@ -7,11 +7,14 @@ long functions that read it, before they were split into steps.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.tui import real_world
 from dev_org.tui.world import Hub, Issue, Machine, Session
 
@@ -142,3 +145,11 @@ def test_the_recorded_trace_builds_the_same_world() -> None:
         ("11:57", "shop#17", "not picked: the model engine is full"),
     ]
     assert len(events) == 12
+
+
+def test_no_function_that_reads_the_trace_is_over_ten() -> None:
+    """Each step counts at most 10, as the quality ratchet counts."""
+    tree = ast.parse(pathlib.Path(real_world.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"running", "build"} <= found.keys()
+    assert {name: score for name, score in found.items() if score > 10} == {}
