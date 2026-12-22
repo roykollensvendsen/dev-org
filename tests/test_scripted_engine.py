@@ -87,6 +87,21 @@ def test_fail_first_leaves_the_first_attempt_undone_and_applies_on_the_retry(pro
     assert retry.report.applied
 
 
+def test_error_first_raises_a_rate_limit_error_and_applies_on_the_retry(project: pathlib.Path) -> None:
+    before = _git(project, "rev-parse", "HEAD")
+    mandate = "Why\n\nScripted: error-first\n"
+    with pytest.raises(EngineError, match="rate limit"):
+        ScriptedEngine().deliver_issue(_task(), _attempt(1), mandate, "60s", str(project))
+    assert not (project / "hello.txt").exists()
+    # The retry is a new engine, as each delivery builds its own adapter.
+    retry = ScriptedEngine()
+    second = retry.deliver_issue(_task(), _attempt(2), mandate, "60s", str(project))
+    assert second != before
+    assert (project / "hello.txt").exists()
+    assert retry.report is not None
+    assert retry.report.applied
+
+
 def test_never_always_leaves_the_work_undone(project: pathlib.Path) -> None:
     before = _git(project, "rev-parse", "HEAD")
     for n in (1, 2, 3):
@@ -106,5 +121,6 @@ def test_a_missing_solution_branch_is_an_engine_error(project: pathlib.Path) -> 
 
 def test_an_unknown_mode_is_refused() -> None:
     assert scripted_mode("no line") == "apply"
-    with pytest.raises(EngineError, match="sometimes"):
+    with pytest.raises(EngineError, match="error-first") as caught:
         scripted_mode("Scripted: sometimes")
+    assert "error-first, fail-first or never" in str(caught.value)
