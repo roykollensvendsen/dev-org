@@ -18,6 +18,7 @@ OSLO = ZoneInfo("Europe/Oslo")
 VIEWS = (
     "Summary",
     "Hotspots",
+    "Coupling hotspots",
     "Modules",
     "Complexity",
     "Layers & cycles",
@@ -31,12 +32,11 @@ COMMIT_CHARS = 8
 
 
 def views(chosen: str = "Summary") -> Text:
-    """The line of sub-views, the chosen one marked blue like the active tab above it."""
-    line = Text(" ")
+    """The line of sub-views, the chosen one marked blue; as close as in the demo, to fit 120 columns."""
+    line = Text()
     for name in VIEWS:
         style = "bold #ddedf9 on #0178d4" if name == chosen else "dim"
         line.append(f" {name} ", style=style)
-        line.append(" ")
     return line
 
 

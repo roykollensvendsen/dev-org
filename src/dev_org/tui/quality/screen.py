@@ -27,6 +27,7 @@ from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
 from dev_org.tui import quality_head
+from dev_org.tui.quality import coupling as quality_coupling
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
@@ -39,6 +40,7 @@ from dev_org.tui.quality.table import QualityTable
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from rich.console import Group
     from textual.app import ComposeResult
 
 #: Reading the kept document waits until the key that showed the tab is drawn (TUI-9).
@@ -50,12 +52,22 @@ LAYERS = "Layers & cycles"
 #: is a chart drawn beside the table, so it has none.
 PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_hotspots.VIEW: quality_hotspots.columns,
+    quality_coupling.VIEW: lambda _doc: quality_coupling.columns(),
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
     quality_trend.VIEW: lambda _doc: [],
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
+    quality_coupling.VIEW: quality_coupling.rows,
     quality_coverage.VIEW: quality_coverage.rows,
+}
+
+#: What '?' explains per view, given the document; a view not named here explains the Summary.
+EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
+    LAYERS: quality_layers.notes,
+    quality_hotspots.VIEW: lambda _doc: quality_hotspots.EXPLAIN,
+    quality_coupling.VIEW: quality_coupling.explain,
+    quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
 }
 
 
@@ -111,14 +123,7 @@ class Explain(ModalScreen[None]):
         """The explanation, and how to close it."""
         with VerticalScroll(id="explain"):
             yield Static(Text("Quality: what you see", style="bold"))
-            if self.view == LAYERS:
-                yield Static(quality_layers.notes(self.doc))
-            elif self.view == quality_hotspots.VIEW:
-                yield Static(quality_hotspots.EXPLAIN)
-            elif self.view == quality_trend.VIEW:
-                yield Static(quality_trend.EXPLAIN)
-            else:
-                yield Static(quality_rows.explain(self.doc))
+            yield Static(EXPLAINED.get(self.view, quality_rows.explain)(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
 
     def on_mount(self) -> None:
@@ -151,6 +156,7 @@ class QualityTab(Vertical, can_focus=True):
     BUILT = (
         "Summary",
         quality_hotspots.VIEW,
+        quality_coupling.VIEW,
         "Modules",
         LAYERS,
         quality_jobs.VIEW,
@@ -231,6 +237,7 @@ class QualityTab(Vertical, can_focus=True):
             "Modules": quality_modules.title(self.doc),
             LAYERS: quality_layers.TITLE,
             quality_hotspots.VIEW: quality_hotspots.TITLE,
+            quality_coupling.VIEW: quality_coupling.title(self.doc),
             quality_jobs.VIEW: quality_jobs.title(self.doc),
             quality_coverage.VIEW: quality_coverage.title(self.doc),
             quality_trend.VIEW: quality_trend.TITLE,

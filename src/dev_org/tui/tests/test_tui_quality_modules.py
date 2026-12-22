@@ -43,7 +43,7 @@ def test_the_modules_view_lists_every_module_with_its_measures() -> None:
                 await pilot.press("tab")
             await pilot.pause(0.4)
             tab = view.screen.query_one(QualityTab)
-            await pilot.press("right", "right")
+            await pilot.press("right", "right", "right")
             await pilot.pause()
             table = view.screen.query_one("#quality_t", DataTable)
             assert tab.view == "Modules"
@@ -61,8 +61,8 @@ def test_the_modules_view_lists_every_module_with_its_measures() -> None:
             await pilot.pause()
             assert _labels(table)[0] == "▲module"
             assert tab.keys == sorted(tab.keys, key=str.lower)
-            # Left goes back past Hotspots to the Summary tree.
-            await pilot.press("left", "left")
+            # Left goes back past both hotspot views to the Summary tree.
+            await pilot.press("left", "left", "left")
             await pilot.pause()
             assert tab.view == "Summary"
             assert tab.keys[0] == "system"
@@ -107,7 +107,7 @@ def test_a_module_row_shows_each_measure_coloured() -> None:
 
 @pytest.mark.speed
 def test_switching_to_the_modules_view_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
-    keys = ["right", "right", "down", "down", "end", "home", "s", "S", "down", "left", "right"]
+    keys = ["right", "right", "right", "down", "down", "end", "home", "s", "S", "down", "left", "right"]
 
     async def run() -> list[float]:
         took: list[float] = []

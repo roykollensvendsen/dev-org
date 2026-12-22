@@ -270,7 +270,8 @@ def bottleneck(doc: dict[str, Any]) -> str:
     )
 
 
-def _kv(title: str, rows: tuple[tuple[str, str], ...]) -> Table:
+def labelled(title: str, rows: tuple[tuple[str, str], ...]) -> Table:
+    """A titled list of names and what each one means, as the '?' dialogs draw it."""
     table = Table(
         box=None, show_header=False, padding=(0, 2, 0, 1), title=f"[b]{title}[/b]", title_justify="left"
     )
@@ -296,11 +297,11 @@ def explain(doc: dict[str, Any]) -> Group:
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
     where = Text.from_markup(bottleneck(doc) or " Not measured yet.")
     return Group(
-        _kv("The columns, left to right", COLUMN_HELP),
+        labelled("The columns, left to right", COLUMN_HELP),
         Text(""),
         grades,
         Text(""),
-        _kv("Words", WORDS),
+        labelled("Words", WORDS),
         Text(""),
         where,
     )
