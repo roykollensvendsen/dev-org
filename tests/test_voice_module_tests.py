@@ -6,6 +6,7 @@ them for a change there. No other declared module uses the voice module.
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 import tomllib
@@ -19,6 +20,50 @@ def _named() -> list[str]:
     """The tests the voice module's declaration names."""
     tests: list[str] = tomllib.loads(DECLARATION.read_text(encoding="utf-8"))["module"]["tests"]
     return tests
+
+
+def _imported(node: ast.AST) -> list[str]:
+    """The dotted names an import statement can load; none for any other node."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if isinstance(node, ast.ImportFrom):
+        return [f"{node.module}.{alias.name}" for alias in node.names]
+    return []
+
+
+def _imports_voice(file: Path) -> bool:
+    """Whether the file imports the voice module or a part of it, at any depth."""
+    text = file.read_text(encoding="utf-8")
+    if "voice" not in text:
+        return False  # most tests, and parsing them all is slow
+    names = [name for node in ast.walk(ast.parse(text)) for name in _imported(node)]
+    return any(f"{name}.".startswith("dev_org.voice.") for name in names)
+
+
+def _unnamed(root: Path, named: list[str]) -> list[str]:
+    """The voice tests in the checkout at ``root`` that the list leaves out."""
+    files = [*(root / "tests").rglob("test_*.py"), *(root / "src").rglob("test_*.py")]
+    voice = {file for file in files if _imports_voice(file)} | set((root / "tests").glob("test_voice_*.py"))
+    return sorted({file.relative_to(root).as_posix() for file in voice} - set(named))
+
+
+def test_every_voice_test_is_named(tmp_path: Path) -> None:
+    """A made-up checkout shows what is caught; then the real one must be complete."""
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_voice_name_only.py").write_text("import json\n")
+    (tests / "test_whole.py").write_text("import dev_org.voice\n")
+    (tests / "test_part.py").write_text("def test_x():\n    from dev_org.voice.say import status\n")
+    (tests / "test_from_package.py").write_text("from dev_org import voice\n")
+    (tests / "test_other.py").write_text("from dev_org.voices import x  # dev_org.voice\n")
+    assert _unnamed(tmp_path, ["tests/test_whole.py"]) == [
+        "tests/test_from_package.py",
+        "tests/test_part.py",
+        "tests/test_voice_name_only.py",
+    ]
+
+    missing = _unnamed(ROOT, _named())
+    assert not missing, f"name these voice tests in {DECLARATION.relative_to(ROOT)}: {', '.join(missing)}"
 
 
 def test_a_voice_change_runs_only_the_voice_tests() -> None:
