@@ -8,10 +8,17 @@ a flagged commit and only when the check passes it. One test per rule.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import selectors
+import time
+from typing import TYPE_CHECKING, Self
 
 import pytest
+from claude_agent_sdk import ResultMessage
 
+from dev_org.agents import claude_code
+from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.core.delivery.pr_review import (
     REVIEW_MISSING_LABEL,
     ReviewAnswerError,
@@ -23,6 +30,12 @@ from dev_org.core.delivery.pr_review import (
     _passes,
     review_delivery,
 )
+from dev_org.state.models import Attempt, Checkpoint
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Callable, Coroutine
+
+    from dev_org.core.delivery.pr_review import ReviewEngine, ReviewOutcome
 
 WHERE = {"task_id": "t-1", "attempt_id": "a-1", "external_id": "GH-7"}
 BODY = "## Intent\nOld intent.\n\n## What changed\nOld change.\n"
@@ -91,3 +104,87 @@ def test_a_rewording_that_is_blank_or_not_text_is_refused() -> None:
 def test_offered_rewordings_that_are_not_a_mapping_are_refused() -> None:
     kept = _accepted_rewordings(json.loads('["fix: x"]'), {"b": ["no type"]}, _type_check)
     assert kept == {}
+
+
+class _SkippingSelector(selectors.DefaultSelector):
+    """Turns every wait of the event loop into a jump of its clock, so minutes pass at once."""
+
+    skipped = 0.0
+
+    def select(self, timeout: float | None = None) -> list[tuple[selectors.SelectorKey, int]]:
+        if timeout is not None and timeout > 0:
+            self.skipped += timeout
+            timeout = 0
+        return super().select(timeout)
+
+
+def _skipping_loop() -> asyncio.AbstractEventLoop:
+    selector = _SkippingSelector()
+    loop = asyncio.SelectorEventLoop(selector)
+    loop.time = lambda: time.monotonic() + selector.skipped  # type: ignore[method-assign]
+    return loop
+
+
+def _run_skipping(main: Coroutine[object, object, str]) -> str:
+    with asyncio.Runner(loop_factory=_skipping_loop) as runner:
+        return runner.run(main)
+
+
+@pytest.fixture
+def session_taking(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], ClaudeCodeAdapter]:
+    """The real adapter over a stand-in session that answers after the given number of seconds."""
+
+    def adapter(seconds: float) -> ClaudeCodeAdapter:
+        class _SlowClient:
+            def __init__(self, _options: object) -> None: ...
+
+            async def __aenter__(self) -> Self:
+                return self
+
+            async def __aexit__(self, *_exc: object) -> None: ...
+
+            async def query(self, _prompt: str) -> None: ...
+
+            async def receive_response(self) -> AsyncIterator[ResultMessage]:
+                await asyncio.sleep(seconds)
+                yield ResultMessage(
+                    subtype="success",
+                    duration_ms=0,
+                    duration_api_ms=0,
+                    is_error=False,
+                    num_turns=1,
+                    session_id="s-1",
+                    result='{"intent": ["New intent."]}',
+                )
+
+        monkeypatch.setattr(claude_code, "ClaudeSDKClient", _SlowClient)
+        monkeypatch.setattr(asyncio, "run", _run_skipping)
+        return ClaudeCodeAdapter()
+
+    return adapter
+
+
+def _review(engine: ReviewEngine) -> ReviewOutcome:
+    events: list[dict[str, object]] = []
+    given = ReviewInput(issue="Board", diff="", commits={"a": "feat: board"}, body=BODY)
+    return review_delivery(engine, given, flags=_type_check, emit=events.append, where=WHERE)
+
+
+@pytest.mark.parametrize("seconds", [181, 419])
+def test_a_review_past_180_seconds_but_under_its_own_limit_is_kept(
+    session_taking: Callable[[float], ClaudeCodeAdapter], seconds: float
+) -> None:
+    outcome = _review(session_taking(seconds))
+    assert not outcome.missing
+    assert "New intent." in outcome.body
+
+
+def test_the_review_limit_is_420_seconds_and_other_turns_keep_180(
+    session_taking: Callable[[float], ClaudeCodeAdapter],
+) -> None:
+    assert (claude_code.REVIEW_TIMEOUT, claude_code.TURN_TIMEOUT) == (420, 180)
+    assert _review(session_taking(421)).labels == [REVIEW_MISSING_LABEL]
+    attempt = Attempt(id="a-1", task_id="t-1", engine_session_id="s-1")
+    checkpoint = Checkpoint(id="c-1", attempt_id="a-1", task_id="t-1")
+    with pytest.raises(TimeoutError):
+        session_taking(181).continue_or_hand_over(attempt, checkpoint)

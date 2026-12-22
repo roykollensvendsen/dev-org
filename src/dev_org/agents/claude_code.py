@@ -73,6 +73,10 @@ CLAUDE_CODE_VERSION = "2.1.331"
 #: probe that exceeds this becomes a skip, not a hang.
 TURN_TIMEOUT = 180.0
 
+#: How long the review of a pull request's text may take. It reads a whole
+#: diff, so it gets more time than a short turn (issue #3036).
+REVIEW_TIMEOUT = 420.0
+
 #: A scratch workspace for the courier and resume turns. The task's real
 #: workspace comes from the reservation; these turns carry only text.
 _COURIER_CWD = "/tmp/dev-org-claude-courier"  # noqa: S108 - a scratch dir for the courier
@@ -230,11 +234,13 @@ class ClaudeCodeAdapter:
             env=scrub_python_env({}, cwd, blank=True),  # never the operator's Python (issue #1311)
         )
 
-    def _turn(self, *, session_id: str, cwd: str, prompt: str, resume: bool) -> str:
+    def _turn(
+        self, *, session_id: str, cwd: str, prompt: str, resume: bool, timeout_s: float = TURN_TIMEOUT
+    ) -> str:
         """Run one turn against the pinned conversation and return its result text.
 
         The whole turn, including the client's own disconnect, is bounded by
-        ``TURN_TIMEOUT``: a hung engine gives up with a clear error instead
+        ``timeout_s``: a hung engine gives up with a clear error instead
         of blocking the worker forever, and the SDK subprocess is terminated
         so it cannot leak and lock the workspace for the next run.
         """
@@ -251,14 +257,17 @@ class ClaudeCodeAdapter:
                         if isinstance(msg, ResultMessage):
                             result_text = msg.result or ""
 
-            await asyncio.wait_for(_turn_once(), timeout=TURN_TIMEOUT)
+            await asyncio.wait_for(_turn_once(), timeout=timeout_s)
             return result_text
 
         return asyncio.run(_run())
 
     def review_text(self, prompt: str, cwd: str) -> str:
-        """One short, fresh session that reviews a delivery's text (issue #1443)."""
-        return self._turn(session_id=str(uuid.uuid4()), cwd=cwd, prompt=prompt, resume=False)
+        """One fresh session that reviews a delivery's text, within ``REVIEW_TIMEOUT`` (issue #1443)."""
+        session_id = str(uuid.uuid4())
+        return self._turn(
+            session_id=session_id, cwd=cwd, prompt=prompt, resume=False, timeout_s=REVIEW_TIMEOUT
+        )
 
     # -- AgentAdapter contract -------------------------------------------
 
