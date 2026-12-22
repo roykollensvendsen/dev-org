@@ -21,6 +21,8 @@ from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogError
 if TYPE_CHECKING:
     import pytest
 
+    from dev_org.core.log import LogRecord
+
 FIXTURES = Path(__file__).parent / "fixtures" / "follow_until"
 
 
@@ -84,6 +86,50 @@ def test_a_follow_keeps_waiting_until_the_merge_reaches_the_log(monkeypatch, cap
     assert code == 0
     assert len(looks) == 1
     assert [event["seq"] for event in events] == [1, 2, 3, 4]
+
+
+def test_a_follow_prints_each_event_once_and_in_order_across_looks(monkeypatch, capsys, tmp_path) -> None:
+    """The course arrives one event per look, with a look that brings nothing: no event repeats."""
+    place = _log_from("merged", tmp_path / "log", monkeypatch)
+    lines = (place / "events.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+    (place / "events.jsonl").write_text(lines[0], encoding="utf-8")
+    arriving = iter([lines[1], "", lines[2], lines[3]])
+    printed: list[list[object]] = []
+
+    def next_event(_seconds: float) -> None:
+        printed.append([event["seq"] for event in _objects(capsys.readouterr().out)])
+        with (place / "events.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(next(arriving))
+
+    args = cli.build_parser().parse_args(["follow", "--json", "--until", "merged", "13"])
+    code = follow_command.follow_until(args, sleep=next_event)
+    printed.append([event["seq"] for event in _objects(capsys.readouterr().out)])
+    assert code == 0
+    assert printed == [[1], [2], [], [3], [4]]
+
+
+def test_a_log_that_goes_away_during_the_wait_is_read_again(monkeypatch, capsys, tmp_path) -> None:
+    """Two looks in a row find no log: the follow waits on, and the next look prints the merge."""
+    place = _log_from("merged", tmp_path / "log", monkeypatch)
+    whole = FileLogStore(place).read_all()
+    gone = LogError("the store went away")
+    looks = iter([whole[:-1], gone, gone, whole])
+    slept: list[float] = []
+
+    def look(_store: FileLogStore) -> list[LogRecord]:
+        found = next(looks)
+        if isinstance(found, LogError):
+            raise found
+        return list(found)
+
+    monkeypatch.setattr(FileLogStore, "read_all", look)
+    args = cli.build_parser().parse_args(["follow", "--json", "--until", "merged", "13"])
+    code = follow_command.follow_until(args, sleep=slept.append)
+    out = capsys.readouterr()
+    assert code == 0
+    assert len(slept) == 3
+    assert [event["seq"] for event in _objects(out.out)] == [1, 2, 3, 4]
+    assert out.err == ""
 
 
 def test_a_follow_until_a_state_without_an_issue_is_typed_wrongly(monkeypatch, capsys, tmp_path) -> None:
