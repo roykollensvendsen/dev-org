@@ -9,3 +9,7 @@ name = "dev_org.policy"
 uses = [
     "dev_org.state.models",
 ]
+
+# Who looks after the access rules: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
