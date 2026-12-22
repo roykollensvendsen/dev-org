@@ -241,6 +241,44 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
     assert any(kind == REFILL_EVENT for kind, _ in events)
 
 
+def test_the_command_hands_the_refill_every_open_issue(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #3001: the pick list leaves out an issue being delivered, yet a draft must not repeat it."""
+    events: list[tuple[str, dict[str, object]]] = []
+    drafted = json.dumps([{"epic": 7, "title": "Repeat", "creates": [], "body": body("src/s1.py")}])
+    monkeypatch.setattr(service, "_fetch_open_issues", lambda _repo: [epic(), ready("5", "src/s1.py")])
+    monkeypatch.setattr(groom_proposer, "claude_print", lambda _p: f"```json\n{drafted}\n```")
+    monkeypatch.setattr(refill_wiring, "in_background", lambda step: step)
+    loop = BoardLoop(
+        fetch=list, deliver=lambda _i: None, on_event=lambda kind, payload: events.append((kind, payload))
+    )
+    loop.select_fn = lambda _issues, **_kwargs: None
+    work.wire_steps(loop, "owner/repo")
+
+    loop.select_fn([epic()], running_files=[])
+
+    [payload] = [payload for kind, payload in events if kind == REFILL_EVENT]
+    assert payload["filed"] == []
+    assert payload["passed_over"] == [
+        {"epic": "7", "title": "Repeat", "why": "open issue #5 already covers its files"}
+    ]
+
+
+def test_an_unreadable_board_files_nothing() -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    gateway = Gateway()
+
+    def unreadable() -> list[BoardIssue]:
+        message = "cannot read the board"
+        raise RuntimeError(message)
+
+    refill_step = step(Source(Drafted((slice_(1),))), gateway, events)
+    refill_step.read_open = unreadable
+
+    assert refill_step([epic()]) == []
+    assert gateway.filed == []
+    assert events == [("backlog.refill_failed", {"error": "cannot read the board"})]
+
+
 def test_a_slow_refill_never_holds_up_the_pick() -> None:
     """Issue #2542: the pick returns while the draft still runs, and only one draft runs at once."""
     release, done = threading.Event(), threading.Event()

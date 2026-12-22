@@ -21,7 +21,7 @@ import json
 import re
 import subprocess
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -243,6 +243,8 @@ class RefillStep:
     wall: Callable[[], float] = time.time
     #: The board read and the drafting session that mend a failing draft (issue #2291).
     mend: DraftMend = field(default_factory=DraftMend)
+    #: Reads every open issue, also those being delivered, so a draft that repeats one is not filed.
+    read_open: Callable[[], Sequence[BoardIssue]] | None = None
     _last: float | None = field(default=None, init=False)
     _filed_last: bool = field(default=False, init=False)
 
@@ -259,17 +261,27 @@ class RefillStep:
         self._last = now
         try:
             drafted = self.source(epics)
+            mend = self._seeing_the_board()
         except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
             self._filed_last = False
             self.emit("backlog.refill_failed", {"error": str(error)})
             return []
         plan = plan_mended(
-            issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=self.mend
+            issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=mend
         )
-        plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, self.mend)
+        plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, mend)
         filed = refill(plan, self.file_issue, self._emit_with_pause, already_done=drafted.already_done)
         self._filed_last = bool(filed)
         return filed
+
+    def _seeing_the_board(self) -> DraftMend:
+        """The mend with every open issue on it, read after the drafting, which can take minutes.
+
+        A board that cannot be read raises, so nothing is filed unchecked (issue #3001).
+        """
+        if self.read_open is None:
+            return self.mend
+        return replace(self.mend, open_issues=tuple(self.read_open()))
 
     def _due(self, now: float, free: int, lanes: int) -> bool:
         """Whether the pause since the last draft has run out (issue #2415).
