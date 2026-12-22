@@ -12,6 +12,7 @@ import asyncio
 import json
 import selectors
 import time
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Self
 
 import pytest
@@ -19,6 +20,7 @@ from claude_agent_sdk import ResultMessage
 
 from dev_org.agents import claude_code
 from dev_org.agents.claude_code import ClaudeCodeAdapter
+from dev_org.core.delivery import pr_review
 from dev_org.core.delivery.pr_review import (
     DIFF_LIMIT,
     REVIEW_MISSING_LABEL,
@@ -106,6 +108,27 @@ def test_a_rewording_that_is_blank_or_not_text_is_refused() -> None:
 def test_offered_rewordings_that_are_not_a_mapping_are_refused() -> None:
     kept = _accepted_rewordings(json.loads('["fix: x"]'), {"b": ["no type"]}, _type_check)
     assert kept == {}
+
+
+@pytest.mark.parametrize(("answer", "missing"), [('{"intent": ["New."]}', False), ("no json", True)])
+def test_the_trace_records_how_many_seconds_the_review_took(
+    monkeypatch: pytest.MonkeyPatch, answer: str, *, missing: bool
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(pr_review, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    class _TimedEngine(_Engine):
+        def review_text(self, prompt: str, cwd: str) -> str:
+            clock[0] += 200.26
+            return super().review_text(prompt, cwd)
+
+    events: list[dict[str, object]] = []
+    given = ReviewInput(issue="Board", diff="", commits={"a": "feat: board"}, body=BODY)
+    review_delivery(_TimedEngine(answer), given, flags=_type_check, emit=events.append, where=WHERE)
+    (event,) = events
+    payload = event["payload"]
+    assert isinstance(payload, dict)
+    assert (payload["missing"], payload["seconds"]) == (missing, 200.3)
 
 
 def _prompt_for(diff: str) -> str:
