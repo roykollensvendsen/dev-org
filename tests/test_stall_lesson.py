@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+
+import pytest
 
 from dev_org.core import merge_pass
+from dev_org.core.board import BoardIssue, pick, slice_reasons
+from dev_org.core.slice_parser import parse_slice
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import watch as stall_watch
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    import pytest
 
 
 class FakeBoard:
@@ -75,7 +74,7 @@ def test_first_stall_files_one_prio_1_issue_with_facts_and_criterion(tmp_path: P
     stall_lesson.file_lessons([STALL], board, lambda e, p: events.append((e, p)), trace)
     assert len(board.issues) == 1
     issue = next(iter(board.issues.values()))
-    assert issue["labels"] == ("prio:1",)
+    assert issue["labels"] == ("prio:1", "ready", "type:delivery")
     body = str(issue["body"])
     assert "`green-not-armed`" in body
     assert "PR #1597" in body
@@ -87,6 +86,51 @@ def test_first_stall_files_one_prio_1_issue_with_facts_and_criterion(tmp_path: P
     assert events == [
         ("flow.lesson_filed", {"rule": "green-not-armed", "subject": "PR #1597", "issue": "issue #1700"})
     ]
+
+
+#: Every rule the stall watch can record: each time rule has a limit (a rule
+#: without one fails in the watch itself), and the skip rule counts passes.
+EVERY_RULE = sorted({*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN})
+
+ROOT = Path(__file__).parent.parent
+
+
+def _filed(rule: str, folder: Path) -> BoardIssue:
+    """The lesson filed for a stall of the rule, as the loop reads it from the board."""
+    board = FakeBoard()
+    trace = _trace(folder / "follow.jsonl", "PR #1597")
+    stall_lesson.file_lessons([{**STALL, "rule": rule}], board, lambda *_: None, trace)
+    ((number, issue),) = board.issues.items()
+    labels = frozenset(issue["labels"])  # type: ignore[call-overload]
+    return BoardIssue(number, str(issue["title"]), labels=labels, body=str(issue["body"]))
+
+
+@pytest.mark.parametrize("rule", EVERY_RULE)
+def test_every_rules_lesson_names_existing_files_and_no_dependency(rule: str, tmp_path: Path) -> None:
+    """A lesson for any rule lists files that exist, and says it depends on nothing."""
+    body = _filed(rule, tmp_path).body
+    files = parse_slice(body).expected_files
+    assert files
+    assert [path for path in files if not (ROOT / path).is_file()] == []
+    assert body.endswith("\n## Depends on\n\n- nothing\n")
+
+
+@pytest.mark.parametrize("rule", EVERY_RULE)
+def test_every_rules_lesson_passes_the_loops_ready_check(rule: str, tmp_path: Path) -> None:
+    """The filed lesson carries the ready labels, and the loop's own check and pick take it."""
+    issue = _filed(rule, tmp_path)
+    assert issue.labels == {"prio:1", "ready", "type:delivery"}
+    assert slice_reasons(issue, [issue]) == []
+    assert pick([issue]) == issue
+
+
+def test_a_rule_with_no_known_files_waits_for_the_operator(tmp_path: Path) -> None:
+    """Without known files the lesson asks for a person, says why, and the loop leaves it."""
+    issue = _filed("a-new-rule", tmp_path)
+    assert issue.labels == {"prio:1", "needs:human", "type:delivery"}
+    assert "Unknown: dev-org knows no files for the stall rule `a-new-rule`" in issue.body
+    assert parse_slice(issue.body).expected_files == ()
+    assert pick([issue]) is None
 
 
 def test_later_stall_comments_on_open_lesson_even_after_a_restart(tmp_path: Path) -> None:
