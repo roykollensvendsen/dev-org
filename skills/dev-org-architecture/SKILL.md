@@ -1,30 +1,27 @@
 ---
 name: dev-org-architecture
 description: Evaluate architecture decisions in dev-org before and during a change: which layer owns the decision, whether the core depends only on contracts, whether a new abstraction has real consumers, and when a decision becomes an ADR. Use when a change crosses a module/layer boundary, introduces an adapter, port, or service, moves code between modules, or asks whether a design is well-placed.
-last_reviewed: 2026-12-15 (run rules of section 9.6, issue #984)
+last_reviewed: 2026-12-22 (the six levels, issue #3008)
 ---
 
 # Architecture decisions in dev-org
 
-The repository's architecture is governed by the [system specification](../../dev-org-specification.md)
-(section 3: architecture and data ownership), recorded decisions in
-[`decisions/`](../../decisions/README.md) (ADRs), and the mechanical guards
-in [`tests/test_architecture.py`](../../tests/test_architecture.py). This
-skill is the operating procedure for the work that touches those boundaries;
-the specification and ADRs are authoritative.
+The [system specification](../../dev-org-specification.md) (section 3) and the
+decision records (ADRs) in [`decisions/`](../../decisions/README.md) are
+authoritative; [`tests/test_architecture.py`](../../tests/test_architecture.py)
+guards them. This skill is the procedure for work that touches a boundary.
 
 ## The layer map
 
-```
-state (lowest)  <- policy, agents, gateway, runtime  <- core (highest)
-```
+Six levels, each a role, from the lowest (0) to the highest (5). An import may
+point sideways or down. `src/dev_org/core/quality/profile.py` places each module.
 
-- `state/` — domain models, events, the store. Lowest layer; nothing below it.
-- `policy/` — the policy engine. Depends on state only.
-- `agents/` — engine adapters and the adapter *protocols* (protocol.py).
-- `gateway/` — board/Git adapters and the gateway service, plus protocols.
-- `runtime/` — sandbox/execution backends.
-- `core/` — lifecycle, policy, planning, the delivery runner. Highest layer.
+- 0 `state`: domain models, events, the store; and `support`, small helpers.
+- 1 `policy`: the policy engine; and `core-common`, rules the adapters share.
+- 2 `agents`, `gateway`, `machines`: the adapters and their *protocols*.
+- 3 `core`: lifecycle, planning, the delivery runner.
+- 4 `service`: composition, which chooses the adapters and hands them on.
+- 5 `commands`, `tui`, `voice`, `api`: what a person or a program calls.
 
 ## The three rules (enforced mechanically)
 
@@ -69,40 +66,30 @@ any answer is unclear:
 4. **Is this a premature port?** A new Protocol, service, or adapter with
    one user is a guess with a name. Either find the second user or wait.
 5. **Which of the five run rules does it meet, and on which foundation?**
-   Section 9.6 of the specification states them (RUN-R1 to RUN-R5). For a
-   new part, answer each, and name the foundation the design follows:
-   - Does a form check mend what a script can mend before it refuses
-     finished work (RUN-R1, mistake-proofing)?
-   - Does every exit, a crash or a refusal too, keep the work and give
-     back the claim (RUN-R2, crash-only and lease-based systems)?
-   - Do its checks run locally in the same isolated setting as continuous
-     integration (RUN-R3, hermetic builds)?
-   - Does it start or finish deliveries only through the one scheduler
-     (RUN-R4, flow and queues, the theory of constraints)?
-   - Is each contract it adds a versioned schema with a test on each side
-     (RUN-R5, contract tests)?
-   - Which delivery metric would show it helped (delivery metrics,
-     section 8.3)?
+   Answer each for a new part (specification, section 9.6):
+   - RUN-R1, mistake-proofing: does a form check mend what a script can mend
+     before it refuses finished work?
+   - RUN-R2, crash-only and leases: does every exit, a crash or a refusal too,
+     keep the work and give back the claim?
+   - RUN-R3, hermetic builds: do its checks run locally as they do in CI?
+   - RUN-R4, flow and queues: does only the one scheduler start or finish it?
+   - RUN-R5, contract tests: is each contract a versioned schema, tested on
+     both sides?
+   - Which delivery metric would show it helped (section 8.3)?
 
 ## When a decision becomes an ADR
 
 A decision that costs more to reverse than to take is an ADR **before** the
-code that rests on it, in `decisions/ADR-DEV-NNN-short-title.md` with the
-form in [`decisions/README.md`](../../decisions/README.md): Status, Context,
-Options considered, Decision, Consequences, Related. Add a row to the index
-in the same change. The guards in `tests/test_architecture.py` are the
-mechanism for the rule the ADR records; the ADR is what a reviewer reads.
+code that rests on it, in the form [`decisions/README.md`](../../decisions/README.md)
+gives, with its row in the index. The ADR is what a reviewer reads; the guards
+in `tests/test_architecture.py` enforce the rule it records.
 
 ## The commonest failure and its fix
 
-The commonest failure is a workaround landing in the wrong layer because it
-was next to the code being touched: the A2A adapter in `core/extensions.py`
-(shared an issue with the lifecycle), the engine capability read with
-`getattr` in the delivery runner (the engine's commit behaviour leaked into
-the core), the external force-push workflow (coordination with no context).
-Each was fixed by moving the responsibility to the layer that owns it and
-adding a guard so it cannot recur. When you catch yourself writing a
-workaround, move it to the owner, and add the guard in the same change.
+The commonest failure is a workaround landing in the wrong layer because it was
+next to the code being touched, such as an engine's commit behaviour read with
+`getattr` in the delivery runner. Move the responsibility to the layer that owns
+it, and add a guard in the same change so it cannot recur.
 
 In another project dev-org delivers in, these rules do not travel; follow
 [dev-org-host-architecture](../dev-org-host-architecture/SKILL.md) instead.
