@@ -147,26 +147,23 @@ class TierMeasured:
     builder_ended: int | None = None
 
 
-def compose(
-    *,
+def _tier_must_not_lose(
     parent: TierMeasured,
     candidate: TierMeasured,
-    parent_best_task_set: int,
-) -> Scorecard:
-    """Compose the tiers and compute the candidate's verdict, in order (GEN-R20 to GEN-R28).
+) -> tuple[list[ScorecardRow], bool]:
+    """Tier 1, must not lose: the built and held-out example rows (GEN-R20).
 
-    The comparison walks the tiers in their deciding order and stops at the
-    first loss or worse result: the rows after it carry ``verdict=None`` --
-    "not counted" -- because the comparison already ended (GEN-E13). The
-    parent's numbers come from its scorecard; ``parent_best_task_set`` is the
-    best result on record (GEN-R26). The builder test is counted from the
-    parent with the builder test's own tolerance and floor (GEN-R28).
+    A lost built example stops the run and leaves the held-out row uncounted,
+    and a lost held-out example stops it too. Reports whether the tier refused
+    the candidate, so the comparison can stop here in one place.
     """
-    rows: list[ScorecardRow] = []
-
-    # Tier 1: must not lose. Both the built and the held-out examples.
     built_verdict = _must_not_lose_built(parent.must_not_lose_built, candidate.must_not_lose_built)
-    rows.append(
+    held_verdict = (
+        "not counted"
+        if built_verdict == "lost"
+        else _must_not_lose_held_out(parent.must_not_lose_held, candidate.must_not_lose_held)
+    )
+    rows = [
         ScorecardRow(
             tier=MUST_NOT_LOSE,
             measure="built_examples",
@@ -174,14 +171,7 @@ def compose(
             parent=_as_pair(parent.must_not_lose_built),
             candidate=_as_pair(candidate.must_not_lose_built),
             verdict=built_verdict,
-        )
-    )
-    held_verdict = (
-        "not counted"
-        if built_verdict == "lost"
-        else _must_not_lose_held_out(parent.must_not_lose_held, candidate.must_not_lose_held)
-    )
-    rows.append(
+        ),
         ScorecardRow(
             tier=MUST_NOT_LOSE,
             measure="held_out_examples",
@@ -189,13 +179,25 @@ def compose(
             parent=_as_pair(parent.must_not_lose_held),
             candidate=_as_pair(candidate.must_not_lose_held),
             verdict=None if held_verdict == "not counted" else held_verdict,
-        )
-    )
-    stopped = built_verdict == "lost" or held_verdict == "lost"
+        ),
+    ]
+    refused = built_verdict == "lost" or held_verdict == "lost"
+    return rows, refused
 
-    # Tier 2: must not get worse, the task set.
+
+def _tier_must_not_get_worse(
+    parent: TierMeasured,
+    candidate: TierMeasured,
+    parent_best_task_set: int,
+    stopped: bool,
+) -> tuple[list[ScorecardRow], bool]:
+    """Tier 2, must not get worse: the task-set row (GEN-R26).
+
+    Counted only when an earlier tier did not stop the run, and an unreadable
+    candidate counts as worse (GEN-R29). Reports whether the tier refused.
+    """
     task_verdict = "not counted" if stopped else _must_not_get_worse(parent_best_task_set, candidate.task_set)
-    rows.append(
+    rows = [
         ScorecardRow(
             tier=MUST_NOT_GET_WORSE,
             measure="task_set_as_expected",
@@ -204,22 +206,32 @@ def compose(
             candidate=_as_pair(candidate.task_set),
             verdict=None if task_verdict == "not counted" else task_verdict,
         )
-    )
-    stopped = stopped or task_verdict == "worse"
+    ]
+    refused = task_verdict == "worse"
+    return rows, refused
 
-    # Tier 3 (a deciding tier): the builder test.
+
+def _tier_builder(
+    parent: TierMeasured,
+    candidate: TierMeasured,
+    stopped: bool,
+) -> tuple[list[ScorecardRow], bool]:
+    """Tier 3, the builder test: the builder-set row (GEN-R28).
+
+    With no recorded run on either side there is nothing to judge, so the row
+    is simply uncounted. Otherwise a stopped run or a worse builder test
+    leaves it uncounted. Reports whether the tier refused.
+    """
     parent_builder = parent.builder_ended
     candidate_builder = candidate.builder_ended
     if parent_builder is None and candidate_builder is None:
         builder_outcome = "not counted"
         builder_parent, builder_candidate = None, None
     else:
-        builder_outcome = (
-            "not counted" if stopped else builder_verdict(parent_builder or 0, candidate_builder)
-        )
+        builder_outcome = "not counted" if stopped else builder_verdict(parent_builder or 0, candidate_builder)
         builder_parent = [parent_builder or 0, BUILDER_SET_SIZE]
         builder_candidate = [candidate_builder, BUILDER_SET_SIZE] if candidate_builder is not None else None
-    rows.append(
+    rows = [
         ScorecardRow(
             tier=BUILDER_TEST,
             measure="builder_set_as_expected",
@@ -229,11 +241,35 @@ def compose(
             candidate=builder_candidate,
             verdict=None if builder_outcome == "not counted" else builder_outcome,
         )
-    )
-    stopped = stopped or builder_outcome == "worse"
+    ]
+    refused = builder_outcome == "worse"
+    return rows, refused
 
-    refused = stopped
-    return Scorecard(rows=tuple(rows), verdict="refused" if refused else "qualified")
+
+def compose(
+    *,
+    parent: TierMeasured,
+    candidate: TierMeasured,
+    parent_best_task_set: int,
+) -> Scorecard:
+    """Compose the tiers and compute the candidate's verdict, in order (GEN-R20 to GEN-R28).
+
+    The comparison walks the tiers in their deciding order, one function per
+    tier, and stops at the first refusal. Each later tier learns whether an
+    earlier one stopped the run, so its unmade rows carry ``verdict=None`` --
+    "not counted" -- because the comparison already ended (GEN-E13). The
+    parent's numbers come from its scorecard; ``parent_best_task_set`` is the
+    best result on record (GEN-R26). The builder test is counted from the
+    parent with the builder test's own tolerance and floor (GEN-R28).
+    """
+    must_not_lose_rows, must_not_lose_refused = _tier_must_not_lose(parent, candidate)
+    task_rows, task_refused = _tier_must_not_get_worse(
+        parent, candidate, parent_best_task_set, must_not_lose_refused
+    )
+    builder_rows, builder_refused = _tier_builder(parent, candidate, must_not_lose_refused or task_refused)
+    refused = must_not_lose_refused or task_refused or builder_refused
+    rows = (*must_not_lose_rows, *task_rows, *builder_rows)
+    return Scorecard(rows=rows, verdict="refused" if refused else "qualified")
 
 
 def validate_parent_ready(
