@@ -19,9 +19,14 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.merge.conflict_give_up import RETURN_LIMIT, count_return, give_up_if_returned
+from dev_org.core.merge.conflict_give_up import (
+    RETURN_LIMIT,
+    count_return,
+    give_up_if_returned,
+    returns_on_head,
+)
 from dev_org.core.merge.conflict_release import release_if_blocking
-from dev_org.core.merge.conflict_resolve import ENGINE_STEP, NO_STEP, hand_on_any
+from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, hand_on_any
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.gateway.protocol import ConflictHandOff
 
@@ -145,8 +150,9 @@ class ArmEvery:
         """Bring ``pr`` up to date on main when it needs it; hand it on when that is refused."""
         if not (walk.merged_since or behind) or self._rebase(pr):
             return True
-        message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
-        self._record("merge.rebase_blocked", {"pr": pr.number}, message)
+        if not returns_on_head(self.state.conflict_returns, pr):  # a sent-back PR is known (issue #2889)
+            message = f"PR #{pr.number} could not be updated on main; passed over for the next PR"
+            self._record("merge.rebase_blocked", {"pr": pr.number}, message)
         walk.refused[pr.number] = self._place_refused(pr)
         return False
 
@@ -198,11 +204,16 @@ class ArmEvery:
         """Hand a PR that cannot be updated on; release it when it holds ready work (issue #1411).
 
         A PR already returned three times on its head is closed instead (issue #1956).
+        One sent back on the head it still has is only counted, never sent back or
+        written about again: PR #2868 was sent back 19 times in half an hour (issue #2889).
         """
         returns = self.state.conflict_returns
         given_up = give_up_if_returned(returns, self.gateway, pr, self._record)
         if given_up:
             return f"no step after {RETURN_LIMIT} returns, so closed as {given_up}"
+        if returns_on_head(returns, pr):
+            count_return(returns, pr, self._now(), self._delivered(pr))
+            return ENGINE_HAS_IT
         step = hand_on_any(self.gateway, pr.number, self._record)
         if step == ENGINE_STEP:
             count_return(returns, pr, self._now(), self._delivered(pr))

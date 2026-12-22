@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 CONFLICT_STEP = "the conflict step"
 ENGINE_STEP = "its engine"
 NO_STEP = "no step (nothing could take it)"
+#: The step named for a PR sent back earlier on the head it still has (issue #2889).
+ENGINE_HAS_IT = "its engine earlier, on this same head"
 
 
 def hand_on_any(gateway: object, pr: str, record: Record) -> str:
