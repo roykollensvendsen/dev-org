@@ -24,9 +24,9 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
 DURATIONS = ROOT / ".test_durations"
 LIMIT_SECONDS = 60.0
-# Today's sum, 730.8 s recorded at a load average near 20 (21 December), rounded
+# Today's sum, 610.5 s recorded at a load average near 20 (22 December), rounded
 # up. Lower it when the view's tests get faster; never raise it.
-CEILING_SECONDS = 740.0
+CEILING_SECONDS = 620.0
 
 
 def view_test_folders(module_file: Path = MODULE) -> list[str]:
