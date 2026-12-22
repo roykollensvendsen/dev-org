@@ -11,7 +11,7 @@ from __future__ import annotations
 import contextlib
 import re
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import psycopg
 
@@ -20,7 +20,7 @@ from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.follow.trace import _event_from_trace
 from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
-from dev_org.state import trace_file
+from dev_org.state import AttemptStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
 from dev_org.state.pg_store import PostgresStore
 
@@ -183,14 +183,24 @@ def durable_event_sink() -> Callable[[dict[str, object]], None] | None:
             task_id = str(record.get("task_id") or "")
             attempt_id = str(record.get("attempt_id") or "")
             if task_id:
-                _ensure_task_and_attempt(store, record, task_id, attempt_id)
+                ensure_task_and_attempt(store, record, task_id, attempt_id)
             store.append_event(_event_from_trace(record, task_id=task_id, attempt_id=attempt_id))
 
     return sink
 
 
-def _ensure_task_and_attempt(
-    store: PostgresStore, record: dict[str, object], task_id: str, attempt_id: str
+class TaskAttemptStore(TaskStore, AttemptStore, Protocol):
+    """The issues and the attempts at them, and nothing else.
+
+    This is what a saved event's guard reads to make sure its issue and its
+    attempt exist first. It is the two small contracts put together, so a
+    caller may hand either real store or a stand-in that offers exactly these
+    operations (issue #3065).
+    """
+
+
+def ensure_task_and_attempt(
+    store: TaskAttemptStore, record: dict[str, object], task_id: str, attempt_id: str
 ) -> None:
     """Save the task, and the attempt the record names, if the store lacks them.
 
