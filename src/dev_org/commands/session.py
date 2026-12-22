@@ -40,28 +40,47 @@ def session(args: argparse.Namespace) -> int:
         raise usage("session needs a task", next_step="dev-org session --help")
     record = steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
-        suffix = f" attempt {attempt_id} for" if attempt_id else "for"
-        result(f"no engine session recorded {suffix} task {task_id}.")
+        result(nothing_recorded(task_id, attempt_id))
         return Exit.OK
+    require_transcript_surface(task_id, record)
+    require_task_scope(args, task_id, record)
+    print_transcript(cast("str", record["session_id"]))
+    return Exit.OK
+
+
+def nothing_recorded(task_id: str, attempt_id: str) -> str:
+    """Say that the task, or the one attempt asked for, has no recorded session."""
+    suffix = f" attempt {attempt_id} for" if attempt_id else "for"
+    return f"no engine session recorded {suffix} task {task_id}."
+
+
+def require_transcript_surface(task_id: str, record: dict[str, object]) -> None:
+    """Refuse an engine that cannot serve history, so it never passes as an empty success."""
     if not service.transcript_supported(str(record["engine"])):
-        # A second engine that cannot serve history must not masquerade as an
-        # empty success; it reports its missing surface explicitly.
         raise unreachable(
             "the transcript cannot be read",
             why=f"engine {record['engine']} has no transcript surface here",
             next_step=f"dev-org session --task {task_id}",
         )
+
+
+def require_task_scope(args: argparse.Namespace, task_id: str, record: dict[str, object]) -> None:
+    """Refuse a caller who is not verified, or whose project is not the task's own."""
     scope = steer._session_caller_scope(args)
-    del args
     if not steer._in_task_scope(scope, record):
         raise not_allowed(
             f"you may not read the transcript of {task_id}",
             why="the caller's project is outside the task's project scope",
             next_step="on the hub, run this as the operator",
         )
-    # The store path comes from the engine surface (ADR-DEV-015), never from
-    # this command hardcoding the engine's storage location.
+
+
+def print_transcript(session_id: str) -> None:
+    """Print the session's transcript, line by line.
+
+    The store path comes from the engine surface (ADR-DEV-015), never from
+    this command hardcoding the engine's storage location.
+    """
     history = service.SessionHistory(store=service.opencode_session_store())
-    for line in history.render(cast("str", record["session_id"])):
+    for line in history.render(session_id):
         result(line)
-    return Exit.OK
