@@ -41,7 +41,7 @@ FOLDER_COMPONENT = re.compile(r"dev-org|\.config\b|\.local\b")
 #: throwaway two-folder home, never dev-org's real folders.
 ALLOW_LIST: dict[tuple[str, str | None], str] = {
     ("core/log/store.py", "operator_place"): "fixed to the home folder on purpose by LOG-R9",
-    ("agents/session_history.py", "opencode_store_path"): "the engine's own store ~/.local/share/opencode",
+    ("agents/session_store.py", "opencode_store_path"): "the engine's own store ~/.local/share/opencode",
     ("agents/session_steer.py", "__init__"): "the engine's own registration file ~/.local/state/opencode",
     ("core/generation_switch.py", "temporary_home"): (
         "a candidate's throwaway home, never dev-org's real folders (GEN-R31)"

@@ -28,7 +28,8 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `python_env.py`: keeps the operator's Python environment out of an engine's session.
 - `retry_count.py`: counts the model calls an `acp/` session had to retry.
 - `session_steer.py`: sends the operator's input into a running OpenCode session.
-- `session_history.py`: reads an OpenCode session back as a transcript, and never writes to it.
+- `session_store.py`: reads sessions from OpenCode's own database, and never writes to it.
+- `session_history.py`: turns one session's records into a transcript for a person.
 - `redaction.py`: hides secrets in a transcript before it is shown.
 - `remote_engine.py`: runs a delivery on a rented node and brings its commit back.
 - `ssh_node.py`, `ssh_lanes.py`: the owner's own ssh machines; the loop's deliveries sent to them.
