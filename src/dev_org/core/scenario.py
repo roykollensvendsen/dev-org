@@ -140,42 +140,63 @@ def parse_scenario(data: dict[str, object]) -> Scenario:
 
 
 def _parse_case(raw: object, *, known: set[str]) -> ScenarioCase:
-    """One ``[[case]]`` table as a case; earlier keys are the only ones a body may name."""
+    """One ``[[case]]`` table as a case; earlier keys are the only ones a body may name.
+
+    The checks run in this order, so a case with two faults is refused for the first.
+    """
     if not isinstance(raw, dict):
         msg = "each [[case]] must be a table"
         raise ScenarioError(msg)
     key = str(raw.get("key", ""))
-    for name in ("key", "title", "body", "outcome"):
-        if not isinstance(raw.get(name), str) or not raw[name]:
-            msg = f"case {key or '?'}: {name} is missing"
-            raise ScenarioError(msg)
+    _check_texts(key, raw)
     if key in known:
         msg = f"case {key}: the key is used twice"
         raise ScenarioError(msg)
-    outcome = raw["outcome"]
-    if outcome not in OUTCOMES:
-        msg = f"case {key}: outcome {outcome!r} is not one of {', '.join(sorted(OUTCOMES))}"
-        raise ScenarioError(msg)
     reason = str(raw.get("reason", ""))
-    if outcome == "refused" and not reason:
-        msg = f"case {key}: a refused case must name its reason"
-        raise ScenarioError(msg)
-    for ref in _REF.findall(raw["body"]):
-        if ref not in known:
-            msg = f"case {key}: the body names {ref}, which is not an earlier case"
-            raise ScenarioError(msg)
-    labels = raw.get("labels", [])
-    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
-        msg = f"case {key}: labels must be a list of names"
-        raise ScenarioError(msg)
+    _check_outcome(key, raw["outcome"], reason)
+    _check_references(key, raw["body"], known)
     return ScenarioCase(
         key=key,
         title=raw["title"],
         body=raw["body"],
-        labels=tuple(labels),
-        outcome=outcome,
+        labels=_read_labels(key, raw.get("labels", [])),
+        outcome=raw["outcome"],
         reason=reason,
     )
+
+
+def _check_texts(key: str, raw: dict[str, object]) -> None:
+    """Refuse a case that lacks one of the texts every case needs."""
+    for name in ("key", "title", "body", "outcome"):
+        if not isinstance(raw.get(name), str) or not raw[name]:
+            msg = f"case {key or '?'}: {name} is missing"
+            raise ScenarioError(msg)
+
+
+def _check_outcome(key: str, outcome: str, reason: str) -> None:
+    """Refuse an unknown outcome, and a refusal that names no reason."""
+    if outcome not in OUTCOMES:
+        msg = f"case {key}: outcome {outcome!r} is not one of {', '.join(sorted(OUTCOMES))}"
+        raise ScenarioError(msg)
+    if outcome == "refused" and not reason:
+        msg = f"case {key}: a refused case must name its reason"
+        raise ScenarioError(msg)
+
+
+def _check_references(key: str, body: str, known: set[str]) -> None:
+    """Refuse a body that names a case not filed before this one."""
+    for ref in _REF.findall(body):
+        if ref not in known:
+            msg = f"case {key}: the body names {ref}, which is not an earlier case"
+            raise ScenarioError(msg)
+
+
+def _read_labels(key: str, labels: object) -> tuple[str, ...]:
+    """The case's labels; refuse anything but a list of names."""
+    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
+        msg = f"case {key}: labels must be a list of names"
+        raise ScenarioError(msg)
+    return tuple(labels)
 
 
 def fill_body(body: str, filed: dict[str, str]) -> str:

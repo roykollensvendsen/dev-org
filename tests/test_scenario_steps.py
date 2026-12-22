@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import scenario as command
 from dev_org.core import scenario as core
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
+_LIMIT = 10
 _FIRST: dict[str, object] = {"key": "first", "title": "First", "body": "Do it.", "outcome": "merged"}
 _GOOD: dict[str, object] = {"key": "second", "title": "Second", "body": "Do it.", "outcome": "merged"}
 
@@ -231,3 +233,14 @@ def test_the_scenario_command_prints_the_same(
     args = argparse.Namespace(action=action, scenario_repo=repo, file=file)
     assert command.scenario(args) == code
     assert capsys.readouterr().out == "dev-org scenario: " + "\n".join(lines) + "\n"
+
+
+def test_no_scenario_function_is_over_ten() -> None:
+    steps: dict[str, int] = {}
+    for module in (core, command):
+        path = Path(str(module.__file__))
+        assert "noqa" not in path.read_text(encoding="utf-8"), path
+        functions = PythonAdapter().read(path.parents[2], path).functions or ()
+        steps |= {f"{path.parent.name}::{function.name}": function.complexity or 0 for function in functions}
+    assert {"core::_parse_case", "commands::scenario"} <= steps.keys()
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}
