@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import ast
+import pathlib
+from typing import TYPE_CHECKING
+
 import pytest
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import junit_results, red_runs
 from dev_org.core.red_runs import RedRun, red_run
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 HEAD = "a" * 40
 OLDER = "b" * 40
@@ -48,3 +57,12 @@ def test_the_job_id_stands_in_for_a_missing_run_id() -> None:
     found = red_run(pr="7", head_sha=HEAD, jobs=[{"head_sha": HEAD, "job_id": 34}], in_progress=False)
     assert found is not None
     assert found.run_id == "34"
+
+
+@pytest.mark.parametrize(("module", "reader"), [(red_runs, "red_run"), (junit_results, "failed_cases")])
+def test_no_function_that_finds_a_failure_is_over_complexity_ten(module: ModuleType, reader: str) -> None:
+    """Both files are measured the way the quality report measures them."""
+    tree = ast.parse(pathlib.Path(str(module.__file__)).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert reader in found
+    assert {name: score for name, score in found.items() if score > 10} == {}
