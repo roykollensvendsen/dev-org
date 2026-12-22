@@ -81,3 +81,25 @@ def test_refused_a_pr_touching_a_protected_file_is_left_for_the_owner(
     out = _pass_with(isolated, monkeypatch, capsys, adapter)
     assert out.startswith("dev-org merge: no mergeable PR; passed over #11")
     assert adapter.armed == []
+
+
+@pytest.mark.parametrize(
+    ("after", "armed"),
+    [("def go(a: str): ...\n", ["12"]), ("def go(a: int): a()\n", [])],
+    ids=["type", "code"],
+)
+def test_a_high_risk_file_waits_for_a_review_only_when_more_than_types_changed(
+    isolated: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    after: str,
+    armed: list[str],
+) -> None:
+    """Issue #2975: the command reads what changed in the file before it asks for a review."""
+    path = "src/dev_org/core/activation.py"
+    adapter = FilesAdapter([_pr("12")], [path])
+    texts = {path: ("def go(a: int): ...\n", after)}
+    monkeypatch.setattr(adapter, "pr_file_texts", lambda **_asked: texts, raising=False)
+    monkeypatch.setattr(adapter, "pr_reviews", lambda **_asked: [])
+    _pass_with(isolated, monkeypatch, capsys, adapter)
+    assert adapter.armed == armed

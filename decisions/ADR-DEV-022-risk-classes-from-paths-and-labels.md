@@ -71,6 +71,23 @@ in the PR body's `## Risk` section, naming the rules version so the class is
 attributable. Recording the class on the issue and on events is the caller's
 wiring against the existing `CiNotifier`-style contracts, not the core's.
 
+## Amended: what changed in the file counts too (issue #2975)
+
+Since rules version `1.1`, a high-risk path counts only when the change in it
+is more than type annotations, imports, docstrings and comments. Roy asked for
+this on 22 December, after PR #2968 waited for a person because of one file.
+
+- `core/type_only.py` compares the two texts of a Python file as syntax trees.
+  It knows no Git; the merge passes hand `core/pr_risk.py` the adapter that
+  reads the texts.
+- Anything uncertain stays high: a file that is not Python, one that cannot be
+  read or parsed, and a new class or type alias.
+- The accepted cost: an import can change what runs, for example when a name
+  is taken from another module. Such a change alone no longer waits for a
+  person; the checks still judge it.
+- The class and the first changed line that set it are told in the comment that
+  asks for the review. A pull request's own text has no risk part (GIT-R13).
+
 ## Consequences
 
 - Costs: the issue and event recording surfaces for the class are not
@@ -84,7 +101,7 @@ wiring against the existing `CiNotifier`-style contracts, not the core's.
 - Gets worse: until issue #34 lands, a high-risk change does not trigger any
   review; that is the accepted trade to keep the no-human-gate property and is
   explicit in the acceptance criteria.
-- The built-in rules are versioned (`1.0`), so a recorded class stays
+- The built-in rules are versioned (`1.1`), so a recorded class stays
   attributable to the table that produced it, and a caller may load its own
   versioned table.
 
