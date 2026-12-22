@@ -6,10 +6,13 @@ fitting was split into steps, so a change in any row at any height shows here.
 
 from __future__ import annotations
 
+import ast
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents import quality_python
 from dev_org.core.views import overview
 
 READ_AT = datetime(2026, 12, 22, 8, 31, 0, tzinfo=UTC)
@@ -82,3 +85,16 @@ def test_the_overview_draws_these_exact_rows_at_each_height(
     """Every height from one row to taller than the text draws exactly these rows."""
     padded = [*rows, *[""] * (height - len(rows))]
     assert overview.render_overview(status, height=height, read_at=READ_AT) == padded
+
+
+def test_choosing_blocks_and_needs_are_separate_steps_within_complexity_ten() -> None:
+    """Every function in the file is measured the way the quality report measures it."""
+    tree = ast.parse(Path(overview.__file__).read_text(encoding="utf-8"))
+    measured = {
+        node.name: quality_python.complexity(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef)
+    }
+
+    assert {"_shrink_blocks", "_needs_that_fit", "render_overview"} <= set(measured)
+    assert {name: value for name, value in measured.items() if value > 10} == {}
