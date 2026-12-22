@@ -553,22 +553,41 @@ def slice_reasons(
     without exactly one priority label waits, never guessed (BOARD-R10).
     """
     types = type_labels(issue.labels)
-    if len(types) == 1 and types[0] == "type:epic":
+    if len(types) == 1 and types[0] == TYPE_EPIC_LABEL:
         return ["it is an epic, not a delivery"]
     parsed = read_slice(issue, issues)
     reasons = [fault.words for fault in parsed.faults]
+    reasons.extend(_ready_and_needs_reasons(issue))
+    reasons.extend(_dependency_reasons(parsed.depends_on, issue.dependencies))
+    reasons.extend(full_expert_reasons(issue.expert_lines))
+    reasons.extend(_claimed_reasons(issue))
+    return reasons
+
+
+def _ready_and_needs_reasons(issue: BoardIssue) -> list[str]:
+    """Why a ready, needs or edit rule holds the issue, in reading order.
+
+    The ``ready`` label must come from the operator, no ``needs:`` label may
+    stand, and no one else may have edited the issue (BOARD-R13, BOARD-R42).
+    The reason words and their order are part of the loop's contract.
+    """
+    reasons: list[str] = []
     if READY_LABEL not in issue.labels:
         reasons.append("it is not labelled ready")
     elif not issue.ready_by_operator:
         reasons.append("ready set by someone else")
     if issue.edited_by_other:
         reasons.append("edited by someone else")
-    if "needs:human" in issue.labels:
+    if NEEDS_HUMAN_LABEL in issue.labels:
         reasons.append("it needs a human decision")
-    if "needs:split" in issue.labels:
+    if NEEDS_SPLIT_LABEL in issue.labels:
         reasons.append("it must be split first")
-    reasons.extend(_dependency_reasons(parsed.depends_on, issue.dependencies))
-    reasons.extend(full_expert_reasons(issue.expert_lines))
+    return reasons
+
+
+def _claimed_reasons(issue: BoardIssue) -> list[str]:
+    """Why work already started for the issue holds it here, in reading order."""
+    reasons: list[str] = []
     if issue.has_open_pr:
         reasons.append("it already has an open PR")
     if issue.has_branch:
