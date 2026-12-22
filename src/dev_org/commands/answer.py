@@ -18,17 +18,23 @@ chooses the sink.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_shell, service
 from dev_org.cli_shell import Exit, issue_arg, text_arg
+from dev_org.core.message_channel import MessageEvents
+from dev_org.state.store import TaskStore
 
 if TYPE_CHECKING:
     import argparse
 
     from dev_org.core.message_channel import MessageChannel
     from dev_org.state.models import Event, Task
-    from dev_org.state.store import Store
+
+
+class AnswerRecords(TaskStore, MessageEvents, Protocol):
+    """The tasks an issue is looked up in, and the events the channel reads and adds."""
+
 
 #: The role the operator answers as (the question came to the operator).
 OPERATOR_ROLE = "operator"
@@ -39,7 +45,7 @@ def _now() -> datetime:
     return datetime.now().astimezone()
 
 
-def _store() -> Store | None:
+def _store() -> AnswerRecords | None:
     """The durable log, or None when it cannot be reached (CLI-R18)."""
     try:
         return service._durable_store()
@@ -47,7 +53,7 @@ def _store() -> Store | None:
         return None
 
 
-def _task_of(store: Store | None, number: str) -> Task | None:
+def _task_of(store: TaskStore | None, number: str) -> Task | None:
     """The stored task an issue number stands for, or None."""
     if store is None:
         return None
