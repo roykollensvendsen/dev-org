@@ -1,0 +1,16 @@
+# The REST entry, which lets local programs reach dev-org over a socket
+# (issue #3044, docs/design/module-map.md). It hands each request to the
+# shared service and never uses the MCP entry. tests/test_architecture.py
+# refuses an import from this folder's code into any dev_org module not listed
+# under uses; the module's own parts are always allowed.
+
+[module]
+name = "dev_org.rest"
+uses = [
+    "dev_org.core.comm",
+    "dev_org.identity",
+    "dev_org.issued_tokens",
+    "dev_org.policy.engine",
+    "dev_org.service",
+    "dev_org.state.models",
+]
