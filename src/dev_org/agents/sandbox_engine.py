@@ -89,17 +89,18 @@ class RoomFiles:
     report: str = ""
 
 
-def _leftover_message(here: Path, task: Task) -> str:
-    """The message for what a stopped engine left uncommitted (GIT-R8); the room adds the paths."""
+def _leftover_message(here: Path, task: Task, attempt: Attempt) -> str:
+    """The message for what an engine left uncommitted (GIT-R8); the room adds the paths."""
     branch = git(here, "rev-parse", "--abbrev-ref", "HEAD")
     slug = re.sub(r"^devorg/[0-9]+-", "", branch).replace("-", " ")
     issue = re.search(r"(\d+)$", task.external_id or task.id)
     named = f"issue #{issue.group(1)}" if issue else task.id
     return (
         f"chore: Keep unfinished work on {slug}\n\n"
-        f"The engine was stopped on {named} before it had committed every\n"
-        "file it changed. dev-org kept them here as they were, so that the\n"
-        "work is not lost.\n\n"
+        f"Attempt {attempt.id}\n"
+        f"on {named} ended before the engine had committed every file\n"
+        "it changed. dev-org kept them here as they were, so that the work\n"
+        "is not lost.\n\n"
         "dev-org wrote this message; no model did. The local checks run after\n"
         "this commit, and the pull request says how they went.\n\n"
         "The details, for whoever maintains this:\n"
@@ -141,7 +142,7 @@ class SandboxEngine:
         room = self.sandbox.create(spec=self.spec, idempotency_key=f"devorg-{attempt.id}")
         try:
             with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
-                texts = {self.files.mandate: mandate, LEFTOVER_FILE: _leftover_message(here, task)}
+                texts = {self.files.mandate: mandate, LEFTOVER_FILE: _leftover_message(here, task, attempt)}
                 self._send_files(room, Path(scratch), texts)
                 commit, cut_short = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
         except BaseException as failure:
