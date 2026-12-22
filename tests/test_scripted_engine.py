@@ -12,6 +12,7 @@ from dev_org.agents import registry
 from dev_org.agents.protocol import EngineError
 from dev_org.agents.registry import EngineBuild
 from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode
+from dev_org.core.engine_error import failure_kind, failure_status
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -102,15 +103,15 @@ def test_error_first_raises_a_rate_limit_error_and_applies_on_the_retry(project:
     assert retry.report.applied
 
 
-def test_never_always_leaves_the_work_undone(project: pathlib.Path) -> None:
+def test_never_fails_every_attempt_and_changes_nothing(project: pathlib.Path) -> None:
     before = _git(project, "rev-parse", "HEAD")
     for n in (1, 2, 3):
-        engine = ScriptedEngine()
-        head = engine.deliver_issue(_task(), _attempt(n), "Scripted: never", "60s", str(project))
-        assert head == before
-        assert engine.report is not None
-        assert not engine.report.applied
-    assert not (project / "hello.txt").exists()
+        with pytest.raises(EngineError, match="cannot be delivered") as caught:
+            ScriptedEngine().deliver_issue(_task(), _attempt(n), "Scripted: never", "60s", str(project))
+        text = str(caught.value)
+        assert failure_kind(text, failure_status(text)) == "engine_failed"
+        assert _git(project, "rev-parse", "HEAD") == before
+        assert _git(project, "status", "--porcelain") == ""
 
 
 def test_a_missing_solution_branch_is_an_engine_error(project: pathlib.Path) -> None:

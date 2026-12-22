@@ -1,8 +1,8 @@
 """An attempt that did nothing never closes its issue (issue #2818).
 
 Each attempt runs through the runner's own ``deliver`` on a real git copy with
-a remote. Only the board and the engine's work are stand-ins; the undone
-attempts use the scripted engine itself, as the practice project does.
+a remote. Only the board and the engine's work are stand-ins; one undone
+attempt uses the scripted engine itself, as the practice project does.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ class _ClosableBoard(_Board):
     """The board double, whose issue asks for nothing to be done and can be closed."""
 
     def read_issue(self, external_id: str) -> dict[str, object]:
-        return super().read_issue(external_id) | {"body": "Improve the docs.\n\nScripted: never\n"}
+        return super().read_issue(external_id) | {"body": "Improve the docs.\n\nScripted: fail-first\n"}
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         assert external_id == ISSUE
@@ -149,10 +149,10 @@ def test_only_a_plain_claim_counts_as_saying_so(report: EngineReport | None, *, 
 
 
 def test_three_undone_attempts_leave_one_stopped_note(rig: _Rig) -> None:
-    """AC3: the practice project's hopeless issue ends as stopped, and its page says so."""
+    """AC3: three attempts that did nothing stop the issue, and the practice page names its case."""
     for _ in range(3):
         with pytest.raises(DeliveryError):
-            rig.deliver(ScriptedEngine())
+            rig.deliver(_ReportingEngine("Nothing: I could not find a way to do it."))
 
     assert rig.board.state == "open"
     assert len(rig.board.notes()) == 1
