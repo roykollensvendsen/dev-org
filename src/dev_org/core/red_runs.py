@@ -44,16 +44,21 @@ def red_run(
     if in_progress or not head_sha:
         return None
     for job in jobs:
-        if str(job.get("head_sha") or "") == head_sha:
+        if _text(job, "head_sha") == head_sha:
             return RedRun(
                 pr=pr,
-                check=str(job.get("name") or ""),
-                run_id=str(job.get("run_id") or job.get("job_id") or ""),
+                check=_text(job, "name"),
+                run_id=_text(job, "run_id") or _text(job, "job_id"),
                 head_sha=head_sha,
-                log=str(job.get("log") or ""),
-                attempt=str(job.get("run_attempt") or ""),
+                log=_text(job, "log"),
+                attempt=_text(job, "run_attempt"),
             )
     return None
+
+
+def _text(job: Mapping[str, object], field: str) -> str:
+    """One field of a job as text; empty when the job lacks it or holds nothing there."""
+    return str(job.get(field) or "")
 
 
 def give_up_comment(red: RedRun) -> str:

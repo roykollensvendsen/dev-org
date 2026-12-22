@@ -72,13 +72,22 @@ def failed_cases(path: pathlib.Path) -> list[dict[str, str]] | None:
         return None
     found: list[dict[str, str]] = []
     for case in root.iter("testcase"):
-        fault = case.find("failure")
-        fault = fault if fault is not None else case.find("error")
-        if fault is None or not case.get("name"):
-            continue
-        lines = (fault.get("message") or fault.text or "").strip().splitlines()
-        found.append({"kind": "test", "name": _test_id(case), "error": lines[0] if lines else "(no message)"})
+        fault = _fault(case)
+        if fault is not None and case.get("name"):
+            found.append({"kind": "test", "name": _test_id(case), "error": _first_line(fault)})
     return found
+
+
+def _fault(case: Element) -> Element | None:
+    """What went wrong in a case: its failure, else its error, else None."""
+    failure = case.find("failure")
+    return failure if failure is not None else case.find("error")
+
+
+def _first_line(fault: Element) -> str:
+    """The first line of a fault's message, or of its text when it has no message."""
+    lines = (fault.get("message") or fault.text or "").strip().splitlines()
+    return lines[0] if lines else "(no message)"
 
 
 def with_failed_cases(verification: dict[str, object], folder: pathlib.Path) -> dict[str, object]:
