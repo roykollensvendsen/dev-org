@@ -23,13 +23,14 @@ from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.commands import graph_detail
 from dev_org.commands import status as _status
 from dev_org.core.dependency_graph import DependencyGraph, circle_text
+from dev_org.state.store import GraphStore
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable, Mapping
 
+    from dev_org.commands.status.gather import StatusRecords
     from dev_org.core.board import BoardIssue
-    from dev_org.state.store import Store
 
 #: The graph's five states, each drawn with a mark of the shared vocabulary.
 WAITING = "waiting"
@@ -63,7 +64,7 @@ def graph_state(status_state: str) -> str:
     return _FROM_STATUS.get(status_state, PROBLEM)
 
 
-def issue_states(issues: list[BoardIssue], store: Store | None) -> dict[int, str]:
+def issue_states(issues: list[BoardIssue], store: StatusRecords | None) -> dict[int, str]:
     """The graph state of every open issue, from the checks ``dev-org status`` makes."""
     blocks = _status._classify(issues, store, now=_status._now())
     states = {int(issue.external_id): WAITING for issue in issues if issue.external_id.isdigit()}
@@ -111,12 +112,11 @@ def ordered(edges: Mapping[int, Iterable[int]], nodes: Iterable[int]) -> list[in
     return list(done)
 
 
-def _kept_graph(store: Store | None) -> DependencyGraph:
+def _kept_graph(store: StatusRecords | None) -> DependencyGraph:
     """The graph the store keeps, or an empty one when it keeps none."""
-    # The graph is kept apart from the Store contract (GraphStore), so a log
-    # that does not keep it shows only the circles the board's links make.
-    load = getattr(store, "load_dependency_graph", None)
-    return DependencyGraph.from_edges(load() if callable(load) else {})
+    # The graph has a contract of its own (GraphStore), so a log that does
+    # not keep it shows only the circles the board's links make.
+    return DependencyGraph.from_edges(store.load_dependency_graph() if isinstance(store, GraphStore) else {})
 
 
 def _mark_circles(states: dict[int, str], circles: Iterable[tuple[int, ...]]) -> None:
@@ -138,7 +138,7 @@ def _drawn_edges(
     return edges
 
 
-def build(issues: list[BoardIssue], store: Store | None) -> dict[str, Any]:
+def build(issues: list[BoardIssue], store: StatusRecords | None) -> dict[str, Any]:
     """The graph's facts: its issues in order, and its circles."""
     kept = _kept_graph(store)
     circles = find_circles(kept, DependencyGraph.from_issues(issues))
@@ -172,7 +172,9 @@ def lines(facts: Mapping[str, Any], *, colour: bool, ascii_marks: bool) -> list[
     return out
 
 
-def _detail(number: int, issues: list[BoardIssue], store: Store | None, facts: Mapping[str, Any]) -> int:
+def _detail(
+    number: int, issues: list[BoardIssue], store: StatusRecords | None, facts: Mapping[str, Any]
+) -> int:
     """Print one issue's detail card; exit 1 when the board has no such open issue."""
     fields = graph_detail.card(number, issues, store, facts)
     if fields is None:
