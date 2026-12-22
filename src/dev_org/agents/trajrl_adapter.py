@@ -40,12 +40,13 @@ import os
 import subprocess
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.agents.sandbox_room import NO_INTERNET
 from dev_org.providers.contracts import CapabilityReport
 from dev_org.providers.sandbox_io import (
     CAPABILITIES,
@@ -54,7 +55,7 @@ from dev_org.providers.sandbox_io import (
     SandboxSpec,
     UnsupportedOperation,
 )
-from dev_org.providers.trajrl import PinnedProgram, admit
+from dev_org.providers.trajrl import PinnedProgram, ProgramRefused, admit
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -275,11 +276,27 @@ class TrajrlAdapter:
         balance, burn = _amount(said.get("balance")), _amount(said.get("burn_per_hour"))
         return None if balance is None or burn is None else Credit(balance, burn)
 
-    def _asked(self, command: str) -> object:
+    def _host(self, name: str) -> str:
+        """TrajRL's name for the host machine ``name`` runs on; empty when it does not say."""
+        try:
+            said = self._asked("egress", name)
+        except ProgramRefused:  # the failure being told must not be lost to a refused question
+            return ""
+        return str(said.get("machine") or "") if isinstance(said, dict) else ""
+
+    def _placed(self, name: str, done: ExecResult) -> ExecResult:
+        """``done``, naming the machine and its host when the setup found no Internet there."""
+        if done.exit_code == 0 or NO_INTERNET not in done.output_tail:
+            return done
+        host = self._host(name)
+        where = f"ran on host {host}" if host else "ran on a host TrajRL does not name"
+        return replace(done, output_tail=f"{done.output_tail.rstrip()}\nThe TrajRL machine {name} {where}.")
+
+    def _asked(self, *question: str) -> object:
         """TrajRL's answer to a question that changes nothing; ``None`` when it gives none."""
         self._admit()
         try:
-            answer: object = json.loads(self._run(command, timeout_s=PRICE_TIMEOUT_S).stdout)
+            answer: object = json.loads(self._run(*question, timeout_s=PRICE_TIMEOUT_S).stdout)
         except RuntimeError, ValueError, OSError, subprocess.TimeoutExpired:
             return None
         return answer
@@ -335,8 +352,10 @@ class TrajrlAdapter:
         """Run one command in the machine over TrajRL's exec surface."""
         self._require_live(resource_id)
         if timeout_s > EXEC_LIMIT_S:
-            return self._exec_long(resource_id, argv, timeout_s=timeout_s, cwd=cwd, stdin=stdin)
-        return self._exec_once(resource_id, argv, timeout_s=timeout_s, cwd=cwd, stdin=stdin)
+            done = self._exec_long(resource_id, argv, timeout_s=timeout_s, cwd=cwd, stdin=stdin)
+        else:
+            done = self._exec_once(resource_id, argv, timeout_s=timeout_s, cwd=cwd, stdin=stdin)
+        return self._placed(resource_id, done)
 
     def _exec_long(
         self, resource_id: str, argv: Sequence[str], *, timeout_s: int, cwd: str, stdin: bytes
