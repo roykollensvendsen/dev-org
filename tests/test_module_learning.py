@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import replace
+from typing import TYPE_CHECKING
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import module_learning as ml
+from dev_org.core.quality import measure as quality
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 SKILL = "skills/dev-org-testing/SKILL.md"
 OTHER = "skills/dev-org-other/SKILL.md"
@@ -124,6 +131,14 @@ def test_a_lesson_is_refused_for_the_same_reasons_in_the_same_order() -> None:
         "README.md is neither a skill nor an expert file"
     ]
     assert ml.check(ml.Lesson(SKILL, BEFORE + "\nUse a fake clock.\n"), delivery) == []
+
+
+def test_no_function_judging_a_lesson_is_over_complexity_10(tmp_path: Path) -> None:
+    (tmp_path / "core").mkdir()
+    shutil.copy(ml.__file__, tmp_path / "core" / "module_learning.py")
+    (module,) = quality.measure(tmp_path, adapter=PythonAdapter())["modules"]
+    assert module["functions"] > 0
+    assert module["cc_max"] <= 10
 
 
 def test_an_unreadable_answer_counts_as_nothing_new() -> None:

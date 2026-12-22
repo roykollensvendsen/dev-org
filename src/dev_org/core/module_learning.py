@@ -154,33 +154,53 @@ def _long_sentences(lines: list[str]) -> list[str]:
     return [s for s in _SENTENCE_END.split(prose) if len(s.split()) > MAX_SENTENCE_WORDS]
 
 
+def _is_guide(path: str) -> bool:
+    return any(kind.match(path) for kind in (_SKILL, _DOMAIN_EXPERT, _MODULE_EXPERT))
+
+
+def _too_many_changes(before: str, after: str) -> list[str]:
+    count = changed_lines(before, after)
+    if count <= MAX_CHANGED_LINES:
+        return []
+    return [f"the change touches {count} lines, more than {MAX_CHANGED_LINES}"]
+
+
+def _too_long(lesson: Lesson) -> list[str]:
+    limit, advice = EXPERT_LIMIT, ""
+    if _SKILL.match(lesson.path):
+        limit, advice = SKILL_LIMIT, "; split the skill instead"
+    size = len(lesson.text.splitlines())
+    if size <= limit:
+        return []
+    return [f"{lesson.path} would hold {size} lines, more than {limit}{advice}"]
+
+
+def _repeats(path: str, added: list[str], other_skills: Mapping[str, str]) -> list[str]:
+    """One reason for each other skill that already holds an added line."""
+    telling = {line.strip() for line in added if len(line.strip()) >= REPEAT_MIN_CHARS}
+    return [
+        f"the change repeats what {other} already says"
+        for other, text in other_skills.items()
+        if other != path and not telling.isdisjoint(line.strip() for line in text.splitlines())
+    ]
+
+
+def _hard_to_read(added: list[str]) -> list[str]:
+    return [f"a sentence has more than {MAX_SENTENCE_WORDS} words: {s[:60]}" for s in _long_sentences(added)]
+
+
 def check(lesson: Lesson, delivery: MergedDelivery) -> list[str]:
     """Why a proposed change may not open as a learning pull request; empty when it may."""
-    path = lesson.path
-    is_skill = bool(_SKILL.match(path))
-    if not (is_skill or _DOMAIN_EXPERT.match(path) or _MODULE_EXPERT.match(path)):
-        return [f"{path} is neither a skill nor an expert file"]
-    before = delivery.files.get(path, "")
-    reasons: list[str] = []
-    count = changed_lines(before, lesson.text)
-    if count > MAX_CHANGED_LINES:
-        reasons.append(f"the change touches {count} lines, more than {MAX_CHANGED_LINES}")
-    limit = SKILL_LIMIT if is_skill else EXPERT_LIMIT
-    size = len(lesson.text.splitlines())
-    if size > limit:
-        advice = "; split the skill instead" if is_skill else ""
-        reasons.append(f"{path} would hold {size} lines, more than {limit}{advice}")
+    if not _is_guide(lesson.path):
+        return [f"{lesson.path} is neither a skill nor an expert file"]
+    before = delivery.files.get(lesson.path, "")
     added = _added(before, lesson.text)
-    for other, text in delivery.other_skills.items():
-        if other == path:
-            continue
-        known = {line.strip() for line in text.splitlines()}
-        if any(len(line.strip()) >= REPEAT_MIN_CHARS and line.strip() in known for line in added):
-            reasons.append(f"the change repeats what {other} already says")
-    reasons.extend(
-        f"a sentence has more than {MAX_SENTENCE_WORDS} words: {s[:60]}" for s in _long_sentences(added)
-    )
-    return reasons
+    return [
+        *_too_many_changes(before, lesson.text),
+        *_too_long(lesson),
+        *_repeats(lesson.path, added, delivery.other_skills),
+        *_hard_to_read(added),
+    ]
 
 
 def learn(
