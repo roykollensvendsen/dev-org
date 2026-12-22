@@ -186,9 +186,9 @@ def _tier_must_not_lose(
 
 
 def _tier_must_not_get_worse(
-    parent: TierMeasured,
     candidate: TierMeasured,
     parent_best_task_set: int,
+    *,
     stopped: bool,
 ) -> tuple[list[ScorecardRow], bool]:
     """Tier 2, must not get worse: the task-set row (GEN-R26).
@@ -214,6 +214,7 @@ def _tier_must_not_get_worse(
 def _tier_builder(
     parent: TierMeasured,
     candidate: TierMeasured,
+    *,
     stopped: bool,
 ) -> tuple[list[ScorecardRow], bool]:
     """Tier 3, the builder test: the builder-set row (GEN-R28).
@@ -228,7 +229,11 @@ def _tier_builder(
         builder_outcome = "not counted"
         builder_parent, builder_candidate = None, None
     else:
-        builder_outcome = "not counted" if stopped else builder_verdict(parent_builder or 0, candidate_builder)
+        builder_outcome = (
+            "not counted"
+            if stopped
+            else builder_verdict(parent_builder or 0, candidate_builder)
+        )
         builder_parent = [parent_builder or 0, BUILDER_SET_SIZE]
         builder_candidate = [candidate_builder, BUILDER_SET_SIZE] if candidate_builder is not None else None
     rows = [
@@ -264,9 +269,11 @@ def compose(
     """
     must_not_lose_rows, must_not_lose_refused = _tier_must_not_lose(parent, candidate)
     task_rows, task_refused = _tier_must_not_get_worse(
-        parent, candidate, parent_best_task_set, must_not_lose_refused
+        candidate, parent_best_task_set, stopped=must_not_lose_refused
     )
-    builder_rows, builder_refused = _tier_builder(parent, candidate, must_not_lose_refused or task_refused)
+    builder_rows, builder_refused = _tier_builder(
+        parent, candidate, stopped=must_not_lose_refused or task_refused
+    )
     refused = must_not_lose_refused or task_refused or builder_refused
     rows = (*must_not_lose_rows, *task_rows, *builder_rows)
     return Scorecard(rows=rows, verdict="refused" if refused else "qualified")

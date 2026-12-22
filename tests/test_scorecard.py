@@ -9,8 +9,12 @@ first lost ends the comparison (GEN-R20).
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import scorecard
 from dev_org.core.builder_test import (
     BUILDER_FLOOR,
     BUILDER_SET_SIZE,
@@ -398,3 +402,14 @@ def test_the_whole_list_of_rows_when_neither_side_has_a_builder_test():
         ScorecardRow(MUST_NOT_GET_WORSE, "task_set_as_expected", 3, [17, 21], [18, 21], "kept"),
         ScorecardRow(BUILDER_TEST, "builder_set_as_expected", 1, None, None, None, floor=3),
     )
+
+
+def test_no_scorecard_function_passes_the_complexity_or_line_limit():
+    """Every function here stays at or below complexity 10 and 80 lines (GEN-R20 to GEN-R28)."""
+    path = Path(scorecard.__file__)
+    facts = PythonAdapter().read(path.parents[2], path)
+    functions = facts.functions or ()
+    over_complexity = {f.name for f in functions if (f.complexity or 0) > 10}
+    over_lines = {f.name for f in functions if f.lines > 80}
+    assert over_complexity == set(), f"over complexity 10: {sorted(over_complexity)}"
+    assert over_lines == set(), f"over 80 lines: {sorted(over_lines)}"
