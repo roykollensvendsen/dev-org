@@ -30,12 +30,12 @@ import tempfile
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from textual.widgets import TabbedContent
+from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens
 from dev_org.tui.quality import coupling
 from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests import shots
+from dev_org.tui.tests import number_columns, shots
 from dev_org.tui.tests.test_top_matches_demo import CELL
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -282,6 +282,21 @@ def test_the_coupling_hotspots_screenshot_reads_as_the_approved_drafts(draft: Mo
     assert any(coupling.TITLE in line for line in real)
     # What issue #3094 asks for beyond the draft stands last; the work column is issue #3096.
     assert next(line for line in real if "users" in line).split()[-3:-1] == ["score", "lines"]
+
+
+def test_the_drafts_coloured_and_plain_numbers_line_up_as_the_real_views_do(draft: ModuleType) -> None:
+    async def run() -> tuple[list[str], list[int]]:
+        app = draft.Draft()
+        async with app.run_test(size=SIZE) as pilot:
+            await pilot.pause()
+            app.action_view([key for key, _ in draft.qd.VIEWS].index("coupling"))
+            svg = await _shoot(app, pilot, "coupling")
+            table = app.query_one("#table", DataTable)
+            return number_columns.misplaced(svg, table), number_columns.mixed_columns(table)
+
+    wrong, mixed = asyncio.run(run())
+    assert wrong == []
+    assert mixed  # a coloured and a plain value share a column
 
 
 def test_the_coupling_hotspots_have_the_drafts_colours_and_help(draft: ModuleType) -> None:
