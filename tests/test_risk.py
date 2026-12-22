@@ -23,6 +23,7 @@ docstrings and comments do not make the pull request high risk.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -37,6 +38,11 @@ from dev_org.core.risk import (
     risk_section,
 )
 from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from dev_org.core.pr_risk import PrFileTexts
 
 
 def make() -> RiskClassifier:
@@ -144,7 +150,7 @@ class _Texts:
         self.before, self.after = before, after
         self.asked: list[str] = []
 
-    def pr_file_texts(self, *, pr: str, paths: list[str]) -> dict[str, tuple[str, str]]:
+    def pr_file_texts(self, *, pr: str, paths: Sequence[str]) -> dict[str, tuple[str, str]]:
         del pr
         self.asked += paths
         return dict.fromkeys(paths, (self.before, self.after))
@@ -304,10 +310,17 @@ def test_a_file_that_is_not_python_counts_from_its_first_changed_line() -> None:
     assert str(facts["risk_rule"]).endswith("is 2")
 
 
-@pytest.mark.parametrize("gateway", [object(), _Texts("", ""), _Texts(BEFORE, BEFORE)])
-def test_a_change_that_cannot_be_read_stays_high_risk(gateway: object) -> None:
-    """No reader, or texts that show no change, explain nothing: the path alone decides."""
-    facts = risk_facts(gateway, "7", paths=[ACTIVATION], labels=[], body="")
+class _Unreachable(_Texts):
+    """A gateway whose read fails."""
+
+    def pr_file_texts(self, *, pr: str, paths: Sequence[str]) -> dict[str, tuple[str, str]]:
+        raise RuntimeError(pr, paths)
+
+
+@pytest.mark.parametrize("reader", [_Unreachable("", ""), _Texts("", ""), _Texts(BEFORE, BEFORE)])
+def test_a_change_that_cannot_be_read_stays_high_risk(reader: PrFileTexts) -> None:
+    """A failed read, or texts that show no change, explain nothing: the path alone decides."""
+    facts = risk_facts(reader, "7", paths=[ACTIVATION], labels=[], body="")
     assert facts["risk"] == "high"
     assert "no changed line of it could be read" in str(facts["risk_rule"])
 

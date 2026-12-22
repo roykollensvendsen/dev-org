@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 from dev_org.core.merge import higher_risk, risk_from_declaration, risk_from_labels
 from dev_org.core.risk import RiskClassifier
@@ -28,16 +28,23 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 
 
+class PrFileTexts(Protocol):
+    """Whoever can read the texts of a pull request's files."""
+
+    def pr_file_texts(self, *, pr: str, paths: Sequence[str]) -> Mapping[str, tuple[str, str]]:
+        """Each named file's text before and after the pull request; empty on a side without the file."""
+        ...
+
+
 def risk_facts(
-    gateway: object, pr: str, *, paths: Sequence[str], labels: Sequence[str], body: str
+    reader: PrFileTexts, pr: str, *, paths: Sequence[str], labels: Sequence[str], body: str
 ) -> dict[str, object]:
     """The ``risk`` and ``risk_rule`` a merge snapshot carries, from what the pull request really changes.
 
-    ``gateway`` may offer ``pr_file_texts``, which gives the named files' texts
-    before and after the pull request. It is asked only about high-risk files.
+    ``reader`` is asked only about high-risk files.
     """
     risky = [path for path in paths if RiskClassifier().classify(paths=[path], labels=[]) == "high"]
-    lines = _real_changes(risky, _file_texts(gateway, pr, risky))
+    lines = _real_changes(risky, _file_texts(reader, pr, risky))
     counted = [path for path in paths if path not in risky or path in lines]
     risk = decided_risk(counted, labels, body)
     if not lines:
@@ -47,13 +54,12 @@ def risk_facts(
     return {"risk": risk, "risk_rule": f"{deciding_rule([first], labels, body)}, and {where}"}
 
 
-def _file_texts(gateway: object, pr: str, paths: Sequence[str]) -> Mapping[str, tuple[str, str]]:
+def _file_texts(reader: PrFileTexts, pr: str, paths: Sequence[str]) -> Mapping[str, tuple[str, str]]:
     """The files' texts before and after, or none when they cannot be read."""
-    reader = getattr(gateway, "pr_file_texts", None)
-    if not paths or not callable(reader):
+    if not paths:
         return {}
     try:
-        return cast("Mapping[str, tuple[str, str]]", reader(pr=pr, paths=paths))
+        return reader.pr_file_texts(pr=pr, paths=paths)
     except Exception as error:  # noqa: BLE001 - an unread change keeps its class
         _LOG.warning("the high-risk files of PR #%s could not be read: %s", pr, error)
         return {}
@@ -100,4 +106,4 @@ def label_names(raw: object) -> list[str]:
     return [str(name) for name in names if name]
 
 
-__all__ = ["decided_risk", "deciding_rule", "label_names", "risk_facts"]
+__all__ = ["PrFileTexts", "decided_risk", "deciding_rule", "label_names", "risk_facts"]
