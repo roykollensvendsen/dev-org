@@ -18,13 +18,12 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from statistics import median
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Protocol, TypedDict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
-    from dev_org.state.store import Store
 
 
 @dataclass(frozen=True)
@@ -148,16 +147,36 @@ def _is_conflict(event: Event) -> bool:
     return bool(payload.get("conflict"))
 
 
+class FlowRecords(Protocol):
+    """The records the flow figures are counted from; the figures save nothing."""
+
+    def all_tasks(self) -> list[Task]:
+        """Return every task, in no guaranteed order."""
+        ...
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        """Return every attempt recorded for a task, oldest first."""
+        ...
+
+    def all_events(self) -> list[Event]:
+        """Return every event in the log, oldest first."""
+        ...
+
+    def get_wait_condition(self, task_id: str) -> CiWaitCondition | None:
+        """Return the stored wait condition for a task, or None."""
+        ...
+
+
 class FlowView:
     """A read-only, deterministic throughput report from the durable log.
 
-    Binds to the authoritative ``Store`` port and an injectable clock, the same
-    way ``WorkView`` does, so the report reads whatever the durable store holds
-    (section 8.3, issue #90) without knowing how it is persisted.
+    Binds to the records it reads (``FlowRecords``) and an injectable clock, the
+    same way ``WorkView`` does, so the report reads whatever the durable store
+    holds (section 8.3, issue #90) without knowing how it is persisted.
     """
 
-    def __init__(self, *, store: Store, now: datetime | None = None) -> None:
-        """Bind the view to the authoritative store and a clock (injectable)."""
+    def __init__(self, *, store: FlowRecords, now: datetime | None = None) -> None:
+        """Bind the view to the records it reads and a clock (injectable)."""
         self.store = store
         self._now = now or datetime.now(UTC)
 
@@ -536,4 +555,4 @@ def _duration_or_unknown(value: object) -> str:
     return f"{int(value)}s"
 
 
-__all__ = ["CheckTime", "FlowView", "check_time", "flow_report"]
+__all__ = ["CheckTime", "FlowRecords", "FlowView", "check_time", "flow_report"]

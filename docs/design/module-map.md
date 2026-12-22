@@ -471,7 +471,6 @@ dev_org.core.flow
   -> dev_org.core.stall.merge_side [module]
   -> dev_org.core.verdicts [module]
   -> dev_org.state.models [module]
-  -> dev_org.state.store [module]
 dev_org.core.log
   -> dev_org.core.log_catalogue [module]
   -> dev_org.state.forms [module]
