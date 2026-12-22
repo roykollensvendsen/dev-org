@@ -16,22 +16,28 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `needs.py`: the rows of the Needs you screen: pull requests held for the
   operator and stalled work. It also releases a hold.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
-- `text_fit.py`: fits lines to the screen, and writes clock times and the
-  banner shown when the durable log cannot be reached.
+- `text_fit.py`: fits lines to the screen; writes clock times and warnings.
 - `trace.py`: reads the trace and turns its records into tasks and events.
 - `trace_tail.py`: keeps the trace records `dev-org top` draws from.
-- `watch.py`: reads the durable log after a reader's cursor, prints the new
-  steps, looks back in time, and falls back on the trace. No command calls
-  that today: `dev-org follow` runs the log page. `durable_events` is in use.
+- `watch.py`: prints the durable log's new steps, or falls back on the trace. No
+  command calls that today, only its `durable_events`.
+
+## How a trace line becomes a shown step
+
+1. The loop adds each event to the trace, `follow.jsonl`, as one line.
+2. For `dev-org top`, `TraceTail` reads the line as a record. `SHOWN` in
+   `tui/real_events.py` gives its words; a kind of event not listed has no row.
+3. For the text view, `_event_from_trace` makes the record an `Event` in the
+   durable log. `_collapse_steps` makes that a step with its lane, node and PR,
+   and folds progress rows in a row that name the same files into one.
+4. `_INSIGHTS` picks the step's words by event; `_step_line` writes its line.
 
 ## How `trace.py` and `trace_tail.py` differ
 
 - `trace.py` gives every record. `read_trace` and `load_trace` read the whole
-  file; `RawTraceTail` reads what was added. `load_trace` fills a store with
-  tasks, attempts and events, for the work view and for rebuilding the log.
-- `trace_tail.py` gives only what a screen needs: today's records and the start
-  of each delivery still running. `TraceTail` stays open between refreshes,
-  reads only what was added, and leaves a half-written line for the next read.
+  file; `RawTraceTail` reads what was added.
+- `trace_tail.py` gives only today's records and the start of each delivery still
+  running. `TraceTail` reads what was added, up to the last whole line.
 
 ## Rules for a change
 

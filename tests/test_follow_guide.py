@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "src" / "dev_org" / "follow"
 GUIDE = FOLDER / "AGENTS.md"
+STEP = "How a trace line becomes a shown step"
 DIFFERENCE = "How `trace.py` and `trace_tail.py` differ"
 
 
@@ -39,6 +40,7 @@ def test_the_follow_guide_covers_purpose_files_rules_and_skills() -> None:
     assert list(sections) == [
         "What it is for",
         "What is here",
+        STEP,
         DIFFERENCE,
         "Rules for a change",
         "What it may use",
@@ -48,6 +50,23 @@ def test_the_follow_guide_covers_purpose_files_rules_and_skills() -> None:
     skills = re.findall(r"\]\(([^)]+/SKILL\.md)\)", sections["Skills it loads"])
     assert skills
     assert [link for link in skills if not (FOLDER / link).is_file()] == []
+
+
+def test_the_way_from_trace_line_to_step_names_code_that_exists() -> None:
+    """Each name the guide gives for a stage is still defined where it says (issue #3020)."""
+    text = _sections(GUIDE.read_text(encoding="utf-8"))[STEP]
+    stages = {
+        "TraceTail": "follow/trace_tail.py",
+        "SHOWN": "tui/real_events.py",
+        "_event_from_trace": "follow/trace.py",
+        "_collapse_steps": "follow/steps.py",
+        "_INSIGHTS": "follow/steps.py",
+        "_step_line": "follow/steps.py",
+    }
+    assert [name for name in stages if f"`{name}`" not in text] == []
+    for name, file in stages.items():
+        code = (FOLDER.parent / file).read_text(encoding="utf-8")
+        assert re.search(rf"^(?:def |class )?{name}\b", code, flags=re.MULTILINE), f"{file} lacks {name}"
 
 
 def test_the_two_trace_readers_are_told_apart_by_names_that_exist() -> None:
