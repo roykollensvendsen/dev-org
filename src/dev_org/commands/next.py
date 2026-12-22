@@ -71,6 +71,15 @@ def _in_flight(issues: list[BoardIssue], store: IssueRecords | None) -> dict[str
     return in_flight
 
 
+def _with_open_prs(issues: list[BoardIssue], running: dict[str, BoardIssue]) -> dict[str, BoardIssue]:
+    """The running deliveries, and those whose pull request is still open.
+
+    The loop starts nothing that shares a file with an open pull request
+    either, so its issue holds files just as a running attempt does.
+    """
+    return running | {issue.external_id: issue for issue in issues if issue.has_open_pr}
+
+
 def _running_loop() -> bool:
     """Whether a live loop now holds the picking lease, so one is running and picks."""
     return loop_handover.holder() is not None
@@ -162,8 +171,8 @@ def _waiting_reason(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | 
 
     A waiting issue names what it waits on: the open dependency furthest
     behind it, the delivery in flight that holds one of its files, or the
-    readiness it lacks. When it waits on none of these it stands as ``need
-    you`` instead, so this returns None.
+    readiness it lacks. An issue the loop could start now waits on none of
+    these, so this returns None.
     """
     number = issue.external_id
     blockers = board_core.open_dependencies(issue)
@@ -174,11 +183,16 @@ def _waiting_reason(issue: BoardIssue, running: dict[str, BoardIssue]) -> str | 
         return f"#{number}, shares files with #{runner}"
     if board_core.READY_LABEL not in issue.labels or not board_core.has_expected_files(issue.body):
         return f"#{number}"
-    return None
+    held = board_core.eligible(issue)
+    return None if held is None else f"#{number}, {held}"
 
 
 def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, str]:
-    """The cause one issue stands under, and its place in that line."""
+    """The cause one issue stands under, and its place in that line.
+
+    Only a label that asks the owner puts an issue under ``need you``. A
+    ready issue that another one was picked ahead of waits for its turn.
+    """
     number = issue.external_id
     if "type:epic" in issue.labels:
         return "epic", f"#{number}"
@@ -187,9 +201,7 @@ def _cause_of(issue: BoardIssue, running: dict[str, BoardIssue]) -> tuple[str, s
     if any(label in issue.labels for label in NEEDS_YOU_LABELS):
         return "need you", f"#{number}"
     reason = _waiting_reason(issue, running)
-    if reason is not None:
-        return "waiting", reason
-    return "need you", f"#{number}"
+    return "waiting", reason if reason is not None else f"#{number} for its turn"
 
 
 _CAUSE_LINES = (
@@ -309,7 +321,7 @@ def next_cmd(args: argparse.Namespace) -> int:
     now = _now()
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     issues = _read_board(repo)
-    running = _in_flight(issues, _store())
+    running = _with_open_prs(issues, _in_flight(issues, _store()))
     candidates = _ready_candidates(issues, running)
     chosen = _choose(issues, running, candidates)
     read = cli_view.read_line(repo, now)

@@ -67,8 +67,8 @@ _PICKED = [
     "",
     "the other 5 open issues",
     "  1 in flight   #13",
-    "  1 waiting     #14 for #13",
-    "  2 need you    #15 #18",
+    "  2 waiting     #14 for #13 #18 for its turn",
+    "  1 need you    #15",
     "  1 epic        #10 collects the others",
 ]
 _PICKED_UNRANKED = [

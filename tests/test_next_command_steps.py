@@ -8,7 +8,7 @@ are stood in for, so the branches that read them are run too.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -96,6 +96,8 @@ _NOT_READY = _issue("26")
 _FAR = _issue("27", "ready", waits_on="26")
 _NEAR = _issue("20", "ready", waits_on="21")
 _ASKING = _issue("28", "needs:human")
+_IN_REVIEW = replace(_TIED, has_open_pr=True)
+_BRANCHED = replace(_issue("29", "ready"), has_branch=True)
 
 #: Entries that hold nothing back: an ended attempt, a task off the board, a task with no issue.
 _IDLE = (_Entry("t-GH-23", status="failed", ended=_NOW), _Entry("t-GH-99"), _Entry("tidy-up"))
@@ -191,7 +193,7 @@ def _still_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
                 *_picked("21", ", priority 2", "highest priority 2 of 2 ready issues"),
                 "",
                 "the other 1 open issue",
-                "  1 need you    #23",
+                "  1 waiting     #23 for its turn",
             ],
             id="the highest priority wins",
         ),
@@ -202,7 +204,7 @@ def _still_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
                 *_picked("21", ", priority 2", "lowest number of 2 ready issues with priority 2"),
                 "",
                 "the other 2 open issues",
-                "  2 need you    #22 #23",
+                "  2 waiting     #22 for its turn #23 for its turn",
             ],
             id="the lowest number breaks a tie",
         ),
@@ -217,6 +219,26 @@ def _still_world(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             0,
             _PAST_THE_RUNNING_ONE,
             id="a running delivery known by its task name",
+        ),
+        pytest.param(
+            _World(board=(_IN_REVIEW, _SAME_FILE, _LOWER, _ASKING), log=_IDLE),
+            0,
+            _PAST_THE_RUNNING_ONE,
+            id="an open pull request holds the same file",
+        ),
+        pytest.param(
+            _World(board=(_BRANCHED,)),
+            0,
+            [
+                "nothing is ready",
+                _READ,
+                "",
+                "soonest: none",
+                "",
+                "the other 1 open issue",
+                "  1 waiting     #29, a branch already exists for it",
+            ],
+            id="a ready issue the loop holds back says why",
         ),
         pytest.param(
             _World(board=(_FIRST,), stopped=True),
@@ -257,6 +279,30 @@ def test_each_branch_keeps_its_text_and_exit_code(
     printed = capsys.readouterr()
     streams = (lines, []) if code == 0 else ([], lines)
     assert (printed.out.splitlines(), printed.err.splitlines()) == streams
+
+
+def _printed(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], world: _World) -> list[str]:
+    """What the command prints for one board and log, with the loop read from its own files."""
+    monkeypatch.setattr(service, "_fetch_open_issues", world.open_issues)
+    monkeypatch.setattr(service, "_durable_store", world.store)
+    assert cli.main(["next", "--repo", "acme/shop"]) == 0
+    return capsys.readouterr().out.splitlines()
+
+
+#: One ready issue shares a file with running #22, one asks the owner, and two can start.
+_MIXED = _World(board=(_TIED, _SAME_FILE, _ASKING, _LOWER, _UNRANKED), log=(_Entry("t-GH-22"),))
+
+
+def test_only_a_label_that_asks_the_owner_puts_an_issue_under_need_you(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A held-back issue names the delivery it waits for, and an unpicked one waits its turn."""
+    assert _printed(monkeypatch, capsys, _MIXED)[-4:] == [
+        "the other 4 open issues",
+        "  1 in flight   #22",
+        "  2 waiting     #25, shares files with #22 #24 for its turn",
+        "  1 need you    #28",
+    ]
 
 
 def _too_complex(path: Path) -> dict[str, int]:
