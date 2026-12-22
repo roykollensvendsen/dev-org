@@ -325,7 +325,8 @@ def test_the_rented_room_runs_the_delivery_and_hands_its_commit_back(rig, tmp_pa
     def engine(files: dict[str, bytes], argv: object, stdin: bytes) -> ExecResult:
         if list(argv) != ["engine"]:
             return measured(files, argv, stdin)
-        assert files["/work/devorg-a-1/mandate.md"] == b"do it"
+        # The room may add its own rules after the brief; tests/test_sandbox_engine.py covers those.
+        assert files["/work/devorg-a-1/mandate.md"].startswith(b"do it")
         (tmp_path / "in").write_bytes(files["/work/devorg-a-1/in.bundle"])
         git(tmp_path, "clone", "--quiet", "in", "away")
         git(away, "checkout", "--quiet", "-B", "work")
