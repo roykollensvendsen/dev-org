@@ -20,6 +20,8 @@ from dev_org.tui.tests import real_trace_fixture
 from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
+    import pathlib
+
     from textual.pilot import Pilot
 
 #: Rows pressed per table, at most.
@@ -73,7 +75,7 @@ class Walk:
             self.path.append(key)
             try:
                 await self.pilot.press(key)
-                await self.pilot.pause()
+                await self.pilot.pause(0)  # the press has already waited for quiet
             except Exception as error:
                 error.add_note(f"crash after keys {' '.join(self.path)}")
                 raise
@@ -169,6 +171,9 @@ async def _walk(world_name: str) -> Walk:
 
 
 @pytest.mark.parametrize("world_name", list(real_trace_fixture.TRACES))
-def test_every_key_on_the_real_view_opens_without_a_crash(world_name: str) -> None:
+def test_every_key_on_the_real_view_opens_without_a_crash(
+    world_name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    real_trace_fixture.own_home(monkeypatch, tmp_path)
     walk = asyncio.run(_walk(world_name))
     assert (walk.keys, walk.screens) == COVERED[world_name], "the walk covers what it always did"

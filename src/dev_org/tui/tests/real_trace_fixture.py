@@ -13,9 +13,12 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.state import forms
 from dev_org.tui import model, real_events
 
 if TYPE_CHECKING:
+    import pytest
+
     from dev_org.tui.world import World
 
 NOW = datetime(2026, 12, 17, 14, 0, tzinfo=UTC)
@@ -88,3 +91,17 @@ TRACES = {
 def world(name: str) -> World:
     """The world ``dev-org top`` builds from the named trace."""
     return model.real_world(TRACES[name](), now=NOW, lanes=2)
+
+
+def own_home(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) -> None:
+    """Give the view empty folders of its own, and no GitHub login (issue #2671).
+
+    The Quality, Stats and Upkeep tabs read dev-org's folders themselves. On
+    the owner's machine that was a log of 427,000 lines, read behind every key.
+    """
+    for name in (forms.CONFIG_DIR_ENV, forms.STATE_DIR_ENV, forms.LOG_DIR_ENV, "GH_CONFIG_DIR"):
+        place = folder / name.lower()
+        place.mkdir()
+        monkeypatch.setenv(name, str(place))
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
