@@ -17,6 +17,10 @@ A pull request red only from main (issue #1816) is not the engine's fault: on
 errors. Two optional callables, wired by the caller like ``release``, let
 the sweep ask whether every failure is main's and, if so, bring the pull
 request up to date instead of handing it back.
+
+A stall the watch opens for a red ready pull request makes the sweep look at
+once instead of waiting out its hour (issue #2645). The caller wires the open
+stalls in as a callable; each open stall causes one early look.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
 from dev_org.core.red_runs import partial_release_comment
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
 #: The event the sweep writes for each red pull request it holds.
 SWEPT_EVENT = "ci.red_swept"
@@ -41,6 +45,9 @@ PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
+
+#: The stall rule that makes the sweep look early, as the stall watch names it.
+STALL_RULE = "red-ready-pr"
 
 #: What the merge pass says about a red pull request, before and after its rerun.
 WAITING_RERUN = "red CI, waiting for its rerun"
@@ -65,12 +72,17 @@ class RedPrSweep:
     from_main: Callable[[str, str], bool] | None = None
     #: Brings a red PR up to date with main, given ``(issue, pr)`` (issue #1816).
     update: Callable[[str, str], None] | None = None
+    #: Answers the stall watch's open stalls, each with its ``rule`` and ``subject`` (issue #2645).
+    stalls: Callable[[], Iterable[Mapping[str, object]]] | None = None
     _last: float | None = field(default=None, init=False)
+    #: The open red stalls the last call saw, so each one causes a single early look.
+    _seen: frozenset[str] = field(default=frozenset(), init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
         """Hold each red pull request not held yet; answer the ones held now."""
         now = self.clock()
-        if self._last is not None and now - self._last < self.every_s:
+        stalled = self._newly_stalled()
+        if self._last is not None and now - self._last < self.every_s and not stalled:
             return []
         self._last = now
         held_now: list[tuple[str, str]] = []
@@ -89,6 +101,15 @@ class RedPrSweep:
             held_now.append((str(issue), str(pr)))
         self._release_partials()
         return held_now
+
+    def _newly_stalled(self) -> bool:
+        """Whether a red stall opened since the last call; a closed one is forgotten (issue #2645)."""
+        if self.stalls is None:
+            return False
+        opened = frozenset(str(stall["subject"]) for stall in self.stalls() if stall["rule"] == STALL_RULE)
+        fresh = opened - self._seen
+        self._seen = opened
+        return bool(fresh)
 
     def _updated_from_main(self, issue: str, pr: str) -> bool:
         """Bring a PR red only from main up to date, answering whether it was (issue #1816)."""
