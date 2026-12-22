@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from dev_org.core.board_loop import BoardLoop
 
 SETTINGS = '[limits]\nlook_every = "7m"\nrunning_at_once = 5\n'
+UNREADABLE = "[limits]\nlook_every = =1m\n"
 
 
 def _args(**changed: object) -> argparse.Namespace:
@@ -54,22 +55,27 @@ def _never_look(_repo: str) -> list[service.BoardIssue]:
 
 
 @pytest.mark.parametrize(
-    ("given", "expected"),
+    ("text", "given", "expected"),
     [
-        ({"interval": 0, "max_concurrent": 3}, (0, 3)),
-        ({"interval": 12.5}, (12.5, 5)),
-        ({"max_concurrent": "4"}, (420, 4)),
-        ({}, (420, 5)),
+        (SETTINGS, {"interval": 0, "max_concurrent": 3}, [(0, 3)]),
+        (SETTINGS, {"interval": 12.5}, [(12.5, 5)]),
+        (SETTINGS, {"max_concurrent": "4"}, [(420, 4)]),
+        (SETTINGS, {}, [(420, 5)]),
+        (UNREADABLE, {"interval": 0, "max_concurrent": 3}, []),
     ],
 )
-def test_an_argument_wins_and_an_absent_one_takes_the_settings(
+def test_an_argument_wins_then_the_settings_and_unreadable_ones_start_nothing(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    text: str,
     given: dict[str, object],
-    expected: tuple[float, int],
+    expected: list[tuple[float, int]],
 ) -> None:
-    """AC1: the started loop has the interval and the lanes of the arguments, else of the settings."""
-    _settings(monkeypatch, tmp_path, SETTINGS)
+    """AC1: the started loop has the interval and the lanes of the arguments, else of the settings.
+
+    Unreadable settings give exit code 1, with no loop started and the board never read.
+    """
+    _settings(monkeypatch, tmp_path, text)
     started: list[tuple[float, int]] = []
 
     def note_the_start(args: argparse.Namespace, loop: BoardLoop) -> int:
@@ -81,15 +87,15 @@ def test_an_argument_wins_and_an_absent_one_takes_the_settings(
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
     monkeypatch.setattr(work, "_run_loop", note_the_start)
 
-    assert work.work(_args(**given)) == 0
-    assert started == [expected]
+    assert work.work(_args(**given)) == (0 if expected else 1)
+    assert started == expected
 
 
-def test_unreadable_settings_end_the_command_before_the_first_look(
+def test_unreadable_settings_are_named_and_no_loop_is_built(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """AC1: exit code 1 and the reason, with the board never read and no loop built."""
-    _settings(monkeypatch, tmp_path, "[limits]\nlook_every = =1m\n")
+    _settings(monkeypatch, tmp_path, UNREADABLE)
     monkeypatch.setattr(service, "_fetch_open_issues", _never_look)
     monkeypatch.setattr(service, "BoardLoop", lambda **_: pytest.fail("the command built a loop"))
 
