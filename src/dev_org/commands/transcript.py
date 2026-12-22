@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
     from dev_org.service import Entry
     from dev_org.state.models import Attempt
-    from dev_org.state.store import Store
 
 #: The repository the command reads, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
@@ -63,7 +62,7 @@ def _issue(repo: str, number: str) -> BoardIssue | None:
     return _show._issue(repo, number)
 
 
-def _store() -> Store | None:
+def _store() -> _show.IssueRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
         return service._durable_store(read_only=True)
@@ -71,7 +70,7 @@ def _store() -> Store | None:
         return None
 
 
-def _attempts_of(store: Store | None, number: str) -> list[Attempt]:
+def _attempts_of(store: _show.IssueRecords | None, number: str) -> list[Attempt]:
     """The issue's attempts, oldest first, as the durable log holds them."""
     if store is None:
         return []
@@ -81,7 +80,7 @@ def _attempts_of(store: Store | None, number: str) -> list[Attempt]:
     return sorted(store.attempts_for_task(task.id), key=lambda attempt: attempt.started_at)
 
 
-def _session_of(store: Store | None, number: str, attempt: Attempt) -> str | None:
+def _session_of(store: _show.IssueRecords | None, number: str, attempt: Attempt) -> str | None:
     """The engine session the issue's own attempt recorded, or None.
 
     The session id comes from the attempt's own ``session.started`` event
