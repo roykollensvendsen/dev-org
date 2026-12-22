@@ -14,3 +14,7 @@ uses = [
     "dev_org.service",
     "dev_org.state.models",
 ]
+
+# Who looks after the entry for local programs: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

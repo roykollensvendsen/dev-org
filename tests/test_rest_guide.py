@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
 import re
 import tomllib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from dev_org.commands import who
 from dev_org.core.expert_room import EXPERT_LIMIT
 from dev_org.rest.socket_server import ROUTES
+
+if TYPE_CHECKING:
+    import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "src" / "dev_org" / "rest"
@@ -62,6 +68,12 @@ def test_the_skills_the_guide_loads_exist() -> None:
     links = re.findall(r"\]\(([^)]+/SKILL\.md)\)", skills)
     assert links
     assert [link for link in links if not (FOLDER / link).is_file()] == []
+
+
+def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
+    args = argparse.Namespace(target="src/dev_org/rest/service.py", json=False)
+    assert who.who(args, root=ROOT) == 0
+    assert "module expert: src/dev_org/rest/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
