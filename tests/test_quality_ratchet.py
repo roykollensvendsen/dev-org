@@ -16,6 +16,7 @@ import io
 import pathlib
 import subprocess
 import tarfile
+from typing import Any
 
 import pytest
 
@@ -272,10 +273,23 @@ def test_a_moved_function_raised_over_twenty_is_named(folder: pathlib.Path, tmp_
 # --- the real checkout ----------------------------------------------------
 
 
-def test_no_module_is_worse_than_on_the_main_it_started_from(tmp_path: pathlib.Path) -> None:
+@pytest.fixture(scope="module")
+def head() -> dict[str, Any]:
+    """The quality document of this checkout, measured once for the tests below."""
+    return quality.measure(ROOT / SCOPE, adapter=PythonAdapter())
+
+
+def test_no_module_is_worse_than_on_the_main_it_started_from(
+    head: dict[str, Any], tmp_path: pathlib.Path
+) -> None:
     """The guard on this repository: CI runs it in the normal suite (acceptance A87)."""
     base = base_of(ROOT)
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
-    head = quality.measure(ROOT / SCOPE, adapter=PythonAdapter())
     check(measure_at(ROOT, base, tmp_path), head, moved_modules(ROOT, base))
+
+
+def test_no_function_in_the_system_is_over_complexity_twenty(head: dict[str, Any]) -> None:
+    """None is left (issue #2784), and the ratchet above would let a brand-new module bring one in."""
+    over = [module["module"] for module in head["modules"] if module["over_20"]]
+    assert head["system"]["over_20"] == 0, f"modules with a function over complexity 20: {over}"
