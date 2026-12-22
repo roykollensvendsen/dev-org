@@ -14,3 +14,7 @@ uses = [
     "dev_org.policy.owner_only",
     "dev_org.service",
 ]
+
+# Who looks after the entry for AI tools: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
