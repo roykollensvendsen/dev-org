@@ -35,3 +35,13 @@ def test_a_half_written_line_does_not_hide_the_open_session() -> None:
     cut_off = _line("session.ended", "t-1", 3)[:40]
     assert _open_tasks([_line("session.started", "t-1", 1), cut_off]) == ["t-1"]
     assert _open_tasks([cut_off, _line("session.started", "t-1", 1)]) == ["t-1"]
+
+
+def test_a_bare_closing_record_closes_every_session_before_it() -> None:
+    """Only sessions opened after a closing record without a task id stay open, oldest first."""
+    before = [_line("session.started", "t-1", 1), _line("session.started", "t-2", 2)]
+    bare_close = _line("session.ended", "", 3)
+    after = [_line("session.started", "t-4", 5), _line("session.started", "t-3", 4)]
+    assert _open_tasks(before) == ["t-1", "t-2"]
+    assert _open_tasks([*before, bare_close]) == []
+    assert _open_tasks([*before, bare_close, *after]) == ["t-3", "t-4"]
