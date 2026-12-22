@@ -23,7 +23,6 @@ import pathlib
 import shutil
 import subprocess
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -66,6 +65,8 @@ from dev_org.core.delivery.scratch import clean_scratch as clean_scratch
 from dev_org.core.delivery.scratch import directory_usage as directory_usage
 from dev_org.core.delivery.scratch import scratch_pause_reason as scratch_pause_reason
 from dev_org.core.delivery.scratch import scratch_warning as scratch_warning
+from dev_org.core.delivery_error import DeliveryRefusal as DeliveryRefusal
+from dev_org.core.delivery_error import DeliveryRefusedError as DeliveryRefusedError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.workspace import worktrees
@@ -209,56 +210,6 @@ VERIFY_BUDGET_S = 30 * 60
 _LEGACY_VERIFY_BOUND_S = 600
 
 # The partial release's bounds and the closed state now stand in endings.py.
-
-
-@dataclass(frozen=True)
-class DeliveryRefusal:
-    """A refused delivery's full diagnosis: the error, the why, and the next step.
-
-    This is the plain-data contract a refused delivery carries (t-GH-615). The
-    best-effort loop and its views used to report a refused delivery with only
-    its short ``error`` (``loop.failed: no engine key is set``), while the
-    actionable ``why`` (the missing provider line / file / cause) and ``next``
-    (the exact command or edit) went to a log nobody reads by default. An
-    operator must get the same one-glance answer the entry already formats, so
-    the three fields travel together: ``error`` is the short line, ``why`` is
-    the cause (the missing provider line/file, the unnamed model), and ``next``
-    is the exact command or edit that fixes it. ``external_id`` names the issue
-    refused (``GH-<n>``), empty when the refusal is not about one issue (an
-    unreadable board).
-    """
-
-    error: str
-    why: str
-    next: str
-    external_id: str = ""
-
-    def to_dict(self) -> dict[str, str]:
-        """The diagnosis as a JSON-ready object, for a trace event's payload."""
-        return {"error": self.error, "why": self.why, "next": self.next}
-
-
-class DeliveryRefusedError(DeliveryError):
-    """The delivery was refused before it ran, carrying its full diagnosis.
-
-    Raised by the delivery entry for a refusal an operator can act on (an
-    unnamed model/provider, a missing or unreadable engine platform key, a
-    missing project setting, an unreadable board). The caller decides what to
-    do with the refusal (ADR-DEV-012): the loop journals the three fields on
-    ``loop.failed``, a one-shot command prints them and returns code 1. The
-    three fields travel as :class:`DeliveryRefusal`, so a refusal is never
-    reduced to its short message on the way to the trace.
-    """
-
-    def __init__(self, error: str, why: str, next: str, external_id: str = "") -> None:  # noqa: A002 - the field is named ``next`` like the trace payload
-        """Bind the short error, the cause, and the next step."""
-        self.refusal = DeliveryRefusal(
-            error=error,
-            why=why,
-            next=next,
-            external_id=external_id,
-        )
-        super().__init__(error)
 
 
 class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
