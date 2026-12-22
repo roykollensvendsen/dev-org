@@ -10,6 +10,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from decimal import Decimal
@@ -31,6 +32,7 @@ from dev_org.agents.sandbox_engine import (
     SandboxTimes,
 )
 from dev_org.agents.sandbox_quarantine import QuarantineRefusedError
+from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
@@ -412,6 +414,90 @@ def test_a_rented_delivery_out_of_time_is_kept_as_a_partial_branch(
     assert _git(workspace, "show", f"{head}:changed.txt") == "two"
     assert git.drafts == [(True, ("partial", "needs:split"))]
     assert "delivery.partial_released" in {event["event_type"] for event in events}
+
+
+# -- the engine's own test runs on the machine (issue #2995) -----------------------
+
+#: An engine that makes two test files, one of which starts pytest itself, and runs one command.
+RUNS_TESTS = """[ "$1" = --version ] && exit 0
+mkdir -p tests
+echo 'def test_one(): pass' >tests/test_one.py
+cat >tests/test_nested.py <<'END'
+import subprocess, sys
+def test_nested(tmp_path):
+    (tmp_path / "test_inner.py").write_text("def test_inner(): pass")
+    subprocess.run([sys.executable, "-m", "pytest"], cwd=tmp_path, check=True)
+END
+code=0
+{command} >said.txt 2>&1 || code=$?
+echo "$code" >code.txt
+git add said.txt code.txt && git commit --quiet -m "docs: Record what the test run said"
+"""
+
+
+def _said_in_room(workspace: pathlib.Path, room: RentedRoom, command: str) -> tuple[str, str]:
+    """The exit code and words of a command the engine runs inside the real setup script."""
+    tools = pathlib.Path(sys.executable).parent
+    room.play("python3", f'exec {sys.executable} "$@"')
+    room.installer("install", ".opencode/bin/opencode", RUNS_TESTS.replace("{command}", command))
+    room.installer("install.sh", ".local/bin/uv", f'[ "$1" = run ] || exit 0; shift; exec {tools}/"$@"')
+    engine, _ = _rented(room, [])
+    _deliver(engine, workspace)
+    return _git(workspace, "show", "HEAD:code.txt"), _git(workspace, "show", "HEAD:said.txt")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "uv run pytest -q",
+        "uv run python -m pytest",
+        "python3 -W error -m pytest -k one",
+        "uv run pytest tests/",
+        'uv run pytest "$PWD/tests" tests/test_one.py',
+        "uv run pytest --ignore tests/test_nested.py",
+        "uv run dev-org check",
+        "uv run python -m dev_org check",
+    ],
+)
+def test_the_setup_script_refuses_the_engine_a_whole_suite_run(
+    workspace: pathlib.Path, room: RentedRoom, command: str
+) -> None:
+    assert _said_in_room(workspace, room, command) == ("2", f"refused: {AFFECTED_TESTS_RULE}")
+    assert "dev-org runs them after you stop" in AFFECTED_TESTS_RULE
+
+
+@pytest.mark.parametrize(
+    ("command", "words"),
+    [
+        ("uv run pytest tests/test_one.py", "1 passed"),
+        ("uv run python -m pytest -q tests/test_one.py::test_one tests/test_nested.py", "2 passed"),
+        ("uv run pytest --version", "pytest"),
+        ("python3 -c 'print(1)' pytest", "1"),
+    ],
+)
+def test_the_setup_script_lets_the_engine_run_the_test_files_it_names(
+    workspace: pathlib.Path, room: RentedRoom, command: str, words: str
+) -> None:
+    code, said = _said_in_room(workspace, room, command)
+    assert (code, words in said) == ("0", True), said
+
+
+def test_one_delivery_is_refused_the_whole_suite_and_runs_a_named_file(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    both = "{ uv run pytest; echo then $?; uv run pytest tests/test_one.py; }"
+    code, said = _said_in_room(workspace, room, both)
+    assert said.startswith(f"refused: {AFFECTED_TESTS_RULE}\nthen 2\n")
+    assert (code, "1 passed" in said) == ("0", True)
+
+
+def test_the_verification_guide_leaves_its_full_checks_to_dev_org() -> None:
+    """The engine that ran the whole suite again and again quoted this guide's list of checks."""
+    root = pathlib.Path(__file__).parents[1]
+    guide = (root / "skills" / "dev-org-delivery-verification" / "SKILL.md").read_text(encoding="utf-8")
+    before_the_list = guide.split("## The gate that catches what lint misses")[1].split("\n1. ")[0]
+    said = " ".join(before_the_list.split())
+    assert "dev-org runs these full checks after the engine stops, not the engine while it works" in said
 
 
 # -- criterion 3 ----------------------------------------------------------------
