@@ -337,18 +337,9 @@ class AcpAdapter:
                     # box (#118). The engine session id travels with the event so
                     # the durable log owns the task -> session mapping (#155).
                     self._record_session(task, workspace, session_id=new.session_id)
-                    # The brief (DEL-R40/DEL-E18): the task, the core's mandate and
-                    # budget, then the adapter's own directive — the project's commit
-                    # convention and the report instruction, which asks for an intent
-                    # a newcomer can read. The adapter owns how its engine is told to
-                    # work (section 4.1), so its directive belongs in the engine's
-                    # text, never in the core's mandate.
-                    prompt = (
-                        f"Start task {task.id}: {task.title}\n"
-                        f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n{self.delivery_directive()}"
-                    )
                     await conn.prompt(
-                        session_id=new.session_id, prompt=[TextContentBlock(type="text", text=prompt)]
+                        session_id=new.session_id,
+                        prompt=[TextContentBlock(type="text", text=self._brief(task, mandate, budget))],
                     )
             finally:
                 process.remove_scratch(self._scratch)
@@ -372,76 +363,98 @@ class AcpAdapter:
         the prompt *before* polling was the root cause of stalled
         deliveries: the commit safety net never ran while the engine worked.
         """
+        return asyncio.run(self._deliver(task, attempt, mandate, budget, workspace))
 
-        async def _deliver() -> str:
-            self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
-            self._scratch = process.make_scratch(self.scratch_root, task.id)
-            # The attempt's own run identity: every event journaled by this delivery is
-            # attributed to it (issue #193) and the engine carries its mark (issue #1252).
-            self._current_attempt_id = attempt.id
-            try:
-                async with self._connection() as conn:
-                    # The delivery session carries the chosen model too. Before
-                    # DEL-R41 only start_work did, so a real delivery ran on the
-                    # engine's default while the log named the configured model.
-                    new = await self._new_session(conn, workspace)
-                    attempt.engine_session_id = new.session_id
-                    self._record_session(task, workspace)
-                    # Reset the last session's usage and start this one's own
-                    # clock before the first prompt, so the measured latency is
-                    # this session's, never a stale figure (LOG-R24).
-                    self._session_usage, self._retry_count.retries = None, 0
-                    self._session_started = time.monotonic()
-                    # The delivery brief (DEL-R40/DEL-E18): the task, the core's
-                    # mandate and budget, then the adapter's own directive — the
-                    # project's commit convention and the report instruction, which
-                    # asks for an intent a newcomer can read. The adapter owns how
-                    # its engine is told to work (section 4.1), so its directive
-                    # becomes part of the engine's text, never the core's mandate.
-                    text = (
-                        f"Start task {task.id}: {task.title}\n"
-                        f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n{self.delivery_directive()}"
+    async def _deliver(self, task: Task, attempt: Attempt, mandate: str, budget: str, workspace: str) -> str:
+        """Run the delivery's session inside a scratch folder that never outlives it."""
+        self._workspace = workspace  # the engine runs in this attempt's dev-org home (#647)
+        self._scratch = process.make_scratch(self.scratch_root, task.id)
+        # The attempt's own run identity: every event journaled by this delivery is
+        # attributed to it (issue #193) and the engine carries its mark (issue #1252).
+        self._current_attempt_id = attempt.id
+        try:
+            async with self._connection() as conn:
+                session_id = await self._open_delivery_session(conn, task, attempt, workspace)
+                self._reset_usage()
+                prompt_task = asyncio.create_task(
+                    conn.prompt(
+                        session_id=session_id,
+                        prompt=[TextContentBlock(type="text", text=self._brief(task, mandate, budget))],
                     )
-                    prompt_task = asyncio.create_task(
-                        conn.prompt(
-                            session_id=new.session_id,
-                            prompt=[TextContentBlock(type="text", text=text)],
-                        )
-                    )
-                    try:
-                        await self._wait_and_commit(
-                            task=task,
-                            budget=budget,
-                            workspace=workspace,
-                            session_done=prompt_task,
-                            attempt=attempt,
-                        )
-                    except EngineError:
-                        # The engine's session dropped (a ConnectionError) before
-                        # _wait_and_commit finalized; its work may still be
-                        # committed in the tree. The engine's own commit subjects
-                        # still need normalization, or the delivery's PR is blocked
-                        # by its own commits check (issue #227/#304). Normalize,
-                        # then re-raise so the core still sees the failure.
-                        subjects.normalize_engine_subjects(workspace, self._git_runner(workspace))
-                        raise
-                    # The delivery finished its turn in time. If the engine left
-                    # no report, ask once more in this same session while it still
-                    # holds the context (t-GH-963); a finished turn that writes the
-                    # report first is never asked twice.
-                    await self._remind_report_if_missing(task, conn, new.session_id, workspace)
-                    # The engine committed its own logical steps; its subjects are
-                    # not validated by the rescue-commit fix (#185/#204), so a
-                    # lowercase or over-long subject the engine wrote directly would
-                    # still fail the delivery's commits CI check and block its own
-                    # PR. Normalize them before handing the head back to the core,
-                    # which pushes and opens the PR (issue #227).
-                    return subjects.normalize_engine_subjects(workspace, self._git_runner(workspace))
-            finally:
-                process.remove_scratch(self._scratch)
-                self._scratch = None
+                )
+                await self._await_work(task, attempt, budget, workspace, prompt_task)
+                # The delivery finished its turn in time. If the engine left
+                # no report, ask once more in this same session while it still
+                # holds the context (t-GH-963); a finished turn that writes the
+                # report first is never asked twice.
+                await self._remind_report_if_missing(task, conn, session_id, workspace)
+                # The engine committed its own logical steps; its subjects are
+                # not validated by the rescue-commit fix (#185/#204), so a
+                # lowercase or over-long subject the engine wrote directly would
+                # still fail the delivery's commits CI check and block its own
+                # PR. Normalize them before handing the head back to the core,
+                # which pushes and opens the PR (issue #227).
+                return subjects.normalize_engine_subjects(workspace, self._git_runner(workspace))
+        finally:
+            process.remove_scratch(self._scratch)
+            self._scratch = None
 
-        return asyncio.run(_deliver())
+    async def _open_delivery_session(
+        self, conn: ClientSideConnection, task: Task, attempt: Attempt, workspace: str
+    ) -> str:
+        """Open the delivery's session, tie it to the attempt and journal it; return its id.
+
+        The delivery session carries the chosen model too. Before DEL-R41
+        only ``start_work`` did, so a real delivery ran on the engine's
+        default while the log named the configured model.
+        """
+        new = await self._new_session(conn, workspace)
+        session_id: str = new.session_id
+        attempt.engine_session_id = session_id
+        self._record_session(task, workspace)
+        return session_id
+
+    def _reset_usage(self) -> None:
+        """Forget the last session's usage and start this session's own clock.
+
+        It runs before the first prompt, so the measured latency is this
+        session's, never a stale figure (LOG-R24).
+        """
+        self._session_usage, self._retry_count.retries = None, 0
+        self._session_started = time.monotonic()
+
+    def _brief(self, task: Task, mandate: str, budget: str) -> str:
+        """The first message of a session (DEL-R40/DEL-E18).
+
+        It holds the task, the core's mandate and budget, then the adapter's
+        own directive: the project's commit convention and the report
+        instruction, which asks for an intent a newcomer can read. The
+        adapter owns how its engine is told to work (section 4.1), so its
+        directive belongs in the engine's text, never in the core's mandate.
+        """
+        return (
+            f"Start task {task.id}: {task.title}\n"
+            f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n{self.delivery_directive()}"
+        )
+
+    async def _await_work(
+        self, task: Task, attempt: Attempt, budget: str, workspace: str, session_done: asyncio.Task[Any]
+    ) -> None:
+        """Wait for the engine's work; tidy what it committed even when its session drops.
+
+        When the session drops (a ConnectionError) before ``_wait_and_commit``
+        finalized, the engine's work may still be committed in the tree. Its
+        commit subjects still need normalization, or the delivery's PR is
+        blocked by its own commits check (issue #227/#304). The error is
+        raised again, so the core still sees the failure.
+        """
+        try:
+            await self._wait_and_commit(
+                task=task, budget=budget, workspace=workspace, session_done=session_done, attempt=attempt
+            )
+        except EngineError:
+            subjects.normalize_engine_subjects(workspace, self._git_runner(workspace))
+            raise
 
     async def _wait_and_commit(
         self,

@@ -13,21 +13,20 @@ the tests need no git working tree.
 
 from __future__ import annotations
 
+import pathlib
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.agents.acp import adapter as adapter_module
 from dev_org.agents.acp import process, subjects
 from dev_org.agents.acp.adapter import AcpAdapter
 from dev_org.agents.protocol import EngineError, SessionUsage
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.report_shape import REPORT_REMINDER
 from dev_org.agents.retry_count import RetryCount
 from dev_org.state.models import Attempt, Task
-
-if TYPE_CHECKING:
-    import pathlib
 
 
 class _Delivery:
@@ -154,3 +153,13 @@ def test_a_dropped_session_still_normalizes_subjects_and_cleans_up(delivery: _De
         "scratch removed",
     ]
     assert delivery.scratch_folders() == []
+
+
+def test_no_function_in_the_acp_adapter_is_over_80_lines() -> None:
+    """Every function stays short and simple, measured as ``dev-org quality`` measures it."""
+    path = pathlib.Path(adapter_module.__file__)
+    functions = PythonAdapter().read(path.parent, path).functions
+
+    assert "deliver_issue" in {f.name for f in functions}
+    too_big = [(f.name, f.lines, f.complexity) for f in functions if f.lines > 80 or f.complexity > 10]
+    assert too_big == []
