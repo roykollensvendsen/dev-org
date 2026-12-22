@@ -103,3 +103,23 @@ def test_cleanup_is_prio_2_or_prio_1_when_the_bottleneck_is_e() -> None:
     worst = _Board()
     quality_groom.groom(_doc(_complex("core.a", 3, "E"), grade="E"), {}, {}, worst.board)
     assert [p for _t, _b, p in worst.filed] == [1]
+
+
+def _painful(name: str) -> dict[str, Any]:
+    return _complex(name, 0, "A", fan_in=9, distance=0.9, in_pain=True, sdp_breaks=1)
+
+
+def test_a_coupling_finding_is_filed_once_and_closed_only_when_it_is_gone() -> None:
+    doc = _doc(_painful("core.board"))
+    doc["system"]["grades"] = {"complexity": "A", "coupling": "E", "size": "A"}
+    first = _Board()
+    quality_groom.groom(doc, {"core.board": 4}, {}, first.board)
+    ((_title, body, _prio),) = first.filed
+    assert quality_groom.key_of(body) == "coupling|core.board|"
+    for changes in ({"core.board": 7}, {}):  # other counts, and a month without a change
+        again = _Board(OpenCleanup(7, body))
+        quality_groom.groom(doc, changes, {}, again.board)
+        assert (again.filed, again.closed) == ([], [])
+    doc["modules"][0].update(in_pain=False, sdp_breaks=0)
+    gone = _Board(OpenCleanup(7, body))
+    assert quality_groom.groom(doc, {"core.board": 7}, {}, gone.board).closed == [7]
