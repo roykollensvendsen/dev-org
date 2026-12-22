@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -102,3 +103,41 @@ def test_a_dependency_is_open_only_while_the_folder_holds_it_open(tmp_path: Path
     assert issues["1"].body == body
     assert issues["1"].dependencies == {"2": "open", "3": "completed", "99": "completed"}
     assert issues["2"].dependencies == {}
+
+
+@pytest.fixture
+def working_copy(tmp_path: Path) -> Path:
+    """A repository holding a delivery branch for issue 1 and nothing for issue 11."""
+    copy = tmp_path / "copy"
+    author = ["-c", "user.name=Test", "-c", "user.email=test@example.test"]
+    subprocess.run(["git", "init", "-q", str(copy)], check=True)
+    subprocess.run(
+        ["git", "-C", str(copy), *author, "commit", "-q", "--allow-empty", "-m", "Start"], check=True
+    )
+    subprocess.run(["git", "-C", str(copy), "branch", "devorg/1-an-older-title"], check=True)
+    return copy
+
+
+@pytest.mark.parametrize(
+    ("with_copy", "expected"),
+    [
+        (True, {"1": (True, False), "11": (False, True), "12": (False, True), "13": (False, False)}),
+        (False, {"1": (False, False), "11": (False, True), "12": (False, True), "13": (False, False)}),
+    ],
+)
+def test_a_delivery_branch_or_open_pull_request_marks_the_issue(
+    tmp_path: Path, working_copy: Path, *, with_copy: bool, expected: dict[str, tuple[bool, bool]]
+) -> None:
+    """The branch mark needs a working copy; the pull request mark does not."""
+    board = _folder(
+        tmp_path / "board",
+        {"number": 1, "title": "Branch only"},
+        {"number": 11, "title": "Add a pager"},
+        {"number": 12, "title": "A long title", "body": "Short name: the pager\n"},
+        {"number": 13, "title": "Untouched"},
+    )
+    pulls = _PullRequests("devorg/11-add-a-pager", "devorg/12-the-pager")
+
+    issues = _seamed_issues(board, pulls, working_copy if with_copy else None)
+
+    assert {issue.external_id: (issue.has_branch, issue.has_open_pr) for issue in issues} == expected
