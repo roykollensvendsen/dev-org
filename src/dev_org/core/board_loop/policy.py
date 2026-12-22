@@ -69,8 +69,9 @@ CHECKS_BROKEN_RECOVERY_S = 60 * 30
 def failure_reason(error: Exception) -> str | None:
     """The failure's reason code, when its exception names one (t-GH-752).
 
-    A delivery signals *why* it failed the same way :class:`DeliveryRefusedError`
-    signals its diagnosis: on the exception itself. The loop's contract is
+    A delivery signals *why* it failed the same way
+    :class:`~dev_org.core.delivery_error.DeliveryRefusedError` signals its
+    diagnosis: on the exception itself. The loop's contract is
     that a failure carries a ``reason`` attribute holding a code such as
     ``engine_closed``; a failure that names none (a bare error, a refusal)
     is not one a retry would pass, so the loop treats it as permanent for

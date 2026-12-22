@@ -74,7 +74,7 @@ from dev_org.core.board_loop.policy import (
     failure_failed_test,
     failure_reason,
 )
-from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.delivery_error import DeliveryRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
