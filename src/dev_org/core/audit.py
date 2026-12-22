@@ -465,30 +465,43 @@ def repair(
     owned = _operator_owned_or_protected(source.open_issues())
     left: list[AuditFinding] = []
     for finding in findings:
-        if _guard_live(finding, live, sink):
+        if _guard_live(finding, live, sink) or _guard_owned(finding, owned, sink):
             left.append(finding)
-            continue
-        if _guard_owned(finding, owned, sink):
+        elif _mend(finding, repairer):
+            sink(f"audit.{finding.kind}.repaired", _payload(finding))
+        else:
+            _hand_over(finding, repairer, sink)
             left.append(finding)
-            continue
-        if finding.kind == "grammar" and finding.plan:
-            repairer.append_empty_depends(finding.issue or "")
-            sink(f"audit.{finding.kind}.repaired", _payload(finding))
-            continue
-        if finding.kind == "dead_hold":
-            repairer.close_hold(
-                str(finding.data.get("pr") or ""),
-                str(finding.data.get("branch") or ""),
-            )
-            sink(f"audit.{finding.kind}.repaired", _payload(finding))
-            continue
-        # Any other class, or a repairable kind with no safe plan, reaches a
-        # person — never guessed, and reported so the loop has an audit trail.
-        if finding.issue is not None:
-            repairer.comment(finding.issue, _human_comment(finding))
-        sink(f"audit.{finding.kind}.needs_decision", _payload(finding))
-        left.append(finding)
     return left
+
+
+def _mend(finding: AuditFinding, repairer: AuditRepairer) -> bool:
+    """Make the one safe board write for a finding; False when there is none."""
+    if finding.kind == "grammar" and finding.plan:
+        repairer.append_empty_depends(finding.issue or "")
+        return True
+    if finding.kind == "dead_hold":
+        repairer.close_hold(
+            str(finding.data.get("pr") or ""),
+            str(finding.data.get("branch") or ""),
+        )
+        return True
+    return False
+
+
+def _hand_over(
+    finding: AuditFinding,
+    repairer: AuditRepairer,
+    sink: Callable[[str, dict[str, object]], None],
+) -> None:
+    """Leave a finding to a person: a comment on its issue, and an event.
+
+    Any class that is not repairable, or a repairable kind with no safe plan,
+    comes here — never guessed, and reported so the loop has an audit trail.
+    """
+    if finding.issue is not None:
+        repairer.comment(finding.issue, _human_comment(finding))
+    sink(f"audit.{finding.kind}.needs_decision", _payload(finding))
 
 
 def _guard_live(
