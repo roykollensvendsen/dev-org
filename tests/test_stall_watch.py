@@ -57,13 +57,13 @@ def test_red_ready_pr_stalls_after_twenty_minutes(tmp_path: Path) -> None:
     ]
 
 
-def test_held_draft_or_conflicting_prs_are_not_stalls() -> None:
+def test_held_or_draft_prs_break_no_rule_and_a_conflicting_one_only_its_own() -> None:
     snaps = [
         {"number": 1, "checks": "SUCCESS", "needs_human": True},
         {"number": 2, "checks": "FAILURE", "draft": True},
         {"number": 3, "checks": "SUCCESS", "mergeable": "CONFLICTING"},
     ]
-    assert stall_watch.broken_rules(snaps) == []
+    assert stall_watch.broken_rules(snaps) == [stall_watch.Broken(stall_watch.CONFLICT_LEFT, "PR #3")]
 
 
 def test_lane_on_closed_issue_and_repeated_skip(tmp_path: Path) -> None:
@@ -280,7 +280,7 @@ def test_each_rule_in_the_table_is_checked_once_per_pass(monkeypatch) -> None:
 
     broken = stall_watch.broken_rules(snaps, now=T0)
 
-    assert len(names) == len(set(names)) == 7
+    assert len(names) == len(set(names)) == 8
     assert calls == [*names, "extra"]
     assert broken[-1] == stall_watch.Broken("extra-rule", "2 PRs")
     assert stall_watch.Broken(stall_watch.GREEN_NOT_ARMED, "PR #1") in broken

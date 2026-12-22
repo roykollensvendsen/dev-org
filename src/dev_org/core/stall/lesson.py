@@ -41,6 +41,7 @@ _FILES: dict[str, tuple[str, ...]] = {
     "green-behind-blocker": ("src/dev_org/core/stall/relief.py", "tests/test_stall_relief.py"),
     "red-ready-pr": ("src/dev_org/core/ci_handback.py", "tests/test_ci_handback.py"),
     "checks-unfinished": ("src/dev_org/core/ci_rerun.py", "tests/test_ci_rerun.py"),
+    "conflict-left": ("src/dev_org/core/merge/conflict_resolve.py", "tests/test_merge_hands_conflicts_on.py"),
     "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
 }
 

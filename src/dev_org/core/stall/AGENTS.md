@@ -6,8 +6,8 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 The stall watch notices work that has stopped moving on the merge side: a
 green pull request nobody armed, a red one nobody handed back, a ready one
-whose required checks never finish (issue #2723), an issue
-skipped for the same reason again and again, or a green pull request waiting
+whose required checks never finish (issue #2723), a ready one left in
+conflict with main (issue #2763), an issue skipped for the same reason again and again, or a green pull request waiting
 behind one that cannot merge (epic #1605). It checks its rules on every merge
 pass over what the pass already knows, records a stall once a rule stays
 broken past its limit, and never changes a pull request on GitHub itself.

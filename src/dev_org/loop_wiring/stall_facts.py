@@ -11,6 +11,7 @@ those names.
 A fact that cannot be read is left out, so no rule judges the pull request on
 it, and the others are still read. ``checks_unread`` says that the unfinished
 checks are such a fact, so a failed read is not taken for checks that finished.
+``conflict_unread`` says the same of the conflict (issue #2763).
 
 The watch also names an attempt still recorded as running after its issue was
 closed. The attempts are read from the loop's own trace, and each one's issue
@@ -109,6 +110,8 @@ def _facts(
         facts["hold"] = True
     if _known(status):
         facts["conflict"] = status["state"] == "dirty"
+    else:
+        facts["conflict_unread"] = True
     facts.update(_unfinished_facts(status))
     if status:
         facts.update(_check_facts(status, _conclusions(snapshot, adapter)))
