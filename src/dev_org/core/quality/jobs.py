@@ -94,12 +94,16 @@ def import_groups(facts: list[FileFacts]) -> list[list[str]]:
     union = _Union(by_name.values())
     for item in inner:
         for target in item.imports or ():
-            hit = max(
-                (n for n in by_name if target == n or target.startswith(n + ".")), key=len, default=None
-            )
-            if hit and by_name[hit] != item.path:
-                union.join(by_name[hit], item.path)
+            hit = _imported_file(target, by_name)
+            if hit and hit != item.path:
+                union.join(hit, item.path)
     return union.groups()
+
+
+def _imported_file(target: str, by_name: dict[str, str]) -> str | None:
+    """The module's file that ``target`` imports from, the longest matching name first; None from outside."""
+    names = [n for n in by_name if target == n or target.startswith(n + ".")]
+    return by_name[max(names, key=len)] if names else None
 
 
 def change_groups(files: set[str], commits: list[set[str]]) -> list[list[str]]:

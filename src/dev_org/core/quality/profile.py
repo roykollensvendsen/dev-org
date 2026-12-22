@@ -181,18 +181,30 @@ def from_table(table: dict[str, Any], base: Profile = CLEAN) -> Profile:
     and ``cuts`` override single entries; ``overall`` lists the graded
     measures that make up the overall grade.
     """
+    changes = _single_values(table) | _placement(table)
+    limits = {str(k): int(v) for k, v in dict(table.get("limits", {})).items()}
+    cuts = {str(k): tuple(float(c) for c in v) for k, v in dict(table.get("cuts", {})).items()}
+    return replace(base, **changes, limits=base.limits | limits, cuts=base.cuts | cuts)
+
+
+def _single_values(table: dict[str, Any]) -> dict[str, Any]:
+    """The settings that replace one whole value of the profile, only those ``table`` names."""
     changes: dict[str, Any] = {k: table[k] for k in ("name", "version", "default_layer") if k in table}
     changes |= {k: tuple(table[k]) for k in ("split", "overall") if k in table}
     if "cleanup_limit" in table:
         changes["cleanup_limit"] = int(table["cleanup_limit"])
+    return changes
+
+
+def _placement(table: dict[str, Any]) -> dict[str, Any]:
+    """The layers' ranks and each module's layer; new layers alone empty the old module map."""
+    changes: dict[str, Any] = {}
     if "layers" in table:
         changes["ranks"] = {str(k): int(v) for k, v in dict(table["layers"]).items()}
         changes["members"] = {}
     if "members" in table:
         changes["members"] = {str(k): str(v) for k, v in dict(table["members"]).items()}
-    limits = {str(k): int(v) for k, v in dict(table.get("limits", {})).items()}
-    cuts = {str(k): tuple(float(c) for c in v) for k, v in dict(table.get("cuts", {})).items()}
-    return replace(base, **changes, limits=base.limits | limits, cuts=base.cuts | cuts)
+    return changes
 
 
 def load(checkout: Path) -> Profile:
