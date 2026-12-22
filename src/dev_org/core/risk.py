@@ -1,5 +1,8 @@
 """Risk classes are decided from paths and labels (t-GH-262).
 
+Since rules version 1.1 the caller leaves out a high-risk file whose change is
+only types, imports, docstrings and comments (issue #2975, ``core/pr_risk.py``).
+
 Which risk class a change carries is a deterministic policy decision: the
 files the change touches and the labels its issue carries map through a
 versioned rules table to one of ``low``, ``medium``, ``high``. Identity,
@@ -46,7 +49,7 @@ __all__ = [
 RISK_RANK: dict[RiskClass, int] = {"low": 0, "medium": 1, "high": 2}
 
 #: The version of the built-in rules, carried and recorded with every class.
-DEFAULT_RULES_VERSION = "1.0"
+DEFAULT_RULES_VERSION = "1.1"
 
 #: The path rules that mark a change high: identity, secrets, policy,
 #: migrations, CI, and activation are high-risk places to change (issue #262).
