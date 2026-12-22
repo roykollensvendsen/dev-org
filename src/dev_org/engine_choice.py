@@ -24,7 +24,8 @@ if TYPE_CHECKING:
 #: time (``partial``) or with criteria or checks unmet (``failed``). Anything
 #: else the ledger holds (``fault``) is a fault shared with other deliveries,
 #: such as a refusal before the engine started, and never counts as evidence.
-_UNFINISHED_OUTCOMES: frozenset[str] = frozenset({"partial", "failed"})
+#: Each outcome maps to the words the reason uses for it.
+_UNFINISHED_ENDINGS: dict[str, str] = {"partial": "ran out of time", "failed": "left criteria unmet"}
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,18 @@ class EngineChoice:
 
     engine: str
     why: str
+
+
+def _evidence(configured: str, attempts: Sequence[Mapping[str, object]]) -> str:
+    """How the configured engine's own last attempt ended unfinished; empty when it did not.
+
+    A shared fault is skipped, so the attempt before it still counts.
+    """
+    counted = [entry for entry in attempts if entry.get("outcome") != "fault"]
+    if not counted or counted[-1].get("engine") != configured:
+        return ""
+    ended = _UNFINISHED_ENDINGS.get(str(counted[-1].get("outcome")))
+    return f"the last {configured} attempt {ended}" if ended else ""
 
 
 def choose_engine(
@@ -55,16 +68,7 @@ def choose_engine(
     claude, label = capped.name, f"engine:{capped.name}"
     if configured == claude:
         return EngineChoice(claude, f"{claude} is the configured engine")
-    reason = ""
-    if label in set(labels):
-        reason = f"the issue is labelled {label}"
-    else:
-        counted = [entry for entry in attempts if entry.get("outcome") != "fault"]
-        last = counted[-1] if counted else None
-        unfinished = last is not None and last.get("outcome") in _UNFINISHED_OUTCOMES
-        if last is not None and unfinished and last.get("engine") == configured:
-            ended = "ran out of time" if last.get("outcome") == "partial" else "left criteria unmet"
-            reason = f"the last {configured} attempt {ended}"
+    reason = f"the issue is labelled {label}" if label in set(labels) else _evidence(configured, attempts)
     if not reason:
         return EngineChoice(configured, f"{configured} is the configured engine and nothing asks for another")
     if claude_today >= claude_cap:
@@ -100,7 +104,7 @@ def attempt_ending(result: object) -> str:
     """
     if isinstance(result, dict):
         outcome = str(result.get("outcome") or "")
-        if outcome in _UNFINISHED_OUTCOMES or outcome == "complete":
+        if outcome in _UNFINISHED_ENDINGS or outcome == "complete":
             return outcome
     return "fault"
 
