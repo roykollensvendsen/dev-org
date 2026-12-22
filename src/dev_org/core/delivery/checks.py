@@ -19,13 +19,16 @@ import signal
 import subprocess
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
+from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests
 from dev_org.core.delivery.check_env import checks_environment
+from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.processes import check_mark
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -160,6 +163,7 @@ class ChecksMixin:
     _expected_tests: tuple[str, ...] = ()
 
     if TYPE_CHECKING:
+        gateway: Any
         engine_budget_s: int
         verify_commands: tuple[str, ...]
         verify_budget_s: int
@@ -279,7 +283,9 @@ class ChecksMixin:
             }
         )
 
-    def _verify(self, *, branch: str, external_id: str = "", try_it: str = "") -> dict[str, object]:
+    def _verify(
+        self, *, branch: str, external_id: str = "", try_it: str = "", attempt_id: str = ""
+    ) -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
 
         Each command in ``verify_commands`` runs in the workspace with the
@@ -295,6 +301,8 @@ class ChecksMixin:
         command the issue names to try the change; it runs last (issue #2855).
         The checks learn which tests the branch's changed files call for, by
         the rule CI uses (issue #2952); with none named they run them all.
+        The checks carry the mark of ``attempt_id``, so they can be ended when
+        the issue closes while they run (BOARD-R42, issue #3004).
         """
         self._end_leftover_processes_in_folder(external_id)
         # Every check runs with the attempt's own dev-org home (#647): a test
@@ -309,7 +317,7 @@ class ChecksMixin:
         # The checks run engine-written code, so they carry no hub credential
         # and a home of their own inside the sandbox (issue #273).
         env = checks_environment(
-            {**os.environ, **forms.check_sandbox(self._active_dir())},
+            {**os.environ, **forms.check_sandbox(self._active_dir()), **check_mark(attempt_id)},
             sandbox=self._active_dir() / forms.SANDBOX_DIRNAME,
         )
         if tmpdir is not None:
@@ -318,9 +326,13 @@ class ChecksMixin:
         tests = check_tests.tests_for(check_tests.changed_files(self._git, branch), self._active_dir())
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
         try:
-            results = [self._run_one_check(command, env) for command in self.verify_commands]
+            results = []
+            for command in self.verify_commands:
+                results.append(self._run_one_check(command, env))
+                self._stop_when_done(external_id, results[-1])
             if try_it:
                 results.append(self._run_one_check(try_it, env, tried=True))
+                self._stop_when_done(external_id, results[-1])
         finally:
             if tmpdir is not None:
                 shutil.rmtree(tmpdir, ignore_errors=True)
@@ -329,6 +341,22 @@ class ChecksMixin:
             | {"budget_s": self.verify_budget_s, "tests": list(tests)},
             self._active_dir(),
         )
+
+    def _stop_when_done(self, external_id: str, result: Mapping[str, object]) -> None:
+        """End the delivery at a failed check whose issue is already done (issue #3004).
+
+        The merge pass ends the checks of an issue that closed, which looks
+        like a failed check. Without this look at the board the delivery would
+        start the next check, or give the engine a turn on work nobody waits for.
+        """
+        if result["passed"] or not external_id:
+            return
+        try:
+            stop_after_merge(self.gateway, external_id, emit=self._emit, error=DeliveryError)
+        except DeliveryError:
+            raise
+        except RuntimeError, OSError:  # an unreadable board is no word that the issue is done
+            return
 
     def _run_one_check(
         self, command: str, env: Mapping[str, str], *, tried: bool = False

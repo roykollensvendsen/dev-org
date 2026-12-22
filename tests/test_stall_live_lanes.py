@@ -9,18 +9,24 @@ through the merge pass the loop builds, with a trace and a fake board.
 from __future__ import annotations
 
 import json
+import operator
 import os
 import shutil
 import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+from tests.test_delivery import _make_runner
 
 from dev_org import settings
 from dev_org.agents.protocol import attempt_mark
 from dev_org.core import merge_pass as core_merge_pass
+from dev_org.core import processes
+from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.stall import watch as stall_watch
 from dev_org.loop_wiring import merge_pass, stall_facts
 
@@ -260,3 +266,71 @@ def test_issue_2723_trace_ends_the_attempt_before_it_stalls(
     loop.run()
     assert _named(loop.events, "flow.stalled") == []
     assert stall_watch.open_stalls(now) == []
+
+
+#: Issue #3004's trace excerpt: the stall that named issue #2953.
+STALLED_2953 = json.loads(
+    """{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",
+    "occurred_at": "2026-12-22T17:02:41.085145+00:00", "payload": {"rule": "lane-on-closed-issue",
+    "subject": "issue #2953", "age_seconds": 602, "reason": "armed auto-merge for PR #3003: risk low,
+    required reviews satisfied, no blocking review finding", "attempt": "a-t-GH-2953-4e628e6c15e9",
+    "attempt_age_seconds": 986}}""",
+    strict=False,
+)
+
+
+def _wait_for_check(attempt: str) -> list[int]:
+    """The processes of the attempt's check, once it has started."""
+    deadline = time.monotonic() + 30
+    while not (found := processes.attempt_processes(attempt)) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return found
+
+
+def test_issue_2953_trace_ends_the_checks_before_the_attempt_stalls(loop: Loop, tmp_path: Path) -> None:
+    """The engine was done and the local checks ran for 596 seconds: the first pass after the close ends them.
+
+    The delivery's own check step runs a real check here. Once ended, the
+    delivery stops too: no second check starts and no engine gets a turn.
+    """
+    stall = STALLED_2953["payload"]
+    attempt, now = stall["attempt"], datetime.now(UTC)
+    started = now - timedelta(seconds=stall["attempt_age_seconds"] - stall["age_seconds"])
+    loop.trace.write_text(_record("session.started", 2953, started, attempt), encoding="utf-8")
+    loop.board.states["2953"] = "open"
+    workspace, second = tmp_path / "repo", tmp_path / "second-check"
+    workspace.mkdir()
+    runner, _git = _make_runner(workspace, verify_commands=("sleep 60", f"touch {second}"))
+    vars(runner).update(_active_worktree=workspace, gateway=loop.board)
+    verify = operator.methodcaller("_verify", branch="b", external_id="2953", attempt_id=attempt)
+    with ThreadPoolExecutor(1) as pool:
+        checks = pool.submit(verify, runner)
+        assert _wait_for_check(attempt)
+        loop.run()
+        assert not checks.done()  # an open issue's checks are left to finish
+
+        loop.board.states["2953"] = "closed"
+        loop.run()
+        with pytest.raises(DeliveryError, match="the issue is closed"):
+            checks.result(timeout=30)
+    assert not second.exists()
+
+    with loop.trace.open("a", encoding="utf-8") as handle:
+        handle.write(_record("delivery.ended", 2953, now, attempt))
+    loop.ten_minutes_pass()
+    loop.run()
+    assert _named(loop.events, "flow.stalled") == []
+    assert stall_watch.open_stalls(now) == []
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_a_red_check_on_an_issue_not_known_as_done_is_still_reported(tmp_path: Path, down: bool) -> None:  # noqa: FBT001
+    """An open issue, or a board that cannot be read, leaves the failed check to the usual hand-back."""
+    board = Board()
+    board.down = down
+    runner, _git = _make_runner(tmp_path, verify_commands=("false",))
+    vars(runner).update(_active_worktree=tmp_path, gateway=board)
+    result = operator.methodcaller("_verify", branch="b", external_id="1700", attempt_id="a-t-GH-1700-1")(
+        runner
+    )
+    assert [item["passed"] for item in result["results"]] == [False]

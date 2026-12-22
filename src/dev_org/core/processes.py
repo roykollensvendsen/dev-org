@@ -29,6 +29,12 @@ from dev_org.agents.protocol import ATTEMPT_ENV, OWNER_ENV, attempt_mark
 #: Where the kernel shows every process. A test points this at a made-up tree.
 _PROBE_ROOT = pathlib.Path("/proc")
 
+#: The mark that says "this process is a local check of attempt N of issue M"
+#: (issue #3004). It is not the engine's own mark, because a ``dev-org`` command
+#: that carries that one refuses to decide for the operator, and the checks'
+#: tests run such commands.
+CHECK_ENV = "DEVORG_CHECK_ATTEMPT"
+
 
 @dataclass(frozen=True)
 class ProcessInfo:
@@ -159,13 +165,24 @@ def _is_tmux(pid: int) -> bool:
     return pathlib.PurePath(program).name.startswith("tmux")
 
 
+def check_mark(attempt_id: str) -> dict[str, str]:
+    """The mark for the environment of an attempt's local checks, or nothing without an attempt."""
+    mark = attempt_mark(attempt_id).get(ATTEMPT_ENV)
+    return {} if mark is None else {CHECK_ENV: mark}
+
+
+def _belongs_to(pid: int, mark: str) -> bool:
+    """Whether ``pid`` is an engine or a local check of the attempt ``mark`` names."""
+    return mark in (_marked(pid, ATTEMPT_ENV), _marked(pid, CHECK_ENV))
+
+
 def _in_marked_tmux(pid: int, mark: str) -> bool:
     """Whether ``pid`` got its attempt mark from a tmux server an engine once started.
 
     Everything in such a server's windows carries the mark, the operator's
     own programs too, so none of it is the attempt's to end (issue #1987).
     """
-    while pid > 1 and _marked(pid, ATTEMPT_ENV) == mark:
+    while pid > 1 and _belongs_to(pid, mark):
         if _is_tmux(pid):
             return True
         pid = _parent_of(pid)
@@ -173,7 +190,7 @@ def _in_marked_tmux(pid: int, mark: str) -> bool:
 
 
 def attempt_processes(attempt_id: str) -> list[int]:
-    """The engine processes of one attempt, found by the mark they carry (issue #2760).
+    """The engine and local check processes of one attempt, found by their mark (issues #2760, #3004).
 
     A process :func:`spared` names, or one in a tmux window, is left out.
     ``[]`` when the process table cannot be read.
@@ -185,7 +202,7 @@ def attempt_processes(attempt_id: str) -> list[int]:
         pids = [int(entry.name) for entry in _PROBE_ROOT.iterdir() if entry.name.isdigit()]
     except OSError:
         return []
-    ours = [pid for pid in pids if _marked(pid, ATTEMPT_ENV) == mark]
+    ours = [pid for pid in pids if _belongs_to(pid, mark)]
     return [pid for pid in ours if not (spared(pid) or _in_marked_tmux(pid, mark))]
 
 
@@ -208,8 +225,10 @@ def kill(pid: int) -> None:
 
 
 __all__ = [
+    "CHECK_ENV",
     "ProcessInfo",
     "attempt_processes",
+    "check_mark",
     "kill",
     "leftovers",
     "process_owner",
