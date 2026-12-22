@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.core import budget
 from dev_org.core.budget import Budget, BudgetError, parse_budget
 
@@ -68,3 +71,14 @@ def test_an_impossible_budget_is_refused_with_its_reason(text: str, reason: str)
         budget.parse_budget(text)
 
     assert str(refused.value) == reason
+
+
+def test_no_function_of_the_budget_is_over_complexity_ten() -> None:
+    """Every function is measured the way the quality report measures it."""
+    source = Path(budget.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    found = {node.name: complexity(node) for node in functions}
+
+    assert "parse_budget" in found
+    assert {name: score for name, score in found.items() if score > 10} == {}
+    assert "noqa" not in source

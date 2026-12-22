@@ -17,7 +17,7 @@ no engine — the caller reads the epic body and reports what was used.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
@@ -71,37 +71,45 @@ def parse_budget(body: str, *, attempts: int = DEFAULT_ATTEMPTS, days: int = DEF
     a bullet that does not name one of the three is refused. The owner writes
     the money cap; where none is written, the settled default stands.
     """
-    found_attempts: int | None = None
-    found_days: int | None = None
-    currency = DEFAULT_MONEY_CURRENCY
-    amount = Decimal(DEFAULT_MONEY_AMOUNT)
+    budget = Budget(
+        attempts=attempts,
+        days=days,
+        currency=DEFAULT_MONEY_CURRENCY,
+        amount=Decimal(DEFAULT_MONEY_AMOUNT),
+    )
     for line in body.splitlines():
-        match = _BULLET.match(line)
-        if not match:
-            continue
-        value = match.group(1)
-        if value.endswith("attempts"):
-            found_attempts = _whole(value, "attempts")
-        elif value.endswith("days"):
-            found_days = _whole(value, "days")
-        else:
-            money = _MONEY.match(value)
-            if not money:
-                message = f"a budget line names no resource: {line!r}"
-                raise BudgetError(message)
-            currency = money.group("currency")
-            amount = _amount(money.group("amount"))
-    if found_attempts is not None:
-        attempts = found_attempts
-    if found_days is not None:
-        days = found_days
-    if attempts < 1 or days < 1:
-        message = f"a budget must allow an attempt and a day, got {attempts} attempts, {days} days"
+        budget = _with_line(budget, line)
+    _refuse_impossible(budget)
+    return budget
+
+
+def _with_line(budget: Budget, line: str) -> Budget:
+    """The budget after one line of the epic; a line that is no budget bullet changes nothing."""
+    match = _BULLET.match(line)
+    if not match:
+        return budget
+    value = match.group(1)
+    if value.endswith("attempts"):
+        return replace(budget, attempts=_whole(value, "attempts"))
+    if value.endswith("days"):
+        return replace(budget, days=_whole(value, "days"))
+    money = _MONEY.match(value)
+    if not money:
+        message = f"a budget line names no resource: {line!r}"
         raise BudgetError(message)
-    if amount < 0:
+    return replace(budget, currency=money.group("currency"), amount=_amount(money.group("amount")))
+
+
+def _refuse_impossible(budget: Budget) -> None:
+    """Refuse a budget no build could run on: no attempt, no day, or less than no money."""
+    if budget.attempts < 1 or budget.days < 1:
+        message = (
+            f"a budget must allow an attempt and a day, got {budget.attempts} attempts, {budget.days} days"
+        )
+        raise BudgetError(message)
+    if budget.amount < 0:
         message = "a money cap cannot be negative"
         raise BudgetError(message)
-    return Budget(attempts=attempts, days=days, currency=currency, amount=amount)
 
 
 def _whole(value: str, unit: str) -> int:
