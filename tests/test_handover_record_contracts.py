@@ -2,8 +2,8 @@
 
 Issue #2969: the handover uses attempts and events, the node lease uses
 reservations, and the snapshot uses tasks. The general guard in
-``test_architecture_store_contracts`` still lets these three files take the
-whole ``Store``, so the first test here holds them to the small contracts.
+``test_architecture_store_contracts`` refuses the whole ``Store`` in every such
+file; the first test here names these three.
 """
 
 from __future__ import annotations
