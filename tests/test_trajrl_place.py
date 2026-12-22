@@ -249,7 +249,7 @@ def test_deliver_runs_on_a_trajrl_machine_and_the_key_goes_only_by_file(rig: _Ri
     assert (rig.checkout / "made.txt").read_text() == "made in the machine"
     assert len(rig.delivered) == 1
     assert (rig.folder / "key-seen").read_text() == KEY
-    assert (rig.folder / "mandate-seen").read_text() == "the mandate"
+    assert (rig.folder / "mandate-seen").read_text() == f"the mandate\n\n{sandbox_room.WORK_HERE_RULE}\n"
     assert {"new", "cp", "exec", "rm"} <= {call[0] for call in rig.calls()}
     for secret in (KEY, DISK_WORDS):
         assert secret not in json.dumps(rig.calls())

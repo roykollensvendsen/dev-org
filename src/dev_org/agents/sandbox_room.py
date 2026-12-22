@@ -29,6 +29,15 @@ OUT_OF_TIME = 124
 #: How the room script begins its last line when the machine has no Internet.
 NO_INTERNET = "setup stopped: no Internet on this machine"
 
+#: What the engine's brief says on a rented machine, where only one folder's work comes back.
+#: A repository's own guide may ask for a separate working copy, so the brief says why not here.
+WORK_HERE_RULE = (
+    "Do all work in the folder you were started in, and commit it there. That folder is already a "
+    "separate working copy made for this delivery. Never make or use another one (no `git worktree "
+    "add`, no second clone), even where the repository's own guide asks for it: this machine is "
+    "deleted afterwards, and only the work in the given folder is brought back."
+)
+
 PROXY_SCRIPT = '''"""Pass model requests on with the key added; only root can read the key."""
 import http.server, os, sys, urllib.error, urllib.request
 
@@ -187,6 +196,7 @@ proxy=$!
 trap 'kill $proxy 2>/dev/null || true' EXIT
 install -o agent -m 600 in.bundle mandate.md $home/
 as_agent git clone --quiet $home/in.bundle $home/work
+sent=$(as_agent git -C $home/work rev-parse HEAD)
 as_agent git -C $home/work config user.name dev-org
 as_agent git -C $home/work config user.email dev-org@localhost
 options='{"baseURL":"http://127.0.0.1:8377","apiKey":"held-by-the-proxy"}'
@@ -204,10 +214,43 @@ as_agent PYTHONPATH="$guard" OPENCODE_CONFIG=/tmp/opencode.json timeout "$second
     'cd ~/work && exec opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model" ||
     ended=$?
 work_git() { as_agent git -C $home/work -c core.hooksPath=/dev/null "$@"; }
+# The other working copies that hold the sent commit, in every folder the engine's user can write.
+shared="/tmp /var/tmp /dev/shm"
+other_copies() {
+    local found
+    as_agent bash -c 'cd && exec timeout 60 find "$@" -name .git' find $home $shared </dev/null 2>/dev/null |
+        while IFS= read -r found; do
+            [ "$found" != "$home/work/.git" ] || continue
+            ! as_agent git --git-dir="$found" cat-file -e "$sent" </dev/null 2>/dev/null ||
+                echo "${found%/.git}"
+        done
+}
+# Name the working copies in $1 in the report, also when the engine wrote none that can be read.
+report_copies() {
+    python3 -I -c '
+import json, sys
+try:
+    report = json.load(open("report.json"))
+except ValueError:
+    report = {}
+report = report if isinstance(report, dict) else {}
+report.setdefault("schema", "dev-org.engine-report.v1")
+said = report.get("weak_points") or []
+report["weak_points"] = (said if isinstance(said, list) else [said]) + [
+    f"The machine held another working copy of the repository at {path}; its changes were left there."
+    for path in sys.argv[1].splitlines()
+]
+json.dump(report, open("report.json", "w"))
+' "$1"
+}
 # Commit what the engine had changed but not committed, staged or not, under dev-org's own message.
 keep_leftovers() {
     rm -f $home/work/.git/index.lock
     work_git add -A -- . ':(exclude).devorg'
+    # A working copy made inside this one would be packed as a submodule, which the hub refuses.
+    while IFS= read -r copy; do
+        case "$copy" in $home/work/*) work_git reset --quiet -- "${copy#$home/work/}" ;; esac
+    done <<<"$copies"
     work_git diff --cached --quiet && return 0
     { cat leftover.md && work_git diff --cached --name-only | sed 's/^/- /'; } |
         work_git commit --quiet -F -
@@ -215,12 +258,15 @@ keep_leftovers() {
 pack_work() {
     work_git bundle create --quiet $home/out.bundle HEAD && as_agent cat $home/out.bundle >out.bundle
 }
+copies=$(other_copies) || true
+[ -z "$copies" ] || echo "other working copies of the repository on this machine: $copies"
 keep_leftovers || echo "the engine's uncommitted changes could not be kept"
 pack_work || {
     echo "the engine's work could not be packed"
     [ "$ended" -ne 0 ] || exit 1
 }
 as_agent cat $home/work/.devorg/report.json >report.json 2>/dev/null || echo '{}' >report.json
+[ -z "$copies" ] || report_copies "$copies" || echo "the other working copies are not in the report"
 exit "$ended"
 """
 )
@@ -236,4 +282,5 @@ __all__ = [
     "REPORT_FILE",
     "ROOM_FILE",
     "ROOM_SCRIPT",
+    "WORK_HERE_RULE",
 ]

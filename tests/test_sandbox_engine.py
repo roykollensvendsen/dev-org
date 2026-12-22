@@ -6,6 +6,7 @@ bundle it was sent, lets the test change the tree, and packs a bundle back.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import shutil
@@ -34,6 +35,7 @@ from dev_org.agents.sandbox_engine import (
 from dev_org.agents.sandbox_quarantine import QuarantineRefusedError
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.delivery.engine_report import parse_engine_report
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
 from dev_org.state.models import Attempt, Task
@@ -405,6 +407,54 @@ def test_changes_staged_or_not_come_back_in_one_commit_that_names_the_attempt(
     assert _git(workspace, "rev-parse", f"{commit}~1") == before
     assert _git(workspace, "show", "--name-only", "--format=", commit) == "loose.txt\nstaged.txt"
     assert "Attempt a-t-GH-347-1\n" in _git(workspace, "log", "-1", "--format=%B", commit)
+
+
+def test_the_brief_keeps_the_engine_in_its_folder_and_the_report_names_any_other_copy(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    """Issue #2994: an engine did its work in a second working copy, and nobody was told."""
+    elsewhere, inside, unrelated = room.shared / "copy", room.home / "work" / "copy", room.shared / "other"
+    room.installer(
+        "install",
+        ".opencode/bin/opencode",
+        f"""[ "$1" = --version ] && exit 0
+echo kept >kept.txt
+git worktree add --quiet -b side {elsewhere}
+git clone --quiet . {inside}
+git init --quiet {unrelated}
+mkdir -p .devorg && echo '{{"intent": ["why"], "weak_points": "mine"}}' >.devorg/report.json
+""",
+    )
+    engine, _ = _rented(room, [])
+    commit = _deliver(engine, workspace)
+    brief = (room.home / "mandate.md").read_text()
+    assert "Do all work in the folder you were started in" in brief
+    assert "Never make or use another one" in brief
+    assert _git(workspace, "show", "--name-only", "--format=", commit) == "kept.txt"
+    report = json.loads((workspace / ".devorg" / "report.json").read_text())
+    assert report["intent"] == ["why"]
+    mine, *named = report["weak_points"]
+    assert mine == "mine"
+    assert sorted(re.findall(r"repository at (\S+);", " ".join(named))) == sorted(
+        [str(elsewhere), str(inside)]
+    )
+
+
+def test_another_working_copy_is_told_when_the_engine_wrote_no_report(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    elsewhere = room.shared / "copy"
+    room.installer(
+        "install",
+        ".opencode/bin/opencode",
+        f'[ "$1" = --version ] && exit 0\ngit worktree add --quiet -b side {elsewhere}\nexit 124',
+    )
+    engine, _ = _rented(room, [])
+    with pytest.raises(EngineError, match=f"other working copies .*: {elsewhere}"):
+        _deliver(engine, workspace)
+    report = parse_engine_report(json.loads((room.folder / "report.json").read_text()))
+    assert report is not None
+    assert str(elsewhere) in report.weak_points[0]
 
 
 def test_an_engine_stopped_by_the_real_clock_keeps_its_work(
