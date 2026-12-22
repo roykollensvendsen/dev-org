@@ -34,3 +34,7 @@ tests = [
     "tests/test_steer_record_contracts.py",
     "tests/test_steer_session_record.py",
 ]
+
+# Who looks after the steering module: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
