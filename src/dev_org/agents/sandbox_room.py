@@ -20,7 +20,7 @@ PROXY_FILE = "proxy.py"
 ROOM_FILE = "room.sh"
 MANDATE_FILE = "mandate.md"
 REPORT_FILE = "report.json"
-#: The commit message for changes a stopped engine had not committed; the file names are added there.
+#: The commit message for changes the engine had not committed; the file names are added there.
 LEFTOVER_FILE = "leftover.md"
 
 #: The exit code ``timeout`` gives a program whose time ran out.
@@ -204,7 +204,7 @@ as_agent PYTHONPATH="$guard" OPENCODE_CONFIG=/tmp/opencode.json timeout "$second
     'cd ~/work && exec opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model" ||
     ended=$?
 work_git() { as_agent git -C $home/work -c core.hooksPath=/dev/null "$@"; }
-# Commit what a stopped engine had changed but not committed, under dev-org's own message.
+# Commit what the engine had changed but not committed, staged or not, under dev-org's own message.
 keep_leftovers() {
     rm -f $home/work/.git/index.lock
     work_git add -A -- . ':(exclude).devorg'
@@ -215,7 +215,7 @@ keep_leftovers() {
 pack_work() {
     work_git bundle create --quiet $home/out.bundle HEAD && as_agent cat $home/out.bundle >out.bundle
 }
-[ "$ended" -eq 0 ] || keep_leftovers || echo "the engine's uncommitted changes could not be kept"
+keep_leftovers || echo "the engine's uncommitted changes could not be kept"
 pack_work || {
     echo "the engine's work could not be packed"
     [ "$ended" -ne 0 ] || exit 1

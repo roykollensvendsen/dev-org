@@ -365,10 +365,46 @@ def test_the_setup_script_packs_a_stopped_engines_work_and_the_record_says_why(
     assert _git(workspace, "show", "HEAD:docs/README.md") == "Docs root.\nmore"
     assert ".devorg" not in _git(workspace, "ls-tree", "-r", "--name-only", "HEAD")
     said = _git(workspace, "log", "-1", "--format=%B")
-    assert said.startswith("chore: Keep unfinished work on main\n\nThe engine was stopped on issue #347")
+    assert said.startswith("chore: Keep unfinished work on main\n\nAttempt a-t-GH-347-1\non issue #347 ended")
     assert said.endswith("- changed.txt\n- docs/README.md")
     assert "half" in (workspace / ".devorg" / "report.json").read_text()
     assert sandbox.live(prefix="devorg-") == []
+
+
+def test_a_change_never_committed_is_in_the_bundle_of_an_engine_out_of_time(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    """Issue #2994: the engine commits nothing at all, and its time runs out."""
+    room.installer(
+        "install",
+        ".opencode/bin/opencode",
+        '[ "$1" = --version ] && exit 0\necho kept >>docs/README.md\nexit 124',
+    )
+    engine, _ = _rented(room, [])
+    with pytest.raises(DeliveryPartialError):
+        _deliver(engine, workspace)
+    assert room.exit_codes == [124]
+    returned = room.folder / "returned"
+    _git(room.folder, "clone", "--quiet", str(room.folder / "out.bundle"), str(returned))
+    assert (returned / "docs" / "README.md").read_text() == "Docs root.\nkept\n"
+
+
+def test_changes_staged_or_not_come_back_in_one_commit_that_names_the_attempt(
+    workspace: pathlib.Path, room: RentedRoom
+) -> None:
+    """Issue #2994: an engine that ends well may forget to commit too."""
+    before = _git(workspace, "rev-parse", "HEAD")
+    room.installer(
+        "install",
+        ".opencode/bin/opencode",
+        '[ "$1" = --version ] && exit 0\necho a >staged.txt && git add staged.txt\necho b >loose.txt',
+    )
+    engine, _ = _rented(room, [])
+    commit = _deliver(engine, workspace)
+    assert room.exit_codes == [0]
+    assert _git(workspace, "rev-parse", f"{commit}~1") == before
+    assert _git(workspace, "show", "--name-only", "--format=", commit) == "loose.txt\nstaged.txt"
+    assert "Attempt a-t-GH-347-1\n" in _git(workspace, "log", "-1", "--format=%B", commit)
 
 
 def test_an_engine_stopped_by_the_real_clock_keeps_its_work(
