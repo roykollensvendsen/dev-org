@@ -80,49 +80,88 @@ def sandbox(args: argparse.Namespace) -> int:
     backend = PROVIDERS[provider]
     journal = None
     try:
-        repo = _working_tree()
-        commit = resolve_commit(repo, args.commit or "HEAD")
-        argv = shlex.split(args.job_command or DEFAULT_COMMAND)
-        results = [name.strip() for name in (args.result or DEFAULT_RESULTS).split(",") if name.strip()]
-        lifetime_s = int(args.lifetime or DEFAULT_LIFETIME_S)
-        timeout_s = int(args.timeout or DEFAULT_TIMEOUT_S)
+        job = _read_job(args)
         # The same journal factory `deliver` uses: PostgreSQL on a hub with
         # credentials, else the in-memory twin, which SpendGuard refuses.
         journal = service._durable_operation_journal()
-        outcome = run_job(
-            sandbox=backend.open(),
-            guard=SpendGuard(journal),
-            backend=provider,
-            rate_usd_per_hour=backend.rate_usd_per_hour,
-            repo=repo,
-            commit=commit,
-            argv=argv,
-            results=results,
-            results_dir=Path(args.out) if args.out else None,
-            key=new_key(commit, uuid.uuid4().hex[:8]),
-            image=backend.image,
-            size=backend.size,
-            lifetime_s=lifetime_s,
-            timeout_s=timeout_s,
-        )
-    except SpendRefused as error:
-        print(f"{_PREFIX} {error.reason}; {_NOT_LOCAL}")  # noqa: T201
-        return 1
-    except ValueError as error:
-        print(f"{_PREFIX} {error}; {_NOT_LOCAL}")  # noqa: T201
-        return 1
+        outcome = _run(job, provider=provider, backend=backend, guard=SpendGuard(journal))
     except Exception as error:  # noqa: BLE001 - a broken run is reported plainly, not as a traceback
-        print(  # noqa: T201
-            f"{_PREFIX} the run broke: {type(error).__name__}: {error}; a room that was made was "
-            "told to end and its cost settled against the day's cap (an unknown cost keeps the "
-            "whole reservation counting); nothing runs locally instead."
-        )
-        for note in getattr(error, "__notes__", ()):
-            print(f"  {note}")  # noqa: T201
+        print(_failure(error))  # noqa: T201
         return 1
     finally:
         _close(journal)
-    _report(outcome, argv=argv, commit=commit, provider=provider)
+    _report(outcome, argv=job.argv, commit=job.commit, provider=provider)
+    return _exit_code(outcome)
+
+
+@dataclass(frozen=True)
+class _Job:
+    """What the options ask for, with a default for each one not given."""
+
+    repo: Path
+    commit: str
+    argv: list[str]
+    results: list[str]
+    results_dir: Path | None
+    lifetime_s: int
+    timeout_s: int
+
+
+def _read_job(args: argparse.Namespace) -> _Job:
+    """The job the options describe, or ``ValueError`` for a value that cannot be used."""
+    repo = _working_tree()
+    return _Job(
+        repo=repo,
+        commit=resolve_commit(repo, args.commit or "HEAD"),
+        argv=shlex.split(args.job_command or DEFAULT_COMMAND),
+        results=_names(args.result or DEFAULT_RESULTS),
+        results_dir=Path(args.out) if args.out else None,
+        lifetime_s=int(args.lifetime or DEFAULT_LIFETIME_S),
+        timeout_s=int(args.timeout or DEFAULT_TIMEOUT_S),
+    )
+
+
+def _names(listed: str) -> list[str]:
+    """The names in a comma-separated list, without blanks."""
+    return [name.strip() for name in listed.split(",") if name.strip()]
+
+
+def _run(job: _Job, *, provider: str, backend: SandboxBackend, guard: SpendGuard) -> JobResult:
+    """Run ``job`` in one new room at ``provider``, once ``guard`` lets it spend."""
+    return run_job(
+        sandbox=backend.open(),
+        guard=guard,
+        backend=provider,
+        rate_usd_per_hour=backend.rate_usd_per_hour,
+        repo=job.repo,
+        commit=job.commit,
+        argv=job.argv,
+        results=job.results,
+        results_dir=job.results_dir,
+        key=new_key(job.commit, uuid.uuid4().hex[:8]),
+        image=backend.image,
+        size=backend.size,
+        lifetime_s=job.lifetime_s,
+        timeout_s=job.timeout_s,
+    )
+
+
+def _failure(error: Exception) -> str:
+    """What to print when no result came home: a refused spend, a wrong value or a broken run."""
+    if isinstance(error, SpendRefused):
+        return f"{_PREFIX} {error.reason}; {_NOT_LOCAL}"
+    if isinstance(error, ValueError):
+        return f"{_PREFIX} {error}; {_NOT_LOCAL}"
+    broke = (
+        f"{_PREFIX} the run broke: {type(error).__name__}: {error}; a room that was made was "
+        "told to end and its cost settled against the day's cap (an unknown cost keeps the "
+        "whole reservation counting); nothing runs locally instead."
+    )
+    return "\n".join([broke, *(f"  {note}" for note in getattr(error, "__notes__", ()))])
+
+
+def _exit_code(outcome: JobResult) -> int:
+    """0 only when the command itself ran, in time, and succeeded."""
     return 0 if outcome.stage == "run" and outcome.exit_code == 0 and not outcome.timed_out else 1
 
 
