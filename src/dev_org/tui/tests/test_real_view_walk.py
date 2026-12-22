@@ -32,6 +32,24 @@ TABS = 6
 SECTIONS = ["2", "3", "4", "5", "6", "1"]
 #: The keys pressed on each screen after its rows: help, close it again, next table or tab.
 AFTER = ["question_mark", "escape", "tab"]
+#: The screens every walk visits, whatever its world holds.
+ALWAYS = {
+    "Explain",
+    "FollowScreen",
+    "Help",
+    "MovesScreen",
+    "NeedsScreen",
+    "OrgScreen",
+    "PlacesScreen",
+    "ProjectScreen",
+    "VersionsScreen",
+}
+#: Per world, the keys pressed and the screens visited, recorded before issue #2671 made the walk quicker.
+COVERED = {
+    "full": (56, ALWAYS | {"HeldScreen", "IssueScreen", "SessionScreen"}),
+    "empty": (41, ALWAYS),
+    "one-of-each": (47, ALWAYS | {"IssueScreen", "SessionScreen"}),
+}
 
 
 class Walk:
@@ -41,6 +59,8 @@ class Walk:
         self.app = app
         self.pilot = pilot
         self.path: list[str] = []
+        self.keys = 0
+        self.screens: set[str] = set()
 
     def check(self) -> None:
         error = getattr(self.app, "_exception", None)
@@ -58,6 +78,8 @@ class Walk:
                 error.add_note(f"crash after keys {' '.join(self.path)}")
                 raise
             self.check()
+            self.keys += 1
+            self.screens.add(type(self.app.screen).__name__)
 
     async def back_to(self, depth: int) -> None:
         for _ in range(10):
@@ -131,7 +153,7 @@ async def _project(walk: Walk, org: int, pressed: list[str]) -> None:
     pressed.append(" ".join(walk.path))
 
 
-async def _walk(world_name: str) -> list[str]:
+async def _walk(world_name: str) -> Walk:
     """One run of the view per world: the org screen, then a project's every tab."""
     world = real_trace_fixture.world(world_name)
     # As `dev-org top` runs it: real data read again, never simulated forward.
@@ -143,10 +165,10 @@ async def _walk(world_name: str) -> list[str]:
         org = len(app.screen_stack)
         await _org(walk, org, pressed)
         await _project(walk, org, pressed)
-    return pressed
+    return walk
 
 
 @pytest.mark.parametrize("world_name", list(real_trace_fixture.TRACES))
 def test_every_key_on_the_real_view_opens_without_a_crash(world_name: str) -> None:
-    pressed = asyncio.run(_walk(world_name))
-    assert len(pressed) >= 2, "the walk pressed keys on the org screen and in a project"
+    walk = asyncio.run(_walk(world_name))
+    assert (walk.keys, walk.screens) == COVERED[world_name], "the walk covers what it always did"
