@@ -2,9 +2,11 @@
 
 CI and a delivery's own check both choose their tests with this rule, so the
 two cannot disagree (issues #2951 and #2952). A module declares itself in a
-`module.toml`: its name, the modules it `uses`, and its `tests`. The rule
-gives up and asks for the whole suite when a changed code file lies outside
-every declared module, when an affected module names no tests, and when a
+`module.toml`: its name, the modules it `uses`, and its `tests`. A changed
+file belongs to the module whose folder it lies in, and a changed test also
+to every module that names it, wherever it lies (issue #3021). The rule
+gives up and asks for the whole suite when a changed code file belongs to no
+declared module, when an affected module names no tests, and when a
 `module.toml` itself changed, because it decides which tests a change runs.
 
 CI loads this file by its path, before the project is installed and with the
@@ -85,10 +87,17 @@ def affected(touched: Iterable[Module], modules: Sequence[Module]) -> list[Modul
 
 def _owner(path: str, modules: Sequence[Module]) -> Module | None:
     """The declared module a changed file belongs to, if one does."""
-    if path.endswith(f"/{DECLARATION}"):
-        return None
     owners = [module for module in modules if path.startswith(f"{module.folder}/")]
     return max(owners, key=lambda module: len(module.folder), default=None)
+
+
+def _touched(path: str, modules: Sequence[Module]) -> set[Module]:
+    """The modules a changed file is a change of: the one it lies in, and each that names it as a test."""
+    if path.endswith(f"/{DECLARATION}"):
+        return set()
+    naming = {module for module in modules if any(f"{path}/".startswith(f"{test}/") for test in module.tests)}
+    owner = _owner(path, modules)
+    return naming if owner is None else naming | {owner}
 
 
 def _is_code(path: str) -> bool:
@@ -97,9 +106,9 @@ def _is_code(path: str) -> bool:
 
 def _narrow(paths: Sequence[str], modules: Sequence[Module]) -> list[Module] | None:
     """The modules whose tests cover a change of these code files, or None for the whole suite."""
-    owners = {_owner(path, modules) for path in paths}
-    reached = affected((owner for owner in owners if owner is not None), modules)
-    if None in owners or not all(module.tests for module in reached):
+    touched = [_touched(path, modules) for path in paths]
+    reached = affected(set().union(*touched), modules)
+    if not all(touched) or not all(module.tests for module in reached):
         return None
     return reached
 
