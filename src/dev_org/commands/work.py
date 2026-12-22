@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -14,7 +14,6 @@ from dev_org import (
     cli_shell,
     engine_choice,
     loop_control,
-    quality_refresh,
     service,
     settings,
 )
@@ -29,6 +28,7 @@ from dev_org.commands import (
     flow_lessons,
     loop_drain,
     loop_stop_reason,
+    merge_step_wiring,
     node_work,
     ready_check,
     refill_wiring,
@@ -36,7 +36,6 @@ from dev_org.commands import (
     retry_wiring,
     shared_failure_wiring,
     upgrade,
-    workspace_round,
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import standing_applier
@@ -46,7 +45,6 @@ from dev_org.core import (
     ready_pr_guard,
     restart_handoff,
     same_failure,
-    stranded_drafts,
 )
 from dev_org.core.board import pick
 from dev_org.core.ci_handback import (
@@ -60,30 +58,24 @@ from dev_org.core.ci_handback import (
 from dev_org.core.ci_rerun_skip import local_failures_on
 from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
-from dev_org.core.delivery.claim import delivery_running
 from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.flow import rate as flow_rate
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
-from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import RedPrSweep, noting
+from dev_org.core.red_pr_sweep import noting
 from dev_org.core.review_retry import ReviewRetry
-from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     holding_on,
     main_logs_on,
     open_prs_on,
-    red_partials_released_on,
-    red_prs_on,
     red_run_source,
     rerun_on,
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
-from dev_org.gateway.service import GatewayService
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
@@ -98,6 +90,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.limits import Limits, Places
+    from dev_org.core.merge_timer import MergeTimer
 
 
 def disk_has_room() -> bool:
@@ -392,29 +385,8 @@ def work(args: argparse.Namespace) -> int:
     hub = upgrade.HubWatch.for_loop(args, in_flight.count, on_event)
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = service._durable_store()
-    # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
-    # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
-    # After a merge, main's newest commit is measured once in the background (issue #1791).
-    refresher = quality_refresh.loop_refresher(default_workspace())
-    # After each merge pass, closed issues' worktrees go, loose work tagged first (issue #1788).
-    merge_pass = loop_merge_pass.loop_merge_pass(
-        args.repo, gateway_type=GatewayService, delivery_running=delivery_running
-    )
-    swept_merge = workspace_round.sweeping(merge_pass, args.repo, on_event)
-    merge_step = ready_on_ci_round.with_ready_on_ci(
-        quality_refresh.after_each_merge(swept_merge, refresher),
-        lambda: _pr_gateway(args.repo),
-        on_event,
-        # A red partial PR is closed so its ready issue is picked again (issue #1504).
-        # An open draft no list names for an hour is then adopted onto the CI list (issue #2317).
-        sweep=stranded_drafts.adopting(
-            loop_red_sweep(args.repo, on_event),
-            lambda: _pr_gateway(args.repo),
-            on_event,
-        ),
-    )
-    # The running loop merges on its own two-minute timer, busy lanes or not (issue #1572).
-    merge_timer = MergeTimer(merge_step, on_event) if getattr(args, "loop", False) else None
+    # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
+    merge_step, merge_timer = merge_step_wiring.step_and_timer(args, on_event, _groom_board, _pr_gateway)
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=places,
@@ -446,8 +418,7 @@ def work(args: argparse.Namespace) -> int:
         engine_lanes=wired.lanes,
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=wired.ticking(loop_tmux._tmux_tick),
-        # A single look still merges once in its cycle; the running loop leaves it to the timer.
-        merge_pass=merge_step if merge_timer is None else None,
+        merge_pass=merge_step,
         # The flow watch runs beside the blockage check each cycle and reports a
         # falling merge rate on the trace (t-GH-1147).
         blockage_check=flow_rate.watched(
@@ -577,41 +548,6 @@ def _groom_board(repo: str) -> GitHubAdapter:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
     return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-
-
-def loop_red_sweep(repo: str, on_event: Callable[[str, dict[str, object]], None]) -> RedPrSweep:
-    """The loop's red-PR sweep, wired over GitHub and the stall watch's memory."""
-
-    def board() -> GitHubAdapter:
-        return _groom_board(repo)
-
-    return RedPrSweep(
-        red_prs_on(board),
-        on_event,
-        # A draft whose issue a live delivery holds is left for it (issue #2196).
-        release=red_partials_released_on(board, delivery_running),
-        # A PR red only from main is brought up to date, not handed back (issue #2019).
-        from_main=red_from_main_on(board),
-        update=branch_update_on(board),
-        # A stall the watch opened for a red PR makes the sweep look at once (issue #2645).
-        stalls=lambda: stall_watch.open_stalls(datetime.now(UTC)),
-    )
-
-
-def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool]:
-    """The sweep's question, whether every failure of a red PR also failed on main (issue #2019)."""
-    return lambda _issue, pr: gateway().red_only_from_main(pr=pr)
-
-
-def branch_update_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], None]:
-    """The sweep's branch update; a refused one raises, so the PR is handed back (issue #2019)."""
-
-    def update(_issue: str, pr: str) -> None:
-        if not gateway().rebase_pr(pr=pr):
-            msg = f"GitHub refused to bring PR #{pr} up to date with main"
-            raise RuntimeError(msg)
-
-    return update
 
 
 def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
