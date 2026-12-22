@@ -1,0 +1,127 @@
+"""Tell the owner that a pull request waits for a review (issue #2679).
+
+On 22 December PR #2670 passed every check, but its risk class needed one
+review and nobody was told, so it stood still until a person found it by
+hand. The merge pass now writes ``merge.review_needed`` once per head commit,
+labels the pull request ``needs:human`` and comments which risk rule held it.
+
+The label goes off again once the reviews are there, so the pull request
+merges as before. Only a label this step put on is taken off; one the owner
+added stays (GIT-R29). What was asked is kept per pull request as
+``<head>:<mark>``, where the mark is one of the constants below.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from dev_org.core.labels import NEEDS_HUMAN_LABEL
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, MutableMapping
+
+    from dev_org.core.merge import PullRequest
+
+    Record = Callable[[str, dict[str, object], str], None]
+
+_LOG = logging.getLogger("dev_org.core.merge")
+
+#: The row is written, but the label is not on yet; the next pass tries again.
+TOLD = "told"
+#: This step put ``needs:human`` on.
+LABELLED = "labelled"
+#: The owner took the label off without a review; it is not put back on this head.
+LET_GO = "let-go"
+
+
+def ask_for_review(
+    asked: MutableMapping[str, str], gateway: object, pr: PullRequest, reason: str, record: Record
+) -> None:
+    """Write down that ``pr`` waits for a review and put it in the owner's needs view, once per head."""
+    head, _, mark = asked.get(pr.number, "").partition(":")
+    if not mark or head != pr.head_sha:
+        payload: dict[str, object] = {
+            "pr": pr.number,
+            "head": pr.head_sha,
+            "risk": pr.risk,
+            "rule": pr.risk_rule,
+            "reason": reason,
+        }
+        record("merge.review_needed", payload, f"PR #{pr.number} waits for a review: {reason}")
+        mark = TOLD
+    if mark != TOLD:
+        mark = LET_GO  # the label went on at this head and is gone again
+    elif _label(gateway, pr, reason):
+        mark = LABELLED
+    asked[pr.number] = f"{pr.head_sha}:{mark}"
+
+
+def lift_if_reviewed(
+    asked: MutableMapping[str, str],
+    gateway: object,
+    pr: PullRequest,
+    reviewed: Callable[[PullRequest], bool],
+    record: Record,
+) -> PullRequest:
+    """``pr`` without the label this step put on, once ``reviewed`` says its reviews are there.
+
+    A pull request also held by another rule of the pass, or whose label the
+    owner put on, comes back unchanged and stays held.
+    """
+    mark = asked.get(pr.number, "").partition(":")[2]
+    if not mark or not reviewed(pr):
+        return pr
+    if not pr.is_held:
+        del asked[pr.number]  # nothing left to take off; a later label is the owner's own
+        return pr
+    if mark != LABELLED or pr.held_by_rule or not _unlabel(gateway, pr):
+        return pr
+    del asked[pr.number]
+    record("merge.review_hold_lifted", {"pr": pr.number}, f"PR #{pr.number} has its review; hold taken off")
+    labels = frozenset(label for label in pr.labels if label.strip().lower() != NEEDS_HUMAN_LABEL)
+    return replace(pr, labels=labels, needs_human=False)
+
+
+def review_comment(pr: PullRequest, reason: str) -> str:
+    """The comment that says which risk rule held ``pr`` and what lets it go."""
+    rule = f"The rule that set the risk class: {pr.risk_rule}.\n\n" if pr.risk_rule else ""
+    return (
+        f"This pull request waits for a review: {reason}.\n\n"
+        f"{rule}"
+        "Approve it to let it merge: dev-org then takes "
+        f"`{NEEDS_HUMAN_LABEL}` off itself. Taking the label off by hand does not count as a review."
+    )
+
+
+def _label(gateway: object, pr: PullRequest, reason: str) -> bool:
+    """Put ``needs:human`` on with its comment; whether the label went on."""
+    add = getattr(gateway, "add_issue_label", None)
+    if not callable(add):
+        return False
+    try:
+        add(pr.number, NEEDS_HUMAN_LABEL)
+    except Exception as error:  # noqa: BLE001 - a refused label must not stop the pass
+        _LOG.warning("PR #%s could not be labelled for review: %s", pr.number, error)
+        return False
+    comment = getattr(gateway, "add_issue_comment", None)
+    if callable(comment):
+        # A lost comment must not repeat the ask; the label and the trace still tell.
+        with contextlib.suppress(Exception):
+            comment(pr.number, review_comment(pr, reason))
+    return True
+
+
+def _unlabel(gateway: object, pr: PullRequest) -> bool:
+    """Take ``needs:human`` off; whether it went off."""
+    remove = getattr(gateway, "remove_issue_label", None)
+    if not callable(remove):
+        return False
+    try:
+        remove(pr.number, NEEDS_HUMAN_LABEL)
+    except Exception as error:  # noqa: BLE001 - tried again on the next pass
+        _LOG.warning("the review hold of PR #%s could not be taken off: %s", pr.number, error)
+        return False
+    return True

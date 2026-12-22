@@ -23,6 +23,8 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from dev_org.core.merge import (
     MergeGateway,
     MergePolicy,
@@ -32,8 +34,11 @@ from dev_org.core.merge import (
     PullRequest,
     autonomous_classes_from_env,
     default_merge_policy,
+    make_merge_policy,
     pull_request_from_mapping,
 )
+from dev_org.gateway.service import GatewayService
+from dev_org.loop_wiring.merge_pass import loop_merge_snapshots
 
 #: A branch only dev-org's own record opens (delivery_branch's pattern).
 OWN_BRANCH = "devorg-t-GH-11-fix"
@@ -917,3 +922,158 @@ def test_a_pr_is_armed_without_the_up_to_date_rule() -> None:
     refused = service.evaluate(_pr(required_checks=False, strict_up_to_date=False))
     assert not refused.ok
     assert "required checks" in refused.reason
+
+
+# -- a PR that waits for a review says so (issue #2679) ------------------------
+
+GREEN = {"state": "clean", "failed_checks": []}
+
+
+class _ReviewBoard(_StatusGateway):
+    """GitHub as the loop reads it: one green PR whose changed path makes it high risk."""
+
+    def __init__(self, status: dict[str, object] | None = None) -> None:
+        super().__init__({"2670": status or GREEN})
+        self.labels: list[str] = []
+        self.reviews: list[dict[str, object]] = []
+        self.comments: list[str] = []
+        self.head = "head-1"
+
+    def branch_protection(self) -> dict[str, object]:
+        return {"required_checks": True, "strict": False}
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [
+            {
+                "number": 2670,
+                "branch": "devorg/2670-allow-list",
+                "author": "dev-org-app[bot]",
+                "labels": list(self.labels),
+                "head_sha": self.head,
+            }
+        ]
+
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]:  # noqa: ARG002 - called by name
+        return self.reviews
+
+    def pr_files(self, *, pr: str) -> list[str]:  # noqa: ARG002 - called by name
+        return ["tests/test_secret_scan.py"]
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.calls.append(("label", external_id))
+        self.labels.append(label)
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        self.calls.append(("unlabel", external_id))
+        self.labels.remove(label)
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id
+        self.comments.append(body)
+
+
+class _ReviewLoop:
+    """The loop's merge passes on one board: the real snapshots, gateway service and stored state."""
+
+    def __init__(self, board: _ReviewBoard, store: MergeStateStore) -> None:
+        self.board, self.store = board, store
+        self.events: list[tuple[str, dict[str, object]]] = []
+
+    def run(self, **extra: object) -> str:
+        """One pass, as after a restart; the action it answered."""
+        board = self.board
+        gateway = GatewayService(
+            board=board,  # type: ignore[arg-type] - the calls a merge pass makes
+            git=board,  # type: ignore[arg-type]
+            merge=board,  # type: ignore[arg-type]
+            policy=make_merge_policy(),
+            ownership=lambda: True,
+        )
+        service = MergeService(
+            gateway=gateway,
+            store=self.store,
+            on_event=lambda kind, payload: self.events.append((kind, payload)),
+        )
+        service.store.save(dataclasses.replace(service.state, shadow_rounds=0))  # type: ignore[union-attr]
+        snapshots = loop_merge_snapshots(board)  # type: ignore[arg-type]
+        return service.run_once([{**snapshot, **extra} for snapshot in snapshots]).action
+
+    def asked(self) -> list[dict[str, object]]:
+        """The payload of every ``merge.review_needed`` row."""
+        return [payload for kind, payload in self.events if kind == "merge.review_needed"]
+
+
+@pytest.fixture
+def review_loop(tmp_path) -> _ReviewLoop:
+    """The loop with one green, high-risk pull request nobody has reviewed."""
+    return _ReviewLoop(_ReviewBoard(), MergeStateStore(tmp_path / "merge.json"))
+
+
+def test_a_high_risk_pr_without_a_review_is_asked_about_once(review_loop: _ReviewLoop) -> None:
+    """Issue #2679: one row and one label for a PR nobody reviewed, and none on the next pass."""
+    assert review_loop.run() == "skip"
+    assert review_loop.run() == "skip"
+
+    (row,) = review_loop.asked()
+    assert (row["pr"], row["head"], row["risk"]) == ("2670", "head-1", "high")
+    assert "requires 1 review(s), and no review exists" in str(row["reason"])
+    assert review_loop.board.labels == ["needs:human"]
+    assert review_loop.board.read_calls("label") == ["2670"]
+
+
+def test_the_comment_names_the_risk_rule_that_held_the_pr(review_loop: _ReviewLoop) -> None:
+    """Issue #2679: the owner reads which rule asks for the review, once."""
+    review_loop.run()
+    review_loop.run()
+
+    (comment,) = review_loop.board.comments
+    assert "risk class high requires 1 review(s)" in comment
+    assert "the path `tests/test_secret_scan.py` contains `secret`" in comment
+
+
+def test_a_pr_held_for_a_review_is_merged_once_it_is_approved(review_loop: _ReviewLoop) -> None:
+    """Issue #2679: the approval takes off the label the pass put on, and the PR is armed."""
+    review_loop.run()
+    review_loop.board.reviews = [{"state": "APPROVED", "user": "owner"}]
+
+    assert review_loop.run() == "arm"
+    assert review_loop.board.labels == []
+    assert review_loop.board.read_calls("arm") == ["2670"]
+
+
+def test_an_approval_never_lifts_a_hold_the_pass_did_not_set(review_loop: _ReviewLoop) -> None:
+    """GIT-R29: the owner's own label, and another rule's hold, outlive the approval."""
+    review_loop.run()
+    review_loop.board.reviews = [{"state": "APPROVED", "user": "owner"}]
+    assert review_loop.run(needs_human=True) == "skip"  # the CI or view check still holds it
+    assert review_loop.board.labels == ["needs:human"]
+
+    review_loop.board.labels = []
+    assert review_loop.run() == "arm"
+    review_loop.board.labels = ["needs:human"]  # added by the owner, after the review
+    assert review_loop.run() == "skip"
+    assert review_loop.board.read_calls("unlabel") == []
+
+
+def test_a_label_the_owner_took_off_comes_back_only_for_a_new_head(review_loop: _ReviewLoop) -> None:
+    """Issue #2679: at most one ask per head commit; a new commit is asked about afresh."""
+    review_loop.run()
+    review_loop.board.labels = []
+    review_loop.run()
+    review_loop.run()
+    assert len(review_loop.asked()) == 1
+    assert review_loop.board.labels == []
+
+    review_loop.board.head = "head-2"
+    review_loop.run()
+    assert [row["head"] for row in review_loop.asked()] == ["head-1", "head-2"]
+    assert review_loop.board.labels == ["needs:human"]
+
+
+def test_a_red_pr_is_not_put_before_the_owner(tmp_path) -> None:
+    """Issue #2679: a PR with a failed check goes back to its engine first."""
+    board = _ReviewBoard({"state": "blocked", "failed_checks": ["tests"]})
+    loop = _ReviewLoop(board, MergeStateStore(tmp_path / "merge.json"))
+    loop.run()
+    assert loop.asked() == []
+    assert board.labels == []

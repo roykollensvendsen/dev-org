@@ -38,6 +38,8 @@ this folder (slice M1, issue #1637).
   a ready issue needs.
 - `conflict_resolve.py`: handing a pull request the merge pass cannot update
   on to the conflict step, or back to its engine with the hunks.
+- `review_ask.py`: telling the owner that a pull request waits for a review its
+  risk class needs, and taking that hold off once the review is there (issue #2679).
 
 ## What it may use
 

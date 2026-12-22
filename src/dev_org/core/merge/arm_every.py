@@ -22,6 +22,7 @@ from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.merge.conflict_give_up import RETURN_LIMIT, count_return, give_up_if_returned
 from dev_org.core.merge.conflict_release import release_if_blocking
 from dev_org.core.merge.conflict_resolve import ENGINE_STEP, NO_STEP, hand_on_any
+from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
@@ -120,6 +121,8 @@ class ArmEvery:
             return None
         if not decision.ok:
             walk.gated_out(pr, decision)
+            if decision.needs_review:
+                self._ask_review(pr, decision)
             return None
         status = self._merge_status(pr)
         if status is not None and status.stuck:
@@ -131,6 +134,12 @@ class ArmEvery:
             self._arm_one(pr, decision)
             walk.armed.append((pr, decision))
         return None
+
+    def _ask_review(self, pr: PullRequest, decision: MergeDecision) -> None:
+        """Tell the owner that ``pr`` waits for a review, unless it could not merge anyway (issue #2679)."""
+        status = self._merge_status(pr)
+        if status is None or not status.stuck:
+            ask_for_review(self.state.review_asked, self.gateway, pr, decision.reason, self._record)
 
     def _updated(self, pr: PullRequest, walk: _Walk, *, behind: bool) -> bool:
         """Bring ``pr`` up to date on main when it needs it; hand it on when that is refused."""

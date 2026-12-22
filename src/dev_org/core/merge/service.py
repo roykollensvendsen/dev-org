@@ -31,6 +31,7 @@ from dev_org.core.merge.model import (
     default_merge_policy,
 )
 from dev_org.core.merge.partial_release import PartialRelease
+from dev_org.core.merge.review_ask import lift_if_reviewed
 from dev_org.core.merge_pass import StallWatch, retry_superseded
 
 _LOG = logging.getLogger("dev_org.core.merge")
@@ -102,7 +103,7 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         """The serialized body of one pass."""
         if not self.state.enabled:
             return MergeDecision("disabled", "automatic merging is switched off")
-        open_prs = self._gather_open_prs(prs)
+        open_prs = [self._lift_review_hold(pr) for pr in self._gather_open_prs(prs)]
         main_sha = self._main_sha(open_prs)
 
         # A PR armed by an earlier pass is in flight: it is tended, and while it
@@ -125,6 +126,13 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
         open_prs = [pr for pr in map(_coerce_pr, raw_prs) if not pr.merged]
         return drop_dead_drafts(self.gateway, open_prs, self._record)
+
+    def _lift_review_hold(self, pr: PullRequest) -> PullRequest:
+        """``pr`` let go from the hold this service put on it, once its reviews are there (issue #2679)."""
+        asked = self.state.review_asked
+        return lift_if_reviewed(
+            asked, self.gateway, pr, lambda p: self._gate_reviews(p) is None, self._record
+        )
 
     def _main_moved(self, main_sha: str | None) -> bool:
         """Whether main moved since the last pass saw it."""

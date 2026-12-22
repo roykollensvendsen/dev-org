@@ -109,13 +109,12 @@ class Gates:
         )
         review_present = pr.review_present or pr.approvals > 0 or pr.blocking_findings > 0
         if required and not review_present:
-            return MergeDecision(
-                "skip", f"risk class {pr.risk} requires {required} review(s), and no review exists", pr.number
-            )
+            reason = f"risk class {pr.risk} requires {required} review(s), and no review exists"
+            return MergeDecision("skip", reason, pr.number, needs_review=True)
         if pr.approvals < required:
-            return MergeDecision(
-                "skip", f"risk class {pr.risk} requires {required} approval(s), has {pr.approvals}", pr.number
-            )
+            reason = f"risk class {pr.risk} requires {required} approval(s), has {pr.approvals}"
+            # A review that asks for changes goes back to the engine, so the owner is not asked.
+            return MergeDecision("skip", reason, pr.number, needs_review=not pr.blocking_findings)
         if review_present and pr.blocking_findings:
             reason = f"review has {pr.blocking_findings} blocking finding(s)"
             return MergeDecision("skip", STALE_REASON if pr.review_stale else reason, pr.number)
