@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from dev_org.agents.quality_python import complexity
+from dev_org.core import queue_insight
 from dev_org.core.queue_insight import QueueInsight
 from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
 from dev_org.state.store import InMemoryStore
@@ -144,3 +148,11 @@ def test_a_fresh_task_that_never_reported_says_so() -> None:
 
 def test_a_waiting_task_that_never_reported_lacks_no_measurement() -> None:
     assert _answer(_store("waiting", progress=False), minutes=5)["missing_measurements"] == []
+
+
+def test_no_function_explaining_a_delay_is_over_complexity_ten() -> None:
+    """The reasons, the missing measurements and the CI wait each stay a function of their own."""
+    tree = ast.parse(pathlib.Path(queue_insight.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"delay_reason", "_reasons", "_missing_measurements", "_pending_wait"} <= set(found)
+    assert {name: score for name, score in found.items() if score > 10} == {}
