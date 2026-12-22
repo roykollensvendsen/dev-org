@@ -18,3 +18,7 @@ uses = [
     "dev_org.core.spec_surface",
     "dev_org.core.verdicts",
 ]
+
+# Who looks after the issue splitter: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
