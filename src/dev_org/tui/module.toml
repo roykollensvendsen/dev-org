@@ -25,7 +25,9 @@ uses = [
 ]
 # The view's own tests (issue #2446): tests/test_tui_suite_time.py sums their
 # entries in .test_durations, holds them under a falling ceiling, aims at 60 s.
-tests = ["src/dev_org/tui/tests"]
+# The second entry keeps the folder's guide and rules true. CI runs both for a
+# pull request inside this folder (issue #2951, scripts/ci_changes.py).
+tests = ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
 # What the view offers others (MOD-R9, issue #1462); written down under contracts/.
 provides = [
     { contract = "view", version = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },

@@ -30,7 +30,7 @@ CEILING_SECONDS = 620.0
 
 
 def view_test_folders(module_file: Path = MODULE) -> list[str]:
-    """Return the test folders the view's module file lists."""
+    """Return the test folders and files the view's module file lists."""
     declared = tomllib.loads(module_file.read_text(encoding="utf-8"))
     return list(declared["module"]["tests"])
 
@@ -62,10 +62,10 @@ def over_limit_message(durations: dict[str, float], limit: float = LIMIT_SECONDS
 
 
 def test_the_module_file_lists_the_views_own_tests() -> None:
-    folders = view_test_folders()
-    assert folders == ["src/dev_org/tui/tests"]
-    for folder in folders:
-        assert (ROOT / folder).is_dir(), folder
+    named = view_test_folders()
+    assert named == ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
+    for path in named:
+        assert (ROOT / path).exists(), path
 
 
 def test_the_durations_file_knows_the_views_tests() -> None:
