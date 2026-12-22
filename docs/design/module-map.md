@@ -206,7 +206,7 @@ it names a `src/dev_org` path that is missing.
   `totals.py`, `defects.py` and `iteration_close.py`.
   `src/dev_org/core/proposals.py` still sits beside the folder.
 - **comments** sits in `src/dev_org/core/comments/`: `done.py`,
-  `guidance.py` and the shared sentence helpers in `__init__.py`.
+  `guidance.py` and the shared sentence helpers in `sentences.py`.
 - **voice** sits in `src/dev_org/voice/`, with the spoken phrasing in
   `src/dev_org/voice/say/` and the snapshot builders and `LookService` in
   `src/dev_org/voice/look/`.
