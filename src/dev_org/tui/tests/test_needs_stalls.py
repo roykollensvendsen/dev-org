@@ -117,6 +117,18 @@ def test_a_refresh_after_unstalled_drops_the_row_within_a_fifth_of_a_second(tmp_
     assert [row[1] for row in after.needs] == ["PR #1701"]
 
 
+def _rules_without_words(words: dict[str, str]) -> list[str]:
+    """Each rule the stall watch can open that ``words`` does not explain."""
+    return sorted({*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN} - set(words))
+
+
+def test_every_stall_rule_has_plain_words(monkeypatch: pytest.MonkeyPatch) -> None:
+    missing = _rules_without_words(needs.STALL_WHY)
+    assert not missing, f"add plain words to STALL_WHY in follow/needs.py for: {', '.join(missing)}"
+    monkeypatch.setitem(stall_watch.LIMITS, "a-new-rule", timedelta(0))
+    assert _rules_without_words(needs.STALL_WHY) == ["a-new-rule"]
+
+
 def test_every_rule_reads_in_plain_words_and_an_issue_links_to_its_page() -> None:
     assert set(needs.STALL_WHY) == {*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN}
     row = needs.stall_rows([{"rule": "new-rule", "subject": "PR #5", "age_minutes": 3}], project="dev-org")
