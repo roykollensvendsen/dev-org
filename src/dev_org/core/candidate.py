@@ -25,8 +25,9 @@ from dev_org.core.lifecycle import TaskLifecycle
 from dev_org.core.scheduler import Scheduler
 
 if TYPE_CHECKING:
+    from dev_org.core.lifecycle import LifecycleRecords
     from dev_org.state.models import Reservation, Task
-    from dev_org.state.store import Store
+    from dev_org.state.store import TaskStore
 
 
 @dataclass(frozen=True)
@@ -53,19 +54,24 @@ class CandidateEnvironment:
     (A43).
     """
 
-    def __init__(self, *, candidate_store: Store) -> None:
-        """Bind the candidate to its own store; identity is generated here."""
+    def __init__(self, *, candidate_store: LifecycleRecords) -> None:
+        """Bind the candidate to its own store; identity is generated here.
+
+        The candidate's scheduler reads only ready issues, so the records of
+        the lifecycle cover both.
+        """
         self.store = candidate_store
         self.candidate_worker_id = f"candidate-{uuid.uuid4().hex[:8]}"
         self.scheduler = Scheduler(store=candidate_store)
         self.lifecycle = TaskLifecycle(candidate_store)
         self._snapshot: CandidateSnapshot | None = None
 
-    def start(self, *, active_store: Store) -> CandidateSnapshot:
+    def start(self, *, active_store: TaskStore) -> CandidateSnapshot:
         """Read the active side once and return a frozen snapshot.
 
         This is the only moment the candidate sees the active store, and it
-        reads only ready task ids. After this call the candidate has no
+        reads only ready task ids. It asks for issues alone, so attempts,
+        reservations and events are not part of what it is given. After this call the candidate has no
         reference to the active store, so it cannot read or change active
         state (A43).
         """
