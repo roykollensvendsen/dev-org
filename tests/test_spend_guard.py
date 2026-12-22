@@ -177,6 +177,17 @@ def test_a_create_that_would_pass_the_cap_is_refused(journal: PostgresOperationJ
     assert _day_total(journal) == Decimal("1.0")
 
 
+def test_asking_for_room_under_the_cap_reads_and_never_holds(journal: PostgresOperationJournal) -> None:
+    """A dry run gets the answer a reservation would, and leaves no row behind."""
+    guard = _guard(journal)
+    _reserve(guard, "room-1", "0.6")
+    left = guard.room_left(backend="cathedral", rate_usd_per_hour=Decimal("0.4"), lifetime_s=3600)
+    assert left == Decimal("0.4")
+    with pytest.raises(SpendRefused, match=r"already reserved 0\.6 USD"):
+        guard.room_left(backend="cathedral", rate_usd_per_hour=Decimal("0.41"), lifetime_s=3600)
+    assert _day_total(journal) == Decimal("0.6")
+
+
 def test_the_same_key_twice_reserves_once(journal: PostgresOperationJournal) -> None:
     """A retried create resends its idempotency key; the reservation is not doubled."""
     guard = _guard(journal)

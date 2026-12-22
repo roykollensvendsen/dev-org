@@ -136,13 +136,23 @@ def admit(program: PinnedProgram, *, now: datetime) -> None:
     ``ProgramRefused`` with the reason.
     """
     verify_pinned(program)
-    if program.sign_in_expires_at is not None and now >= program.sign_in_expires_at:
+    verify_sign_in(program.sign_in_expires_at, now=now)
+    verify_policies(program.launch_policies)
+
+
+def verify_sign_in(expires_at: datetime | None, *, now: datetime) -> None:
+    """Refuse a sign-in whose last moment has passed."""
+    if expires_at is not None and now >= expires_at:
         msg = (
-            f"the TrajRL sign-in expired on {program.sign_in_expires_at.isoformat()} "
+            f"the TrajRL sign-in expired on {expires_at.isoformat()} "
             "and must be renewed by a person before any machine is driven"
         )
         raise ProgramRefused(msg)
-    if not program.launch_policies:
+
+
+def verify_policies(launch_policies: tuple[str, ...]) -> None:
+    """Refuse a run with no measured launch policy to confirm a boot against."""
+    if not launch_policies:
         msg = (
             "no TrajRL launch policy is measured, so a machine boot cannot be "
             "confirmed against one; a person must record a policy first"

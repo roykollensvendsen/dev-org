@@ -80,6 +80,14 @@ class Reservation:
         return f"{SPEND_OPERATION}-{self.key}"
 
 
+def _over_cap(backend: str, worst: Decimal, total: Decimal, cap: Decimal) -> SpendRefused:
+    """The refusal of a run whose worst cost would pass the day's cap."""
+    return SpendRefused(
+        f"a run on {backend} may cost up to {worst} USD, and today's paid runs have "
+        f"already reserved {total} USD of the {cap} USD cap in {CAP_SETTING}"
+    )
+
+
 class SpendGuard:
     """Reserve before a rented machine is made, settle after it has ended.
 
@@ -130,24 +138,11 @@ class SpendGuard:
                 f"not {rate_usd_per_hour} USD/h for {lifetime_s} s"
             )
             raise ValueError(msg)
-        if self._environ.get(GO_SWITCH, "") != "on":
-            msg = f"a run on {backend} costs money and stays off until {GO_SWITCH}=on is set"
-            raise SpendRefused(msg)
+        self._go(backend)
         cap = self._cap()
-        journal = self._journal
-        if not isinstance(journal, PostgresOperationJournal):
-            msg = (
-                f"a run on {backend} needs the PostgreSQL operations journal, so that every "
-                "process counts against the same cap; this one keeps the journal in memory"
-            )
-            raise SpendRefused(msg)
+        journal = self.shared_journal(backend)
         reserved = rate_usd_per_hour * lifetime_s / _SECONDS_PER_HOUR
-        reservation = Reservation(
-            key=key,
-            backend=backend,
-            day=self._now().astimezone(UTC).date().isoformat(),
-            reserved_usd=reserved,
-        )
+        reservation = Reservation(key=key, backend=backend, day=self._today(), reserved_usd=reserved)
         row: dict[str, object] = {
             "operation_key": reservation.operation_key,
             "actor": "spend-guard",
@@ -163,11 +158,7 @@ class SpendGuard:
         }
         stored, total = journal.reserve_within_cap(row, cap=cap)
         if stored is None:
-            msg = (
-                f"a run on {backend} may cost up to {reserved} USD, and today's paid runs have "
-                f"already reserved {total} USD of the {cap} USD cap in {CAP_SETTING}"
-            )
-            raise SpendRefused(msg)
+            raise _over_cap(backend, reserved, total, cap)
         kept = Reservation(
             key=key,
             backend=str(stored["backend"]),
@@ -182,6 +173,42 @@ class SpendGuard:
             )
             raise SpendRefused(msg)
         return kept
+
+    def room_left(self, *, backend: str, rate_usd_per_hour: Decimal, lifetime_s: int) -> Decimal:
+        """What today's cap has left before this run, or ``SpendRefused`` as ``reserve`` would.
+
+        It only reads, for a dry run: nothing is held, so another process may
+        still take the money before a real ``reserve`` does.
+        """
+        self._go(backend)
+        cap, today = self._cap(), self._today()
+        rows = self.shared_journal(backend).recorded(SPEND_OPERATION)
+        charges = [Decimal(str(row["charge_usd"])) for row in rows if row.get("day") == today]
+        total = sum(charges, Decimal(0))
+        worst = rate_usd_per_hour * lifetime_s / _SECONDS_PER_HOUR
+        if total + worst > cap:
+            raise _over_cap(backend, worst, total, cap)
+        return cap - total
+
+    def shared_journal(self, backend: str) -> PostgresOperationJournal:
+        """The journal every process counts in, or refuse one kept in memory."""
+        if not isinstance(self._journal, PostgresOperationJournal):
+            msg = (
+                f"a run on {backend} needs the PostgreSQL operations journal, so that every "
+                "process counts against the same cap; this one keeps the journal in memory"
+            )
+            raise SpendRefused(msg)
+        return self._journal
+
+    def _go(self, backend: str) -> None:
+        """Refuse unless paid runs are switched on."""
+        if self._environ.get(GO_SWITCH, "") != "on":
+            msg = f"a run on {backend} costs money and stays off until {GO_SWITCH}=on is set"
+            raise SpendRefused(msg)
+
+    def _today(self) -> str:
+        """The calendar day in UTC that a reservation counts in."""
+        return self._now().astimezone(UTC).date().isoformat()
 
     def settle(self, reservation: Reservation, cost_usd: Decimal | None) -> None:
         """Record what the machine cost once it has ended; ``None`` is unknown.
