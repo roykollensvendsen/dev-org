@@ -6,9 +6,10 @@ Completed, Paused or ended. A task has a stable ID; an execution attempt is
 one run; a reservation gives time-limited ownership with an ownership
 number and a fencing token.
 
-The lifecycle is deterministic and takes a ``Store`` and a clock, so the
-tests can run it against the in-memory store with a simulated clock and a
-simulated worker. Publishing and model calls are simulated here; the real
+The lifecycle is deterministic and takes the records it uses
+(``LifecycleRecords``, issue #2949) and a clock, so the tests can run it
+against the in-memory store with a simulated clock and a simulated worker.
+Publishing and model calls are simulated here; the real
 gateway and model access are later issues.
 """
 
@@ -19,7 +20,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from dev_org.core.junit_results import skip_reason
 from dev_org.core.labels import NEEDS_HUMAN_LABEL as LABEL_NEEDS_HUMAN
@@ -33,9 +34,7 @@ from dev_org.core.verdicts import (
     unreported_line,
 )
 from dev_org.state.models import Attempt, Event, Reservation, Task
-
-if TYPE_CHECKING:
-    from dev_org.state.store import Store
+from dev_org.state.store import AttemptStore, EventStore, ReservationStore, TaskStore
 
 #: Operational states from section 5.
 READY = "Ready"
@@ -271,6 +270,10 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
 
 
+class LifecycleRecords(TaskStore, AttemptStore, ReservationStore, EventStore, Protocol):
+    """The records a task's life is kept in: issues, attempts, reservations and events."""
+
+
 class TaskLifecycle:
     """Drive one task through its operational states.
 
@@ -279,8 +282,8 @@ class TaskLifecycle:
     test controls the moment each transition happens.
     """
 
-    def __init__(self, store: Store, clock: Clock = _utc_now) -> None:
-        """Bind the lifecycle to a store and a clock; the clock is injectable."""
+    def __init__(self, store: LifecycleRecords, clock: Clock = _utc_now) -> None:
+        """Bind the lifecycle to the records it uses and a clock; the clock is injectable."""
         self.store = store
         self.clock = clock
         self._ownership = itertools.count(1)

@@ -17,21 +17,25 @@ does not start a second continuation.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.lifecycle import WAITING
 from dev_org.state.models import Checkpoint, Event
+from dev_org.state.store import AttemptStore, EventStore
 
 if TYPE_CHECKING:
     from dev_org.agents.protocol import AgentAdapter
     from dev_org.core.lifecycle import TaskLifecycle
     from dev_org.gateway.service import GatewayService
     from dev_org.state.models import Task
-    from dev_org.state.store import Store
 
 
 class HandoverError(RuntimeError):
     """A handover was refused: the basis is incomplete or a duplicate."""
+
+
+class HandoverRecords(AttemptStore, EventStore, Protocol):
+    """The records a handover uses itself: attempts and events; the lifecycle keeps the rest."""
 
 
 class HandoverService:
@@ -43,8 +47,8 @@ class HandoverService:
     from the old engine's history.
     """
 
-    def __init__(self, *, lifecycle: TaskLifecycle, gateway: GatewayService, store: Store) -> None:
-        """Bind the handover service to the lifecycle, gateway, and store."""
+    def __init__(self, *, lifecycle: TaskLifecycle, gateway: GatewayService, store: HandoverRecords) -> None:
+        """Bind the handover service to the lifecycle, the gateway, and the records it uses."""
         self.lifecycle = lifecycle
         self.gateway = gateway
         self.store = store
@@ -131,4 +135,4 @@ def _validate_checkpoint(checkpoint: Checkpoint) -> None:
         raise HandoverError(msg)
 
 
-__all__ = ["HandoverError", "HandoverService"]
+__all__ = ["HandoverError", "HandoverRecords", "HandoverService"]
