@@ -22,3 +22,9 @@ uses = [
 provides = [
     { contract = "github-adapter", version = 1, form = "protocol", names = ["dev_org.gateway.github.GitHubAdapter", "dev_org.gateway.github.export_work_v1", "dev_org.gateway.github.rebase_taking_main"], file = "contracts/github-adapter.md" },
 ]
+
+# Who looks after this module, and whom a change here is given to (MOD-R8,
+# issue #2660): read by `dev-org who` and by every delivery's mandate.
+[maintainers]
+module_expert = "AGENTS.md"
+experts = ["experts/github-and-merge.md", "experts/testing.md"]
