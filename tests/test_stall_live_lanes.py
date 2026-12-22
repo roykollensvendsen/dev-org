@@ -9,6 +9,9 @@ through the merge pass the loop builds, with a trace and a fake board.
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -16,12 +19,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import settings
+from dev_org.agents.protocol import attempt_mark
 from dev_org.core import merge_pass as core_merge_pass
 from dev_org.core.stall import watch as stall_watch
 from dev_org.loop_wiring import merge_pass, stall_facts
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 NOW = datetime.now(UTC)
@@ -201,3 +205,58 @@ def test_the_reader_follows_a_growing_trace_and_leaves_out_ended_and_old_attempt
 
     trace.write_text(_started(1700), encoding="utf-8")  # rotated: shorter than before
     assert [a.issue for a in attempts.read(NOW)] == [1700]
+
+
+#: Issue #2760's trace excerpt: when each line happened before the stall was named, and the line.
+CLOSED_ATTEMPT = "a-t-GH-2723-7d51efd2d807"
+EXCERPT = [
+    (1341, {"event_type": "session.started", "task_id": "t-GH-2723", "attempt_id": CLOSED_ATTEMPT}),
+    (
+        445,
+        {
+            "event_type": "ci.handback_dropped",
+            "task_id": "",
+            "source": "dev-org-loop",
+            "payload": {
+                "pr": "2747",
+                "issue": "2723",
+                "reason": "PR #2747 is closed or merged, so issue #2723 no longer waits for it",
+            },
+        },
+    ),
+]
+
+
+@pytest.fixture
+def engine() -> Iterator[subprocess.Popen[bytes]]:
+    """A stand-in engine that carries the mark of the excerpt's attempt."""
+    sleep = shutil.which("sleep") or "sleep"
+    with subprocess.Popen([sleep, "60"], env=os.environ | attempt_mark(CLOSED_ATTEMPT)) as process:
+        yield process
+        process.kill()
+
+
+def test_issue_2723_trace_ends_the_attempt_before_it_stalls(
+    loop: Loop, engine: subprocess.Popen[bytes]
+) -> None:
+    """The first pass after the close ends the engine, so ten minutes later nothing has stalled."""
+    now = datetime.now(UTC)
+    lines = [
+        json.dumps(line | {"occurred_at": (now - timedelta(seconds=ago)).isoformat()})
+        for ago, line in EXCERPT
+    ]
+    loop.trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    loop.board.states["2723"] = "open"
+    loop.run()
+    assert engine.poll() is None  # an open issue's attempt is left to its work
+
+    loop.board.states["2723"] = "closed"
+    loop.run()
+    assert engine.wait(timeout=10) != 0
+    # the delivery writes its end once its engine is gone, as it does for any engine that died
+    with loop.trace.open("a", encoding="utf-8") as handle:
+        handle.write(_record("delivery.ended", 2723, now, CLOSED_ATTEMPT))
+    loop.ten_minutes_pass()
+    loop.run()
+    assert _named(loop.events, "flow.stalled") == []
+    assert stall_watch.open_stalls(now) == []

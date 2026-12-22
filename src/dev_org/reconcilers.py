@@ -9,7 +9,8 @@ state and repairs it:
 - branches with no open PR (a delivery branch that never got a PR);
 - worktrees with no live delivery (a git worktree not bound to a delivery);
 - engine processes with no owner (a leftover process/session no delivery);
-- a stale stop marker (a ``loop-stop`` marker that would stop the next loop).
+- a stale stop marker (a ``loop-stop`` marker that would stop the next loop);
+- an attempt whose issue closed while its engine worked (issue #2760).
 
 Every reconciler is a thin wrapper over an injected source, so tests run
 deterministically without a live store, git, or process tree.
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import pathlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -225,11 +226,52 @@ class StaleStopMarkerReconciler(Reconciler):
             pathlib.Path(leftover.id).unlink()
 
 
+class AttemptOnClosedIssueReconciler(Reconciler):
+    """End the engine of an attempt whose issue has closed (BOARD-R42, issue #2760).
+
+    ``lanes`` are the running attempts, each with its issue's state, as the
+    stall watch reads them; ``None`` means they could not be read, and then
+    nothing is ended. ``processes`` finds one attempt's engine processes and
+    ``kill`` ends one. The delivery then ends as after any engine that died,
+    and its commits stay on their branch. An attempt past its engine's turn
+    has no process left and ends by itself, so it is not listed.
+    """
+
+    kind = "attempt_on_closed_issue"
+
+    def __init__(
+        self,
+        *,
+        lanes: Sequence[Mapping[str, object]] | None,
+        processes: Callable[[str], list[int]],
+        kill: Callable[[int], None],
+    ) -> None:
+        """Bind the reconciler to one round's attempts and the process sources."""
+        self.lanes = lanes or ()
+        self.processes = processes
+        self.kill = kill
+
+    def list_leftover(self) -> list[Leftover]:
+        """Return every attempt whose engine still works on a closed issue."""
+        closed = [lane for lane in self.lanes if str(lane.get("issue_state") or "").lower() == "closed"]
+        return [
+            Leftover(kind=self.kind, id=str(lane["attempt"]), detail=f"issue #{lane['issue']} is closed")
+            for lane in closed
+            if self.processes(str(lane["attempt"]))
+        ]
+
+    def repair(self, leftover: Leftover) -> None:
+        """End the attempt's engine processes."""
+        for process_id in self.processes(leftover.id):
+            self.kill(process_id)
+
+
 def _path_exists(path: str) -> bool:
     return pathlib.Path(path).exists()
 
 
 __all__ = [
+    "AttemptOnClosedIssueReconciler",
     "BranchWithoutPrReconciler",
     "EngineWithoutOwnerReconciler",
     "StaleStopMarkerReconciler",
