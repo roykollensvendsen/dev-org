@@ -13,24 +13,24 @@ export path for the durable operation log. Four rules:
   cannot accept it), the affected new actions are stopped with a concrete
   reason, so a broken audit trail does not silently lose new work.
 
-The exporter reads events through the Store port and sends them through an
-injected callable, so it is testable without a live board and never names an
-adapter (ADR-DEV-012).
+The exporter reads issues and events through ``ExportRecords`` and sends the
+events through an injected callable, so it is testable without a live board
+and never names an adapter (ADR-DEV-012).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.state.models import Event as EventModel
+from dev_org.state.store import EventStore, TaskStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.state.models import Event
-    from dev_org.state.store import Store
 
 #: Event payload keys that must never be exported or persisted if their value
 #: matches a known secret. Redaction replaces the value, keeping the shape.
@@ -72,6 +72,10 @@ class ExportReport:
         }
 
 
+class ExportRecords(TaskStore, EventStore, Protocol):
+    """The records the export uses: the issues, and the events of each."""
+
+
 class LogExporter:
     """Export the durable event log without losing it or leaking secrets.
 
@@ -84,7 +88,7 @@ class LogExporter:
     def __init__(
         self,
         *,
-        store: Store,
+        store: ExportRecords,
         export: Callable[[dict[str, object]], None],
         secrets: frozenset[str] = frozenset(),
     ) -> None:
@@ -193,4 +197,4 @@ def _from_redacted(redacted: dict[str, object], original: Event) -> Event:
     )
 
 
-__all__ = ["ExportFailure", "ExportReport", "LogExporter"]
+__all__ = ["ExportFailure", "ExportRecords", "ExportReport", "LogExporter"]
