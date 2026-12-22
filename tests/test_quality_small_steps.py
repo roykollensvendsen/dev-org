@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from dev_org.agents.protocol import FileFacts
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
 from dev_org.core.quality.jobs import import_groups
 from dev_org.core.quality.profile import CLEAN, Profile, from_table
+
+#: The measured package, as ``dev-org quality`` measures it.
+PACKAGE = Path(__file__).parent.parent / "src" / "dev_org"
 
 BASE = Profile(
     name="base",
@@ -84,3 +91,11 @@ def test_imports_that_join_nothing() -> None:
         FileFacts(path="shop/raw.py", lines=1, functions=None, classes=None, imports=None),
     ]
     assert import_groups(facts) == [["shop/raw.py"], ["shop/user.py"], ["shop/web.py"]]
+
+
+def test_no_function_of_the_quality_module_is_too_complex() -> None:
+    """The module that grades the code keeps its own limit, measured as ``dev-org quality`` does."""
+    doc = quality.measure(PACKAGE, adapter=PythonAdapter())
+    (row,) = [m for m in doc["modules"] if m["module"] == "core.quality"]
+    assert row["functions"] > 0
+    assert row["complex"]["over_10"] == []
