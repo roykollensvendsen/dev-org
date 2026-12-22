@@ -18,6 +18,7 @@ tests = [
     "tests/test_log_exporter.py",
     "tests/test_pg_operations_split.py",
     "tests/test_pg_schema_setup.py",
+    "tests/test_pg_sessions_split.py",
     "tests/test_pg_store.py",
     "tests/test_pg_store_concurrent_setup.py",
     "tests/test_record.py",
