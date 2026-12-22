@@ -183,7 +183,10 @@ def _run_skipping(main: Coroutine[object, object, str]) -> str:
 
 @pytest.fixture
 def session_taking(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], ClaudeCodeAdapter]:
-    """The real adapter over a stand-in session that answers after the given number of seconds."""
+    """The real adapter over a stand-in session that answers after the given number of seconds.
+
+    Its answer reports any line about a cut diff it was given as a finding.
+    """
 
     def adapter(seconds: float) -> ClaudeCodeAdapter:
         class _SlowClient:
@@ -194,7 +197,9 @@ def session_taking(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], ClaudeC
 
             async def __aexit__(self, *_exc: object) -> None: ...
 
-            async def query(self, _prompt: str) -> None: ...
+            async def query(self, prompt: str) -> None:
+                notes = [line for line in prompt.split("\n") if line.startswith("[The diff is cut here")]
+                self.answer = json.dumps({"intent": ["New intent."], "findings": notes})
 
             async def receive_response(self) -> AsyncIterator[ResultMessage]:
                 await asyncio.sleep(seconds)
@@ -205,7 +210,7 @@ def session_taking(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], ClaudeC
                     is_error=False,
                     num_turns=1,
                     session_id="s-1",
-                    result='{"intent": ["New intent."]}',
+                    result=self.answer,
                 )
 
         monkeypatch.setattr(claude_code, "ClaudeSDKClient", _SlowClient)
@@ -217,23 +222,26 @@ def session_taking(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], ClaudeC
 
 def _review(engine: ReviewEngine) -> ReviewOutcome:
     events: list[dict[str, object]] = []
-    given = ReviewInput(issue="Board", diff="", commits={"a": "feat: board"}, body=BODY)
+    long_diff = "~" * (DIFF_LIMIT + 5)
+    given = ReviewInput(issue="Board", diff=long_diff, commits={"a": "feat: board"}, body=BODY)
     return review_delivery(engine, given, flags=_type_check, emit=events.append, where=WHERE)
 
 
 @pytest.mark.parametrize("seconds", [181, 419])
-def test_a_review_past_180_seconds_but_under_its_own_limit_is_kept(
+def test_a_review_past_180_seconds_is_kept_and_was_told_its_long_diff_is_cut(
     session_taking: Callable[[float], ClaudeCodeAdapter], seconds: float
 ) -> None:
     outcome = _review(session_taking(seconds))
     assert not outcome.missing
     assert "New intent." in outcome.body
+    assert f"5 of its {DIFF_LIMIT + 5} characters are left out" in outcome.comment
 
 
-def test_the_review_limit_is_420_seconds_and_other_turns_keep_180(
+def test_the_review_has_420_seconds_and_a_cut_diff_and_other_turns_keep_180(
     session_taking: Callable[[float], ClaudeCodeAdapter],
 ) -> None:
     assert (claude_code.REVIEW_TIMEOUT, claude_code.TURN_TIMEOUT) == (420, 180)
+    assert "characters are left out" in _review(session_taking(419)).comment
     assert _review(session_taking(421)).labels == [REVIEW_MISSING_LABEL]
     attempt = Attempt(id="a-1", task_id="t-1", engine_session_id="s-1")
     checkpoint = Checkpoint(id="c-1", attempt_id="a-1", task_id="t-1")
