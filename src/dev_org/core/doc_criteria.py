@@ -39,6 +39,21 @@ def _is_doc_file(token: str) -> bool:
     return token.lower().endswith(DOC_SUFFIXES) and " " not in token
 
 
+def _quoted_phrases(text: str) -> list[str]:
+    """Every phrase in quotation marks, in order, without the blank ones.
+
+    Each kind of quotation mark has its own group in the pattern and only one
+    of them matches, so joining the groups gives the phrase.
+    """
+    phrases = ("".join(groups).strip() for groups in _QUOTED.findall(text))
+    return [phrase for phrase in phrases if phrase]
+
+
+def _each_once(names: list[str]) -> tuple[str, ...]:
+    """The names in the order they first appear, without repeats."""
+    return tuple(dict.fromkeys(names))
+
+
 def doc_target(text: str) -> DocTarget | None:
     """The document and text a criterion names, or None for any other criterion.
 
@@ -46,18 +61,12 @@ def doc_target(text: str) -> DocTarget | None:
     phrase that is not itself a path, or a rule's name such as ``GIT-R14``.
     A criterion naming no document, or no text, is not a documentation one.
     """
-    files: list[str] = []
-    texts: list[str] = []
-    for match in _QUOTED.finditer(text):
-        phrase = next(group for group in match.groups() if group is not None).strip()
-        if not phrase:
-            continue
-        (files if _is_doc_file(phrase) else texts).append(phrase)
-    files.extend(name for name in _FILE.findall(text) if name not in files)
-    texts.extend(rule for rule in _RULE_NAME.findall(text) if rule not in texts)
+    quoted = _quoted_phrases(text)
+    files = _each_once([phrase for phrase in quoted if _is_doc_file(phrase)] + _FILE.findall(text))
+    texts = _each_once([phrase for phrase in quoted if not _is_doc_file(phrase)] + _RULE_NAME.findall(text))
     if not files or not texts:
         return None
-    return DocTarget(files=tuple(dict.fromkeys(files)), texts=tuple(dict.fromkeys(texts)))
+    return DocTarget(files=files, texts=texts)
 
 
 def added_lines(diff: str) -> str:
