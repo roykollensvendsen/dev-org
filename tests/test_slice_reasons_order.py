@@ -7,6 +7,11 @@ the rules can be split into smaller functions without a reader noticing.
 
 from __future__ import annotations
 
+import ast
+import pathlib
+
+from dev_org.agents.quality_python import complexity
+from dev_org.core import board as board_module
 from dev_org.core.board import BoardIssue, slice_reasons
 
 #: A body that earns every fault the parser can report at once.
@@ -131,3 +136,12 @@ def test_an_epic_and_a_ready_issue_keep_their_short_answers() -> None:
         dependencies={"16": "completed"},
     )
     assert slice_reasons(ready, [ready]) == []
+
+
+def test_the_board_rules_stay_in_small_steps() -> None:
+    """No function of the board rules is over complexity 10, and none switches a limit off."""
+    source = pathlib.Path(board_module.__file__).read_text(encoding="utf-8")
+    functions = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)]
+    assert "slice_reasons" in {node.name for node in functions}
+    assert {node.name: complexity(node) for node in functions if complexity(node) > 10} == {}
+    assert "noqa" not in source
