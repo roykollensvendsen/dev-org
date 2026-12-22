@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.commands import work
 from dev_org.core import red_pr_sweep
 from dev_org.core.ready_on_ci_round import WaitingDrafts
 from dev_org.core.red_pr_sweep import EVERY_S, SWEPT_EVENT, RedPrSweep
@@ -11,6 +13,8 @@ from dev_org.core.stall import watch as stall_watch
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 _RED = ("1458", "1474")
 
@@ -86,6 +90,28 @@ def test_a_stall_of_another_rule_causes_no_early_look(tmp_path: Path) -> None:
     rig.stalls = [_stall(stall_watch.GREEN_NOT_ARMED)]
     rig.call_after_a_minute()
     assert rig.reads == 1
+
+
+def test_the_work_loops_sweep_reads_the_stall_watch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC3: the sweep the work command builds looks early once the real stall watch opens a stall."""
+    red: list[tuple[str, str]] = []
+    monkeypatch.setattr(work, "red_prs_on", lambda _gateway: lambda: list(red))
+    monkeypatch.setattr(work, "red_partials_released_on", lambda _gateway, _running: list)
+    monkeypatch.setattr(work, "red_from_main_on", lambda _gateway: lambda _issue, _pr: False)
+    events: list[str] = []
+    sweep = work.loop_red_sweep("owner/repo", lambda name, _: events.append(name))
+    assert sweep() == []
+    red.append(_RED)
+    assert sweep() == []
+
+    broken = [stall_watch.Broken(stall_watch.RED_READY_PR, "PR #1474")]
+    opened = datetime.now(UTC)
+    for now in (opened - stall_watch.RED_READY_PR_LIMIT, opened):
+        stall_watch.tend(broken, now, "test", lambda *_: None)
+
+    assert sweep() == [_RED]
+    assert sweep() == []
+    assert events == [SWEPT_EVENT]
 
 
 def test_the_sweep_and_the_stall_watch_name_the_same_rule() -> None:
