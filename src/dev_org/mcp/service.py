@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
-    from dev_org.state.store import Store
+    from dev_org.service import EntryRecords
 
 
 class McpService:
@@ -41,7 +41,7 @@ class McpService:
     def __init__(
         self,
         *,
-        store: Store,
+        store: EntryRecords,
         policy: PolicyEngine,
         registry: ToolRegistry | None = None,
         run_view: Callable[[list[str]], str] | None = None,
