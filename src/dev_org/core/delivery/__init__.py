@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 from dev_org.core import attempt_count, draft_end, draft_retry, stranded_drafts
 from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import endings, on_main
+from dev_org.core.delivery import endings, on_main, stopped_note
 from dev_org.core.delivery.attempt import AttemptMixin
 from dev_org.core.delivery.checks import last_check_time_from as last_check_time_from
 from dev_org.core.delivery.checks import run_check as run_check
@@ -361,6 +361,7 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
         #: so ``delivery.ended`` says so in the same event (t-GH-851 AC1).
         self._draft_released = self._draft_kept = False
         self._ended_facts: dict[str, object] = {}  # a draft's failing tests and criteria (issue #1117)
+        self._delivery_branch = ""  # the issue's branch, once this attempt has named it (issue #2783)
         self._continued_pr: str | None = None  # the kept draft this attempt continues (issue #942)
 
     def _emit(self, record: dict[str, object]) -> None:
@@ -394,7 +395,11 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
             self._attempt_number, self._draft_released, self._draft_kept, self._ended_facts, ledger
         )
         ending = endings.Ending(reason, step or self._step, pr, draft, partial)
-        endings.emit_delivery_ended(run, ending, state)
+        failures = endings.emit_delivery_ended(run, ending, state)
+        # The last allowed failure asks the owner on the issue, once (BOARD-R23, issue #2783).
+        stopped_note.post_if_last(
+            run, self.gateway, ending, state, failures=failures, branch=self._delivery_branch
+        )
 
     def _count_prior_attempts(self, external_id: str, *, branch: str) -> int:
         """The attempt's number: every failed attempt on the issue since its last success, plus one.
@@ -524,7 +529,7 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
     def _prepare_claimed(self, issue: dict[str, object], task: Task, attempt: Attempt) -> str:
         """Make the workspace ready and note a kept draft; the branch, or a refusal ended at ``prepare``."""
         external_id = str(task.external_id)
-        branch = self._branch_for(task, issue)
+        branch = self._delivery_branch = self._branch_for(task, issue)
         # Aborted work is kept before any checkout (issue #1103); preserved work is reapplied (t-GH-459).
         try:
             # A retry whose PR merged or whose issue closed since the pick stops here (issue #2470).

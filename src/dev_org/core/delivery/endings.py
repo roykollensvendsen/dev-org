@@ -132,7 +132,7 @@ class Merge:
     event: dict[str, object] = field(default_factory=dict)
 
 
-def emit_delivery_ended(run: Run, ending: Ending, state: AttemptState) -> None:
+def emit_delivery_ended(run: Run, ending: Ending, state: AttemptState) -> int:
     """Write the one ``delivery.ended`` event of an attempt, best-effort.
 
     Every way a delivery can end -- a PR opened, a draft released or kept,
@@ -142,7 +142,8 @@ def emit_delivery_ended(run: Run, ending: Ending, state: AttemptState) -> None:
     or ``None`` when none was opened. A draft that this attempt closed
     (released, its work tagged) or kept open says so in the same event.
     Like every delivery event the write is best-effort: it never changes
-    the delivery.
+    the delivery. Returns the issue's failed attempts since its last success,
+    this one included; 0 when it was no failure or nothing keeps the count.
     """
     payload: dict[str, object] = {
         "issue": run.external_id,
@@ -159,11 +160,13 @@ def emit_delivery_ended(run: Run, ending: Ending, state: AttemptState) -> None:
         payload["draft_released"] = bool(state.draft_released)
         payload["draft_kept"] = bool(state.draft_kept)
         payload |= state.facts
+    failures = 0
     if state.ledger is not None:  # a ready PR resets the attempt ledger (#1139)
         facts = dict(state.facts)
         failed = ci_budget.failed(ending.reason, pr=ending.pr, draft=ending.draft, facts=facts)  # issue #1308
-        attempt_count.record_end(state.ledger, run.external_id, failed=failed)
+        failures = attempt_count.record_end(state.ledger, run.external_id, failed=failed)
     run.event("delivery.ended", payload)
+    return failures
 
 
 def release_partial(run: Run, gateway: DeliveryGateway, draft: Draft) -> str:
