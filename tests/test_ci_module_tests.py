@@ -1,0 +1,200 @@
+"""A pull request runs the tests of the modules it touches and of those that use them (issue #2951).
+
+ADR-DEV-036 says CI runs what a change touched. Each ``module.toml`` names the
+modules it uses and may name its tests. ``scripts/ci_changes.py`` turns the
+changed files into the tests to run, or into the whole suite when a file lies
+outside every module or an affected module names no tests.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+SCRIPT = ROOT / "scripts" / "ci_changes.py"
+WORKFLOW = (ROOT / ".github/workflows/checks.yml").read_text()
+_spec = importlib.util.spec_from_file_location("ci_changes", SCRIPT)  # scripts/ is not a package
+assert _spec is not None
+assert _spec.loader is not None
+_ci_changes = importlib.util.module_from_spec(_spec)
+sys.modules["ci_changes"] = _ci_changes  # a dataclass looks its module up by name
+_spec.loader.exec_module(_ci_changes)
+
+VIEW_FILES = ["src/dev_org/tui/app.py", "src/dev_org/tui/tests/test_top_snapshots.py"]
+VIEW_TESTS = "src/dev_org/tui/tests tests/test_tui_owns_its_folder.py"
+STATE_FILE = "src/dev_org/state/store.py"
+WHOLE_SUITE = {"code": "true", "docs": "false", "folders": "", "tests": ""}
+DECLARED = _ci_changes.read_modules()
+
+
+def _classify(*paths: str, event: str = "pull_request", modules: list[Any] | None = None) -> dict[str, str]:
+    outputs: dict[str, str] = _ci_changes.classify(paths, event, DECLARED if modules is None else modules)
+    return outputs
+
+
+def _job(key: str) -> str:
+    match = re.search(rf"^  {key}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", WORKFLOW, re.MULTILINE | re.DOTALL)
+    assert match, f"no `{key}` job in the workflow"
+    return match.group(1)
+
+
+def _module(root: Path, folder: str, uses: list[str], tests: list[str]) -> None:
+    """Write one declaration below a made-up checkout."""
+    home = root / "src" / "dev_org" / folder
+    home.mkdir(parents=True)
+    name = "dev_org." + folder.replace("/", ".")
+    (home / "module.toml").write_text(f'[module]\nname = "{name}"\nuses = {uses}\ntests = {tests}\n')
+
+
+@pytest.fixture
+def modules(tmp_path: Path) -> list[Any]:
+    """Five modules: `log` uses `state`, `report` uses `log` by contract, `log/deep` is a part of `log`."""
+    _module(tmp_path, "state", [], ["tests/test_state.py"])
+    _module(tmp_path, "log", ["dev_org.state.forms"], ["tests/test_log.py"])
+    _module(tmp_path, "log/deep", [], ["tests/test_deep.py"])
+    _module(tmp_path, "report", ["dev_org.log:journal@1"], ["tests/test_report.py"])
+    _module(tmp_path, "tui", [], ["src/dev_org/tui/tests"])
+    declared: list[Any] = _ci_changes.read_modules(tmp_path)
+    return declared
+
+
+def test_each_change_runs_its_modules_and_their_users_or_everything() -> None:
+    """The repository's own declarations, with a test named for each module that names none yet."""
+    named = [
+        module
+        if module.tests
+        else _ci_changes.Module(module.name, module.folder, module.uses, (module.name,))
+        for module in DECLARED
+    ]
+    view = _classify(*VIEW_FILES, modules=named)
+    assert view == {"code": "false", "docs": "false", "folders": "src/dev_org/tui", "tests": VIEW_TESTS}
+
+    state = _classify(STATE_FILE, modules=named)
+    users = {
+        module.name: set(module.tests)
+        for module in named
+        if any(use.startswith("dev_org.state") for use in module.uses)
+    }
+    assert {"dev_org.gateway", "dev_org.policy", "dev_org.tui"} <= set(users)
+    chosen = set(state["tests"].split())
+    assert state["code"] == "false"
+    assert "tests/test_store_contract.py" in chosen
+    for name, tests in users.items():
+        assert tests <= chosen, name
+    # core.tmux reaches the state only through core.log; core.comments never does.
+    assert "dev_org.core.tmux" in chosen
+    assert "dev_org.core.comments" not in chosen
+
+    assert _classify("src/dev_org/service.py", modules=named) == WHOLE_SUITE
+
+
+def test_a_module_used_through_others_runs_all_their_tests(modules: list[Any]) -> None:
+    result = _classify(STATE_FILE, modules=modules)
+    assert result["tests"] == "tests/test_log.py tests/test_report.py tests/test_state.py"
+    assert result["folders"] == "src/dev_org/log src/dev_org/report src/dev_org/state"
+
+
+def test_a_part_of_a_module_runs_the_tests_of_the_whole_and_its_users(modules: list[Any]) -> None:
+    result = _classify("src/dev_org/log/deep/x.py", modules=modules)
+    assert result["tests"] == "tests/test_deep.py tests/test_log.py tests/test_report.py"
+
+
+def test_a_pull_request_in_the_view_runs_only_its_tests_today() -> None:
+    assert _classify(*VIEW_FILES, "README.md") == {
+        "code": "false",
+        "docs": "true",
+        "folders": "src/dev_org/tui",
+        "tests": VIEW_TESTS,
+    }
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "src/dev_org/service.py",
+        "src/dev_org/tuikit.py",
+        "tests/test_x.py",
+        "pyproject.toml",
+        "scripts/ci_groups.py",
+        ".github/workflows/checks.yml",
+        "src/dev_org/tui/module.toml",
+    ],
+)
+def test_code_outside_every_module_or_a_changed_declaration_runs_the_whole_suite(other: str) -> None:
+    assert _classify(*VIEW_FILES, other) == WHOLE_SUITE
+
+
+def test_an_affected_module_without_named_tests_runs_the_whole_suite(tmp_path: Path) -> None:
+    _module(tmp_path, "state", [], ["tests/test_state.py"])
+    _module(tmp_path, "log", ["dev_org.state"], [])
+    declared = _ci_changes.read_modules(tmp_path)
+    assert _classify("src/dev_org/log/x.py", modules=declared) == WHOLE_SUITE
+    assert _classify(STATE_FILE, modules=declared) == WHOLE_SUITE
+
+
+def test_every_push_to_main_runs_the_whole_suite(modules: list[Any]) -> None:
+    assert _classify(*VIEW_FILES, event="push", modules=modules) == WHOLE_SUITE
+    for job in ("groups", "checks"):
+        assert "github.event_name == 'push'" in _job(job), job
+
+
+def test_a_change_to_documents_alone_runs_neither_groups_nor_module_tests() -> None:
+    assert _classify("README.md") == {"code": "false", "docs": "true", "folders": "", "tests": ""}
+
+
+def test_every_named_test_exists() -> None:
+    for module in DECLARED:
+        for test in module.tests:
+            assert (ROOT / test).exists(), f"{module.name} names {test}"
+
+
+def test_every_declaration_in_the_source_is_read() -> None:
+    names = {
+        tomllib.loads(file.read_text())["module"]["name"] for file in (ROOT / "src").rglob("module.toml")
+    }
+    assert {module.name for module in DECLARED} == names
+
+
+def test_the_workflow_runs_the_chosen_tests_and_waits_on_them() -> None:
+    changes = _job("changes")
+    for name in ("folders", "tests"):
+        assert f"{name}: ${{{{ steps.changed.outputs.{name} }}}}" in changes
+    assert 'python scripts/ci_changes.py "${{ github.event_name }}"' in changes
+    # A file moved out of an undeclared place must count at its old path.
+    assert "git diff --name-only --no-renames" in changes
+
+    job = _job("module-tests")
+    assert "if: needs.changes.outputs.tests != ''" in job
+    assert "MODULE_TESTS: ${{ needs.changes.outputs.tests }}" in job
+    assert "uv run pytest -q -p no:cacheprovider -n 4 $MODULE_TESTS" in job
+    # The stored records' tests need the database, or they fail under CI.
+    assert "DEVORG_TEST_PG_DSN" in job
+
+    final = _job("checks-final")
+    for refusal in ("module-tests.result == 'failure'", "module-tests.result == 'cancelled'"):
+        assert f"needs.{refusal}" in final
+    assert "needs.changes.result != 'success'" in final
+
+
+def test_the_script_prints_the_jobs_outputs() -> None:
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "pull_request"],
+        input="src/dev_org/tui/app.py\nREADME.md\n",
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.splitlines() == [
+        "code=false",
+        "docs=true",
+        "folders=src/dev_org/tui",
+        f"tests={VIEW_TESTS}",
+    ]

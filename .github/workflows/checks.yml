@@ -207,10 +207,11 @@ jobs:
     outputs:
       code: ${{ steps.changed.outputs.code }}
       docs: ${{ steps.changed.outputs.docs }}
-      # A pull request that changes code only inside the terminal view's
-      # leaf folder (ADR-DEV-036): the groups skip, and the aggregate job runs
-      # that folder's own tests beside the documentation tests.
-      tui: ${{ steps.changed.outputs.tui }}
+      # A pull request that changes code only inside declared modules
+      # (ADR-DEV-036): the groups skip, and `module-tests` checks these folders
+      # and runs these tests. Both are empty when the groups run.
+      folders: ${{ steps.changed.outputs.folders }}
+      tests: ${{ steps.changed.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,10 +236,11 @@ jobs:
             echo "docs=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The script sorts the files: `tui` is true only on a pull request
-          # whose code all lies in the terminal view's leaf folder; a push to
-          # main or any code elsewhere (the workflow included) sets `code`.
-          git diff --name-only "$range" \
+          # The script sorts the files: `tests` is filled only on a pull
+          # request whose code all lies in declared modules; a push to main or
+          # any code elsewhere (the workflow included) sets `code`. A moved
+          # file counts at its old path too, hence --no-renames.
+          git diff --name-only --no-renames "$range" \
             | python scripts/ci_changes.py "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   # A fixed list of groups goes stale as the suite grows, so the group count
@@ -440,6 +442,70 @@ jobs:
           fi
           xargs uv run pytest -q -p no:cacheprovider < "$RUNNER_TEMP/contract-tests.txt"
 
+  # A pull request whose code all lies inside declared modules skips the groups
+  # (ADR-DEV-036, MOD-R4): this job runs the lint, types and named tests of
+  # those modules and of every module that uses them. scripts/ci_changes.py
+  # chooses them from each `module.toml`, and leaves both lists empty when the
+  # full groups must run. The push to main after the merge still runs the full
+  # groups, so a miss here shows as a red main within minutes.
+  module-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.tests != ''
+    services:
+      # The same disposable database as the group jobs above.
+      postgres:
+        # Pulled through Google's public mirror of Docker Hub's official
+        # images: on 16 December 2026 Docker Hub answered GitHub's runners
+        # with 429 Too Many Requests and every test job failed in setup.
+        # The image is the same official postgres:16.
+        image: mirror.gcr.io/library/postgres:16
+        env:
+          POSTGRES_PASSWORD: devorg
+          POSTGRES_DB: devorg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+      - name: Let the backup tests use the service's own pg_dump
+        # tests/test_backup.py runs pg_dump/pg_restore inside the database
+        # container so the tools match the server version. The service
+        # container is the only postgres:16 container on this runner; without
+        # its name the backup tests would skip even though the database is up.
+        run: |
+          name=$(docker ps --filter "ancestor=mirror.gcr.io/library/postgres:16" --format '{{.Names}}' | head -n 1)
+          if [ -z "$name" ]; then
+            echo "::error::the postgres:16 service container was not found"
+            exit 1
+          fi
+          echo "DEVORG_PG_CONTAINER=$name" >> "$GITHUB_ENV"
+      - name: The affected modules' own checks and tests pass
+        # The two lists are space-separated paths from the committed
+        # module.toml files, so the shell splits them on purpose. They pass
+        # through env, not into the script's text.
+        env:
+          MODULE_FOLDERS: ${{ needs.changes.outputs.folders }}
+          MODULE_TESTS: ${{ needs.changes.outputs.tests }}
+          DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres password=devorg
+        run: |
+          uv run ruff check $MODULE_FOLDERS
+          uv run ruff format --check $MODULE_FOLDERS
+          uv run mypy $MODULE_FOLDERS
+          uv run pytest -q -p no:cacheprovider -n 4 $MODULE_TESTS
+
   # The aggregate gate: branch protection and the night watch wait on this one
   # name, so a change is admitted only when every group ran and passed. It
   # fails whenever a group failed or was cancelled, which is exactly what a
@@ -450,7 +516,7 @@ jobs:
     name: checks (3.14)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [changes, groups, checks, architecture, contracts]
+    needs: [changes, groups, checks, architecture, contracts, module-tests]
     # Downloading the coverage artifacts each group uploaded needs read on
     # actions; the top-level permission grants only contents read.
     permissions:
@@ -466,10 +532,11 @@ jobs:
         # so a failure there cannot slip through under a skipped `checks`
         # matrix. The docs-only skip of the planning job is the one accepted
         # skip, exactly as it is for the group jobs. The contract job runs only
-        # on a pull request, so its skip on a push to main is accepted too.
-        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || needs.architecture.result != 'success' || needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled'
+        # on a pull request, so its skip on a push to main is accepted too. The
+        # `changes` job must succeed: without its answer nothing below it runs.
+        if: needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.groups.result == 'failure' || needs.groups.result == 'cancelled' || needs.architecture.result != 'success' || needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled' || needs.module-tests.result == 'failure' || needs.module-tests.result == 'cancelled' || needs.changes.result != 'success'
         run: |
-          echo "::error::a test group, the group planner, or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge"
+          echo "::error::the sorting of the changed files, a test group, the group planner, a module's tests or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge"
           exit 1
       # A docs-only change still must not smuggle in a letter English never
       # uses, and the few tests that read documents (README, AGENTS.md, the
@@ -496,22 +563,6 @@ jobs:
             tests/test_acceptance_references.py
         name: Documents stay English and the reading tests still pass
         if: needs.changes.outputs.code != 'true'
-      # A pull request whose code lies only in the terminal view's leaf folder
-      # skips the groups (ADR-DEV-036): nothing else imports that folder, so
-      # its lint, types and own tests, with the test that keeps it a leaf,
-      # cover what it can break. The push to main after the merge still runs
-      # the full groups, so a miss here shows as a red main within minutes.
-      - name: The terminal view's own checks and tests pass
-        if: needs.changes.outputs.tui == 'true'
-        run: |
-          uv run ruff check src/dev_org/tui
-          uv run ruff format --check src/dev_org/tui
-          uv run mypy src/dev_org/tui
-          uv run pytest -q -p no:cacheprovider -n 4 \
-            src/dev_org/tui \
-            tests/test_tui_owns_its_folder.py \
-            tests/test_architecture.py \
-            tests/test_manifest.py
       # On the code path the suite split among the group jobs could hide a test
       # that runs in no group (or two): every group passes while the aggregate
       # count shrinks. Each group re-collects only its own share, so no single
