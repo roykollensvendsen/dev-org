@@ -9,6 +9,7 @@ from dev_org import cli_shell, service
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
 
 
 def compare(args: argparse.Namespace) -> int:
@@ -34,7 +35,7 @@ def compare(args: argparse.Namespace) -> int:
     rows = service.WorkView(store=store).compare()
     read_at = datetime.now(UTC)
     if as_json:
-        hidden = sorted(set(hide) & {"volume", "priority", "wait", "complexity", "quality"})
+        hidden = sorted(_COLUMNS.keys() & set(hide))
         cli_shell.json_result(
             {
                 "schema": "dev-org.compare.v1",
@@ -55,9 +56,51 @@ def _hide_text(hide: object) -> str:
     return str(hide or "")
 
 
+def _volume(row: dict[str, object]) -> str:
+    return f"volume={row['volume']}"
+
+
+def _priority(row: dict[str, object]) -> str:
+    split = row["by_priority"]
+    counts = split if isinstance(split, dict) else dict.fromkeys(("P0", "P1", "P2"), "?")
+    return f"P0={counts['P0']} P1={counts['P1']} P2={counts['P2']}"
+
+
+def _wait(row: dict[str, object]) -> str:
+    wait = row["wait_seconds"]
+    return "wait=unknown" if wait is None else f"wait={wait}s"
+
+
+def _complexity(row: dict[str, object]) -> str:
+    files = row["files_per_issue"]
+    return "files/issue=unknown" if files is None else f"files/issue={files}"
+
+
+def _quality(row: dict[str, object]) -> str:
+    return f"done={row['completed']} fail/interrupt={row['failed_or_interrupted']}"
+
+
+# The columns ``--hide`` can name, in the order they are printed.
+_COLUMNS: dict[str, Callable[[dict[str, object]], str]] = {
+    "volume": _volume,
+    "priority": _priority,
+    "wait": _wait,
+    "complexity": _complexity,
+    "quality": _quality,
+}
+
+
+def _actor_line(row: dict[str, object], hidden: list[str]) -> str:
+    """One actor's line: who it is, then every column that is not hidden."""
+    roles = row["roles"]
+    roles_text = ",".join(roles) if isinstance(roles, list) else ""
+    shown = [column(row) for name, column in _COLUMNS.items() if name not in hidden]
+    return "  " + " | ".join([f"agent={row['agent_id']}", f"roles={roles_text}", *shown])
+
+
 def _render_human(rows: list[dict[str, object]], hide: str) -> None:
     """The human view: one line per actor, with the hidden set named."""
-    hidden = sorted(set(hide.split(",")) & {"volume", "priority", "wait", "complexity", "quality"})
+    hidden = sorted(_COLUMNS.keys() & set(hide.split(",")))
     if not rows:
         print("dev-org compare: no actors recorded yet.")  # noqa: T201
         return
@@ -66,24 +109,5 @@ def _render_human(rows: list[dict[str, object]], hide: str) -> None:
         header += " (hidden: " + ", ".join(hidden) + ")"
     print(header)  # noqa: T201
     for row in rows:
-        roles = row["roles"]
-        roles_text = ",".join(roles) if isinstance(roles, list) else ""
-        parts: list[str] = [f"agent={row['agent_id']}", f"roles={roles_text}"]
-        if "volume" not in hidden:
-            parts.append(f"volume={row['volume']}")
-        if "priority" not in hidden:
-            prio = row["by_priority"]
-            p0 = prio["P0"] if isinstance(prio, dict) else "?"
-            p1 = prio["P1"] if isinstance(prio, dict) else "?"
-            p2 = prio["P2"] if isinstance(prio, dict) else "?"
-            parts.append(f"P0={p0} P1={p1} P2={p2}")
-        if "wait" not in hidden:
-            wait = row["wait_seconds"]
-            parts.append(f"wait={wait}s" if wait is not None else "wait=unknown")
-        if "complexity" not in hidden:
-            files = row["files_per_issue"]
-            parts.append(f"files/issue={files}" if files is not None else "files/issue=unknown")
-        if "quality" not in hidden:
-            parts.append(f"done={row['completed']} fail/interrupt={row['failed_or_interrupted']}")
-        print(f"  {' | '.join(parts)}")  # noqa: T201
+        print(_actor_line(row, hidden))  # noqa: T201
     print(f"  basis: {rows[0]['basis']}")  # noqa: T201
