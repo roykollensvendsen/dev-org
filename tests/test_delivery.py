@@ -52,7 +52,7 @@ from dev_org.core.delivery.issue_text import issue_why as _why
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 from dev_org.core.workspace import rebase
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
-from dev_org.service import _read_trace_records
+from dev_org.service import read_trace_records
 from dev_org.state.models import Task
 
 
@@ -3537,7 +3537,7 @@ def test_the_health_view_renders_the_most_recent_refusals_next_step(
 
     now = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
 
-    refusal = health_mod.last_refusal(_read_trace_records(trace), now=now)
+    refusal = health_mod.last_refusal(read_trace_records(trace), now=now)
     assert refusal is not None
     assert "ENGY_API_KEY" in refusal.why
     about = health_mod.render(
@@ -3564,7 +3564,7 @@ def test_the_health_view_renders_the_most_recent_refusals_next_step(
     # screen.
     status_lines = status_mod._refusal_lines(  # noqa: SLF001 - the status view's refusal lines are the surface under test
         status_mod._View(now=now, width=80, ascii_marks=True),  # noqa: SLF001 - a plain status view for the test
-        records=_read_trace_records(trace),
+        records=read_trace_records(trace),
     )
     text = "\n".join(status_lines)
     assert "refused  #77:" in text

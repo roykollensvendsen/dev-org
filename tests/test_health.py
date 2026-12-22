@@ -606,7 +606,7 @@ def test_the_health_screen_answers_the_morning_model_question(monkeypatch, capsy
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr(health.service, "_read_trace_records", lambda _path: records)
+    monkeypatch.setattr(health.service, "read_trace_records", lambda _path: records)
     assert health.health(argparse.Namespace()) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[-2:] == [

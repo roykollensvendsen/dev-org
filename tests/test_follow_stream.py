@@ -41,7 +41,7 @@ def durable(pg_test_dsn: str | None) -> PostgresStore | None:
 
 
 def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_dsn: str | None) -> None:
-    """_durable_events reads the durable log, in insertion order."""
+    """durable_events reads the durable log, in insertion order."""
     assert pg_test_dsn is not None  # the fixture already skipped if None
     # Point the CLI's own DSN at the disposable database so the helper reads
     # the same isolated log the fixture wrote — not the operational one.
@@ -70,7 +70,7 @@ def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_d
         )
     )
 
-    events = cli._durable_events()  # noqa: SLF001 - direct helper test
+    events = cli.durable_events()
     assert events is not None
     assert [e.id for e in events] == ["ev-1", "ev-2"]  # in order, no task needed
 
@@ -78,4 +78,4 @@ def test_durable_events_returns_the_log_in_order(durable, monkeypatch, pg_test_d
 def test_durable_events_returns_none_when_unreachable(monkeypatch) -> None:
     """No durable log: the helper returns None so follow falls back honestly."""
     monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=1 dbname=x user=x")
-    assert cli._durable_events() is None  # noqa: SLF001 - direct helper test
+    assert cli.durable_events() is None

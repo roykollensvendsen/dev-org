@@ -74,7 +74,7 @@ def _trace_rows() -> list[dict[str, object]]:
     """
     store = service.InMemoryStore()
     trace = service.CONFIG_DIR / "follow.jsonl"
-    service._load_trace(trace, store)
+    service.load_trace(trace, store)
     return _WorkView(store=store, now=datetime.now(UTC)).snapshot()
 
 

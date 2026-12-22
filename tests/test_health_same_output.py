@@ -89,7 +89,7 @@ def _screen(monkeypatch, capsys) -> list[str]:
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: MERGE)
-    monkeypatch.setattr(health.service, "_read_trace_records", lambda _path: _records())
+    monkeypatch.setattr(health.service, "read_trace_records", lambda _path: _records())
     monkeypatch.setattr(cli_view, "view_width", lambda: 100)
     monkeypatch.setattr(cli_view, "ascii_marks", lambda: True)
     monkeypatch.setattr(cli_view, "colour_allowed", lambda: False)

@@ -118,7 +118,7 @@ def tmux(args: argparse.Namespace) -> int:
         return 1
     trace = service.CONFIG_DIR / "follow.jsonl"
     store = service.InMemoryStore()
-    loaded = follow_trace._load_trace(trace, store)
+    loaded = follow_trace.load_trace(trace, store)
     if not loaded:
         return _apply_without_trace() if args.apply else _nothing_in_flight()
     rows = service.WorkView(store=store).snapshot()

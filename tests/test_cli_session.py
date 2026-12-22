@@ -57,7 +57,7 @@ def _start_event(*, engine: str, project_id: str) -> Event:
 
 def test_an_engine_without_a_transcript_reports_unavailable(monkeypatch, capsys) -> None:
     """A second engine with no transcript surface is offline, not empty."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(engine="codex", project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="codex", project_id="p-1")])
 
     with pytest.raises(CliError) as refusal:
         cli.session(_args())
@@ -70,7 +70,7 @@ def test_an_engine_without_a_transcript_reports_unavailable(monkeypatch, capsys)
 
 def test_a_caller_outside_the_task_scope_is_denied(monkeypatch, capsys) -> None:
     """A caller whose project is outside the task's scope is refused."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
 
     with pytest.raises(CliError) as refusal:
         cli.session(_args(project_id="p-999"))
@@ -82,7 +82,7 @@ def test_a_caller_outside_the_task_scope_is_denied(monkeypatch, capsys) -> None:
 
 def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
     """Missing identity claims are refused by default, not guessed."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
 
     with pytest.raises(CliError) as refusal:
         cli.session(_args(actor_id="", project_id=""))
@@ -94,7 +94,7 @@ def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
 
 def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -> None:
     """A verified in-scope caller renders the transcript from the engine store."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
 
     class _Store:
         def session_exists(self, _session_id: str) -> bool:
@@ -121,7 +121,7 @@ def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, regardless of identity."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_events", lambda: None)
 
     code = cli.session(_args())
 
@@ -131,7 +131,7 @@ def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
 
 def test_a_typed_actor_without_an_issued_identity_is_not_allowed(monkeypatch, capsys) -> None:
     """A typed --actor with no issued token, or another actor's token, is refused (issue #271)."""
-    monkeypatch.setattr(steer, "_durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
     monkeypatch.delenv(issued_tokens.OPERATOR_ENV)
     with pytest.raises(CliError) as refusal:
         cli.session(_args())

@@ -72,7 +72,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
     monkeypatch.setattr(service, "_gate_privileged", double.gated.append)
     monkeypatch.setattr(service, "SessionSteer", lambda: double)
-    monkeypatch.setattr(steer, "_durable_events", lambda: double.events)
+    monkeypatch.setattr(steer, "durable_events", lambda: double.events)
     monkeypatch.setattr(steer, "_append_steer_event", double.evidence.append)
     return double
 
@@ -146,7 +146,7 @@ def test_the_mandate_is_checked_before_the_log_is_read(
         raise cli_errors.not_allowed(message, next_step="dev-org --help")
 
     monkeypatch.setattr(service, "_gate_privileged", refuse)
-    monkeypatch.setattr(steer, "_durable_events", lambda: read.append("log"))
+    monkeypatch.setattr(steer, "durable_events", lambda: read.append("log"))
 
     refusal = _refusal("no mandate for steer", "", "dev-org --help")
     assert _run(capsys) == (4, "", refusal)

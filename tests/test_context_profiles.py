@@ -189,7 +189,7 @@ def test_store_helpers_refuse_without_hub_credentials(monkeypatch: pytest.Monkey
     monkeypatch.setenv("DEVORG_SESSION_TOKEN", _SESSION["DEVORG_SESSION_TOKEN"])
     calls = _connect_spy(monkeypatch)
     assert cli._durable_store() is None  # noqa: SLF001
-    assert cli._durable_events() is None  # noqa: SLF001
+    assert cli.durable_events() is None
     assert follow_watch._durable_follow_batch(None) is None  # noqa: SLF001
     assert sinks_records.durable_event_sink() is None
     assert calls == [], "a session context opened a direct database connection"

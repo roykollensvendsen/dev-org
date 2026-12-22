@@ -67,7 +67,7 @@ def delivery_ending_evidence(
     size and is skipped, unless it ended on a dev-org step: that ending is
     kept, so a time-out read for the same issue is not made up (issue #2273).
     """
-    records = follow_trace._read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
+    records = follow_trace.read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[split_evidence.AttemptEnding]] = {}
     for record in records:
         external_id = str(record.get("external_id") or "").removeprefix("GH-")

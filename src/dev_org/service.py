@@ -75,8 +75,8 @@ from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
-from dev_org.follow.trace import _load_trace, _read_trace_records, _TraceTail
-from dev_org.follow.watch import _durable_events
+from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
+from dev_org.follow.watch import durable_events
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
 from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.clock import Clock
@@ -697,6 +697,7 @@ __all__ = [
     "KnowledgeProposal",
     "MessageChannel",
     "PostgresStore",
+    "RawTraceTail",
     "ScopeRefusedError",
     "SessionComms",
     "SessionHistory",
@@ -706,15 +707,14 @@ __all__ = [
     "TmuxSessions",
     "UnknownRoleError",
     "WorkView",
-    "_TraceTail",
-    "_durable_events",
-    "_load_trace",
-    "_read_trace_records",
     "board_stamp",
+    "durable_events",
     "eligible",
     "hub_credentialed",
+    "load_trace",
     "opencode_session_store",
     "psycopg",
+    "read_trace_records",
     "start_loop",
     "stop_loop",
     "transcript_entries",

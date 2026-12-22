@@ -150,7 +150,7 @@ def _trace_rows() -> list[audit_core.TraceRow]:
     answer.
     """
     store = service.InMemoryStore()
-    follow_trace._load_trace(service.CONFIG_DIR / "follow.jsonl", store)
+    follow_trace.load_trace(service.CONFIG_DIR / "follow.jsonl", store)
     rows = _WorkView(store=store, now=datetime.now(UTC)).snapshot()
     result: list[audit_core.TraceRow] = []
     for record in rows:

@@ -22,7 +22,7 @@ from dev_org.agents.protocol import DeliveryPartialError, ModelUnknownError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.delivery.endings import finalize_merged
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
-from dev_org.service import _read_trace_records
+from dev_org.service import read_trace_records
 from dev_org.sinks.loop_journal import journal_delivery_ended
 from dev_org.sinks.records import log_record_for as _log_record_for
 
@@ -398,7 +398,7 @@ def test_a_delivery_that_ends_before_the_runner_still_writes_the_event() -> None
     journal_delivery_ended("GH-99", "the shared checkout is gone")
 
     trace = service.CONFIG_DIR / "follow.jsonl"  # the patched config dir a test writes to
-    records = _read_trace_records(trace) if trace.exists() else []
+    records = read_trace_records(trace) if trace.exists() else []
     ended = [r for r in records if r.get("event_type") == "delivery.ended"]
     assert len(ended) == 1
     payload = ended[-1]["payload"]

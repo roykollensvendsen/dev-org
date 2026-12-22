@@ -11,7 +11,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.follow.trace import _load_trace
+from dev_org.follow.trace import load_trace
 from dev_org.follow.trace_tail import TraceTail
 from dev_org.state.store import InMemoryStore
 from dev_org.tui import real_world
@@ -65,7 +65,7 @@ def test_skips_after_the_end_leave_no_running_row(tmp_path: Path) -> None:
     assert tail.open == {}
 
     store = InMemoryStore()
-    _load_trace(trace, store)
+    load_trace(trace, store)
     attempts = store.attempts_for_task("t-GH-1516")
     assert attempts
     assert all(a.status == "completed" for a in attempts)
