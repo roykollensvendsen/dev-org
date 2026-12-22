@@ -5,9 +5,14 @@ as root: it makes an unprivileged user, starts the proxy, and runs the engine
 as that user on a clone of the sent bundle. The proxy holds the model key,
 which the engine's user cannot read, and adds it to each request it passes on
 to the model's host. The key is only ever named here by its path.
+
+A guard that the engine's Python programs load refuses a run of the whole test
+suite there, because dev-org runs it after the engine stops (issue #2995).
 """
 
 from __future__ import annotations
+
+from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
 
 #: Where each sent and returned file sits, below the machine's root home.
 KEY_FILE = "model.key"
@@ -60,8 +65,69 @@ class Proxy(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("127.0.0.1", 8377), Proxy).serve_forever()
 '''
 
+#: Python loads a file named ``sitecustomize`` before any program, so this sees every test run,
+#: whether it starts through ``uv run``, ``python -m`` or the environment's own script.
+_GUARD_RULE = f'''"""Refuse a run of the whole test suite; dev-org runs it after the engine stops."""
+RULE = {AFFECTED_TESTS_RULE!r}
+'''
+_GUARD_CHECK = '''
+import os, sys
+
+# Options whose next word is their value, never a test to run.
+VALUED = {"-c", "-k", "-m", "-o", "-p", "-W", "--basetemp", "--confcutdir", "--cov", "--cov-config"}
+VALUED |= {"--deselect", "--ignore", "--ignore-glob", "--junitxml", "--rootdir"}
+QUESTIONS = {"-h", "--help", "-V", "--version"}
+
+
+def program(words):
+    """The name of the program Python was asked to run, and its arguments."""
+    words = iter(words)
+    for word in words:
+        if word == "-m":
+            return next(words, ""), list(words)
+        if word in ("-W", "-X"):
+            next(words, None)
+        elif word == "-c" or not word.startswith("-"):
+            return os.path.basename(word), list(words)
+    return "", []
+
+
+def tests_named(arguments):
+    """The test files and folders among pytest's arguments, from the current folder."""
+    words = iter(arguments)
+    for word in words:
+        if word in VALUED:
+            next(words, None)
+        elif not word.startswith("-"):
+            path = word.split("::")[0]
+            if path.endswith(".py") or os.path.isdir(path):
+                yield os.path.relpath(path)
+
+
+def runs_everything(name, arguments):
+    if QUESTIONS.intersection(arguments):
+        return False
+    if name in ("dev-org", "dev_org"):
+        return arguments[:1] == ["check"]
+    if name not in ("pytest", "py.test"):
+        return False
+    named = set(tests_named(arguments))
+    return not named or bool(named & {".", "tests"})
+
+
+name, arguments = program(sys.orig_argv[1:])
+# A test that was let through may start such a run itself, on a small project of its own.
+if "DEV_ORG_TESTS_NAMED" not in os.environ:
+    if runs_everything(name, arguments):
+        print("refused:", RULE, file=sys.stderr, flush=True)
+        os._exit(2)
+    if name in ("pytest", "py.test"):
+        os.environ["DEV_ORG_TESTS_NAMED"] = "1"
+'''
+
 #: Arguments: the model, its provider, the provider's address, the engine's seconds.
-ROOM_SCRIPT = """#!/bin/bash
+ROOM_SCRIPT = (
+    """#!/bin/bash
 set -euo pipefail
 model=$1 provider=$2 upstream=$3 seconds=$4
 cd /root
@@ -126,9 +192,15 @@ as_agent git -C $home/work config user.email dev-org@localhost
 options='{"baseURL":"http://127.0.0.1:8377","apiKey":"held-by-the-proxy"}'
 printf '{"provider":{"%s":{"options":%s}},"permission":"allow"}' "$provider" "$options" >/tmp/opencode.json
 chmod 644 /tmp/opencode.json
+guard=$home/.dev-org-guard
+as_agent bash -c 'mkdir -p "$1" && cat >"$1/sitecustomize.py"' guard "$guard" <<'END_OF_GUARD'
+"""
+    + _GUARD_RULE
+    + _GUARD_CHECK
+    + """END_OF_GUARD
 # An engine that fails or runs out of time still has work worth keeping, so the script goes on.
 ended=0
-as_agent OPENCODE_CONFIG=/tmp/opencode.json timeout "$seconds" bash -c \\
+as_agent PYTHONPATH="$guard" OPENCODE_CONFIG=/tmp/opencode.json timeout "$seconds" bash -c \\
     'cd ~/work && exec opencode run --model "$1" "$(cat ~/mandate.md)" </dev/null' engine "$model" ||
     ended=$?
 work_git() { as_agent git -C $home/work -c core.hooksPath=/dev/null "$@"; }
@@ -151,6 +223,7 @@ pack_work || {
 as_agent cat $home/work/.devorg/report.json >report.json 2>/dev/null || echo '{}' >report.json
 exit "$ended"
 """
+)
 
 __all__ = [
     "KEY_FILE",
