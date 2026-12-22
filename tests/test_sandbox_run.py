@@ -581,3 +581,115 @@ def test_the_default_job_does_not_reach_for_the_network() -> None:
     # The room's network is closed, so the default test run must use what the
     # image already holds and fail at once, not wait on a download.
     assert "--offline" in shlex.split(sandbox_cmd.DEFAULT_COMMAND)
+
+
+# -- what the command says, how it exits and what it assumes (issue #2683) ----
+
+NOT_LOCAL = "no room was made and nothing runs locally instead."
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({}, {}, f"a run on fake costs money and stays off until {GO_SWITCH}=on is set"),
+        (
+            {},
+            {"provider": None},
+            f"a run on a rented room costs money and stays off until {GO_SWITCH}=on is set",
+        ),
+        (GO, {"provider": None}, "name the provider with --provider <name>"),
+        (GO, {"provider": "other"}, "no adapter for provider 'other' (adapters: fake)"),
+        (
+            {GO_SWITCH: "on"},
+            {},
+            f"a paid run needs a daily cap in dollars in {CAP_SETTING}; there is no default",
+        ),
+        (GO, {"lifetime": "soon"}, "invalid literal for int() with base 10: 'soon'"),
+        (GO, {"timeout": "soon"}, "invalid literal for int() with base 10: 'soon'"),
+        (GO, {"job_command": "echo 'open"}, "No closing quotation"),
+        (GO, {"result": "a/b.xml"}, "a result is a plain file name in the checkout, not 'a/b.xml'"),
+    ],
+    ids=[
+        "no-go",
+        "no-go-no-provider",
+        "no-provider",
+        "no-adapter",
+        "no-cap",
+        "lifetime",
+        "timeout",
+        "command",
+        "result",
+    ],
+)
+def test_a_refused_spend_or_a_wrong_value_prints_one_line_and_exits_1(
+    wired: tuple[_Sandbox, _Journal],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[dict[str, str], dict[str, str | None], str],
+) -> None:
+    environ, given, says = case
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+
+    code = sandbox_cmd.sandbox(_args(**given))
+
+    assert (code, capsys.readouterr().out) == (1, f"dev-org sandbox: {says}; {NOT_LOCAL}\n")
+    assert wired[0].specs == []
+
+
+def test_a_run_that_broke_prints_its_error_and_notes_and_exits_1(
+    wired: tuple[_Sandbox, _Journal],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def breaks(**_: object) -> JobResult:
+        error = SandboxError("the room went away")
+        error.add_note("the first note")
+        error.add_note("the second note")
+        raise error
+
+    for name, value in GO.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(sandbox_cmd, "run_job", breaks)
+
+    code = sandbox_cmd.sandbox(_args())
+
+    assert (code, capsys.readouterr().out) == (
+        1,
+        (
+            "dev-org sandbox: the run broke: SandboxError: the room went away; a room that was made was "
+            "told to end and its cost settled against the day's cap (an unknown cost keeps the "
+            "whole reservation counting); nothing runs locally instead.\n"
+            "  the first note\n"
+            "  the second note\n"
+        ),
+    )
+    assert wired[1].store.conn.closed  # type: ignore[attr-defined]
+
+
+def test_the_defaults_used_when_no_option_is_given(
+    wired: tuple[_Sandbox, _Journal],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    repo: Path,
+) -> None:
+    asked: list[dict[str, object]] = []
+
+    def records(**job: object) -> JobResult:
+        asked.append(job)
+        msg = "far enough"
+        raise SandboxError(msg)
+
+    monkeypatch.setenv(GO_SWITCH, "on")
+    monkeypatch.setattr(sandbox_cmd, "run_job", records)
+
+    assert sandbox_cmd.sandbox(_args(job_command=None, result=None)) == 1
+
+    assert "far enough" in capsys.readouterr().out
+    (job,) = asked
+    assert job["argv"] == ["uv", "run", "--offline", "pytest", "-q", "--junitxml=dev-org-results.xml"]
+    assert job["results"] == ["dev-org-results.xml"]
+    assert (job["lifetime_s"], job["timeout_s"]) == (2400, 1800)
+    assert (job["repo"], job["commit"], job["results_dir"]) == (repo, _head(repo), None)
+    assert (job["sandbox"], job["backend"], job["rate_usd_per_hour"]) == (wired[0], "fake", RATE)
+    assert (job["image"], job["size"]) == ("i", "s")
