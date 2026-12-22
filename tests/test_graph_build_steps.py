@@ -8,11 +8,14 @@ replaced by one that names each issue's state.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import graph as graph_module
 from dev_org.commands import status as status_module
 from dev_org.core.board import BoardIssue
@@ -135,3 +138,11 @@ def test_an_issue_that_waits_on_itself_is_a_circle_of_one() -> None:
         "issues": [_row(5, "circle", 5)],
         "circles": [{"members": [5, 5], "text": "#5 -> #5"}],
     }
+
+
+def test_no_function_behind_the_graph_command_passes_complexity_ten() -> None:
+    tree = ast.parse(pathlib.Path(graph_module.__file__).read_text(encoding="utf-8"))
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
+
+    assert "build" in {node.name for node in functions}
+    assert [(node.name, complexity(node)) for node in functions if complexity(node) > 10] == []

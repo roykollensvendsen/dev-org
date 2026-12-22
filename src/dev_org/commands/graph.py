@@ -111,25 +111,41 @@ def ordered(edges: Mapping[int, Iterable[int]], nodes: Iterable[int]) -> list[in
     return list(done)
 
 
-def build(issues: list[BoardIssue], store: Store | None) -> dict[str, Any]:
-    """The graph's facts: its issues in order, and its circles."""
+def _kept_graph(store: Store | None) -> DependencyGraph:
+    """The graph the store keeps, or an empty one when it keeps none."""
     # The graph is kept apart from the Store contract (GraphStore), so a log
-    # that does not keep it shows the board's links only.
+    # that does not keep it shows only the circles the board's links make.
     load = getattr(store, "load_dependency_graph", None)
-    kept = DependencyGraph.from_edges(load() if callable(load) else {})
-    board = DependencyGraph.from_issues(issues)
-    circles = find_circles(kept, board)
-    states = issue_states(issues, store)
-    for circle in circles:
-        for member in circle:
-            if member in states:
-                states[member] = CIRCLE
-    titles = {int(i.external_id): i.title for i in issues if i.external_id.isdigit()}
-    edges = {node: list(kept.edges.get(node, ())) for node in states}
+    return DependencyGraph.from_edges(load() if callable(load) else {})
+
+
+def _mark_circles(states: dict[int, str], circles: Iterable[tuple[int, ...]]) -> None:
+    """Give every open issue that is in a circle the circle state."""
+    for member in itertools.chain.from_iterable(circles):
+        if member in states:
+            states[member] = CIRCLE
+
+
+def _drawn_edges(
+    kept: DependencyGraph, nodes: Iterable[int], circles: Iterable[tuple[int, ...]]
+) -> dict[int, list[int]]:
+    """The links drawn from each open issue: the kept ones, then those that close a circle."""
+    edges = {node: list(kept.edges.get(node, ())) for node in nodes}
     for circle in circles:
         for source, target in itertools.pairwise(circle):
             if source in edges and target not in edges[source]:
                 edges[source].append(target)
+    return edges
+
+
+def build(issues: list[BoardIssue], store: Store | None) -> dict[str, Any]:
+    """The graph's facts: its issues in order, and its circles."""
+    kept = _kept_graph(store)
+    circles = find_circles(kept, DependencyGraph.from_issues(issues))
+    states = issue_states(issues, store)
+    _mark_circles(states, circles)
+    titles = {int(i.external_id): i.title for i in issues if i.external_id.isdigit()}
+    edges = _drawn_edges(kept, states, circles)
     rows = [
         {"issue": node, "title": titles[node], "state": states[node], "waits_on": edges[node]}
         for node in ordered(edges, sorted(states))
