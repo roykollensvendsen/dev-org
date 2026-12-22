@@ -114,10 +114,23 @@ class SandboxEngine:
             with tempfile.TemporaryDirectory(prefix="devorg-sandbox-") as scratch:
                 self._send_files(room, Path(scratch), mandate)
                 commit = self._run_in(room, here, Path(scratch), base=base, task_id=task.id)
-        finally:
-            self.sandbox.end(room)
+        except BaseException as failure:
+            self._end_after(room, failure)
+            raise
+        self.sandbox.end(room)
         git(here, "merge", "--ff-only", "--quiet", commit)
         return commit
+
+    def _end_after(self, room: str, failure: BaseException) -> None:
+        """End the room of a failed delivery; a failure to end it is named after the delivery's own."""
+        try:
+            self.sandbox.end(room)
+        except Exception as problem:
+            also = f"removing the machine {room} failed too: {problem}"
+            failure.add_note(also)
+            if isinstance(failure, Exception):  # anything else is a stop, and stays one
+                msg = f"{failure}; then {also}"
+                raise EngineError(msg) from problem
 
     def _send_files(self, room: str, scratch: Path, mandate: str) -> None:
         """Send the room's files in, always the mandate: an engine without it works blind."""

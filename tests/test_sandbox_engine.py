@@ -7,6 +7,7 @@ bundle it was sent, lets the test change the tree, and packs a bundle back.
 from __future__ import annotations
 
 import pathlib
+import re
 import subprocess
 import tempfile
 import time
@@ -26,7 +27,7 @@ from dev_org.agents.sandbox_engine import (
     SandboxTimes,
 )
 from dev_org.agents.sandbox_quarantine import QuarantineRefusedError
-from dev_org.core.delivery import DeliveryRunner, make_policy
+from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.providers.sandbox_io import ExecResult, FakeSandbox, SandboxSpec
 from dev_org.state.models import Attempt, Task
@@ -237,6 +238,44 @@ def test_an_engine_that_fails_in_the_sandbox_is_a_blockage(workspace: pathlib.Pa
     with pytest.raises(EngineError, match="boom"):
         _deliver(_engine(sandbox), workspace)
     assert sandbox.live(prefix="devorg-") == []
+
+
+class _StuckSandbox(FakeSandbox):
+    """A sandbox whose rooms cannot be ended."""
+
+    def end(self, resource_id: str) -> Decimal | None:
+        msg = f"rm {resource_id} refused: needs --yes"
+        raise RuntimeError(msg)
+
+
+def test_the_record_keeps_the_deliverys_own_failure_ahead_of_the_removals(workspace: pathlib.Path) -> None:
+    """Issue #2854: a refused removal replaced the reason the delivery stopped."""
+
+    def failing(files: dict[str, bytes], argv: Sequence[str], stdin: bytes) -> ExecResult:
+        del files, argv, stdin
+        return ExecResult(exit_code=2, timed_out=False, output_tail="boom")
+
+    events: list[dict[str, object]] = []
+    gateway = GatewayService(board=_Board(), git=_Git(), policy=make_policy(), journal=OperationJournal())
+    engine = _engine(_StuckSandbox(run=failing))
+    runner = DeliveryRunner(
+        workspace=workspace, gateway=gateway, engine=engine, engine_budget_s=30, event_sink=events.append
+    )
+    in_order = r"boom; then removing the machine fake-1 failed too: rm fake-1 refused: needs --yes"
+    with pytest.raises(DeliveryError, match=in_order):
+        runner.deliver(external_id="GH-347")
+    [recorded] = [event for event in events if event["event_type"] == "session.engine_error"]
+    assert re.search(in_order, str(recorded["payload"]))
+
+
+def test_a_stop_stays_a_stop_when_the_room_cannot_be_ended(workspace: pathlib.Path) -> None:
+    def stopped(files: dict[str, bytes], argv: Sequence[str], stdin: bytes) -> ExecResult:
+        del files, argv, stdin
+        raise SystemExit(143)
+
+    with pytest.raises(SystemExit) as ended:
+        _deliver(_engine(_StuckSandbox(run=stopped)), workspace)
+    assert "removing the machine fake-1 failed too" in ended.value.__notes__[0]
 
 
 # -- criterion 3 ----------------------------------------------------------------
