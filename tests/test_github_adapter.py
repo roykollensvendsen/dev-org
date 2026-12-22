@@ -337,6 +337,49 @@ def test_merge_pr_merges_by_rebase_with_no_merge_commit_and_deletes_the_branch(m
     assert command[1:7] == ["pr", "merge", "--rebase", "--delete-branch", "12", "--repo"]
 
 
+def _refusing_auto_merge(adapter, refusal: str) -> list[list[str]]:
+    """Make gh refuse to arm auto-merge with ``refusal``, and record every command."""
+    commands: list[list[str]] = []
+
+    def runner(args, env):
+        del env
+        commands.append(list(args)[1:])
+        return (1, "", refusal) if "--auto" in args else (0, "", "")
+
+    adapter._gh_runner = runner  # noqa: SLF001 - the test seam the adapter exposes
+    return commands
+
+
+def test_arming_a_pr_that_just_turned_clean_merges_it_at_once(monkeypatch):
+    """GitHub arms no PR that is clean already, so that PR is merged (issue #2881).
+
+    gh merges a PR it reads as clean without arming it, but GitHub may still
+    be working the state out when gh reads it, and call it clean a moment later.
+    """
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    commands = _refusing_auto_merge(
+        adapter, "GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)"
+    )
+
+    adapter.arm_auto_merge(pr="2869", actor="promotion-service", context={})
+
+    repo = ["2869", "--repo", adapter.repo]
+    assert commands == [["pr", "merge", "--auto", "--rebase", *repo], ["pr", "merge", "--rebase", *repo]]
+
+
+def test_any_other_refusal_to_arm_merges_nothing(monkeypatch):
+    """Only the clean state means nothing is left to wait for; every other refusal is raised."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    commands = _refusing_auto_merge(adapter, "GraphQL: Auto merge is not allowed for this repository")
+
+    with pytest.raises(RuntimeError, match="not allowed"):
+        adapter.arm_auto_merge(pr="2869", actor="promotion-service", context={})
+
+    assert len(commands) == 1
+
+
 def test_delete_remote_branch_calls_the_refs_endpoint(monkeypatch):
     """The merged branch's head is kept first, then deleted through gh's DELETE.
 
