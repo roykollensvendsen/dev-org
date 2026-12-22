@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from dev_org.core import ready_on_ci, ready_on_ci_round
 from dev_org.core.draft_promote import DRAFT_LABELS
 from dev_org.core.ready_on_ci import WAITING_ON_CI, WaitingDraft, look, waiting_reason
@@ -252,6 +254,26 @@ def test_a_moved_draft_turns_ready_once_ci_is_green_on_the_new_head(tmp_path: pa
     assert "checked by CI on def456" in github.body
     assert "abc123" not in github.body
     assert register.all() == ()
+
+
+@pytest.mark.parametrize(
+    ("now", "reason"),
+    [
+        ({"state": "closed"}, "closed"),
+        ({"state": "closed", "merged": True}, "merged"),
+        ({"draft": False}, "turned ready"),
+    ],
+)
+def test_a_draft_that_no_longer_waits_is_dropped_even_when_its_head_moved(
+    tmp_path: pathlib.Path, now: dict[str, object], reason: str
+) -> None:
+    github = MovingGitHub({"def456": {"tests": "success"}})
+    step, register, events = _round_on(tmp_path, github)
+    github.pull |= {"head": "def456"} | now
+    step()
+    assert register.all() == ()
+    assert events[-1] == (ready_on_ci.GONE_EVENT, {"pr": "1300", "head": "abc123", "reason": reason})
+    assert github.touched == set()
 
 
 def test_a_later_registration_is_not_moved_by_an_older_look(tmp_path: pathlib.Path) -> None:

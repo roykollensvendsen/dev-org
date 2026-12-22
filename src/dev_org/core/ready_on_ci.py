@@ -48,7 +48,7 @@ WAITING = "waiting"
 READY = "ready"
 KEPT_DRAFT = "kept_draft"
 REFUSED = "refused"
-#: The draft was closed or merged: nothing is left to judge (issue #1367).
+#: The draft was closed, merged or turned ready by someone else: nothing is left to judge (issue #1367).
 GONE = "gone"
 
 #: The event a look writes when it forgets a draft that is no longer waiting.
@@ -72,7 +72,7 @@ class PrHeads(Protocol):
     """What the look needs to tell a draft still waiting from one closed, merged or moved on."""
 
     def pr_head(self, *, pr: str) -> Mapping[str, object]:
-        """Return the pull request's ``state``, ``merged``, ``head`` commit, and whether it ``conflicts``."""
+        """Return its ``state``, ``merged``, ``head`` and ``draft``, and whether it ``conflicts``."""
         ...
 
 
@@ -195,11 +195,13 @@ def _now(gateway: object, draft: WaitingDraft) -> Mapping[str, object]:
 
 
 def _gone(now: Mapping[str, object]) -> str | None:
-    """Why the pull request no longer waits (merged or closed), or None while it does."""
+    """Why the pull request no longer waits (merged, closed or ready), or None while it does."""
     if now.get("merged"):
         return "merged"
     if str(now.get("state") or "open") != "open":
         return "closed"
+    if now.get("draft") is False:  # a gateway that does not say leaves the draft waiting
+        return "turned ready"
     return None
 
 
