@@ -1,0 +1,54 @@
+# The journal's event writers
+
+Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+
+## What it is for
+
+The loop, the deliveries and the merges tell what they do as events. This
+folder turns each event into a record and writes it where other parts read it.
+An event lost here is work that no screen shows.
+
+## What is here
+
+- `__init__.py`: the package's one-line description; it exports nothing.
+- `records.py`: opens the log store (`log_store`), translates an event for it
+  (`log_record_for`), and builds the writers: `delivery_event_sink` for all
+  three places, `log_store_writer` and `durable_event_sink` for one each.
+- `record_builders.py`: one small builder per event name, in the table
+  `RECORD_BUILDERS`; each makes the log page's record of that event.
+- `loop_journal.py`: the records of a refused delivery, a delivery that ended
+  before its pull request, and a shared checkout that was made again.
+
+## Where a record is written
+
+- **The follow trace**, `follow.jsonl` in the config folder: every event, as it
+  came. `dev-org follow`, `status` and `health` read it.
+- **The log store**, the folder `DEVORG_LOG_DIR` names or the default one: only
+  events with a builder, in the closed catalogue of `dev_org.core.log`.
+  `dev-org log` reads it.
+- **The durable store**, PostgreSQL: every event, but only on a machine with
+  the hub's credentials and a database that answers.
+
+`delivery_event_sink` writes to the trace first, and to the other two only when
+that worked. `loop_journal.py` never writes to the log store itself:
+`journal_loop_failed` writes to the trace alone, the others to the trace and
+the durable store.
+
+## Rules for a change
+
+- A failed write never stops the loop or the delivery: catch it here.
+- A builder leaves a field the event did not carry as null, and never guesses.
+  It returns `None` when the event lacks what its log line needs.
+- An event without a builder is silently left out of the log. To show a new
+  one, add its builder and a case in `tests/test_sinks_record_table.py`.
+
+## What it may use
+
+Only what `uses` in `module.toml` lists: the log's contract, the follow trace,
+the settings and the state layer. Never import the loop, the deliveries or
+`dev_org.service`; they call this folder.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../skills/dev-org-flow-diagnosis/SKILL.md)
