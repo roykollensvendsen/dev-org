@@ -12,22 +12,41 @@ how long the issue has been in its current state, and when the view's data
 was last updated. A row whose latest data is older than a freshness window
 is shown as stale, never current.
 
-The view reads events through the Store port, so when the durable store
-(issue #90) lands it reads the same authoritative log without a change.
+The view asks only for the task, attempt and event records it reads
+(``WorkRecords``, issue #2935). Every store that keeps those satisfies it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from dev_org.state.models import Attempt, Event, Task
-    from dev_org.state.store import Store
 
 #: A row whose newest data is older than this is "stale", not "in progress".
 STALE_AFTER = timedelta(minutes=30)
+
+
+class WorkRecords(Protocol):
+    """The records the work overview reads; it saves nothing."""
+
+    def get_task(self, task_id: str) -> Task | None:
+        """Return the task with that ID, or None if it is not stored."""
+        ...
+
+    def all_tasks(self) -> list[Task]:
+        """Return every task, in no guaranteed order."""
+        ...
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        """Return every attempt recorded for a task, oldest first."""
+        ...
+
+    def events_for_attempt(self, attempt_id: str) -> list[Event]:
+        """Return every event recorded for one attempt's run, in order."""
+        ...
 
 
 @dataclass
@@ -100,8 +119,8 @@ class WorkView:
     needs no change here — it only has to mark its own claims.
     """
 
-    def __init__(self, *, store: Store, now: datetime | None = None) -> None:
-        """Bind the view to the authoritative store and a clock (injectable)."""
+    def __init__(self, *, store: WorkRecords, now: datetime | None = None) -> None:
+        """Bind the view to the records it reads and a clock (injectable)."""
         self.store = store
         self._now = now or datetime.now(UTC)
 
@@ -377,4 +396,4 @@ def _text(payload: dict[str, object], key: str) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-__all__ = ["STALE_AFTER", "WorkView"]
+__all__ = ["STALE_AFTER", "WorkRecords", "WorkView"]
