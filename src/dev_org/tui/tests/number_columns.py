@@ -30,11 +30,14 @@ def read(svg: str) -> dict[int, str]:
 
 
 def number_columns(table: DataTable[Any]) -> dict[int, tuple[int, int]]:
-    """Each right-aligned column's index, with its place across the screen and its width."""
+    """Each number column's index, with its place across the screen and its width.
+
+    The label is right-aligned, or fills its column as the layer grid's numbers do.
+    """
     found = {}
     left = table.content_region.x
     for index, column in enumerate(table.ordered_columns):
-        if column.label.justify == "right":
+        if column.label.justify == "right" or column.label.cell_len == column.width:
             found[index] = (left + table.cell_padding, column.width)
         left += column.get_render_width(table)
     return found
@@ -52,7 +55,7 @@ def misplaced(svg: str, table: DataTable[Any]) -> list[str]:
     wrong = []
     for index, (left, width) in number_columns(table).items():
         for row, cell in enumerate(column_cells(table, index)):
-            if cell.justify != "right":  # the layer grid's names, in columns whose other cells are numbers
+            if cell.justify != "right" and cell.cell_len != width:  # a text, not a number
                 continue
             want = cell.plain[:width].rjust(width)
             got = lines.get(top + row, "").ljust(left + width)[left : left + width]
