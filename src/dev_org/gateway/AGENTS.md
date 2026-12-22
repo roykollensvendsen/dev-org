@@ -1,0 +1,59 @@
+# The board and pull request adapters
+
+Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+
+## What it is for
+
+Everything dev-org does to the outside world, such as moving an issue or opening
+a pull request, goes through this folder. The rest of dev-org asks through the
+contracts in `protocol.py` and never learns which service answers.
+
+## Files that reach a real service
+
+- `github/`: the GitHub adapter; read [its own guide](github/AGENTS.md) first.
+- `gh_run.py`: runs one `gh` command, GitHub's command line tool.
+- `board_read/reads.py`: the loop's reads of open issues and pull requests.
+- `board_read/expert_reads.py`: the line counts of the guides an issue names.
+- `dependency_reads.py`: the state of issues another issue depends on.
+- `github_sent_back.py`: whether a reviewer or a conflict sent a pull request back.
+- `github_ci_handback.py`: a pull request's failed checks, for the loop to act on.
+- `pr_ready.py`: takes a pull request out of draft and confirms it.
+- `pr_shots.py`: puts before and after pictures of the view on a pull request.
+- `conflict_hunks.py`: finds conflicting lines by a trial rebase in a scratch clone.
+- `scenario_board.py`: empties and fills a throwaway test project on GitHub.
+- `scenario_watch.py`: follows one issue of such a project to its merge.
+- `ssh_host.py`: runs a script on, or copies a file to, another machine.
+
+## Files that stand in for one
+
+- `board_dir.py`: a board kept as files, chosen by `DEVORG_BOARD_DIR`.
+- `github_dir.py`: pull requests and a remote as files, by `DEVORG_GITHUB_DIR`.
+- `engine_script.py`: a scripted engine, no model, by `DEVORG_ENGINE_SCRIPT`.
+- `clock.py`: the time; real unless `DEVORG_CLOCK` sets it.
+- `local.py`: a small board in local files, for work without a hosted board.
+- `redmine.py`: the Redmine adapter; its only client so far is held in memory.
+- `a2a.py`: outside agents; it records messages and opens no connection yet.
+
+## Files both kinds share
+
+- `protocol.py`, `scenario_contract.py`: the contracts, promised in `contracts/gateway.md`.
+- `service.py`: `GatewayService`, which asks the policy before it acts.
+- `migration.py`: moves issues between boards, with a preview first.
+- `__init__.py`, `board_read/__init__.py`: the folders' public names, if any.
+
+## Rules for a change
+
+- Publishing, opening and merging go through `GatewayService`, which asks the
+  policy first. Opening and arming a merge also check ownership and are journaled.
+- A changed contract changes every adapter that offers it, stand-ins included.
+- Take the `gh` runner as an argument (`GhRunner`); never import credentials.
+- Keep a branch's head under a tag before deleting it (`tests/test_nothing_lost.py`).
+
+## What it may use
+
+Only what `uses` in `module.toml` lists; `tests/test_architecture.py` checks it.
+
+## Skills it loads
+
+- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-fix-upward-import](../../../skills/dev-org-fix-upward-import/SKILL.md)

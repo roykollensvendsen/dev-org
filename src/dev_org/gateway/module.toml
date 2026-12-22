@@ -27,3 +27,9 @@ uses = [
 provides = [
     { contract = "gateway", version = 1, minor = 3, form = "protocol", names = ["dev_org.gateway.protocol", "dev_org.gateway.scenario_contract", "dev_org.gateway.local.LocalBoard", "dev_org.gateway.local.LocalBoardAdapter", "dev_org.gateway.dependency_reads.closed_dependency_states"], file = "contracts/gateway.md" },
 ]
+
+# Who looks after this module, and whom a change here is given to (MOD-R8,
+# issue #2959): read by `dev-org who` and by every delivery's mandate.
+[maintainers]
+module_expert = "AGENTS.md"
+experts = ["experts/github-and-merge.md", "experts/testing.md"]
