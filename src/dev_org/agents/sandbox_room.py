@@ -66,8 +66,30 @@ id agent >/dev/null 2>&1 || useradd -m -s /bin/bash agent
 home=/home/agent
 tools=$home/.opencode/bin:$home/.local/bin:/usr/bin:/bin
 as_agent() { runuser -u agent -- env -i HOME=$home PATH=$tools "$@"; }
-as_agent bash -c 'cd && curl -fsSL https://opencode.ai/install | bash' >/dev/null
-as_agent bash -c 'cd && curl -LsSf https://astral.sh/uv/install.sh | sh' >/dev/null
+# The last lines an installer wrote, without colours, blank lines and progress bars.
+last_lines() {
+    tr '\\r' '\\n' <"$1" | sed -e 's/\\x1b\\[[0-9;]*m//g' -e '/^[-#=O .0-9%[:space:]]*$/d' |
+        tail -n 10 | tail -c 1000
+}
+# Install the program $1 with the script at $2, run by the shell $3. A program that does not
+# answer afterwards is installed once more; then the setup stops and says why.
+install_program() {
+    local said=install-$1.log try installed answered
+    for try in 1 2; do
+        installed=0 answered=0
+        as_agent bash -o pipefail -c 'cd && curl -fsSL "$1" | "$2"' install "$2" "$3" \\
+            </dev/null >"$said" 2>&1 || installed=$?
+        as_agent bash -c 'cd && "$1" --version' check "$1" </dev/null >>"$said" 2>&1 || answered=$?
+        [ "$answered" -ne 0 ] || return 0
+        [ "$try" -eq 2 ] || sleep 5
+    done
+    echo "setup stopped: $1 does not answer --version after two installs" \\
+        "(installer exit $installed, --version exit $answered). The installer's last lines:"
+    last_lines "$said"
+    exit 1
+}
+install_program opencode https://opencode.ai/install bash
+install_program uv https://astral.sh/uv/install.sh sh
 setsid python3 proxy.py model.key "$upstream" </dev/null >/dev/null 2>&1 &
 proxy=$!
 trap 'kill $proxy 2>/dev/null || true' EXIT
