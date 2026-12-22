@@ -9,7 +9,9 @@ A blocking review is *stale* when it was made on an older commit than the
 pull request's head. For each such pull request this module marks the
 snapshot, so the merge gate names it as :data:`STALE_REASON`, and, once no
 required check has failed on the head, asks the reviewer for a new review
-through the gateway. Each reviewer is asked once per head commit.
+through the gateway. Each reviewer is asked once per head commit. A snapshot
+whose reviewers have all been asked says so as ``review_asked``, so the stall
+watch knows the pull request waits for a person (issue #3043).
 """
 
 from __future__ import annotations
@@ -65,7 +67,9 @@ def ask_again(
         snapshot["review_stale"] = True
         if not _ready_for_review(gateway, number):
             continue
-        fresh = _ask_once(gateway, number, [(number, head, name) for name in names], seen)
+        wanted = [(number, head, name) for name in names]
+        fresh = _ask_once(gateway, number, wanted, seen)
+        snapshot["review_asked"] = seen.issuperset(wanted)
         if fresh and record is not None:
             record("merge.review_asked_again", {"pr": number, "reviewers": fresh, "head_sha": head})
     return out
