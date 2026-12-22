@@ -121,31 +121,53 @@ def _overview_show(
     head: Sequence[str],
     blocks: dict[str, tuple[str, list[str]]],
     needs: tuple[str, list[str]] | None,
-    *,
-    dropped: frozenset[str],
-    needs_lines: list[str] | None = None,
 ) -> list[str]:
-    """The overview rows: the head, the blocks, and NEEDS YOU below a blank.
-
-    ``dropped`` names the blocks whose bodies give way (their headings stay).
-    ``needs_lines`` replaces the full needs body when NEEDS YOU itself is too
-    tall: it is the needs that fit and, when some are left out, their row
-    ``and N more: dev-org status`` standing in their place (TMUX-R13).
-    """
+    """The overview rows: the head, the blocks, and NEEDS YOU below a blank."""
     out = list(head)
     for name in OVERVIEW_BLOCK_ORDER:
-        if name not in blocks:
-            continue
-        heading, body = blocks[name]
-        out.append(heading)
-        if name not in dropped:
-            out.extend(body)
+        if name in blocks:
+            heading, body = blocks[name]
+            out.extend([heading, *body])
     if needs is not None:
-        heading, _body = needs
-        out.append("")
-        out.append(heading)
-        out.extend(needs_lines if needs_lines is not None else needs[1])
+        heading, body = needs
+        out.extend(["", heading, *body])
     return out
+
+
+def _shrink_blocks(blocks: dict[str, tuple[str, list[str]]], excess: int) -> dict[str, tuple[str, list[str]]]:
+    """The blocks after giving up at least ``excess`` rows, if they have them.
+
+    Whole bodies give way in ``OVERVIEW_SHRINK_ORDER`` and their headings
+    stay, until the view is no longer ``excess`` rows too tall (TMUX-R13).
+    """
+    shrunk = dict(blocks)
+    for name in OVERVIEW_SHRINK_ORDER:
+        if excess <= 0:
+            break
+        if name in shrunk:
+            heading, body = shrunk[name]
+            shrunk[name] = (heading, [])
+            excess -= len(body)
+    return shrunk
+
+
+def _needs_that_fit(body: Sequence[str], room: int) -> list[str]:
+    """The needs that fit in ``room`` rows, oldest first and never cut in two.
+
+    When some are left out, the last row counts them: ``and N more: dev-org
+    status`` (TMUX-R13). That row stands even when there is no room for it.
+    """
+    if len(body) <= max(room, 0):
+        return list(body)
+    items = _needs_items(body)
+    kept: list[str] = []
+    shown = 0
+    for item in items:
+        if len(kept) + len(item) + 1 > room:
+            break
+        kept.extend(item)
+        shown += 1
+    return [*kept, f"and {len(items) - shown} more: {OVERVIEW_MORE}"]
 
 
 def _overview_pad(lines: Sequence[str], height: int) -> list[str]:
@@ -173,36 +195,12 @@ def render_overview(lines: Sequence[str], *, height: int, read_at: datetime | No
     if read_at is not None:
         lines = _overview_with_seconds(lines, read_at)
     head, blocks, needs = _overview_sections(lines)
-    if not blocks and needs is None:
-        return _overview_pad(lines, height)
-    dropped: set[str] = set()
-    for name in OVERVIEW_SHRINK_ORDER:
-        if len(_overview_show(head, blocks, needs, dropped=frozenset(dropped))) <= height:
-            break
-        if name in blocks:
-            dropped.add(name)
-    if len(_overview_show(head, blocks, needs, dropped=frozenset(dropped))) <= height:
-        return _overview_pad(_overview_show(head, blocks, needs, dropped=frozenset(dropped)), height)
-    items = _needs_items(needs[1]) if needs is not None else []
-    keep = len(items)
-
-    def needs_tail(shown: int) -> list[str]:
-        kept = [line for item in items[:shown] for line in item]
-        more = len(items) - shown
-        if more:
-            kept.append(f"and {more} more: {OVERVIEW_MORE}")
-        return kept
-
-    while (
-        keep
-        and len(_overview_show(head, blocks, needs, dropped=frozenset(dropped), needs_lines=needs_tail(keep)))
-        > height
-    ):
-        keep -= 1
-    return _overview_pad(
-        _overview_show(head, blocks, needs, dropped=frozenset(dropped), needs_lines=needs_tail(keep)),
-        height,
-    )
+    blocks = _shrink_blocks(blocks, len(_overview_show(head, blocks, needs)) - height)
+    if needs is not None:
+        heading, body = needs
+        room = height - len(_overview_show(head, blocks, (heading, [])))
+        needs = (heading, _needs_that_fit(body, room))
+    return _overview_pad(_overview_show(head, blocks, needs), height)
 
 
 __all__ = [
