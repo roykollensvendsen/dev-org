@@ -24,6 +24,7 @@ from dev_org.core.work_view import STALE_AFTER, WorkView
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from dev_org.state.models import CiWaitCondition
     from dev_org.state.store import Store
 
 #: A clock the caller hands in: called with nothing, it returns the current time.
@@ -33,6 +34,40 @@ type Now = Callable[[], datetime]
 def _wall_clock() -> datetime:
     """The real time, the default when the caller gives no clock."""
     return datetime.now(UTC)
+
+
+def _pending_wait(wait: CiWaitCondition | None) -> dict[str, str] | None:
+    """The CI check the task still waits on, or None when there is none or it has answered."""
+    if wait is None or wait.resolved:
+        return None
+    return {"check_name": wait.check_name, "sha": wait.sha}
+
+
+def _reasons(row: dict[str, Any], wait: dict[str, str] | None) -> list[str]:
+    """Why the task has not advanced, in words: its status, its progress, then its CI wait."""
+    reasons = [f"status is {row['status']}"]
+    if row["status"] == "running":
+        reasons.append(_running_reason(row))
+    if wait is not None:
+        reasons.append(f"waiting on CI check {wait['check_name']} for sha {wait['sha']}")
+    return reasons
+
+
+def _running_reason(row: dict[str, Any]) -> str:
+    """What a running task is doing, as far as its last verified progress shows."""
+    if row["stale"]:
+        return "doing work, but its last verified progress is stale"
+    return f"working on it; last verified progress {row['last_verified_progress'] or 'not yet reported'}"
+
+
+def _missing_measurements(row: dict[str, Any]) -> list[str]:
+    """The measurements the answer lacks: a recent report, or any report at all."""
+    missing: list[str] = []
+    if row["status"] == "running" and row["stale"]:
+        missing.append("recent verified progress")
+    if row["last_verified_progress"] is None and row["status"] != "waiting":
+        missing.append("verified progress")
+    return missing
 
 
 class QueueInsight:
@@ -84,22 +119,7 @@ class QueueInsight:
 
         row = self._row(task_id)
         sources = [f"{e.event_type}:{e.id}" for e in self.store.events_for_task(task_id)]
-        wait = self.store.get_wait_condition(task_id)
-
-        reasons: list[str] = [f"status is {row['status']}"]
-        missing: list[str] = []
-
-        if row["status"] == "running" and row["stale"]:
-            reasons.append("doing work, but its last verified progress is stale")
-            missing.append("recent verified progress")
-        elif row["status"] == "running":
-            reasons.append(
-                f"working on it; last verified progress {row['last_verified_progress'] or 'not yet reported'}"
-            )
-        if wait is not None and not wait.resolved:
-            reasons.append(f"waiting on CI check {wait.check_name} for sha {wait.sha}")
-        if row["last_verified_progress"] is None and row["status"] != "waiting":
-            missing.append("verified progress")
+        wait = _pending_wait(self.store.get_wait_condition(task_id))
 
         return {
             "task_id": task_id,
@@ -107,22 +127,17 @@ class QueueInsight:
             "found": True,
             "status": row["status"],
             "priority": row["priority"],
-            "reason": "; ".join(reasons),
+            "reason": "; ".join(_reasons(row, wait)),
             "in_state_seconds": row["in_state_seconds"],
             "stale": row["stale"],
             "stale_after_seconds": int(STALE_AFTER.total_seconds()),
-            "wait": None
-            if wait is None or wait.resolved
-            else {
-                "check_name": wait.check_name,
-                "sha": wait.sha,
-            },
+            "wait": wait,
             "sources": sources,
             "time_range": {
                 "covered_from": task.created_at.isoformat(),
                 "updated_at": row["data_updated_at"],
             },
-            "missing_measurements": missing,
+            "missing_measurements": _missing_measurements(row),
             "last_verified_progress": row["last_verified_progress"],
             "progress_is_agent_reported": row["progress_is_agent_reported"],
         }
