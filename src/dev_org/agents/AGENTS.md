@@ -15,7 +15,8 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `registry.py`: where the engines a delivery can run on (OpenCode, scripted, Claude Code) register.
 - `engine_settings.py`: reads the chosen engine, its lanes and daily caps, and counts its attempts.
 - `engine_spend.py`: sums what the OpenCode deliveries spent today.
-- `claude_code.py`: the Claude Code adapter: its session, prompt, permissions and spending window.
+- `claude_code.py`: the Claude Code adapter: its session, prompt and permissions.
+- `claude_code_window.py`: its spending window: sums the last five hours' cost and refuses a delivery once the budget is spent.
 - `claude_code_stream.py`, `claude_model.py`: its transcript as events; the model it says it ran on.
 - `claude_stderr.py`: keeps its last error lines, so a failed run says why.
 - `credential_reads.py`: the rules for which paths and commands count as reading a secret file.

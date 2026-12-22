@@ -29,8 +29,7 @@ import shutil
 import subprocess
 import uuid
 from contextlib import suppress
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, Self
 
 from claude_agent_sdk import (
@@ -42,6 +41,7 @@ from claude_agent_sdk import (
 
 from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first
 from dev_org.agents.claude_code_stream import transcript_events
+from dev_org.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
 from dev_org.agents.claude_model import reported_model
 from dev_org.agents.claude_stderr import StderrTail
 from dev_org.agents.credential_guard import RefusalCounter
@@ -99,26 +99,6 @@ COURIER_PROMPT = (
 #: ``Read`` is; every other tool is allowed so the delivery never stops on a routine
 #: permission question (it works unattended, AC2).
 _READ_TOOLS = frozenset({"Read", "Glob", "Grep", "Bash"})
-
-#: The rolling window whose budget the settings name (t-GH-284, AC2). The operator's
-#: Claude Code subscription spends cost over time; a delivery refuses before it
-#: starts once the latest five-hour window's recorded cost reaches the settings'
-#: ``budget_per_window``. Fixed at five hours: the window itself is not a setting.
-CLAUDE_CODE_WINDOW = 5 * 60 * 60
-
-
-@dataclass
-class _WindowSpend:
-    """One delivery's measured cost, for the settings' five-hour window budget.
-
-    ``usd`` is what the session reported spending (``total_cost_usd``),
-    recorded against ``at`` (the moment the delivery ended). The adapter sums
-    these over the current five-hour window to refuse a delivery before it
-    starts once the window's budget is spent (t-GH-284, AC2).
-    """
-
-    at: datetime
-    usd: float
 
 
 class _DeliveryClient(Protocol):
@@ -375,7 +355,7 @@ class ClaudeCodeAdapter:
         Claude Code commits its own work; the turn runs unattended, refuses a
         credential read (t-GH-284), and records the window spend (section 4.1).
         """
-        self._refuse_if_window_spent()
+        self._window().refuse_if_spent()
         self.refusals = RefusalCounter(  # one count per delivery (t-GH-1144)
             self._reads_credential, trace_path=self.trace_path, task_id=task.id, attempt_id=attempt.id
         )
@@ -395,7 +375,7 @@ class ClaudeCodeAdapter:
             transcript = self._delivery_run(options, prompt, workspace=workspace)
         cost_usd, self._model = _reported_cost_usd(transcript), reported_model(transcript)
         self._reject_credential_read(transcript)
-        self._record_window_spend(cost_usd)
+        self._window().record(cost_usd)
         return self._delivery_head(workspace)
 
     def session_usage(self) -> object:
@@ -580,63 +560,11 @@ class ClaudeCodeAdapter:
             raise EngineError(msg)
         return head
 
-    # -- the settings' five-hour window budget (t-GH-284, AC2) ---------
-
-    def _refuse_if_window_spent(self) -> None:
-        """Refuse the delivery before it starts once the window's budget is spent.
-
-        When the settings name a ``budget_per_window``, dev-org sums the recorded
-        cost of the deliveries already run in the current ``window_s``; if that
-        reaches the budget there is nothing left of the operator's subscription to
-        spend, so the delivery is refused with a clear message instead of running on
-        overruns. No budget named means no cap: Claude Code runs as the settings allow.
-        """
-        if self.budget_per_window is None:
-            return
-        spent = sum(item.usd for item in self._window_spend())
-        if spent >= self.budget_per_window:
-            message = (
-                f"refused: the claude-code budget for this {self.window_s // 3600}-hour "
-                f"window is spent ({spent:.2f}/{self.budget_per_window:.2f} USD)"
-            )
-            raise EngineError(message)
-
-    def _window_spend(self) -> list[_WindowSpend]:
-        """The deliveries whose cost falls in the current window, with their cost."""
-        if self.spend_ledger is None:
-            return []
-        cutoff = self._now() - timedelta(seconds=self.window_s)
-        spends: list[_WindowSpend] = []
-        try:
-            lines = self.spend_ledger.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return []
-        for line in lines:
-            iso, _, usd = line.partition(" ")
-            try:
-                at = datetime.fromisoformat(iso)
-                value = float(usd)
-            except ValueError:
-                continue
-            if at >= cutoff:
-                spends.append(_WindowSpend(at=at, usd=value))
-        return spends
-
-    def _record_window_spend(self, usd: float) -> None:
-        """Record one delivery's measured cost against the current time (best-effort).
-
-        The cost is appended to the ledger so the next delivery in the same
-        ``window_s`` sees it. Best-effort: an unreadable ledger never fails the
-        delivery — it only means the window cap cannot be enforced from history.
-        """
-        if self.spend_ledger is None or usd <= 0:
-            return
-        try:
-            self.spend_ledger.parent.mkdir(parents=True, exist_ok=True)
-            with self.spend_ledger.open("a", encoding="utf-8") as handle:
-                handle.write(f"{self._now().isoformat()} {usd:.4f}\n")
-        except OSError:
-            return
+    def _window(self) -> SpendingWindow:
+        """The settings' five-hour window budget, read at the moment of use (t-GH-284, AC2)."""
+        return SpendingWindow(
+            budget=self.budget_per_window, ledger=self.spend_ledger, now=self._now, window_s=self.window_s
+        )
 
 
 def _reported_cost_usd(transcript: list[ResultMessage]) -> float:
