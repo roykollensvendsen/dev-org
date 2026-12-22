@@ -7,20 +7,20 @@ failure and the live trace are pinned through the real function.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import subprocess
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 from dev_org import service
+from dev_org.agents.quality_python import facts
 from dev_org.cli_errors import CliError, Exit
 from dev_org.commands import check
 from dev_org.state import trace_file
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 LINT = "uv run ruff check . && uv run ruff format --check ."
 TYPES = "uv run mypy src"
@@ -97,3 +97,14 @@ def test_a_failing_check_is_named_stops_the_rest_and_keeps_new_trace_rows(
     rows = [json.loads(line) for line in shell.trace.read_text(encoding="utf-8").splitlines()]
     assert rows == [{"before": 0}, {"during": 1}, {"during": 2}]
     assert list(tmp_path.glob("*.check-bak.*")) == []
+
+
+def test_the_check_command_stays_in_small_steps() -> None:
+    """No function is over complexity 10, and none has a body over 80 lines."""
+    source = Path(check.__file__).read_text(encoding="utf-8")
+    measured = facts(ast.parse(source), Path("commands/check.py"), "dev_org", len(source.splitlines()))
+    functions = measured.functions or ()
+
+    assert {"check", "_gates", "_trace_kept", "_run_gate"} <= {f.name for f in functions}
+    assert [(f.name, f.complexity) for f in functions if f.complexity > 10] == []
+    assert [(f.name, f.body_lines) for f in functions if f.body_lines > 80] == []

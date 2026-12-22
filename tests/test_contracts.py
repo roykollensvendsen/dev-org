@@ -136,7 +136,7 @@ def test_a_contract_change_is_labelled_and_names_every_consumer_with_its_tests(t
 def test_the_local_check_refuses_an_unraised_contract_against_the_base_ref() -> None:
     """``dev-org check`` carries the contract gate, and it passes on this branch against main."""
     root = Path(__file__).resolve().parent.parent
-    assert "gates.append(CONTRACT_GATE)" in inspect.getsource(check.check)
+    assert "gates.append(CONTRACT_GATE)" in inspect.getsource(check)
     result = subprocess.run(
         ["bash", "-c", check.CONTRACT_GATE], cwd=root, capture_output=True, text=True, check=False
     )
