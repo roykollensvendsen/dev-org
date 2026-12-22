@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org.gateway.github.shapes import is_dirty
+
 if TYPE_CHECKING:
     JSON = dict[str, Any]
 
@@ -37,7 +39,7 @@ class GitHubCiChecksMixin:
         return checks
 
     def pr_head(self, *, pr: str) -> dict[str, object]:
-        """Whether pull request ``pr`` is open, merged, which commit its head is, and its text."""
+        """Whether pull request ``pr`` is open, merged or in conflict, its head commit and its text."""
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         head = data.get("head")
         return {
@@ -45,4 +47,5 @@ class GitHubCiChecksMixin:
             "merged": bool(data.get("merged") or data.get("merged_at")),
             "head": str(head.get("sha") or "") if isinstance(head, dict) else "",
             "body": str(data.get("body") or ""),
+            "conflicts": is_dirty(data),
         }

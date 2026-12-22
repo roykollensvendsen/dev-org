@@ -68,7 +68,7 @@ class PrHeads(Protocol):
     """What the look needs to tell a draft still waiting from one closed, merged or moved on."""
 
     def pr_head(self, *, pr: str) -> Mapping[str, object]:
-        """Return the pull request's ``state``, whether it is ``merged``, and its ``head`` commit."""
+        """Return the pull request's ``state``, ``merged``, ``head`` commit, and whether it ``conflicts``."""
         ...
 
 
@@ -200,6 +200,12 @@ def _gone(now: Mapping[str, object], draft: WaitingDraft) -> str | None:
     if head and head != draft.head:
         return f"head moved to {head}"
     return None
+
+
+def in_conflict(gateway: object, draft: WaitingDraft) -> bool:
+    """Whether ``draft`` still waits on its head but conflicts with main, so CI never runs (issue #2920)."""
+    now = _now(gateway, draft)
+    return bool(now.get("conflicts")) and _gone(now, draft) is None
 
 
 def look(gateway: object, draft: WaitingDraft, emit: Callable[[str, dict[str, object]], None]) -> str:
