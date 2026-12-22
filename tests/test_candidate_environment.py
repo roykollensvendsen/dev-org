@@ -17,9 +17,11 @@ so any attempt to read or change active state is refused by construction.
 
 from __future__ import annotations
 
+from tests.test_narrow_store_lifecycle import _only
+
 from dev_org.core import CandidateEnvironment, TaskLifecycle
 from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, ReservationStore, TaskStore
 
 
 def make_task(task_id: str, *, kind: str = "production", priority: str = "P2") -> Task:
@@ -115,6 +117,32 @@ def test_the_candidate_cannot_change_the_active_queue():
     active_ready = active.ready_tasks("p-1")
     assert all(t.id != "t-cand" for t in active_ready)
     assert real_task.status == "In progress"
+
+
+class OnlyReadyTasks:
+    """An active side that offers the ready-task read and nothing else."""
+
+    def __init__(self, *ready: Task) -> None:
+        self._ready = list(ready)
+
+    def ready_tasks(self, project_id: str) -> list[Task]:
+        return [task for task in self._ready if task.project_id == project_id]
+
+
+def test_the_candidate_starts_on_an_active_side_with_only_the_ready_task_read():
+    kept = InMemoryStore()
+    own_records = _only(kept, TaskStore, AttemptStore, ReservationStore, EventStore)
+    env = CandidateEnvironment(candidate_store=own_records)
+
+    snapshot = env.start(active_store=OnlyReadyTasks(make_task("t-real")))
+
+    assert snapshot.active_ready_task_ids == ("t-real",)
+    # The candidate still does its own work, on the lifecycle's records alone.
+    candidate_task = make_task("t-cand", kind="production")
+    kept.save_task(candidate_task)
+    assert env.next_ready("p-1") == candidate_task
+    reservation = env.dispatch_candidate(candidate_task)
+    assert kept.get_reservation(reservation.attempt_id) == reservation
 
 
 # 3. Active version keeps ownership and completes (A43) ------------------
