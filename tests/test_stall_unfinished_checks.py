@@ -19,6 +19,7 @@ from dev_org.core import merge_pass as core_merge_pass
 from dev_org.core.board import BoardIssue, pick, slice_reasons
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.stall import watch as stall_watch
+from dev_org.follow import needs
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.service import GatewayService
 from dev_org.loop_wiring import merge_pass
@@ -235,6 +236,20 @@ def test_a_draft_held_or_unread_pull_request_is_never_named(loop: Loop, hub: dic
     loop.at(200, **vars(plain))
     loop.at(261)
     assert loop.ages() == [61]
+
+
+def test_the_owner_reads_the_stall_in_plain_words_until_the_checks_finish(loop: Loop) -> None:
+    """What the merge pass remembers is what the list of things that need the owner shows."""
+
+    def listed(minutes: int) -> list[tuple[str, str, str, int]]:
+        stalls = needs.read_open_stalls(START + timedelta(minutes=minutes), stall_watch.STATE_PATH)
+        return needs.stall_rows(stalls, project="shop")
+
+    loop.at(0)
+    loop.at(61)
+    assert listed(70) == [("shop", "PR #7", "stalled: a required check has not finished", 70)]
+    loop.at(72, checks=DONE)
+    assert listed(73) == []
 
 
 def test_a_failed_read_neither_ends_the_stall_nor_restarts_the_wait(loop: Loop) -> None:
