@@ -16,9 +16,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Protocol
 
 from dev_org.state.models import Event
-from dev_org.state.store import InMemoryStore, Store
+from dev_org.state.store import InMemoryStore
 
 #: The versioned A2A adapter protocol (A71).
 A2A_PROTOCOL = "dev-org.a2a.v1"
@@ -34,10 +35,18 @@ class AgentCard:
     capabilities: frozenset[str] = frozenset()
 
 
+class AgentMessageEvents(Protocol):
+    """The one write the adapter needs: adding to the event log."""
+
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log."""
+        ...
+
+
 class A2AAdapter:
     """Connect external agents through the versioned A2A adapter (A71)."""
 
-    def __init__(self, *, store: Store | None = None) -> None:
+    def __init__(self, *, store: AgentMessageEvents | None = None) -> None:
         """Bind the adapter to a store for its event log."""
         self.store = store or InMemoryStore()
         self._cards: dict[str, AgentCard] = {}
@@ -88,4 +97,4 @@ class A2AAdapter:
         )
 
 
-__all__ = ["A2A_PROTOCOL", "A2AAdapter", "AgentCard"]
+__all__ = ["A2A_PROTOCOL", "A2AAdapter", "AgentCard", "AgentMessageEvents"]

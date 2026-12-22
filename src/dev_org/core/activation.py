@@ -22,13 +22,20 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
     from dev_org.core.candidate import CandidateEnvironment
-    from dev_org.state.store import Store
+
+
+class ActivationEvents(Protocol):
+    """The one write activation needs: adding to the event log."""
+
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -74,8 +81,8 @@ class ActiveVersion:
 class ActivationService:
     """Activate a qualified candidate and roll it back without losing work."""
 
-    def __init__(self, *, store: Store) -> None:
-        """Bind the activation service to the durable store."""
+    def __init__(self, *, store: ActivationEvents) -> None:
+        """Bind the activation service to the durable event log."""
         self.store = store
         self._active: ActiveVersion | None = None
 
@@ -168,4 +175,10 @@ class ActivationRefusedError(RuntimeError):
     """Activation or rollback was refused: a gate is missing or nothing to restore."""
 
 
-__all__ = ["ActivationGates", "ActivationRefusedError", "ActivationService", "ActiveVersion"]
+__all__ = [
+    "ActivationEvents",
+    "ActivationGates",
+    "ActivationRefusedError",
+    "ActivationService",
+    "ActiveVersion",
+]
