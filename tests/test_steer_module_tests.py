@@ -20,6 +20,7 @@ OWN_TESTS = {
     "tests/test_access_levels.py",
     "tests/test_attempt_identity.py",
     "tests/test_steer.py",
+    "tests/test_steer_guide.py",
     "tests/test_steer_module_tests.py",
     "tests/test_steer_record_contracts.py",
     "tests/test_steer_session_record.py",
@@ -56,6 +57,12 @@ def test_a_steer_change_runs_only_the_named_tests() -> None:
     assert result["code"] == "false", "the whole suite would run"
     assert result["folders"] == "src/dev_org/steer"
     assert set(result["tests"].split()) == OWN_TESTS | COMMAND_TESTS
+
+
+def test_a_change_to_the_guide_alone_runs_the_guide_test() -> None:
+    result = classify(["src/dev_org/steer/AGENTS.md"], "pull_request", read_modules(ROOT))
+    assert result["code"] == "false", "the whole suite would run"
+    assert "tests/test_steer_guide.py" in result["tests"].split()
 
 
 def test_every_test_that_imports_steer_is_named() -> None:
