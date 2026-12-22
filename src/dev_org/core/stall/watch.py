@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core import ci_hold, green_draft, merge_pass
+from dev_org.core.branches import is_own_branch
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import relief as stall_relief
 from dev_org.state import forms
@@ -282,16 +283,24 @@ class PassFacts:
     now: datetime
 
 
+def _persons_own(snapshot: Mapping[str, object]) -> bool:
+    """Whether the PR is on a branch dev-org did not open; one that names no branch is not judged."""
+    branch = str(snapshot.get("branch") or "")
+    return bool(branch) and not is_own_branch(branch)
+
+
 def _green_unarmed(snapshot: Mapping[str, object]) -> bool:
     """Whether a green, mergeable, ready PR that nobody holds still waits without auto-merge.
 
     A PR whose reviewer was asked to look again waits for that person, so the
     merge gate rightly leaves it unarmed (issue #3043). One whose reviewer
-    could not be asked is still named: nobody knows it waits.
+    could not be asked is still named: nobody knows it waits. A person's own PR
+    is never armed by the gate (GIT-R22), so it is not named (issue #3122).
     """
     if _checks(snapshot) not in _GREEN or _conflicted(snapshot) or _is_draft(snapshot):
         return False
-    return not any((_held(snapshot), snapshot.get("auto_merge_armed"), snapshot.get("review_asked")))
+    waits = (_held(snapshot), snapshot.get("auto_merge_armed"), snapshot.get("review_asked"))
+    return not any((*waits, _persons_own(snapshot)))
 
 
 def _pr_verdicts(snapshot: Mapping[str, object]) -> list[Broken]:

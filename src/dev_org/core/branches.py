@@ -45,6 +45,17 @@ def is_delivery_branch(name: str) -> bool:
     return match is not None and 1 <= len(match.group(2)) <= SLUG_LIMIT
 
 
+def is_own_branch(name: str) -> bool:
+    """Whether a pull request's branch is one dev-org's own delivery opens (GIT-R22).
+
+    Every delivery branch, old form and new, starts with ``devorg``. Any other
+    branch is a person's work, so dev-org never merges a pull request on it,
+    and the stall watch never calls it forgotten. This is wider than
+    :func:`is_delivery_branch`, which guards pushes and deletes.
+    """
+    return name.startswith("devorg")
+
+
 def issue_number_from_branch(branch: str) -> str | None:
     """The issue number a dev-org delivery branch names, or None.
 
@@ -195,6 +206,7 @@ __all__ = [
     "branch_for_pick",
     "delivery_branch",
     "is_delivery_branch",
+    "is_own_branch",
     "issue_number_from_branch",
     "issue_slug",
     "keep_tag",

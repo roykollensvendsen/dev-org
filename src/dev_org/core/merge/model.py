@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
 from dev_org.core import green_draft
+from dev_org.core.branches import is_own_branch
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge import model_fields as fields
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
@@ -194,7 +195,7 @@ class PullRequest:
         delivery branch pattern), so a pull request on any other branch is a
         person's and must never be merged by dev-org.
         """
-        return _is_own_delivery_branch(self.branch)
+        return is_own_branch(self.branch)
 
     @property
     def is_draft(self) -> bool:
@@ -668,18 +669,6 @@ def _as_sequence(value: object) -> Sequence[object]:
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         return value
     return ()
-
-
-def _is_own_delivery_branch(branch: str) -> bool:
-    """Whether a branch is one dev-org's own delivery opens (GIT-R22).
-
-    A delivery branch names its issue with the ``devorg-`` prefix — the
-    pattern :func:`dev_org.core.branches.delivery_branch` and the board
-    grammar agree on, read here without importing the delivery runner. Any other
-    branch is a person's work, so a pull request on it must never be merged
-    under dev-org's identity.
-    """
-    return bool(branch) and str(branch).startswith("devorg")
 
 
 def _as_int(value: object, default: int) -> int:
