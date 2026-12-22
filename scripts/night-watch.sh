@@ -49,9 +49,8 @@ set -u
 
 #: Rig-local overrides (the rig's checkout, where PRs are cloned) live outside
 #: the repository, so updating the rig never drops them: each variable in this
-#: file wins over the defaults below, exactly like an environment variable.
-#: Its variables are exported, so a loop the watch starts sees them too (the
-#: per-class merge switch DEV_ORG_AUTONOMOUS_MERGE is one of them).
+#: file wins over the defaults below. The watch reads it here once, for itself;
+#: each loop it starts reads it again (read_loop_env, issue #3083).
 if [ -f "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}" ]; then
     set -a
     . "${NIGHT_WATCH_ENV:-$HOME/.config/dev-org/night-watch.env}"
@@ -1150,7 +1149,7 @@ run_pin_trial() {
     (cd "$DEV_ORG_HOME" \
         && git fetch -q origin main 2>>"$LOG" \
         && git reset -q --hard "$main") || return 1
-    (cd "$DEV_ORG_HOME" && timeout 900 env -u OPENAI_API_KEY uv run dev-org work --loop --max-cycles 1 --interval 0 >>"$LOG" 2>&1)
+    (cd "$DEV_ORG_HOME" || exit; read_loop_env; timeout 900 env -u OPENAI_API_KEY uv run dev-org work --loop --max-cycles 1 --interval 0 >>"$LOG" 2>&1)
     # Restore the rig to the pin regardless of the trial's outcome.
     (cd "$DEV_ORG_HOME" && git reset -q --hard "$(cat "$PIN_FILE" 2>/dev/null | tr -d '[:space:]')" 2>>"$LOG" || true)
     # The newest pr.opened the trial's delivery journaled, a bare number.
@@ -1193,6 +1192,7 @@ ensure_loop_healthy() {
 
 #: The loop's pid record, its kill and its end report (issue #2256).
 . "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || true
+. "$SCRIPT_DIR/night-watch-loop-env.sh" 2>/dev/null || read_loop_env() { log "loop settings not read again: night-watch-loop-env.sh is missing"; }
 
 start_loop() {
     log_old_loop_end
@@ -1208,7 +1208,7 @@ start_loop() {
     # code, once per RESTART_MIN_PERIOD, so the loop's own code watch stays off
     # (issue #1662: two restarters restarted it three times in 30 minutes).
     # The pid is recorded so a kill takes only this loop (issue #2256).
-    (cd "$DEV_ORG_HOME" || exit; exec env -u OPENAI_API_KEY DEVORG_RESTART_OWNER=night-watch nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null & record_loop_pid "$!")
+    (cd "$DEV_ORG_HOME" || exit; read_loop_env; exec env -u OPENAI_API_KEY DEVORG_RESTART_OWNER=night-watch nohup uv run dev-org work --loop --interval 60 >>"$LOG" 2>&1 </dev/null & record_loop_pid "$!")
     write_loop_code_state "started=$(git -C "$DEV_ORG_HOME" rev-parse HEAD 2>/dev/null || echo unknown)"
     log "loop started"
 }
