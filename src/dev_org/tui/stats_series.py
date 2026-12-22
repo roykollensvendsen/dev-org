@@ -170,30 +170,44 @@ class Passage:
     pr: str = ""
 
 
-def passages(events: list[Event], prs: list[dict[str, object]]) -> list[Passage]:
-    """Every merged PR whose pick and opening are in the events."""
+def _openings(ordered: list[Event]) -> dict[str, tuple[str, datetime, datetime]]:
+    """Per PR its task, that task's first pick and the PR's first opening after it."""
     picked: dict[str, datetime] = {}
-    opened: dict[str, tuple[str, datetime]] = {}
-    merged: dict[str, datetime] = {}
-    for e in sorted(events, key=lambda e: str(e.get("occurred_at"))):
+    opened: dict[str, tuple[str, datetime, datetime]] = {}
+    for e in ordered:
         t = _when(e.get("occurred_at"))
-        task, pr = str(e.get("task_id")), str(_payload(e).get("pr"))
+        task = str(e.get("task_id"))
         if t is None:
             continue
         if e.get("event_type") == "loop.picked":
             picked.setdefault(task, t)
         elif e.get("event_type") == "pr.opened" and task in picked:
-            opened.setdefault(pr, (task, t))
-        elif e.get("event_type") == "pr.merged":
-            merged.setdefault(pr, t)
-    for p in prs:
-        when = _when(p.get("mergedAt") or "")
-        if when is not None:
-            merged[str(p.get("number"))] = when
+            opened.setdefault(str(_payload(e).get("pr")), (task, picked[task], t))
+    return opened
+
+
+def _github_merges(prs: list[dict[str, object]]) -> dict[str, datetime]:
+    """When each PR merged, for those GitHub listed with a merge time."""
+    timed = [(str(p.get("number")), _when(p.get("mergedAt") or "")) for p in prs]
+    return {pr: when for pr, when in timed if when is not None}
+
+
+def _first_merges(ordered: list[Event], prs: list[dict[str, object]]) -> dict[str, datetime]:
+    """When each PR merged: GitHub's time when it listed one, else the first merge event's."""
+    merged: dict[str, datetime] = {}
+    for t, e in _timed(ordered, "pr.merged"):
+        merged.setdefault(str(_payload(e).get("pr")), t)
+    return merged | _github_merges(prs)
+
+
+def passages(events: list[Event], prs: list[dict[str, object]]) -> list[Passage]:
+    """Every merged PR whose pick and opening are in the events."""
+    ordered = sorted(events, key=lambda e: str(e.get("occurred_at")))
+    merged = _first_merges(ordered, prs)
     return [
-        Passage(picked[task], t_open, merged[pr], task, pr)
-        for pr, (task, t_open) in opened.items()
-        if pr in merged and merged[pr] >= t_open
+        Passage(picked, opened, merged[pr], task, pr)
+        for pr, (task, picked, opened) in _openings(ordered).items()
+        if pr in merged and merged[pr] >= opened
     ]
 
 
@@ -247,8 +261,10 @@ def _blocks(start: datetime, hours: int) -> list[tuple[datetime, datetime]]:
 def _timed(events: list[Event], kind: str) -> list[tuple[datetime, Event]]:
     out = []
     for e in events:
+        if e.get("event_type") != kind:
+            continue
         t = _when(e.get("occurred_at"))
-        if t is not None and e.get("event_type") == kind:
+        if t is not None:
             out.append((t, e))
     return out
 
@@ -256,11 +272,7 @@ def _timed(events: list[Event], kind: str) -> list[tuple[datetime, Event]]:
 def merge_times(events: list[Event], prs: list[dict[str, object]]) -> list[datetime]:
     """When each PR merged, once per PR: GitHub's time when it listed the PR, else the trace's."""
     merged = {str(_payload(e).get("pr")): t for t, e in _timed(events, "pr.merged")}
-    for p in prs:
-        when = _when(p.get("mergedAt") or "")
-        if when is not None:
-            merged[str(p.get("number"))] = when
-    return list(merged.values())
+    return list((merged | _github_merges(prs)).values())
 
 
 def yield_(
