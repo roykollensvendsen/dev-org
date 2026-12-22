@@ -7,6 +7,7 @@ import fcntl
 import os
 import subprocess
 from datetime import UTC, datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -161,6 +162,8 @@ def test_the_command_rebuilds_with_the_real_measurement(
 ) -> None:
     repo, shas = _repo(tmp_path)
     monkeypatch.chdir(repo)
+    # The commits carry fixed dates, so the command must count its days back from a fixed one too.
+    monkeypatch.setattr(quality_backfill, "backfill", partial(quality_backfill.backfill, now=NOW))
     args = argparse.Namespace(backfill=True, days="7", history=False, json=False, record=False)
     assert quality_cmd.quality_command(args) == 0
     records = quality_history.read(quality_cmd.history_path())
