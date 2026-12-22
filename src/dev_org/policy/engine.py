@@ -58,6 +58,21 @@ class Evaluation:
     conditions: dict[str, object] = field(default_factory=dict)
 
 
+def _role_not_allowed(rule: Rule, role: str) -> str | None:
+    """Why the rule does not let this role act, or None; a rule naming no roles lets any."""
+    if not rule.roles or role in rule.roles:
+        return None
+    return f"role {role} is not allowed to {rule.action}"
+
+
+def _missing_basis(rule: Rule, context: dict[str, object]) -> str | None:
+    """Which conditions the rule requires and the context lacks, or None."""
+    missing = sorted(name for name in rule.requires if not context.get(name))
+    if not missing:
+        return None
+    return f"missing necessary basis: {', '.join(missing)}"
+
+
 class PolicyEngine:
     """Evaluate actions against an immutable, versioned rule set."""
 
@@ -94,25 +109,24 @@ class PolicyEngine:
         if rule is None:
             return Evaluation("deny", f"no policy rule for action {action}", self.version)
 
+        # The order is part of the answer: the first refusal that applies is the reason given.
+        refusal = (
+            self._role_not_held(actor, role) or _role_not_allowed(rule, role) or _missing_basis(rule, context)
+        )
+        if refusal is not None:
+            return Evaluation("deny", refusal, self.version)
+        return self._answer(rule, role=role, resource=resource)
+
+    def _role_not_held(self, actor: str, role: str) -> str | None:
+        """Why a known actor may not claim this role, or None."""
         held = self.actors.get(actor)
-        if held is not None and role not in held:
-            return Evaluation("deny", f"actor {actor} does not hold role {role}", self.version)
+        if held is None or role in held:
+            return None
+        return f"actor {actor} does not hold role {role}"
 
-        if rule.roles and role not in rule.roles:
-            return Evaluation(
-                "deny",
-                f"role {role} is not allowed to {action}",
-                self.version,
-            )
-
-        missing = [name for name in rule.requires if not context.get(name)]
-        if missing:
-            return Evaluation(
-                "deny",
-                f"missing necessary basis: {', '.join(sorted(missing))}",
-                self.version,
-            )
-
+    def _answer(self, rule: Rule, *, role: str, resource: str) -> Evaluation:
+        """What the rule answers once nothing refuses: ask for approval, or its own decision."""
+        action = rule.action
         if rule.needs_approval:
             return Evaluation(
                 "requires approval",

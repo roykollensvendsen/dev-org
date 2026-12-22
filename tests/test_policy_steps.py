@@ -7,11 +7,14 @@ keep the same answers.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from dataclasses import dataclass, field
 
 import pytest
 
-from dev_org.policy import MERGE, PUBLISH_BRANCH, ROLLOUT, Evaluation, PolicyEngine, Rule
+from dev_org.agents.quality_python import complexity
+from dev_org.policy import MERGE, PUBLISH_BRANCH, ROLLOUT, Evaluation, PolicyEngine, Rule, engine
 
 ENGINE = PolicyEngine(
     version="7",
@@ -92,3 +95,12 @@ def test_each_answer_keeps_its_order_and_reason(case: _Case) -> None:
     )
 
     assert answer == Evaluation(case.decision, case.rationale, "7", case.conditions)  # type: ignore[arg-type]
+
+
+def test_the_policy_steps_stay_within_complexity_ten() -> None:
+    """Every function is measured the way the quality report measures it."""
+    tree = ast.parse(pathlib.Path(engine.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+    assert {"evaluate", "_role_not_held", "_role_not_allowed", "_missing_basis", "_answer"} <= found.keys()
+    assert {name: score for name, score in found.items() if score > 10} == {}
