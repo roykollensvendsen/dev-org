@@ -22,11 +22,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow.diagnosis import Diagnosis, Finding, _end, _issue, diagnose
+from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.flow.ends import end_of, issue_of
 from dev_org.core.flow.response import (
     LESSON_LABELS,
     LessonBoard,
-    _evidence,
+    evidence_json,
     lesson_body,
     lesson_title,
     open_lessons,
@@ -66,7 +67,7 @@ class IssueResult:
 
 
 def _number(record: Mapping[str, object]) -> int | None:
-    return _issue(record)
+    return issue_of(record)
 
 
 def failed_streak(records: Sequence[Mapping[str, object]], issue: int) -> list[Mapping[str, object]]:
@@ -75,7 +76,7 @@ def failed_streak(records: Sequence[Mapping[str, object]], issue: int) -> list[M
     for record in records:
         if record.get("event_type") != "delivery.ended" or _number(record) != issue:
             continue
-        end = _end(record)
+        end = end_of(record)
         if end is None:
             continue
         if end.outcome == "ready":
@@ -135,7 +136,7 @@ def comment(issue: int, diagnosis: Diagnosis, failures: int) -> str:
             f"{finding.summary} (attempts: {attempts}).",
             "",
             "```json",
-            _evidence(finding),
+            evidence_json(finding),
             "```",
             "",
         ]
@@ -175,7 +176,7 @@ class IssueDiagnosis:
         if (issue, first) in self._done:
             return None
         self._done.add((issue, first))
-        moments = [m for r in streak if (e := _end(r)) is not None for m in (e.at,)]
+        moments = [m for r in streak if (e := end_of(r)) is not None for m in (e.at,)]
         diagnosis = diagnose(
             _of_issue(records, issue),
             since=min(moments),
