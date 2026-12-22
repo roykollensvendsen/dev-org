@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import follow as follow_command
 from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogError
 
@@ -24,6 +25,9 @@ if TYPE_CHECKING:
     from dev_org.core.log import LogRecord
 
 FIXTURES = Path(__file__).parent / "fixtures" / "follow_until"
+
+#: The most independent paths one function may have.
+_LIMIT = 10
 
 
 def _log_from(fixture: str, place: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -166,3 +170,12 @@ def test_a_follow_on_an_unreadable_log_exits_3(monkeypatch, capsys, tmp_path) ->
     code = cli.main(["follow", "--json", "--until", "merged", "13"])
     assert code == 3
     assert json.loads(capsys.readouterr().err.strip().splitlines()[-1])["code"] == "unreachable"
+
+
+def test_no_function_in_the_follow_command_is_over_ten() -> None:
+    """The wait and its steps stay small enough to change safely (issue #2685)."""
+    path = Path(str(follow_command.__file__))
+    functions = PythonAdapter().read(path.parents[2], path).functions or ()
+    steps = {function.name: function.complexity or 0 for function in functions}
+    assert {"follow_until", "_typed_wait", "_print_new", "_has_arrived"} <= set(steps)
+    assert {name: count for name, count in steps.items() if count > _LIMIT} == {}

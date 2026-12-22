@@ -21,6 +21,7 @@ in another state first, the follow ends with exit code 1 and the code
 
 from __future__ import annotations
 
+import contextlib
 import re
 import time
 from datetime import UTC, datetime
@@ -141,18 +142,7 @@ def follow_until(
     start. A log that goes away while waiting is read again at the next
     look. Ctrl-C ends the follow, never the work (CLI-R42).
     """
-    target = _state_word(getattr(args, "until", None))
-    typed = getattr(args, "issue", None)
-    if typed is None and getattr(args, "task_id", None):
-        found = _issue_from_task(args.task_id)
-        typed = str(found) if found is not None else None
-    if target is None or typed is None:
-        raise cli_shell.usage(
-            "--until <state> needs the issue to follow",
-            why="a state belongs to one issue; the whole log has none",
-            next_step="dev-org follow --json --until merged 13",
-        )
-    issue = cli_shell.issue_arg(str(typed), command="follow")
+    issue, target = _typed_wait(args)
     as_json = bool(getattr(args, "json", False))
     sleep = sleep or time.sleep
     store = log_store()
@@ -163,24 +153,49 @@ def follow_until(
     last_seq = 0
     while True:
         own = [record for record in records if record.issue == issue]
-        for record in own:
-            if record.seq is not None and record.seq > last_seq:
-                cli_shell.result(record.to_json_line() if as_json else _line(record))
-                last_seq = record.seq
-        reached, state = _reached(own, target)
-        if reached:
+        last_seq = _print_new(own, last_seq, as_json=as_json)
+        if _has_arrived(own, issue, target):
             return int(cli_shell.Exit.OK)
-        if state in ENDING_STATES:
-            raise cli_shell.wrong_state(
-                f"#{issue} ended {state}, not {target}",
-                why=f"the follow waited for {target}, and #{issue} stays {state} until someone acts",
-                next_step=f"dev-org log {issue}",
-            )
         sleep(_log.POLL_S)
-        try:
+        # A log that went away is read again at the next look.
+        with contextlib.suppress(LogError):
             records = store.read_all()
-        except LogError:
-            continue
+
+
+def _typed_wait(args: argparse.Namespace) -> tuple[int, str]:
+    """The issue and the state typed, or a usage error when one is missing."""
+    target = _state_word(getattr(args, "until", None))
+    typed = getattr(args, "issue", None)
+    if typed is None:
+        typed = _issue_from_task(getattr(args, "task_id", None))
+    if target is None or typed is None:
+        raise cli_shell.usage(
+            "--until <state> needs the issue to follow",
+            why="a state belongs to one issue; the whole log has none",
+            next_step="dev-org follow --json --until merged 13",
+        )
+    return cli_shell.issue_arg(str(typed), command="follow"), target
+
+
+def _print_new(own: Sequence[LogRecord], last_seq: int, *, as_json: bool) -> int:
+    """Print the issue's events after ``last_seq``, and give the last one printed."""
+    for record in own:
+        if record.seq is not None and record.seq > last_seq:
+            cli_shell.result(record.to_json_line() if as_json else _line(record))
+            last_seq = record.seq
+    return last_seq
+
+
+def _has_arrived(own: Sequence[LogRecord], issue: int, target: str) -> bool:
+    """Whether the wait is over; raises ``wrong_state`` when the issue ended elsewhere."""
+    reached, state = _reached(own, target)
+    if not reached and state in ENDING_STATES:
+        raise cli_shell.wrong_state(
+            f"#{issue} ended {state}, not {target}",
+            why=f"the follow waited for {target}, and #{issue} stays {state} until someone acts",
+            next_step=f"dev-org log {issue}",
+        )
+    return reached
 
 
 def _reached(records: Sequence[LogRecord], target: str) -> tuple[bool, str]:
