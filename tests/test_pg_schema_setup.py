@@ -5,6 +5,7 @@ A stand-in connection records what the store runs, so no database is needed.
 
 from __future__ import annotations
 
+import inspect
 from typing import Any, Self, cast
 
 from dev_org.state.pg_store import SCHEMA_SETUP_LOCK, PostgresStore
@@ -28,6 +29,11 @@ EXPECTED_STEPS = (
     "INSERT INTO devorg_schema_version (",
     "COMMIT",
 )
+
+
+#: A new table is an entry in the list of statements, never more lines in the
+#: function that runs them.
+LONGEST_SETUP_FUNCTION = 80
 
 
 class RecordingConnection:
@@ -62,3 +68,8 @@ def test_the_schema_setup_runs_the_same_statements_in_the_same_order() -> None:
     )
     assert beginnings == EXPECTED_STEPS
     assert conn.parameters[0] == (SCHEMA_SETUP_LOCK,)
+
+
+def test_the_schema_setup_function_stays_short() -> None:
+    lines, _ = inspect.getsourcelines(vars(PostgresStore)["_ensure_schema"])
+    assert len(lines) <= LONGEST_SETUP_FUNCTION
