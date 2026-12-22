@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import inspect
 import json
 import shutil
 import subprocess
@@ -9,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import stats, stats_github
 
 if TYPE_CHECKING:
@@ -86,3 +89,17 @@ def test_only_github_lists_not_kept_are_asked_and_a_failed_ask_is_empty(
     failing = stats_github.Kept(tmp_path / "failing")
     assert stats_github.read_both(SINCE, NOW, failing) == ([], [])
     assert failing.kept("ci-runs", SINCE) is None
+
+
+def test_no_function_of_the_two_reads_is_too_complex() -> None:
+    """Every function in the two files is within the limit, counted as ``dev-org quality`` does."""
+    over: dict[str, int] = {}
+    for module in (stats, stats_github):
+        functions = [
+            node
+            for node in ast.walk(ast.parse(inspect.getsource(module)))
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        ]
+        assert functions
+        over |= {f"{module.__name__}.{f.name}": complexity(f) for f in functions if complexity(f) > 10}
+    assert over == {}
