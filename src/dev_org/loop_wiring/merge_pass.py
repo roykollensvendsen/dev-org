@@ -24,7 +24,7 @@ from dev_org import settings, workspace_wiring
 from dev_org.core import ci_hold, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
-from dev_org.core.pr_risk import decided_risk, label_names
+from dev_org.core.pr_risk import decided_risk, deciding_rule, label_names
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
@@ -165,10 +165,12 @@ def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
         # Only each reviewer's latest review counts, as on GitHub (issue #1334).
         review_present, approvals, blocking = review_summary(reviews)
         protected_classes = protected_classes_for(paths)
+        labels, body = label_names(raw.get("labels")), str(raw.get("body") or "")
         snapshots.append(
             {
                 **raw,
-                "risk": decided_risk(paths, label_names(raw.get("labels")), str(raw.get("body") or "")),
+                "risk": decided_risk(paths, labels, body),
+                "risk_rule": deciding_rule(paths, labels, body),
                 "changed_paths": paths,
                 "protected": bool(protected_classes),
                 "protected_class": protected_classes[0] if protected_classes else None,

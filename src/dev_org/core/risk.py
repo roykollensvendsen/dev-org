@@ -114,6 +114,15 @@ class RiskClassifier:
         # RULE: paths and labels decide a change risk class
         return max(found, key=lambda c: RISK_RANK[c])
 
+    def rule_behind(self, cls: RiskClass, *, paths: Sequence[str], labels: Sequence[str]) -> str:
+        """The first rule that gives ``cls`` to these paths and labels, in words; empty when none does."""
+        tables = (("path", self.rules.path_rules, paths), ("label", self.rules.label_rules, labels))
+        for kind, rules, names in tables:
+            hits = ((name, pattern) for pattern, c in rules if c == cls for name in names if pattern in name)
+            for name, pattern in hits:
+                return f"the {kind} `{name}` contains `{pattern}`"
+        return ""
+
 
 def effective(decided: RiskClass, model_view: RiskClass) -> RiskClass:
     """The recorded class, given a decided class and a model's view of it.

@@ -467,6 +467,10 @@ class GatewayService:
         """Change an issue's fields, such as closing it, through the board."""
         self.board.update_issue(external_id, fields)
 
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to an issue or pull request; a board that cannot raises."""
+        self._board_call("add_issue_label")(external_id, label)
+
     def remove_issue_label(self, external_id: str, label: str) -> None:
         """Take one label off an issue; a board that cannot raises."""
         self._board_call("remove_issue_label")(external_id, label)
