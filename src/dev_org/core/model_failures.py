@@ -23,6 +23,14 @@ NIGHT_WINDOW = timedelta(hours=12)
 #: The model of a record that does not name one.
 UNKNOWN_MODEL = "unknown"
 
+#: How an error dev-org raised itself opens; no model call failed in these.
+OWN_ENDINGS = ("refused:", "engine made no change", "uncommitted work remains")
+
+
+def is_own_ending(error: object) -> bool:
+    """Whether a ``session.engine_error``'s text says dev-org ended the turn itself."""
+    return str(error or "").strip().startswith(OWN_ENDINGS)
+
 
 @dataclass(frozen=True)
 class ModelCalls:
@@ -98,4 +106,12 @@ def model_call_lines(
     return lines
 
 
-__all__ = ["NIGHT_WINDOW", "ModelCalls", "model_call_counts", "model_call_lines"]
+__all__ = [
+    "NIGHT_WINDOW",
+    "OWN_ENDINGS",
+    "UNKNOWN_MODEL",
+    "ModelCalls",
+    "is_own_ending",
+    "model_call_counts",
+    "model_call_lines",
+]

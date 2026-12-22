@@ -16,16 +16,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from dev_org.core.model_failures import UNKNOWN_MODEL
+from dev_org.core.model_failures import UNKNOWN_MODEL, is_own_ending
 
 #: The finding kind for attempts a failed model call ended.
 MODEL_CALLS_FAIL = "model-calls-fail"
 
 #: The most of the provider's words one attempt's evidence quotes.
 WORDS_MAX = 300
-
-#: How an error dev-org raised itself opens; no model call failed in these.
-_NOT_A_CALL = ("refused:", "engine made no change", "uncommitted work remains")
 
 
 @dataclass(frozen=True, order=True)
@@ -54,7 +51,7 @@ def _failed_call(payload: object) -> FailedCall | None:
     if not isinstance(payload, Mapping) or payload.get("gave_up") is not True:
         return None
     words = str(payload.get("error") or "").strip()
-    if words.startswith(_NOT_A_CALL):
+    if is_own_ending(words):
         return None
     cause = Cause(str(payload.get("model") or UNKNOWN_MODEL), str(payload.get("kind") or "unknown"))
     return FailedCall(cause, words[:WORDS_MAX])
