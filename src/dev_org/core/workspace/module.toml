@@ -19,3 +19,6 @@ uses = [
     "dev_org.core.workspace_prepare",
     "dev_org.state",
 ]
+
+[maintainers]
+module_expert = "AGENTS.md"
