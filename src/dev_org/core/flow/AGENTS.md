@@ -1,0 +1,53 @@
+# The merge-rate measure and its diagnosis
+
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+
+## What it is for
+
+This folder measures how fast work merges, notices when the rate falls, looks
+for the cause in what dev-org already recorded, and files a lesson issue about
+it (epic #1146). It never changes a check or a pull request to raise the rate.
+
+## What is here
+
+- `__init__.py`: re-exports the names of `events.py`, and nothing else.
+- `rate.py`: merges per hour and the share of drafts, over two hours and over a
+  day; the watch that reports a fall and a recovery; the status line.
+- `diagnosis.py`: runs the diagnosis steps over a time window and returns the
+  findings, the most minutes lost first. The three files below feed it.
+- `step_failures.py`: tells a failed dev-org step from an engine that stopped.
+- `model_calls.py`: finds the attempts that a failed model call ended.
+- `merge_findings.py`: turns the merge pass's stalls into findings, with their
+  age and the records that show them.
+- `merge_side.py`: reads a finished diagnosis back as one row per stalled pull
+  request, for `dev-org diagnose`. It finds nothing itself.
+- `response.py`: files a lesson issue per kind of finding, comments on the open
+  one, or starts an investigation when the fall is not explained.
+- `events.py`: the totals `dev-org flow` prints, read from the event log: queue,
+  lead time, check time, conflicts and stuck work.
+- `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
+
+## The order a falling rate passes through
+
+1. Each pass of the loop, `FlowWatch` in `rate.py` measures the rate. Two low
+   passes in a row write one `flow.rate_dropped` event.
+2. `commands/flow_lessons.py`, outside this folder, hands that event to
+   `FlowResponse` in `response.py`.
+3. `response.py` calls `diagnose` in `diagnosis.py` over the last two hours,
+   which asks `model_calls.py`, `merge_findings.py` and `step_failures.py`.
+4. `response.py` files or comments on the lessons, or starts one investigation.
+5. When the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
+
+`merge_side.py`, `events.py` and `hourly.py` only serve commands and views.
+
+## What it may use
+
+Only what `uses` in `module.toml` lists; `tests/test_architecture.py` refuses
+any other import. The caller hands in the trace, the board and the start of an
+investigation, so nothing here knows the loop, GitHub or an engine.
+A step without data says so; it never guesses.
+
+## Skills it loads
+
+- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
