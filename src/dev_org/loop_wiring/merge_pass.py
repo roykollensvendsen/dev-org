@@ -30,6 +30,7 @@ from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.loop_wiring import stall_facts
 from dev_org.reconcilers import (
     BranchWithoutPrReconciler,
     EngineWithoutOwnerReconciler,
@@ -133,6 +134,8 @@ def loop_merge_pass(
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
         run_once, record = service.run_once, service.on_event
+        # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
+        snapshots = stall_facts.with_stall_facts(snapshots, adapter)
         return stall_watch.watched_pass(snapshots, adapter, run_once, record)
 
     return _pass

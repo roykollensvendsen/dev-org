@@ -2,7 +2,8 @@
 # board loop with its sinks, merge pass, escalation and tmux tick. This slice
 # holds the escalation glue and the tmux tick with its window commands (issue #2035),
 # and the merge pass, blockage check, split proposals and start-up clean-up
-# (issue #2095); the escalation rules stay in core/escalation.py.
+# (issue #2095), and the facts the stall watch reads (issue #2677, which needs the
+# label names from dev_org.core.labels); the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
 
@@ -12,6 +13,7 @@ uses = [
     "dev_org.core.board",
     "dev_org.core.ci_hold",
     "dev_org.core.escalation",
+    "dev_org.core.labels",
     "dev_org.core.merge",
     "dev_org.core.pr_risk",
     "dev_org.core.protected_paths",
