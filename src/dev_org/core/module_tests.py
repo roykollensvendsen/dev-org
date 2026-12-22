@@ -113,6 +113,15 @@ def _narrow(paths: Sequence[str], modules: Sequence[Module]) -> list[Module] | N
     return reached
 
 
+def _chosen(reached: Sequence[Module]) -> dict[str, str]:
+    """The folders and the named tests of the modules a change reaches, as two of the job's outputs."""
+    tests = {test for module in reached for test in module.tests}
+    return {
+        "folders": " ".join(module.folder for module in reached),
+        "tests": " ".join(sorted(tests)),
+    }
+
+
 def classify(paths: Iterable[str], event: str, modules: Sequence[Module]) -> dict[str, str]:
     """What a change of these files on this event needs CI to run, as the job's outputs.
 
@@ -126,8 +135,7 @@ def classify(paths: Iterable[str], event: str, modules: Sequence[Module]) -> dic
     return {
         "code": str(whole).lower(),
         "docs": str(len(code) < len(changed)).lower(),
-        "folders": " ".join(module.folder for module in reached or []),
-        "tests": " ".join(sorted({test for module in reached or [] for test in module.tests})),
+        **_chosen(reached or []),
     }
 
 
