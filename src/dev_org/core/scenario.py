@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 #: The outcomes a scenario case may expect. ``refused`` needs a named reason.
-OUTCOMES = frozenset({"merged", "split", "refused", "merged-after-retry"})
+OUTCOMES = frozenset({"merged", "split", "refused", "merged-after-retry", "stopped"})
 
 #: The branch prefix dev-org's deliveries push to; reset deletes these.
 BRANCH_PREFIX = "devorg/"
