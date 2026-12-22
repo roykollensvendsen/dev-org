@@ -76,6 +76,20 @@ def unchanged_green_drafts(snapshots: Sequence[Mapping[str, object]], now: datet
     return found
 
 
+def without_released(
+    snapshots: Sequence[Mapping[str, object]], decision: object
+) -> list[Mapping[str, object]]:
+    """The snapshots still open after the pass: the draft its decision released is closed (issue #2770).
+
+    On 22 Dec PR #2759 was named as an unchanged draft by the very pass that
+    released it, because the watch read the snapshots taken before the release.
+    """
+    if getattr(decision, "action", "") != "release":
+        return list(snapshots)
+    released = str(getattr(decision, "pr", ""))
+    return [snap for snap in snapshots if str(snap.get("number") or snap.get("pr")) != released]
+
+
 @dataclass(frozen=True)
 class Outcome:
     """What moving one green stale draft on did: ``ready``, ``handed_back`` or ``refused``."""
@@ -116,4 +130,5 @@ __all__ = [
     "last_commit_at",
     "move_on",
     "unchanged_green_drafts",
+    "without_released",
 ]

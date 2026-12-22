@@ -492,7 +492,9 @@ def watched_pass(
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
     # The rules are checked on the queue's own order, so a relief never hides its own stall.
     ordered = relieved(shaped, record or _no_record)
-    reason = ci_hold.waiting_text(run_once(ordered).reason, shaped)
+    decision = run_once(ordered)
+    reason = ci_hold.waiting_text(decision.reason, shaped)
+    still_open = green_draft.without_released(shaped, decision)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 
@@ -501,7 +503,7 @@ def watched_pass(
         if event == "flow.stalled":
             stalls.append(payload)
 
-    answer = watch_pass(shaped, merge_pass.waiting_text(reason, shaped), noting, live.now, live.lanes)
+    answer = watch_pass(still_open, merge_pass.waiting_text(reason, shaped), noting, live.now, live.lanes)
     # each new stall becomes a lesson on the board; best-effort, never fails the pass
     stall_lesson.file_lessons(stalls, adapter, sink)
     return answer
