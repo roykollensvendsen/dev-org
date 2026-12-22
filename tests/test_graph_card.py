@@ -27,8 +27,8 @@ _WAITING = BoardIssue(
     external_id="3",
     title="Draw the door",
     labels=frozenset({"type:slice", "prio:high", "ready"}),
-    body="## Depends on\n\n- #2\n",
-    dependencies={"2": "open"},
+    body="## Depends on\n\n- #2\n- #1\n",
+    dependencies={"2": "open", "1": "open"},
 )
 _RUNNING = BoardIssue(external_id="2", title="Build the wall", labels=frozenset({"ready", "prio:low"}))
 _BARE = BoardIssue(external_id="1", title="Buy the bricks")
@@ -55,9 +55,9 @@ def _event(event_type: str, payload: dict[str, object], minute: int) -> Event:
 
 
 def _store() -> InMemoryStore:
-    """Issue 3 waits on issue 2, which is being delivered; issue 1 has no records."""
+    """Issue 3 waits on issue 2, which is being delivered, and on issue 1, which has no records."""
     store = InMemoryStore()
-    store.save_dependency_graph({3: (2,)})
+    store.save_dependency_graph({3: (1, 2)})
     store.save_task(Task(id="t-GH-2", organization_id="o", project_id="p", external_id="2", title="t"))
     store.save_attempt(
         Attempt(id="a-2", task_id="t-GH-2", status="running", agent_id="worker-2", started_at=_AT)
@@ -73,8 +73,8 @@ _WAITING_CARD = {
     "priority": "prio:high",
     "labels": "prio:high, ready, type:slice",
     "state": "waiting",
-    "reason": "it is blocked by open dependencies #2",
-    "waits for": "#2",
+    "reason": "it is blocked by open dependencies #1, #2",
+    "waits for": "#1, #2",
     "delivery": "none",
     "last event": "none",
     "pull request": "none",
@@ -122,7 +122,7 @@ def test_the_card_shows_the_same_fields_for_each_kind_of_issue(
     assert list(fields.items()) == list(expected.items())
 
 
-def test_an_issue_not_on_the_board_has_no_card() -> None:
+def test_only_an_issue_missing_from_the_board_has_no_card() -> None:
     store = _store()
     facts = graph_module.build(_BOARD, store)
     without_running = graph_module.build([_WAITING, _BARE], store)
@@ -130,6 +130,8 @@ def test_an_issue_not_on_the_board_has_no_card() -> None:
     assert graph_detail.card(99, _BOARD, store, facts) is None
     assert graph_detail.card(2, [_WAITING, _BARE], store, facts) is None
     assert graph_detail.card(2, _BOARD, store, without_running) is None
+    # A missing log is not a missing issue: the card is still built.
+    assert graph_detail.card(1, _BOARD, None, graph_module.build(_BOARD, None)) == _NO_STORE_CARD
 
 
 def test_the_card_code_stays_in_small_steps() -> None:
