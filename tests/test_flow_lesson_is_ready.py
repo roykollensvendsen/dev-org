@@ -19,6 +19,7 @@ from dev_org.core.flow.response import (
     lesson_labels,
     lesson_title,
 )
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 from dev_org.core.slice_parser import TITLE_MAX as GRAMMAR_TITLE_MAX
 from dev_org.core.slice_parser import parse_issue
 
@@ -33,6 +34,10 @@ KINDS = {
     "repicked-with-ready-pr": "issue #1478 picked again with a ready PR",
     "guard-ended-delivery": "11 deliveries ended on a guard refusal",
     "lanes-idle": "lanes idle: 40 picks found no place, 12 restart waits",
+    "merge-conflict-at-head": "PR #1187 in conflict at the head of the merge queue; green PR #1597 waited",
+    "merge-red-past-limit": "PR #1580 stayed red for 75 minutes while ready: required checks failed",
+    "merge-ready-passed-over": "PR #1597 was ready but passed over for 45 minutes: green",
+    "merge-hold-put-back": "PR #1590's hold label was put back after its owner removed it",
     "criteria-not-met": "7 attempts ended with criteria the verdict left not met",
     "criteria-not-wired-into-the-real-flow-anywhere": (
         "3 attempts ended with criteria the verdict left not wired into the real flow anywhere"
@@ -88,6 +93,14 @@ def test_a_filed_lesson_passes_the_ready_check(monkeypatch: pytest.MonkeyPatch) 
     assert _ready_check(issue) == []
     assert parse_issue(issue.body).depends_on == ()
     assert len(issue.title) <= TITLE_MAX
+
+
+@pytest.mark.parametrize("kind", [kind for kind in sorted(KINDS) if kind.startswith("merge-")])
+def test_a_filed_merge_side_lesson_is_ready(kind: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    issue = _filed(kind, monkeypatch)
+    assert READY_LABEL in issue.labels
+    assert NEEDS_HUMAN_LABEL not in issue.labels
+    assert _ready_check(issue) == []
 
 
 def test_the_title_limit_is_the_grammars() -> None:
