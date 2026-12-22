@@ -8,6 +8,25 @@ uses = [
     "dev_org.identity",
     "dev_org.state.forms",
 ]
+# The voice tests (issue #3053): a pull request inside this folder runs these
+# alone (scripts/ci_changes.py). tests/test_voice_module_tests.py refuses a
+# voice test that is missing here.
+tests = [
+    "tests/test_voice_codes.py",
+    "tests/test_voice_frozen_surface.py",
+    "tests/test_voice_identity.py",
+    "tests/test_voice_look.py",
+    "tests/test_voice_look_data.py",
+    "tests/test_voice_module_tests.py",
+    "tests/test_voice_news.py",
+    "tests/test_voice_out_of_reach.py",
+    "tests/test_voice_plugin_start.py",
+    "tests/test_voice_recap_pin.py",
+    "tests/test_voice_say.py",
+    "tests/test_voice_say_steer.py",
+    "tests/test_voice_steer.py",
+    "tests/test_voice_words_lane.py",
+]
 # What the voice module offers others (MOD-R9); written down under contracts/.
 provides = [
     { contract = "voice-plugin", version = 1, form = "command", names = ["dev_org.voice.plugin"], file = "contracts/voice-plugin.md" },
