@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import psycopg
 
@@ -115,9 +115,19 @@ def _steer_event(
     )
 
 
-def _evidence_store() -> PostgresStore | None:
-    """A writable store on the durable log; None when it is unreachable.
+class SteerEvents(Protocol):
+    """The one write steering needs: adding to the event log."""
 
+    def append_event(self, event: Event) -> None:
+        """Append an event to the append-only log."""
+        ...
+
+
+def _evidence_store() -> SteerEvents | None:
+    """The durable log, for adding events only; None when it is unreachable.
+
+    The concrete store is built here and handed on as the narrow contract
+    (issue #3072), so recording a steer reaches no other kind of record.
     Direct durable-store reach is hub-only (issue #211): without believable
     hub credentials no connection is opened at all.
     """

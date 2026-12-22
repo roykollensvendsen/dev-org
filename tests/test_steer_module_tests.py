@@ -21,6 +21,7 @@ OWN_TESTS = {
     "tests/test_attempt_identity.py",
     "tests/test_steer.py",
     "tests/test_steer_module_tests.py",
+    "tests/test_steer_record_contracts.py",
     "tests/test_steer_session_record.py",
 }
 #: The tests of the ``steer``, ``session`` and ``transcript`` commands.

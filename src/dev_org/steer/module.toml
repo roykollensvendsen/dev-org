@@ -30,5 +30,6 @@ tests = [
     "tests/test_steer.py",
     "tests/test_steer_command_steps.py",
     "tests/test_steer_module_tests.py",
+    "tests/test_steer_record_contracts.py",
     "tests/test_steer_session_record.py",
 ]
