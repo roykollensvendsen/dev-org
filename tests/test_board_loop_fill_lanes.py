@@ -36,7 +36,9 @@ def _cycle_on(board, *, max_concurrent: int) -> tuple[int, list[str]]:
     """Run exactly one cycle on ``board`` and return (starts, delivered ids).
 
     Every delivery is held until the cycle is over, so a lane never frees up
-    in the middle of the cycle and the starts count only the free lanes.
+    in the middle of the cycle and the starts count only the free lanes. The
+    pause after the cycle lets them go, never a clock: on a busy machine a
+    clock ran out mid-cycle, and a freed lane was filled twice (issue #2855).
     """
     release = threading.Event()
     started: list[str] = []
@@ -46,17 +48,21 @@ def _cycle_on(board, *, max_concurrent: int) -> tuple[int, list[str]]:
     def deliver(chosen):
         with lock:
             started.append(chosen.external_id)
-        release.wait(timeout=5)
+        release.wait(timeout=60)
 
     def on_event(kind: str, payload: dict[str, object]) -> None:
         events.append((kind, payload))
-        if kind == "loop.picked" and len([k for k, _ in events if k == "loop.picked"]) == 1:
-            threading.Timer(0.3, release.set).start()
 
     loop = BoardLoop(
         fetch=lambda: list(board), deliver=deliver, on_event=on_event, max_concurrent=max_concurrent
     )
-    starts = loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+
+    def cycle_is_over(_seconds: float) -> None:
+        loop.request_stop()
+        release.set()
+
+    # The loop pauses only between cycles, so a second one is allowed but never begun.
+    starts = loop.run(max_cycles=2, sleep=cycle_is_over, interval_s=0)
     lanes = sorted(str(payload["lane"]) for kind, payload in events if kind == "loop.picked")
     assert lanes == ["a", "b", "c", "d"][:starts]
     return starts, sorted(started)
