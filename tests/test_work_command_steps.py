@@ -6,12 +6,15 @@ Every test here runs the real command; only the board, the disk and the loop's o
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 import json
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import service, settings
+from dev_org.agents.quality_python import complexity
 from dev_org.cli_errors import CliError, Exit
 from dev_org.commands import merge_step_wiring, work
 from dev_org.core import loop_handover
@@ -122,3 +125,17 @@ def test_an_unreadable_board_is_journaled_and_ends_as_unreachable(
     assert payload["error"] == "the board cannot be read"
     assert payload["why"] == "GitHub did not answer"
     assert payload["next"] == "dev-org status"
+
+
+def test_the_work_command_stays_in_small_steps() -> None:
+    """AC3: every function is within both limits, counted as ``dev-org quality`` does."""
+    source = inspect.getsource(work)
+    sizes = {
+        node.name: (complexity(node), (node.end_lineno or node.lineno) - node.body[0].lineno + 1)
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    assert "work" in sizes
+    assert {name: size for name, size in sizes.items() if size[0] > 10 or size[1] > 80} == {}
+    # No size or complexity limit is switched off: every noqa is a print's.
+    assert source.count("noqa") == source.count("# noqa: T201")
