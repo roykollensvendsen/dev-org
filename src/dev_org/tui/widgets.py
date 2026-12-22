@@ -193,27 +193,42 @@ def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[
         return
     table._seen = seen
     table._refills = refills(table) + 1
-    keep = None
-    if table.row_count:
-        try:
-            keep = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
-        except Exception:
-            keep = None
-    names = tuple(cols)
-    if getattr(table, "_cols", None) != names:
-        table.clear(columns=True)
-        for c, wdt in cols:
-            table.add_column(c, width=wdt)
-        table._cols = names
-    else:
-        table.clear()
+    keep = _cursor_row_key(table)
+    _empty(table, cols)
     for key, cells in rows:
         table.add_row(*cells, key=key)
     if keep is not None:
-        for i, (key, _) in enumerate(rows):
-            if key == keep:
-                table.move_cursor(row=i)
-                break
+        _move_to_row(table, keep, rows)
+
+
+def _cursor_row_key(table: DataTable) -> str | None:
+    """The key of the row the cursor is on, or None when it is on no row."""
+    if not table.row_count:
+        return None
+    try:
+        return table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
+    except Exception:
+        return None
+
+
+def _empty(table: DataTable, cols: list[tuple[str, int | None]]) -> None:
+    """Take every row out, and rebuild the columns only when they differ from the last fill's."""
+    names = tuple(cols)
+    if getattr(table, "_cols", None) == names:
+        table.clear()
+        return
+    table.clear(columns=True)
+    for c, wdt in cols:
+        table.add_column(c, width=wdt)
+    table._cols = names
+
+
+def _move_to_row(table: DataTable, keep: str, rows: list[tuple[str, list]]) -> None:
+    """Put the cursor on the row with this key; without one it stays where the refill left it."""
+    for i, (key, _) in enumerate(rows):
+        if key == keep:
+            table.move_cursor(row=i)
+            return
 
 
 def fit(cols: list[tuple[str, int | None]], room: int) -> list[tuple[str, int | None]]:

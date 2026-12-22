@@ -7,12 +7,16 @@ for nothing is caught here.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import pathlib
 from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
 from textual.app import App, ComposeResult
 
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import widgets
 from dev_org.tui.widgets import Table, fill, refills
 
 if TYPE_CHECKING:
@@ -55,6 +59,15 @@ def _cursor_key(table: Table) -> str | None:
 def _same(now: Sequence[object], before: Sequence[object]) -> bool:
     """Whether these are the very same rows or columns, not new ones that look alike."""
     return [id(part) for part in now] == [id(part) for part in before]
+
+
+def test_no_function_beside_the_refill_is_over_ten() -> None:
+    """Every function and method in the refill's file counts at most 10, as the quality ratchet counts."""
+    tree = ast.parse(pathlib.Path(widgets.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    assert "fill" in {node.name for node in functions}
+    over = {f"{node.name}:{node.lineno}": complexity(node) for node in functions if complexity(node) > 10}
+    assert not over, over
 
 
 def test_the_cursor_stays_on_its_row_through_a_refill() -> None:
