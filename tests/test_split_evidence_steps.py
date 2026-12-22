@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import pytest
@@ -91,3 +91,77 @@ def test_an_issue_left_alone_gets_no_label_and_no_comment(kind: str) -> None:
     board, flags = _run(case.history, *case.comments, **case.facts)
     assert flags == []
     assert board.writes == []
+
+
+_TWO_TRIES = "it ended unfinished two times in a row: attempt 1: ended as a draft; attempt 2: ran out of time"
+_UNMET_REASON = "still unmet in the last draft: criterion 1 and 2"
+_OWNER_REASON = "owner-run (needs a machine or hands dev-org cannot reach): criterion "
+_NOTE_START = """\
+**Needs you: a split.** #7 ended unfinished again and again. it ended unfinished
+two times in a row: attempt 1: ended as a draft; attempt 2: ran out of time.
+
+Nothing runs on #7 before you answer.
+
+Evidence: it ended unfinished two times in a row: attempt 1: ended as a draft;
+attempt 2: ran out of time still unmet in the last draft: criterion 1 and 2
+"""
+_NOTE_END = """
+No split is proposed. Split #7 by hand, then take off `needs:split`.
+
+To split another way: edit the issues yourself, then take off `needs:split`.
+<!-- devorg:split -->
+"""
+
+
+def _owner_part(number: int) -> str:
+    """The lines a note gains when only the owner can run one criterion."""
+    return (
+        f"{_OWNER_REASON}{number}\n\n"
+        f"An owner-run part: criteria {number}. You run it on your own machine; dev-org does not\npick it.\n"
+    )
+
+
+@dataclass(frozen=True)
+class _Flagged:
+    """One flagged issue, and the reasons and note lines its owner-run criterion adds."""
+
+    body: str = _BODY
+    history: tuple[AttemptEnding, ...] = _TWICE
+    owner_reasons: tuple[str, ...] = ()
+    owner_lines: str = ""
+
+
+_FLAGGED = {
+    "no criterion is the owner's": _Flagged(),
+    "the issue's words name a second machine": _Flagged(
+        body=_OWNER_BODY, owner_reasons=(f"{_OWNER_REASON}2",), owner_lines=_owner_part(2)
+    ),
+    "the last attempt named it": _Flagged(
+        history=(_DRAFT, _OWNER_RUN), owner_reasons=(f"{_OWNER_REASON}1",), owner_lines=_owner_part(1)
+    ),
+    "the last attempt is believed over the issue's words": _Flagged(
+        body=_OWNER_BODY,
+        history=(_DRAFT, _OWNER_RUN),
+        owner_reasons=(f"{_OWNER_REASON}1",),
+        owner_lines=_owner_part(1),
+    ),
+    "only an earlier attempt named it": _Flagged(
+        history=(replace(_DRAFT, owner_run=(1,)), _UNMET),
+        owner_reasons=(f"{_OWNER_REASON}1",),
+        owner_lines=_owner_part(1),
+    ),
+}
+
+
+@pytest.mark.parametrize("kind", _FLAGGED)
+def test_a_flagged_issue_gets_its_labels_its_note_and_its_flag(kind: str) -> None:
+    case = _FLAGGED[kind]
+    board, flags = _run(case.history, body=case.body)
+    reasons = (_TWO_TRIES, _UNMET_REASON, *case.owner_reasons)
+    assert flags == [SplitFlag(external_id="7", status="flagged", reasons=reasons)]
+    assert board.writes == [
+        ("label 7", "needs:split"),
+        ("unlabel 7", "ready"),
+        ("comment 7", _NOTE_START + case.owner_lines + _NOTE_END),
+        ("label 7", "needs:split"),
+    ]
