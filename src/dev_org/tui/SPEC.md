@@ -172,6 +172,13 @@ How the numbers are made, for any language and any view of quality, is
 - **TUI-17. Moving is quick.** Switching views or moving a row costs at
   most 100 ms of the view's own time on dev-org's own data. A test times
   it.
+- **TUI-18. Numbers line up as numbers.** In every table, a column of
+  numbers is right-aligned, with ones under ones. Decimals have the same
+  number of digits after the point in the whole column, so the points line
+  up, and thousands use one separator on every row. The header stands
+  right-aligned over its numbers. Colour never moves a number: a coloured
+  value and a plain one sit in the same place. The owner asked for this on
+  22 December, after a coloured count stood apart from the plain ones (#3113).
 
 ## How it is checked
 
