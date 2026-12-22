@@ -27,6 +27,10 @@ prose only warns, since how plain a sentence is stays a judgement:
 When the issue holds a ``## Decisions`` section, pass its body with
 ``--issue-file issue.md`` (or ``ISSUE_BODY``): the PR must then say
 ``Decisions kept: <the decision>`` once for each line (issue #1135).
+
+When the issue names a command under ``## How to try it``, the same issue body
+makes ``## How it was checked`` show that command and, in a code block, the
+first lines it printed (issue #2855).
 """
 
 from __future__ import annotations
@@ -57,6 +61,8 @@ STATUS_LINES = ("Status:", "Needs you:", "Written by dev-org")
 ISSUE_LINE = re.compile(r"^(?:(?:Closes|Part of) #\d+|No issue: \S.*)$")
 MADE_BY = re.compile(r"^(?:- ?)?Made by: \S.*$")
 DECISIONS_KEPT = re.compile(r"^\s*(?:[-*] ?)?Decisions kept: (\S.*)$")
+#: A line that is only a command in backticks, with or without a list dash.
+TRY_ITEM = re.compile(r"^(?:- )?`([^`]+)`$")
 INTENT_MAX_WORDS = 120
 #: A pull request that changes the specification names its new version (issue #1521).
 SPEC_VERSION_LINE = re.compile(r"^\s*(?:[-*] ?)?Specification version: \d+\.\d+\b")
@@ -320,6 +326,43 @@ def decisions_faults(body: str, issue_body: str) -> list[str]:
     ]
 
 
+def try_command(issue_body: str) -> str:
+    """The command under ``## How to try it``, read as ``dev_org.core.slice_parser`` reads it."""
+    in_code = False
+    text = re.sub(r"<!--.*?-->", "", issue_body.replace("\r\n", "\n"), flags=re.DOTALL)
+    for raw in section(text, "## How to try it").splitlines():
+        line = raw.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+        elif in_code and line:
+            return line.removeprefix("$ ")
+        elif match := TRY_ITEM.match(line):
+            return match.group(1).strip()
+    return ""
+
+
+def tried_faults(body: str, issue_body: str) -> list[str]:
+    """A fault when the issue names a command to try and the body does not show it run (issue #2855).
+
+    Shown run means the command, then a code block with something it printed;
+    the command may also stand first inside that block.
+    """
+    command = try_command(issue_body)
+    if not command:
+        return []
+    before, found, after = section(body, "## How it was checked").partition(command)
+    fences = after.split("```")
+    if before.count("```") % 2:
+        printed = fences[0]
+    else:
+        # The fence's own line may name a language, which is no output.
+        printed = fences[1].partition("\n")[2] if len(fences) > 1 else ""
+    if found and printed.strip():
+        return []
+    fault = f"the issue names a command to try, `{command}`, but '## How it was checked' does not show it run"
+    return [f"{fault}: write the command, then the first lines it printed in a code block"]
+
+
 def spec_version_faults(body: str, changed: list[str]) -> list[str]:
     """A fault when the diff touches the specification but no line names its new version."""
     if not any(path == SPEC_PAGE or path.startswith("spec/") for path in changed):
@@ -334,7 +377,7 @@ def faults(body: str, issue_body: str = "", changed: list[str] | None = None) ->
     body = body.replace("\r\n", "\n")
     found = headings(body)
     blocking = _intent_faults(body, found) + _order_faults(found) + decisions_faults(body, issue_body)
-    blocking += spec_version_faults(body, changed or [])
+    blocking += tried_faults(body, issue_body) + spec_version_faults(body, changed or [])
     if "## Risk" in found:
         blocking.append("the heading '## Risk' is not part of the layout (GIT-R13 dropped it)")
     lines = [line.strip() for line in body.splitlines()]

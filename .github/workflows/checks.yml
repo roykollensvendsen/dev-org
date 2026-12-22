@@ -91,6 +91,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The body opens on its intent and follows the layout
@@ -102,7 +103,13 @@ jobs:
         run: |
           # A change to the specification names its new version (issue #1521).
           gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path' > changed.txt || true
-          python scripts/check_pr_body.py --warn-only --changed-file changed.txt
+          # An issue may name a command to try, which the body must show run (issue #2855).
+          issue=$(printf '%s\n' "$PR_BODY" | tr -d '\r' | sed -nE 's/^(Closes|Part of) #([0-9]+)$/\2/p' | tail -n 1)
+          : > issue.md
+          if [ -n "$issue" ]; then
+            gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body --jq .body > issue.md || true
+          fi
+          python scripts/check_pr_body.py --warn-only --changed-file changed.txt --issue-file issue.md
 
   # Conventional Commits, over the commits this pull request adds.
   commits:
