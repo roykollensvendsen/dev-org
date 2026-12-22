@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
-from dev_org.gateway import pr_shots as pr_shots_text
+import ast
+from pathlib import Path
+
+from dev_org.gateway import pr_shots, pr_shots_text
 
 HEAD = "0123456789abcdef" + "0" * 24
+WORDING = {"raw_url", "comment_body", "missing_body", "missing_piece"}
+
+
+def _defined(module_file: str) -> set[str]:
+    """The names of the functions a Python file defines, at any depth."""
+    tree = ast.parse(Path(module_file).read_text(encoding="utf-8"))
+    return {node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+
+def test_the_wording_is_defined_only_in_its_own_file() -> None:
+    assert _defined(pr_shots_text.__file__) >= WORDING
+    assert _defined(pr_shots.__file__) & WORDING == set()
+    assert pr_shots.comment_body is pr_shots_text.comment_body
+    assert pr_shots.missing_body is pr_shots_text.missing_body
 
 
 def test_the_picture_comment_is_pinned_word_for_word() -> None:
