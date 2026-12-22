@@ -61,6 +61,39 @@ def _apply_without_trace() -> int:
     return 0
 
 
+def _update_sessions(rows: list[dict[str, object]]) -> int:
+    """Give each delivery its tmux session, and say what was done and what went wrong."""
+    names, diagnostics = loop_tmux._reconcile_tmux(rows)
+    for diagnostic in diagnostics:
+        print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
+    print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
+    return 0
+
+
+def _print_group(rows: list[dict[str, object]]) -> int:
+    """Print every delivery of the group, without touching tmux."""
+    print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201
+    # Colour only what a terminal will show, and only when NO_COLOR is unset;
+    # marks fall back to ASCII where the locale is not UTF-8 (CLI-R15).
+    colour = cli_view.colour_allowed()
+    ascii_marks = cli_view.ascii_marks()
+    width = cli_view.view_width()
+    for row in rows:
+        label = cli_view.state_label(_tmux_state(row), ascii_marks=ascii_marks, colour=colour)
+        title = cli_view.cut(str(row["title"]), width - 6, ascii_marks=ascii_marks)
+        print(f"  devorg-{row['task_id']} {label}")  # noqa: T201
+        print(f"      {title}")  # noqa: T201
+        for part in cli_view.wrap(_progress(row), width - 6, indent=6):
+            print(part)  # noqa: T201
+    return 0
+
+
+def _progress(row: dict[str, object]) -> str:
+    """How far one delivery has come, marked as a claim when only the agent said it."""
+    progress = str(row["last_verified_progress"] or "no verified progress yet")
+    return cli_view.claimed(progress) if row.get("progress_is_agent_reported") else progress
+
+
 def tmux(args: argparse.Namespace) -> int:
     """Show dev-org's deliveries as a tmux group, each in its mark and word.
 
@@ -92,27 +125,4 @@ def tmux(args: argparse.Namespace) -> int:
     if not rows:
         print(f"dev-org tmux: read {loaded} trace events but no work rows; nothing to show")  # noqa: T201
         return 0
-    if args.apply:
-        names, diagnostics = loop_tmux._reconcile_tmux(rows)
-        for diagnostic in diagnostics:
-            print(f"dev-org tmux: {diagnostic}", file=sys.stderr)  # noqa: T201
-        print(f"dev-org tmux: created/updated {len(names)} session(s): {', '.join(names)}")  # noqa: T201
-        return 0
-    print(f"dev-org tmux: {len(rows)} delivery(s) in the dev-org group")  # noqa: T201
-    # Colour only what a terminal will show, and only when NO_COLOR is unset;
-    # marks fall back to ASCII where the locale is not UTF-8 (CLI-R15).
-    colour = cli_view.colour_allowed()
-    ascii_marks = cli_view.ascii_marks()
-    width = cli_view.view_width()
-    for row in rows:
-        name = f"devorg-{row['task_id']}"
-        label = cli_view.state_label(_tmux_state(row), ascii_marks=ascii_marks, colour=colour)
-        title = cli_view.cut(str(row["title"]), width - 6, ascii_marks=ascii_marks)
-        progress = str(row["last_verified_progress"] or "no verified progress yet")
-        if row.get("progress_is_agent_reported"):
-            progress = cli_view.claimed(progress)
-        print(f"  {name} {label}")  # noqa: T201
-        print(f"      {title}")  # noqa: T201
-        for part in cli_view.wrap(progress, width - 6, indent=6):
-            print(part)  # noqa: T201
-    return 0
+    return _update_sessions(rows) if args.apply else _print_group(rows)

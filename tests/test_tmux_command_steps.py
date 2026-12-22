@@ -6,19 +6,18 @@ What would touch tmux is a stand-in, so no session starts, stops or changes.
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import cli, cli_view, service, settings
+from dev_org.agents.quality_python import complexity
 from dev_org.commands import tmux
 from dev_org.core.work_view import WorkView
 from dev_org.loop_wiring import tmux as loop_tmux
-
-if TYPE_CHECKING:
-    import pathlib
 
 _NONE = "dev-org tmux: no deliveries in flight right now.\n"
 
@@ -136,3 +135,11 @@ wrote the first half of the list
 """
     assert _run(capsys) == (0, rows, "")
     assert _Sessions.cleaned == []
+
+
+def test_no_function_here_passes_complexity_ten() -> None:
+    """Updating the sessions and drawing the list stay apart, each simple enough to read."""
+    tree = ast.parse(pathlib.Path(tmux.__file__).read_text(encoding="utf-8"))
+    found = {node.name: complexity(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    assert {"tmux", "_update_sessions", "_print_group"} <= found.keys()
+    assert {name: score for name, score in found.items() if score > 10} == {}
