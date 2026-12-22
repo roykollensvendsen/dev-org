@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
@@ -80,6 +81,7 @@ class ReviewOutcome:
     reworded: dict[str, str] = field(default_factory=dict)
     changed_parts: list[str] = field(default_factory=list)
     missing: bool = False
+    seconds: float = 0.0
 
 
 def review_prompt(given: ReviewInput, flagged: dict[str, list[str]]) -> str:
@@ -207,21 +209,30 @@ def review_delivery(
 
     ``flags`` is the message check (``check_message`` plus ``readable``) as
     the caller wires it. A reworded message is kept only when ``flags``
-    passes it. The step writes ``pr.reviewed`` to the trace either way.
+    passes it. The step writes ``pr.reviewed`` to the trace either way, with
+    the seconds the session took.
     """
     flagged = _flagged_commits(given.commits, flags)
+    started = time.monotonic()
     try:
         answer = _parse(engine.review_text(review_prompt(given, flagged), given.cwd))
     except (RuntimeError, OSError, ValueError, TimeoutError) as exc:  # a failed session opens the draft
-        return _missing_review(given, str(exc) or type(exc).__name__, emit=emit, where=where)
+        seconds, error = _seconds_since(started), str(exc) or type(exc).__name__
+        return _missing_review(given, error, seconds=seconds, emit=emit, where=where)
+    seconds = _seconds_since(started)
     body, parts = _mended_body(given.body, answer)
     reworded = _accepted_rewordings(answer.get("commits"), flagged, flags)
     findings = _sentences(answer.get("findings"))
     outcome = ReviewOutcome(body=_factual_body(ReviewInput(given.issue, given.diff, given.commits, body)))
-    outcome.reworded, outcome.changed_parts = reworded, parts
+    outcome.reworded, outcome.changed_parts, outcome.seconds = reworded, parts, seconds
     outcome.comment = review_comment(findings, parts, sorted(reworded))
     _emit_reviewed(emit, where, outcome, findings=findings)
     return outcome
+
+
+def _seconds_since(started: float) -> float:
+    """The seconds since ``started`` on the monotonic clock, to one decimal."""
+    return round(time.monotonic() - started, 1)
 
 
 def _flagged_commits(commits: dict[str, str], flags: Callable[[str], list[str]]) -> dict[str, list[str]]:
@@ -233,11 +244,13 @@ def _missing_review(
     given: ReviewInput,
     error: str,
     *,
+    seconds: float,
     emit: Callable[[dict[str, object]], None],
     where: dict[str, str],
 ) -> ReviewOutcome:
     """The outcome when the review session failed: the factual body, marked missing."""
     outcome = ReviewOutcome(body=_factual_body(given), labels=[REVIEW_MISSING_LABEL], missing=True)
+    outcome.seconds = seconds
     _emit_reviewed(emit, where, outcome, error=error)
     return outcome
 
@@ -295,6 +308,7 @@ def _emit_reviewed(
         "reworded": sorted(outcome.reworded),
         "findings": list(findings or []),
         "missing": outcome.missing,
+        "seconds": outcome.seconds,
     }
     if error:
         payload["error"] = error
