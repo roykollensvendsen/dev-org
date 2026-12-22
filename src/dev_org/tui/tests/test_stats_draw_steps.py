@@ -1,0 +1,148 @@
+"""What the Stats tab shows for each state of its document (issue #2911).
+
+The tab runs in a small app of its own. A stand-in for the plot library writes
+down every call, so splitting the function that draws the tab cannot change a
+title, an axis or the note beside the chart unnoticed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Any
+
+from textual.app import App
+from textual.widgets import Static
+from textual_plotext import PlotextPlot
+
+from dev_org.tui import stats, stats_box
+from dev_org.tui.stats import StatsTab
+from dev_org.tui.stats_charts import DRAWERS
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import pytest
+    from textual.app import ComposeResult
+
+Call = tuple[str, tuple[Any, ...], dict[str, Any]]
+#: The note beside the chart, whether the plot is on screen, and the calls the plot got.
+Shown = tuple[str, bool, list[Call]]
+
+MERGES, CHECKS = 0, 6
+READING = "Reading the stats..."
+BOX = "the figures"
+#: Six hours from midnight in Oslo, which is 23:00 UTC the day before.
+DOC: dict[str, object] = {
+    "start": "2026-12-16T23:00:00+00:00",
+    "hours": 6,
+    "merges": {"per_hour": [1, 0, 2, 0, 0, 3], "at": []},
+    "checks": {"block": 6, "local_min": [8], "ci_min": [5], "ci_failed": [0], "ci_runs": [2]},
+}
+TIME_AXIS: list[Call] = [("xticks", ([0, 3], ["17.12", "03"]), {}), ("xlim", (0, 6), {})]
+
+
+class Recorder:
+    """Stands in for the plot library and writes down each call in order."""
+
+    def __init__(self) -> None:
+        self.calls: list[Call] = []
+
+    def __getattr__(self, name: str) -> Callable[..., None]:
+        return lambda *args, **kwargs: self.calls.append((name, args, kwargs))
+
+
+class OneTab(App[None]):
+    """An app that holds the Stats tab and nothing else."""
+
+    def compose(self) -> ComposeResult:
+        yield StatsTab()
+
+
+def _shown(
+    monkeypatch: pytest.MonkeyPatch,
+    doc: dict[str, object] | None,
+    *,
+    chart: int = MERGES,
+    window: int = 0,
+    curve: bool = False,
+) -> Shown:
+    """Draw the tab once with ``doc`` as the document read; None while it is still being read."""
+    recorder = Recorder()
+    monkeypatch.setattr(PlotextPlot, "plt", recorder)
+    monkeypatch.setattr(stats_box, "panel", lambda _doc: BOX)
+
+    async def go() -> Shown:
+        app = OneTab()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            tab = app.query_one(StatsTab)
+            tab.chart, tab.window, tab.curve = chart, window, curve
+            if doc is not None:
+                tab.docs[stats.WINDOWS[window]] = doc
+            recorder.calls.clear()
+            tab.draw()
+            note = str(tab.query_one("#stats_note", Static).content)
+            return note, tab.query_one("#plot", PlotextPlot).display, recorder.calls
+
+    return asyncio.run(go())
+
+
+def _start(title: str) -> list[Call]:
+    """The calls every chart opens with: a clean figure and its title."""
+    return [("clear_figure", (), {}), ("title", (f"{title}, Oslo time",), {})]
+
+
+def _names(calls: list[Call]) -> list[str]:
+    return [name for name, _, _ in calls]
+
+
+def _check_without_a_chart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Still reading leaves the plot alone; a failed read shows an empty plot and says why."""
+    assert _shown(monkeypatch, None) == (READING, False, [])
+    empty = _start("Merges - last 24 h")
+    assert _shown(monkeypatch, {}) == ("No stats document could be read.", True, empty)
+    timed_out = "The stats command timed out after 120 s, so no stats document could be read."
+    assert _shown(monkeypatch, {stats.TIMED_OUT: 120}) == (timed_out, True, empty)
+
+
+def _check_merges(monkeypatch: pytest.MonkeyPatch) -> None:
+    bars = ([0.5, 1.5, 2.5, 3.5, 4.5, 5.5], [1, 0, 2, 0, 0, 3])
+    drawn = [
+        *_start("Merges - last 48 h"),
+        ("bar", bars, {"label": "merged in the hour", "width": 0.8}),
+        ("ylabel", ("merged",), {}),
+        *TIME_AXIS,
+    ]
+    assert _shown(monkeypatch, DOC, window=1) == (BOX, True, drawn)
+    note, _, calls = _shown(monkeypatch, DOC, curve=True)
+    assert note == BOX
+    assert _names(calls[2:-2]) == ["plot", "hline", "ylim", "ylabel"]
+    assert calls[-2:] == TIME_AXIS
+
+
+def _check_another_chart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The picked chart's own drawer runs, as bars or curves, and the time axis follows it."""
+    for curve, first in ((False, "multiple_bar"), (True, "plot")):
+        note, on_screen, calls = _shown(monkeypatch, DOC, chart=CHECKS, window=2, curve=curve)
+        assert (note, on_screen) == (BOX, True)
+        assert calls[:2] == _start("Time in checks - last 7 days")
+        assert calls[2][0] == first
+        assert calls[-2:] == TIME_AXIS
+
+
+def test_the_tab_shows_the_same_in_every_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    _check_without_a_chart(monkeypatch)
+    _check_merges(monkeypatch)
+    _check_another_chart(monkeypatch)
+
+
+def test_a_chart_nobody_has_built_yet_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(DRAWERS, CHECKS)
+    expected = ("This chart comes in a later slice.", True, _start("Time in checks - last 24 h"))
+    assert _shown(monkeypatch, DOC, chart=CHECKS) == expected
+
+
+def test_a_tab_whose_parts_are_gone_draws_nothing() -> None:
+    tab = StatsTab()
+    tab.docs[stats.WINDOWS[0]] = DOC
+    tab.draw()
