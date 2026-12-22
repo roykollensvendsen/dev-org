@@ -8,6 +8,7 @@ outside every module or an affected module names no tests.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import re
 import subprocess
@@ -182,6 +183,13 @@ def test_the_workflow_runs_the_chosen_tests_and_waits_on_them() -> None:
     for refusal in ("module-tests.result == 'failure'", "module-tests.result == 'cancelled'"):
         assert f"needs.{refusal}" in final
     assert "needs.changes.result != 'success'" in final
+
+
+def test_the_rule_reads_on_the_older_python_ci_starts_with() -> None:
+    """The job that sorts the files installs nothing, so the machine's own Python loads the rule."""
+    rule = (ROOT / "src/dev_org/core/module_tests.py").read_text()
+    ast.parse(rule, feature_version=(3, 12))
+    assert "dev_org." not in "".join(line for line in rule.splitlines() if "import" in line)
 
 
 def test_the_script_prints_the_jobs_outputs() -> None:
