@@ -22,15 +22,39 @@ import contextlib
 import pathlib
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.delivery import is_delivery_branch
 from dev_org.core.reconcile import Leftover, Reconciler
 
 if TYPE_CHECKING:
-    from dev_org.state.store import Store
+    from dev_org.state.models import Attempt, Reservation, Task
 
 Clock = Callable[[], datetime]
+
+
+class LockRecords(Protocol):
+    """The stored records the lock repair uses: tasks, attempts and reservations.
+
+    The repair asks for these operations only, so a change to any other
+    stored record does not reach it. Every ``Store`` already offers them.
+    """
+
+    def all_tasks(self) -> list[Task]:
+        """Return every task in the store, in no guaranteed order."""
+        ...
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        """Return every attempt recorded for a task, oldest first."""
+        ...
+
+    def get_reservation(self, attempt_id: str) -> Reservation | None:
+        """Return the current reservation for an attempt, or None."""
+        ...
+
+    def discard_reservation(self, attempt_id: str) -> None:
+        """Drop the reservation for an attempt (a lock nothing holds)."""
+        ...
 
 
 class StoreLockReconciler(Reconciler):
@@ -46,7 +70,7 @@ class StoreLockReconciler(Reconciler):
 
     kind = "expired_lock"
 
-    def __init__(self, *, store: Store, clock: Clock, now: datetime | None = None) -> None:
+    def __init__(self, *, store: LockRecords, clock: Clock, now: datetime | None = None) -> None:
         """Bind the reconciler to the store and the clock used to judge expiry."""
         self.store = store
         self.clock = clock
@@ -274,6 +298,7 @@ __all__ = [
     "AttemptOnClosedIssueReconciler",
     "BranchWithoutPrReconciler",
     "EngineWithoutOwnerReconciler",
+    "LockRecords",
     "StaleStopMarkerReconciler",
     "StoreLockReconciler",
     "WorktreeWithoutDeliveryReconciler",
