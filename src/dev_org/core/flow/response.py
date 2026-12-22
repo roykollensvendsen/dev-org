@@ -206,31 +206,33 @@ def _still_waiting(finding: Finding, window: Sequence[Mapping[str, object]], fix
     return any(covered & set(re.findall(r"#(\d+)", text)) for text in later)
 
 
+def _first_fix(finding: Finding, window: Sequence[Mapping[str, object]]) -> datetime | None:
+    """When the first merge touching the lesson's files landed; None when none did."""
+    files = set(expected_files(finding))
+    merges = (r for r in window if r.get("event_type") == "pr.merged" and files & _merged_files(r))
+    return min((m for r in merges if (m := _moment(dict(r))) is not None), default=None)
+
+
+def _is_covered(finding: Finding, record: Mapping[str, object]) -> bool:
+    """Whether ``record`` belongs to an attempt or an issue the finding covers."""
+    if str(record.get("attempt_id") or "") in finding.attempts:
+        return True
+    issue = re.sub(r"\D", "", str(record.get("task_id") or ""))
+    return bool(issue) and int(issue) in finding.issues
+
+
+def _failed_again(finding: Finding, window: Sequence[Mapping[str, object]], fixed_at: datetime) -> bool:
+    """Whether a delivery the finding covers ended after ``fixed_at``."""
+    ends = (r for r in window if r.get("event_type") == "delivery.ended" and _is_covered(finding, r))
+    return any((at := _moment(dict(r))) is not None and at > fixed_at for r in ends)
+
+
 def already_met(finding: Finding, window: Sequence[Mapping[str, object]]) -> bool:
     """Whether a fix touching the lesson's files merged and the cause did not repeat after it."""
-    files = set(expected_files(finding))
-    fixes = [
-        m
-        for r in window
-        if r.get("event_type") == "pr.merged" and files & _merged_files(r) and (m := _moment(dict(r)))
-    ]
-    if not fixes:
+    fixed_at = _first_fix(finding, window)
+    if fixed_at is None or _still_waiting(finding, window, fixed_at):
         return False
-    fixed_at = min(fixes)
-    if _still_waiting(finding, window, fixed_at):
-        return False
-    attempts, issues = set(finding.attempts), set(finding.issues)
-    for record in window:
-        if (
-            record.get("event_type") != "delivery.ended"
-            or (at := _moment(dict(record))) is None
-            or at <= fixed_at
-        ):
-            continue
-        issue = re.sub(r"\D", "", str(record.get("task_id") or ""))
-        if str(record.get("attempt_id") or "") in attempts or (issue and int(issue) in issues):
-            return False
-    return True
+    return not _failed_again(finding, window, fixed_at)
 
 
 class LessonBoard(Protocol):
