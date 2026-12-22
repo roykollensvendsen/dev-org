@@ -9,6 +9,8 @@ from dev_org import service
 if TYPE_CHECKING:
     import argparse
 
+    from dev_org.state.models import Task
+
 
 def cooperate(args: argparse.Namespace) -> int:
     """Run one composed cooperation recipe and print its evidence (t-GH-209).
@@ -27,24 +29,37 @@ def cooperate(args: argparse.Namespace) -> int:
     if task is None:
         print(f"dev-org cooperate: no task {task_id} in the durable log.")  # noqa: T201
         return 0
-    comm = service.SessionComms(store=store)
-    evidence = comm.cooperate(
+    _print_evidence(_run_recipe(service.SessionComms(store=store), task, args))
+    return 0
+
+
+def _run_recipe(comm: service.SessionComms, task: Task, args: argparse.Namespace) -> dict[str, object]:
+    """Run the recipe on ``task`` with the typed options, each left-out one filled in."""
+    return comm.cooperate(
         task=task,
-        asker_role=args.asker_role or "worker",
-        asker_session_id=args.asker_session or "",
-        answerer_role=args.answerer_role or "maintainer",
-        answerer_session_id=args.answerer_session or "",
-        question=args.question or "",
-        answer=args.answer or "",
-        knowledge_problem=args.knowledge_problem or "",
-        knowledge_approach=args.knowledge_approach or "",
-        node_a=args.node_a or "node-local",
-        node_b=args.node_b or "node-local",
+        asker_role=_typed_or(args.asker_role, "worker"),
+        asker_session_id=_typed_or(args.asker_session),
+        answerer_role=_typed_or(args.answerer_role, "maintainer"),
+        answerer_session_id=_typed_or(args.answerer_session),
+        question=_typed_or(args.question),
+        answer=_typed_or(args.answer),
+        knowledge_problem=_typed_or(args.knowledge_problem),
+        knowledge_approach=_typed_or(args.knowledge_approach),
+        node_a=_typed_or(args.node_a, "node-local"),
+        node_b=_typed_or(args.node_b, "node-local"),
     )
+
+
+def _typed_or(typed: str | None, default: str = "") -> str:
+    """The option's value, or ``default`` when it was left out or empty."""
+    return typed or default
+
+
+def _print_evidence(evidence: dict[str, object]) -> None:
+    """Print what lets a reader reproduce and check the exchange."""
     print(  # noqa: T201
         f"dev-org cooperate: {evidence['question_id']} -> {evidence['answer_id']}"
     )
     print(f"  statuses: {evidence['statuses']}")  # noqa: T201
     print(f"  thread: {evidence['thread']}")  # noqa: T201
     print(f"  shared knowledge: {evidence['knowledge_id']}")  # noqa: T201
-    return 0
