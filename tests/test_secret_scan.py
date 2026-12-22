@@ -8,6 +8,7 @@ key is gone.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -87,3 +88,29 @@ def test_the_scan_fails_on_a_seeded_fake_key_and_passes_once_removed() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ok: the scan fails on the seeded key" in result.stdout
     assert "ok: the scan passes once the key is removed" in result.stdout
+
+
+def _rules_that_flag(folder: Path, *options: str) -> list[tuple[str, int]]:
+    """The rule and line of each finding gitleaks reports in a folder."""
+    report = folder.parent / "findings.json"
+    command = ["gitleaks", "dir", "--no-banner", "--redact", "--report-format", "json"]
+    subprocess.run(
+        [*command, "--report-path", str(report), *options, str(folder)],
+        capture_output=True,
+        check=False,
+    )
+    return [(found["RuleID"], found["StartLine"]) for found in json.loads(report.read_text(encoding="utf-8"))]
+
+
+@pytest.mark.skipif(NO_GITLEAKS, reason="gitleaks is not installed here")
+def test_the_line_named_on_issue_2642_is_what_the_scan_flagged(tmp_path: Path) -> None:
+    """Gitleaks' own rules flag the line as `generic-api-key`; our settings let it pass."""
+    folder = tmp_path / "scanned"
+    folder.mkdir()
+    line = '            "call it with token=abc123def456 now",\n'
+    (folder / "test_redaction.py").write_text("\n" * 41 + line, encoding="utf-8")
+    defaults = tmp_path / "defaults.toml"
+    defaults.write_text("[extend]\nuseDefault = true\n", encoding="utf-8")
+
+    assert _rules_that_flag(folder, "--config", str(defaults)) == [("generic-api-key", 42)]
+    assert _rules_that_flag(folder, "--config", str(CONFIG)) == []
