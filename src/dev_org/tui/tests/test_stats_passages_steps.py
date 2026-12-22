@@ -7,9 +7,13 @@ function that works them out is split into smaller ones.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime
 from itertools import permutations
 
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import stats_series
 from dev_org.tui.stats_series import Passage, passages
 
 Event = dict[str, object]
@@ -77,3 +81,12 @@ def test_a_pull_request_without_a_whole_way_is_left_out() -> None:
     early = [_listed(7, _at(2).isoformat())]
     assert passages(_way(), early) == [], "GitHub says it merged before the opening"
     assert len(passages(_way(merged=3), [])) == 1, "merged at the moment it was opened still counts"
+
+
+def test_the_series_steps_stay_within_complexity_ten() -> None:
+    """Every function behind the tab's series counts at most 10, as the quality ratchet counts."""
+    tree = ast.parse(pathlib.Path(stats_series.__file__).read_text(encoding="utf-8"))
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+    assert "passages" in {node.name for node in functions}
+    over = {f"{node.name}:{node.lineno}": score for node in functions if (score := complexity(node)) > 10}
+    assert not over, f"functions over complexity 10: {over}"
