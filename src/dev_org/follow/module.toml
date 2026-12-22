@@ -23,3 +23,7 @@ uses = [
     "dev_org.state.pg_store",
     "dev_org.state.store",
 ]
+
+# Who looks after the follow module: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
