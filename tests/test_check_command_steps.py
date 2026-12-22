@@ -6,12 +6,15 @@ Every check here is a stand-in, so the real suite never runs.
 from __future__ import annotations
 
 import argparse
+import ast
+import inspect
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import service
+from dev_org.agents.quality_python import complexity
 from dev_org.cli_shell import CliError
 from dev_org.commands import check
 
@@ -100,3 +103,19 @@ def test_the_progress_log_is_put_back_after_success_and_failure(
     assert log.read_text(encoding="utf-8") == kept
     assert not list(tmp_path.glob("follow.jsonl.check-bak.*"))
     assert capsys.readouterr().out == f"gate failed: {TYPES}\n"
+
+
+def test_the_check_command_stays_in_small_steps() -> None:
+    """Every function is within both limits, counted as ``dev-org quality`` does, with none switched off."""
+    source = inspect.getsource(check)
+    sizes = {
+        node.name: (complexity(node), (node.end_lineno or node.lineno) - node.lineno + 1)
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    assert "check" in sizes
+    assert {name: size for name, size in sizes.items() if size[0] > 10 or size[1] > 80} == {}
+    # The one shell call and the three prints; no size or complexity limit is among them.
+    assert source.count("# noqa: S602") == 1
+    assert source.count("# noqa: T201") == 3
+    assert source.count("noqa") == 4
