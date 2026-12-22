@@ -79,26 +79,36 @@ def _before(line: bytes, since: datetime) -> bool:
     return when is not None and when.tzinfo is not None and when < since
 
 
+_WANTED = tuple(f'"{kind}"'.encode() for kind in stats_series.WANTED)
+
+
+def _worth_parsing(line: bytes, since: datetime) -> bool:
+    """The cheap test ahead of the parse: the line names a wanted kind and is not before ``since``."""
+    head = line[:80]
+    return any(kind in head for kind in _WANTED) and not _before(line, since)
+
+
+def _event(line: bytes, since: datetime) -> dict[str, object] | None:
+    """The line's event when it is whole, of a wanted kind and not before ``since``, else nothing."""
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or record.get("event_type") not in stats_series.WANTED:
+        return None
+    when = _when(str(record.get("occurred_at", "")))
+    return record if when is not None and when >= since else None
+
+
 def read_events(trace: Path, since: datetime) -> list[dict[str, object]]:
     """The trace's events the Stats charts are drawn from, after ``since``."""
-    wanted = [f'"{kind}"'.encode() for kind in stats_series.WANTED]
-    out: list[dict[str, object]] = []
     try:
         handle = trace.open("rb")
     except OSError:
-        return out
+        return []
     with handle:
-        for line in handle:
-            if not any(w in line[:80] for w in wanted) or _before(line, since):
-                continue
-            try:
-                record = json.loads(line)
-            except ValueError:
-                continue
-            when = _when(str(record.get("occurred_at", ""))) if isinstance(record, dict) else None
-            if when is not None and when >= since and record.get("event_type") in stats_series.WANTED:
-                out.append(record)
-    return out
+        events = (_event(line, since) for line in handle if _worth_parsing(line, since))
+        return [event for event in events if event is not None]
 
 
 def configured_lanes() -> int:

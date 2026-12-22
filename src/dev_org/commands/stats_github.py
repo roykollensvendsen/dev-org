@@ -138,16 +138,24 @@ def joined(parts: list[Rows]) -> Rows:
     return list(seen.values())
 
 
+def _ask_and_keep(store: Kept, since: datetime, missing: dict[str, list[list[str]]]) -> dict[str, Rows]:
+    """GitHub's rows for each missing list, every ask made at the same time and each answer kept."""
+    asked_at = store.clock()
+    got: dict[str, Rows] = {}
+    with ThreadPoolExecutor(max_workers=MOST_AT_ONCE) as pool:
+        pending = {name: [pool.submit(store.ask, a) for a in asks] for name, asks in missing.items()}
+        for name, futures in pending.items():
+            got[name] = joined([f.result() for f in futures])
+            store.keep(name, since, asked_at, got[name])
+    return got
+
+
 def read_both(since: datetime, now: datetime, kept: Kept | None = None) -> tuple[Rows, Rows]:
     """The pull requests and the CI runs since ``since``, every ask to GitHub made at the same time."""
     store = kept or Kept(forms.stats_cache_dir())
     wanted = {"pull-requests": [pull_request_args(since)], "ci-runs": run_slices(since, now)}
-    got = {name: store.kept(name, since) for name in wanted}
-    asked_at = store.clock()
-    with ThreadPoolExecutor(max_workers=MOST_AT_ONCE) as pool:
-        missing = [name for name in wanted if got[name] is None]
-        pending = {name: [pool.submit(store.ask, a) for a in wanted[name]] for name in missing}
-        for name, futures in pending.items():
-            got[name] = joined([f.result() for f in futures])
-            store.keep(name, since, asked_at, got[name] or [])
-    return got["pull-requests"] or [], got["ci-runs"] or []
+    held = {name: store.kept(name, since) for name in wanted}
+    missing = {name: asks for name, asks in wanted.items() if held[name] is None}
+    got = _ask_and_keep(store, since, missing)
+    prs, runs = (got.get(name) or held[name] or [] for name in ("pull-requests", "ci-runs"))
+    return prs, runs
