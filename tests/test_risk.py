@@ -15,10 +15,18 @@ board or engine fact), and the delivery runner surfaces the class in the PR
 body's Risk section. The raise-only monotonic rule and the deferred
 independent-review gate are the two behaviours a rule must guard, so each is
 both written as a source rule and tested here by its own words.
+
+Issue #2975 adds what changed inside a high-risk file: only types, imports,
+docstrings and comments do not make the pull request high risk.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
+from dev_org.core.pr_risk import risk_facts
 from dev_org.core.risk import (
     DEFAULT_RISK_RULES,
     RiskClassifier,
@@ -102,3 +110,120 @@ def test_no_class_has_a_human_gate_before_the_gate_exists() -> None:
     # The gate is off, so not even a high change is held up.
     assert independent_review_required("high", gate=False) is False
     assert independent_review_required("low", gate=False) is False
+
+
+ACTIVATION = "src/dev_org/core/activation.py"
+
+BEFORE = '''"""Activate a version."""
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from store import Store
+
+
+class Service:
+    limit: int = 3
+
+    def start(self, store: Store, count: int) -> bool:
+        """Start it."""
+        tries = 0
+        if count > self.limit:
+            return False
+        return store.start(tries)
+'''
+
+
+class _Texts:
+    """A gateway that offers only the files' texts before and after a pull request."""
+
+    def __init__(self, before: str, after: str) -> None:
+        self.before, self.after = before, after
+        self.asked: list[str] = []
+
+    def pr_file_texts(self, *, pr: str, paths: list[str]) -> dict[str, tuple[str, str]]:
+        del pr
+        self.asked += paths
+        return dict.fromkeys(paths, (self.before, self.after))
+
+
+def _facts(before: str, after: str, path: str = ACTIVATION) -> dict[str, object]:
+    """The risk facts of a pull request that changes ``path`` and an ordinary file."""
+    return risk_facts(_Texts(before, after), "7", paths=["docs/README.md", path], labels=[], body="")
+
+
+def _edited(old: str, new: str) -> str:
+    assert BEFORE.count(old) == 1
+    return BEFORE.replace(old, new)
+
+
+def test_a_parameter_type_in_activation_is_not_high_risk_but_a_condition_is() -> None:
+    """Issue #2975, on the real file: its type changes freely, its decisions do not."""
+    text = (Path(__file__).parent.parent / ACTIVATION).read_text(encoding="utf-8")
+    typed = text.replace("store: ActivationEvents)", "store: object)")
+    changed = text.replace("if not ", "if ", 1)
+    assert text not in (typed, changed)
+    assert _facts(text, typed) == {"risk": "low", "risk_rule": ""}
+    assert _facts(text, changed)["risk"] == "high"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("count: int", "count: float"),
+        (" -> bool", " -> object"),
+        ("tries = 0", "tries: int = 0"),
+        ("limit: int", "limit: float"),
+        ("from store import Store", "from store.other import Store, More"),
+        ("if TYPE_CHECKING:\n    from store import Store\n", ""),
+        ('"""Start it."""', '"""Start it now."""'),
+        ('        """Start it."""\n', ""),
+        ("return False", "return False  # too many"),
+    ],
+)
+def test_types_imports_docstrings_and_comments_are_not_high_risk(old: str, new: str) -> None:
+    """Issue #2975: a change of these alone is sorted as if the file were not high risk."""
+    assert _facts(BEFORE, _edited(old, new)) == {"risk": "low", "risk_rule": ""}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        ("count > self", "count >= self", 15),
+        ("limit: int = 3", "limit: int = 4", 10),
+        ("limit: int = 3", "limit = 3", 10),  # a field with a type is not the same as one without
+        ("count: int)", "count: int = 1)", 12),
+        ("return store.start(tries)", "return store.start(0)", 17),
+        ("        return store.start(tries)\n", "", 16),
+        ("        tries = 0\n", "", 14),
+        ('"""Activate a version."""\n', '"""Activate."""\nimport os\nos.abort()\n', 3),
+        ("return False", "return (", 16),  # not Python any more: compared line by line
+    ],
+)
+def test_any_other_change_stays_high_risk_and_names_its_line(old: str, new: str, line: int) -> None:
+    """Issue #2975: the first line that does more than types and words is the one named."""
+    facts = _facts(BEFORE, _edited(old, new))
+    assert facts["risk"] == "high"
+    assert str(facts["risk_rule"]).endswith(f"its first changed line that counts is {line}")
+
+
+def test_a_file_that_is_not_python_counts_from_its_first_changed_line() -> None:
+    """dev-org cannot tell what a line of another file means, so each one counts."""
+    facts = _facts("a: 1\nb: 2\n", "a: 1\nb: 3\n", "policy/rules.yml")
+    assert facts["risk"] == "high"
+    assert str(facts["risk_rule"]).endswith("is 2")
+
+
+@pytest.mark.parametrize("gateway", [object(), _Texts("", ""), _Texts(BEFORE, BEFORE)])
+def test_a_change_that_cannot_be_read_stays_high_risk(gateway: object) -> None:
+    """No reader, or texts that show no change, explain nothing: the path alone decides."""
+    facts = risk_facts(gateway, "7", paths=[ACTIVATION], labels=[], body="")
+    assert facts["risk"] == "high"
+    assert "no changed line of it could be read" in str(facts["risk_rule"])
+
+
+def test_a_type_only_file_does_not_lower_what_a_label_or_the_text_says() -> None:
+    """Only the file stops counting; a high-risk label still decides."""
+    gateway = _Texts(BEFORE, _edited("count: int", "count: float"))
+    facts = risk_facts(gateway, "7", paths=[ACTIVATION], labels=["area:policy"], body="")
+    assert facts == {"risk": "high", "risk_rule": "the label `area:policy` contains `policy`"}
