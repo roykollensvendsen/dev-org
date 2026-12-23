@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.decisions_carried import carried_decisions, read_epic
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.slice_parser import Criterion, parse_slice, rewrite_after_split
+from dev_org.core.slice_parser import Criterion, parse_slice
 from dev_org.core.split.proposal import (
     ANSWERED_MARKER,
     SplitError,
@@ -28,6 +28,7 @@ from dev_org.core.split.proposal import (
     validate_proposal,
 )
 from dev_org.core.split.render import render_answered_comment, render_slice_body
+from dev_org.core.split.rewrite import rewrite_after_split
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
