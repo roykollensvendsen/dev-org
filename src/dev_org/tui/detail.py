@@ -10,7 +10,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.widgets import Base, Scroll, Table, fill, session_state
-from dev_org.tui.world import GREEN, GREY, HELD, RED, YEL, Session, at, mk, ref
+from dev_org.tui.world import GREEN, GREY, HELD, RED, YEL, Issue, Session, World, at, mk, ref
 
 
 class HeldScreen(Base):
@@ -92,64 +92,14 @@ class IssueScreen(Base):
 
     def update_body(self, w: int) -> None:
         i = self.app.world.issue(self.project, self.n)
-        self.query_one("#head", Static).update(
-            Text.assemble(
-                ref(self.project, self.n),
-                ("  " + i.title, "bold"),
-                (f"   prio {i.prio} · attempt {len(i.attempts)} of 3\n", "grey70"),
-                mk(i.state),
-                ("   " + (i.why or ""), "grey85"),
-            )
-        )
-        self.query_one("#goal", Static).update(
-            Text.assemble(
-                ("goal       ", "grey50"),
-                (f"{i.title}, as the issue describes it.\n", "grey85"),
-                ("done when  ", "grey50"),
-                ("✓ ", GREEN),
-                ("the main case works   ", "grey85"),
-                ("✓ ", GREEN),
-                ("the empty case works   ", "grey85"),
-                ("✗ " if i.state == "failed" else "○ ", RED if i.state == "failed" else GREY),
-                ("the edge case is tested", "grey85"),
-            )
-        )
-        rows = []
-        for k, a in enumerate(i.attempts, 1):
-            place, mach, lane, eng, tm, cost, res = a
-            rows.append(
-                (
-                    f"a{k}",
-                    [
-                        str(k),
-                        at(place, mach, lane),
-                        Text(eng, style="grey70"),
-                        tm,
-                        f"${cost:.2f}",
-                        Text.assemble(
-                            mk("failed" if "fail" in res or "time" in res else "checking", False),
-                            (" " + res, "grey85"),
-                        ),
-                    ],
-                )
-            )
+        self.query_one("#head", Static).update(_issue_head(self.project, i))
+        self.query_one("#goal", Static).update(_issue_goal(i))
+        rows = [_attempt_row(k, a) for k, a in enumerate(i.attempts, 1)]
         live = next(
             (s for s in self.app.world.sessions if s.project == self.project and s.issue == self.n), None
         )
         if live:
-            rows.append(
-                (
-                    "live",
-                    [
-                        str(len(i.attempts) + 1),
-                        at(live.place, live.machine, live.lane),
-                        Text(live.engine, style="grey70"),
-                        f"{int(live.minutes)}m",
-                        f"${live.cost:.2f}",
-                        mk(session_state(self.app.world, live)),
-                    ],
-                )
-            )
+            rows.append(_live_row(self.app.world, len(i.attempts) + 1, live))
         fill(
             self.query_one("#att", DataTable),
             [("#", 3), ("where", 26), ("engine", 18), ("time", 6), ("cost", 7), ("result", 30)],
@@ -185,6 +135,65 @@ class IssueScreen(Base):
 
     def action_open_gh(self) -> None:
         self.notify(f"would open github.com/…/issues/{self.n}", title="open")
+
+
+def _issue_head(project: str, i: Issue) -> Text:
+    """The issue page's first lines: its number, title, priority and attempt, then its state and why."""
+    return Text.assemble(
+        ref(project, i.n),
+        ("  " + i.title, "bold"),
+        (f"   prio {i.prio} · attempt {len(i.attempts)} of 3\n", "grey70"),
+        mk(i.state),
+        ("   " + (i.why or ""), "grey85"),
+    )
+
+
+def _issue_goal(i: Issue) -> Text:
+    """The box with the issue's goal and its done-when marks; the edge case shows red once it failed."""
+    failed = i.state == "failed"
+    return Text.assemble(
+        ("goal       ", "grey50"),
+        (f"{i.title}, as the issue describes it.\n", "grey85"),
+        ("done when  ", "grey50"),
+        ("✓ ", GREEN),
+        ("the main case works   ", "grey85"),
+        ("✓ ", GREEN),
+        ("the empty case works   ", "grey85"),
+        ("✗ " if failed else "○ ", RED if failed else GREY),
+        ("the edge case is tested", "grey85"),
+    )
+
+
+def _attempt_row(k: int, attempt: tuple) -> tuple[str, list]:
+    """One finished attempt as a row of the attempts table: number, place, engine, time, cost, result."""
+    place, mach, lane, eng, tm, cost, res = attempt
+    failed = "fail" in res or "time" in res
+    return (
+        f"a{k}",
+        [
+            str(k),
+            at(place, mach, lane),
+            Text(eng, style="grey70"),
+            tm,
+            f"${cost:.2f}",
+            Text.assemble(mk("failed" if failed else "checking", False), (" " + res, "grey85")),
+        ],
+    )
+
+
+def _live_row(world: World, k: int, live: Session) -> tuple[str, list]:
+    """The attempt at work now, as the last row of the attempts table."""
+    return (
+        "live",
+        [
+            str(k),
+            at(live.place, live.machine, live.lane),
+            Text(live.engine, style="grey70"),
+            f"{int(live.minutes)}m",
+            f"${live.cost:.2f}",
+            mk(session_state(world, live)),
+        ],
+    )
 
 
 # ---------------------------------------------------------------- session

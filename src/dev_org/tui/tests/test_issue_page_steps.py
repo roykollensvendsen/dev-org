@@ -7,12 +7,16 @@ here, for an issue with work running and for one without.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import pathlib
 from typing import Any
 
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
+from dev_org.agents.quality_python import complexity
+from dev_org.tui import detail
 from dev_org.tui.detail import IssueScreen
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import Hub, Issue, Session, World
@@ -131,3 +135,18 @@ def test_the_issue_page_reads_the_same_with_and_without_work_running() -> None:
     with_work, without_work = _shown(RUNNING, QUIET)
     assert with_work == WITH_WORK
     assert without_work == WITHOUT_WORK
+
+
+def _scores() -> dict[str, int]:
+    """Each function of the detail screens, named with its line, and its complexity as the ratchet counts."""
+    tree = ast.parse(pathlib.Path(detail.__file__).read_text(encoding="utf-8"))
+    functions = (n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef))
+    return {f"{n.name}:{n.lineno}": complexity(n) for n in functions}
+
+
+def test_no_function_of_the_detail_screens_is_over_ten() -> None:
+    """Every function there counts at most 10, and the issue page's parts are drawn by steps of their own."""
+    scores = _scores()
+    assert not {name: n for name, n in scores.items() if n > 10}, scores
+    steps = {name.split(":")[0] for name in scores}
+    assert {"_issue_head", "_issue_goal", "_attempt_row", "_live_row"} <= steps
