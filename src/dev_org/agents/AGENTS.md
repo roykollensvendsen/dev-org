@@ -21,7 +21,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `claude_stderr.py`: keeps its last error lines, so a failed run says why.
 - `credential_reads.py`: the rules for which paths and commands count as reading a secret file.
 - `credential_guard.py`: refuses its first credential read, and ends the delivery on a repeat.
-- `stop_guard.py`: sends it on when it stops early with criteria unproven and time left.
+- `stop_guard.py`: sends it, or an `acp/` engine, on when it stops early with criteria unproven.
 - `report_place.py`: keeps its report from recreating a workspace that is gone.
 - `codex_adapter.py`, `http_adapter.py`: Codex, and OpenCode over HTTP; neither is registered.
 - `scripted_engine.py`: applies a prepared change without a model, to exercise the loop quickly.

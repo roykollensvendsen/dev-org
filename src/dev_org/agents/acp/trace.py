@@ -53,6 +53,13 @@ def _task_record(
     }
 
 
+def record_sent_on(target: TraceTarget, task: Task, reason: str) -> None:
+    """Journal that dev-org sent an engine on after it ended its turn early (issue #3367)."""
+    record = _task_record(target, task, "task.progress", datetime.now(UTC))
+    record["payload"] = {"sent_on": reason}
+    record_event(target, record)
+
+
 def record_progress(
     target: TraceTarget, snapshots: Snapshots, task: Task, workspace: str, status: str
 ) -> None:

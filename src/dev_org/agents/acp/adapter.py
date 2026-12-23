@@ -29,6 +29,7 @@ from acp.client.connection import (  # type: ignore[attr-defined]  # SDK does no
 from acp.stdio import spawn_agent_process
 
 from dev_org.agents.acp import directive, environment, finish, process, reminder, subjects, trace, watch
+from dev_org.agents.acp.carry_on import prompt_until_done
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import decided_first, for_folder
 from dev_org.agents.protocol import (
@@ -40,6 +41,7 @@ from dev_org.agents.protocol import (
 )
 from dev_org.agents.retry_count import RetryCount
 from dev_org.agents.session_steer import SessionSteer
+from dev_org.agents.stop_guard import StopGuard
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -376,12 +378,11 @@ class AcpAdapter:
             async with self._connection() as conn:
                 session_id = await self._open_delivery_session(conn, task, attempt, workspace)
                 self._reset_usage()
-                prompt_task = asyncio.create_task(
-                    conn.prompt(
-                        session_id=session_id,
-                        prompt=[TextContentBlock(type="text", text=self._brief(task, mandate, budget))],
-                    )
+                guard = StopGuard.for_delivery(
+                    mandate=mandate, budget=budget, workspace=workspace, head=self._head
                 )
+                brief = self._brief(task, mandate, budget)
+                prompt_task = asyncio.create_task(self._work(task, conn, session_id, brief, guard))
                 await self._await_work(task, attempt, budget, workspace, prompt_task)
                 # The delivery finished its turn in time. If the engine left
                 # no report, ask once more in this same session while it still
@@ -398,6 +399,23 @@ class AcpAdapter:
         finally:
             process.remove_scratch(self._scratch)
             self._scratch = None
+
+    async def _work(
+        self, task: Task, conn: ClientSideConnection, session_id: str, brief: str, guard: StopGuard
+    ) -> Any:
+        """Prompt the delivery's session until the guard lets it end (``carry_on``, issue #3367)."""
+
+        async def send(text: str) -> Any:
+            return await conn.prompt(session_id=session_id, prompt=[TextContentBlock(type="text", text=text)])
+
+        def record(reason: str) -> None:
+            trace.record_sent_on(self._trace_target(), task, reason)
+
+        return await prompt_until_done(send, brief, guard, record)
+
+    def _head(self, workspace: str) -> str:
+        """The workspace's head commit, as the stop guard asks for it."""
+        return self._git_runner(workspace)("rev-parse", "HEAD").strip()
 
     async def _open_delivery_session(
         self, conn: ClientSideConnection, task: Task, attempt: Attempt, workspace: str

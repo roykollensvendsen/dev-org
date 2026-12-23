@@ -385,6 +385,7 @@ dev_org.agents.acp
   -> dev_org.agents.report_shape [module]
   -> dev_org.agents.retry_count [module]
   -> dev_org.agents.session_steer [module]
+  -> dev_org.agents.stop_guard [module]
   -> dev_org.agents.test_scope [module]
   -> dev_org.state [module]
 dev_org.attempts

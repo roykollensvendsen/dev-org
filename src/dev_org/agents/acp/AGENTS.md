@@ -26,6 +26,8 @@ hands back the commit that ends the delivery. The core knows only the
   and reads the session's token usage.
 - `finish.py`: picks the commit that ends the delivery, and commits what the
   engine left uncommitted.
+- `carry_on.py`: tells the engine to go on, in the same session, when it ends its
+  turn early with work left. `agents/stop_guard.py` decides whether it may end.
 - `reminder.py`: asks once more, in the same session, for a missing report.
 - `subjects.py`: rewrites the engine's commit subjects that break the rules.
 - `trace.py`: writes sessions, progress and commits to the trace and event log.
@@ -35,6 +37,7 @@ hands back the commit that ends the delivery. The core knows only the
 1. `adapter.py` makes the scratch folder (`process.py`), starts the engine with
    its `environment.py`, and sends the brief with the text of `directive.py`.
 2. `watch.py` polls while the engine works; `trace.py` records what it sees.
+   `carry_on.py` prompts again when the turn ends early with work left.
 3. `finish.py` settles the commit. Out of time means a partial delivery, which
    skips step 4.
 4. A turn that ended in time gets `reminder.py`; then `subjects.py` tidies the

@@ -14,6 +14,7 @@ uses = [
     "dev_org.agents.report_shape",
     "dev_org.agents.retry_count",
     "dev_org.agents.session_steer",
+    "dev_org.agents.stop_guard",
     "dev_org.agents.test_scope",
     "dev_org.state",
 ]
