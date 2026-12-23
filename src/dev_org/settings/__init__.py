@@ -321,6 +321,20 @@ def settings_table(name: str) -> dict[str, object]:
     return dict(section) if isinstance(section, dict) else {}
 
 
+def project_check_commands(repo: str) -> tuple[str, ...]:
+    """The check commands one repository names in ``[checks."owner/repo"]``, or empty (issue #3155).
+
+    A second project, such as a Rust one, runs its own checks (``cargo test``)
+    instead of dev-org's. Empty means the repository names none; the caller
+    then keeps dev-org's own check. A list holding anything but text is ignored.
+    """
+    entry = settings_table("checks").get(repo)
+    commands = entry.get("commands") if isinstance(entry, dict) else None
+    if not isinstance(commands, list) or not all(isinstance(item, str) for item in commands):
+        return ()
+    return tuple(item for item in commands if item.strip())
+
+
 def claude_code_budget() -> float | None:
     """The claude_code budget_per_window cap, or None when not named.
 
