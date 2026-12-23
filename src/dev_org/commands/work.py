@@ -546,6 +546,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     loop.idle_groom = idle_groom_step(repo)
     # A full home or temporary disk starts no delivery and writes disk.low (issue #1882).
     loop.disk_low = disk_guard(forms.work_dir())
+    # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
+    loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"
 
     # A pull request sent back with a review, or with a red CI run, goes back to the engine
     # (issues #1236, #1326, #1350).

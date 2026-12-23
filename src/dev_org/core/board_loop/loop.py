@@ -292,6 +292,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
+    look_dump_path: Path | None = None  # the state-folder file an overdue look's stacks go to (issue #3274)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -344,8 +345,6 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self.writing_code, self.on_draining = writing_code, on_draining
         self.held_lanes, self.engine_lanes = held_lanes, engine_lanes
         self._clock = clock if clock is not None else time.monotonic
-        #: The state-folder file an overdue look's stacks go to; the caller sets it (issue #3274).
-        self.look_dump_path: Path | None = None
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
         self._start_run_state()
 
