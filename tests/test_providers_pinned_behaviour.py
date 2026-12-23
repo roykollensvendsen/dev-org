@@ -9,6 +9,7 @@ refusal, message and settled cost as it was.
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -16,6 +17,7 @@ import pytest
 from dev_org.providers.attestation import AttestationError, verify
 from dev_org.providers.attestation.amd import ECDSA_P384, REPORT_SIZE
 from dev_org.providers.jobs import _end_and_settle
+from dev_org.providers.jobs import _Room as _JobRoom
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -139,8 +141,13 @@ class _Reservation:
 
 
 def _settle(room: _Room, guard: _Guard, resource_id: str, failure: BaseException | None = None) -> object:
-    sandbox, spend = cast("SandboxIO", room), cast("SpendGuard", guard)
-    return _end_and_settle(sandbox, spend, cast("Reservation", _Reservation()), resource_id, failure)
+    job_room = _JobRoom(
+        sandbox=cast("SandboxIO", room),
+        guard=cast("SpendGuard", guard),
+        reservation=cast("Reservation", _Reservation()),
+        bundle=Path("unused.bundle"),
+    )
+    return _end_and_settle(job_room, resource_id, failure)
 
 
 def test_a_known_room_is_ended_and_its_cost_settled() -> None:
