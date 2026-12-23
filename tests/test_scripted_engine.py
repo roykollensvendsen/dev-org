@@ -124,4 +124,4 @@ def test_an_unknown_mode_is_refused() -> None:
     assert scripted_mode("no line") == "apply"
     with pytest.raises(EngineError, match="error-first") as caught:
         scripted_mode("Scripted: sometimes")
-    assert "error-first, fail-first or never" in str(caught.value)
+    assert "error-first, fail-first, never or red-first" in str(caught.value)

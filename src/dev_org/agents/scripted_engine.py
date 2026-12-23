@@ -15,7 +15,10 @@ An issue line ``Scripted: fail-first`` makes the first attempt leave the
 work undone and a later one apply it; ``Scripted: error-first`` makes the
 first attempt raise an engine error that reads as a rate limit and a later
 one apply it; ``Scripted: never`` makes every attempt raise an engine error
-that names no provider fault, so each one counts as failed. Which attempts the
+that names no provider fault, so each one counts as failed;
+``Scripted: red-first`` makes the first attempt apply ``solutions/<key>-broken``,
+a change that passes on the machine and fails in CI, and a later one leave the
+files as ``solutions/<key>`` has them. Which attempts the
 engine has already seen for an issue is kept in the repository's shared git
 folder, so every worktree of the test project sees the same count.
 """
@@ -37,7 +40,7 @@ if TYPE_CHECKING:
 
     from dev_org.state.models import Attempt, Task
 
-Mode = Literal["apply", "fail-first", "error-first", "never"]
+Mode = Literal["apply", "fail-first", "error-first", "never", "red-first"]
 
 _MODE_LINE = re.compile(r"^\s*Scripted:\s*(?P<mode>[a-z-]+)\s*$", re.IGNORECASE | re.MULTILINE)
 
@@ -45,6 +48,8 @@ _ERROR_FIRST_TEXT = "Scripted: error-first: the engine session failed: rate limi
 _NEVER_TEXT = "Scripted: never: this issue cannot be delivered, so nothing was changed"
 _SOLUTION_LINE = re.compile(r"^[ \t]*Solution:(?P<key>.*)$", re.IGNORECASE | re.MULTILINE)
 _SOLUTION_KEY = re.compile(r"[a-z0-9][a-z0-9-]*")
+#: Added to a solution branch's name for the change ``red-first`` applies first.
+BROKEN_SUFFIX = "-broken"
 _IDENTITY = ("-c", "user.name=dev-org scripted engine", "-c", "user.email=scripted@dev-org.invalid")
 
 
@@ -60,7 +65,9 @@ def scripted_mode(text: str) -> Mode:
         return "error-first"
     if mode == "never":
         return "never"
-    msg = f"unknown Scripted mode {mode!r}: expected error-first, fail-first or never"
+    if mode == "red-first":
+        return "red-first"
+    msg = f"unknown Scripted mode {mode!r}: expected error-first, fail-first, never or red-first"
     raise EngineError(msg)
 
 
@@ -131,6 +138,40 @@ def _resolve(workspace: str, branch: str) -> str:
         raise EngineError(msg) from exc
 
 
+def _apply(workspace: str, branch: str) -> None:
+    """Stage the change ``branch`` holds against ``main``."""
+    base = _resolve(workspace, "main")
+    diff = _git(workspace, "diff", "--binary", f"{base}...{_resolve(workspace, branch)}")
+    if not diff.strip():
+        msg = f"{branch} holds no change against main"
+        raise EngineError(msg)
+    _git(workspace, "apply", "--index", "-", stdin=diff)
+
+
+def _changed(workspace: str, base: str, other: str) -> set[str]:
+    return set(_git(workspace, "diff", "--name-only", "-z", base, other).decode().split("\0")) - {""}
+
+
+def _mend(workspace: str, branch: str) -> None:
+    """Stage every file the workspace or ``branch`` changed so it reads as ``branch`` has it."""
+    base = _resolve(workspace, "main")
+    solution = _resolve(workspace, branch)
+    wanted = _changed(workspace, base, solution)
+    if not wanted:
+        msg = f"{branch} holds no change against main"
+        raise EngineError(msg)
+    in_solution = set(_git(workspace, "ls-tree", "-r", "-z", "--name-only", solution).decode().split("\0"))
+    paths = sorted(wanted | _changed(workspace, base, "HEAD"))
+    kept = [path for path in paths if path in in_solution]
+    gone = [path for path in paths if path not in in_solution]
+    _git(workspace, "checkout", solution, "--", *kept)
+    if gone:
+        _git(workspace, "rm", "--quiet", "--ignore-unmatch", "-r", "--", *gone)
+    if not _git(workspace, "diff", "--cached", "--name-only").strip():
+        msg = f"the workspace already holds {branch}"
+        raise EngineError(msg)
+
+
 class ScriptedEngine:
     """Apply the change stored on the issue's solution branch instead of writing one."""
 
@@ -169,14 +210,13 @@ class ScriptedEngine:
             head = _git(workspace, "rev-parse", "HEAD").decode().strip()
             summary = "Scripted: fail-first leaves the first attempt undone"
             return self._finish(ScriptedReport(issue, mode, applied=False, commit=head, summary=summary))
-        base = _resolve(workspace, "main")
         branch = solution_branch(mandate, issue)
-        solution = _resolve(workspace, branch)
-        diff = _git(workspace, "diff", "--binary", f"{base}...{solution}")
-        if not diff.strip():
-            msg = f"{branch} holds no change against main"
-            raise EngineError(msg)
-        _git(workspace, "apply", "--index", "-", stdin=diff)
+        if mode == "red-first" and first:
+            branch = f"{branch}{BROKEN_SUFFIX}"
+        if mode == "red-first" and not first:
+            _mend(workspace, branch)
+        else:
+            _apply(workspace, branch)
         _git(workspace, *_IDENTITY, "commit", "--quiet", "-m", task.title)
         head = _git(workspace, "rev-parse", "HEAD").decode().strip()
         summary = f"applied {branch} as {head[:12]}"
@@ -203,4 +243,11 @@ class ScriptedEngine:
         return seen.index(attempt_id) == 0
 
 
-__all__ = ["ScriptedEngine", "ScriptedReport", "issue_number", "scripted_mode", "solution_branch"]
+__all__ = [
+    "BROKEN_SUFFIX",
+    "ScriptedEngine",
+    "ScriptedReport",
+    "issue_number",
+    "scripted_mode",
+    "solution_branch",
+]
