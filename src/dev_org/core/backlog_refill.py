@@ -79,6 +79,19 @@ class RefillPlan:
     redrafted: tuple[tuple[Candidate, str], ...] = field(default=())
     #: The titles of the chosen slices that are cleanups from the quality hotspot list (issue #2343).
     from_hotspots: tuple[str, ...] = ()
+    #: Each source asked, in order, as ``(name, drafted, why none)`` (issue #3497).
+    sources: tuple[tuple[str, int, str], ...] = ()
+
+
+def source_note(name: str, plan: RefillPlan, offered: int) -> tuple[str, int, str]:
+    """How many slices one source gave the plan, and why it gave none when it gave none."""
+    if plan.chosen:
+        return (name, len(plan.chosen), "")
+    if plan.free >= plan.target:
+        return (name, 0, "the free ready stock already meets the target")
+    if not offered:
+        return (name, 0, "it offered no draft")
+    return (name, 0, f"all {offered} drafts were passed over")
 
 
 def _with_depends(body: str, numbers: Sequence[int]) -> str:
@@ -354,6 +367,12 @@ def refill(
             "already_done": [{"epic": c.epic, "title": c.title} for c in already_done],
             "redrafted": [{"epic": c.epic, "title": c.title, "fault": fault} for c, fault in plan.redrafted],
             "from_hotspots": list(plan.from_hotspots),
+            "sources": _sources(plan),
         },
     )
     return filed
+
+
+def _sources(plan: RefillPlan) -> list[dict[str, object]]:
+    """Each source the plan asked, with how many slices it drafted and why it gave none."""
+    return [{"source": name, "drafted": n, "why": why} for name, n, why in plan.sources]
