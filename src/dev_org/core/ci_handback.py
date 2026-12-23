@@ -59,6 +59,10 @@ _COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 #: A pytest summary line naming one failed test: ``FAILED tests/test_x.py::test_y - ...``.
 _FAILED_TEST = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+)")
 
+#: A cargo result line naming one failed test: ``test parser::tests::x ... FAILED`` (issue #3286).
+#: Cargo's indented ``failures:`` list repeats the names; it has no ``...`` and is not read.
+_CARGO_FAILED_TEST = re.compile(r"(?:^|\s)test (\S+)(?: - should panic)? \.\.\. FAILED\b")
+
 #: The events of the rerun and the main check before a hand-back (issue #1383).
 RERUN_EVENT = "ci.rerun"
 MAIN_FAILURE_EVENT = "ci.main_failure"
@@ -71,10 +75,14 @@ RERUN_HEADS: set[tuple[str, str]] = set()
 
 
 def failing_tests(log: str) -> tuple[str, ...]:
-    """The pytest test ids a job log names as failed, in order, each once (issue #1383)."""
+    """The pytest or cargo test ids a job log names as failed, in order, each once.
+
+    pytest's ``FAILED <file>::<test>`` lines since issue #1383, cargo's
+    ``test <path> ... FAILED`` lines since issue #3286.
+    """
     names: dict[str, None] = {}
     for line in _COLOUR.sub("", log).splitlines():
-        match = _FAILED_TEST.search(line)
+        match = _FAILED_TEST.search(line) or _CARGO_FAILED_TEST.search(line)
         if match:
             names[match.group(1)] = None
     return tuple(names)
