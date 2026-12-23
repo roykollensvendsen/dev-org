@@ -181,9 +181,26 @@ def noting(
             register.note_red(pr, WAITING_RERUN)
         elif pr and event == FAILED_AGAIN_EVENT:
             register.note_red(pr, HANDED_BACK)
+            register.note_red(_head_key(pr), str(payload.get("head_sha") or ""))
         emit(event, payload)
 
     return _emit
+
+
+def _head_key(pr: str) -> str:
+    """The note that keeps the head a pull request was handed back on."""
+    return f"{pr}@head"
+
+
+def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
+    """Whether ``pr``'s red CI on ``head`` already went back to its engine (issue #3450).
+
+    PR #3427 was handed back at 14:16 on 23 December, but every lane was busy
+    until 14:39, so the stall watch called it red and not handed back. A new
+    head starts afresh: its red CI has not gone back yet.
+    """
+    noted = register.red_note(pr) == HANDED_BACK
+    return noted and bool(head) and register.red_note(_head_key(pr)) == head
 
 
 def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
@@ -198,6 +215,7 @@ __all__ = [
     "SWEPT_EVENT",
     "WAITING_RERUN",
     "RedPrSweep",
+    "handed_back",
     "left_reason",
     "noting",
     "partial_release_comment",
