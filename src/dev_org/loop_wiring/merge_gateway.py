@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import settings
-from dev_org.core.merge import make_merge_policy
+from dev_org.core.merge import MergeFront, make_merge_policy
 from dev_org.gateway.github import GitHubAdapter
 
 if TYPE_CHECKING:
@@ -37,3 +37,19 @@ def merge_gateway(adapter: GitHubAdapter, *, gateway_type: Callable[..., MergeGa
         policy=make_merge_policy(),
         ownership=lambda: True,
     )
+
+
+def merge_front(*, gateway_type: Callable[..., MergeGateway]) -> MergeFront[GitHubAdapter]:
+    """The merge commands' door to GitHub, with the adapter and gateway chosen here (issue #3510).
+
+    Both are looked up when the door opens them, so a test that replaces
+    ``merge_adapter`` or ``merge_gateway`` on this module still reaches it.
+    """
+
+    def open_adapter(repo: str) -> GitHubAdapter | None:
+        return merge_adapter(repo)
+
+    def gateway_for(adapter: GitHubAdapter) -> MergeGateway:
+        return merge_gateway(adapter, gateway_type=gateway_type)
+
+    return MergeFront(open_adapter=open_adapter, gateway_for=gateway_for)

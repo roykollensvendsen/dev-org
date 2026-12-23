@@ -25,8 +25,7 @@ this folder (slice M1, issue #1637).
   own pull request per pass, by regenerating machine-written files or
   closing one whose conflict touches code main removed.
 - `arm_every.py`: `ArmEvery`, the service's step that arms every gated pull
-  request in one pass. It moved here from the top of `core/` with the conflict
-  files below, because it calls them and the merge service calls it.
+  request in one pass; it calls the conflict files below.
 - `partial_release.py`: `PartialRelease`, the service's step that releases a
   stale partial draft (a draft dev-org opened but did not finish): it tags the
   work, closes the draft and lets the issue be picked again (issue #2079).
@@ -39,6 +38,7 @@ this folder (slice M1, issue #1637).
 - `superseded.py`: closing an open pull request whose issue another merged
   pull request already delivered, with a comment naming it, its branch kept
   (issue #3261).
+- `front.py`: `MergeFront`, the merge commands' one door to GitHub (issue #3510).
 - `review_ask.py`: telling the owner that a pull request waits for a review its
   risk class needs, and taking that hold off once the review is there (issue #2679).
 

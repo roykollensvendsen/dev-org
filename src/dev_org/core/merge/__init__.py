@@ -45,6 +45,7 @@ from __future__ import annotations
 
 from dev_org.core.branches import GENERATED_FILES
 from dev_org.core.merge.conflicts import ConflictKind, ConflictResolutionGateway, classify_conflict
+from dev_org.core.merge.front import MergeFront
 from dev_org.core.merge.model import (
     DEFAULT_SHADOW_ROUNDS,
     DEFAULT_STATE_PATH,
@@ -90,6 +91,7 @@ __all__ = [
     "ConflictKind",
     "ConflictResolutionGateway",
     "MergeDecision",
+    "MergeFront",
     "MergeGateway",
     "MergePolicy",
     "MergeService",
