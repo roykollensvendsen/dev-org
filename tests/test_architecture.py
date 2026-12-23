@@ -760,6 +760,7 @@ UNWIRED_CORE: dict[str, str] = {
             "task_set",
             "tolerance",
             "version",
+            "view_demo",
             "workspace_prune",
         ]
     },
