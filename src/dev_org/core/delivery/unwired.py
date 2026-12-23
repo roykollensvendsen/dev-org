@@ -16,6 +16,8 @@ import tomllib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core.issue_line import last_lines
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
@@ -256,10 +258,11 @@ def unimported_sentences(paths: Iterable[str]) -> tuple[str, ...]:
 
 def wired_in_line(*, number: str, followup: str) -> str:
     """The last lines of a body whose feature is not yet wired in: the parent stays open."""
-    return (
+    why = (
         f"The feature is built but not yet called in the real flow. Issue #{followup} wires it in, "
-        f"and this issue stays open until it merges.\n\nPart of #{number}"
+        "and this issue stays open until it merges."
     )
+    return last_lines(number, why)
 
 
 __all__ = [
