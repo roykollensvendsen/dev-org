@@ -236,7 +236,7 @@ def test_the_coupling_trend_shows_each_count_per_day_from_the_kept_history(
     kept = tmp_path / "quality-history.jsonl"
     kept.write_text("".join(json.dumps(rec) + "\n" for rec in COUPLED))
     monkeypatch.setattr(quality_measure, "history_file", lambda: kept)
-    monkeypatch.setattr(quality_measure, "latest", lambda _root: dict(DOC))
+    monkeypatch.setattr(quality_measure, "latest", lambda _root, _folder=None: dict(DOC))
     monkeypatch.setattr(quality_deliveries, "recent", dict)
 
     async def run() -> tuple[str, str]:
