@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -91,3 +92,14 @@ def test_a_test_file_or_a_core_file_is_no_interface_source() -> None:
 
 def test_a_comparison_that_cannot_be_made_still_exits_zero(tmp_path: Path) -> None:
     assert check_shortcuts.main(["--base", "main", "--root", str(tmp_path)]) == 0
+
+
+def test_the_pull_request_body_job_runs_the_warning_with_the_history_it_needs() -> None:
+    workflow = (SCRIPT.parents[1] / ".github" / "workflows" / "checks.yml").read_text()
+    match = re.search(r"^  pr-body:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow, re.MULTILINE | re.DOTALL)
+    assert match, "no pr-body job in checks.yml"
+    job = match.group(1)
+    assert 'python scripts/check_shortcuts.py --base "origin/$BASE_REF"' in job
+    assert "fetch-depth: 0" in job
+    # Output goes straight to the log: nothing swallows or redirects it.
+    assert 'check_shortcuts.py --base "origin/$BASE_REF" >' not in job

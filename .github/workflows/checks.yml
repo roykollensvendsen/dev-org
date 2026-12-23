@@ -94,6 +94,8 @@ jobs:
       issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0       # the shortcut warning compares with the merge-base
       - name: The body opens on its intent and follows the layout
         env:
           # Through env, not interpolated into the script, as in epic-close.
@@ -110,6 +112,13 @@ jobs:
             gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body --jq .body > issue.md || true
           fi
           python scripts/check_pr_body.py --warn-only --changed-file changed.txt --issue-file issue.md
+      # An interface should reach the core only through the service layer; each
+      # new import that skips it is named here, and never fails the job (issue #3423).
+      - name: The change adds no shortcut past the core's front doors
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PYTHONPATH: src
+        run: python scripts/check_shortcuts.py --base "origin/$BASE_REF"
 
   # Conventional Commits, over the commits this pull request adds.
   commits:
