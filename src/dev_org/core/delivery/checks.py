@@ -26,6 +26,7 @@ from dev_org.core.checks_handback import NARROWED
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests, local_tests
 from dev_org.core.delivery.check_env import checks_environment
+from dev_org.core.delivery.check_load import machine_load
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.delivery_error import MissingToolError
@@ -411,7 +412,7 @@ class ChecksMixin:
             "elapsed_s": round(time.monotonic() - started),
             "budget_s": self.verify_budget_s,
             "tail": printed.strip().splitlines()[-6:],
-        } | ({FIRST_LINES: first_lines(printed)} if tried else {})
+        } | machine_load() | ({FIRST_LINES: first_lines(printed)} if tried else {})
 
     def _checks_scratch(self) -> pathlib.Path | None:
         """A per-attempt scratch folder for the checks' own temporary files.
