@@ -425,6 +425,8 @@ STALL_OPENS = "flow.stalled"
 STALL_CLEARS = "flow.unstalled"
 #: The journal event that passes over a blocker, relieving the stalls behind it (issue #3165).
 STALL_RELIEVES = "flow.relieved"
+#: Every journal event that opens, clears or relieves a stall; a long trace skips the rest at once.
+_STALL_EVENTS = frozenset({STALL_OPENS, STALL_CLEARS, STALL_RELIEVES})
 
 
 def _stall_key(record: Mapping[str, object]) -> tuple[str, str] | None:
@@ -495,12 +497,15 @@ def _opened_stalls(records: Sequence[Mapping[str, object]]) -> dict[tuple[str, s
     """The first open time of each stall that no later record cleared or relieved, by rule and subject."""
     opened: dict[tuple[str, str], object] = {}
     for record in records:
+        event = record.get("event_type")
+        if event not in _STALL_EVENTS:
+            continue
         for relieved in _relieved_keys(record):
             opened.pop(relieved, None)
         key = _stall_key(record)
         if key is None:
             continue
-        if record.get("event_type") == STALL_CLEARS:
+        if event == STALL_CLEARS:
             opened.pop(key, None)
         elif key not in opened:
             opened[key] = record.get("occurred_at")
