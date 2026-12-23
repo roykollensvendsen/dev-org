@@ -39,7 +39,7 @@ from dev_org.agents import (
     OpenCodeHttpAdapter,
 )
 from dev_org.agents.acp import subjects
-from dev_org.agents.protocol import (
+from dev_org.core.adapter_contracts.engine import (
     AgentAdapter,
     DeliveryPartialError,
     EngineError,

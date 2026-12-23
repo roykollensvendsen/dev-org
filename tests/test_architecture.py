@@ -6,7 +6,7 @@ instead of passing silently:
 1. Concrete adapters live in gateway/ or agents/, never in core/ (the A2A
    adapter that started this guard was written into core/extensions.py as
    a delivery convenience).
-2. core/ may import adapter *protocols* (agents.protocol, gateway.protocol)
+2. core/ may import adapter *protocols* (core.adapter_contracts, gateway.protocol)
    but never a concrete adapter module (agents.acp, gateway.github,
    ...). Choosing an engine or adapter is a caller's job; the core only
    knows the contracts (section 4.1, ADR-DEV-012).
@@ -65,7 +65,6 @@ CONCRETE_MODULES = (
 )
 #: The adapter protocol modules the core may import (rule 2).
 PROTOCOL_MODULES = (
-    "dev_org.agents.protocol",
     "dev_org.gateway.protocol",
     "dev_org.gateway.scenario_contract",
 )
@@ -112,7 +111,7 @@ def test_core_imports_only_adapter_protocols_never_concretes():
     non-interchangeable (section 4.1, ADR-DEV-012).
     """
     offenders: list[str] = []
-    for path in CORE.glob("*.py"):
+    for path in CORE.rglob("*.py"):
         for target in _imports(path):
             if target in CONCRETE_MODULES:
                 offenders.append(f"{path.name}: imports {target}")
