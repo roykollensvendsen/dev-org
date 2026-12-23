@@ -25,6 +25,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 from dev_org.gateway.gh_run import run_gh
+from dev_org.state import forms
 
 TRIAL_REPO = "roykollensvendsen/devorg-rust-trial"
 START_TAG = "start"
@@ -63,6 +64,8 @@ class Plan:
     push_source: str
     slices: list[Slice]
     open_slice_issues: list[int]
+    folders: list[pathlib.Path] = dataclasses.field(default_factory=list)
+    work: pathlib.Path | None = None
 
 
 def run_command(argv: Sequence[str]) -> str:
@@ -93,6 +96,49 @@ def check_push(source: str) -> None:
         raise ResetRefusedError(msg)
 
 
+_ORIGIN_URL = re.compile(r'^\[remote "origin"\]\s*\n(?:[ \t]+.*\n)*?[ \t]+url\s*=\s*(\S+)', re.MULTILINE)
+
+
+def _git_config(folder: pathlib.Path) -> pathlib.Path | None:
+    """The config file a clone or worktree reads its remotes from, if it has one."""
+    dot_git = folder / ".git"
+    if dot_git.is_dir():
+        return dot_git / "config"
+    if not dot_git.is_file():
+        return None
+    gitdir = pathlib.Path(dot_git.read_text(encoding="utf-8").partition("gitdir:")[2].strip())
+    common = gitdir / "commondir"
+    if common.is_file():
+        gitdir = (gitdir / common.read_text(encoding="utf-8").strip()).resolve()
+    return gitdir / "config"
+
+
+def origin_repo(folder: pathlib.Path) -> str | None:
+    """The `owner/name` a working copy's origin points at, read from its git config."""
+    config = _git_config(folder)
+    if config is None or not config.is_file():
+        return None
+    found = _ORIGIN_URL.search(config.read_text(encoding="utf-8"))
+    if found is None:
+        return None
+    path = found.group(1).rstrip("/").removesuffix(".git")
+    return "/".join(re.split(r"[/:]", path)[-2:])
+
+
+def trial_folders(work: pathlib.Path, repo: str = TRIAL_REPO) -> list[pathlib.Path]:
+    """Every attempt folder `work/<project>/<n>-<slug>` whose origin is the trial."""
+    if not work.is_dir():
+        return []
+    return sorted(d for d in work.glob("*/*") if d.is_dir() and origin_repo(d) == repo)
+
+
+def check_folder(folder: pathlib.Path, work: pathlib.Path) -> None:
+    """Refuse to remove a folder outside the work folder or of another repository."""
+    if folder.resolve().parent.parent != work.resolve() or origin_repo(folder) != TRIAL_REPO:
+        msg = f"refusing to remove {folder}: only attempt folders of {TRIAL_REPO} may be removed"
+        raise ResetRefusedError(msg)
+
+
 def _lines(output: str) -> list[str]:
     return [line.strip() for line in output.splitlines() if line.strip()]
 
@@ -120,8 +166,8 @@ def _open_slice_issues(repo: str, slices: list[Slice], run: Runner) -> list[int]
     return [int(number) for number, _, title in rows if title in titles]
 
 
-def build_plan(repo: str, slices: list[Slice], run: Runner) -> Plan:
-    """Ask GitHub what is there now; this only reads."""
+def build_plan(repo: str, slices: list[Slice], run: Runner, work: pathlib.Path | None = None) -> Plan:
+    """Ask GitHub and the work folder what is there now; this only reads."""
     check_repo(repo)
     prs = run(
         [
@@ -148,23 +194,38 @@ def build_plan(repo: str, slices: list[Slice], run: Runner) -> Plan:
         push_source=START_TAG,
         slices=slices,
         open_slice_issues=_open_slice_issues(repo, slices, run),
+        folders=trial_folders(work) if work is not None else [],
+        work=work,
     )
 
 
 def describe(plan: Plan) -> list[str]:
     """The plan in the order it is carried out."""
-    out = [f"Reset plan for {plan.repo}:", "1. Close the open pull requests:"]
+    out = [f"Reset plan for {plan.repo}, numbered as in the note:", "2. Close the open pull requests:"]
     out += [f"   - PR #{n}" for n in plan.pull_requests] or ["   - none"]
     out.append("2. Delete the branches:")
     out += [f"   - {b}" for b in plan.branches] or ["   - none"]
     out.append(
-        f"3. Force push the tag {plan.push_source} to {MAIN}"
+        f"2. Force push the tag {plan.push_source} to {MAIN}"
         f" (git push --force origin {plan.push_source}:{MAIN})"
     )
-    out.append("4. Close the open slice issues and open the slices again:")
+    out.append("3. Close the open slice issues and open the slices again:")
     out += [f"   - close issue #{n}" for n in plan.open_slice_issues]
     out += [f"   - open Slice {s.number}: {s.title}" for s in plan.slices]
+    out.append(f"4. Remove the trial's attempt folders under {plan.work}:")
+    out += [f"   - {f}" for f in plan.folders] or ["   - none"]
     return out
+
+
+def _check_folders(plan: Plan) -> None:
+    for folder in plan.folders:
+        check_folder(folder, plan.work or forms.work_dir())
+
+
+def _remove_folders(plan: Plan) -> None:
+    _check_folders(plan)
+    for folder in plan.folders:
+        shutil.rmtree(folder)
 
 
 def _force_push(plan: Plan, run: Runner) -> None:
@@ -214,6 +275,7 @@ def apply(plan: Plan, run: Runner) -> dict[int, int]:
     """Carry the plan out; returns each slice's new issue number."""
     check_repo(plan.repo)
     check_push(plan.push_source)
+    _check_folders(plan)
     for n in plan.pull_requests:
         run(["gh", "pr", "close", str(n), "--repo", plan.repo])
     for b in plan.branches:
@@ -221,17 +283,24 @@ def apply(plan: Plan, run: Runner) -> dict[int, int]:
     _force_push(plan, run)
     for n in plan.open_slice_issues:
         run(["gh", "issue", "close", str(n), "--repo", plan.repo])
-    return _open_slices(plan, run)
+    numbers = _open_slices(plan, run)
+    _remove_folders(plan)
+    return numbers
 
 
-def main(argv: Sequence[str] | None = None, run: Runner = run_command) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    run: Runner = run_command,
+    work: pathlib.Path | None = None,
+) -> int:
     """Print the reset plan, and carry it out only with --apply."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", default=TRIAL_REPO)
     parser.add_argument("--apply", action="store_true", help="carry the plan out")
     args = parser.parse_args(argv)
     try:
-        plan = build_plan(args.repo, parse_slices(NOTE.read_text(encoding="utf-8")), run)
+        slices = parse_slices(NOTE.read_text(encoding="utf-8"))
+        plan = build_plan(args.repo, slices, run, work or forms.work_dir())
         sys.stdout.write("\n".join(describe(plan)) + "\n")
         if not args.apply:
             sys.stdout.write("Nothing changed. Run again with --apply to carry this out.\n")
