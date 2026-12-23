@@ -383,3 +383,73 @@ def test_without_the_attempt_the_restart_reruns_pr_3333_twice(monkeypatch: pytes
     _events, sent = _after_restart(github, monkeypatch)
     assert github.reruns == ["51304725910", "51304725910"]
     assert sent is not None  # the second rerun is red too, and only then goes back
+
+
+# PR #3390 of 23 December (issue #3429): held since its first red run, red again on a new head.
+_AGAIN_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_held_again_on_a_new_head.jsonl"
+_AGAIN_STALL: dict[str, Any] = json.loads(_AGAIN_TRACE.read_text(encoding="utf-8").splitlines()[-1])
+_AGAIN_AT = datetime.fromisoformat(_AGAIN_STALL["occurred_at"])
+_AGAIN_RED_AT = _AGAIN_AT - timedelta(seconds=_AGAIN_STALL["payload"]["age_seconds"])
+
+
+class _RedAgainGitHub(_BusyLanesGitHub):
+    """Ready PR #3390 on issue #3307 fails ``checks (3.14)`` on its new head until a rerun runs."""
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": "3390", "branch": "devorg/3307-a-pr-body", "head_sha": "ff5585", "labels": []}]
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        job = {"name": "checks (3.14)", "run_id": "51337619210", "head_sha": "ff5585", "run_attempt": "1"}
+        return [{**job, "log": ""}] if self.red and pr == "3390" else []
+
+    def checks_in_progress(self, *, pr: str) -> bool:
+        return pr == "3390" and bool(self.reruns)
+
+    def snapshot(self) -> dict[str, object]:
+        verdict = {"checks": "FAILURE"} if self.red and not self.reruns else {}
+        return {"number": "3390", "auto_merge_armed": True, **verdict}
+
+
+def _replayed_again(
+    github: _RedAgainGitHub, monkeypatch: pytest.MonkeyPatch
+) -> list[tuple[str, dict[str, object]]]:
+    """The loop's sweep and stall watch from the new head's red run, issue #3307 still held."""
+    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    WAITING.hold_for_handback("3307", "3390")  # held at 12:10 and never let go after it went green
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def emit(name: str, payload: dict[str, object]) -> None:
+        events.append((name, payload))
+
+    sweep = merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)
+    sweep()
+    github.red = True
+    now = _AGAIN_RED_AT
+    while now < _AGAIN_AT + timedelta(minutes=2):
+        sweep()
+        stall_watch.watch_pass([github.snapshot()], "replayed", emit, now)
+        now += timedelta(minutes=2)
+    WAITING.release_handback("3390")
+    return events
+
+
+def test_the_replayed_trace_reruns_pr_3390_although_its_issue_was_held(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC1: the watch names PR #3390 red, the sweep asks its rerun at once, and no stall opens."""
+    assert (_AGAIN_STALL["payload"]["rule"], _AGAIN_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3390",
+    )
+    github = _RedAgainGitHub()
+    events = _replayed_again(github, monkeypatch)
+    assert github.reruns == ["51337619210"]
+    assert [name for name, _ in events] == ["ci.rerun"]
+
+
+def test_without_the_held_rerun_the_replayed_trace_stalls_pr_3390(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay can fail: pass a held PR by as before and the recorded stall comes back."""
+    monkeypatch.setattr(RedPrSweep, "_red_again", lambda *_args: None)
+    events = _replayed_again(_RedAgainGitHub(), monkeypatch)
+    stalls = [payload for name, payload in events if name == "flow.stalled"]
+    assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3390")]

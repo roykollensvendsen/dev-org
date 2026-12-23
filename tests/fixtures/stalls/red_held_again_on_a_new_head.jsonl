@@ -1,0 +1,3 @@
+{"event_type": "flow.unstalled", "task_id": "", "source": "dev-org-merge", "occurred_at": "2026-12-23T13:02:02.198929+00:00", "payload": {"rule": "red-not-handed-back", "subject": "PR #3390"}}
+{"event_type": "flow.unstalled", "task_id": "", "source": "dev-org-merge", "occurred_at": "2026-12-23T13:02:02.199134+00:00", "payload": {"rule": "red-ready-pr", "subject": "PR #3390"}}
+{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge", "occurred_at": "2026-12-23T13:42:43.533427+00:00", "payload": {"rule": "red-not-handed-back", "subject": "PR #3390", "age_seconds": 1658, "reason": "no mergeable PR; passed over #3405 (required check(s) failed: checks (3.14)); #3390 (required check(s) failed: checks (3.14)); #3354 (required check(s) failed: checks (3.14))"}}
