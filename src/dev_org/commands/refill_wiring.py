@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep
+from dev_org.commands.quality import documents_of
 from dev_org.core.backlog_refill import DraftMend
 from dev_org.core.board import closed_by_body, lane_files
 from dev_org.core.quality import groom as quality_groom
@@ -98,7 +99,7 @@ def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
 
 
 def _hotspots() -> list[Hotspot]:
-    return hotspots_of(quality.latest(Path.cwd()))
+    return hotspots_of(quality.latest(Path.cwd(), documents_of(Path.cwd())))
 
 
 def idle_refill_step(

@@ -17,7 +17,7 @@ import multiprocessing
 import subprocess
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.commands.quality import kept_or_measured
+from dev_org.commands.quality import documents_of, kept_or_measured
 from dev_org.core.merge import MergeStateStore
 from dev_org.core.quality import measure as quality
 from dev_org.core.runner import _git as runner_git
@@ -64,7 +64,7 @@ class Refresher:
         if not sha or sha == self.seen or self.running():
             return False
         self.seen = sha
-        if quality.kept_document(quality.documents_folder(), sha) is not None:
+        if quality.kept_document(documents_of(self.workspace), sha) is not None:
             return False
         self.child = self.spawn(self.workspace)
         return True
