@@ -105,7 +105,7 @@ def chart(doc: dict[str, Any], width: int, height: int) -> Text:
     if not points:
         return Text("No history kept yet: the chart starts with the first day measured on main.", style="dim")
     labels = tuple(short(p["day"]) for p in points)
-    lines = tuple((label, colour, tuple(p[key] or 0 for p in points)) for key, label, colour in LINES)
+    lines = tuple((label, colour, tuple(p[key] for p in points)) for key, label, colour in LINES)
     title = f"Last {len(labels)} days on main, one commit per day (its last)"
     return drawn(title, labels, lines, (width, height)).copy()
 

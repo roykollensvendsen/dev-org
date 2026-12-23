@@ -67,6 +67,8 @@ WORDS = (
 Row = tuple[str, list[Text]]
 #: What a cell shows when nothing was measured.
 DASH = "\u2013"
+#: The same in words, where a cell has the room.
+NOT_MEASURED = "not measured"
 #: Coverage from here is green, from WARN_COVERAGE yellow, below it red.
 GOOD_COVERAGE, WARN_COVERAGE = 80, 70
 #: A function this complex is shown red.
@@ -113,19 +115,30 @@ def _k(n: int) -> str:
     return f"{n / THOUSAND:.1f}k" if n >= THOUSAND else str(n)
 
 
-def _share(record: dict[str, Any]) -> float:
-    return 100 * int(record.get("over_10", 0)) / max(int(record.get("functions", 0)), 1)
+def _complex_words(record: dict[str, Any]) -> str:
+    """The share of functions over the limit and the highest CC; words when the functions were not read."""
+    over = record.get("over_10", 0)
+    if over is None:
+        return NOT_MEASURED
+    share = 100 * int(over) / max(int(record.get("functions", 0)), 1)
+    # A whole 100 drops its decimal: with it the cell is one too wide, and "max 27" was cut to "max 2".
+    shown = f"{share:4.1f}"[:4].rstrip(".")
+    return f"{shown:>4}% CC>10, max {record.get('cc_max', 0)}"
 
 
-def extra_jobs(record: dict[str, Any]) -> int:
-    """A module's extra jobs from ``dev-org quality``: the jobs it does beyond one; 0 when not measured."""
+def extra_jobs(record: dict[str, Any]) -> int | None:
+    """A module's extra jobs from ``dev-org quality``: the jobs it does beyond one; None when not measured."""
     jobs = record.get("jobs")
-    return int(jobs.get("extra_jobs", 0)) if isinstance(jobs, dict) else 0
+    return int(jobs.get("extra_jobs", 0)) if isinstance(jobs, dict) else None
 
 
 def _jobs_total(doc: dict[str, Any], record: dict[str, Any], layer: str | None = None) -> Text:
     """The responsibility grade and the extra jobs inside, as the demo's "E 53 extra jobs"."""
-    total = sum(extra_jobs(m) for m in doc.get("modules", []) if layer is None or m.get("layer") == layer)
+    inside = [extra_jobs(m) for m in doc.get("modules", []) if layer is None or m.get("layer") == layer]
+    counted = [n for n in inside if n is not None]
+    if not counted:
+        return Text(DASH, style="dim")
+    total = sum(counted)
     letter = record.get("grades", {}).get("responsibility")
     return Text.assemble(
         grade(letter) if letter else "", (str(total), "red" if total else "dim"), " extra jobs"
@@ -141,7 +154,7 @@ def _graded(name: Text, record: dict[str, Any], cycles: int, jobs: Text) -> list
         grade(record.get("grade"))[:1],  # the letter alone: its column is one wide
         Text.assemble(
             grade(grades.get("complexity")),
-            f"{_share(record):4.1f}% CC>10, max {record.get('cc_max', 0)}",
+            _complex_words(record),
         ),
         Text.assemble(grade(grades.get("coupling")), f"{record.get('upward_imports', 0)} up, {cycles} cyc"),
         Text.assemble(grade(grades.get("coverage")), "" if cov is None else f"{float(cov):.0f}%"),
@@ -160,19 +173,24 @@ def _coverage_cell(cov: float | None) -> Text:
     return Text(f"  {cov:.0f}%", style=colour)
 
 
+def _module_complex(over: int | None, top: int | None) -> Text:
+    """A module's functions over the limit and its highest CC; a dash when its functions were not read."""
+    if over is None or top is None:
+        return Text(f"  {DASH}", style="dim")
+    return Text.assemble(
+        (f"  {over}", "yellow" if over else "dim"), " CC>10, max ", (str(top), "red" if top > RED_CC else "")
+    )
+
+
 def _module(stem: str, record: dict[str, Any]) -> list[Text]:
-    over, top, up = int(record["over_10"]), int(record["cc_max"]), int(record["upward_imports"])
+    up = record["upward_imports"]
     big = int(record.get("files_over_800", 0))
     return [
         Text.assemble((stem, "dim"), str(record["module"])[:NAME_ROOM]),
         Text(""),
+        _module_complex(record["over_10"], record["cc_max"]),
         Text.assemble(
-            (f"  {over}", "yellow" if over else "dim"),
-            " CC>10, max ",
-            (str(top), "red" if top > RED_CC else ""),
-        ),
-        Text.assemble(
-            (f"  {up}", "red" if up else "dim"),
+            (f"  {DASH if up is None else up}", "red" if up else "dim"),
             " up",
             (", cycle", "red") if record.get("in_cycle") else "",
         ),
@@ -182,7 +200,9 @@ def _module(stem: str, record: dict[str, Any]) -> list[Text]:
     ]
 
 
-def _module_jobs(n: int) -> Text:
+def _module_jobs(n: int | None) -> Text:
+    if n is None:
+        return Text(f"{DASH:>3}", style="dim")
     # Right-aligned in three places: a module with 32 extra jobs still fits its column (issue #1668).
     return Text.assemble((f"{n:>3}", "red" if n else "dim"), " extra jobs")
 
@@ -238,7 +258,7 @@ def _module_rows(doc: dict[str, Any], layer: str, stem: str) -> list[Row]:
     """One open layer's modules, the most complex first, drawn under its branch."""
     mods = sorted(
         (m for m in doc.get("modules", []) if m.get("layer") == layer),
-        key=lambda m: (-m["over_10"], -m["cc_max"], -m["lines"]),
+        key=lambda m: (-(m["over_10"] or 0), -(m["cc_max"] or 0), -m["lines"]),
     )
     return [
         (f"{layer}/{mod['module']}", _module(stem + ("└─ " if j == len(mods) - 1 else "├─ "), mod))
@@ -247,7 +267,7 @@ def _module_rows(doc: dict[str, Any], layer: str, stem: str) -> list[Row]:
 
 
 def _pct(value: object) -> str:
-    return "not measured" if value is None else f"{float(str(value)):.0f}%"
+    return NOT_MEASURED if value is None else f"{float(str(value)):.0f}%"
 
 
 def _painful_words(s: dict[str, Any]) -> str:
