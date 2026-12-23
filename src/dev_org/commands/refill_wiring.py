@@ -90,19 +90,11 @@ def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
     changes = {name: int(row.get("changes") or 0) for name, row in rows.items()}
     ranked = quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
     root = quality_groom.source_root(doc)
-    return [Hotspot(str(h["module"]), _complex_functions(rows[h["module"]], root)) for h in ranked]
-
-
-def _complex_functions(row: dict[str, Any], root: str) -> tuple[tuple[str, str, int], ...]:
-    """Each ``path:function`` over complexity 10 split into its repository path, name and complexity.
-
-    ``root`` is where the measured paths start: ``src/dev_org`` for Python, the crate's ``src`` for Rust.
-    """
-    found = []
-    for entry in (row.get("complex") or {}).get("over_10", []):
-        path, _, name = str(entry["function"]).rpartition(":")
-        found.append((f"{root}/{path}", name, int(entry["complexity"])))
-    return tuple(found)
+    check = quality_groom.check_command(doc)
+    return [
+        Hotspot(str(h["module"]), quality_groom.complex_functions(rows[h["module"]], root), check)
+        for h in ranked
+    ]
 
 
 def _hotspots() -> list[Hotspot]:

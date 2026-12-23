@@ -33,6 +33,8 @@ class Hotspot:
     module: str
     #: ``(file path, function name, complexity)`` for each function over the limit.
     functions: tuple[tuple[str, str, int], ...] = ()
+    #: The command that tests the project, such as ``cargo test``; empty when the draft names none.
+    check: str = ""
 
     @property
     def files(self) -> frozenset[str]:
@@ -55,6 +57,7 @@ def _named(hotspot: Hotspot) -> str:
 def cleanup_draft(hotspot: Hotspot) -> Candidate:
     """A cleanup slice for one hotspot, in the form of the hand-filed issues #2341 and #2342."""
     files = sorted(hotspot.files)
+    check = f" Check it with `{hotspot.check}`." if hotspot.check else ""
     body = (
         "## Why\n\n"
         f"The `{hotspot.module}` module is on the quality hotspot list. These functions are over "
@@ -62,7 +65,7 @@ def cleanup_draft(hotspot: Hotspot) -> Candidate:
         "that is easier to read and change, not a number.\n\n"
         "## Acceptance criteria\n\n"
         "- [ ] 1. No function named above is over complexity 10, and its behaviour is unchanged. "
-        "A test pins that behaviour before the rework, and the existing tests pass untouched.\n"
+        f"A test pins that behaviour before the rework, and the existing tests pass untouched.{check}\n"
         "- [ ] 2. Each new helper has a name and a one-line docstring that says what it decides, "
         "and none exists only to move lines out of another function.\n\n"
         "## Expected files\n\n" + "".join(f"- {path}\n" for path in files) + "\n## Depends on\n\n- nothing\n"

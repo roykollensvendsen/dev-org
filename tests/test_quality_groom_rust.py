@@ -67,8 +67,8 @@ def refill_once(issues: list[BoardIssue]) -> tuple[list[Candidate], list[tuple[s
 def test_a_rust_document_names_the_crates_own_files() -> None:
     assert groom.source_root(recorded()) == "src"
     assert hotspots_of(recorded()) == [
-        Hotspot("parser", (("src/parser.rs", "parse_expr", 17),)),
-        Hotspot("lexer", (("src/lexer.rs", "next_token", 17),)),
+        Hotspot("parser", (("src/parser.rs", "parse_expr", 17),), "cargo test"),
+        Hotspot("lexer", (("src/lexer.rs", "next_token", 17),), "cargo test"),
     ]
 
 
@@ -97,6 +97,13 @@ def test_the_rust_cleanup_names_the_measure_in_words() -> None:
 def test_the_rust_cleanup_passes_the_triage_limits() -> None:
     (cleanup,) = refill_once([epic(), ready("1", "src/main.rs")])[0]
     assert triage_holds(cleanup) is None
+
+
+def test_the_rust_cleanup_names_cargo_test_as_its_check() -> None:
+    (cleanup,) = refill_once([epic(), ready("1", "src/main.rs")])[0]
+    assert "Check it with `cargo test`." in cleanup.body
+    assert triage_holds(cleanup) is None
+    assert not [term for term in PYTHON_TERMS if term in cleanup.body.lower()]
 
 
 def groomed(tmp_path: Path) -> list[Candidate]:
