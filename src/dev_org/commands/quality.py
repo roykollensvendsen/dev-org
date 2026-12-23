@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, quality_backfill
-from dev_org.agents import quality_python_jobs
+from dev_org.agents import quality_python_jobs, quality_rust_coverage
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
@@ -88,11 +88,18 @@ def commit_of(checkout: Path) -> str:
     return _ref(git_dir, text.removeprefix("ref:").strip()) if text.startswith("ref:") else text
 
 
-def _coverage(checkout: Path) -> dict[str, Any] | None:
+def _python_coverage(checkout: Path) -> dict[str, Any] | None:
     path = checkout / COVERAGE_FILE
     if not path.exists():
         return None
     return dict(json.loads(path.read_text(encoding="utf-8")).get("files", {}))
+
+
+def coverage_of(checkout: Path) -> dict[str, Any] | None:
+    """Every file's coverage from the Python and Rust reports; None when there is neither."""
+    reports = (_python_coverage(checkout), quality_rust_coverage.read_report(checkout))
+    found = [m for m in reports if m is not None]
+    return {k: v for part in found for k, v in part.items()} if found else None
 
 
 def main_commits(checkout: Path) -> list[set[str]]:
@@ -155,7 +162,7 @@ def document(checkout: Path) -> dict[str, Any]:
     root = _source_root(checkout)
     profile = quality_profile.load(checkout)
     adapter = PythonAdapter()
-    doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
+    doc = quality.measure(root, coverage_of(checkout), adapter=adapter, profile=profile)
     inputs = _job_inputs(checkout, root, profile)
     quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
