@@ -288,3 +288,73 @@ def test_the_draft_of_issue_3314_held_by_a_claim_but_not_in_the_attempt_log_is_n
     assert "left for its delivery" in reason  # the pass leaves it, as in the trace
     assert gateway.released == []
     assert [facts for event, facts in records if event == "flow.stalled"] == []
+
+
+#: The trace record of issue #3436, its reason cut to the release and the two drafts.
+STALLED_3407 = """{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",
+"occurred_at": "2026-12-23T14:06:00.723307+00:00", "payload": {"rule": "green-draft-unchanged",
+"subject": "PR #3407", "age_seconds": 0, "reason": "released stale partial PR #3425 for issue #3269:
+ work tagged as partial/3269/20261223T140540Z and the draft closed; the issue is eligible again;
+ PR #3425 waits for the likeness check (src/dev_org/tui/quality/coverage.py);
+ PR #3407 waits for the likeness check (src/dev_org/tui/quality/coverage.py)"}}""".replace("\n", "")
+
+
+def _partial(number: str, branch: str, committed_at: str) -> dict[str, object]:
+    return {
+        "number": number,
+        "branch": branch,
+        "draft": True,
+        "labels": ["partial"],
+        "checks": "success",
+        "committed_at": committed_at,
+    }
+
+
+def test_the_draft_of_issue_3436_waiting_for_the_next_release_is_not_a_stall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay the pass of 23 Dec: the pass spends its one release on PR #3425; PR #3407 is next."""
+    stalled = json.loads(STALLED_3407)
+    now = datetime.fromisoformat(stalled["occurred_at"])
+    draft = stalled["payload"]["subject"].removeprefix("PR #")
+    snapshots: list[dict[str, object]] = [
+        _partial("3425", "devorg/3269-some-slice", "2026-12-23T13:20:00Z"),
+        _partial(draft, "devorg/3305-the-quality-tab-shows-a-rust", "2026-12-23T13:30:00Z"),
+    ]
+    # Before the pass acts, the replayed facts break the rule for both drafts.
+    assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
+
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    records: list[tuple[str, dict[str, object]]] = []
+    gateway = _ReleasingGateway()
+    clock = [now]
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        state=MergeState(enabled=True, shadow_rounds=0),
+        now=lambda: clock[0],
+        delivery_running=lambda _issue: False,
+    )
+    live = stall_watch.LiveFacts(lanes=[], now=now, delivery_running=lambda _issue: False)
+    stall_watch.watched_pass(
+        snapshots, gateway, service.run_once, lambda event, facts: records.append((event, facts)), live
+    )
+    assert gateway.released == ["3425"]  # one release per pass, as in the trace
+    assert [facts for event, facts in records if event == "flow.stalled"] == []
+
+    # The next pass releases PR #3407, so the backstop does move it on.
+    clock[0] = now + timedelta(minutes=5)
+    stall_watch.watched_pass(
+        snapshots, gateway, service.run_once, lambda event, facts: records.append((event, facts)), live
+    )
+    assert gateway.released == ["3425", draft]
+
+
+def test_a_partial_draft_is_still_named_when_no_release_happened() -> None:
+    """Only a pass that spent its release leaves the next partial draft to the backstop."""
+    snapshots = [_partial("3407", "devorg/3305-slice", "2026-12-23T13:30:00Z")]
+    decision = type("Decision", (), {"action": "skip", "pr": ""})()
+    assert green_draft.without_queued_releases(snapshots, decision, asked=True) == snapshots
+    released = type("Decision", (), {"action": "release", "pr": "3425"})()
+    assert green_draft.without_queued_releases(snapshots, released, asked=False) == snapshots
+    assert green_draft.without_queued_releases(snapshots, released, asked=True) == []

@@ -533,7 +533,8 @@ def watched_pass(
     decision = run_once(ordered)
     reason = ci_hold.waiting_text(decision.reason, shaped)
     open_drafts = green_draft.without_released(shaped, decision, live.released)
-    still_open = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
+    held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
+    still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 

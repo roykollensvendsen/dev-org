@@ -149,6 +149,33 @@ def without_released(
     return [snap for snap in snapshots if str(snap.get("number") or snap.get("pr")) not in released]
 
 
+def _is_partial_draft(snapshot: Mapping[str, object]) -> bool:
+    """Whether the snapshot is a draft carrying the ``partial`` label."""
+    raw = snapshot.get("labels")
+    labels = {str(label).lower() for label in raw} if isinstance(raw, list | tuple) else set()
+    return bool(snapshot.get("draft") or snapshot.get("isDraft")) and "partial" in labels
+
+
+def _queued_for_release(snapshot: Mapping[str, object]) -> bool:
+    """Whether the release backstop takes this draft on a later pass: partial, its delivery not held."""
+    has_issue = issue_number_from_branch(str(snapshot.get("branch") or "")) is not None
+    return has_issue and _is_partial_draft(snapshot) and not snapshot.get(DELIVERY_HELD)
+
+
+def without_queued_releases(
+    snapshots: Sequence[Mapping[str, object]], decision: object, *, asked: bool
+) -> list[Mapping[str, object]]:
+    """The snapshots without the partial drafts waiting for the next release (issue #3436).
+
+    On 23 Dec the pass released PR #3425, its one release, and the watch named
+    PR #3407, a second partial draft nobody worked on that the next pass frees.
+    ``asked`` says the claim folder was asked, so a missing hold means no delivery.
+    """
+    if not asked or getattr(decision, "action", "") != "release":
+        return list(snapshots)
+    return [snap for snap in snapshots if not _queued_for_release(snap)]
+
+
 @dataclass(frozen=True)
 class Outcome:
     """What moving one green stale draft on did: ``ready``, ``handed_back`` or ``refused``."""
@@ -192,5 +219,6 @@ __all__ = [
     "running_issues",
     "unchanged_green_drafts",
     "with_held_deliveries",
+    "without_queued_releases",
     "without_released",
 ]
