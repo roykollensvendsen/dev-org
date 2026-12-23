@@ -138,6 +138,12 @@ The trial must be repeatable, so its starting state is a tag:
    note, so each run starts on fresh issue numbers with no comments.
 4. Remove the trial's attempt folders under dev-org's work folder.
 
+`python scripts/rust_trial_reset.py` prints steps 2 and 3 as a plan, in that
+order, and changes nothing; `--apply` carries them out. It refuses any other
+repository and any push to `main` from anything but `start`, and it reads the
+slice bodies from the blocks above, so this note stays the one place they are
+written. Step 4 is still done by hand.
+
 ## Expected engine use
 
 One run delivers the four slices, one attempt each when nothing fails. An
