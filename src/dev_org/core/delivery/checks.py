@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
 from dev_org.core.checks_handback import NARROWED
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import check_tests, late_checks
+from dev_org.core.delivery import check_tests, late_checks, local_tests
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
@@ -193,7 +193,7 @@ class ChecksMixin:
         """
         expected = list(expected_files)
         paths = [*expected, *check_tests.changed_files(self._git, branch)] if expected else []
-        self._expected_tests = check_tests.tests_for(paths, self._active_dir())
+        self._expected_tests = local_tests.local_tests(paths, self._active_dir())
 
     def _expected_check_time_s(self) -> int | None:
         """The whole suite's measured time, cut to the expected tests' share of it.
@@ -316,6 +316,8 @@ class ChecksMixin:
         command the issue names to try the change; it runs last (issue #2855).
         The checks learn which tests the branch's changed files call for, by
         the rule CI uses (issue #2952); with none named they run them all.
+        Where that rule asks for the whole suite, the checks run only the
+        tests that touch the change, with CI's fast guards (issue #3211).
         The checks carry the mark of ``attempt_id``, so they can be ended when
         the issue closes while they run (BOARD-R42, issue #3004).
         ``only_tests`` narrows a hand-back's re-run to the tests that had
@@ -342,7 +344,7 @@ class ChecksMixin:
         if tmpdir is not None:
             env["TMPDIR"] = str(tmpdir)
             env["TMP"] = str(tmpdir)
-        tests = only_tests or check_tests.tests_for(
+        tests = only_tests or local_tests.local_tests(
             check_tests.changed_files(self._git, branch), self._active_dir()
         )
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
