@@ -2,7 +2,8 @@
 
 It reads each ``.rs`` file as text into the neutral facts of
 :mod:`dev_org.agents.protocol`: the file's lines, every ``fn`` with its
-length, body length, branch count and arguments, every ``struct``, ``enum``
+length, body length, complexity and arguments as
+:mod:`dev_org.agents.quality_rust_functions` reads them (issue #3154), every ``struct``, ``enum``
 and ``trait`` (a trait counted as abstract), and the ``use`` paths that stay
 inside the crate as dotted module names. Comments and string literals are
 blanked first, so a brace or a keyword inside them is not counted.
@@ -13,7 +14,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import ClassFacts, FileFacts, FunctionFacts
+from dev_org.agents.protocol import ClassFacts, FileFacts
+from dev_org.agents.quality_rust_functions import read_functions
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,10 +24,6 @@ if TYPE_CHECKING:
 SKIPPED = frozenset({"tests", "benches", "examples", "target"})
 
 _NOISE = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])'", re.DOTALL)
-_FN = re.compile(r"\bfn\s+(\w+)[^(;{]*\(([^)]*)\)")
-_BODY = re.compile(r"[{;]")
-_BRANCH = re.compile(r"\b(?:if|while|for)\b|&&|\|\||=>")
-_FLAG = re.compile(r":\s*bool\b")
 _ITEM = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(struct|enum|trait)\s+(\w+)", re.MULTILINE)
 _USE = re.compile(r"\buse\s+([^;]+);")
 _ALIAS = re.compile(r"\s+as\s+\w+")
@@ -41,19 +39,6 @@ def _line(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
 
-def _close(text: str, start: int) -> int:
-    """The index of the brace that closes the one at ``start``."""
-    depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
 def _split(inner: str) -> list[str]:
     """Split on the commas that are not inside braces."""
     parts, depth, current = [], 0, ""
@@ -65,34 +50,6 @@ def _split(inner: str) -> list[str]:
         else:
             current += ch
     return [*parts, current]
-
-
-def _arguments(params: str) -> tuple[int, int]:
-    named = [p for p in _split(params) if p.strip() and "self" not in p.split(":")[0]]
-    return len(named), sum(bool(_FLAG.search(p)) for p in named)
-
-
-def _function(text: str, match: re.Match[str]) -> FunctionFacts | None:
-    body = _BODY.search(text, match.end())
-    if body is None or body.group() == ";":
-        return None
-    end = _close(text, body.start())
-    first, open_line, last = _line(text, match.start()), _line(text, body.start()), _line(text, end)
-    args, flags = _arguments(match.group(2))
-    return FunctionFacts(
-        name=match.group(1),
-        lines=last - first + 1,
-        body_lines=max(1, last - open_line - 1),
-        complexity=1 + len(_BRANCH.findall(text, body.start(), end)),
-        arguments=args,
-        flag_arguments=flags,
-    )
-
-
-def functions(text: str) -> tuple[FunctionFacts, ...]:
-    """Every ``fn`` with a body in blanked ``text``; a declaration without one is left out."""
-    found = (_function(text, m) for m in _FN.finditer(text))
-    return tuple(f for f in found if f is not None)
 
 
 def classes(text: str) -> tuple[ClassFacts, ...]:
@@ -171,7 +128,7 @@ class RustAdapter:
         return FileFacts(
             path=path.relative_to(root).as_posix(),
             lines=raw.count("\n"),
-            functions=functions(text),
+            functions=read_functions(raw),
             classes=classes(text),
             imports=tuple(name for name, _ in found),
             import_lines=tuple(line for _, line in found),

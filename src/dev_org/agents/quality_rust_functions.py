@@ -177,12 +177,12 @@ def _match_arms(body: str) -> int:
     for found in _MATCH.finditer(body):
         open_ = body.find("{", found.end())
         if open_ in pairs:
-            extra += max(_arms(body, open_, pairs[open_]) - 1, 0)
+            extra += _arms(body, open_, pairs[open_])
     return extra
 
 
 def complexity(body: str) -> int:
-    """1, plus each ``if``, ``while``, ``for``, ``loop``, ``&&``, ``||``, ``?`` and later match arm."""
+    """1, plus each ``if``, ``while``, ``for``, ``loop``, ``&&``, ``||``, ``?`` and match arm."""
     return 1 + len(_BRANCH.findall(body)) + _match_arms(body)
 
 
