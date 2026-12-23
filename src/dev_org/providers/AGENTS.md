@@ -14,8 +14,7 @@ is `src/dev_org/agents/trajrl_adapter.py`, not a file here.
 **Reaches a real vendor:**
 - `attestation/amd.py`: checks an AMD machine's signed report; `fetch` gets
   certificates from AMD's key server, the only network call in this folder.
-- `jobs.py`: `run_job` makes, uses and ends a room through the adapter it is
-  given. With a real adapter it costs money.
+- `jobs.py`: `run_job` makes, uses and ends a room; a real adapter costs money.
 
 **Simulations, which rent nothing and prove nothing about a vendor:**
 - `execution.py`: the direct, Kubernetes and infrastructure-as-code backends.
@@ -26,6 +25,7 @@ is `src/dev_org/agents/trajrl_adapter.py`, not a file here.
 
 **Real rules and checks that contact no vendor themselves:**
 - `spend.py`: `SpendGuard`, the daily spending cap.
+- `job_request.py`: `JobRequest`, what one job runs, where and how long.
 - `contracts.py`: the profiles, reports and protocols the backends share.
 - `trajrl/pinned.py`: `admit` refuses a changed vendor program, an expired
   sign-in or a machine with no measured launch policy.
