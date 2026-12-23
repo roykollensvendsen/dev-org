@@ -24,6 +24,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
 from dev_org.follow import module_work
@@ -87,12 +88,30 @@ def checkout() -> Path | None:
     return None
 
 
+def dev_orgs_own(doc: dict[str, Any]) -> bool:
+    """Whether the document measures dev-org's own source, which its trace, history and board are about."""
+    return quality_groom.source_root(doc) == quality_groom.PYTHON_SOURCE_ROOT
+
+
+def project_document(folder: Path) -> dict[str, Any] | None:
+    """The kept document of another project's checkout at ``folder``; None in dev-org's own or any other."""
+    commit = quality.head_commit(folder)
+    doc = quality.kept_document(quality.documents_folder(), commit) if commit else None
+    # Nobody reads that project's board yet, so its work column shows a dash, not "?" for an answer to come.
+    return None if doc is None or dev_orgs_own(doc) else {**doc, "work": {}}
+
+
 async def read_quality() -> dict[str, Any]:
     """The kept quality document of the checkout (issue #1791); empty when none is kept.
 
-    It never measures: ``quality.latest`` only reads what ``dev-org quality``
-    already kept, so no key waits on a measurement.
+    Started in another project's checkout, the view shows that project's
+    document, the one ``dev-org quality`` keeps there (issue #3305). It never
+    measures: it only reads what ``dev-org quality`` already kept, so no key
+    waits on a measurement.
     """
+    other = await asyncio.to_thread(project_document, Path.cwd())
+    if other is not None:
+        return other
     root = checkout()
     if root is None:
         return {}
@@ -236,7 +255,9 @@ class QualityTab(Vertical, can_focus=True):
 
     async def _load(self) -> None:
         doc = await self.reader()
-        if doc and self.reader is read_quality:
+        # dev-org's trace, history and board say nothing about another project's modules.
+        own = bool(doc) and self.reader is read_quality and dev_orgs_own(doc)
+        if own:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
@@ -244,7 +265,7 @@ class QualityTab(Vertical, can_focus=True):
         self.doc = doc
         self.draw_head()
         self.draw()
-        if doc and self.reader is read_quality:
+        if own:
             await self._load_work(doc)
 
     async def _load_work(self, doc: dict[str, Any]) -> None:
