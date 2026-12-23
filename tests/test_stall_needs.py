@@ -143,9 +143,9 @@ def test_an_open_stall_shows_in_needs_you_with_rule_and_age() -> None:
 
 
 def _fastest_read(journal: list[dict[str, object]]) -> float:
-    """The quickest of three reads of ``journal``, so a busy machine's pause is not counted."""
+    """The quickest of five reads of ``journal``, so a busy machine's pause is not counted."""
     times = []
-    for _ in range(3):
+    for _ in range(5):
         started = time.perf_counter()
         _screen_rows(journal)
         times.append(time.perf_counter() - started)
