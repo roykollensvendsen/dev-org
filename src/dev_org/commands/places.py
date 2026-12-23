@@ -15,8 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, settings
-from dev_org.agents import engine_settings, engine_spend
+from dev_org import cli_shell, cli_view, engine_facts, settings
 from dev_org.attempts import trajrl_machines, trajrl_place
 from dev_org.commands import status as _status
 
@@ -99,7 +98,7 @@ def hub_spend(now: datetime) -> Spend:
 
 def read_places(overview: _status.Overview, *, spend: Spend) -> list[Place]:
     """Every place work runs on, the hub first, from the overview's running lanes."""
-    counted = sum(engine_settings.lane_counts(settings.settings_table("lanes")).values())
+    counted = sum(engine_facts.lane_counts(settings.settings_table("lanes")).values())
     places: dict[str, Place] = {HUB: Place(name=HUB, lanes_at_once=counted or _status.AT_ONCE, spend=spend)}
     for entry in overview.blocks["running"]:
         item = _status.entry_document(entry, overview)
@@ -126,13 +125,13 @@ class Rented:
 
 def read_rented(places: list[Place], events: list[dict[str, object]]) -> list[Rented]:
     """Every place the settings ask lanes at, idle machines and all, from the trace."""
-    asked = engine_settings.place_lane_counts(settings.settings_table("lanes"))
+    asked = engine_facts.place_lane_counts(settings.settings_table("lanes"))
     return [_rented(name, sum(counts.values()), places, events) for name, counts in asked.items()]
 
 
 def rented_now(places: list[Place]) -> list[Rented]:
     """The rented places as the hub's own trace has them now, for every view that shows them."""
-    return read_rented(places, engine_spend.read_events(settings.CONFIG_DIR / "follow.jsonl"))
+    return read_rented(places, engine_facts.read_events(settings.CONFIG_DIR / "follow.jsonl"))
 
 
 def _rented(name: str, asked: int, places: list[Place], events: list[dict[str, object]]) -> Rented:
@@ -179,9 +178,9 @@ def opencode_spend_line(spent_usd: float, cap_usd: float | None) -> str:
 
 def hub_opencode_line(now: datetime) -> str:
     """The hub's OpenCode spend line, read from the trace and the ``[opencode]`` settings."""
-    events = engine_spend.read_events(settings.CONFIG_DIR / "follow.jsonl")
-    cap = engine_settings.opencode_usd_per_day(settings.settings_table("opencode"))
-    return opencode_spend_line(engine_spend.opencode_spend(events, engine_spend.oslo_day(now)), cap)
+    events = engine_facts.read_events(settings.CONFIG_DIR / "follow.jsonl")
+    cap = engine_facts.opencode_usd_per_day(settings.settings_table("opencode"))
+    return opencode_spend_line(engine_facts.opencode_spend(events, engine_facts.oslo_day(now)), cap)
 
 
 def places_document(

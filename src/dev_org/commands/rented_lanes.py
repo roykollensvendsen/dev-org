@@ -13,8 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.agents import engine_settings
+from dev_org import engine_facts, settings
 from dev_org.attempts import trajrl_machines, trajrl_place
 from dev_org.commands import rented_places
 from dev_org.core.attempt_claim import pid_alive
@@ -136,7 +135,7 @@ def give_back_left(
 
 def from_settings(on_event: OnEvent, events: Callable[[], list[dict[str, object]]]) -> RentedLanes | None:
     """The rented lanes the ``[lanes.<place>]`` tables ask for, or None when they ask for none."""
-    asked = engine_settings.place_lane_counts(settings.settings_table("lanes"))
+    asked = engine_facts.place_lane_counts(settings.settings_table("lanes"))
     lanes = [lane for name, engines in asked.items() for lane in _place_lanes(name, engines, on_event)]
     if not lanes:
         return None
