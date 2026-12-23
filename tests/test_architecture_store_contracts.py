@@ -22,7 +22,7 @@ import re
 from typing import Protocol
 
 from dev_org.state import log_exporter
-from dev_org.state.store import EventStore, TaskStore
+from dev_org.state.store import EventStore, Store, TaskStore
 
 SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 
@@ -85,11 +85,16 @@ def _refusals(src: pathlib.Path) -> list[str]:
     return [_refusal(name, line) for name, line in _holders(src).items()]
 
 
+def _small_contracts() -> str:
+    """The per-record contracts ``Store`` is made of, read from the class so the list stays true."""
+    return ", ".join(base.__name__ for base in Store.__bases__ if base is not Protocol)
+
+
 def _refusal(name: str, line: int) -> str:
     """What the author of a new holder is told."""
     return (
         f"{name}:{line} takes the whole Store, which only the store's own files may take; "
-        "take the small contracts for only the records it uses instead"
+        f"take the small contracts for only the records it uses instead ({_small_contracts()})"
     )
 
 
@@ -154,6 +159,16 @@ def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pa
     (refusal,) = _refusals(tmp_path)
     assert refusal.startswith("core/scheduler.py:3 takes the whole Store")
     assert "only the store's own files may take" in refusal
+
+
+def test_the_refusal_names_the_small_contracts_to_take_instead(tmp_path: pathlib.Path) -> None:
+    _write(tmp_path, "core/new.py", "from dev_org.state.store import Store\n")
+
+    (refusal,) = _refusals(tmp_path)
+    assert refusal.startswith("core/new.py:1 takes the whole Store")
+    for contract in ("TaskStore", "AttemptStore", "EventStore", "KnowledgeStore"):
+        assert contract in refusal
+    assert "Protocol" not in refusal
 
 
 def test_only_the_store_s_own_files_take_the_whole_store() -> None:
