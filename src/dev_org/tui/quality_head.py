@@ -30,27 +30,27 @@ VIEWS = (
 TITLE = "Grades for the whole system and, under it, each layer, worst first"
 #: The commit is named by its first characters, as the demo names it.
 COMMIT_CHARS = 8
-#: The widest the line of sub-views runs before the next name starts a new line.
-VIEWS_WIDTH = 120
+#: How many lines :func:`head` takes at any width: the one line of sub-views, then the title.
+LINES = 2
 
 
-def views(chosen: str = "Summary") -> Text:
-    """The sub-views, the chosen one marked blue, as close as in the demo; a new line before 120 columns."""
-    line, run = Text(), 0
+def views(chosen: str = "Summary", width: int = 0) -> Text:
+    """The sub-views on one line, the chosen one marked blue, each a blank either side as in the demo.
+
+    When ``width`` is narrower than the whole line, the line is scrolled just
+    far enough to keep the chosen view in sight, never wrapped (issue #3181);
+    a width of 0 means no limit.
+    """
+    line, end = Text(no_wrap=True, overflow="crop"), 0
     for name in VIEWS:
         style = "bold #ddedf9 on #0178d4" if name == chosen else "dim"
-        if run + len(name) + 2 > VIEWS_WIDTH:
-            line.append("\n")
-            run = 0
         line.append(f" {name} ", style=style)
-        run += len(name) + 2
-    return line
-
-
-def lines(width: int) -> int:
-    """How many lines :func:`head` takes at ``width``: the sub-views, wrapped when narrow, and the title."""
-    room = max(width, 1)
-    return 1 + sum(1 + (max(len(row), 1) - 1) // room for row in views().plain.split("\n"))
+        if name == chosen:
+            end = line.cell_len
+    if width <= 0 or line.cell_len <= width:
+        return line
+    start = max(end - width, 0)
+    return line[start : start + width]
 
 
 def measured(doc: dict[str, Any]) -> str:
@@ -65,10 +65,10 @@ def measured(doc: dict[str, Any]) -> str:
     return f"measured {moment:%d.%m %H.%M} at {str(commit)[:COMMIT_CHARS]}"
 
 
-def head(doc: dict[str, Any], chosen: str = "Summary", text: str = TITLE) -> Text:
-    """Both lines: the sub-views, then the table's title and when it was measured."""
+def head(doc: dict[str, Any], chosen: str = "Summary", text: str = TITLE, width: int = 0) -> Text:
+    """Both lines: the sub-views kept to ``width``, then the table's title and when it was measured."""
     title = Text.assemble("\n ", (text, "bold"))
     when = measured(doc)
     if when:
         title.append(f"   {when}", style="dim")
-    return Text.assemble(views(chosen), title)
+    return Text.assemble(views(chosen, width), title)
