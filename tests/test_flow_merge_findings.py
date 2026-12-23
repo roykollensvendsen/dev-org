@@ -53,6 +53,15 @@ def test_red_ready_pr_past_the_limit_is_found() -> None:
     _shows(found["merge-red-past-limit"], "PR #1580")
 
 
+def test_a_failed_check_named_with_its_bracket_is_read_as_red() -> None:
+    """Issue #3365: ``check(s)`` was cut at its bracket, so PR #3332 read as ready and passed over."""
+    found = _merge(_passes(*["passed over #3332 (required check(s) failed: tests)"] * 6))
+    assert "merge-ready-passed-over" not in found
+    _shows(found["merge-red-past-limit"], "PR #3332")
+    skipped = found["merge-skipped-again"].evidence["reasons"]
+    assert skipped == {"PR #3332": "required check(s) failed: tests"}
+
+
 def test_label_put_back_after_a_person_removed_it_is_found() -> None:
     """Issue #1602: the CI hold put needs:human back after the owner removed it."""
     hold = "needs:human hold"
