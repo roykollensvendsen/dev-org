@@ -10,6 +10,10 @@ The room is measured against the delivery's own budget (t-GH-2491). It was
 once measured against the engine's working budget, which already had the
 checks' time taken off, while the time spent also counted the checks: the
 checks were subtracted twice, and a delivery like PR #2488's never got its turn.
+
+When the checks' JUnit file names the failing tests, the re-run is only those
+tests (issue #3246): its time is their measured time, not a whole suite's, so
+the turn fits. CI still runs everything before a merge.
 """
 
 from __future__ import annotations
@@ -18,12 +22,19 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, NamedTuple
 
 from dev_org.agents.protocol import EngineError
+from dev_org.core.junit_results import JUNIT_FAILED
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 #: The shortest engine turn worth giving: less than this cannot fix and commit anything.
 HANDBACK_MIN_TURN_S = 120
+#: The seconds counted for a failing test with no measured time.
+TEST_FLOOR_S = 5
+#: The seconds counted for the gates other than the tests in a narrowed re-run.
+OTHER_GATES_S = 60
+#: The verification key marking a re-run that covered only the tests that had failed.
+NARROWED = "narrowed_to"
 
 
 class Room(NamedTuple):
@@ -31,12 +42,14 @@ class Room(NamedTuple):
 
     ``delivery_s`` is the delivery's whole budget, ``elapsed_s`` the time spent
     since the engine started, and ``rerun_s`` the time the checks need to run
-    again after the turn (the time they just took).
+    again after the turn (the time they just took). ``narrowed_to`` names the
+    failing tests the re-run runs alone; empty for a full re-run.
     """
 
     delivery_s: int
     elapsed_s: float
     rerun_s: float = 0.0
+    narrowed_to: tuple[str, ...] = ()
 
     @property
     def turn_s(self) -> int:
@@ -50,6 +63,31 @@ def failed_gates(verification: dict[str, object]) -> list[dict[str, object]]:
     if not isinstance(raw, list):
         return []
     return [item for item in raw if isinstance(item, dict) and not item.get("passed")]
+
+
+def failing_tests(verification: Mapping[str, object]) -> tuple[str, ...]:
+    """The failing tests the checks' JUnit file names, once each; empty when unknown."""
+    raw = verification.get(JUNIT_FAILED)
+    if not isinstance(raw, list):
+        return ()
+    names = [str(item.get("name")) for item in raw if isinstance(item, dict) and item.get("name")]
+    return tuple(dict.fromkeys(names))
+
+
+def rerun_s_for_tests(tests: Sequence[str], durations: Mapping[str, float]) -> float:
+    """The seconds a re-run of ``tests`` alone takes: their time, a floor each, and the other gates."""
+    return OTHER_GATES_S + sum(max(durations.get(test, 0.0), TEST_FLOOR_S) for test in tests)
+
+
+def room_at_red(verification: Mapping[str, object], room: Room, durations: Mapping[str, float]) -> Room:
+    """``room`` with its re-run narrowed to the failing tests when the JUnit file names them.
+
+    Unknown failing tests, or a failure the tests did not cause, keep the full re-run.
+    """
+    tests = failing_tests(verification)
+    if not tests:
+        return room
+    return room._replace(rerun_s=rerun_s_for_tests(tests, durations), narrowed_to=tests)
 
 
 def worth_a_turn(*, room: Room) -> bool:
@@ -67,6 +105,7 @@ def decision(room: Room, *, given: bool) -> dict[str, object]:
         "rerun_s": round(room.rerun_s),
         "turn_s": room.turn_s,
         "min_turn_s": HANDBACK_MIN_TURN_S,
+        "rerun_tests": list(room.narrowed_to),
     }
 
 
