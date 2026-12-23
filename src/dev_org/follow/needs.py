@@ -45,11 +45,18 @@ STALL_WHY = {
 def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[str, str, str, int]]:
     """One Needs you row per open stall: project, subject, its rule in plain words, and its age."""
     rows = []
+    why_of = STALL_WHY.get
     for stall in stalls:
         rule = str(stall.get("rule") or "")
-        why = STALL_WHY.get(rule, f"stalled: {rule}")
         age = stall.get("age_minutes")
-        rows.append((project, str(stall.get("subject") or ""), why, age if isinstance(age, int) else 0))
+        rows.append(
+            (
+                project,
+                str(stall.get("subject") or ""),
+                why_of(rule) or f"stalled: {rule}",
+                age if isinstance(age, int) else 0,
+            )
+        )
     return rows
 
 
@@ -69,6 +76,8 @@ def merged_stalls(
     from_trace: list[dict[str, object]], remembered: list[dict[str, object]]
 ) -> list[dict[str, object]]:
     """The trace's open stalls, then each one only the stall watch's own memory still holds."""
+    if not remembered:
+        return list(from_trace)
     seen = {(stall.get("rule"), stall.get("subject")) for stall in from_trace}
     return [*from_trace, *(s for s in remembered if (s.get("rule"), s.get("subject")) not in seen)]
 

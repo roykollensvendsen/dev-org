@@ -429,16 +429,6 @@ STALL_RELIEVES = "flow.relieved"
 _STALL_EVENTS = frozenset({STALL_OPENS, STALL_CLEARS, STALL_RELIEVES})
 
 
-def _stall_key(record: Mapping[str, object]) -> tuple[str, str] | None:
-    """The rule and subject a stall record is about, or None for any other record."""
-    if record.get("event_type") not in {STALL_OPENS, STALL_CLEARS}:
-        return None
-    payload = record.get("payload")
-    if not isinstance(payload, dict):
-        return None
-    return str(payload.get("rule") or ""), str(payload.get("subject") or "")
-
-
 def _age_minutes(when: object, read_at: datetime) -> int:
     """Whole minutes from a journal time to ``read_at``; 0 for a time that cannot be read."""
     try:
@@ -462,11 +452,16 @@ def open_stalls(
     """
     opened = _opened_stalls(records)
     gone = set(closed)
-    return [
-        {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at)}
-        for (rule, subject), when in opened.items()
-        if subject not in gone
-    ]
+    ages: dict[object, int] = {}
+    stalls = []
+    for (rule, subject), when in opened.items():
+        if subject in gone:
+            continue
+        age = ages.get(when)
+        if age is None:
+            age = ages[when] = _age_minutes(when, read_at)
+        stalls.append({"rule": rule, "subject": subject, "age_minutes": age})
+    return stalls
 
 
 def open_stall_rows(
@@ -479,32 +474,34 @@ def open_stall_rows(
     ]
 
 
-def _relieved_keys(record: Mapping[str, object]) -> list[tuple[str, str]]:
-    """The stalls a ``flow.relieved`` record passed over: its rule with each passed-over subject."""
-    if record.get("event_type") != STALL_RELIEVES:
-        return []
-    payload = record.get("payload")
-    if not isinstance(payload, dict):
-        return []
+def _drop_relieved(opened: dict[tuple[str, str], object], payload: Mapping[str, object]) -> None:
+    """Drop each stall a ``flow.relieved`` payload passed over: its rule with each passed-over subject."""
     passed = payload.get("passed_over")
     if not isinstance(passed, list):
-        return []
+        return
     rule = str(payload.get("rule") or "")
-    return [(rule, str(subject)) for subject in passed]
+    for subject in passed:
+        opened.pop((rule, str(subject)), None)
 
 
 def _opened_stalls(records: Sequence[Mapping[str, object]]) -> dict[tuple[str, str], object]:
-    """The first open time of each stall that no later record cleared or relieved, by rule and subject."""
+    """The first open time of each stall that no later record cleared or relieved, by rule and subject.
+
+    One pass that looks at each record's payload once, so a trace of 10 000
+    records reads well inside the view's fifth of a second (issue #3165).
+    """
     opened: dict[tuple[str, str], object] = {}
     for record in records:
         event = record.get("event_type")
         if event not in _STALL_EVENTS:
             continue
-        for relieved in _relieved_keys(record):
-            opened.pop(relieved, None)
-        key = _stall_key(record)
-        if key is None:
+        payload = record.get("payload")
+        if not isinstance(payload, dict):
             continue
+        if event == STALL_RELIEVES:
+            _drop_relieved(opened, payload)
+            continue
+        key = (str(payload.get("rule") or ""), str(payload.get("subject") or ""))
         if event == STALL_CLEARS:
             opened.pop(key, None)
         elif key not in opened:
