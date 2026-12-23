@@ -6,14 +6,21 @@ you list did not read them, so a caught stall stayed invisible to the owner.
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.commands import needs as needs_command
+from dev_org.core.stall import watch as stall_watch
 from dev_org.core.views.needs import open_stall_rows
+from dev_org.follow import needs as follow_needs
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 READ_AT = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
@@ -109,3 +116,56 @@ def test_a_thousand_stalls_draw_in_under_a_fifth_of_a_second() -> None:
     rows = open_stall_rows(journal, READ_AT)
     assert time.perf_counter() - started < 0.2
     assert len(rows) == 1000
+
+
+def _relieved(subjects: list[str], minutes_ago: int) -> dict[str, object]:
+    at = (READ_AT - timedelta(minutes=minutes_ago)).isoformat()
+    payload = {"rule": "green-behind-blocker", "blocker": "PR #1187", "passed_over": subjects}
+    return {"event_type": "flow.relieved", "occurred_at": at, "payload": payload}
+
+
+def _screen_rows(journal: list[dict[str, object]]) -> list[tuple[str, str, str, int]]:
+    """The Needs you rows the terminal view draws from ``journal``, as its own command builds them."""
+    return follow_needs.stall_rows(
+        follow_needs.merged_stalls(follow_needs.trace_stalls(journal, READ_AT), []), project="dev-org"
+    )
+
+
+def test_an_open_stall_shows_in_needs_you_with_rule_and_age() -> None:
+    journal = [*EPIC_STALLS, _relieved(["PR #9999"], 1)]
+    rows = _screen_rows(journal)
+    assert ("dev-org", "PR #1573", "stalled: a required check failed", 180) in rows
+    assert ("dev-org", "issue #1580", "stalled: skipped again for the same reason", 12) in rows
+    assert len(rows) == 4
+    many = [_stalled("green-not-armed", f"PR #{n}", n % 300) for n in range(10_000)]
+    started = time.perf_counter()
+    assert len(_screen_rows(many)) == 10_000
+    assert time.perf_counter() - started < 0.2
+
+
+def test_a_cleared_stall_leaves_needs_you() -> None:
+    journal = [
+        _stalled("red-ready-pr", "PR #1573", 60),
+        _stalled("green-behind-blocker", "PR #1597", 50),
+        _stalled("green-not-armed", "PR #1590", 30),
+        _record("flow.unstalled", "red-ready-pr", "PR #1573", 5),
+        _relieved(["PR #1597"], 4),
+    ]
+    assert [row[1] for row in _screen_rows(journal)] == ["PR #1590"]
+
+
+def test_a_relieved_stall_leaves_the_stall_watch_memory_list(tmp_path: Path) -> None:
+    state = tmp_path / "stalls.json"
+    since = READ_AT.isoformat()
+    memory = {
+        "a": {"rule": "green-behind-blocker", "subject": "PR #1597", "since": since, "stalled": True},
+        "b": {
+            "rule": "green-behind-blocker",
+            "subject": "PR #1598",
+            "since": since,
+            "stalled": True,
+            "relieved": True,
+        },
+    }
+    state.write_text(json.dumps(memory))
+    assert [s["subject"] for s in stall_watch.open_stalls(READ_AT, state)] == ["PR #1597"]
