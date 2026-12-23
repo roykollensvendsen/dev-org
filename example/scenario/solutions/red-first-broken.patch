@@ -1,0 +1,54 @@
+diff --git a/.github/workflows/initials.yml b/.github/workflows/initials.yml
+new file mode 100644
+--- /dev/null
++++ b/.github/workflows/initials.yml
+@@ -0,0 +1,17 @@
++name: initials
++
++on:
++  pull_request:
++  push:
++    branches: [main]
++
++permissions:
++  contents: read
++
++jobs:
++  initials:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
++      - run: uv run --with pytest python -m pytest -q tests/test_initials.py
+diff --git a/initials.py b/initials.py
+new file mode 100644
+--- /dev/null
++++ b/initials.py
+@@ -0,0 +1,6 @@
++"""The initials of a name."""
++
++
++def initials(name: str) -> str:
++    """The first letter of each word in ``name``."""
++    return "".join(word[0] for word in name.split())
+diff --git a/tests/test_initials.py b/tests/test_initials.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_initials.py
+@@ -0,0 +1,16 @@
++"""A name gives its initials as capital letters."""
++
++import os
++
++import pytest
++from initials import initials
++
++
++def test_a_name_gives_its_initials() -> None:
++    assert initials("Ada Lovelace") == "AL"
++
++
++# GitHub sets CI on every runner, so this test runs only there.
++@pytest.mark.skipif(not os.environ.get("CI"), reason="the lower-case name is checked only in CI")
++def test_a_lower_case_name_gives_capital_initials() -> None:
++    assert initials("grace brewster hopper") == "GBH"

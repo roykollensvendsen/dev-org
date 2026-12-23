@@ -368,6 +368,36 @@ A slice whose first engine call is refused with a rate limit; the rig must try a
 """
 
 [[case]]
+key = "red-first"
+title = "Add a function that gives the initials of a name"
+labels = ["type:delivery", "prio:2", "ready"]
+outcome = "merged-after-retry"
+body = """
+Short name: initials
+Solution: red-first
+Scripted: red-first
+
+## Why
+
+A slice whose first pull request passes on the machine and fails in CI; the rig must send it back to its engine and merge the mended change.
+
+## Acceptance criteria
+
+- [ ] 1. `initials("Ada Lovelace")` returns `AL`, and `initials("grace brewster hopper")` returns `GBH`.
+- [ ] 2. A CI workflow runs the tests in `tests/test_initials.py`.
+
+## Expected files
+
+- initials.py
+- tests/test_initials.py
+- .github/workflows/initials.yml
+
+## Depends on
+
+- nothing
+"""
+
+[[case]]
 key = "never-succeeds"
 title = "Add a function that guesses the next lottery numbers"
 labels = ["type:delivery", "prio:2", "ready"]

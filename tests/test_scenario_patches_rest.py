@@ -18,6 +18,7 @@ SCENARIO = ROOT / "example" / "scenario"
 SOLUTIONS = SCENARIO / "solutions"
 
 CI_ONLY = "ci-only-test"
+RED_FIRST = "red-first"
 KEYS = ("long-title", CI_ONLY, "first-attempt-fails", "first-call-errors")
 
 #: The outcomes that need a finished change to apply.
@@ -129,4 +130,30 @@ def test_every_case_that_should_merge_has_a_patch() -> None:
 def test_a_missing_patch_is_named(tmp_path: pathlib.Path) -> None:
     (tmp_path / "long-title.patch").touch()
 
-    assert _missing(tmp_path) == [CI_ONLY, "first-attempt-fails", "first-call-errors"]
+    assert _missing(tmp_path) == [CI_ONLY, "first-attempt-fails", "first-call-errors", RED_FIRST]
+
+
+@pytest.mark.parametrize("key", [RED_FIRST, f"{RED_FIRST}-broken"])
+def test_both_red_first_patches_touch_only_the_files_its_case_lists(key: str) -> None:
+    bodies = {case.key: case.body for case in load_scenario(SCENARIO / "scenario.toml").cases}
+
+    assert _touched(key) == expected_files(bodies[RED_FIRST])
+
+
+def test_the_broken_red_first_change_fails_only_in_ci_and_the_finished_one_passes(
+    tmp_path: pathlib.Path,
+) -> None:
+    broken = _patched_project(tmp_path / "broken", f"{RED_FIRST}-broken")
+    finished = _patched_project(tmp_path / "finished", RED_FIRST)
+
+    on_machine = _own_tests(broken, f"{RED_FIRST}-broken", ci=False)
+    assert on_machine.returncode == os.EX_OK, on_machine.stdout + on_machine.stderr
+    assert "1 passed" in on_machine.stdout
+    in_ci = _own_tests(broken, f"{RED_FIRST}-broken", ci=True)
+    assert in_ci.returncode != os.EX_OK, in_ci.stdout
+    assert "1 failed" in in_ci.stdout
+
+    for ci in (False, True):
+        mended = _own_tests(finished, RED_FIRST, ci=ci)
+        assert mended.returncode == os.EX_OK, mended.stdout + mended.stderr
+        assert "failed" not in mended.stdout
