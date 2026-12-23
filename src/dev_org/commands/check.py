@@ -8,11 +8,13 @@ import pathlib
 import shlex
 import subprocess
 import tempfile
+import time
 from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.cli_shell import failed
 from dev_org.commands.check_speed import left_out_note, speed_selection
+from dev_org.core.delivery import check_clock
 from dev_org.core.delivery.generators import GENERATORS
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.state import forms, trace_file
@@ -64,7 +66,7 @@ def check(args: argparse.Namespace) -> int:
         tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
     ):
         gate_env = gate_environment(os.environ, pathlib.Path(home))
-        notes = [_run_gate(gate, gate_env) for gate in gates]
+        notes = run_gates(gates, gate_env)
         print("\n".join([*filter(None, notes), "All checks passed!"]))  # noqa: T201
     return 0
 
@@ -142,6 +144,27 @@ def _backed_up(trace: pathlib.Path) -> pathlib.Path | None:
         return trace_file.back_up(trace)
     except OSError:
         return None  # a copy failure leaves the live trace untouched
+
+
+def run_gates(gates: list[str], env: dict[str, str]) -> list[str]:
+    """Run the gates in order, keeping each one's seconds for a delivery's trace (issue #3211).
+
+    The steps are written however the run ends, so a failed gate's time is
+    kept with those before it.
+    """
+    notes: list[str] = []
+    steps: list[dict[str, object]] = []
+    try:
+        for gate in gates:
+            started = time.monotonic()
+            try:
+                notes.append(_run_gate(gate, env))
+            finally:
+                took = round(time.monotonic() - started, 1)
+                steps.append({"step": check_clock.step_name(gate), "gate": gate, "elapsed_s": took})
+    finally:
+        check_clock.write_steps(pathlib.Path.cwd(), steps)
+    return notes
 
 
 def _run_gate(gate: str, env: dict[str, str]) -> str:

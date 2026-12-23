@@ -9,7 +9,16 @@ leaves the full suite to CI rather than ending as a red ``partial``.
 
 from __future__ import annotations
 
+import json
 import os
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pathlib
+
+#: Where ``dev-org check`` writes each of its steps' seconds (lint, types,
+#: tests), so a delivery's trace splits one check's time by step.
+STEPS_FILE = ".devorg/check-steps.json"
 
 #: The share of the delivery's budget after which no further local check
 #: starts: past 20 of 30 minutes, CI runs the checks instead (issue #3211).
@@ -41,7 +50,35 @@ def skipped_check(command: str) -> dict[str, object]:
     }
 
 
+def step_name(gate: str) -> str:
+    """The plain name of one step of a check, from the command it runs."""
+    for word, name in (("pytest", "tests"), ("mypy", "types"), ("ruff", "lint")):
+        if word in gate:
+            return name
+    return "guard"
+
+
+def write_steps(root: pathlib.Path, steps: list[dict[str, object]]) -> None:
+    """Keep each step's name and seconds under ``root``; a folder that cannot be written keeps none."""
+    try:
+        (root / STEPS_FILE).parent.mkdir(parents=True, exist_ok=True)
+        (root / STEPS_FILE).write_text(json.dumps(steps), encoding="utf-8")
+    except OSError:
+        return
+
+
+def taken_steps(root: pathlib.Path) -> list[dict[str, object]] | None:
+    """The steps the last check wrote under ``root``, and forget them; None when it wrote none."""
+    file = root / STEPS_FILE
+    try:
+        read = json.loads(file.read_text(encoding="utf-8"))
+        file.unlink()
+    except OSError, ValueError:
+        return None
+    return [step for step in read if isinstance(step, dict)] if isinstance(read, list) else None
+
+
 def steps_of(results: list[object]) -> list[dict[str, object]]:
-    """Each check's command, time, load and whether it was skipped, for the trace."""
-    keys = ("command", "elapsed_s", "load", "skipped")
+    """Each check's command, time, load, its own steps and whether it was skipped, for the trace."""
+    keys = ("command", "elapsed_s", "load", "steps", "skipped")
     return [{key: item.get(key) for key in keys} for item in results if isinstance(item, dict)]

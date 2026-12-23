@@ -381,7 +381,9 @@ class ChecksMixin:
         if deadline is not None and time.monotonic() >= deadline:
             return check_clock.skipped_check(command)
         load = check_clock.machine_load()
-        return self._run_one_check(command, env, tried=tried) | {"load": load}
+        check_clock.taken_steps(self._active_dir())  # an earlier check's steps are not this one's
+        result = self._run_one_check(command, env, tried=tried)
+        return result | {"load": load, "steps": check_clock.taken_steps(self._active_dir())}
 
     def _run_one_check(
         self, command: str, env: Mapping[str, str], *, tried: bool = False
