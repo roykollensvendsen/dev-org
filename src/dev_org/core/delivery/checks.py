@@ -26,7 +26,7 @@ from dev_org.core.checks_handback import NARROWED
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests, late_checks, local_tests
 from dev_org.core.delivery.check_env import checks_environment
-from dev_org.core.delivery.check_load import machine_load
+from dev_org.core.delivery.check_load import machine_load, step_times
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
 from dev_org.core.delivery_error import MissingToolError
@@ -289,7 +289,11 @@ class ChecksMixin:
                 "external_id": external_id,
                 "source": "dev-org",
                 "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {"checks_time_s": sum(elapsed), "tests": verification.get("tests") or []},
+                "payload": {
+                    "checks_time_s": sum(elapsed),
+                    "tests": verification.get("tests") or [],
+                    "steps": step_times(raw),
+                },
             }
         )
 
