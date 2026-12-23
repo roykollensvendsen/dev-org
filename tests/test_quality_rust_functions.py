@@ -67,11 +67,11 @@ def test_each_fn_with_a_body_is_read_and_braces_in_literals_do_not_end_it() -> N
     assert found["name"].lines == 3
 
 
-def test_complexity_counts_each_branch_and_each_match_arm_after_the_first() -> None:
+def test_complexity_counts_each_branch_and_each_match_arm() -> None:
     found = read_functions(_BRANCHY)
     assert found is not None
-    # 1 + if + && + || + while + for + loop + ? + two extra arms of the outer match.
-    assert found[0].complexity == 10
+    # 1 + if + && + || + while + for + loop + ? + three outer arms + one inner arm.
+    assert found[0].complexity == 12
 
 
 def test_a_nested_fn_counts_on_its_own() -> None:
