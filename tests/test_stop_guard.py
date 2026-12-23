@@ -526,7 +526,74 @@ def test_an_admitted_gap_past_half_the_time_may_end(tmp_path: Path) -> None:
 def test_last_words_without_an_admission_let_a_proven_stop_end(tmp_path: Path) -> None:
     heads = _Heads()
     guard = _proven_guard(tmp_path, heads, used=178)
+    heads.commit()
     assert _stop_saying(guard, "Every criterion is proven by a test and the tree is clean.") == {}
+
+
+#: The opening of the issue #3424 attempts' last words: the report, and no commit (issue #3442).
+REPORT_ONLY = '{"intent": ["The status, health and show commands should each depend only on ..."]}'
+
+
+def test_an_early_proven_stop_with_no_commit_is_told_to_continue_once(tmp_path: Path) -> None:
+    """The issue #3424 attempts: proven by tests already there, no commit, stopped at 179 of 1320 s."""
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=179)
+    output = _stop_saying(guard, REPORT_ONLY)
+    assert output["decision"] == "block"
+    assert "no commit" in str(output["reason"])
+    assert _stop_saying(guard, "Commit sha0 on the branch already holds the change.") == {}
+
+
+def test_a_proven_stop_with_no_commit_past_half_the_time_may_end(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=800)
+    assert _stop_saying(guard, REPORT_ONLY) == {}
+
+
+class _ProvenWithoutCommitClient(_StopsAtOnceClient):
+    """A session whose report is proven at once, that stops with no commit, then commits when sent on."""
+
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        workspace = pathlib.Path(self.workspace)
+        _prove(workspace)
+        while True:
+            hook_input = {"hook_event_name": "Stop", "last_assistant_message": REPORT_ONLY}
+            output = dict(await stop(hook_input, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            (workspace / "narrowed.py").write_text("NARROWED = True\n")
+            _commit_all(workspace, "refactor: Narrow the commands")
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def _commit_all(workspace: Path, message: str) -> None:
+    subprocess.run(["git", "add", "narrowed.py"], cwd=workspace, check=True)
+    identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", *identity, "commit", "-qm", message], cwd=workspace, check=True)
+
+
+def test_an_early_proven_stop_with_no_commit_continues_instead_of_ending_as_a_draft(
+    tmp_path: Path,
+) -> None:
+    _init_repo(tmp_path)
+    _ProvenWithoutCommitClient.workspace = str(tmp_path)
+    _ProvenWithoutCommitClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_ProvenWithoutCommitClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _ProvenWithoutCommitClient.stops] == ["block", None]
+    log = subprocess.run(
+        ["git", "log", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert "refactor: Narrow the commands" in log.stdout  # the work was committed, not left a draft
 
 
 class _AdmitsUnprovenClient(_StopsAtOnceClient):

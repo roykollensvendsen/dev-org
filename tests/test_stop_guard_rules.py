@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import pathlib
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org.agents import stop_guard
 from dev_org.agents.quality_python import PythonAdapter
@@ -74,7 +74,16 @@ def test_a_stop_under_five_minutes_left_may_end(tmp_path: Path) -> None:
 
 def test_a_proven_report_lets_the_stop_end(tmp_path: Path) -> None:
     _prove_all(tmp_path)
-    assert _guard(tmp_path, left=1000).block_reason("All done.") is None
+    guard = _guard(tmp_path, left=1000)
+    cast("_Heads", guard.head).count += 1  # the session committed its work
+    assert guard.block_reason("All done.") is None
+
+
+def test_a_proven_first_stop_with_no_commit_blocks_with_the_uncommitted_reason(tmp_path: Path) -> None:
+    _prove_all(tmp_path)
+    reason = _guard(tmp_path, left=1000).block_reason("All done.")
+    assert reason is not None
+    assert reason.startswith("Your report proves every criterion, but this session has made no commit")
 
 
 def test_a_proven_report_with_an_early_admission_blocks_with_the_admitted_reason(tmp_path: Path) -> None:

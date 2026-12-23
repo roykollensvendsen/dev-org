@@ -20,6 +20,9 @@ A stop whose report proves every criterion is still sent on, while less than
 half the time is used, when the engine's own last words admit something is
 not proven: three attempts said so and ended as drafts at 178 to 509 of 1320
 seconds (issue #2203).
+A first stop whose report proves every criterion but whose session made no
+commit at all is sent on once while less than half the time is used: two
+attempts ended unfinished that way at 179 and 192 of 1320 seconds (issue #3442).
 OpenCode and Hermes have no such hook: ``acp/carry_on.py`` asks this guard at
 the end of each of their turns instead, since an OpenCode attempt ended after
 238 of 1031 seconds with nothing done (issue #3367). The Claude library is
@@ -143,6 +146,7 @@ class StopGuard:
         self.head = head
         self.budget_s = budget_s
         self.last_head = self._head()
+        self.start_head = self.last_head  # the head before the session's first step
         self.blocked_at: str | None = None  # the head at the last blocked stop
         self.repeats = 0  # blocked stops in a row at that same head
 
@@ -196,7 +200,7 @@ class StopGuard:
         stalled = head == previous and self.blocked_at == head
         if stalled and not self._may_repeat(left):
             return None  # told already and nothing moved: let it end
-        reason = self._first_rule(left, last_words, stalled=stalled)
+        reason = self._first_rule(left, last_words, stalled=stalled) or self._uncommitted_reason(head, left)
         if reason is None or left <= MIN_LEFT_S:
             return None
         self.repeats = self.repeats + 1 if stalled else 0
@@ -210,6 +214,17 @@ class StopGuard:
             return _open_reason(missing, left, stalled=stalled)
         admitted = admitted_gap(last_words) if self._early(left) else None
         return None if admitted is None else _admitted_reason(admitted, left)
+
+    def _uncommitted_reason(self, head: str, left: float) -> str | None:
+        """Why a proven first stop with no commit at all may not end yet, or None (issue #3442).
+
+        Two issue #3424 attempts wrote a report whose tests already existed,
+        made no commit, and stopped at 179 and 192 of 1320 seconds, so the
+        delivery ended unfinished. Such a stop is sent on once, early only.
+        """
+        if self.blocked_at is not None or head != self.start_head or not self._early(left):
+            return None
+        return _uncommitted_message(left)
 
     def _uncounted_reason(self, head: str, previous: str, left: float) -> str | None:
         """Why a turn with no numbered criteria may not end yet, or None (issue #1782).
@@ -249,6 +264,17 @@ def _admitted_reason(phrase: str, left: float) -> str:
         "point now: run or write the test that shows it, commit it, and update "
         "`.devorg/report.json`. Stop only when nothing you would call unproven "
         "remains, or say exactly why it cannot be proven here."
+    )
+
+
+def _uncommitted_message(left: float) -> str:
+    """The message for a stop whose report is proven but whose session added no commit."""
+    return (
+        f"Your report proves every criterion, but this session has made no commit and "
+        f"about {int(left // 60)} minutes are left, well over half your time. Check the "
+        "issue again: if a criterion's change is not on the branch yet, make it, prove "
+        "it with a test and commit it; if the branch already holds all of it, say "
+        "exactly which commit does, and stop."
     )
 
 
