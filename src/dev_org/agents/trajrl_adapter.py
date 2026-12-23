@@ -42,7 +42,7 @@ import time
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -100,6 +100,35 @@ _NAME_SLUG = 8
 #: The subcommands that unlock a disk, and those that log in to the machine.
 _TAKES_PASSPHRASE = frozenset({"new"})
 _TAKES_SSH_KEY = frozenset({"new", "exec", "cp"})
+#: The platform's own commands, which read ``--json`` only behind their last word.
+_JSON_LAST = frozenset({"billing"})
+#: How far back ``billing usage`` looks for a machine just ended, and the cent fraction it prints.
+USAGE_RANGE = "24h"
+_USAGE_PLACES = Decimal("0.0001")
+_USAGE_PARTS = ("compute", "disk", "egress", "snapshots")
+
+
+def _usage_row(name: str, usage: object) -> dict[str, object] | None:
+    """The one row of ``billing usage --json`` that names the machine ``name``, or ``None``."""
+    rows = usage.get("sandboxes") if isinstance(usage, dict) else None
+    if not isinstance(rows, list):
+        return None
+    named = [row for row in rows if isinstance(row, dict) and row.get("name") == name]
+    return named[0] if len(named) == 1 else None
+
+
+def cost_of(name: str, usage: object) -> Decimal | None:
+    """What ``billing usage --json`` says the machine ``name`` cost, or ``None`` when it does not say."""
+    row = _usage_row(name, usage)
+    if row is None or "compute" not in row:
+        return None
+    total = Decimal(0)
+    for part in _USAGE_PARTS:
+        amount = _amount(row.get(part, 0))
+        if amount is None or amount < 0:
+            return None
+        total += amount
+    return total.quantize(_USAGE_PLACES, rounding=ROUND_HALF_UP)
 
 
 def _said(stdout: str) -> str:
@@ -212,6 +241,8 @@ class TrajrlAdapter:
         the list.
         """
         command = args[0]
+        if command in _JSON_LAST:
+            return [str(self.run.program.path), *args, "--json"]
         argv = [str(self.run.program.path), command, "--json"]
         if self.run.passphrase_file is not None and command in _TAKES_PASSPHRASE:
             argv += ["-passphrase-file", str(self.run.passphrase_file)]
@@ -275,6 +306,13 @@ class TrajrlAdapter:
             return None
         balance, burn = _amount(said.get("balance")), _amount(said.get("burn_per_hour"))
         return None if balance is None or burn is None else Credit(balance, burn)
+
+    def machine_cost(self, name: str) -> Decimal | None:
+        """What TrajRL's billing says the machine ``name`` cost; ``None`` when unsaid, never zero."""
+        try:
+            return cost_of(name, self._asked("billing", "usage", "--range", USAGE_RANGE))
+        except ProgramRefused:
+            return None
 
     def _host(self, name: str) -> str:
         """TrajRL's name for the host machine ``name`` runs on; empty when it does not say."""
