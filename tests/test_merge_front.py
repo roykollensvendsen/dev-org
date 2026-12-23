@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.commands import merge as merge_command
 from dev_org.core.merge import MergeFront, MergeService, MergeStateStore
+from dev_org.core.quality import shortcuts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,6 +56,12 @@ def _imports(path: str) -> list[str]:
         elif isinstance(node, ast.Import):
             names.extend(alias.name for alias in node.names)
     return names
+
+
+def test_the_merge_command_holds_no_shortcut_into_an_adapter_layer() -> None:
+    names = _imports(str(merge_command.__file__))
+    layers = {name.split(".")[1] for name in names if name.startswith("dev_org.")}
+    assert not layers & shortcuts.ADAPTERS
 
 
 def test_the_merge_command_imports_no_adapter_and_uses_the_front_door() -> None:
