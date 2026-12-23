@@ -11,7 +11,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 ## What is here
 
 - `__init__.py`: offers the adapters by name and loads each engine's library on first use.
-- `protocol.py`: the contract: what an adapter offers, its errors, and the facts code measures use.
+- `protocol.py`: the old address of the contracts the core defines in `core/adapter_contracts/`; it only re-exports them.
 - `registry.py`: where the engines a delivery can run on (OpenCode, scripted, Claude Code) register.
 - `engine_settings.py`: reads the chosen engine, its lanes and daily caps, and counts its attempts.
 - `claude_code.py`: the Claude Code adapter: its session, prompt and permissions.

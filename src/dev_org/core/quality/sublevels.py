@@ -20,7 +20,7 @@ from dev_org.core.quality.profile import CLEAN, Profile
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.agents.protocol import FileFacts, LanguageAdapter
+    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
 
 SCHEMA = "dev-org.quality-sublevels.v1"
 
