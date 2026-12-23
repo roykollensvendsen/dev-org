@@ -1,0 +1,91 @@
+"""The status and health commands read the board through the core's status door (issue #3519)."""
+
+from __future__ import annotations
+
+import ast
+import pathlib
+
+import pytest
+
+from dev_org import service
+from dev_org.commands.status import gather, health_gather
+from dev_org.core import status_door
+from dev_org.core.board import BoardIssue
+from dev_org.gateway.local import LocalBoard
+
+SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+ADAPTERS = ("dev_org.gateway", "dev_org.agents", "dev_org.providers", "dev_org.runtime")
+
+
+def _imports(path: pathlib.Path) -> list[str]:
+    """Every absolute module name the file imports, also inside functions."""
+    names: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.append(node.module)
+    return names
+
+
+def _reaches_an_adapter(path: pathlib.Path) -> list[str]:
+    return [name for name in _imports(path) if name.startswith(ADAPTERS)]
+
+
+def test_the_door_hands_back_what_the_chosen_reader_reads() -> None:
+    """The door calls the reader the caller chose, with the repository it was given."""
+    asked: list[str] = []
+    issue = BoardIssue(external_id="7", title="seven")
+
+    def reader(repo: str) -> list[BoardIssue]:
+        asked.append(repo)
+        return [issue]
+
+    assert status_door.open_issues(reader, "owner/name") == [issue]
+    assert asked == ["owner/name"]
+
+
+def test_a_reader_that_cannot_read_the_board_raises_through_the_door() -> None:
+    """The failure stays the caller's to name, so the door lets it through."""
+
+    def down(_repo: str) -> list[BoardIssue]:
+        msg = "the board cannot be reached"
+        raise RuntimeError(msg)
+
+    with pytest.raises(RuntimeError, match="cannot be reached"):
+        status_door.open_issues(down, "owner/name")
+
+
+def test_the_door_imports_no_adapter() -> None:
+    """The core knows only the reader's contract (ADR-DEV-012)."""
+    assert _reaches_an_adapter(SRC / "core" / "status_door.py") == []
+
+
+def test_the_status_and_health_gatherers_import_no_gateway_module() -> None:
+    """Neither gatherer reaches the gateway, also not inside a function."""
+    for name in ("gather.py", "health_gather.py"):
+        assert _reaches_an_adapter(SRC / "commands" / "status" / name) == [], name
+
+
+def test_both_gatherers_read_a_local_board_through_the_service_reader(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The real flow: the service chooses the reader and the door reads a local board with it."""
+    board = LocalBoard(str(tmp_path))
+    board.save_issue(
+        "41",
+        {"external_id": "41", "internal_id": "41", "title": "a slice", "state": "Open", "labels": ["ready"]},
+    )
+    called: list[str] = []
+    real = service.status_board()
+
+    def spy(repo: str) -> list[BoardIssue]:
+        called.append(repo)
+        return real(repo)
+
+    monkeypatch.setattr(service, "status_board", lambda: spy)
+    repo = f"local:{tmp_path}"
+    for module in (gather, health_gather):
+        issues = vars(module)["_board"](repo)
+        assert [(i.external_id, i.title) for i in issues] == [("41", "a slice")]
+    assert called == [repo, repo]

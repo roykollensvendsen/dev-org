@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from dev_org import cli_view, hub_repo, loop_control, service
 from dev_org.attempts import settle
 from dev_org.core import board as board_core
-from dev_org.core import loop_handover
+from dev_org.core import loop_handover, status_door
 from dev_org.core.flow import rate as flow_rate
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ def _now() -> datetime:
 
 def _board(repo: str) -> list[BoardIssue]:
     """Every open issue, as the selector sees it."""
-    return service._fetch_open_issues(repo)
+    return status_door.open_issues(service.status_board(), repo)
 
 
 def _store() -> StatusRecords | None:

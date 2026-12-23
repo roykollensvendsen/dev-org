@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_view, service
 from dev_org.core import board as board_core
+from dev_org.core import status_door
 from dev_org.core.work_view import STALE_AFTER, WorkRecords
 from dev_org.core.work_view import WorkView as _WorkView
 from dev_org.follow.trace import TraceRecords
@@ -67,7 +68,7 @@ def _now() -> datetime:
 
 def _board(repo: str) -> list[BoardIssue]:
     """Every open issue, as the selector sees it."""
-    return service._fetch_open_issues(repo)
+    return status_door.open_issues(service.status_board(), repo)
 
 
 def _trace_rows() -> list[dict[str, object]]:
