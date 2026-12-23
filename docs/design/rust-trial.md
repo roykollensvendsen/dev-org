@@ -17,19 +17,18 @@ check box (issue #3153).
   - `cargo fmt --check`
   - `cargo clippy --all-targets -- -D warnings`
   - `cargo test`
-- **Project settings dev-org reads for it:** the project's entry in the
-  operator's dev-org configuration. The trial needs only these values:
+- **Project settings dev-org reads for it:** one table in the operator's
+  settings file, `config.toml`, keyed by the repository. Its commands replace
+  dev-org's own check for that repository only (issue #3155); every other
+  repository, dev-org itself included, keeps `dev-org check`:
 
 ```toml
-[project]
-name = "rust-trial"
-repo = "roykollensvendsen/devorg-rust-trial"
-language = "rust"
-checks = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "cargo test"]
+[checks."roykollensvendsen/devorg-rust-trial"]
+commands = ["cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "cargo test"]
 ```
 
-dev-org also tells a Rust folder by its `Cargo.toml`, and gives the engine the
-cargo brief there (issue #3172).
+dev-org needs no setting to know the language: it tells a Rust folder by its
+`Cargo.toml`, and gives the engine the cargo brief there (issue #3172).
 
 ## The slice issues
 
