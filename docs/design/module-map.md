@@ -436,6 +436,7 @@ dev_org.core.delivery
   -> dev_org.core.board [module]
   -> dev_org.core.board_files [module]
   -> dev_org.core.branches [module]
+  -> dev_org.core.cargo_results [module]
   -> dev_org.core.checks_handback [module]
   -> dev_org.core.ci_budget [module]
   -> dev_org.core.ci_handback [module]
