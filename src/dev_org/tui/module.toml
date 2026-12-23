@@ -32,7 +32,7 @@ uses = [
 tests = ["src/dev_org/tui/tests", "tests/test_tui_owns_its_folder.py"]
 # What the view offers others (MOD-R9, issue #1462); written down under contracts/.
 provides = [
-    { contract = "view", version = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },
+    { contract = "view", version = 1, minor = 1, form = "command", names = ["dev_org.tui.command", "dev_org.tui.shots"], file = "contracts/view.md" },
 ]
 
 # Who looks after the view (issue #1458): read by dev-org who and the delivery brief.
