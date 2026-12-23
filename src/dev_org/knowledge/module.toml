@@ -9,7 +9,3 @@ name = "dev_org.knowledge"
 uses = [
     "dev_org.state.models",
 ]
-
-# Who looks after the lessons: read by dev-org who and the delivery brief.
-[maintainers]
-module_expert = "AGENTS.md"
