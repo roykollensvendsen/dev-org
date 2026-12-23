@@ -295,6 +295,11 @@ def stats_cache_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "stats-cache"
 
 
+def scenario_history_path(root: Path | str | None = None) -> Path:
+    """The file that keeps one line per finished scenario run, to compare runs (issue #3315)."""
+    return _root(root) / "scenario-history.jsonl"
+
+
 def attempt_tmp_dir(root: Path | str | None = None) -> Path:
     """The folder holding one ``TMPDIR`` folder per running attempt (issue #1803)."""
     return _root(root) / "tmp"

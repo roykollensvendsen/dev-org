@@ -38,6 +38,8 @@ def scenario(args: argparse.Namespace) -> int:
     if action not in {"reset", "run"}:
         _say(f"{_PREFIX} unknown action {action!r}; the actions are reset and run")
         return 2
+    if action == "run" and getattr(args, "history", False):
+        return scenario_run.show_history(args)
     repo = getattr(args, "scenario_repo", None) or ""
     file = getattr(args, "file", None) or ""
     if not repo or not file:
