@@ -1,0 +1,114 @@
+"""A late delivery leaves its general checks to CI, as skipped, never passed (issue #3265)."""
+
+from __future__ import annotations
+
+import subprocess
+import time
+from typing import TYPE_CHECKING
+
+from dev_org.core import checks_handback
+from dev_org.core.delivery import late_checks
+from dev_org.core.delivery.attempt import _a_check_failed
+from dev_org.core.delivery.checks import ChecksMixin
+from dev_org.core.delivery.pr_body import _checked_text, _checks_passed
+from dev_org.core.delivery.tried import FIRST_LINES
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Mapping
+
+
+class _Checks(ChecksMixin):
+    """The checks alone, with a runner that records each command it is asked to run."""
+
+    def __init__(self, folder: pathlib.Path, commands: tuple[str, ...], *, slow_try: bool = False) -> None:
+        self.folder = folder
+        self.verify_commands = commands
+        self.verify_budget_s = 60
+        self.scratch_root = None
+        self.gateway = None
+        self.ran: list[str] = []
+        self.slow_try = slow_try
+        self.check_runner = self._record
+
+    def _record(
+        self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+    ) -> subprocess.CompletedProcess[str]:
+        del cwd, env
+        self.ran.append(command)
+        if self.slow_try and command == "try-it":
+            raise subprocess.TimeoutExpired(command, timeout or 0)
+        return subprocess.CompletedProcess(command, 0, "ok\n", "")
+
+    def _git(self, *args: str) -> str:
+        del args
+        return ""
+
+    def _emit(self, record: dict[str, object]) -> None:
+        del record
+
+    def _active_dir(self) -> pathlib.Path:
+        return self.folder
+
+    def _end_leftover_processes_in_folder(self, external_id: str) -> None:
+        del external_id
+
+    def run(self, *, late: float | None) -> dict[str, object]:
+        """Run the checks the way a delivery does, with the issue's try command."""
+        self._late_at = late
+        return self._verify(branch="devorg/1-x", try_it="try-it")
+
+
+def _past() -> float:
+    return time.monotonic() - 1
+
+
+def test_a_late_delivery_shows_its_skipped_checks_as_skipped(tmp_path: pathlib.Path) -> None:
+    checks = _Checks(tmp_path, ("lint", "tests"))
+
+    verification = checks.run(late=_past())
+
+    results = verification["results"]
+    assert isinstance(results, list)
+    general = [item for item in results if FIRST_LINES not in item]
+    assert [item["command"] for item in general] == ["lint", "tests"]
+    assert all(item["skipped"] and item["passed"] is False for item in general)
+    assert "lint" not in checks.ran
+    assert not _checks_passed(verification)  # no reader of passed sees green
+    assert not checks_handback.failed_gates(verification)  # nothing to hand back
+    assert not _a_check_failed(verification)  # skipped is not a failure either
+    text = _checked_text(verification, "abcdef1234")
+    assert "`lint`: skipped, not run because the delivery was late; CI's run decides." in text
+    assert "passed" not in text.split("Tried")[0]
+
+
+def test_a_late_delivery_still_runs_its_try_command(tmp_path: pathlib.Path) -> None:
+    checks = _Checks(tmp_path, ("lint",))
+
+    verification = checks.run(late=_past())
+
+    assert checks.ran == ["try-it"]
+    results = verification["results"]
+    assert isinstance(results, list)
+    assert results[-1]["passed"] is True
+
+
+def test_a_try_command_out_of_time_says_not_tried_and_blocks_merge(tmp_path: pathlib.Path) -> None:
+    checks = _Checks(tmp_path, ("lint",), slow_try=True)
+
+    verification = checks.run(late=_past())
+
+    assert _a_check_failed(verification)  # a failed check keeps the PR a draft
+    assert "not tried, because it did not finish in time" in _checked_text(verification, "abcdef1234")
+
+
+def test_an_early_delivery_runs_every_check(tmp_path: pathlib.Path) -> None:
+    checks = _Checks(tmp_path, ("lint", "tests"))
+
+    checks.run(late=time.monotonic() + 3600)
+
+    assert checks.ran == ["lint", "tests", "try-it"]
+
+
+def test_late_is_twenty_of_thirty_minutes() -> None:
+    assert late_checks.late_at(100.0, 30 * 60) == 100.0 + 20 * 60
