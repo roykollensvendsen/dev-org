@@ -27,7 +27,7 @@ from dev_org.core.merge.conflict_give_up import (
     returns_on_head,
 )
 from dev_org.core.merge.conflict_release import release_if_blocking
-from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, hand_on_any
+from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, ask_owner, hand_on_any
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
 from dev_org.gateway.protocol import ConflictHandOff
@@ -222,7 +222,9 @@ class ArmEvery:
         if step != NO_STEP:
             return step
         tag = release_if_blocking(self.gateway, pr, self.ready_wanting, self._record)
-        return f"no step, so released as {tag}" if tag else step
+        if tag:
+            return f"no step, so released as {tag}"
+        return ask_owner(self.gateway, pr.number, self._record) or step
 
     def _now(self) -> datetime:
         """The moment a return is counted at; a test replaces it with its own clock."""

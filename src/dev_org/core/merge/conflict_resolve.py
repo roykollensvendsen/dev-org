@@ -10,8 +10,10 @@ these operations through the declared ``ConflictHandOff`` contract (issue
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
 
+from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
@@ -25,6 +27,14 @@ ENGINE_STEP = "its engine"
 NO_STEP = "no step (nothing could take it)"
 #: The step named for a PR sent back earlier on the head it still has (issue #2889).
 ENGINE_HAS_IT = "its engine earlier, on this same head"
+#: The step named for a PR no step could take, put in the owner's needs view (issue #3517).
+OWNER_STEP = f"the owner ({NEEDS_HUMAN_LABEL}), as no step could take it"
+#: The comment that tells the owner why the PR waits for them.
+OWNER_NOTE = (
+    "This pull request conflicts with main, and no step could take it: the conflict step could not "
+    "resolve it, and its branch names no issue an engine could re-deliver. It waits for a person: "
+    f"rebase it onto main or close it, then take off `{NEEDS_HUMAN_LABEL}`."
+)
 #: The note sent back when main refused the update but no hunk could be read.
 NO_HUNKS = "the update onto main was refused, but no conflicting hunk could be read; rebase onto main"
 
@@ -56,3 +66,25 @@ def _unplaced(pr: str, record: Record) -> str:
     """Write that no step took PR ``pr``."""
     record("merge.conflict_unplaced", {"pr": pr}, f"PR #{pr} could not be updated and no step took it")
     return NO_STEP
+
+
+def ask_owner(gateway: object, pr: str, record: Record) -> str | None:
+    """Put PR ``pr``, which no step could take, in the owner's needs view; the step's name, or None.
+
+    PR #3486 sat on a diagnosis branch that names no issue, so no engine could
+    take it back, and it stayed in conflict for two hours (issue #3517).
+    """
+    add = getattr(gateway, "add_issue_label", None)
+    if not callable(add):
+        return None
+    try:
+        add(pr, NEEDS_HUMAN_LABEL)
+    except RuntimeError, OSError:  # a gateway with no board, or GitHub out of reach
+        return None
+    comment = getattr(gateway, "add_issue_comment", None)
+    if callable(comment):
+        # A lost comment must not undo the hand-over; the label and the trace still tell.
+        with contextlib.suppress(Exception):
+            comment(pr, OWNER_NOTE)
+    record("merge.conflict_asked", {"pr": pr, "step": "owner"}, f"PR #{pr} handed to {OWNER_STEP}")
+    return OWNER_STEP
