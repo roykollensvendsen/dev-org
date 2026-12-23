@@ -541,7 +541,21 @@ def test_an_early_proven_stop_with_no_commit_is_told_to_continue_once(tmp_path: 
     output = _stop_saying(guard, REPORT_ONLY)
     assert output["decision"] == "block"
     assert "no commit" in str(output["reason"])
-    assert _stop_saying(guard, "Commit sha0 on the branch already holds the change.") == {}
+    heads.commit()
+    assert _stop_saying(guard, "A test commit now pins the change.") == {}
+
+
+#: The opening of the issue #3536 attempts' last words, at their second stop (issue #3546).
+ALREADY_THERE = "I checked again and nothing for issue #3536 is missing from the branch, so I'm stopping."
+
+
+def test_an_early_stop_with_no_commit_is_told_to_continue_again_not_once(tmp_path: Path) -> None:
+    """The issue #3536 attempts: sent on once, they stopped again with no commit at 121 to 164 s."""
+    heads = _Heads()
+    guard = _proven_guard(tmp_path, heads, used=121)
+    decisions = [_stop_saying(guard, ALREADY_THERE) for _ in range(5)]
+    assert [d.get("decision") for d in decisions] == ["block", "block", "block", "block", None]
+    assert "pins each criterion" in str(decisions[1]["reason"])
 
 
 def test_a_proven_stop_with_no_commit_past_half_the_time_may_end(tmp_path: Path) -> None:
@@ -632,3 +646,44 @@ def test_an_early_stop_admitting_unproven_work_continues_instead_of_ending_as_a_
     adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
     assert [stop.get("decision") for stop in _AdmitsUnprovenClient.stops] == ["block", None]
     assert (tmp_path / "test_json_same.py").exists()  # the gap was proven before it ended
+
+
+class _AlreadyThereClient(_StopsAtOnceClient):
+    """A session that says the branch already holds the change twice, then commits a pinning test."""
+
+    stops: ClassVar[list[dict[str, object]]] = []
+
+    async def receive_response(self) -> AsyncIterator[object]:
+        stop = cast("Any", self.options).hooks["Stop"][0].hooks[0]
+        workspace = pathlib.Path(self.workspace)
+        _prove(workspace)
+        while True:
+            hook_input = {"hook_event_name": "Stop", "last_assistant_message": ALREADY_THERE}
+            output = dict(await stop(hook_input, None, {"signal": None}))
+            self.stops.append(output)
+            if output.get("decision") != "block":
+                break
+            if len(self.stops) == 2:  # the second sending-on is the one that is heeded
+                (workspace / "narrowed.py").write_text("PINNED = True\n")
+                _commit_all(workspace, "test: Pin the narrowed contracts")
+        nothing: list[object] = []
+        for message in nothing:
+            yield message
+
+
+def test_a_second_early_stop_saying_the_branch_holds_it_ends_with_a_commit_not_a_draft(
+    tmp_path: Path,
+) -> None:
+    _init_repo(tmp_path)
+    _AlreadyThereClient.workspace = str(tmp_path)
+    _AlreadyThereClient.stops.clear()
+    adapter = ClaudeCodeAdapter(client_factory=_AlreadyThereClient)
+    task = Task(
+        id="t-GH-1", organization_id="o", project_id="p", external_id="GH-1", title="T", priority="P2"
+    )
+    adapter.deliver_issue(task, Attempt(id="a-1", task_id="t-GH-1"), MANDATE, "1320s", str(tmp_path))
+    assert [stop.get("decision") for stop in _AlreadyThereClient.stops] == ["block", "block", None]
+    log = subprocess.run(
+        ["git", "log", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert "test: Pin the narrowed contracts" in log.stdout  # a commit to deliver, not a draft
