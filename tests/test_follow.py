@@ -24,7 +24,6 @@ from dev_org.follow.trace_tail import TraceTail
 from dev_org.loop_wiring import merge_pass
 from dev_org.sinks.records import log_store
 from dev_org.state.models import Event
-from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -211,11 +210,30 @@ class _Connection:
         self.closed = True
 
 
-def _event_log(count: int) -> InMemoryStore:
-    """An in-memory store holding ``count`` recorded progress events."""
-    store = InMemoryStore()
-    for n in range(1, count + 1):
-        store.append_event(
+class _OnlyEvents:
+    """The durable log's event reads ``follow`` calls, and no other kind of record."""
+
+    def __init__(self, events: list[Event]) -> None:
+        """Hold the events in the order they were appended."""
+        self.events = events
+
+    def all_events(self) -> list[Event]:
+        """Every event, oldest first."""
+        return list(self.events)
+
+    def latest_seq(self) -> int:
+        """The sequence number of the newest event."""
+        return len(self.events)
+
+    def events_after(self, after_seq: int, *, limit: int) -> list[Event]:
+        """At most ``limit`` events after ``after_seq``."""
+        return self.events[after_seq : after_seq + limit]
+
+
+def _event_log(count: int) -> _OnlyEvents:
+    """An event log holding ``count`` recorded progress events."""
+    return _OnlyEvents(
+        [
             Event(
                 id=f"e-{n}",
                 event_type="task.progress",
@@ -224,8 +242,9 @@ def _event_log(count: int) -> InMemoryStore:
                 task_id=f"t-GH-{n}",
                 source="s",
             )
-        )
-    return store
+            for n in range(1, count + 1)
+        ]
+    )
 
 
 def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -236,7 +255,7 @@ def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytes
     """
     store, conns = _event_log(3), []
 
-    def opened() -> tuple[_Connection, InMemoryStore]:
+    def opened() -> tuple[_Connection, _OnlyEvents]:
         conns.append(_Connection())
         return conns[-1], store
 
