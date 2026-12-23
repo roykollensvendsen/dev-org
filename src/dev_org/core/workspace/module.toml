@@ -12,7 +12,7 @@ uses = [
     "dev_org.core.draft_retry",
     "dev_org.agents.protocol",
     "dev_org.core.fetch_retry",
-    "dev_org.core.merge.conflict_end",
+    "dev_org.core.conflict_end",
     "dev_org.core.ready_pr_guard",
     "dev_org.core.rebase_handback",
     "dev_org.core.keep",

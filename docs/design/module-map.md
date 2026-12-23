@@ -527,7 +527,7 @@ dev_org.core.workspace
   -> dev_org.core.draft_retry [module]
   -> dev_org.agents.protocol [module]
   -> dev_org.core.fetch_retry [module]
-  -> dev_org.core.merge.conflict_end [module]
+  -> dev_org.core.conflict_end [module]
   -> dev_org.core.ready_pr_guard [module]
   -> dev_org.core.rebase_handback [module]
   -> dev_org.core.keep [module]

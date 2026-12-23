@@ -30,8 +30,6 @@ this folder (slice M1, issue #1637).
 - `partial_release.py`: `PartialRelease`, the service's step that releases a
   stale partial draft (a draft dev-org opened but did not finish): it tags the
   work, closes the draft and lets the issue be picked again (issue #2079).
-- `conflict_end.py`: how a rebase that conflicts ends its attempt: the rebase
-  is undone, the attempt fails `conflict`, and the conflicting files are named.
 - `conflict_give_up.py`: counting how often the merge pass sends a pull
   request back for the same conflict, and closing it after `RETURN_LIMIT`.
 - `conflict_release.py`: releasing a conflicted pull request that holds files

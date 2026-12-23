@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org.agents.protocol import EngineError
 from dev_org.core import fetch_retry as fr
 from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.merge.conflict_end import end_on_conflict
+from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.ready_pr_guard import resolve_held_conflict
 from dev_org.core.rebase_handback import resolve_by_engine
 
