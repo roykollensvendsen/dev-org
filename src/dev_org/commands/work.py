@@ -52,6 +52,7 @@ from dev_org.core.ci_handback import (
     RERUN_HEADS,
     CiHandback,
     dropping_closed_drafts,
+    failed_tests_in,
     holding_red_drafts,
     main_failures_from,
     releasing,
@@ -64,6 +65,7 @@ from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.flow import rate as flow_rate
 from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.core.main_wait import KeepWorking
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import noting
@@ -74,7 +76,6 @@ from dev_org.gateway.github_ci_handback import (
     holding_on,
     main_logs_on,
     open_prs_on,
-    red_run_source,
     rerun_on,
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
@@ -419,11 +420,15 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     return _Lanes(wired, in_flight, deliver, width, _loop_places(wired, in_flight, limits))
 
 
-def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
+def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink, lanes: int) -> Fetch:
     """The running loop's board read, holding back what a red main or a red draft holds."""
-    # A red main holds every pick but the watch's own issue (t-GH-1310).
+    # Under a red main the lanes go on while its failing test is known (issue #3361);
+    # otherwise it holds every pick but the watch's own issue (t-GH-1310).
+    keep = KeepWorking(
+        lanes, lambda run_id: failed_tests_in(_groom_board(repo).run_failed_logs(run_id=run_id))
+    )
     # A kept draft gone red stays in front of the CI hand-back (issue #1485).
-    return MainWatchStep(main_watch_gateway(repo), on_event).guard(
+    return MainWatchStep(main_watch_gateway(repo), on_event, keep=keep).guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
         holding_red_drafts(
             fetch,
@@ -464,7 +469,9 @@ def _build_loop(
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=lanes.places,
-        fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
+        fetch=_guarded_fetch(args.repo, fetch, on_event, lanes.at_once)
+        if getattr(args, "loop", False)
+        else fetch,
         deliver=lanes.deliver,
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
@@ -562,14 +569,14 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
 
     # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
     red_ci = CiHandback(
-        source=red_run_source(board),
+        source=merge_step_wiring.red_runs_not_mains(board),
         give_up=releasing(give_up_on(board), ready_on_ci_round.WAITING.release_handback),
         rerun=rerun_on(board),
         # The merge step may already have asked for this head's one rerun (issue #3078).
         rerun_heads=RERUN_HEADS,
         main_failures=main_failures_from(main_logs_on(board)),
         # A PR red only from main is brought up to date once main is fixed (issue #3346).
-        refresh=lambda red: merge_step_wiring.branch_update_on(board)("", red.pr),
+        refresh=lambda red: merge_step_wiring.in_turn(merge_step_wiring.branch_update_on(board))("", red.pr),
         emit=noting(loop.on_event),
         released=same_failure.MEMORY.record,
         # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).

@@ -3,10 +3,12 @@
 ``dev_org.core.main_watch`` decides what to do about a red main; this step is
 the part the loop calls. Each look it reads main's recent runs and merges
 through a gateway the caller chooses (ADR-DEV-012), acts on the decision,
-and journals ``main.red`` while main is red. While main is red the loop's
-board is narrowed to the watch's own issue, so no other delivery starts on a
-broken base; the hold lifts on the first look that finds a passing run after
-the red one, never on a read that shows no verdict at all (issue #3344).
+and journals ``main.red`` while main is red. While main is red from
+a known failing test the lanes keep taking issues (``core.main_wait``, issue
+#3361). With no known test, too many waiting pull requests, or two hours of
+red, the loop's board is narrowed to the watch's own issue; the hold lifts on
+the first look that finds a passing run after the red one, never on
+a read that shows no verdict at all (issue #3344).
 """
 
 from __future__ import annotations
@@ -19,6 +21,8 @@ from dev_org.core.board import BoardIssue, slice_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from dev_org.core.main_wait import KeepWorking
 
 
 class MainWatchGateway(Protocol):
@@ -70,6 +74,10 @@ def unpicked_reasons(held: Sequence[object]) -> list[str] | None:
     return reasons
 
 
+#: Why the loop's board is held when nothing says the lanes may go on.
+_HELD = "no new delivery starts but the watch's own issue"
+
+
 class MainWatchStep:
     """One look of the main watch: read, decide, act, and say whether main is red."""
 
@@ -78,8 +86,12 @@ class MainWatchStep:
         gateway: MainWatchGateway,
         on_event: Callable[[str, dict[str, object]], None],
         now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
+        keep: KeepWorking | None = None,
     ) -> None:
-        """Hold the gateway, the event sink and the clock."""
+        """Hold the gateway, the event sink, the clock, and what lets the lanes go on under a red main."""
+        self.keep = keep
+        #: Why only the watch's issue is offered while main is red; None when the lanes go on.
+        self.hold: str | None = _HELD
         self.gateway = gateway
         self.on_event = on_event
         self.now = now
@@ -98,10 +110,13 @@ class MainWatchStep:
             return self._still_held()
         was_red, self.red = self.red, bool(red)
         if not red:
+            if self.keep is not None:
+                self.keep.wait.note_green()
             closed = self._close_issue(last_green)
             if was_red or closed:
                 self.on_event("main.green", {"held": False, "closed": closed})
             return False
+        self._weigh(red[0].finished, red[-1].run_id)
         # Only a red main needs the merges, a read of half a minute a look waits for (issue #2542).
         merges = list(self.gateway.main_merges())
         action = main_watch.decide(
@@ -118,8 +133,7 @@ class MainWatchStep:
             "sha": red[-1].sha,
             "failing_tests": failing,
             "suspect": None if culprit is None else culprit.number,
-            "held": True,
-            "idle": "main is red: no new delivery starts but the watch's own issue",
+            **self._held(),
         }
         if isinstance(action, main_watch.FileIssue):
             self.watch_issue = self.gateway.file_main_issue(
@@ -146,15 +160,21 @@ class MainWatchStep:
         proves nothing about main, so it neither lifts the hold nor closes the issue.
         """
         self.red = True
-        self.on_event(
-            "main.red",
-            {
-                "held": True,
-                "issue": self.watch_issue,
-                "idle": "main is red: no run on main has passed since the red one",
-            },
-        )
+        self._weigh(None, "")
+        idle = {"idle": "main is red: no run on main has passed since the red one"} if self.hold else {}
+        self.on_event("main.red", {**self._held(), "issue": self.watch_issue, **idle})
         return True
+
+    def _weigh(self, since: dt.datetime | None, run_id: str) -> None:
+        """Decide whether the lanes go on while main is red (issue #3361)."""
+        if self.keep is not None:
+            self.hold = self.keep.red(since=since, run_id=run_id, issue=self.watch_issue)
+
+    def _held(self) -> dict[str, object]:
+        """The event's words on whether the board is held, and why."""
+        if self.hold is None:
+            return {"held": False}
+        return {"held": True, "idle": f"main is red: {self.hold}"}
 
     def _close_issue(self, last_green: main_watch.MainRun | None) -> str | None:
         """Close the watch's open issue once a green run proves main green (t-GH-1324)."""
@@ -186,7 +206,10 @@ class MainWatchStep:
         self.on_event("main.red_unpicked", payload)
 
     def guard[T](self, fetch: Callable[[], list[T]]) -> Callable[[], list[T]]:
-        """Wrap the loop's board read: while main is red, only the watch's issue is offered."""
+        """Wrap the loop's board read: under a held red main, only the watch's issue is offered.
+
+        When the lanes go on, the watch's issue comes first and the rest after it.
+        """
 
         def guarded() -> list[T]:
             issues = fetch()
@@ -204,6 +227,6 @@ class MainWatchStep:
                 return issues
             held = [i for i in issues if getattr(i, "external_id", None) == self.watch_issue]
             self._unpicked(held)
-            return held
+            return held if self.hold else held + [i for i in issues if i not in held]
 
         return guarded
