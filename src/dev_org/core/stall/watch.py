@@ -551,10 +551,14 @@ def _no_record(_event: str, _payload: dict[str, object]) -> None:
 
 
 def open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
-    """The open stalls for ``dev-org needs``: rule, subject and age in minutes."""
+    """The open stalls for ``dev-org needs``: rule, subject and age in minutes.
+
+    A stall whose blocker was passed over (``relieved``) no longer waits on the
+    owner, so it leaves the list as the journal's ``flow.relieved`` says (issue #3165).
+    """
     stalls: list[dict[str, object]] = []
     for entry in _load(_path(state_path)).values():
-        if entry.get("stalled"):
+        if entry.get("stalled") and not entry.get("relieved"):
             since = datetime.fromisoformat(str(entry["since"]))
             minutes = int((now - since).total_seconds() // 60)
             stalls.append({"rule": entry["rule"], "subject": entry["subject"], "age_minutes": minutes})
