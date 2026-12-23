@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from textual.app import App
 from textual.widgets import DataTable
 
@@ -117,6 +118,7 @@ def test_a_module_whose_coverage_is_null_shows_as_not_measured() -> None:
     assert "0" not in unmeasured[2]
 
 
+@pytest.mark.speed
 def test_each_key_on_the_quality_tab_answers_within_a_fifth_of_a_second_on_a_rust_document() -> None:
     doc = _doc()
     keys = ["end", "enter", "up", "enter", "up", "enter", "down", "home"]
