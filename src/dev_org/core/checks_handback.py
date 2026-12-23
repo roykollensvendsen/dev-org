@@ -62,7 +62,10 @@ def failed_gates(verification: dict[str, object]) -> list[dict[str, object]]:
     raw = verification.get("results", [])
     if not isinstance(raw, list):
         return []
-    return [item for item in raw if isinstance(item, dict) and not item.get("passed")]
+    # A check a late delivery skipped did not fail; CI runs it (issue #3265).
+    return [
+        item for item in raw if isinstance(item, dict) and not item.get("passed") and not item.get("skipped")
+    ]
 
 
 def failing_tests(verification: Mapping[str, object]) -> tuple[str, ...]:
