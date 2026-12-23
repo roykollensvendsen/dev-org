@@ -47,8 +47,7 @@ from typing import TYPE_CHECKING
 from dev_org.providers.sandbox_io import SandboxSpec
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
+    from dev_org.providers.job_request import JobRequest
     from dev_org.providers.sandbox_io import ExecResult, SandboxIO
     from dev_org.providers.spend import Reservation, SpendGuard
 
@@ -135,24 +134,8 @@ def bundle_commit(repo: Path, commit: str, dest: Path) -> Path:
     return dest
 
 
-def run_job(  # noqa: PLR0913 - one call is the whole round trip
-    *,
-    sandbox: SandboxIO,
-    guard: SpendGuard,
-    backend: str,
-    rate_usd_per_hour: Decimal | None,
-    repo: Path,
-    commit: str,
-    argv: Sequence[str],
-    results: Sequence[str],
-    results_dir: Path | None,
-    key: str,
-    image: str,
-    size: str,
-    lifetime_s: int,
-    timeout_s: int,
-) -> JobResult:
-    """Run ``argv`` at ``commit`` in one rented room and bring ``results`` home.
+def run_job(request: JobRequest, *, sandbox: SandboxIO, guard: SpendGuard) -> JobResult:
+    """Run the request's command at its commit in one rented room and bring its results home.
 
     Raises ``SpendRefused`` before any room is made when the guard says no,
     and ``ValueError`` for a results directory inside the working tree, a
@@ -163,107 +146,96 @@ def run_job(  # noqa: PLR0913 - one call is the whole round trip
     when ending or settling fails while the job was already failing, that
     failure is added as a note to the job's error instead of replacing it.
     """
-    if not key.startswith(KEY_PREFIX):
-        msg = f"a job key starts with {KEY_PREFIX!r}, so leftover rooms can be listed; not {key!r}"
+    _check_request(request)
+    with tempfile.TemporaryDirectory(prefix="dev-org-bundle-") as work:
+        bundle = bundle_commit(request.repo, request.commit, Path(work) / "repo.bundle")
+        reservation = guard.reserve(
+            backend=request.backend,
+            key=request.key,
+            rate_usd_per_hour=request.rate_usd_per_hour,
+            lifetime_s=request.lifetime_s,
+        )
+        return _in_room(request, _Room(sandbox=sandbox, guard=guard, reservation=reservation, bundle=bundle))
+
+
+@dataclass(frozen=True)
+class _Room:
+    """The services and the reservation one job's room is made, used and ended with."""
+
+    sandbox: SandboxIO
+    guard: SpendGuard
+    reservation: Reservation
+    bundle: Path
+
+
+@dataclass(frozen=True)
+class _Fetched:
+    """The result files that came home, the ones the room lacked, and where they were written."""
+
+    results: dict[str, str]
+    missing: tuple[str, ...]
+    results_dir: Path | None
+
+
+def _check_request(request: JobRequest) -> None:
+    """Refuse a key, result name or results path that the job may not use."""
+    if not request.key.startswith(KEY_PREFIX):
+        msg = f"a job key starts with {KEY_PREFIX!r}, so leftover rooms can be listed; not {request.key!r}"
         raise ValueError(msg)
-    for name in results:
+    for name in request.results:
         if not name or Path(name).name != name or name in {".", ".."}:
             msg = f"a result is a plain file name in the checkout, not {name!r}"
             raise ValueError(msg)
-    if results_dir is not None:
-        _check_results_dir(repo, results_dir)
-        for name in results:
-            _check_free(results_dir / name)
-    with tempfile.TemporaryDirectory(prefix="dev-org-bundle-") as work:
-        bundle = bundle_commit(repo, commit, Path(work) / "repo.bundle")
-        reservation = guard.reserve(
-            backend=backend, key=key, rate_usd_per_hour=rate_usd_per_hour, lifetime_s=lifetime_s
-        )
-        spec = SandboxSpec(
-            image=image,
-            size=size,
-            network="deny_all",
-            lifetime_s=lifetime_s,
-            cap_usd=reservation.reserved_usd,
-            labels=(LABEL, ("dev-org-key", key)),
-        )
-        return _in_room(
-            sandbox=sandbox,
-            guard=guard,
-            reservation=reservation,
-            spec=spec,
-            bundle=bundle,
-            argv=argv,
-            results=results,
-            results_dir=results_dir,
-            repo=repo,
-            timeout_s=timeout_s,
-        )
+    if request.results_dir is not None:
+        _check_results_dir(request.repo, request.results_dir)
+        for name in request.results:
+            _check_free(request.results_dir / name)
 
 
-def _in_room(  # noqa: PLR0913 - the steps between create and end
-    *,
-    sandbox: SandboxIO,
-    guard: SpendGuard,
-    reservation: Reservation,
-    spec: SandboxSpec,
-    bundle: Path,
-    argv: Sequence[str],
-    results: Sequence[str],
-    results_dir: Path | None,
-    repo: Path,
-    timeout_s: int,
-) -> JobResult:
+def _spec(request: JobRequest, reservation: Reservation) -> SandboxSpec:
+    """The room to make: closed network, labelled, capped at the reservation."""
+    return SandboxSpec(
+        image=request.image,
+        size=request.size,
+        network="deny_all",
+        lifetime_s=request.lifetime_s,
+        cap_usd=reservation.reserved_usd,
+        labels=(LABEL, ("dev-org-key", request.key)),
+    )
+
+
+def _in_room(request: JobRequest, room: _Room) -> JobResult:
     """Create the room, work in it, and end it and settle in ``finally``."""
+    sandbox, reservation = room.sandbox, room.reservation
     resource_id = ""
     failure: BaseException | None = None
     try:
-        resource_id = sandbox.create(spec=spec, idempotency_key=reservation.key)
-        sandbox.put(resource_id=resource_id, local=bundle, remote=ROOM_BUNDLE)
+        resource_id = sandbox.create(spec=_spec(request, reservation), idempotency_key=reservation.key)
+        sandbox.put(resource_id=resource_id, local=room.bundle, remote=ROOM_BUNDLE)
         clone = sandbox.exec(
             resource_id=resource_id,
             argv=["git", "clone", "--quiet", "--branch", _BUNDLE_BRANCH, ROOM_BUNDLE, ROOM_CHECKOUT],
             timeout_s=_CLONE_TIMEOUT_S,
         )
         if clone.exit_code != 0 or clone.timed_out:
-            done = _result(
-                resource_id=resource_id,
-                stage="clone",
-                ran=clone,
-                fetched={},
-                missing=tuple(results),
-                results_dir=results_dir,
-                reservation=reservation,
-            )
+            done = _result("clone", clone, _Fetched({}, tuple(request.results), request.results_dir))
         else:
             ran = sandbox.exec(
-                resource_id=resource_id, argv=list(argv), timeout_s=timeout_s, cwd=ROOM_CHECKOUT
-            )
-            results_dir, fetched, missing = _fetch(sandbox, resource_id, results, results_dir, repo)
-            done = _result(
                 resource_id=resource_id,
-                stage="run",
-                ran=ran,
-                fetched=fetched,
-                missing=missing,
-                results_dir=results_dir,
-                reservation=reservation,
+                argv=list(request.argv),
+                timeout_s=request.timeout_s,
+                cwd=ROOM_CHECKOUT,
             )
+            done = _result("run", ran, _fetch(sandbox, resource_id, request))
     except BaseException as error:
         failure = error
         raise
     finally:
-        cost = _end_and_settle(sandbox, guard, reservation, resource_id, failure)
-    return replace(done, cost_usd=cost)
+        cost = _end_and_settle(room, resource_id, failure)
+    return replace(done, resource_id=resource_id, reserved_usd=reservation.reserved_usd, cost_usd=cost)
 
 
-def _end_and_settle(
-    sandbox: SandboxIO,
-    guard: SpendGuard,
-    reservation: Reservation,
-    resource_id: str,
-    failure: BaseException | None,
-) -> Decimal | None:
+def _end_and_settle(room: _Room, resource_id: str, failure: BaseException | None) -> Decimal | None:
     """End the job's room and settle its cost, whatever happened before.
 
     Without a room id, because ``create`` failed, the room may still have
@@ -274,10 +246,10 @@ def _end_and_settle(
     it is added to that error as a note, and raised only when the job itself
     went well.
     """
-    costs, problems = _end_rooms(sandbox, reservation.key, resource_id)
+    costs, problems = _end_rooms(room.sandbox, room.reservation.key, resource_id)
     cost = _total_cost(costs)
     try:
-        guard.settle(reservation, cost)
+        room.guard.settle(room.reservation, cost)
     except Exception as error:  # noqa: BLE001 - recorded below, never swallowed
         problems.append(error)
     if failure is not None:
@@ -322,26 +294,21 @@ def _total_cost(costs: list[Decimal | None]) -> Decimal | None:
     return sum((c for c in costs if c is not None), Decimal(0))
 
 
-def _fetch(
-    sandbox: SandboxIO,
-    resource_id: str,
-    results: Sequence[str],
-    results_dir: Path | None,
-    repo: Path,
-) -> tuple[Path, dict[str, str], tuple[str, ...]]:
+def _fetch(sandbox: SandboxIO, resource_id: str, request: JobRequest) -> _Fetched:
     """Copy each result file home; a file the room lacks is missing, not an error.
 
     Without a results directory a fresh one is made here, after the room has
     run. Each path is checked again just before it is written, so a file or
     link that appeared since the start is never overwritten or followed.
     """
+    results_dir = request.results_dir
     if results_dir is None:
         results_dir = Path(tempfile.mkdtemp(prefix="dev-org-sandbox-"))
     results_dir.mkdir(parents=True, exist_ok=True)
-    _check_results_dir(repo, results_dir)
+    _check_results_dir(request.repo, results_dir)
     fetched: dict[str, str] = {}
     missing: list[str] = []
-    for name in results:
+    for name in request.results:
         _check_free(results_dir / name)
         try:
             fetched[name] = sandbox.get(
@@ -349,30 +316,25 @@ def _fetch(
             )
         except FileNotFoundError:
             missing.append(name)
-    return results_dir, fetched, tuple(missing)
+    return _Fetched(results=fetched, missing=tuple(missing), results_dir=results_dir)
 
 
-def _result(  # noqa: PLR0913 - a plain record of what happened
-    *,
-    resource_id: str,
-    stage: str,
-    ran: ExecResult,
-    fetched: dict[str, str],
-    missing: tuple[str, ...],
-    results_dir: Path | None,
-    reservation: Reservation,
-) -> JobResult:
-    """The job's record; its cost is filled in once the room has ended."""
+def _result(stage: str, ran: ExecResult, fetched: _Fetched) -> JobResult:
+    """The job's record of what ran and came home.
+
+    The room's id, the reservation and the cost are filled in by ``_in_room``
+    once the room has ended, so until then they stand empty.
+    """
     return JobResult(
-        resource_id=resource_id,
+        resource_id="",
         stage=stage,
         exit_code=ran.exit_code,
         timed_out=ran.timed_out,
         output_tail=ran.output_tail,
-        results=fetched,
-        missing=missing,
-        results_dir=results_dir,
-        reserved_usd=reservation.reserved_usd,
+        results=fetched.results,
+        missing=fetched.missing,
+        results_dir=fetched.results_dir,
+        reserved_usd=Decimal(0),
         cost_usd=None,
     )
 
