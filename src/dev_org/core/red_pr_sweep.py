@@ -100,7 +100,10 @@ class RedPrSweep:
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
             return []
         for issue, pr in red:
-            if str(issue) in held or self._updated_from_main(str(issue), str(pr)):
+            if str(issue) in held:
+                self._red_again(str(issue), str(pr), stalled)
+                continue
+            if self._updated_from_main(str(issue), str(pr)):
                 continue
             self.register.hold_for_handback(str(issue), str(pr))
             self.register.note_red(str(pr), WAITING_RERUN)
@@ -110,15 +113,26 @@ class RedPrSweep:
         self._release_partials()
         return held_now
 
-    def _newly_stalled(self) -> bool:
-        """Whether a red stall opened since the last call; a closed one is forgotten (issue #2645)."""
+    def _newly_stalled(self) -> frozenset[str]:
+        """The PRs of red stalls opened since the last call; a closed one is forgotten (issue #2645)."""
         if self.stalls is None:
-            return False
+            return frozenset()
         named = [(str(stall["rule"]), str(stall["subject"])) for stall in self.stalls()]
         opened = frozenset(stall for stall in named if stall[0] in STALL_RULES)
         fresh = opened - self._seen
         self._seen = opened
-        return bool(fresh)
+        return frozenset(subject.removeprefix("PR #") for _rule, subject in fresh)
+
+    def _red_again(self, issue: str, pr: str, stalled: frozenset[str]) -> None:
+        """Ask the rerun for a held PR the watch has just named red again (issue #3429).
+
+        PR #3390 was held at 12:10 on 23 December, went green, and turned red on
+        a new head at 13:15. Its issue was still held, so the sweep passed it by
+        and the rerun waited for a free lane. A head already rerun is not rerun.
+        """
+        if pr in stalled:
+            self.register.note_red(pr, WAITING_RERUN)
+            self._ask_rerun(issue, pr)
 
     def _ask_rerun(self, issue: str, pr: str) -> None:
         """Ask for the PR's first rerun now; a refused one is left for the loop's own step (issue #3078)."""
