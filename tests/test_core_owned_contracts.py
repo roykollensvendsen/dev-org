@@ -95,6 +95,20 @@ def test_the_record_defines_called_contracts_in_the_core_for_adapters_to_import(
     assert [layer for layer in ADAPTER_LAYERS if f"`{layer}/`" not in sentence] == []
 
 
+def test_the_record_names_the_modules_their_layer_and_how_long_an_old_address_lives() -> None:
+    """Issue #3388, criterion 2: three modules, core-common, and a re-export until the last reader."""
+    context = _section(RECORD, "## Context")
+    named = set(re.findall(r"`dev_org\.([a-z_.]+)`", context))
+    assert named == {"agents.protocol", "gateway.protocol", "gateway.scenario_contract"}
+    assert {name.replace(".", "/") + ".py" for name in named} == {row[1] for row in _moves()}
+
+    decision = " ".join(_section(RECORD, "## Decision").split())
+    assert "places that folder in `core-common`" in decision
+    assert "no import points upward" in decision
+    assert "becomes a re-export" in decision
+    assert "It stays until its last reader has moved" in decision
+
+
 def test_the_record_lists_every_protocol_module_the_core_imports_in_order() -> None:
     """Criterion 2: no core import of an adapter layer is missing, and ADR-DEV-012 is amended."""
     moves = _moves()
