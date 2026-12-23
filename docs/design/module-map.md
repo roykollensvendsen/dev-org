@@ -809,9 +809,15 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   counts (issue #2509): `file` and `line` of the import, the dotted `name`
   it imports, the module `to` it lands in, and `from_layer` and `to_layer`.
   The list is as long as the count, and `null` when the imports were not
-  measured. A layer record adds `layer`, `rank`, `modules` and
+  measured. It adds `shortcut_lines` too (issue #3420): one entry per
+  import from an interface layer (`commands`, `tui`, `voice`, `api`)
+  straight into an adapter layer (`agents`, `gateway`, `machines`), past
+  the core, with its `file`, `line`, `name` and `to`; `null` when the
+  imports were not measured. On main at `ee9fbef35` there were 61, all in
+  the commands. A layer record adds `layer`, `rank`, `modules` and
   `modules_in_cycles`; the system record adds `modules`,
-  `modules_in_cycles` and `module_cycles`, and `whole_store` (issue #3095):
+  `modules_in_cycles` and `module_cycles`, `shortcuts`, the count of those
+  shortcut entries, and `whole_store` (issue #3095):
   the files outside the record store and the entries that take its whole
   contract, imports only for type checking included; `null` when not known.
 - Coverage is read from `coverage.json` (coverage.py's JSON report) at the
