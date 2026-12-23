@@ -35,7 +35,7 @@ from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
 from dev_org.core.delivery.git_steps import GitStepsMixin
 from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
-from dev_org.core.delivery.pr_body import PrBodyMixin
+from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
 from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, attempt_outcome
@@ -313,30 +313,18 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._wire_in = self._unwired(
             run.external_id, run.title, report, outcome, (run.branch, run.issue)
         )  # #1454, #1532
-        body = self._pr_body(
+        facts = PrFacts(
             external_id=run.external_id,
             branch=run.branch,
             title=run.title,
-            report=report,
             verification=verification,
             verified_head=verified.head,
             outcome=outcome,
-            budget_s=self.engine_budget_s,
             issue_body=run.issue_text,
         )
+        body = self._pr_body(facts, report=report, budget_s=self.engine_budget_s)
         # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).
-        body = self._mended_pr_body(
-            body,
-            external_id=run.external_id,
-            branch=run.branch,
-            title=run.title,
-            verification=verification,
-            verified_head=verified.head,
-            outcome=outcome,
-            task=run.task,
-            attempt=run.attempt,
-            issue_body=run.issue_text,
-        )
+        body = self._mended_pr_body(body, facts, task=run.task, attempt=run.attempt)
         draft = self._opens_as_draft(draft=outcome.draft)  # dev-org's own text still failed (issue #2263)
         return _Ending(outcome, draft, list(outcome.labels), body)
 

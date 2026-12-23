@@ -21,6 +21,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 import check_pr_body
 from test_pr_body_refused import OUTCOMES, VERIFICATION, _Writer
 
+from dev_org.core.delivery.pr_body import PrFacts
+
 BODY = """## Intent
 
 {intent}
@@ -89,12 +91,14 @@ class _PathWriter(_Writer):
         """Mend a refused engine body as the runner does, and say whether it opens as a draft."""
         body = self._mended_pr_body(
             "## Why\nNo layout.\n",
-            external_id="GH-1416",
-            branch="deliver/GH-1416",
-            title="A PR that changes the view gets before/after pictures",
-            verification=VERIFICATION,
-            verified_head="abc1234",
-            outcome=OUTCOMES["all-checked"],
+            PrFacts(
+                external_id="GH-1416",
+                branch="deliver/GH-1416",
+                title="A PR that changes the view gets before/after pictures",
+                verification=VERIFICATION,
+                verified_head="abc1234",
+                outcome=OUTCOMES["all-checked"],
+            ),
             task=cast("Any", SimpleNamespace(id="task-1")),
             attempt=cast("Any", SimpleNamespace(id="attempt-1")),
         )

@@ -19,6 +19,7 @@ from test_pr_body_refused import CHECKED, VERIFICATION, _Writer
 
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE, WIRED_RULE
 from dev_org.core.delivery.engine_report import EngineReport
+from dev_org.core.delivery.pr_body import PrFacts
 from dev_org.core.delivery.unwired import UNWIRED_EVENT, unwired_sentences
 from dev_org.core.lifecycle import attempt_outcome
 
@@ -58,13 +59,15 @@ class _Board(_Writer):
         outcome = attempt_outcome(evidence=(CHECKED,))
         self._wire_in = self._unwired("GH-1452", "A delivery gets a review step", report, outcome)
         return self._pr_body(
-            external_id="GH-1452",
-            branch="deliver/GH-1452",
-            title="A delivery gets a review step",
+            PrFacts(
+                external_id="GH-1452",
+                branch="deliver/GH-1452",
+                title="A delivery gets a review step",
+                verification=VERIFICATION,
+                verified_head="abc1234",
+                outcome=outcome,
+            ),
             report=report,
-            verification=VERIFICATION,
-            verified_head="abc1234",
-            outcome=outcome,
             budget_s=600,
         )
 

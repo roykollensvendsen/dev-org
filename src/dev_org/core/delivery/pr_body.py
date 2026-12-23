@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
@@ -46,6 +47,19 @@ if TYPE_CHECKING:
 #: The operator's zone, in which the body's written-when line reads a time
 #: (GIT-R12): a time reads HH:MM and the zone, CET or CEST.
 _OSLO_TZ = ZoneInfo("Europe/Oslo")
+
+
+@dataclass(frozen=True)
+class PrFacts:
+    """The facts of one attempt that both the body and its mend are written from (issue #3159)."""
+
+    external_id: str
+    branch: str
+    title: str
+    verification: dict[str, object]
+    verified_head: str
+    outcome: AttemptOutcome
+    issue_body: str = ""
 
 
 class PrBodyMixin:
@@ -167,20 +181,7 @@ class PrBodyMixin:
             }
         )
 
-    def _mended_pr_body(  # noqa: PLR0913 - the body's evidence fields plus the run identity
-        self,
-        body: str,
-        *,
-        external_id: str,
-        branch: str,
-        title: str,
-        verification: dict[str, object],
-        verified_head: str,
-        outcome: AttemptOutcome,
-        task: Task,
-        attempt: Attempt,
-        issue_body: str = "",
-    ) -> str:
+    def _mended_pr_body(self, body: str, facts: PrFacts, *, task: Task, attempt: Attempt) -> str:
         """A pull request body built from dev-org's own record alone (issue #943).
 
         The engine's own words are what a script cannot vouch for, so a body
@@ -190,10 +191,11 @@ class PrBodyMixin:
         listed under its details, so the work is never lost (issue #2263).
         """
         self._path_faults = ()
-        self._try_it = try_command(issue_body)
+        self._try_it = try_command(facts.issue_body)
         faults = self._pr_body_faults(body)
         if not faults:
             return body
+        external_id, branch = facts.external_id, facts.branch
         where = {"task_id": task.id, "attempt_id": attempt.id, "external_id": external_id, "branch": branch}
         self._emit_pr_body_refused(where, faults=faults, text="engine")
         self._emit(
@@ -207,17 +209,7 @@ class PrBodyMixin:
                 "payload": {"branch": branch, "reason": "the engine's words failed the pr-body check"},
             }
         )
-        rebuilt = self._pr_body(
-            external_id=external_id,
-            branch=branch,
-            title=title,
-            report=None,
-            verification=verification,
-            verified_head=verified_head,
-            outcome=outcome,
-            budget_s=self.engine_budget_s,
-            issue_body=issue_body,
-        )
+        rebuilt = self._pr_body(facts, report=None, budget_s=self.engine_budget_s)
         faults = self._pr_body_faults(rebuilt)
         if faults:
             self._emit_pr_body_refused(where, faults=faults, text="rebuilt")
@@ -281,19 +273,7 @@ class PrBodyMixin:
                 return subject
         return oldest_first[0] if oldest_first else fallback
 
-    def _pr_body(  # noqa: PLR0913 - the evidence fields plus the outcome record and budget
-        self,
-        *,
-        external_id: str,
-        branch: str,
-        title: str,
-        report: EngineReport | None,
-        verification: dict[str, object],
-        verified_head: str,
-        outcome: AttemptOutcome,
-        budget_s: int,
-        issue_body: str = "",
-    ) -> str:
+    def _pr_body(self, facts: PrFacts, *, report: EngineReport | None, budget_s: int) -> str:
         """The pull request body says what happened, honestly (GIT-R12/R13/R16).
 
         The body opens with the three lines of GIT-R12 -- the state, what it
@@ -316,6 +296,8 @@ class PrBodyMixin:
         ``Closes`` line, so merging it never closes the issue it did not
         finish (GIT-R16).
         """
+        external_id, branch, title, outcome = facts.external_id, facts.branch, facts.title, facts.outcome
+        verification, verified_head, issue_body = facts.verification, facts.verified_head, facts.issue_body
         number = external_id.removeprefix("GH-").removeprefix("#")
         ran_any = bool(verification.get("ran_any"))
         checks_passed = _checks_passed(verification)
@@ -703,4 +685,4 @@ def _part_of_line(external_id: str) -> str:
     return f"This change does not finish the issue, which stays open.\n\nPart of #{number}"
 
 
-__all__ = ["PrBodyMixin"]
+__all__ = ["PrBodyMixin", "PrFacts"]
