@@ -254,7 +254,16 @@ def _approved(
 def _draws_the_same(
     gateway: object, number: str, record: Callable[[str, dict[str, object]], None] | None
 ) -> bool:
-    """Label a PR whose screens equal main's and say so; comment both pictures when they differ."""
+    """Label a PR whose screens equal main's and say so; comment both pictures when they differ.
+
+    A PR that changes a project tab the comparison never renders keeps the
+    hold, because its screens would look identical whatever it changed (issue #3145).
+    """
+    tab = _unrendered_file(gateway, number)
+    if tab is not None:
+        _emit(record, "merge.likeness_not_rendered", {"pr": number, "file": tab})
+        _call(gateway, "comment_pr", number, f"{likeness_screens.UNRENDERED_TEXT} ({tab}).")
+        return False
     outcome = likeness_screens.compare(gateway, number)
     if outcome is None:
         return False
@@ -264,6 +273,18 @@ def _draws_the_same(
         _emit(record, "merge.likeness_same_screens", {"pr": number})
     _call(gateway, "comment_pr", number, comment)
     return same
+
+
+def _unrendered_file(gateway: object, number: str) -> str | None:
+    """The first changed file the screen comparison does not render; an unreadable diff counts as one."""
+    reader = getattr(gateway, "pr_files", None)
+    if not callable(reader):
+        return None
+    try:
+        paths = reader(pr=number)
+    except RuntimeError, OSError, ValueError:  # fail closed, as _drawing_file does
+        return _UNREAD
+    return likeness_screens.unrendered([str(path) for path in _as_list(paths)])
 
 
 def _drawing_file(gateway: object, number: str) -> str | None:

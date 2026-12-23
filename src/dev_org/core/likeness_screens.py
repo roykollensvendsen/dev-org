@@ -11,12 +11,36 @@ how the screens are rendered is the caller's job.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 _LOG = logging.getLogger(__name__)
 
 SAME_TEXT = "dev-org rendered every screen on main and on this PR's head, and they are identical"
 DIFFER_TEXT = "These screens differ from main's, so this PR waits for a person's likeness check"
+
+
+#: Files that draw or record a project tab (Quality and its views, Stats, Upkeep).
+#: The comparison renders only the organisation screens, so a change to one of
+#: these could look "identical" while its tab changed (issue #3145, PR #3141).
+_UNRENDERED = (
+    "src/dev_org/tui/quality/",
+    "src/dev_org/tui/quality_head.py",
+    "src/dev_org/tui/stats",
+    "src/dev_org/tui/upkeep.py",
+    "src/dev_org/tui/project_parts.py",
+    "src/dev_org/tui/shots_",
+    "docs/design/tui-demo/shots/quality/",
+    "docs/design/tui-demo/shots/stats/",
+    "docs/design/tui-demo/shots/real/project-",
+    "docs/design/tui-demo/shots/real/stats-",
+)
+
+UNRENDERED_TEXT = "This PR changes a project tab the screen comparison never renders, so a person checks it"
+
+
+def unrendered(paths: Sequence[str]) -> str | None:
+    """The first changed file that draws a screen the comparison never renders, or None."""
+    return next((path for path in paths if path.startswith(_UNRENDERED)), None)
 
 
 def compare(gateway: object, number: str) -> tuple[bool, str] | None:

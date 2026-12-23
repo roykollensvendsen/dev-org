@@ -30,12 +30,15 @@ class FakeGitHub:
     def __init__(self, head_screens: dict[str, str]) -> None:
         self.main = {"needs@80": "Needs you\n  stalled", "needs@120": "Needs you   stalled"}
         self.head = head_screens
+        self.files = ["src/dev_org/tui/needs.py"]
         self.labels: list[tuple[str, tuple[str, ...]]] = []
         self.comments: list[tuple[str, str]] = []
 
+    files: list[str]
+
     def pr_files(self, pr: str) -> list[str]:
         del pr
-        return ["src/dev_org/tui/needs.py"]
+        return self.files
 
     def screen_texts(self, pr: str) -> dict[str, dict[str, str]]:
         del pr
@@ -71,6 +74,26 @@ def test_a_tui_pr_that_draws_the_same_needs_no_likeness_wait(tmp_path: Path) -> 
     assert "Needs you\n  stalled\n```" in body
     assert "new row" in body
     assert "needs@120" not in body
+
+
+def test_a_pr_that_changes_only_a_quality_view_waits_for_likeness(tmp_path: Path) -> None:
+    same = FakeGitHub({"needs@80": "Needs you\n  stalled", "needs@120": "Needs you   stalled"})
+    same.files = ["src/dev_org/tui/quality/hotspots.py"]
+    held = _pass(same, tmp_path)
+    assert held["needs_human"]
+    assert held["likeness_wait"]
+    assert LIKENESS_LABEL not in held["labels"]  # type: ignore[operator]
+    assert same.labels == []
+    assert "src/dev_org/tui/quality/hotspots.py" in same.comments[0][1]
+
+
+def test_a_pr_that_changes_no_screen_passes_untouched(tmp_path: Path) -> None:
+    github = FakeGitHub({})
+    github.files = ["src/dev_org/core/merge_pass.py", "README.md"]
+    shaped = _pass(github, tmp_path)
+    assert not shaped.get("needs_human")
+    assert github.labels == []
+    assert github.comments == []
 
 
 def test_a_pr_whose_screens_cannot_be_rendered_stays_held(tmp_path: Path) -> None:
