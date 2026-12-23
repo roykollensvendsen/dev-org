@@ -31,6 +31,7 @@ from dev_org.core.quality import measure as quality
 from dev_org.core.quality import project_store
 from dev_org.follow import module_work
 from dev_org.tui import quality_head
+from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import coupling as quality_coupling
 from dev_org.tui.quality import coupling_trend as quality_coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
@@ -61,6 +62,7 @@ PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
+    quality_complexity.VIEW: lambda _doc: quality_complexity.columns(),
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
@@ -68,6 +70,7 @@ PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] 
     quality_coverage.VIEW: quality_coverage.rows,
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
+    quality_complexity.VIEW: quality_complexity.rows,
 }
 #: The views drawn as a chart over a small table, in place of the tab's own table.
 CHARTS = (quality_trend.VIEW, quality_coupling_trend.VIEW)
@@ -79,6 +82,7 @@ EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
     quality_coupling.VIEW: quality_coupling.explain,
     quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
     quality_coupling_trend.VIEW: lambda _doc: quality_coupling_trend.EXPLAIN,
+    quality_complexity.VIEW: lambda _doc: quality_complexity.EXPLAIN,
 }
 
 
@@ -210,6 +214,7 @@ class QualityTab(Vertical, can_focus=True):
         quality_coverage.VIEW,
         quality_trend.VIEW,
         quality_coupling_trend.VIEW,
+        quality_complexity.VIEW,
     )
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
@@ -306,6 +311,7 @@ class QualityTab(Vertical, can_focus=True):
             quality_coverage.VIEW: quality_coverage.title(self.doc),
             quality_trend.VIEW: quality_trend.TITLE,
             quality_coupling_trend.VIEW: quality_coupling_trend.TITLE,
+            quality_complexity.VIEW: quality_complexity.title(self.doc),
         }
         text = titles.get(self.view, quality_head.TITLE)
         width = self.size.width
