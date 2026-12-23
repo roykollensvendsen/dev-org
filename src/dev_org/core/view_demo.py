@@ -1,0 +1,82 @@
+"""A view issue names the demo it follows (issue #3245).
+
+The owner's rule is that a change to the terminal view follows a demo he has
+tried first. An issue whose expected files reach into the view's code and
+that adds something the reader sees (a screen, a page, a key, a column) must
+carry a line ``Demo: <demo> - <view or screen in it>``. When no demo shows
+it, the line says ``Demo: none``, and the issue must wait for a human: no
+``ready`` label, and ``needs:human``. An issue that only changes how a shown
+view reads its data adds nothing new to see and needs no line.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING
+
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
+
+#: The folder of the terminal view's code.
+VIEW_FOLDER = "src/dev_org/tui/"
+
+#: The words shown when a view issue names no demo.
+NO_DEMO_WORDS = "a view issue names no demo it follows"
+
+#: The words shown when ``Demo: none`` is not held for a human.
+DEMO_NONE_WORDS = "no demo shows it, so it needs needs:human and no ready"
+
+_DEMO_LINE = re.compile(r"^\s*(?:[-*]\s*)?Demo:\s*(\S.*)$", re.MULTILINE | re.IGNORECASE)
+_NONE = re.compile(r"^none\b", re.IGNORECASE)
+_SURFACE = "screen|page|key|column|view|panel|pane|tab|grid|window|shortcut"
+_NEW_SURFACE = re.compile(
+    rf"\b(?:new|add|adds|added|another|extra)\s+(?:[\w-]+\s+){{0,2}}(?:{_SURFACE})s?\b"
+    r"|\bopen(?:s|ed)?\s+with\b|\bpress(?:es|ing)?\s+[A-Z]",
+    re.IGNORECASE,
+)
+
+
+def touches_view(files: Iterable[str]) -> bool:
+    """Whether any expected file lies in the terminal view's code."""
+    return any(path.strip("`").startswith(VIEW_FOLDER) for path in files)
+
+
+def adds_surface(body: str) -> bool:
+    """Whether the body asks for something new to see: a screen, key or column."""
+    return _NEW_SURFACE.search(body) is not None
+
+
+def demo_line(body: str) -> str | None:
+    """The text after ``Demo:``, or None when the body has no such line."""
+    match = _DEMO_LINE.search(body)
+    return match.group(1).strip() if match else None
+
+
+def demo_faults(body: str, files: Iterable[str], labels: Collection[str] | None = None) -> dict[str, str]:
+    """The ``no_demo`` fault a view issue earns, by code; empty when it is fine.
+
+    ``labels`` are None when only the body is checked: a ``Demo: none`` line
+    then passes, since whether it waits for a human is a label, not body text.
+    """
+    if not (touches_view(files) and adds_surface(body)):
+        return {}
+    line = demo_line(body)
+    if line is None:
+        return {"no_demo": NO_DEMO_WORDS}
+    held = labels is None or (READY_LABEL not in labels and NEEDS_HUMAN_LABEL in labels)
+    if _NONE.match(line) and not held:
+        return {"no_demo": DEMO_NONE_WORDS}
+    return {}
+
+
+__all__ = [
+    "DEMO_NONE_WORDS",
+    "NO_DEMO_WORDS",
+    "VIEW_FOLDER",
+    "adds_surface",
+    "demo_faults",
+    "demo_line",
+    "touches_view",
+]
