@@ -287,6 +287,54 @@ def test_a_moved_function_raised_over_twenty_is_named(folder: pathlib.Path, tmp_
     )
 
 
+# --- shortcuts from an interface into an adapter (issue #3505) ------------
+
+#: A command module that imports one adapter straight past the core.
+ONE_SHORTCUT = "from dev_org.gateway import hub\n"
+#: The same module with a second shortcut on line 4.
+TWO_SHORTCUTS = ONE_SHORTCUT + "\n\nfrom dev_org.agents import engine\n"
+
+
+@pytest.fixture
+def interface(repo: pathlib.Path) -> pathlib.Path:
+    """Main holds a command ``commands.ship`` with one shortcut into the gateway."""
+    files = {
+        "commands/__init__.py": "",
+        "commands/ship.py": ONE_SHORTCUT,
+        "gateway/__init__.py": "",
+        "gateway/hub.py": SIMPLE,
+        "agents/__init__.py": "",
+        "agents/engine.py": SIMPLE,
+    }
+    _commit(repo, files, "main holds one shortcut")
+    return repo
+
+
+def test_a_new_shortcut_is_refused_naming_module_counts_and_import(
+    interface: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(interface, "checkout", "-q", "-b", "shortcut")
+    _commit(interface, {"commands/ship.py": TWO_SHORTCUTS}, "one more shortcut")
+    assert _compare(interface, tmp_path / "cmp") == [("commands.ship", "shortcuts", 1, 2)]
+    message = _refusal(interface, tmp_path / "refused")
+    rose = "module commands.ship: shortcuts rose from 1 to 2"
+    assert f"{rose} (fix: commands/ship.py:4 imports agents)" in message
+    assert "gateway.hub" not in message  # main already held that one
+
+
+def test_a_removed_shortcut_passes_and_its_lower_count_is_the_next_bar(
+    interface: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(interface, "checkout", "-q", "-b", "fewer")
+    _commit(interface, {"commands/ship.py": SIMPLE}, "the shortcut is gone")
+    assert _compare(interface, tmp_path / "first") == []
+    _git(interface, "checkout", "-q", "main")
+    _git(interface, "merge", "-q", "--ff-only", "fewer")
+    _git(interface, "checkout", "-q", "-b", "back")
+    _commit(interface, {"commands/ship.py": ONE_SHORTCUT}, "the shortcut comes back")
+    assert _compare(interface, tmp_path / "second") == [("commands.ship", "shortcuts", 0, 1)]
+
+
 # --- the order inside one layer (issue #3147) -----------------------------
 
 #: A made-up inner order of the core: ``core.a`` at the bottom, ``core.b`` above it.
