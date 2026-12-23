@@ -162,6 +162,11 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
     quality_stability.mark_painful(doc)
+    # Each layer's inner order, kept so the Quality tab draws it without measuring (issue #3169).
+    doc["sublevels"] = {
+        layer: quality_sublevels.show(root, layer, adapter=adapter, profile=profile)
+        for layer in quality_sublevels.layers_of(root, adapter=adapter, profile=profile)
+    }
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
