@@ -18,12 +18,13 @@ import json
 import shlex
 import subprocess
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.gateway.pr_shots_text import BRANCH, Comparison, comment_body, missing_body
+from dev_org.gateway import pr_shots_views
+from dev_org.gateway.pr_shots_text import BRANCH, Comparison, comment_body, missing_body, missing_piece
 
 #: A pull request that changes a file under this folder gets pictures.
 VIEW_FOLDER = "src/dev_org/tui/"
@@ -69,11 +70,24 @@ def take(checkout: Path, out: Path, runner: Runner) -> dict[str, bytes]:
     return {p.stem: p.read_bytes() for p in sorted(out.glob("*.svg"))}
 
 
-def compare(before: Mapping[str, bytes], after: Mapping[str, bytes]) -> Comparison:
-    """Sort the screens into changed and unchanged, by their pictures' bytes."""
+def compare(
+    before: Mapping[str, bytes], after: Mapping[str, bytes], touched: Collection[str] = ()
+) -> Comparison:
+    """Sort the screens into changed and unchanged, by their pictures' bytes.
+
+    A screen in ``touched`` had its drawing code changed, so it is shown even
+    when its two pictures are the same.
+    """
     names = list(dict.fromkeys([*before, *after]))
-    changed = tuple(n for n in names if before.get(n) != after.get(n))
-    return Comparison(changed, tuple(n for n in names if n not in changed))
+    differ = {n for n in names if before.get(n) != after.get(n)}
+    changed = tuple(n for n in names if n in differ or n in touched)
+    return Comparison(
+        changed,
+        tuple(n for n in names if n not in changed),
+        alike=frozenset(changed) - differ,
+        no_before=frozenset(changed) - frozenset(before),
+        no_after=frozenset(changed) - frozenset(after),
+    )
 
 
 def folder_for(pr: str, head: str) -> str:
@@ -89,6 +103,60 @@ class Delivery:
     head: str
     main_checkout: Path
     head_checkout: Path
+    #: The paths the pull request changes, which tell the sub-views it touches.
+    files: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Taken:
+    """The pictures of one delivery by side (before, after, demo), and how they compare."""
+
+    sides: Mapping[str, Mapping[str, bytes]]
+    comparison: Comparison
+
+
+def _take_demo(checkout: Path, out: Path, runner: Runner) -> dict[str, bytes]:
+    """The approved demo's pictures of the sub-views it has."""
+    runner([*PYTHON, "-m", "dev_org.tui.shots", "--demo", str(out)], checkout)
+    return {p.stem: p.read_bytes() for p in sorted(out.glob("*.svg"))}
+
+
+def _take_all(delivery: Delivery, tmp: Path, trace: Trace, runner: Runner) -> Taken:
+    """Draw both sides, and the approved demo of each sub-view shown.
+
+    A demo that cannot be drawn is traced and named in the comment; the
+    pictures of the pull request itself are posted all the same.
+    """
+    before = take(delivery.main_checkout, tmp / "before", runner)
+    after = take(delivery.head_checkout, tmp / "after", runner)
+    if not after:
+        msg = "the head drew no pictures"
+        raise RuntimeError(msg)
+    views = pr_shots_views.read(tmp / "after")
+    comparison = compare(before, after, pr_shots_views.touched(views, delivery.files))
+    demo: dict[str, bytes] = {}
+    try:
+        demo = pr_shots_views.demo_pictures(
+            views, comparison.changed, lambda: _take_demo(delivery.head_checkout, tmp / "demo", runner)
+        )
+    except FAILURES as exc:
+        reason = f"{type(exc).__name__}: {exc}"
+        trace({"event": "pr_shots_demo_failed", "pr": delivery.pr, "head": delivery.head, "reason": reason})
+        comparison = replace(comparison, demo_missing=missing_piece(reason))
+    return Taken({"before": before, "after": after, "demo": demo}, replace(comparison, demos=frozenset(demo)))
+
+
+def _push(host: ShotsHost, delivery: Delivery, folder: str, taken: Taken) -> None:
+    """Put each shown screen's pictures on the pictures branch."""
+    for name in taken.comparison.changed:
+        for side, pictures in taken.sides.items():
+            if name in pictures:
+                host.put_file(
+                    branch=BRANCH,
+                    path=f"{folder}/{side}/{name}.svg",
+                    content=pictures[name],
+                    message=f"Pictures of {name} {side} PR #{delivery.pr} at {delivery.head[:12]}",
+                )
 
 
 def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> bool:
@@ -100,22 +168,10 @@ def post(host: ShotsHost, delivery: Delivery, trace: Trace, runner: Runner) -> b
     pr, head = delivery.pr, delivery.head
     try:
         with tempfile.TemporaryDirectory(prefix="pr-shots-") as tmp:
-            before = take(delivery.main_checkout, Path(tmp) / "before", runner)
-            after = take(delivery.head_checkout, Path(tmp) / "after", runner)
-        if not after:
-            msg = "the head drew no pictures"
-            raise RuntimeError(msg)
-        comparison = compare(before, after)
+            taken = _take_all(delivery, Path(tmp), trace, runner)
+        comparison = taken.comparison
         folder = folder_for(pr, head)
-        for name in comparison.changed:
-            for side, pictures in (("before", before), ("after", after)):
-                if name in pictures:
-                    host.put_file(
-                        branch=BRANCH,
-                        path=f"{folder}/{side}/{name}.svg",
-                        content=pictures[name],
-                        message=f"Pictures of {name} {side} PR #{pr} at {head[:12]}",
-                    )
+        _push(host, delivery, folder, taken)
         host.add_issue_comment(pr, comment_body(host.repo, folder, head, comparison))
     except FAILURES as exc:
         reason = f"{type(exc).__name__}: {exc}"
@@ -169,7 +225,7 @@ class AfterDelivery:
                 for tree, ref in ((main, MAIN), (tip, head)):
                     self.run(["git", "worktree", "add", "--detach", str(tree), ref], self.checkout)
                     made.append(tree)
-                post(self.host, Delivery(pr, head, main, tip), self.trace, self.run)
+                post(self.host, Delivery(pr, head, main, tip, tuple(files)), self.trace, self.run)
             except FAILURES as exc:
                 reason = f"checkout: {exc}"
                 self.trace({"event": "pr_shots_failed", "pr": pr, "head": head, "reason": reason})
