@@ -5,6 +5,8 @@
 # dev_org.core.green_draft and dev_org.core.red_pr_sweep (issue #2079).
 # arm_every.py names when a conflicted PR is picked again with
 # dev_org.core.rebase_wait (issue #3414).
+# conflict_give_up.py reads the delivery limit from dev_org.core.sent_back,
+# which the ready pull request guard shares (issue #3409).
 # review_ask.py tells the owner the risk class with dev_org.core.risk (issue #2975).
 # From the state layer it reads only the folder paths in forms, never the
 # record store (issue #3231, epic #2917).
@@ -25,6 +27,7 @@ uses = [
     "dev_org.core.red_pr_sweep",
     "dev_org.core.review_facts",
     "dev_org.core.risk",
+    "dev_org.core.sent_back",
     "dev_org.core.stale_review",
     "dev_org.gateway:gateway@1",
     "dev_org.policy.engine",

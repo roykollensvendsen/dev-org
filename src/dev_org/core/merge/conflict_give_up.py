@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.branches import issue_number_from_branch
+from dev_org.core.sent_back import DELIVERY_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, MutableMapping
@@ -30,8 +31,6 @@ if TYPE_CHECKING:
 
 #: How many returns on one head the pass makes before it gives the PR up.
 RETURN_LIMIT = 3
-#: How long one delivery may take; a return counts again only once this has passed (issue #2088).
-DELIVERY_LIMIT = timedelta(minutes=30)
 
 
 def _parts(returns: Mapping[str, str], pr: PullRequest) -> tuple[int, datetime | None]:
