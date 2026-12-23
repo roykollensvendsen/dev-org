@@ -72,3 +72,24 @@ def _against_the_map(
     layer = {module: f"sub-level {n}" for module, n in place.items()}
     placed = [(module, facts) for module, facts in files if module in place]
     return [e for module, facts in placed for e in upward.found_in(facts, module, target, layer, place)]
+
+
+def upward_by_layer(
+    root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+) -> dict[str, list[dict[str, Any]]]:
+    """Each layer the profile orders inside, with its imports that point up that order (issue #3147)."""
+    return {
+        layer: show(root, layer, adapter=adapter, profile=profile)["upward"] for layer in profile.sublevels
+    }
+
+
+def rose(base: dict[str, list[dict[str, Any]]], head: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """One line per layer whose upward imports inside it grew, naming each new import to fix."""
+    out = []
+    for layer, now in sorted(head.items()):
+        before = base.get(layer, [])
+        if len(now) <= len(before):
+            continue
+        fixes = "; ".join(f"fix: {line}" for line in upward.new_imports(before, now))
+        out.append(f"layer {layer}: upward sub-level imports rose from {len(before)} to {len(now)} ({fixes})")
+    return out
