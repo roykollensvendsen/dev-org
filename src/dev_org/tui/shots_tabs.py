@@ -2,19 +2,21 @@
 
 Each tab reads its document from a fixed reader here, never from the
 repository or this machine's record, so a picture taken on main and one
-taken on a pull request differ only by the change to the view.
+taken on a pull request differ only by the change to the view. A tab with
+sub-views gets a picture of each, by :mod:`dev_org.tui.shots_views`.
 """
 
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.tui import screens, stats, upkeep
+from dev_org.tui import screens, shots_views, stats, upkeep
 from dev_org.tui.quality import screen as quality
 
 if TYPE_CHECKING:
@@ -94,8 +96,17 @@ async def _wait_for_read(app: DevOrgTop, pilot: Pilot[Any], name: str) -> None:
         await pilot.pause(_LOOK_S)
 
 
+async def _shoot(app: DevOrgTop, pilot: Pilot[Any], name: str) -> str:
+    """The screen as it stands, once everything on it is drawn."""
+    await pilot.pause()
+    app.screen.refresh(layout=True)
+    await pilot.wait_for_scheduled_animations()
+    await pilot.pause()
+    return app.export_screenshot(title=f"dev-org top: {PROJECT}, {name}")
+
+
 async def take(app: DevOrgTop, pilot: Pilot[Any]) -> dict[str, str]:
-    """An SVG picture of each tab of :data:`TABS`, keyed ``tab-<name>``."""
+    """An SVG picture of each tab of :data:`TABS` and each of its sub-views, keyed ``tab-<name>[-<view>]``."""
     fix_readers(app)
     await app.push_screen(screens.ProjectScreen(PROJECT))
     await pilot.pause()
@@ -105,9 +116,8 @@ async def take(app: DevOrgTop, pilot: Pilot[Any]) -> dict[str, str]:
         app.screen.query_one("#tabs", TabbedContent).active = name
         await pilot.pause(wait)
         await _wait_for_read(app, pilot, name)
-        app.screen.refresh(layout=True)
-        await pilot.wait_for_scheduled_animations()
-        await pilot.pause()
-        pictures[f"tab-{name}"] = app.export_screenshot(title=f"dev-org top: {PROJECT}, {name}")
+        shoot = functools.partial(_shoot, app, pilot, name)
+        pictures[f"tab-{name}"] = await shoot()
+        pictures.update(await shots_views.take(app.screen.query_one(f"#{name}"), name, shoot))
     app.pop_screen()
     return pictures
