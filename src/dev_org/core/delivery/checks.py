@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
 from dev_org.core.checks_handback import NARROWED
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import check_tests
+from dev_org.core.delivery import check_tests, late_checks
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
@@ -164,6 +164,9 @@ class ChecksMixin:
 
     #: The tests the check is expected to run, chosen before the engine starts; empty for all.
     _expected_tests: tuple[str, ...] = ()
+
+    #: The monotonic time after which no general check starts; None for never (issue #3265).
+    _late_at: float | None = None
 
     if TYPE_CHECKING:
         gateway: Any
@@ -313,7 +316,9 @@ class ChecksMixin:
         The checks carry the mark of ``attempt_id``, so they can be ended when
         the issue closes while they run (BOARD-R42, issue #3004).
         ``only_tests`` narrows a hand-back's re-run to the tests that had
-        failed, and the result says so (issue #3246).
+        failed, and the result says so (issue #3246). Past ``_late_at``, a
+        monotonic time, no further general check starts: each is recorded as
+        skipped, never passed, and the try command still runs (issue #3265).
         """
         self._end_leftover_processes_in_folder(external_id)
         # Every check runs with the attempt's own dev-org home (#647): a test
@@ -342,6 +347,9 @@ class ChecksMixin:
         try:
             results = []
             for command in self.verify_commands:
+                if late_checks.is_late(self._late_at):
+                    results.append(late_checks.skipped_result(command))
+                    continue
                 results.append(self._run_one_check(command, env))
                 self._stop_when_done(external_id, results[-1])
             if try_it:

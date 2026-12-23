@@ -28,7 +28,7 @@ from dev_org.core import (
 from dev_org.core.actual_files import record as record_actual_files
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import check_tests, endings, history_rewrite, on_main
+from dev_org.core.delivery import check_tests, endings, history_rewrite, late_checks, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.errors import DeliveryError
@@ -54,11 +54,13 @@ __all__ = ["AttemptMixin"]
 
 
 def _a_check_failed(verification: dict[str, object]) -> bool:
-    """True when any of the local checks' results did not pass."""
+    """True when any local check that ran did not pass; a late delivery's skipped one did not run (#3265)."""
     raw_results = verification.get("results", [])
     if not isinstance(raw_results, list):
         return False
-    return any(isinstance(raw, dict) and not raw.get("passed") for raw in raw_results)
+    return any(
+        isinstance(raw, dict) and not raw.get("passed") and not raw.get("skipped") for raw in raw_results
+    )
 
 
 @dataclass
@@ -251,6 +253,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
+        self._late_at = late_checks.late_at(run.started, self.engine_budget_s)  # issue #3265
         verify = partial(
             self._verify,
             branch=branch,
