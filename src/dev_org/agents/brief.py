@@ -11,6 +11,8 @@ from __future__ import annotations
 import pathlib
 from typing import Final
 
+from dev_org.core.cargo_results import is_rust_project
+
 #: The longest commit subject the message table accepts (GIT-R3).
 SUBJECT_LIMIT: Final = 72
 
@@ -88,14 +90,18 @@ CARGO_CACHE_RULE: Final = "Never stage cargo's build folder, `target`."
 def for_folder(directive: str, folder: str | None) -> str:
     """The directive told in the tools of the project in ``folder``.
 
-    A folder with a ``Cargo.toml`` at its root is a Rust project, and gets
-    :data:`CARGO_RULE` in place of the Python rule, and cargo's build folder
-    in place of the Python caches; any other folder keeps the directive word
-    for word.
+    A Rust project, as :func:`is_rust_project` decides, gets :data:`CARGO_RULE`
+    in place of the Python rule, cargo's build folder in place of the Python
+    caches, and :data:`CARGO_EVIDENCE_RULE` in place of the pytest evidence;
+    any other folder keeps the directive word for word.
     """
-    if folder is None or not (pathlib.Path(folder) / "Cargo.toml").is_file():
+    if folder is None or not is_rust_project(pathlib.Path(folder)):
         return directive
-    return directive.replace(PYTHON_ENV_RULE, CARGO_RULE).replace(CACHE_RULE, CARGO_CACHE_RULE)
+    return (
+        directive.replace(PYTHON_ENV_RULE, CARGO_RULE)
+        .replace(CACHE_RULE, CARGO_CACHE_RULE)
+        .replace(EVIDENCE_RULE, CARGO_EVIDENCE_RULE)
+    )
 
 
 #: On 16 December Claude Code ended its sessions after one step with most of the
@@ -146,6 +152,14 @@ def decided_first(mandate: str) -> str:
 EVIDENCE_RULE: Final = (
     "Each acceptance criterion's evidence in the report is one test function, "
     "written `path::name`; never a file alone and never a sentence."
+)
+
+#: What a Rust project is told instead (issue #3205): dev-org reads the lines
+#: ``cargo test`` prints, which name a test by its module path.
+CARGO_EVIDENCE_RULE: Final = (
+    "Prove each acceptance criterion with a test that `cargo test` runs. Its evidence "
+    "in the report is that one test, named the way the `cargo test` lines print it, "
+    "`module::test_name` (for example `tests::adds`); never a file alone and never a sentence."
 )
 
 #: The sentence a Rust project gets as :data:`CARGO_CACHE_RULE` instead.

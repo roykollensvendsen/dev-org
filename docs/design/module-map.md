@@ -363,6 +363,7 @@ dev_org.agents
   -> dev_org.core.backlog_groom [module]
   -> dev_org.core.backlog_refill [module]
   -> dev_org.core.board [module]
+  -> dev_org.core.cargo_results [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.released_split [module]
   -> dev_org.core.slice_parser [module]
