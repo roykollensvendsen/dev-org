@@ -14,6 +14,7 @@ from dev_org import service
 from dev_org.commands import work
 from dev_org.core.delivery.pytest_sweep import (
     PYTEST_RUN_MAX_AGE_S,
+    TRACE_COPY_MAX_AGE_S,
     sweep_old_pytest_runs,
     sweep_old_trace_copies,
 )
@@ -34,7 +35,7 @@ def _run(root: pathlib.Path, name: str, age_s: float) -> pathlib.Path:
 
 
 def test_scratch_sweep_removes_old_pytest_runs(tmp_path: pathlib.Path) -> None:
-    """AC3: a run older than a day goes; a fresh run and the current link stay."""
+    """AC3: a run older than three hours goes; a fresh run and the current link stay."""
     old = _run(tmp_path, "pytest-1", PYTEST_RUN_MAX_AGE_S + 3600)
     fresh = _run(tmp_path, "pytest-2", 60)
     current = tmp_path / "pytest-of-someone" / "pytest-current"
@@ -75,7 +76,7 @@ def _aged(path: pathlib.Path, age_s: float) -> None:
 
 def test_trace_copies_leave_no_folder(tmp_path: pathlib.Path) -> None:
     """AC2: an old folder holding only a trace copy goes; a fresh one and others stay."""
-    old_day = PYTEST_RUN_MAX_AGE_S + 3600
+    old_day = TRACE_COPY_MAX_AGE_S + 3600
     old = tmp_path / "tmpold1234"
     old.mkdir()
     (old / "follow.jsonl").write_text("x" * 500, encoding="utf-8")
@@ -95,3 +96,12 @@ def test_trace_copies_leave_no_folder(tmp_path: pathlib.Path) -> None:
     assert fresh.is_dir()
     assert mixed.is_dir()
     assert not [p for p in tmp_path.glob("tmp*") if p.name == old.name]
+
+
+def test_a_test_run_older_than_three_hours_goes(tmp_path: pathlib.Path) -> None:
+    """Issue #3437: a run left four hours ago goes; one from two hours ago stays."""
+    assert PYTEST_RUN_MAX_AGE_S == 3 * 60 * 60
+    old = _run(tmp_path, "pytest-1", 4 * 3600)
+    recent = _run(tmp_path, "pytest-2", 2 * 3600)
+    count, _ = sweep_old_pytest_runs(tmp_path)
+    assert (count, old.exists(), recent.is_dir()) == (1, False, True)
