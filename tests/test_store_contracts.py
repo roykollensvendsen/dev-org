@@ -18,7 +18,6 @@ from unittest.mock import create_autospec
 from dev_org.agents.protocol import AgentAdapter
 from dev_org.core.handover import HandoverService
 from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.gateway.service import GatewayService
 from dev_org.state import models
 from dev_org.state.models import Checkpoint, Task
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, ReservationStore, TaskStore
@@ -50,9 +49,7 @@ def _scripted_delivery(kept: InMemoryStore, *, narrow: bool) -> bytes:
     lifecycle_store = _only(kept, *LIFECYCLE_CONTRACTS) if narrow else kept
     handover_store = _only(kept, *HANDOVER_CONTRACTS) if narrow else kept
     lifecycle = TaskLifecycle(lifecycle_store, clock=lambda: NOON)
-    service = HandoverService(
-        lifecycle=lifecycle, gateway=create_autospec(GatewayService, instance=True), store=handover_store
-    )
+    service = HandoverService(lifecycle=lifecycle, store=handover_store)
     task = Task(id="t-1", organization_id="o-1", project_id="p-1", title="Fix t-1")
     checkpoint = Checkpoint(
         id="c-1",

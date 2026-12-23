@@ -17,7 +17,6 @@ from dev_org.agents.protocol import AgentAdapter
 from dev_org.core.handover import HandoverRecords, HandoverService
 from dev_org.core.lifecycle import IN_PROGRESS, LifecycleRecords, TaskLifecycle
 from dev_org.core.snapshot import SnapshotService
-from dev_org.gateway.service import GatewayService
 from dev_org.state.models import Checkpoint, Task
 from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, ReservationStore, TaskStore
 
@@ -66,11 +65,7 @@ def test_an_issue_is_claimed_and_handed_over_on_only_the_records_used() -> None:
     kept = InMemoryStore()
     lifecycle = TaskLifecycle(_only(kept, TaskStore, AttemptStore, ReservationStore, EventStore))
     engine = create_autospec(AgentAdapter, instance=True)
-    service = HandoverService(
-        lifecycle=lifecycle,
-        gateway=create_autospec(GatewayService, instance=True),
-        store=_only(kept, AttemptStore, EventStore),
-    )
+    service = HandoverService(lifecycle=lifecycle, store=_only(kept, AttemptStore, EventStore))
     task = _task("t-1")
     checkpoint = Checkpoint(
         id="c-1",

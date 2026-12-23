@@ -4,9 +4,10 @@ Implements issue #13 on top of the task lifecycle (section 5) and the
 engine contract (section 4.1): when an issue has secured code and waits on
 CI, a different engine can continue from the organization's checkpoint
 without the engine's internal history (A18). The checkpoint carries the
-code reference, test evidence, decisions, wait conditions, and next action;
-the gateway re-finds the existing PR so an engine change alone orders no
-build (A18) and a lost answer is reconciled before any resubmission (A36).
+code reference, test evidence, decisions, wait conditions, and next action.
+The service refuses a checkpoint that lacks any of them. It never contacts
+GitHub: it publishes nothing and looks up no pull request, so an engine
+change alone orders no build (A18).
 
 A handover creates one new attempt for the same task, preserves the issue
 ID and reservation ownership, and hands the checkpoint to the new engine's
@@ -26,7 +27,6 @@ from dev_org.state.store import AttemptStore, EventStore
 if TYPE_CHECKING:
     from dev_org.agents.protocol import AgentAdapter
     from dev_org.core.lifecycle import TaskLifecycle
-    from dev_org.gateway.service import GatewayService
     from dev_org.state.models import Task
 
 
@@ -42,15 +42,13 @@ class HandoverService:
     """Hand an issue to another engine from the organization's checkpoint.
 
     ``lifecycle`` moves the task (one continuation per handover);
-    ``gateway`` re-finds the existing PR so no build is ordered by the
-    engine change; the new ``engine`` continues from the checkpoint, not
-    from the old engine's history.
+    ``store`` keeps the attempts and events; the new ``engine`` continues
+    from the checkpoint, not from the old engine's history.
     """
 
-    def __init__(self, *, lifecycle: TaskLifecycle, gateway: GatewayService, store: HandoverRecords) -> None:
-        """Bind the handover service to the lifecycle, the gateway, and the records it uses."""
+    def __init__(self, *, lifecycle: TaskLifecycle, store: HandoverRecords) -> None:
+        """Bind the handover service to the lifecycle and the records it uses."""
         self.lifecycle = lifecycle
-        self.gateway = gateway
         self.store = store
 
     def hand_over(  # noqa: PLR0913 - every parameter is an explicit, caller-chosen input to an engine handover
