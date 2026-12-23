@@ -35,6 +35,7 @@ from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens
 from dev_org.tui.quality import coupling, hotspots
+from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests import number_columns, shots
 from dev_org.tui.tests.test_top_matches_demo import CELL
@@ -360,3 +361,39 @@ def test_the_hotspots_work_has_the_drafts_colours_width_and_help(draft: ModuleTy
     said = dict(draft.qd.VIEW_HELP["hotspots"])["work"]
     assert said in hotspots.EXPLAIN
     assert "\ncleanup " not in hotspots.EXPLAIN  # the draft put work in its place
+
+
+def _sublevels_document() -> dict[str, Any]:
+    """The draft's sub-levels as the real tab's document, with the system for its bottom line."""
+    drawn = json.loads(DRAFT_MEASURED.read_text())
+    return {"system": drawn.get("system", {}), "sublevels": drawn["sublevels"]}
+
+
+#: A Sub-levels table row: a layer's row, or a level's indented row; never the note under it.
+#: Each cell's own padding starts a row with blanks, so any number of them is allowed.
+ROW = re.compile(r"^ *(core|commands|service)( \d+)?( |$)")
+
+
+def _sublevel_table(screen: list[str]) -> list[str]:
+    """The header and every layer or sub-level row, cut to the three columns' width, frame off."""
+    top = next(i for i, line in enumerate(screen) if "most used there (users)" in line)
+    left = screen[top].index("layer / level")
+    width = sum(col for _, col in quality_layers.SUB_COLUMNS)
+    header = screen[top][left : left + width].rstrip()
+    rows = [
+        screen[i][left : left + width].rstrip()
+        for i in range(top + 1, len(screen))
+        if ROW.match(screen[i][left:])
+    ]
+    return [header, *rows]
+
+
+def test_the_sub_levels_screenshot_reads_as_the_approved_draft(draft: ModuleType) -> None:
+    doc = _sublevels_document()
+    demo = _sublevel_table(asyncio.run(_draft_view(draft, "sublevels")))
+    real = _sublevel_table(asyncio.run(_real_view("sublevels", doc, "Sub-levels")))
+    assert len(demo) >= 4  # service's own three levels sit under core and commands
+    assert demo[0].strip().startswith("layer / level")
+    assert any(line.strip().startswith("core 0") for line in demo)
+    assert differences("sublevels", demo, real) == []
+    assert any(line.strip().startswith("service") for line in demo)

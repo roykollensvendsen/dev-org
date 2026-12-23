@@ -16,6 +16,7 @@ from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
+from dev_org.core.quality import sublevels as quality_sublevels
 
 CORE_A = """from dev_org.state import thing
 
@@ -239,6 +240,39 @@ def test_sublevels_of_an_unknown_layer_name_the_real_ones(
     with pytest.raises(cli_shell.CliError) as refused:
         command.quality_command(argparse.Namespace(sublevels="nope"))
     assert "core, core-common" in str(vars(refused.value))
+
+
+def test_the_document_measure_lists_big_layers_sub_levels_with_users_and_cycles(
+    tmp_path: Path,
+) -> None:
+    """``sublevels.document`` is the one place the view's sub-levels are worked out (issue #3097)."""
+    root = tmp_path / "src" / "dev_org"
+    (root / "core").mkdir(parents=True)
+    (root / "commands").mkdir()
+    (root / "core" / "base.py").write_text("")
+    (root / "core" / "left.py").write_text("from dev_org.core import right\n")
+    (root / "core" / "right.py").write_text("from dev_org.core import left\n")
+    (root / "core" / "top.py").write_text("from dev_org.core import base\n")
+    (root / "commands" / "go.py").write_text("")
+    (root / "commands" / "all.py").write_text("from dev_org.commands import go\n")
+    found = quality_sublevels.document(
+        root, adapter=PythonAdapter(), profile=quality_profile.CLEAN, layers=("core", "commands")
+    )
+    (core, commands) = found
+    assert core["layer"] == "core"
+    assert core["modules"] == 4
+    assert core["edges"] == 3
+    assert core["cycles"] == [["core.left", "core.right"]]
+    # base imports nothing and the cycle has no imports either, so all sit at 0, most used first;
+    # top imports base, so it sits one above.
+    assert core["levels"][0]["modules"] == ["core.base", "core.left", "core.right"]
+    assert core["levels"][0]["users"] == {"core.base": 1, "core.left": 1, "core.right": 1}
+    assert core["levels"][1]["modules"] == ["core.top"]
+    assert core["levels"][1]["users"] == {"core.top": 0}
+    assert commands["modules"] == 2
+    assert commands["levels"][0]["modules"] == ["commands.go"]
+    assert commands["levels"][0]["users"] == {"commands.go": 1}
+    assert [s["layer"] for s in found] == ["core", "commands"]
 
 
 def test_the_map_s_order_names_modules_that_exist() -> None:
