@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from dev_org.commands import merge_step_wiring
+from dev_org.core import ci_handback
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
 from dev_org.core.merge import MergePolicy, MergeService, PullRequest
@@ -309,3 +310,76 @@ def test_a_refused_early_rerun_is_left_for_the_loop(tmp_path: Path) -> None:
     assert sweep() == [("1458", "1474")]
     assert register.handback_issues() == frozenset({"1458"})
     assert events == [SWEPT_EVENT, "ci.red_sweep_failed"]
+
+
+# PR #3333 of 23 December (issue #3343): rerun once, then the loop restarted and forgot it.
+_RESTART_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_rerun_forgotten_on_restart.jsonl"
+_RESTART_STALL: dict[str, Any] = json.loads(_RESTART_TRACE.read_text(encoding="utf-8").splitlines()[-1])
+
+
+class _RestartedGitHub(_FakeGitHub):
+    """Ready PR #3333 on issue #3296 fails ``checks (3.14)`` on every attempt of one head."""
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": "3333", "branch": "devorg/3296-architecture", "head_sha": "255fb2", "labels": []}]
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        del pr
+        job = {"name": "checks (3.14)", "run_id": "51304725910", "head_sha": "255fb2", "log": ""}
+        return [{**job, "run_attempt": str(self.attempt)}]
+
+    def main_failed_logs(self) -> list[str]:
+        return []
+
+    def red_only_from_main(self, *, pr: str) -> bool:
+        del pr
+        return False
+
+
+def _after_restart(github: _RestartedGitHub, monkeypatch: pytest.MonkeyPatch) -> tuple[list[str], object]:
+    """The sweep reruns PR #3333, the loop restarts, then a lane frees and the loop's step asks."""
+    events: list[str] = []
+
+    def emit(name: str, _payload: dict[str, object]) -> None:
+        events.append(name)
+
+    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)()
+    WAITING.release_handback("3333")  # the restarted loop's sweep holds the pull request afresh
+    heads: set[tuple[str, str]] = set()
+    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", heads)  # the restart forgets the rerun
+    merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)()
+    step = CiHandback(
+        source=red_run_source(lambda: github),
+        give_up=lambda _red: None,
+        rerun=rerun_on(lambda: github),
+        emit=emit,
+        rerun_heads=heads,
+    )
+    return events, step(_issue("3296", has_open_pr=True))
+
+
+def test_the_replayed_restart_hands_pr_3333_back_instead_of_rerunning_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A head rerun before the restart goes to its engine at the first free lane, rerun only once."""
+    assert (_RESTART_STALL["payload"]["rule"], _RESTART_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3333",
+    )
+    github = _RestartedGitHub()
+    events, sent = _after_restart(github, monkeypatch)
+    assert github.reruns == ["51304725910"]
+    assert events.count("ci.rerun") == 1
+    assert "ci.failed_again" in events
+    assert sent is not None
+    assert getattr(sent, "event", None) == CI_EVENT
+
+
+def test_without_the_attempt_the_restart_reruns_pr_3333_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay can fail: ignore the run's attempt and the recorded second rerun of 10:45 comes back."""
+    monkeypatch.setattr(ci_handback, "rerun_attempt", lambda _red: False)
+    github = _RestartedGitHub()
+    _events, sent = _after_restart(github, monkeypatch)
+    assert github.reruns == ["51304725910", "51304725910"]
+    assert sent is not None  # the second rerun is red too, and only then goes back
