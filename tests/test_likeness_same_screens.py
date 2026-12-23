@@ -31,7 +31,7 @@ class FakeGitHub:
         self.main = {"needs@80": "Needs you\n  stalled", "needs@120": "Needs you   stalled"}
         self.head = head_screens
         self.files = ["src/dev_org/tui/needs.py"]
-        self.labels: list[tuple[str, tuple[str, ...]]] = []
+        self.labels: list[tuple[str, str]] = []
         self.comments: list[tuple[str, str]] = []
 
     files: list[str]
@@ -44,11 +44,11 @@ class FakeGitHub:
         del pr
         return {"main": self.main, "head": self.head}
 
-    def add_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
-        self.labels.append((pr, labels))
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.labels.append((external_id, label))
 
-    def comment_pr(self, pr: str, body: str) -> None:
-        self.comments.append((pr, body))
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
 
 
 def _pass(github: FakeGitHub, tmp_path: Path) -> dict[str, object]:
@@ -61,7 +61,7 @@ def test_a_tui_pr_that_draws_the_same_needs_no_likeness_wait(tmp_path: Path) -> 
     shaped = _pass(same, tmp_path / "same")
     assert not shaped.get("needs_human")
     assert LIKENESS_LABEL in shaped["labels"]  # type: ignore[operator]
-    assert same.labels == [("1762", (LIKENESS_LABEL,))]
+    assert same.labels == [("1762", LIKENESS_LABEL)]
     assert "identical" in same.comments[0][1]
 
     differ = FakeGitHub({"needs@80": "Needs you\n  stalled\n  new row", "needs@120": "Needs you   stalled"})
@@ -102,7 +102,7 @@ def test_a_pr_whose_screens_cannot_be_rendered_stays_held(tmp_path: Path) -> Non
     held = _pass(github, tmp_path)
     assert held["needs_human"]
     assert github.labels == []
-    assert github.comments == []
+    assert len(github.comments) == 1
 
 
 class RenderingGitHub(GitHubShotsMixin):
@@ -118,7 +118,7 @@ class RenderingGitHub(GitHubShotsMixin):
     def __init__(self, head_edit: str = "", *, broken: bool = False) -> None:
         self.head_edit = head_edit
         self.broken = broken
-        self.labels: list[tuple[str, tuple[str, ...]]] = []
+        self.labels: list[tuple[str, str]] = []
         self.comments: list[tuple[str, str]] = []
         RenderingGitHub.git_calls.clear()
 
@@ -145,11 +145,11 @@ class RenderingGitHub(GitHubShotsMixin):
         del pr
         return ["src/dev_org/tui/needs.py"]
 
-    def add_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
-        self.labels.append((pr, labels))
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.labels.append((external_id, label))
 
-    def comment_pr(self, pr: str, body: str) -> None:
-        self.comments.append((pr, body))
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
 
 
 @functools.cache
@@ -165,7 +165,7 @@ def test_an_import_only_view_pr_is_labelled_by_the_merge_pass(tmp_path: Path) ->
     github = RenderingGitHub()
     shaped = _pass(github, tmp_path)  # type: ignore[arg-type]
     assert not shaped.get("needs_human")
-    assert github.labels == [("1762", (LIKENESS_LABEL,))]
+    assert github.labels == [("1762", LIKENESS_LABEL)]
     assert "identical" in github.comments[0][1]
     assert any("pull/1762/head:likeness-head" in call for call in github.git_calls)
     wanted = {f"{name}@{width}" for name in shots.SCREENS for width in shots.LIKENESS_WIDTHS}
