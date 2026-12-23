@@ -131,14 +131,14 @@ def test_the_modules_table_shows_the_new_measures(tmp_path: Path) -> None:
     assert base["A"].plain == "0.50"
     assert base["D"].plain == "0.50"
     assert base["SDP"].plain == "0"
-    assert base["noqa"].plain == "0"
+    assert base["off"].plain == "0"
 
 
 def test_a_module_row_without_sdp_or_noqa_shows_a_dash_not_zero() -> None:
     labels = [label for label, _, _ in quality_modules.COLUMNS]
     row = dict(zip(labels, quality_modules.cells({"module": "bare", "layer": "core"}), strict=True))
     assert row["SDP"].plain == quality_modules.NONE
-    assert row["noqa"].plain == quality_modules.NONE
+    assert row["off"].plain == quality_modules.NONE
 
 
 #: The terminal width the demo's Modules picture is drawn at.
@@ -170,10 +170,10 @@ def _header_line(doc: dict[str, Any], *keys: str) -> str:
     return asyncio.run(run())
 
 
-def test_the_modules_table_header_reads_noqa_in_full_at_150_columns(tmp_path: Path) -> None:
+def test_the_modules_table_header_reads_off_in_full_at_150_columns(tmp_path: Path) -> None:
     doc = _measure(tmp_path)
-    # Opened sorted on CC>10, and sorted on noqa itself, where the header carries its mark.
+    # Opened sorted on CC>10, and sorted on the switched-off rules, where the header carries its mark.
     for keys in ((), ("S",)):
         head = _header_line(doc, *keys)
         assert "CC max" in head
-        assert head.split()[-1].lstrip("▼▲") == "noqa"
+        assert head.split()[-1].lstrip("▼▲") == "off"
