@@ -259,11 +259,11 @@ def _draws_the_same(
 
     A PR that changes a project tab the comparison never renders keeps the
     hold, because its screens would look identical whatever it changed (issue
-    #3145).
+    #3145). A PR that changes only the picture code is compared (issue #3329).
     """
     paths = _changed_files(gateway, number)
     drawing = [path for path in paths if path == _UNREAD or draws_screen(path)]
-    tab = _UNREAD if _UNREAD in paths else likeness_screens.unrendered(paths)
+    tab = _UNREAD if _UNREAD in paths else likeness_screens.unrendered(paths, drawing)
     if tab is not None:
         _emit(record, "merge.likeness_not_rendered", {"pr": number, "file": tab})
         reason = likeness_screens.UNRENDERED_TEXT
