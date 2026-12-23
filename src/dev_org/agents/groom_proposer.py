@@ -43,6 +43,8 @@ if TYPE_CHECKING:
 
 #: How long one engine answer may take before the lane gives up on it.
 ASK_TIMEOUT_S = 600
+#: How much of an unreadable answer the failure quotes (issue #3534).
+ANSWER_QUOTE = 200
 
 _JSON_BLOCK = re.compile(r"```json\n(.*?)```", re.DOTALL)
 
@@ -155,14 +157,15 @@ def split_data(answer: str) -> dict[str, object]:
     """The JSON object of the engine's split answer; ValueError when it is not JSON.
 
     Anything but an object reads as a proposal without parts, which the
-    split steps refuse.
+    split steps refuse. The error quotes the answer's first 200 characters,
+    so ``backlog.groom_failed`` shows what the engine said (issue #3534).
     """
     match = _JSON_BLOCK.search(answer)
     text = match.group(1) if match else answer
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
-        msg = f"the engine's split proposal is not JSON: {error}"
+        msg = f"the engine's split proposal is not JSON: {error}; the answer began: {answer[:ANSWER_QUOTE]!r}"
         raise ValueError(msg) from error
     return data if isinstance(data, dict) else {}
 
