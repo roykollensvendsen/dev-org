@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
+from dev_org.core.sent_back import CONFLICT_EVENT, LIKENESS_EVENT, REVIEW_EVENT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
@@ -24,6 +25,15 @@ if TYPE_CHECKING:
 
 #: The ``delivery.ended`` reason when a ready pull request holds the branch.
 READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
+#: The send-backs that release a ready pull request: a change request, a red CI run
+#: (``core.ci_handback``'s events), which a ready PR sat on for three hours (issue #1593),
+#: and a conflict with main the merge pass handed to the engine (issue #1673): the
+#: delivery gives the conflict to the engine instead of stopping on the ready PR, so
+#: the pick no longer ends at once as issue #1550's did with PR #1633 (issue #1648).
+#: A person's ``likeness:no`` on a held view PR goes back the same way (issue #2191).
+READY_RELEASES = frozenset(
+    {REVIEW_EVENT, CONFLICT_EVENT, LIKENESS_EVENT, "ci.handback", "ci.handback_gave_up"}
+)
 #: Each ``(issue, pr, head)`` whose conflict was handed to the engine, kept for the
 #: process so a fresh loop run does not release it again (issue #1770).
 CONFLICTS_TRIED: set[tuple[str, str, str]] = set()
