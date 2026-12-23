@@ -15,7 +15,7 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge.conflict_end import conflicting_files
+from dev_org.core.conflict_end import conflicting_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
