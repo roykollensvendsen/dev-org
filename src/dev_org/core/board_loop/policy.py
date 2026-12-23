@@ -7,6 +7,7 @@ failing test, shared by the loop and its failure accounting (issue #1886).
 from __future__ import annotations
 
 from dev_org.core.already_on_main import ON_MAIN
+from dev_org.core.delivery_error import ENVIRONMENT_FAULT
 
 #: The failure reasons a retry can pass on the next try (t-GH-752): the
 #: engine's channel closed, the attempt ran out of time, the engine made no
@@ -23,7 +24,11 @@ TRANSIENT_FAILURE_REASONS = frozenset({"engine_closed", "timeout", "no_change", 
 #: reason — each try spends the attempt and fails the same way, so the fix
 #: is a corrected issue or a rule change, never another retry. The issue
 #: stays in ``_started``, so it is never picked again in this run.
-DETERMINISTIC_FAILURE_REASONS = frozenset({"message_table", "verify_failed", "already_started", ON_MAIN})
+#: A tool missing on this machine (issue #3230) parks too: the same machine
+#: would fail the same way, and the fault is the machine's, not the engine's.
+DETERMINISTIC_FAILURE_REASONS = frozenset(
+    {"message_table", "verify_failed", "already_started", ON_MAIN, ENVIRONMENT_FAULT}
+)
 
 #: How many looks a transient failure holds its issue before the retry may be
 #: picked again (t-GH-752). The 2026-12-12 night left a failed issue parked
