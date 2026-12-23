@@ -31,6 +31,8 @@ COLUMNS = (
     ("cov%", 5, "asc"),
     ("noqa", 5, "desc"),
 )
+#: Python's own word for a lint rule switched off, and the heading where no module has them counted.
+PYTHON_OFF, OFF = "noqa", "off"
 #: The view opens sorted on 'CC>10', as the demo does.
 SORT_ON = 3
 #: The sorted header's mark, by its order.
@@ -117,9 +119,19 @@ def rows(doc: dict[str, Any], on: int = SORT_ON) -> list[tuple[str, list[Text]]]
     return sorted(drawn, key=key)
 
 
-def header(index: int, on: int) -> Text:
-    """A column's header, marked ▼ or ▲ when the view is sorted on it."""
+def _counts_noqa(doc: dict[str, Any]) -> bool:
+    return any(m.get(PYTHON_OFF) is not None for m in doc.get("modules", []))
+
+
+def header(index: int, on: int, doc: dict[str, Any]) -> Text:
+    """A column's header, marked ▼ or ▲ when the view is sorted on it.
+
+    A project whose switched-off rules nobody counted, such as a Rust one,
+    reads "off" and not Python's "noqa" (issue #3269).
+    """
     label, _, order = COLUMNS[index]
+    if label == PYTHON_OFF and not _counts_noqa(doc):
+        label = OFF
     justify: Literal["left", "right"] = "left" if index < NAME_COLUMNS else "right"
     if index != on:
         return Text(label, justify=justify)
