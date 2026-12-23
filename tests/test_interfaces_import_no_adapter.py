@@ -36,7 +36,7 @@ COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
         "iteration.py",
         "merge_step_wiring.py",
         "node_work.py",
-        "quality.py",
+        "quality_wiring.py",
         "ready_check.py",
         "refill_wiring.py",
         "sandbox.py",

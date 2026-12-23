@@ -38,7 +38,7 @@ from dev_org.core.runner import _git as runner_git
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.agents.protocol import LanguageAdapter
+    from dev_org.core.adapter_contracts.language import LanguageAdapter
 
 #: The history file's name in the state folder: one JSON line per main commit.
 HISTORY_FILE = quality.HISTORY_FILE
