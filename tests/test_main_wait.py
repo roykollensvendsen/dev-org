@@ -45,6 +45,9 @@ class GitHub:
         green = MainRun("g" * 40, T0 + dt.timedelta(minutes=70), green=True, run_id="8")
         return [red, green] if self.main_green else [red]
 
+    def main_run_logs(self, run_id: str) -> list[str]:
+        return [f"FAILED {MAINS} - boom"] if run_id == "7" else []
+
     def main_merges(self) -> list[Merge]:
         return []
 
