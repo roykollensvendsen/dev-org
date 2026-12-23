@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from tests.narrow_records import IssueRecordsOnly
 
 from dev_org import cli, cli_view
 from dev_org.commands import doctor as doctor_module
@@ -36,6 +37,7 @@ from dev_org.redaction import redact_strict
 from dev_org.service import Entry, transcript_entries
 from dev_org.state.models import Attempt as dev_org_models_Attempt
 from dev_org.state.models import Event as dev_org_models_Event
+from dev_org.state.models import Task as dev_org_models_Task
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
@@ -1100,3 +1102,22 @@ def test_status_running_line_names_the_lane_agent_node_model_and_pr() -> None:
     assert "local" in line
     assert "engy/deepseek-v4-flash-0731" in line
     assert "PR #41" in line
+
+
+#: The real fact reader, which the story's fixture replaces in every other test.
+_REAL_FACTS = vars(show_gather)["_facts"]
+
+
+def test_the_facts_are_read_through_the_shown_records_alone() -> None:
+    """A double with only the issue, attempt and event records gives the attempt rows (issue #3466)."""
+    records = IssueRecordsOnly()
+    records.save_task(dev_org_models_Task(id="t-GH-13", organization_id="o", project_id="p", title="13"))
+    start = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
+    for name, status, minutes in (("a-1", "failed", 0), ("a-2", "running", 20)):
+        attempt = dev_org_models_Attempt(
+            id=name, task_id="t-GH-13", status=status, started_at=start + timedelta(minutes=minutes)
+        )
+        records.save_attempt(attempt)
+    facts = _REAL_FACTS(records, "13")
+    assert (facts.attempt_number, facts.failed) == (2, 1)
+    assert facts.attempts[-1].id == "a-2"

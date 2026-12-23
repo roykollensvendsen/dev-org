@@ -22,12 +22,14 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tests.narrow_records import StatusOnly
 
 from dev_org import cli, loop_control
 from dev_org.commands import next as next_cmd_module
 from dev_org.commands import status as status_module
 from dev_org.commands.status import gather
 from dev_org.core.board import BoardIssue
+from dev_org.state.models import Attempt, Task
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
 NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC).astimezone()
@@ -577,3 +579,20 @@ def test_lane_facts_when_the_log_cannot_be_read() -> None:
 
     store = SimpleNamespace(events_for_attempt=broken)
     assert _read_lane(store, SimpleNamespace(id="a-1")) == (True, None, None, None, None, None)
+
+
+def test_the_overview_reads_and_settles_through_the_status_records_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A double with only the status records sorts a live and a dead attempt (issue #3466)."""
+    records = StatusOnly()
+    for reader in ("_attempt_of", "_last_sign"):
+        monkeypatch.setattr(status_module, reader, vars(gather)[reader])
+    for number, age in (("13", timedelta(minutes=5)), ("15", timedelta(hours=2))):
+        records.save_task(Task(id=f"t-GH-{number}", organization_id="o", project_id="p", title=number))
+        attempt = Attempt(id=f"a-{number}", task_id=f"t-GH-{number}", status="running", started_at=NOW - age)
+        records.save_attempt(attempt)
+    issues = [_issue("13", "Live", labels=("ready",)), _issue("15", "Dead", labels=("ready",))]
+    blocks = vars(gather)["_classify"](issues, records, now=NOW)
+    assert [entry[0].external_id for entry in blocks["running"]] == ["13"]
+    assert records.attempts_for_task("t-GH-15")[0].status != "running"
