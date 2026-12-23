@@ -131,6 +131,22 @@ cannot be delivered. Its words name no provider trouble, such as a rate limit
 or a timeout. The delivery counts each attempt as failed and leaves the issue
 open.
 
+## Comparing runs
+
+Each finished run adds one line to `scenario-history.jsonl` in the state
+folder. The line holds the scenario's name, the commit dev-org ran from, when
+the run started, and each case's outcome with its three times. So a change
+meant to make the rig faster can be compared with the run before it.
+
+```console
+$ dev-org scenario run --history
+2026-12-23T10:00:00+00:00 synthetic at d17e747: easy merged 12s/40s/5s; ...
+```
+
+`--history --json` prints the same runs as one JSON list. An empty history
+says so and exits 0. A line that cannot be read is skipped with a warning
+that names its line number.
+
 ## Where the code is
 
 - `dev_org.core.scenario` reads and checks the file and runs the reset
@@ -138,6 +154,7 @@ open.
 - `dev_org.gateway.scenario_board` is the adapter that offers that contract
   through the `gh` command.
 - `dev_org.commands.scenario` is the command that joins the two.
+- `dev_org.core.scenario_history` writes and reads the kept runs.
 - `tests/test_scenario_reset.py` runs the reset against an in-memory
   stand-in board, and `tests/test_scenario_solutions.py` proves that a
   refused reset writes nothing.
