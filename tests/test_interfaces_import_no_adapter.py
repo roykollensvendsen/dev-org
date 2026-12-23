@@ -42,7 +42,6 @@ COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
         "sandbox.py",
         "scenario.py",
         "scenario_run.py",
-        "status/show_object.py",
         "stop_issue.py",
         "work.py",
     }
