@@ -47,6 +47,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - A new failure reason goes in `policy.py`, and a new value the loop remembers
   in `run_state.py`. `loop.py` is long: put code in the file that owns the decision.
 - Explain a new argument in the text of the `BoardLoop` class.
+- Give a new file its own line, with its job, under What is here: a test checks it.
 
 ## What it may use
 
