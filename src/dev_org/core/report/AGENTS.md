@@ -13,6 +13,8 @@ folder, apart from the report's own parts.
   but `defects.py`, so the folder has no import cycle.
 - `defects.py` - the specification defect record: one defect as GEN-R11
   names it and an iteration's `defects.json` (GEN-R10). Imports no sibling.
+- `proposals.py` - the round's proposals to change the specification and
+  the one issue and pull request that carry them (GEN-R9). Imports no sibling.
 - `totals.py` - one pass over the log into the delivery numbers.
 - `text.py` - the printed page, built only from the model.
 - `iteration_close.py` - closing an iteration: its gate, the report's
