@@ -28,7 +28,7 @@ from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.commands import health as health_mod
 from dev_org.commands import status as status_mod
-from dev_org.core import checks_handback, lifecycle
+from dev_org.core import checks_handback, issue_line, lifecycle
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery import (
@@ -3901,7 +3901,7 @@ def test_a_draft_body_with_failed_checks_passes_the_pr_body_check() -> None:
     check = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(check)
 
-    part_of = pr_body_module._part_of_line("GH-777")  # noqa: SLF001 - the line the rules read
+    part_of = issue_line.last_lines("GH-777", issue_line.NOT_FINISHED)
     assert any(check.ISSUE_LINE.match(line.strip()) for line in part_of.splitlines())
     checked = pr_body_module._checked_text(  # noqa: SLF001 - the part the rules read
         {
