@@ -157,8 +157,17 @@ def unfinished_checks(answer: JSON, required: frozenset[str]) -> list[str] | Non
         return None
     if isinstance(total, int) and total > len(runs):
         return None
-    done = {name for name, run in latest_runs(answer).items() if _text(run, "status") == "completed"}
+    done = {name for name, run in latest_runs(answer).items() if _finished(run)}
     return sorted(required - done)
+
+
+def _finished(run: dict[str, object]) -> bool:
+    """Whether a check run has finished: completed, or already carrying its conclusion.
+
+    GitHub can leave a run's status at ``in_progress`` after it concluded:
+    PR #3390's ``commits`` run passed in ten seconds and stayed so (issue #3525).
+    """
+    return _text(run, "status") == "completed" or bool(_text(run, "conclusion"))
 
 
 def required_check_names(protection: JSON) -> frozenset[str]:

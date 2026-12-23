@@ -155,6 +155,9 @@ def hung_runs(jobs: Sequence[Mapping[str, object]], now: datetime) -> list[str]:
 def _is_hung(job: Mapping[str, object], now: datetime) -> bool:
     if str(job.get("status") or "").lower() not in _UNFINISHED:
         return False
+    # GitHub can leave a concluded job marked in progress; it finished (issue #3525).
+    if job.get("conclusion"):
+        return False
     if _as_int(job.get("run_attempt")) >= _RERUN_ATTEMPT:
         return False
     # A job still queued has no start; its creation time counts instead (issue #3270).

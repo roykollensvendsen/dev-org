@@ -9,11 +9,14 @@ a stand-in GitHub that reports the failed jobs and records each rerun.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from dev_org.core.ci_rerun import classify_job, hung_runs, rerun_hung_checks
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.stall import watch as stall_watch
+from dev_org.gateway.github import shapes
 from dev_org.gateway.github.ci import GitHubCiMixin
+from dev_org.loop_wiring.stall_facts import with_stall_facts
 
 IMAGE_PULL_LOG = (
     "Initialize containers\n"
@@ -246,3 +249,56 @@ def test_the_queued_checks_of_pr_3255_are_restarted_before_the_stall_watch_names
         github, pr="3183", now=_STALLED_3255 - timedelta(minutes=10), record=lambda *_: None
     )
     assert github.restarted == ["501", "502"]
+
+
+#: Issue #3525: GitHub's answer for PR #3390's head at the stall, as read back with ``gh api``.
+#: The ``commits`` run concluded in ten seconds, yet its status stayed ``in_progress``.
+_HEAD_3390 = "f762440a20612468af7a38ae7e9257e5264bbf43"
+_STALLED_3390 = datetime.fromisoformat("2026-12-23T19:37:12.771894+00:00")
+_RUNS_3390: dict[str, object] = {
+    "total_count": 2,
+    "check_runs": [
+        {
+            "id": 158839724048,
+            "name": "commits",
+            "status": "in_progress",
+            "conclusion": "success",
+            "started_at": "2026-12-23T18:27:08Z",
+            "completed_at": "2026-12-23T18:27:18Z",
+        },
+        {
+            "name": "checks (3.14)",
+            "status": "completed",
+            "conclusion": "failure",
+            "started_at": "2026-12-23T18:30:48Z",
+        },
+    ],
+}
+
+
+class _Hub3390:
+    """GitHub's reads of PR #3390 at the stall, judged by the gateway's own readers."""
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        assert pr == "3390"
+        required = frozenset({"commits", "checks (3.14)"})
+        return {
+            "state": "blocked",
+            "failed_checks": shapes.failed_checks(_RUNS_3390, required),
+            "unfinished_checks": shapes.unfinished_checks(_RUNS_3390, required),
+        }
+
+    def check_conclusions(self, *, sha: str) -> dict[str, str]:
+        assert sha == _HEAD_3390
+        return {"commits": "success", "checks (3.14)": "failure"}
+
+
+def test_the_concluded_commits_check_of_pr_3390_is_not_named_unfinished() -> None:
+    snapshot = {"number": "3390", "head_sha": _HEAD_3390, "draft": False, "branch": "devorg/3390-x"}
+    facts = with_stall_facts([snapshot], cast("Any", _Hub3390()))
+    broken = stall_watch.broken_rules(facts, now=_STALLED_3390)
+
+    assert facts[0]["unfinished_checks"] == []
+    assert [b for b in broken if b.rule == stall_watch.CHECKS_UNFINISHED] == []
+    commits = {"name": "commits", "run_id": "51406649702", "status": "in_progress", "conclusion": "success"}
+    assert hung_runs([{**commits, "started_at": "2026-12-23T18:27:08Z"}], _STALLED_3390) == []
