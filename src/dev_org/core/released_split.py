@@ -18,6 +18,7 @@ journaled, never a reason the delivery fails.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -26,6 +27,7 @@ from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.lifecycle import AttemptOutcome
 
 _MARKER = re.compile(r"<!-- devorg:saved-tag (\S+) -->")
@@ -46,6 +48,23 @@ class ReleasedIssueGateway(Protocol):
     def add_issue_comment(self, external_id: str, body: str) -> None:
         """Write one comment on the issue."""
         ...
+
+
+def for_rework(issue: BoardIssue) -> BoardIssue:
+    """The issue as the pick sees it once its open PR was sent back (issue #3541).
+
+    On 23 December PR #3345 (issue #3303) and PR #3358 (issue #3181) were sent
+    back while their issues carried ``needs:split``, and #3303 had lost
+    ``ready``: the pick skipped both for eleven hours. A split holds only a
+    fresh delivery; the rework of an open PR goes on, so in the loop's view
+    ``needs:split`` comes off and a ``ready`` the loop took away stands again.
+    The open PR was delivered from the operator's ``ready``, so a restored one
+    counts as his; a ``ready`` someone else set keeps its doubt (DEL-R39). The
+    board itself is not changed.
+    """
+    restored = READY_LABEL not in issue.labels
+    labels = (issue.labels - {NEEDS_SPLIT_LABEL}) | {READY_LABEL}
+    return replace(issue, labels=labels, ready_by_operator=issue.ready_by_operator or restored)
 
 
 def unmet(outcome: AttemptOutcome) -> tuple[str, ...]:
