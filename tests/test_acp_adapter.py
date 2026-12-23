@@ -21,10 +21,17 @@ import asyncio
 import pathlib
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.agents.acp import OWNER_ENV, AcpAdapter, OpenCodeApcAdapter, process
+from dev_org.state.models import Event
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.state.store import EventStore
 
 
 def _fake_process() -> SimpleNamespace:
@@ -302,3 +309,55 @@ def test_an_adapter_with_no_work_folder_leaves_no_scratch_and_no_tmpdir() -> Non
     assert process.make_scratch(adapter.scratch_root, _task().id) is None
     env = adapter._engine_environment()  # noqa: SLF001
     assert "TMPDIR" not in env
+
+
+class _EventsOnly:
+    """A stand-in that offers only the events contract, never the whole record store."""
+
+    def __init__(self) -> None:
+        self.events: list[Event] = []
+
+    def append_event(self, event: Event) -> None:
+        self.events.append(event)
+
+    def all_events(self) -> list[Event]:
+        return list(self.events)
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        return [e for e in self.events if e.task_id == task_id]
+
+    def latest_seq(self) -> int:
+        return len(self.events)
+
+    def events_after(self, after_seq: int, *, limit: int) -> list[Event]:
+        return self.events[after_seq : after_seq + limit]
+
+    def events_for_attempt(self, attempt_id: str) -> list[Event]:
+        return [e for e in self.events if e.attempt_id == attempt_id]
+
+
+def _into(events: EventStore) -> Callable[[dict[str, object]], None]:
+    """The event callback the caller hands the adapter, writing into the events contract alone."""
+
+    def sink(record: dict[str, object]) -> None:
+        fields = {k: v for k, v in record.items() if k != "title"}
+        events.append_event(Event.model_validate({"id": f"e-{events.latest_seq() + 1}", **fields}))
+
+    return sink
+
+
+def test_the_session_facts_reach_a_stand_in_that_offers_only_the_events_contract(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The adapter records a started session through its callback alone (issue #3297).
+
+    The adapter is never handed a record store: what it observes goes to the
+    caller's callback, so a stand-in with only the events contract is enough.
+    """
+    events = _EventsOnly()
+    adapter = _adapter(event_sink=_into(events))
+    task = SimpleNamespace(id="t-GH-3297", title="Narrow", organization_id="o", project_id="p")
+    adapter._record_session(task, str(tmp_path), session_id="ses-1")  # type: ignore[arg-type]  # noqa: SLF001
+    assert [e.event_type for e in events.events_for_task("t-GH-3297")] == ["session.started"]
+    assert events.all_events()[0].payload["engine_session_id"] == "ses-1"
+    assert events.latest_seq() == 1
