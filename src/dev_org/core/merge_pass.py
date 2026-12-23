@@ -91,7 +91,8 @@ class StallWatch:
 
 
 #: The label a person adds once the terminal view's real shots were compared
-#: with the demo (issue #1235). dev-org only ever takes it off, never adds it.
+#: with the demo (issue #1235). dev-org adds it only when every screen draws the
+#: same as main's (issue #1789), and takes it off when the view changes again.
 LIKENESS_LABEL = "likeness:ok"
 
 #: The operator's own hold (GIT-R29); a PR carrying it keeps that hold's message.
@@ -254,50 +255,57 @@ def _approved(
 def _draws_the_same(
     gateway: object, number: str, record: Callable[[str, dict[str, object]], None] | None
 ) -> bool:
-    """Label a PR whose screens equal main's and say so; comment both pictures when they differ.
+    """Label a PR whose screens equal main's; on any other PR, comment which screens to compare.
 
     A PR that changes a project tab the comparison never renders keeps the
-    hold, because its screens would look identical whatever it changed (issue #3145).
+    hold, because its screens would look identical whatever it changed (issue
+    #3145).
     """
-    tab = _unrendered_file(gateway, number)
+    paths = _changed_files(gateway, number)
+    drawing = [path for path in paths if path == _UNREAD or draws_screen(path)]
+    tab = _UNREAD if _UNREAD in paths else likeness_screens.unrendered(paths)
     if tab is not None:
         _emit(record, "merge.likeness_not_rendered", {"pr": number, "file": tab})
-        _call(gateway, "comment_pr", number, f"{likeness_screens.UNRENDERED_TEXT} ({tab}).")
+        reason = likeness_screens.UNRENDERED_TEXT
+        _comment(gateway, number, likeness_screens.wait_comment(reason, tab, drawing))
         return False
     outcome = likeness_screens.compare(gateway, number)
     if outcome is None:
+        reason = likeness_screens.NOT_COMPARED_TEXT
+        _comment(gateway, number, likeness_screens.wait_comment(reason, drawing[0], drawing))
         return False
     same, comment = outcome
-    if same:
-        _call(gateway, "add_pr_labels", number, (LIKENESS_LABEL,))
-        _emit(record, "merge.likeness_same_screens", {"pr": number})
-    _call(gateway, "comment_pr", number, comment)
-    return same
+    if not same:
+        _comment(gateway, number, comment)
+        return False
+    _emit(record, "merge.likeness_same_screens", {"pr": number})
+    # Without the label the next pass compares again, so only a labelled PR gets the comment.
+    if _call(gateway, "add_issue_label", number, LIKENESS_LABEL):
+        _comment(gateway, number, comment)
+    return True
 
 
-def _unrendered_file(gateway: object, number: str) -> str | None:
-    """The first changed file the screen comparison does not render; an unreadable diff counts as one."""
+def _comment(gateway: object, number: str, body: str) -> None:
+    """Write one comment on the PR, by the name the real GitHub adapter gives it."""
+    _call(gateway, "add_issue_comment", number, body)
+
+
+def _changed_files(gateway: object, number: str) -> list[str]:
+    """The PR's changed files; :data:`_UNREAD` alone when they cannot be read, so the PR is held."""
     reader = getattr(gateway, "pr_files", None)
     if not callable(reader):
-        return None
+        return []
     try:
-        paths = reader(pr=number)
-    except RuntimeError, OSError, ValueError:  # fail closed, as _drawing_file does
-        return _UNREAD
-    return likeness_screens.unrendered([str(path) for path in _as_list(paths)])
+        return [str(path) for path in _as_list(reader(pr=number))]
+    except (RuntimeError, OSError, ValueError) as error:  # fail closed: an unread diff may change the view
+        _LOG.warning("changed files of PR #%s unreadable: %s", number, error)
+        return [_UNREAD]
 
 
 def _drawing_file(gateway: object, number: str) -> str | None:
     """The first changed file that draws a screen, or None; an unreadable diff holds."""
-    reader = getattr(gateway, "pr_files", None)
-    if not callable(reader):
-        return None
-    try:
-        paths = reader(pr=number)
-    except (RuntimeError, OSError, ValueError) as error:  # fail closed: an unread diff may change the view
-        _LOG.warning("changed files of PR #%s unreadable: %s", number, error)
-        return _UNREAD
-    return next((str(path) for path in _as_list(paths) if draws_screen(str(path))), None)
+    paths = _changed_files(gateway, number)
+    return next((path for path in paths if path == _UNREAD or draws_screen(path)), None)
 
 
 def waiting_text(reason: str, snapshots: Sequence[Mapping[str, object]]) -> str:
@@ -351,15 +359,17 @@ def _view_part(name: str, change: Mapping[str, object]) -> str:
     return f"{name}\0{change.get('status') or ''}\0{body}"
 
 
-def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
-    """Call an optional gateway operation; a failure is logged, never raised."""
+def _call(gateway: object, name: str, *args: object, **kwargs: object) -> bool:
+    """Call an optional gateway operation, and say whether it worked; a failure is logged, never raised."""
     method = getattr(gateway, name, None)
     if not callable(method):
-        return
+        return False
     try:
         method(*args, **kwargs)
     except (RuntimeError, OSError, ValueError) as error:  # the hold stands when GitHub refuses
         _LOG.warning("%s failed: %s", name, error)
+        return False
+    return True
 
 
 def _emit(

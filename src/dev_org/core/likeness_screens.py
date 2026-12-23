@@ -6,6 +6,9 @@ text of each screen rendered on main and on the PR head. Identical screens
 earn the label from dev-org with a comment saying so; differing screens keep
 the hold, and the comment shows both pictures. The core only compares text:
 how the screens are rendered is the caller's job.
+
+On 23.12 PR #3290 waited two hours, unasked (issue #3329). Every hold now gets
+a comment naming the screens to look at.
 """
 
 from __future__ import annotations
@@ -18,6 +21,30 @@ _LOG = logging.getLogger(__name__)
 SAME_TEXT = "dev-org rendered every screen on main and on this PR's head, and they are identical"
 DIFFER_TEXT = "These screens differ from main's, so this PR waits for a person's likeness check"
 
+#: The hidden first line that marks a comment as dev-org's own, so a later
+#: ``likeness:no`` never sends it back as the person's words.
+OWN_MARK = "<!-- dev-org:likeness-wait -->"
+_ANSWER_TEXT = (
+    "Compare them with the demo, then set the label `likeness:ok`, or `likeness:no` with a comment "
+    "saying what to change."
+)
+#: GitHub refuses a comment over 65,536 characters; a longer one names the screens without their text.
+_COMMENT_LIMIT = 60_000
+
+#: The screens a person can be asked to compare, named as the PR's pictures are.
+VIEW_SCREENS = ("org", "places", "needs", "follow", "moves", "versions")
+PROJECT_TABS = ("tab-quality", "tab-stats", "tab-upkeep")
+
+#: Files that draw one known part of the view; any other file may draw every screen.
+_DRAWN_BY = (
+    ("src/dev_org/tui/quality", ("tab-quality",)),
+    ("src/dev_org/tui/stats", ("tab-stats",)),
+    ("src/dev_org/tui/upkeep.py", ("tab-upkeep",)),
+    ("src/dev_org/tui/project_parts.py", PROJECT_TABS),
+    ("src/dev_org/tui/shots_", PROJECT_TABS),
+    ("docs/design/tui-demo/shots/real/project-", PROJECT_TABS),
+    ("docs/design/tui-demo/shots/real/stats-", ("tab-stats",)),
+)
 
 #: Files that draw or record a project tab (Quality and its views, Stats, Upkeep).
 #: The comparison renders only the organisation screens, so a change to one of
@@ -36,11 +63,29 @@ _UNRENDERED = (
 )
 
 UNRENDERED_TEXT = "This PR changes a project tab the screen comparison never renders, so a person checks it"
+NOT_COMPARED_TEXT = "dev-org could not draw this PR's screens beside main's, so a person checks them"
 
 
 def unrendered(paths: Sequence[str]) -> str | None:
     """The first changed file that draws a screen the comparison never renders, or None."""
     return next((path for path in paths if path.startswith(_UNRENDERED)), None)
+
+
+def screens_of(drawing: Sequence[str]) -> list[str]:
+    """The screens the changed drawing files may alter, in the order the view shows them."""
+    named = {screen for path in drawing for screen in _screens_drawn_by(path)}
+    return [screen for screen in (*VIEW_SCREENS, *PROJECT_TABS) if screen in named]
+
+
+def _screens_drawn_by(path: str) -> tuple[str, ...]:
+    every = (*VIEW_SCREENS, *PROJECT_TABS)
+    return next((screens for prefix, screens in _DRAWN_BY if path.startswith(prefix)), every)
+
+
+def wait_comment(reason: str, file: str, drawing: Sequence[str]) -> str:
+    """The comment on a PR held without a comparison: why, and which screens to compare."""
+    screens = ", ".join(screens_of(drawing))
+    return f"{OWN_MARK}\n{reason} ({file}).\n\nScreens to compare: {screens}. {_ANSWER_TEXT}"
 
 
 def compare(gateway: object, number: str) -> tuple[bool, str] | None:
@@ -57,7 +102,7 @@ def compare(gateway: object, number: str) -> tuple[bool, str] | None:
     if main is None or head is None or not main:
         return None
     if main == head:
-        return True, f"{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed."
+        return True, f"{OWN_MARK}\n{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed."
     return False, _differ_comment(main, head)
 
 
@@ -71,10 +116,14 @@ def _side(shots: object, name: str) -> dict[str, str] | None:
 
 
 def _differ_comment(main: Mapping[str, str], head: Mapping[str, str]) -> str:
-    parts = [f"{DIFFER_TEXT}:"]
-    for screen in sorted(set(main) | set(head)):
-        before, after = main.get(screen, ""), head.get(screen, "")
-        if before == after:
-            continue
-        parts.append(f"\n### {screen}\n\nmain:\n\n```\n{before}\n```\n\nthis PR:\n\n```\n{after}\n```")
-    return "\n".join(parts)
+    changed = [name for name in sorted(set(main) | set(head)) if main.get(name, "") != head.get(name, "")]
+    opening = f"{OWN_MARK}\n{DIFFER_TEXT}: {', '.join(changed)}. {_ANSWER_TEXT}"
+    pictures = [_both_sides(name, main.get(name, ""), head.get(name, "")) for name in changed]
+    whole = "\n".join([opening, *pictures])
+    if len(whole) > _COMMENT_LIMIT:
+        return f"{opening}\n\nTheir text is too long to show here."
+    return whole
+
+
+def _both_sides(screen: str, before: str, after: str) -> str:
+    return f"\n### {screen}\n\nmain:\n\n```\n{before}\n```\n\nthis PR:\n\n```\n{after}\n```"
