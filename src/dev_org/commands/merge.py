@@ -17,6 +17,7 @@ from dev_org.core.merge import (
 from dev_org.core.merge_pass import hold_for_likeness, waiting_text
 from dev_org.core.pr_risk import PrFileTexts, risk_facts
 from dev_org.core.protected_paths import any_protected
+from dev_org.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     import argparse
@@ -56,9 +57,9 @@ def merge(args: argparse.Namespace) -> int:
         state.armed_pr = None
         store.save(state)
         disarmed: list[str] = []
-        adapter = service.merge_adapter(repo)
+        adapter = merge_gateway.merge_adapter(repo)
         if adapter is not None:
-            merge_service = MergeService(gateway=service.merge_gateway(adapter), store=store)
+            merge_service = MergeService(gateway=merge_gateway.merge_gateway(adapter), store=store)
             try:
                 disarmed = merge_service.disable()
             except Exception as error:  # noqa: BLE001 - the off switch still worked
@@ -169,7 +170,7 @@ def _merge_status_line(state: MergeState) -> str:
 def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
     """Run one merge pass against the live repository."""
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
-    adapter = service.merge_adapter(repo)
+    adapter = merge_gateway.merge_adapter(repo)
     if adapter is None:
         if not quiet:
             raise unreachable(
@@ -180,7 +181,7 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
         return 1
     store = _merge_state_store(args)
     merge_service = MergeService(
-        gateway=service.merge_gateway(adapter),
+        gateway=merge_gateway.merge_gateway(adapter),
         store=store,
         on_event=_merge_event_sink(),
     )
