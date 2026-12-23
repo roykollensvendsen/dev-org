@@ -461,12 +461,21 @@ def _red_payload(red: RedRun) -> dict[str, object]:
     }
 
 
+def _brief(log: str) -> str:
+    """The failed tests, then the log's tail, whose last lines may hold only teardown (issue #3483)."""
+    tail = log_tail(log)
+    if not tail:
+        return "(GitHub gave no log for this job.)"
+    tests = "".join(f"- `{name}`\n" for name in failing_tests(log))
+    named = f"Failed tests:\n{tests}\n" if tests else ""
+    return f"{named}```\n{tail}\n```"
+
+
 def _sent(red: RedRun, event: str, lead: str) -> SentBack:
-    tail = log_tail(red.log)
     review = Review(
         state="CI_FAILED",
         submitted_at="",
-        body=f"```\n{tail}\n```" if tail else "(GitHub gave no log for this job.)",
+        body=_brief(red.log),
         author=red.check,
         review_id=f"ci-{red.head_sha}-{red.run_id}",
     )

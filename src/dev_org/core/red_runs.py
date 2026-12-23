@@ -36,24 +36,43 @@ class RedRun:
 def red_run(
     *, pr: str, head_sha: str, jobs: Iterable[Mapping[str, object]], in_progress: bool
 ) -> RedRun | None:
-    """The first failed job on the PR's current head, or None.
+    """The first failed required job on the PR's current head, or None.
 
     A run still in progress may yet turn green or be replaced, and a failed
     job on an older commit was answered by the newer push, so both give None.
+
+    A job marked ``required: False`` never makes a red run on its own, but its
+    log comes first in the red run's log (issue #3483): CI's required gate
+    ``checks (3.14)`` only says a test group failed, and the group's own job
+    names the failed test. On 23 December PR #3447 went back to its engine
+    with the gate's log alone, so the engine had no test to fix.
     """
     if in_progress or not head_sha:
         return None
-    for job in jobs:
-        if _text(job, "head_sha") == head_sha:
-            return RedRun(
-                pr=pr,
-                check=_text(job, "name"),
-                run_id=_text(job, "run_id") or _text(job, "job_id"),
-                head_sha=head_sha,
-                log=_text(job, "log"),
-                attempt=_text(job, "run_attempt"),
-            )
-    return None
+    on_head = [job for job in jobs if _text(job, "head_sha") == head_sha]
+    gates = [job for job in on_head if _required(job)]
+    if not gates:
+        return None
+    gate = gates[0]
+    return RedRun(
+        pr=pr,
+        check=_text(gate, "name"),
+        run_id=_text(gate, "run_id") or _text(gate, "job_id"),
+        head_sha=head_sha,
+        log=_joined_log(gate, on_head),
+        attempt=_text(gate, "run_attempt"),
+    )
+
+
+def _joined_log(gate: Mapping[str, object], on_head: Iterable[Mapping[str, object]]) -> str:
+    """The logs of the failed jobs no rule requires, then the gate's own log."""
+    logs = [_text(job, "log") for job in on_head if not _required(job)] + [_text(gate, "log")]
+    return "\n".join(filter(None, logs))
+
+
+def _required(job: Mapping[str, object]) -> bool:
+    """Whether a failed job counts as a red required check; only ``required: False`` says no."""
+    return job.get("required") is not False
 
 
 def _text(job: Mapping[str, object], field: str) -> str:
