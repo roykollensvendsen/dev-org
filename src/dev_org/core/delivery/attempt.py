@@ -30,6 +30,7 @@ from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_d
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import endings, history_rewrite, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
+from dev_org.core.delivery.check_clock import checks_deadline
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
@@ -257,6 +258,8 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             external_id=run.external_id,
             try_it=try_command(run.issue_text),
             attempt_id=attempt.id,
+            # Past 20 of 30 minutes no local check starts; CI runs it (issue #3211).
+            deadline=checks_deadline(run.started, self.engine_budget_s),
         )
         first = verify()
         now = time.monotonic()
