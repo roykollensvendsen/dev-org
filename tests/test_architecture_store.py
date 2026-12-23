@@ -1,4 +1,4 @@
-"""The count of files taking the whole record store only goes down (issue #3247, epic #2917).
+"""The count of files taking the whole record store only goes down (issue #3247, issue #3296, epic #2917).
 
 The quality measure lists, in the ``whole_store`` field of the system record
 (issue #3095), every file outside the store and the files that join dev-org's
@@ -6,6 +6,7 @@ parts together that takes ``Store``, the contract for every kind of record.
 This guard reads that same measure: a file the measure finds that is not on
 ``ALLOWED`` is refused with its file and line, and an entry on ``ALLOWED``
 that no longer takes the whole store is refused too, so the list only shrinks.
+``tests/test_architecture.py`` runs both checks against the real source tree.
 
 Today the measure finds no holder at all, so ``ALLOWED`` is empty; the stricter
 guard in ``tests/test_architecture_store_contracts.py`` keeps it so.
@@ -23,7 +24,10 @@ from dev_org.core.quality import history
 if TYPE_CHECKING:
     import pathlib
 
+__all__ = ["ALLOWED", "SRC", "new_holders", "stale_entries"]
+
 #: The files still allowed to take the whole ``Store``, as the measure found them.
+#: Each slice that narrows one of them removes its row in the same pull request.
 ALLOWED: tuple[str, ...] = ()
 
 
@@ -35,7 +39,7 @@ def _measured(src: pathlib.Path) -> list[str]:
     return found
 
 
-def _new_holders(src: pathlib.Path, allowed: tuple[str, ...]) -> list[str]:
+def new_holders(src: pathlib.Path, allowed: tuple[str, ...]) -> list[str]:
     """One refusal for each holder the measure finds that is not on the allowed list."""
     refused = [name for name in _measured(src) if name not in allowed]
     return [_refusal(src, name) for name in refused]
@@ -49,7 +53,7 @@ def _refusal(src: pathlib.Path, name: str) -> str:
     )
 
 
-def _stale_entries(src: pathlib.Path, allowed: tuple[str, ...]) -> list[str]:
+def stale_entries(src: pathlib.Path, allowed: tuple[str, ...]) -> list[str]:
     """The allowed entries the measure no longer finds, which must leave the list."""
     found = set(_measured(src))
     return [name for name in allowed if name not in found]
@@ -70,11 +74,21 @@ def test_a_new_whole_store_holder_is_refused(tmp_path: pathlib.Path) -> None:
     _write(tmp_path, "state/inner.py", "from dev_org.state.store import Store\n")
     _write(tmp_path, "service.py", "from dev_org.state.store import Store\n")
 
-    (refusal,) = _new_holders(tmp_path, allowed=("core/old.py",))
+    (refusal,) = new_holders(tmp_path, allowed=("core/old.py",))
     assert refusal.startswith("core/new.py:3 takes the whole Store")
     for contract in ("TaskStore", "AttemptStore", "EventStore"):
         assert contract in refusal
-    assert not _new_holders(SRC, ALLOWED), "; ".join(_new_holders(SRC, ALLOWED))
+
+
+def test_a_made_up_module_taking_only_small_contracts_is_accepted(tmp_path: pathlib.Path) -> None:
+    tmp_path = tmp_path / "dev_org"
+    source = "from dev_org.state.store import AttemptStore, EventStore, TaskStore\n"
+    _write(tmp_path, "core/made_up.py", source)
+
+    assert new_holders(tmp_path, allowed=()) == []
+    _write(tmp_path, "core/made_up.py", source + "from dev_org.state.store import Store\n")
+    (refusal,) = new_holders(tmp_path, allowed=())
+    assert refusal.startswith("core/made_up.py:2 takes the whole Store and is not on the allowed list")
 
 
 def test_the_allowed_list_names_only_real_holders(tmp_path: pathlib.Path) -> None:
@@ -82,9 +96,8 @@ def test_the_allowed_list_names_only_real_holders(tmp_path: pathlib.Path) -> Non
     _write(tmp_path, "core/held.py", "from dev_org.state import Store\n")
     _write(tmp_path, "core/narrowed.py", "from dev_org.state.store import TaskStore\n")
 
-    assert _stale_entries(tmp_path, ("core/held.py", "core/narrowed.py")) == ["core/narrowed.py"]
+    assert stale_entries(tmp_path, ("core/held.py", "core/narrowed.py")) == ["core/narrowed.py"]
     assert list(ALLOWED) == sorted(ALLOWED)
-    assert not _stale_entries(SRC, ALLOWED), "these no longer take the whole Store; drop them from ALLOWED"
 
 
 def test_a_type_checking_import_counts_as_a_holder(tmp_path: pathlib.Path) -> None:
@@ -95,5 +108,5 @@ def test_a_type_checking_import_counts_as_a_holder(tmp_path: pathlib.Path) -> No
     _write(tmp_path, "core/typed.py", source)
 
     assert _measured(tmp_path) == ["core/typed.py"]
-    (refusal,) = _new_holders(tmp_path, allowed=())
+    (refusal,) = new_holders(tmp_path, allowed=())
     assert refusal.startswith("core/typed.py:4 takes the whole Store")
