@@ -87,21 +87,34 @@ CARGO_RULE: Final = (
 CARGO_CACHE_RULE: Final = "Never stage cargo's build folder, `target`."
 
 
+def _dev_org_only_rules() -> tuple[str, ...]:
+    """The rules that name dev-org's own tests and folders (issue #3155).
+
+    A Rust project has no ``tests/test_quality_ratchet.py`` and no
+    ``src/dev_org`` layer order, so its engine is never told to run them.
+    """
+    return (GROWTH_RULE, GUIDE_RULE, LAYER_RULE, COMPLEXITY_RULE)
+
+
 def for_folder(directive: str, folder: str | None) -> str:
     """The directive told in the tools of the project in ``folder``.
 
     A Rust project, as :func:`is_rust_project` decides, gets :data:`CARGO_RULE`
     in place of the Python rule, cargo's build folder in place of the Python
-    caches, and :data:`CARGO_EVIDENCE_RULE` in place of the pytest evidence;
-    any other folder keeps the directive word for word.
+    caches, and :data:`CARGO_EVIDENCE_RULE` in place of the pytest evidence,
+    and loses the rules that name dev-org's own tests; any other folder keeps
+    the directive word for word.
     """
     if folder is None or not is_rust_project(pathlib.Path(folder)):
         return directive
-    return (
+    brief = (
         directive.replace(PYTHON_ENV_RULE, CARGO_RULE)
         .replace(CACHE_RULE, CARGO_CACHE_RULE)
         .replace(EVIDENCE_RULE, CARGO_EVIDENCE_RULE)
     )
+    for rule in _dev_org_only_rules():
+        brief = brief.replace(rule + " ", "").replace(rule, "")
+    return brief
 
 
 #: On 16 December Claude Code ended its sessions after one step with most of the
