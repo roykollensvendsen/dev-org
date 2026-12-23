@@ -618,3 +618,39 @@ def test_a_restarted_loop_still_gives_up_after_the_turns_are_spent() -> None:
     third = after(issue)
     assert third is not None
     assert third.event == GAVE_UP_EVENT
+
+
+# Issue #3503: PR #3457 failed `checks (3.14)` again after its rerun on head f293f41e, and
+# red-ready-pr stalled at 18.23 UTC. Its engine pushed head b3ae5abb at 18.24, whose checks
+# were red again by 18.28. A pass that missed the four running minutes kept the old stall.
+_NEW_HEAD_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_new_head.jsonl"
+_OLD_HEAD, _NEW_HEAD = "f293f41e125b86e18788e3f6ef8b3bad4d21f229", "b3ae5abb0699faed55177a9a203dcd48cf51ea3c"
+
+
+def _red_on(head: str) -> list[dict[str, object]]:
+    """PR #3457 as the merge pass saw it: ready, red on ``head``."""
+    return [{**_trace_snapshot("3457"), "head_sha": head}]
+
+
+def test_trace_3503_a_new_red_head_closes_pr_3457s_stall_and_waits_afresh(tmp_path: Path) -> None:
+    """Replay: a new red head closes the old head's stall, and the new red waits its own limit."""
+    stall = json.loads(_NEW_HEAD_TRACE.read_text(encoding="utf-8"))
+    assert (stall["payload"]["rule"], stall["payload"]["subject"]) == ("red-ready-pr", "PR #3457")
+    stalled_at = datetime.fromisoformat(stall["occurred_at"])
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def look(head: str, now: datetime) -> None:
+        broken = stall_watch.red_ready_prs(_red_on(head))
+        stall_watch.tend(broken, now, "pass", lambda e, p: events.append((e, p)), tmp_path / "s")
+
+    red_since = stalled_at - timedelta(seconds=stall["payload"]["age_seconds"])
+    for minute in range(0, 40, 5):
+        look(_OLD_HEAD, red_since + timedelta(minutes=minute))
+    assert [p["subject"] for e, p in events if e == "flow.stalled"] == ["PR #3457"]
+    look(_NEW_HEAD, stalled_at + timedelta(minutes=6))  # no pass saw the new head's checks run
+    seen = [(e, p.get("subject")) for e, p in events]
+    assert seen[-1] == ("flow.unstalled", "PR #3457")
+    look(_NEW_HEAD, stalled_at + timedelta(minutes=20))
+    assert [e for e, _p in events].count("flow.stalled") == 1  # the new red is not yet 30 minutes old
+    look(_NEW_HEAD, stalled_at + timedelta(minutes=37))
+    assert [e for e, _p in events].count("flow.stalled") == 2
