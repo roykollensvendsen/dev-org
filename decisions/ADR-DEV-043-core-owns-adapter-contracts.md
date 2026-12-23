@@ -16,9 +16,10 @@ An adapter is the code that talks to one outside thing, such as one engine or
 GitHub. A contract states what the core needs from every adapter of a kind.
 
 ADR-DEV-012 lets the core import contracts and never a concrete adapter. The
-contracts themselves sit beside the adapters, in `agents/` and `gateway/`. So
-the core still imports the adapter layers, and the owner of an adapter folder
-also owns what the core may ask for.
+contracts themselves sit beside the adapters, in three modules:
+`dev_org.agents.protocol`, `dev_org.gateway.protocol` and
+`dev_org.gateway.scenario_contract`. So the core still imports the adapter
+layers, and the owner of an adapter folder also owns what the core may ask for.
 
 Epic #3322 turns this round: the core defines the contracts, adapters fit
 them, and the core imports no adapter layer.
@@ -51,7 +52,8 @@ part (`core-common` in the quality profile), which is ranked below them.
 
 The core owns the contracts adapters fulfil. They live in
 `src/dev_org/core/adapter_contracts/`, one file per contract. The quality
-profile places that folder in `core-common`.
+profile places that folder in `core-common`, which ranks below the adapters. An
+adapter reads these contracts too, so from there no import points upward.
 
 - A contract the core calls is defined in the core, and adapters import it from
   there.
@@ -83,7 +85,7 @@ the program, as described below.
 
 1. The code moves unchanged to its new home.
 2. The old module becomes a re-export: it only imports the names from the new
-   home. It stays for one release, so other importers can follow later.
+   home. It stays until its last reader has moved, and is then removed.
 3. Every core import of a moved name that runs when the program loads changes
    in the same step. An import used only for type checking may follow in a
    later slice, when the step would otherwise pass eight files.
@@ -126,7 +128,8 @@ fulfils, so neither goes to the new folder. Issue #3325 settles both this way:
   trial `dev_org.agents.protocol` went from about 0.06 to 0.7 seconds. The
   command line loads the core already, so its commands do not pay this. A
   small program that needs only a contract does.
-- **What gets worse:** for one release each contract has two addresses.
+- **What gets worse:** until its last reader has moved, a contract has two
+  addresses.
 - **What gets worse:** adapters depend on a folder inside the core, so only a
   test, and no longer the folder layout, keeps them out of the rest.
 - Reversing this costs the same four moves again.
