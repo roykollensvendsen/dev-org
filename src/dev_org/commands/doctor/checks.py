@@ -18,7 +18,7 @@ import subprocess
 
 from dev_org import checkout_staleness, hub_facts, loop_control, profile, service
 from dev_org.core import delivery as delivery_core
-from dev_org.core import hub_checks, keep
+from dev_org.core import hub_checks, keep, machine_door
 from dev_org.core import processes as proc
 from dev_org.core import tmux as tmux_core
 from dev_org.state import forms, generations
@@ -273,18 +273,25 @@ def _check_clone() -> Row:
     return Row("clone", "ok", f"dev-org's own clone of {REPO}, up to date")
 
 
-def _check_engine() -> Row:
-    """The engine: installed, and the version it names itself."""
-    engine = shutil.which("opencode")
-    if engine is None:
+class _LocalMachine:
+    """The machine the doctor runs on, as the core's machine door asks it."""
+
+    def find(self, program: str) -> str | None:
+        return shutil.which(program)
+
+    def ask(self, args: list[str]) -> machine_door.Answer | None:
+        probe = _run(args)
+        return None if probe is None else machine_door.Answer(probe.returncode, probe.stdout)
+
+
+def _check_engine(machine: machine_door.Machine | None = None) -> Row:
+    """The engine: installed, and the version it names itself, read through the core's door."""
+    fact = machine_door.engine(machine or _LocalMachine())
+    if not fact.installed:
         return Row("engine", "MISSING", "opencode is not installed", fix="install the opencode engine")
-    probe = _run([engine, "--version"])
-    version = ""
-    if probe is not None and probe.returncode == 0 and probe.stdout.strip():
-        version = probe.stdout.strip().splitlines()[0]
-    if version:
+    if fact.version:
         # The engine names itself; the row says it once, as it says it.
-        return Row("engine", "ok", version)
+        return Row("engine", "ok", fact.version)
     return Row("engine", "ok", "opencode is installed")
 
 
