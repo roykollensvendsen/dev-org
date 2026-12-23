@@ -39,7 +39,7 @@ from dev_org.commands import (
     upgrade,
 )
 from dev_org.commands.already_on_main import already_on_main
-from dev_org.commands.groom_apply import standing_applier
+from dev_org.commands.groom_apply import holder, standing_applier
 from dev_org.core import (
     loop_handover,
     ready_on_ci_round,
@@ -63,6 +63,7 @@ from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.flow import rate as flow_rate
+from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.quality.deliveries import read_trace
@@ -626,6 +627,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
         return proposer[0](need)
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
+    # Two failed proposals hand the issue to a person (issue #3534).
+    propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
     return propose
 
 

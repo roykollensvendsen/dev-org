@@ -26,10 +26,13 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
+
+if TYPE_CHECKING:
+    from dev_org.core.groom_hold import FailedProposals
 
 GROOM_MARKER = "<!-- devorg:groom -->"
 SPLIT_REASON = "it must be split first"
@@ -231,15 +234,21 @@ def groom_idle_lane(
 
 
 def serve_groom_needs(
-    issues: Sequence[BoardIssue], propose: Propose, emit: Emit, apply: Apply | None = None
+    issues: Sequence[BoardIssue],
+    propose: Propose,
+    emit: Emit,
+    apply: Apply | None = None,
+    failures: FailedProposals | None = None,
 ) -> GroomNeed | None:
     """Walk the groom needs in order and propose the first one not yet proposed.
 
     The caller has already decided the lane may groom (issue #1836): the walk
-    itself never asks again whether an issue is eligible.
+    itself never asks again whether an issue is eligible. With ``failures``,
+    an issue whose proposal failed twice is handed to a person and passed
+    over, so the next pass reaches the issue behind it (issue #3534).
     """
     skipped = held_back_candidates(issues)
-    for need in groom_needs(issues):
+    for need in _open_needs(issues, failures):
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
         try:
             wrote = propose(need)
@@ -250,8 +259,9 @@ def serve_groom_needs(
             emit("backlog.groom_refused", {**named, "kind": need.kind, "reasons": list(refused.reasons)})
             return None
         except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
-            emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
+            _failed(need, named, str(error), emit, failures)
             return None
+        _forget(need, failures)
         if not wrote and _carried(need, propose, apply, emit):
             return need
         if not wrote:
@@ -265,6 +275,26 @@ def serve_groom_needs(
     if skipped:
         emit("backlog.groom_skipped", {"candidates": skipped})
     return None
+
+
+def _failed(
+    need: GroomNeed, named: dict[str, object], error: str, emit: Emit, failures: FailedProposals | None
+) -> None:
+    """Journal a failed proposal, and count it towards handing the issue to a person."""
+    emit("backlog.groom_failed", {**named, "kind": need.kind, "error": error})
+    if failures is not None:
+        failures.failed(need, error, emit)
+
+
+def _forget(need: GroomNeed, failures: FailedProposals | None) -> None:
+    if failures is not None:
+        failures.succeeded(need)
+
+
+def _open_needs(issues: Sequence[BoardIssue], failures: FailedProposals | None) -> list[GroomNeed]:
+    """The groom needs in order, without the issues already handed to a person."""
+    needs = groom_needs(issues)
+    return needs if failures is None else [need for need in needs if not failures.is_held(need)]
 
 
 def _carried(need: GroomNeed, propose: Propose, apply: Apply | None, emit: Emit) -> bool:

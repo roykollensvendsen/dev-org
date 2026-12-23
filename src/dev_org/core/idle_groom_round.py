@@ -48,8 +48,10 @@ def groom_after_empty_look(
     if reason or propose is None:
         emit("backlog.groom_skipped", {"reason": reason or NO_STEP})
         return None
-    # The caller's step may also carry a standing proposal out (issue #2147).
-    return serve_groom_needs(candidates, propose, emit, getattr(propose, "apply", None))
+    # The caller's step may also carry a standing proposal out (issue #2147),
+    # and count failed proposals to hand an issue to a person (issue #3534).
+    apply = getattr(propose, "apply", None)
+    return serve_groom_needs(candidates, propose, emit, apply, getattr(propose, "failures", None))
 
 
 def _why_not(candidates: Sequence[BoardIssue], propose: Propose | None, *, lane_free: bool) -> str:

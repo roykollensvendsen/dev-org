@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_groom import SplitProposalRefusedError, groomed_issue
+from dev_org.core.backlog_groom import HUMAN_LABEL, SplitProposalRefusedError, groomed_issue
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.split import SplitError, carry_out_split
 
@@ -40,6 +40,18 @@ class GroomBoard(Protocol):
         ...
 
 
+class HoldBoard(Protocol):
+    """The board surface handing an issue to a person needs (issue #3534)."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+
 def carry_out_standing_split(board: SplitBoard, need: GroomNeed) -> bool:
     """Carry out the standing split as ``dev-org approve`` would; refused raises for a new proposal."""
     number = need.issue.external_id.removeprefix("GH-")
@@ -60,6 +72,17 @@ def apply_standing_section(board: GroomBoard, need: GroomNeed, issues: Sequence[
     board.update_issue(external_id, {"body": groomed.body})
     board.add_issue_label(external_id, READY_LABEL)
     return True
+
+
+def holder(board: Callable[[], HoldBoard]) -> Callable[[GroomNeed, str], None]:
+    """The ``hold`` callable: ``needs:human`` and the comment that says why (issue #3534)."""
+
+    def hold(need: GroomNeed, comment: str) -> None:
+        opened = board()
+        opened.add_issue_comment(need.issue.external_id, comment)
+        opened.add_issue_label(need.issue.external_id, HUMAN_LABEL)
+
+    return hold
 
 
 def standing_applier(board: Callable[[], GitHubAdapter]) -> Callable[[GroomNeed], bool]:
