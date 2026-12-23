@@ -33,8 +33,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import service
-from dev_org.agents.quality_python import complexity
+from dev_org.agents.quality_python import complexity, noqa_count
 from dev_org.commands import sandbox as sandbox_cmd
+from dev_org.providers import jobs as jobs_module
 from dev_org.providers.job_request import JobRequest
 from dev_org.providers.jobs import KEY_PREFIX, ROOM_BUNDLE, ROOM_CHECKOUT, JobResult, new_key, run_job
 from dev_org.providers.sandbox_io import (
@@ -710,3 +711,24 @@ def test_no_function_of_the_command_is_over_complexity_ten() -> None:
 
     assert "sandbox" in counted
     assert {name: found for name, found in counted.items() if found > 10} == {}
+
+
+def _arguments(node: ast.FunctionDef) -> int:
+    """How many arguments a function takes, keyword-only ones included."""
+    spec = node.args
+    return len(spec.posonlyargs) + len(spec.args) + len(spec.kwonlyargs)
+
+
+def test_a_job_s_steps_take_at_most_three_arguments_and_switch_no_limit_off() -> None:
+    """Issue #3312: one request record carries the job, so no argument limit is switched off."""
+    providers = Path(jobs_module.__file__).parent
+    tree = ast.parse(Path(jobs_module.__file__).read_text(encoding="utf-8"))
+    taken = {node.name: _arguments(node) for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+
+    assert {name: taken[name] for name in ("run_job", "_in_room", "_result")} == {
+        "run_job": 3,
+        "_in_room": 2,
+        "_result": 3,
+    }
+    counts = {path.name: noqa_count(path.read_text(encoding="utf-8")) for path in providers.rglob("*.py")}
+    assert {name: found for name, found in counts.items() if found} == {}
