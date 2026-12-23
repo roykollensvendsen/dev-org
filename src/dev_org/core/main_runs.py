@@ -32,6 +32,14 @@ class MainRun:
     failing_tests: tuple[str, ...] = ()
     verdict: bool = True
     run_id: str = ""
+    #: When the run was made. Runs on main are made in commit order, so this
+    #: orders them by commit; a late finish on an older commit stays older.
+    created: dt.datetime | None = None
+
+    @property
+    def made(self) -> dt.datetime:
+        """When the run was made, or when it finished if that is unknown."""
+        return self.created or self.finished
 
 
 @dataclasses.dataclass(frozen=True)

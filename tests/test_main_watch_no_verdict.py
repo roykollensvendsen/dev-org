@@ -24,7 +24,7 @@ class RunsHost(GitHubMainWatchMixin):
 
     def _api(self, method: str, path: str, *, body: object = None) -> dict[str, object]:
         assert (method, body) == ("GET", None)
-        assert "/actions/runs" in path
+        assert "/actions/workflows/checks.yml/runs" in path
         return {"workflow_runs": self.runs}
 
 
@@ -110,10 +110,10 @@ def test_a_cancelled_run_then_a_green_one_files_no_issue_through_the_step() -> N
 
 
 def test_no_issue_is_closed_without_a_green_run() -> None:
-    """AC2: only cancelled runs prove nothing, so the watch's issue stays open."""
+    """AC2: only cancelled runs prove nothing, so the issue stays open and main stays held (issue #3344)."""
     host = WatchHost([_run("cancelled", 5, 2)], [{"number": 1319, "title": "Main is red: secrets"}])
     step = MainWatchStep(host, lambda *_: None, lambda: T0 + dt.timedelta(minutes=9))
-    assert step.look() is False
+    assert step.look() is True
     assert [c for c in host.calls if c[0] != "GET"] == []
 
 
