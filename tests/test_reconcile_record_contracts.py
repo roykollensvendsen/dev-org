@@ -101,3 +101,12 @@ def test_the_lock_repair_does_not_take_the_whole_store() -> None:
     assert "dev_org.state.models.Reservation" in repair  # the reading finds imports
     assert "dev_org.reconcilers.LockRecords" in loop
     assert not whole & (repair | loop)
+
+
+def test_the_lock_repair_notes_name_its_small_contract() -> None:
+    records = " ".join((reconcilers.LockRecords.__doc__ or "").split())
+    repair = " ".join((StoreLockReconciler.__doc__ or "").split())
+
+    assert "Every ``Store``" not in f"{records} {repair}"
+    assert "the issue (task), attempt and reservation records" in records
+    assert "``store`` is a :class:`LockRecords`" in repair
