@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 from tests.test_delivery import (
@@ -22,6 +23,7 @@ from tests.test_delivery import (
 
 from dev_org.core.board import BoardIssue, pick, pr_claims
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.ci_handback import CiHandback
 from dev_org.core.flow.diagnosis import diagnose
 from dev_org.core.ready_pr_guard import (
     holds_ready_pr,
@@ -29,8 +31,12 @@ from dev_org.core.ready_pr_guard import (
     ready_pr_on_branch,
     ready_withheld,
 )
+from dev_org.core.red_runs import RedRun
 from dev_org.core.review_retry import CONFLICT_EVENT, Review, ReviewRetry, SentBack
 from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 def _branch_issue(branch: str) -> str:
@@ -310,3 +316,69 @@ def test_a_pr_merged_after_the_pick_still_counts_as_ready_then() -> None:
     assert ready_pr_at(ends, pick, {"1740": datetime(2026, 12, 19, 0, 18, tzinfo=UTC)}) is None
     assert ready_pr_at(ends, pick, {"1740": datetime(2026, 12, 19, 10, 0, tzinfo=UTC)}) == "1740"
     assert ready_pr_at(ends, pick) == "1740"
+
+
+#: Issue #3320's records on 23 December, as the trace holds them.
+_OPENED_3341 = ("10:31:56", "delivery.ended", {"step": "opened", "pr_opened": True, "pr": "3341"})
+_HANDED_BACK_3341 = ("10:43:34", "ci.handback", {"external_id": "3320", "pr": "3341"})
+_PICKED_3320 = ("11:08:26", "loop.picked", {"external_id": "3320"})
+
+
+def _repicks_of_3320(*events: tuple[str, str, Mapping[str, object]]) -> list[object]:
+    """The ``picks`` evidence of each ready-PR finding in issue #3368's window."""
+    records = [
+        {
+            "event_type": kind,
+            "task_id": "t-GH-3320",
+            "occurred_at": f"2026-12-23T{at}+00:00",
+            "payload": payload,
+        }
+        for at, kind, payload in events
+    ]
+    until = datetime(2026, 12, 23, 11, 20, 17, tzinfo=UTC)
+    result = diagnose(records, since=until - timedelta(hours=2), until=until)
+    return [f.evidence["picks"] for f in result.findings if f.kind == "repicked-with-ready-pr"]
+
+
+def test_issue_3320s_pick_is_a_re_pick_only_without_the_red_ci_hand_back() -> None:
+    """Issue #3368: the pick answered PR #3341's hand-back; the same pick without one is named."""
+    assert _repicks_of_3320(_OPENED_3341, _HANDED_BACK_3341, _PICKED_3320) == []
+    named = [["picked 2026-12-23T11:08:26+00:00 with PR #3341 ready"]]
+    assert _repicks_of_3320(_OPENED_3341, _PICKED_3320) == named
+
+
+def test_one_hand_back_allows_one_pick() -> None:
+    """A second pick on the same hand-back is a re-pick, and so is one after a new ready end."""
+    again = ("11:15:00", "loop.picked", {"external_id": "3320"})
+    named = [["picked 2026-12-23T11:15:00+00:00 with PR #3341 ready"]]
+    assert _repicks_of_3320(_OPENED_3341, _HANDED_BACK_3341, _PICKED_3320, again) == named
+    fixed = ("11:12:00", *_OPENED_3341[1:])
+    assert _repicks_of_3320(_OPENED_3341, _HANDED_BACK_3341, _PICKED_3320, fixed, again) == named
+
+
+def _looks_at_3320(reds: list[RedRun | None]) -> list[int]:
+    """How often the loop has picked issue #3320 after each look, given PR #3341's red run at it."""
+    picked: list[str] = []
+    counts: list[int] = []
+    look: list[RedRun | None] = [None]
+    held = dataclasses.replace(issue("3320"), has_open_pr=True, has_ready_pr=True)
+    loop = BoardLoop(
+        fetch=lambda: [held],
+        deliver=lambda chosen: picked.append(chosen.external_id),
+        on_event=lambda *_: None,
+    )
+    step = CiHandback(source=lambda _issue: look[0], give_up=lambda _red: None, rerun=lambda _red: None)
+    loop.review_retry = ReviewRetry(source=step)
+    for red in reds:
+        look[0] = red
+        loop.run_once()
+        counts.append(len(picked))
+    return counts
+
+
+def test_the_loop_picks_ready_pr_3341s_issue_only_once_its_check_failed_twice() -> None:
+    """A ready PR holds its issue while green or rerun; its second red run allows one pick."""
+    first = RedRun(pr="3341", check="checks (3.14)", run_id="51310232238", head_sha="72fffec", attempt="1")
+    second = dataclasses.replace(first, attempt="2")
+    assert _looks_at_3320([None, None, None]) == [0, 0, 0]
+    assert _looks_at_3320([None, first, second, second, None]) == [0, 0, 1, 1, 1]

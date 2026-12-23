@@ -30,7 +30,7 @@ from dev_org.core.flow.ends import End, end_of, issue_of, moment_of, payload_of
 from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
-from dev_org.core.ready_pr_guard import ready_pr_at
+from dev_org.core.ready_pr_guard import READY_RELEASES, handed_back, ready_pr_at
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -401,25 +401,43 @@ def _step_tests(ends: list[End]) -> tuple[Step, list[Finding]]:
     ), findings
 
 
-def _step_repicks(
-    records: list[Mapping[str, object]], since: datetime, until: datetime
-) -> tuple[Step, list[Finding]]:
-    """Step 5: an issue picked again while its PR was ready."""
-    picks = _in(_of(records, "loop.picked"), since, until)
-    if not picks:
-        return Step(5, "re-picks", "missing", "no pick in the window"), []
+def _moments_by_issue(records: Iterable[Mapping[str, object]]) -> dict[int, list[datetime]]:
+    """When each issue shows in ``records``; a record without an issue or a moment is left out."""
+    moments: dict[int, list[datetime]] = defaultdict(list)
+    for record in records:
+        issue, at = issue_of(record), moment_of(record)
+        if issue is not None and at is not None:
+            moments[issue].append(at)
+    return moments
+
+
+def _picked_while_ready(
+    records: list[Mapping[str, object]], picks: list[Mapping[str, object]]
+) -> dict[int, list[str]]:
+    """The picks made while the issue's PR was ready and nobody had handed it back, per issue."""
     ends: dict[int, list[End]] = defaultdict(list)
     for end in filter(None, map(end_of, _of(records, "delivery.ended"))):
         ends[end.issue].append(end)
     merged = _merges(records)
+    turns = _moments_by_issue([*_of(records, "loop.picked"), *_of(records, "delivery.ended")])
+    sent_back = _moments_by_issue([r for r in records if r.get("event_type") in READY_RELEASES])
     hits: dict[int, list[str]] = defaultdict(list)
-    for pick in picks:
-        issue, at = issue_of(pick), moment_of(pick)
-        if issue is None or at is None:
-            continue
-        pr = ready_pr_at([(end.at, end.outcome, end.pr) for end in ends.get(issue, [])], at, merged)
-        if pr is not None:
-            hits[issue].append(f"picked {at.isoformat()} with PR #{pr} ready")
+    for issue, moments in _moments_by_issue(picks).items():
+        known = [(end.at, end.outcome, end.pr) for end in ends[issue]]
+        for at in moments:
+            pr = ready_pr_at(known, at, merged)
+            if pr is not None and not handed_back(at, sent_back[issue], turns[issue]):
+                hits[issue].append(f"picked {at.isoformat()} with PR #{pr} ready")
+    return hits
+
+
+def _step_repicks(
+    records: list[Mapping[str, object]], since: datetime, until: datetime
+) -> tuple[Step, list[Finding]]:
+    """Step 5: an issue picked again while its PR was ready and nobody had handed it back."""
+    picks = _in(_of(records, "loop.picked"), since, until)
+    if not picks:
+        return Step(5, "re-picks", "missing", "no pick in the window"), []
     findings = [
         Finding(
             "repicked-with-ready-pr",
@@ -428,7 +446,7 @@ def _step_repicks(
             (),
             {"picks": lines},
         )
-        for issue, lines in sorted(hits.items())
+        for issue, lines in sorted(_picked_while_ready(records, picks).items())
     ]
     return Step(5, "re-picks", "found" if findings else "clear", f"{len(picks)} picks read"), findings
 

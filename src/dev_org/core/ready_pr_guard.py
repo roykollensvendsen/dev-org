@@ -31,6 +31,7 @@ READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
 #: delivery gives the conflict to the engine instead of stopping on the ready PR, so
 #: the pick no longer ends at once as issue #1550's did with PR #1633 (issue #1648).
 #: A person's ``likeness:no`` on a held view PR goes back the same way (issue #2191).
+#: The loop releases on these, and the flow diagnosis reads them back from the trace.
 READY_RELEASES = frozenset(
     {REVIEW_EVENT, CONFLICT_EVENT, LIKENESS_EVENT, "ci.handback", "ci.handback_gave_up"}
 )
@@ -90,6 +91,19 @@ def ready_pr_at(
     pr = earlier[-1][2] or "?"
     gone = (merged or {}).get(pr)
     return None if gone is not None and gone < at else pr
+
+
+def handed_back(at: datetime, sent_back: Iterable[datetime], turns: Iterable[datetime]) -> bool:
+    """Whether a pick at ``at`` answers a hand-back of the issue's ready pull request.
+
+    On 23 December PR #3341 failed its required check twice, so the loop handed it
+    back at 10.43 UTC and picked issue #3320 at 11.08 to fix it. The flow diagnosis
+    called that a re-pick of a ready PR (issue #3368). ``sent_back`` holds the
+    moments of the :data:`READY_RELEASES` events, and ``turns`` those of the issue's
+    picks and ends: one hand-back allows one pick, so a turn since then uses it up.
+    """
+    last_turn = max((turn for turn in turns if turn < at), default=None)
+    return any(sent < at and (last_turn is None or sent > last_turn) for sent in sent_back)
 
 
 def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bool:
