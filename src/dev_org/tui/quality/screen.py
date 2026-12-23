@@ -23,9 +23,11 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
+from dev_org.core.cargo_results import is_crate_checkout
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
+from dev_org.core.quality import project_store
 from dev_org.follow import module_work
 from dev_org.tui import quality_head
 from dev_org.tui.quality import coupling as quality_coupling
@@ -80,11 +82,19 @@ EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
 
 
 def checkout() -> Path | None:
-    """The dev-org checkout this view runs from, or None when it is installed elsewhere."""
+    """The Rust project the view was started in, else the dev-org checkout it runs from, else None."""
+    if is_crate_checkout(Path.cwd()):
+        return Path.cwd()
     for parent in Path(__file__).resolve().parents:
         if (parent / "src" / "dev_org").is_dir() and (parent / ".git").exists():
             return parent
     return None
+
+
+def _latest(root: Path) -> dict[str, Any] | None:
+    """The newest kept document of ``root``; a Rust project only ever gets its own (issue #3213)."""
+    folder = project_store.documents_folder(root) if is_crate_checkout(root) else None
+    return quality.latest(root, folder)
 
 
 async def read_quality() -> dict[str, Any]:
@@ -97,16 +107,20 @@ async def read_quality() -> dict[str, Any]:
     if root is None:
         return {}
     try:
-        doc = await asyncio.to_thread(quality.latest, root)
+        doc = await asyncio.to_thread(_latest, root)
     except OSError, ValueError:
         return {}
     return doc if isinstance(doc, dict) else {}
 
 
 def read_history() -> list[dict[str, Any]]:
-    """The kept quality history, oldest first; empty when none is kept or it cannot be read."""
+    """The project's kept quality history, oldest first; empty when none is kept or it cannot be read."""
+    root = checkout()
     try:
-        return quality_history.read(quality.history_file())
+        own = root is not None and is_crate_checkout(root)
+        return quality_history.read(
+            project_store.history_file(root) if root and own else quality.history_file()
+        )
     except OSError, ValueError:
         return []
 
@@ -385,7 +399,7 @@ class QualityTab(Vertical, can_focus=True):
             return quality_trend.ratchet(self.doc)
         return (
             quality_rows.bottleneck(self.doc)
-            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
+            or "No quality document kept yet: run dev-org quality --json in the project's checkout."
         )
 
     @on(DataTable.RowSelected, "#quality_t")
