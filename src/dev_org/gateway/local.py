@@ -101,7 +101,7 @@ class LocalBoardAdapter:
         """Return one issue in the common work model."""
         issue = self.board.get_issue(external_id)
         labels = issue.get("labels")
-        return {
+        row: dict[str, object] = {
             "external_id": str(issue["external_id"]),
             "revision": str(issue.get("revision", "")),
             "title": issue.get("title", ""),
@@ -109,6 +109,9 @@ class LocalBoardAdapter:
             "labels": list(labels) if isinstance(labels, list) else [""],
             "body": issue.get("body") or "",
         }
+        if issue.get("milestone"):
+            row["milestone"] = str(issue["milestone"])
+        return row
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Update only the owned fields of an issue, linking its external id."""
