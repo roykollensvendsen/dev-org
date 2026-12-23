@@ -103,8 +103,8 @@ def test_read_gives_functions_items_and_crate_imports(tmp_path: Path) -> None:
         ClassFacts("State", abstract=False),
         ClassFacts("Engine", abstract=True),
     )
-    assert facts.imports == ("board.Board", "board.Card")
-    assert facts.import_lines == (4, 4)
+    assert facts.imports == ("board", "lane", "board.Board", "board.Card")
+    assert facts.import_lines == (1, 2, 4, 4)
     pick = {f.name: f for f in facts.functions or ()}["pick"]
     assert (pick.lines, pick.complexity, pick.arguments, pick.flag_arguments) == (10, 5, 3, 1)
 
@@ -128,5 +128,5 @@ def test_measure_on_a_crate_grades_each_module(tmp_path: Path) -> None:
         assert record["grades"]["complexity"] is not None
         assert record["grades"]["coupling"] is not None
         assert record["grades"]["coverage"] is None
-    assert modules["lib"]["fan_out"] == 1
+    assert modules["lib"]["fan_out"] == 2
     assert modules["board"]["fan_out"] == 1
