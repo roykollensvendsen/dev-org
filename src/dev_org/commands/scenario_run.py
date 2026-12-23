@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.scenario import ScenarioBoard
-    from dev_org.core.scenario_run import CaseObservation, CaseWatch, ScenarioLoop
+    from dev_org.core.scenario_run import CaseObservation, CaseRow, CaseWatch, ScenarioLoop
 
 _PREFIX = "dev-org scenario:"
 
@@ -136,9 +136,14 @@ def run_command(args: argparse.Namespace, repo: str, file: str, board: Callable[
         sys.stdout.write(f"{_PREFIX} run of {repo} stopped: {error}\n")
         return 1
     append_run(forms.scenario_history_path(), run_record(loaded.name, COMMIT() or "unknown", started, rows))
-    if getattr(args, "json", False):
-        sys.stdout.write(json.dumps({"scenario": loaded.name, **report_json(rows)}) + "\n")
-    else:
-        sys.stdout.write(f"{_PREFIX} ran scenario {loaded.name} on {repo}\n")
-        sys.stdout.write("".join(f"  {line}\n" for line in report_text(rows)))
+    _print_report(args, loaded.name, repo, rows)
     return 0 if all(row.passed for row in rows) else 1
+
+
+def _print_report(args: argparse.Namespace, name: str, repo: str, rows: list[CaseRow]) -> None:
+    """Print the run's report, as text or as one JSON object."""
+    if getattr(args, "json", False):
+        sys.stdout.write(json.dumps({"scenario": name, **report_json(rows)}) + "\n")
+    else:
+        sys.stdout.write(f"{_PREFIX} ran scenario {name} on {repo}\n")
+        sys.stdout.write("".join(f"  {line}\n" for line in report_text(rows)))
