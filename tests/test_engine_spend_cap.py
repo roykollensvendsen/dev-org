@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
 from datetime import UTC, datetime
 
 from dev_org import settings
-from dev_org.agents import engine_spend
 from dev_org.commands import places
 from dev_org.commands.engine_lanes_wiring import SpendGate
+from dev_org.follow import engine_spend
 
+COMMANDS = pathlib.Path(__file__).resolve().parent.parent / "src" / "dev_org" / "commands"
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
 
@@ -69,3 +72,26 @@ def test_places_shows_the_opencode_spend_against_its_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", config)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     assert places.hub_opencode_line(NOW) == "  opencode spent 1.25 USD today, cap 2.00 USD a day"
+
+
+def _imported_names(tree: ast.Module) -> set[str]:
+    """Every module a file imports, with ``from x import y`` also counted as ``x.y``."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        if isinstance(node, ast.ImportFrom):
+            names.add(node.module or "")
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return names
+
+
+def test_no_command_reads_the_spend_from_the_engine_adapters():
+    """Issue #3413 AC1: the spend reader is a trace reader in follow, never an adapter a command imports."""
+    offenders = [
+        path.name
+        for path in sorted(COMMANDS.rglob("*.py"))
+        if "dev_org.agents.engine_spend" in _imported_names(ast.parse(path.read_text(encoding="utf-8")))
+    ]
+    assert offenders == []
+    assert not (COMMANDS.parent / "agents" / "engine_spend.py").exists()
