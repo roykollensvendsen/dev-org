@@ -39,7 +39,7 @@ from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.core.backlog_refill import Emit, FileIssue
     from dev_org.core.board import BoardIssue
@@ -245,6 +245,8 @@ class RefillStep:
     mend: DraftMend = field(default_factory=DraftMend)
     #: Reads every open issue, also those being delivered, so a draft that repeats one is not filed.
     read_open: Callable[[], Sequence[BoardIssue]] | None = None
+    #: Reads each decision record's status, so a draft under one not accepted waits (issue #3493).
+    read_decisions: Callable[[], Mapping[str, str]] | None = None
     _last: float | None = field(default=None, init=False)
     _filed_last: bool = field(default=False, init=False)
 
@@ -279,9 +281,12 @@ class RefillStep:
 
         A board that cannot be read raises, so nothing is filed unchecked (issue #3001).
         """
+        mend = self.mend
+        if self.read_decisions is not None:
+            mend = replace(mend, decisions=tuple(sorted(self.read_decisions().items())))
         if self.read_open is None:
-            return self.mend
-        return replace(self.mend, open_issues=tuple(self.read_open()))
+            return mend
+        return replace(mend, open_issues=tuple(self.read_open()))
 
     def _due(self, now: float, free: int, lanes: int) -> bool:
         """Whether the pause since the last draft has run out (issue #2415).

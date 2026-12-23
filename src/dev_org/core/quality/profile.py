@@ -114,6 +114,7 @@ _CLEAN_MEMBERS = {
         # Backlog rules that read only core-common, so the agents' adapters
         # may follow them without importing upward (issue #1976).
         "backlog_refill",
+        "decision_hold",
         "backlog_groom",
         "released_split",
         # The value types and text the GitHub hand-back adapters share with the

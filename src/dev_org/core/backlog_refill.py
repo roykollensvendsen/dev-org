@@ -21,6 +21,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 
 from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
+from dev_org.core.decision_hold import epic_body, hold_reason
 from dev_org.core.labels import TYPE_DELIVERY_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX, parse_body
 
@@ -123,6 +124,13 @@ class DraftMend:
     redraft: Redraft | None = None
     #: Every open issue, also those being delivered, which the loop's list to pick from leaves out.
     open_issues: tuple[BoardIssue, ...] = ()
+    #: Each decision record by name with its status word; a draft naming one not accepted waits (issue #3493).
+    decisions: tuple[tuple[str, str], ...] = ()
+
+    def waits_on(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> str | None:
+        """Why the draft waits for the owner to accept a decision record, or None."""
+        texts = (candidate.body, epic_body(candidate.epic, (*self.open_issues, *issues)))
+        return hold_reason(texts, dict(self.decisions))
 
     def covering(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> str | None:
         """The open issue the draft repeats, looked for in ``issues`` when no whole board was given."""
@@ -256,7 +264,8 @@ def _plan(
         why = (
             _unready_words(first, unready)
             if unready
-            else _blocked(candidate, claims, mend.covering(candidate, issues))
+            else mend.waits_on(candidate, issues)
+            or _blocked(candidate, claims, mend.covering(candidate, issues))
         )
         if why:
             passed.append((candidate, why))

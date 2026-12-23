@@ -18,6 +18,7 @@ from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.commands.quality import documents_of
 from dev_org.core.backlog_refill import DraftMend
 from dev_org.core.board import closed_by_body, lane_files
+from dev_org.core.decision_hold import read_statuses
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import measure as quality
 
@@ -142,4 +143,5 @@ def idle_refill_step(
         lanes=lambda: loop.max_concurrent,
         mend=DraftMend(issue_for=issue_for, redraft=source.redraft),
         read_open=read_open,
+        read_decisions=lambda: read_statuses(Path.cwd() / "decisions"),
     )
