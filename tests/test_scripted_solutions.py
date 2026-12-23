@@ -77,10 +77,44 @@ def test_every_case_that_should_merge_names_its_own_change() -> None:
     assert merging
     for case in merging:
         assert solution_branch(case.body, "0") == f"solutions/{case.key}"
-        expected = {"fail-first", "error-first"} if case.outcome == "merged-after-retry" else {"apply"}
+        expected = (
+            {"fail-first", "error-first", "red-first"} if case.outcome == "merged-after-retry" else {"apply"}
+        )
         assert scripted_mode(case.body) in expected
     assert cases["first-attempt-fails"] in merging
     assert scripted_mode(cases["first-attempt-fails"].body) == "fail-first"
+
+
+def _keep_red_first(repo: pathlib.Path) -> None:
+    """Keep a broken change and its finished one, the broken one with a file the finished one lacks."""
+    _git(repo, "switch", "--quiet", "-c", "solutions/red-broken", "main")
+    (repo / "answer.txt").write_text("wrong\n")
+    (repo / "scratch.txt").write_text("left over\n")
+    _git(repo, "add", "answer.txt", "scratch.txt")
+    _git(repo, "commit", "--quiet", "-m", "broken")
+    _git(repo, "switch", "--quiet", "-c", "solutions/red", "main")
+    (repo / "answer.txt").write_text("right\n")
+    _git(repo, "add", "answer.txt")
+    _git(repo, "commit", "--quiet", "-m", "finished")
+    _git(repo, "switch", "--quiet", "work")
+
+
+def test_red_first_commits_the_broken_change_then_mends_it_on_the_same_branch(project: pathlib.Path) -> None:
+    _keep_red_first(project)
+    body = "Short name: red\nSolution: red\nScripted: red-first\n"
+    task = Task(id="t-GH-9", organization_id="o", project_id="p", title="Add an answer")
+    engine = ScriptedEngine()
+
+    engine.deliver_issue(task, Attempt(id="a-9-1", task_id=task.id), body, "60s", str(project))
+    assert (project / "answer.txt").read_text() == "wrong\n"
+    assert engine.report is not None
+    assert "solutions/red-broken " in engine.report.summary
+
+    engine.deliver_issue(task, Attempt(id="a-9-2", task_id=task.id), body, "60s", str(project))
+    assert _git(project, "diff", "solutions/red", "HEAD") == ""
+    assert _git(project, "status", "--porcelain") == ""
+    assert _git(project, "rev-list", "--count", "main..HEAD") == "2"
+    assert "solutions/red " in engine.report.summary
 
 
 def test_the_guide_explains_the_line_and_where_the_changes_live() -> None:
