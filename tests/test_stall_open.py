@@ -6,6 +6,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from dev_org.core.stall import watch
+from dev_org.follow import needs as follow_needs
 
 T0 = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
 
@@ -48,6 +49,15 @@ def test_a_stall_broken_again_is_open_once() -> None:
     records = [_stalled(0), cleared, _stalled(20), _stalled(25)]
 
     stalls = watch.open_stalls(records, T0 + timedelta(minutes=30))
+
+    assert stalls == [{"rule": watch.RED_NOT_HANDED_BACK, "subject": "PR #12", "age_minutes": 10}]
+
+
+def test_the_needs_screen_reads_open_stalls_through_the_watch() -> None:
+    blocked = _stalled(1, watch.GREEN_BEHIND_BLOCKER, "PR #13")
+    relief = _record("flow.relieved", 2, rule=watch.GREEN_BEHIND_BLOCKER, passed_over=["PR #13"])
+
+    stalls = follow_needs.trace_stalls([_stalled(0), blocked, relief], T0 + timedelta(minutes=10))
 
     assert stalls == [{"rule": watch.RED_NOT_HANDED_BACK, "subject": "PR #12", "age_minutes": 10}]
 

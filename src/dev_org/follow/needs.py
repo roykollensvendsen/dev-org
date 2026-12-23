@@ -19,7 +19,6 @@ from dev_org import gh_auth, hub_repo
 from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import watch as stall_watch
-from dev_org.core.views.needs import open_stalls
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,12 +56,13 @@ def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[s
     """The stalls the trace still holds open at ``now`` (issue #1756), in one pass over the records.
 
     A ``flow.stalled`` record opens a stall for its rule and subject; a later
-    ``flow.unstalled`` with the same rule and subject closes it. A second open
-    record for a stall already open keeps the first one's time, so the age counts
-    from when the stall was first written. The reading itself lives in the core's
-    Needs you view, so this screen and ``dev-org needs`` never disagree (issue #2469).
+    ``flow.unstalled`` or ``flow.relieved`` for the same rule and subject closes it.
+    A second open record for a stall already open keeps the first one's time, so
+    the age counts from when the stall was first written. The reading itself is
+    the stall watch's one reader, so this screen and ``dev-org needs`` never
+    disagree (issue #2469, issue #3214).
     """
-    return open_stalls(records, now)
+    return stall_watch.open_stalls(records, now)
 
 
 def merged_stalls(
