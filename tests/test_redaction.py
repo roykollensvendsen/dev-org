@@ -11,8 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents import redaction, session_history
-from dev_org.agents.redaction import redact, redact_strict
+from dev_org import redaction
+from dev_org.agents import session_history
+from dev_org.commands import transcript
+from dev_org.core.quality.profile import CLEAN
+from dev_org.redaction import redact, redact_strict
 
 
 def _imported_names(module_file: str) -> set[str]:
@@ -29,9 +32,23 @@ def _imported_names(module_file: str) -> set[str]:
 def test_the_session_reader_imports_redaction_and_never_the_reverse() -> None:
     """The reader depends on redaction; redaction names nothing of the reader."""
     reader = _imported_names(session_history.__file__)
-    assert {"dev_org.agents.redaction.redact", "dev_org.agents.redaction.redact_strict"} <= reader
+    assert {"dev_org.redaction.redact", "dev_org.redaction.redact_strict"} <= reader
 
     assert not [name for name in _imported_names(redaction.__file__) if "session_history" in name]
+
+
+def test_redaction_is_a_foundation_module_that_imports_nothing_of_dev_org() -> None:
+    """Every layer may hide secrets, so the module sits at the bottom and reads no other."""
+    assert CLEAN.layer_of("redaction") == "support"
+    assert not [name for name in _imported_names(redaction.__file__) if name.startswith("dev_org")]
+    assert not (Path(session_history.__file__).parent / "redaction.py").exists()
+
+
+def test_the_transcript_command_hides_secrets_without_the_engine_adapters() -> None:
+    """The command takes the strict gate from the foundation and imports no adapter."""
+    command = _imported_names(transcript.__file__)
+    assert "dev_org.redaction.redact_strict" in command
+    assert not [name for name in command if name.startswith("dev_org.agents")]
 
 
 def test_secrets_are_hidden_and_ordinary_text_is_unchanged() -> None:
