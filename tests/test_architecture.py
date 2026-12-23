@@ -149,6 +149,24 @@ def test_core_modules_do_not_touch_the_engine_s_own_store():
     assert not offenders, "core/ never touches a specific engine's store or http: " + ", ".join(offenders)
 
 
+def _whole_store_names(path: pathlib.Path) -> list[str]:
+    """Where a file imports, annotates or reaches the whole ``Store`` contract."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        named = getattr(node, "name", None) if isinstance(node, ast.alias) else None
+        named = named or (node.id if isinstance(node, ast.Name) else None)
+        named = named or (node.attr if isinstance(node, ast.Attribute) else None)
+        if named == "Store" or (isinstance(node, ast.Constant) and node.value == "Store"):
+            found.append(f"{path.relative_to(CORE)}:{node.lineno}")
+    return found
+
+
+def test_core_takes_no_whole_store():
+    """Each core module names only the per-record contracts it calls (issue #3164)."""
+    offenders = [where for path in sorted(CORE.rglob("*.py")) for where in _whole_store_names(path)]
+    assert offenders == [], "core/ names the whole Store contract: " + ", ".join(offenders)
+
+
 def test_the_module_graph_has_no_import_cycles():
     """The module graph is acyclic: each module depends only on lower layers.
 
