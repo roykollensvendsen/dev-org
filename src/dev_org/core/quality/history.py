@@ -19,7 +19,7 @@ from dev_org.core.quality.measure import module_of
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.agents.protocol import FileFacts
+    from dev_org.core.adapter_contracts.language import FileFacts
     from dev_org.core.quality.profile import Profile
 
 #: Records older than this many days keep only the last commit of each day.

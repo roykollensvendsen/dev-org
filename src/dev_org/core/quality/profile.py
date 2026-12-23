@@ -86,6 +86,8 @@ _CLEAN_MEMBERS = {
 } | {
     f"core.{name}": "core-common"
     for name in (
+        # The contracts the core defines and adapters fulfil (ADR-DEV-043).
+        "adapter_contracts",
         "labels",
         "branches",
         "board",

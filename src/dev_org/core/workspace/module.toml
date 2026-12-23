@@ -10,7 +10,7 @@ uses = [
     "dev_org.core.branches",
     "dev_org.core.delivery_error",
     "dev_org.core.draft_retry",
-    "dev_org.agents.protocol",
+    "dev_org.core.adapter_contracts",
     "dev_org.core.fetch_retry",
     "dev_org.core.conflict_end",
     "dev_org.core.ready_pr_guard",

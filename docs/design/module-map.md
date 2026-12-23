@@ -366,6 +366,7 @@ dev_org.agents
   provides engine@1 (protocol): dev_org.agents.protocol
   provides remote-engine@1 (python): dev_org.agents.remote_engine
   provides sandbox-engine@1 (python): dev_org.agents.sandbox_engine, dev_org.agents.sandbox_room, dev_org.agents.trajrl_adapter
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.backlog_groom [module]
   -> dev_org.core.backlog_refill [module]
   -> dev_org.core.board [module]
@@ -435,7 +436,7 @@ dev_org.core.comments
 dev_org.core.delivery
   provides commit-message@1 (functions): dev_org.core.delivery.messages
   provides live-session@1 (functions): dev_org.core.delivery.live_engine_session_from_trace
-  -> dev_org.agents [engine@1]
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.aborted_work [module]
   -> dev_org.core.actual_files [module]
   -> dev_org.core.already_on_main [module]
@@ -501,7 +502,7 @@ dev_org.core.merge
   -> dev_org.policy.engine [module]
   -> dev_org.state.forms [module]
 dev_org.core.quality
-  -> dev_org.agents [engine@1]
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.runner [module]
   -> dev_org.state.forms [module]
 dev_org.core.report
@@ -535,7 +536,7 @@ dev_org.core.workspace
   -> dev_org.core.branches [module]
   -> dev_org.core.delivery_error [module]
   -> dev_org.core.draft_retry [module]
-  -> dev_org.agents.protocol [module]
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.fetch_retry [module]
   -> dev_org.core.conflict_end [module]
   -> dev_org.core.ready_pr_guard [module]

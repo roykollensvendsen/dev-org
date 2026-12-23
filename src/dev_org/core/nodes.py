@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from dev_org.agents.protocol import Capabilities
+    from dev_org.core.adapter_contracts.engine import Capabilities
 
 #: How old a heartbeat may be before a node counts as stale (A64).
 HEARTBEAT_STALE = timedelta(minutes=2)
