@@ -543,6 +543,8 @@ def test_a_check_outgrowing_the_legacy_600_s_bound_still_completes(
 
     monkeypatch.setattr(subprocess.Popen, "communicate", spy_communicate)
     runner, git = _make_runner(workspace, verify_commands=("python -c 'print(7)'",))
+    # A delivery long enough that its checks' cutoff (issue #3211) ends no check sooner.
+    runner.engine_budget_s = 2 * VERIFY_BUDGET_S
 
     runner.deliver(external_id="GH-77")
 

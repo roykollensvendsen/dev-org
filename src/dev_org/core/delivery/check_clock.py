@@ -10,7 +10,9 @@ leaves the full suite to CI rather than ending as a red ``partial``.
 from __future__ import annotations
 
 import json
+import math
 import os
+import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -37,6 +39,11 @@ def machine_load() -> dict[str, float] | None:
 def checks_deadline(started: float, budget_s: int) -> float:
     """The monotonic time past which a delivery started at ``started`` runs no more local checks."""
     return started + budget_s * CHECKS_CUTOFF_SHARE
+
+
+def seconds_left(deadline: float | None) -> int | None:
+    """Whole seconds until the monotonic ``deadline``, never fewer than none; None without one."""
+    return None if deadline is None else max(0, math.floor(deadline - time.monotonic()))
 
 
 def skipped_check(command: str) -> dict[str, object]:

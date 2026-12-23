@@ -377,24 +377,34 @@ class ChecksMixin:
     def _run_or_skip(
         self, command: str, env: Mapping[str, str], deadline: float | None, *, tried: bool = False
     ) -> dict[str, object]:
-        """Run one check with the machine's load beside it, or skip it past the deadline (issue #3211)."""
-        if deadline is not None and time.monotonic() >= deadline:
+        """Run one check with the machine's load beside it, or skip it past the deadline (issue #3211).
+
+        A check still running at the deadline is ended there and reported as
+        left to CI, like one that never started: it is no red check.
+        """
+        left = check_clock.seconds_left(deadline)
+        if left is not None and left <= 0:
             return check_clock.skipped_check(command)
+        cut = left is not None and left < self.verify_budget_s
         load = check_clock.machine_load()
         check_clock.taken_steps(self._active_dir())  # an earlier check's steps are not this one's
-        result = self._run_one_check(command, env, tried=tried)
+        result = self._run_one_check(command, env, tried=tried, timeout_s=left if cut else None)
+        if cut and result.get("timeout"):
+            result = check_clock.skipped_check(command) | {"elapsed_s": result["elapsed_s"]}
         return result | {"load": load, "steps": check_clock.taken_steps(self._active_dir())}
 
     def _run_one_check(
-        self, command: str, env: Mapping[str, str], *, tried: bool = False
+        self, command: str, env: Mapping[str, str], *, tried: bool = False, timeout_s: int | None = None
     ) -> dict[str, object]:
         """Run one check and describe it: passed, how long it took, and its last lines.
 
         ``tried`` marks the issue's own command, whose first lines are kept too.
+        ``timeout_s`` ends it sooner than the checks' own budget.
         """
         started = time.monotonic()
+        budget = timeout_s or self.verify_budget_s
         try:
-            done = self.check_runner(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
+            done = self.check_runner(command, cwd=self._active_dir(), env=env, timeout=budget)
         except subprocess.TimeoutExpired as timeout:
             # A check that outran its budget is a failed check, not a
             # crash: the delivery keeps moving and the PR reports the

@@ -28,6 +28,7 @@ class _Runner(ChecksMixin):
         self.verify_budget_s = 60
         self.scratch_root = None
         self.records: list[dict[str, object]] = []
+        self.timeouts: list[float | None] = []
 
     def check_runner(
         self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
@@ -76,6 +77,31 @@ def test_a_delivery_past_its_cutoff_skips_the_checks_and_stays_green(tmp_path: p
     verification = runner.verify(deadline)
     assert runner.ran == []
     assert all(item["passed"] and item["skipped"] for item in verification["results"])  # type: ignore[attr-defined]
+
+
+class _SlowTests(_Runner):
+    """The test run outlasts whatever time it is given, as under a loaded machine."""
+
+    def check_runner(
+        self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+    ) -> subprocess.CompletedProcess[str]:
+        self.timeouts.append(timeout)
+        if command == "tests":
+            raise subprocess.TimeoutExpired(command, timeout or 0)
+        return super().check_runner(command, cwd=cwd, env=env, timeout=timeout)
+
+
+def test_a_check_still_running_at_the_cutoff_ends_there_and_stays_green(tmp_path: pathlib.Path) -> None:
+    runner = _SlowTests(tmp_path)
+    deadline = time.monotonic() + 30  # thirty seconds before the 20-minute line, budget 60
+    results: Any = runner.verify(deadline)["results"]
+    lint, tests = results
+    assert lint["passed"]
+    assert not lint.get("skipped")
+    assert tests["passed"]
+    assert tests["skipped"]
+    assert "timeout" not in tests
+    assert max(timeout or 0 for timeout in runner.timeouts) <= 30
 
 
 def test_the_cutoff_is_twenty_of_thirty_minutes() -> None:
