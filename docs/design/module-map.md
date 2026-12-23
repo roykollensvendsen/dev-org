@@ -549,7 +549,6 @@ dev_org.follow
   -> dev_org.settings [module]
   -> dev_org.state.forms [module]
   -> dev_org.state.models [module]
-  -> dev_org.state.pg_store [module]
   -> dev_org.state.store [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
