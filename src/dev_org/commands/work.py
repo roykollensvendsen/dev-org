@@ -78,12 +78,12 @@ from dev_org.gateway.github_ci_handback import (
     rerun_on,
 )
 from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
+from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
+from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
-from dev_org.runtime.capacity import InFlight, machine_places, with_draining
-from dev_org.runtime.disk_guard import disk_guard
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
@@ -276,7 +276,7 @@ def _loop_places(
     """
     draining = partial(restart_handoff.held, ended=loop_drain.trace_ended)
     on_hub = with_draining(wired.on_hub(in_flight.count), draining)
-    return wired.places(machine_places(forms.work_dir(), limits, on_hub), draining)
+    return wired.places(machine_places(limits, on_hub), draining)
 
 
 def work(args: argparse.Namespace) -> int:
@@ -545,7 +545,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(repo)
     # A full home or temporary disk starts no delivery and writes disk.low (issue #1882).
-    loop.disk_low = disk_guard(forms.work_dir())
+    loop.disk_low = low_disk_check()
     # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"
 
