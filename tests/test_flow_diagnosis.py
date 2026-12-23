@@ -463,6 +463,53 @@ def test_a_window_with_no_merge_record_has_no_merge_finding() -> None:
     assert {step.number: step.state for step in result.steps}[8] == "missing"
 
 
+MERGE_SIDE = Path(__file__).parent / "fixtures" / "trace_2026-12-18_merge_side.jsonl"
+DROP = datetime(2026, 12, 18, 12, 24, tzinfo=UTC)  # 13.24 (Oslo)
+STALL_RULES = ("merge-conflict-left", "merge-red-ready-pr")
+
+
+def _drop_findings(records: list[dict[str, object]]) -> dict[str, object]:
+    result = diagnose(records, since=DROP - timedelta(hours=1), until=DROP)
+    return {finding.kind: finding for finding in result.findings}
+
+
+def test_each_stall_rule_gives_one_finding_with_its_pr_and_minutes() -> None:
+    """Issue #3232: one merge-side finding per stall rule, naming the PR, the rule and the minutes."""
+    records = [
+        _stalled("conflict-left", "PR #1187", SINCE + timedelta(minutes=30), 10),
+        _stalled("conflict-left", "PR #1187", SINCE + timedelta(minutes=50), 30),
+        _stalled("red-ready-pr", "PR #1573", SINCE + timedelta(minutes=40), 120),
+    ]
+    found = _kinds(records)
+    assert sorted(k for k in found if k.startswith("merge-")) == sorted(STALL_RULES)
+    conflict, red = found["merge-conflict-left"], found["merge-red-ready-pr"]
+    assert conflict.subjects == ("PR #1187",)  # type: ignore[attr-defined]
+    assert conflict.evidence == {"rule": "conflict-left", "stalled_minutes": {"PR #1187": 100}}  # type: ignore[attr-defined]
+    assert red.evidence == {"rule": "red-ready-pr", "stalled_minutes": {"PR #1573": 200}}  # type: ignore[attr-defined]
+    assert red.minutes == 200  # type: ignore[attr-defined]
+
+
+def test_replayed_eighteenth_names_the_conflict_and_the_red_pr_beside_the_engine() -> None:
+    """Issue #3232: the 13.24 (Oslo) drop names PR #1187 and PR #1573, not only issue #1583's engine."""
+    kinds = _drop_findings(follow_trace.read_trace(MERGE_SIDE))
+    conflict, red = kinds["merge-conflict-left"], kinds["merge-red-ready-pr"]
+    assert conflict.subjects == ("PR #1187",)  # type: ignore[attr-defined]
+    assert conflict.minutes == 54  # type: ignore[attr-defined]  # from 12.30 until 13.24 (Oslo)
+    assert red.subjects == ("PR #1573",)  # type: ignore[attr-defined]
+    assert red.minutes == 229  # type: ignore[attr-defined]  # red since 09.35 (Oslo), for hours
+    assert "engine-stops-early" in kinds
+
+
+def test_the_eighteenth_without_stall_records_keeps_its_findings() -> None:
+    """Issue #3232: dropping the stall watch's records only drops the findings they gave."""
+    records = follow_trace.read_trace(MERGE_SIDE)
+    quiet = [r for r in records if r.get("event_type") != "flow.stalled"]
+    before = _drop_findings(quiet)
+    after = _drop_findings(records)
+    assert not set(before) & set(STALL_RULES)
+    assert {k: v for k, v in after.items() if k not in STALL_RULES} == before
+
+
 def _no_pr_after_101_seconds(reason: str) -> list[dict[str, object]]:
     """The 19 December end of issue #1720: no pull request, 101 of 1320 seconds."""
     ended = {"step": "deliver", "reason": reason, "pr_opened": False}

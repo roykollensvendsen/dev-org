@@ -1,0 +1,10 @@
+{"event_type": "session.started", "occurred_at": "2026-12-18T11:25:00+00:00", "payload": {"issue": "GH-1583"}, "task_id": "t-GH-1583", "attempt_id": "a-t-GH-1583-1"}
+{"event_type": "delivery.ended", "occurred_at": "2026-12-18T11:29:00+00:00", "payload": {"issue": "GH-1583", "step": "opened", "reason": "Issue is only partly done", "pr_opened": true, "draft": true, "pr": "1601"}, "task_id": "t-GH-1583", "attempt_id": "a-t-GH-1583-1"}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:30:00+00:00", "payload": {"pass": "no mergeable PR; passed over #1187 (merge conflict with main); #1597 (green, waits behind the queue head)"}}
+{"event_type": "flow.stalled", "occurred_at": "2026-12-18T11:35:00+00:00", "payload": {"rule": "red-ready-pr", "subject": "PR #1573", "age_seconds": 10800, "reason": "a ready pull request with red checks, left without a hand-back"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:40:00+00:00", "payload": {"pass": "no mergeable PR; passed over #1187 (merge conflict with main); #1597 (green, waits behind the queue head)"}}
+{"event_type": "flow.stalled", "occurred_at": "2026-12-18T11:40:00+00:00", "payload": {"rule": "conflict-left", "subject": "PR #1187", "age_seconds": 600, "reason": "a merge conflict with main at the head of the queue"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:50:00+00:00", "payload": {"pass": "no mergeable PR; passed over #1187 (merge conflict with main); #1597 (green, waits behind the queue head)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T12:00:00+00:00", "payload": {"pass": "no mergeable PR; passed over #1187 (merge conflict with main); #1597 (green, waits behind the queue head)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T12:10:00+00:00", "payload": {"pass": "no mergeable PR; passed over #1187 (merge conflict with main); #1597 (green, waits behind the queue head)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T12:20:00+00:00", "payload": {"pass": "no mergeable PR; passed over #1187 (merge conflict with main); #1597 (green, waits behind the queue head)"}}
