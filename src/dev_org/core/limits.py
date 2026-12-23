@@ -1,9 +1,9 @@
 """What the loop does with its limits: how many lanes run, and how long an attempt gets.
 
 The ``[limits]`` table itself (its keys, DEL-R11 defaults and parser) and the
-:class:`Places` the machine holds live one layer down, in
-:mod:`dev_org.runtime.places`, because the runtime reads them too and may not
-import the core (issue #2239, ADR-DEV-012). This module re-exports them, so
+:class:`Places` the machine holds live in the core's common part, in
+:mod:`dev_org.core.places`, because the runtime reads them too and may import
+only that part of the core (issue #3473, ADR-DEV-043). This module re-exports them, so
 callers keep importing them from here, and adds the core's decisions on top:
 the lane count, the refusal a full machine writes, and whether an issue that
 keeps running to its time gets more time or a split.
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.runtime.places import (
+from dev_org.core.places import (
     DEFAULT_LITERALS,
     DURATION_KEYS,
     SIZE_KEYS,

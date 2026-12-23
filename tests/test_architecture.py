@@ -518,10 +518,8 @@ FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
 }
 
 
-#: The plain value modules the core may read from a package it may not otherwise
-#: import: the places and the limits parser hold no machine or file access, and
-#: live below the core so the runtime can read them too (issue #2239).
-ALLOWED_VALUE_MODULES: tuple[str, ...] = ("dev_org.runtime.places",)
+#: The core modules the runtime may read: the places values in core-common (issue #3473).
+ALLOWED_VALUE_MODULES: tuple[str, ...] = ("dev_org.core.places",)
 
 
 def _is_forbidden(target: str, forbidden: tuple[str, ...]) -> bool:
@@ -549,7 +547,7 @@ def test_the_core_never_imports_providers_or_runtime() -> None:
 
 
 def test_the_runtime_reads_its_places_without_importing_the_core() -> None:
-    """The runtime counts places with types from below the core (issue #2239, epic #1608)."""
+    """The runtime reads only the core's places values (issue #2239, issue #3473)."""
     offenders = forbidden_imports(SRC / "runtime", ("dev_org.core",))
     assert not offenders, "runtime/ must not import core/: " + ", ".join(offenders)
     doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
@@ -557,12 +555,11 @@ def test_the_runtime_reads_its_places_without_importing_the_core() -> None:
     assert not up, f"the runtime imports upward again: {up}"
 
 
-def test_the_core_may_read_only_the_runtimes_value_module() -> None:
-    """The allowance for the places module lets no other runtime import through."""
-    forbidden = FORBIDDEN_IMPORTS["core"]
-    assert not _is_forbidden("dev_org.runtime.places.Places", forbidden)
-    assert _is_forbidden("dev_org.runtime.capacity.count_places", forbidden)
-    assert _is_forbidden("dev_org.runtime.placesmore", forbidden)
+def test_the_runtime_may_read_only_the_cores_places_module() -> None:
+    """The allowance for the places module lets no other core import through."""
+    assert not _is_forbidden("dev_org.core.places.Places", ("dev_org.core",))
+    assert _is_forbidden("dev_org.core.limits.lanes_for", ("dev_org.core",))
+    assert _is_forbidden("dev_org.core.placesmore", ("dev_org.core",))
 
 
 def test_provider_adapters_never_import_agents_or_gateway() -> None:

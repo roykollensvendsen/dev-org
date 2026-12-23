@@ -118,6 +118,8 @@ _CLEAN_MEMBERS = {
         # loop's red-CI and sent-back rules (issue #1975).
         "red_runs",
         "sent_back",
+        # The places values and the [limits] parser the runtime reads (issue #3473).
+        "places",
     )
 }
 _CLEAN_RANKS = {
