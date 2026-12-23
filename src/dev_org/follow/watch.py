@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     import pathlib
 
     from dev_org.state.models import Event
+    from dev_org.state.store import EventStore
 
 #: The folder the follow cursors and the recovery trace live in; the tests
 #: point it at their own folder.
@@ -403,6 +404,21 @@ def _in_time_range(event: Event, since: datetime | None, until: datetime | None)
     return not (until and at > until)
 
 
+def _open_event_log() -> tuple[psycopg.Connection, EventStore] | None:
+    """The hub's durable log, opened read-only, offering only its events.
+
+    None when there are no believable hub credentials (direct reach is hub-only,
+    issue #211) or the database cannot be reached. The caller closes the connection.
+    """
+    if not hub_credentialed():
+        return None
+    try:
+        conn = psycopg.connect(require_hub_dsn())
+        return conn, PostgresStore(conn, read_only=True)
+    except Exception:  # noqa: BLE001 - no durable log reachable
+        return None
+
+
 def durable_events() -> list[Event] | None:
     """Every event in the durable log, in order; None when unreachable.
 
@@ -414,14 +430,10 @@ def durable_events() -> list[Event] | None:
     credentials nothing is read here at all — a node or session context is
     refused before any connection.
     """
-    if not hub_credentialed():
+    opened = _open_event_log()
+    if opened is None:
         return None
-    try:
-        dsn = require_hub_dsn()
-        conn = psycopg.connect(dsn)
-        store = PostgresStore(conn, read_only=True)
-    except Exception:  # noqa: BLE001 - no durable log reachable
-        return None
+    conn, store = opened
     try:
         events = store.all_events()
     except Exception:  # noqa: BLE001 - a read failure is a fallback, not an error
@@ -496,14 +508,10 @@ def _durable_follow_batch(cursor: int | None) -> tuple[list[Event], int, bool] |
     never recreates the schema and fetches at most ``_FOLLOW_LIMIT`` rows per
     refresh regardless of how long the history has grown.
     """
-    if not hub_credentialed():
-        return None  # direct-store reach is hub-only (issue #211)
-    try:
-        dsn = require_hub_dsn()
-        conn = psycopg.connect(dsn)
-        store = PostgresStore(conn, read_only=True)
-    except Exception:  # noqa: BLE001 - no durable log reachable
+    opened = _open_event_log()
+    if opened is None:
         return None
+    conn, store = opened
     try:
         latest = store.latest_seq()
         if cursor is None:
