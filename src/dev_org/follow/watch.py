@@ -23,14 +23,18 @@ from dev_org.follow.context import ENDS, told_by
 from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
 from dev_org.follow.trace import _parse_ts, load_trace, read_trace_records
 from dev_org.profile import hub_credentialed, require_hub_dsn
-from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
 
     from dev_org.state.models import Event
     from dev_org.state.store import EventStore
+
+#: How to read events from an open hub connection, read-only. The caller that
+#: joins dev-org's parts sets it; follow knows only the event contract.
+EVENT_LOG: Callable[[psycopg.Connection], EventStore] | None = None
 
 #: The folder the follow cursors and the recovery trace live in; the tests
 #: point it at their own folder.
@@ -410,11 +414,11 @@ def _open_event_log() -> tuple[psycopg.Connection, EventStore] | None:
     None when there are no believable hub credentials (direct reach is hub-only,
     issue #211) or the database cannot be reached. The caller closes the connection.
     """
-    if not hub_credentialed():
+    if not hub_credentialed() or EVENT_LOG is None:
         return None
     try:
         conn = psycopg.connect(require_hub_dsn())
-        return conn, PostgresStore(conn, read_only=True)
+        return conn, EVENT_LOG(conn)
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
 

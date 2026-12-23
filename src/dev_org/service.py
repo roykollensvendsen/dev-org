@@ -110,6 +110,9 @@ from dev_org.state.models import Event
 from dev_org.state.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
 
+# The follow view reads the hub's events read-only; the joining part picks the store.
+_follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
+
 if TYPE_CHECKING:
     import argparse
     import pathlib
