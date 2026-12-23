@@ -66,15 +66,21 @@ def mark_awaited(
     """The snapshots, each marked ``review_awaited`` when this step asked for a review of its head commit.
 
     The stall watch reads the mark, so it never blames another pull request
-    for a wait only a reviewer can end (issue #3397).
+    for a wait only a reviewer can end (issue #3397). ``review_told`` adds that
+    the owner saw the label on this head, so the wait is known (issue #3400).
     """
-    return [{**snap, "review_awaited": _asked_on_head(snap, asked)} for snap in snapshots]
+    return [{**snap, **_marks(_mark_on_head(snap, asked))} for snap in snapshots]
 
 
-def _asked_on_head(snapshot: Mapping[str, object], asked: Mapping[str, str]) -> bool:
-    """Whether a review was asked for on the commit the snapshot is at."""
+def _marks(mark: str) -> dict[str, bool]:
+    """The two marks a snapshot carries for one ask: asked at all, and told by a label."""
+    return {"review_awaited": bool(mark), "review_told": mark in {LABELLED, LET_GO}}
+
+
+def _mark_on_head(snapshot: Mapping[str, object], asked: Mapping[str, str]) -> str:
+    """The mark of the review asked for on the commit the snapshot is at; empty when none was."""
     head, _, mark = asked.get(str(snapshot.get("number") or ""), "").partition(":")
-    return bool(mark) and head == str(snapshot.get("head_sha") or "")
+    return mark if head == str(snapshot.get("head_sha") or "") else ""
 
 
 def lift_if_reviewed(

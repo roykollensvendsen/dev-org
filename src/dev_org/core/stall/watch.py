@@ -315,10 +315,14 @@ def _green_unarmed(snapshot: Mapping[str, object]) -> bool:
     merge gate rightly leaves it unarmed (issue #3043). One whose reviewer
     could not be asked is still named: nobody knows it waits. A person's own PR
     is never armed by the gate (GIT-R22), so it is not named (issue #3122).
+    One whose owner the merge pass told of a missing review, by a label the
+    owner may since have taken off, waits for that person too: PR #3374 was
+    named after 19 minutes (issue #3400).
     """
     if _checks(snapshot) not in _GREEN or _conflicted(snapshot) or _is_draft(snapshot):
         return False
-    waits = (_held(snapshot), snapshot.get("auto_merge_armed"), snapshot.get("review_asked"))
+    asked = snapshot.get("review_asked") or snapshot.get("review_told")
+    waits = (_held(snapshot), snapshot.get("auto_merge_armed"), asked)
     return not any((*waits, _persons_own(snapshot)))
 
 
