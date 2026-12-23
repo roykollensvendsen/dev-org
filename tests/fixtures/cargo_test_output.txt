@@ -1,0 +1,30 @@
+   Compiling adder v0.1.0 (/tmp/adder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running unittests src/lib.rs (target/debug/deps/adder-1b2c3d4e5f60718a)
+
+running 4 tests
+test tests::adds_two ... ok
+test tests::needs_network ... ignored, needs the network
+test tests::slow_one ... ignored
+test tests::subtracts ... FAILED
+
+failures:
+
+---- tests::subtracts stdout ----
+
+thread 'tests::subtracts' panicked at src/lib.rs:20:9:
+assertion `left == right` failed
+  left: 1
+ right: 2
+
+failures:
+    tests::subtracts
+
+test result: FAILED. 1 passed; 1 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/deps/cli-9a8b7c6d5e4f3021)
+
+running 1 test
+test prints_help ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

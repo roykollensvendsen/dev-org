@@ -96,6 +96,8 @@ _CLEAN_MEMBERS = {
         "actual_files",
         "dependency_graph",
         "junit_results",
+        # The cargo test results a Rust delivery is ticked by (issue #3171).
+        "cargo_results",
         "generation_lock",
         "main_runs",
         "delivery_error",

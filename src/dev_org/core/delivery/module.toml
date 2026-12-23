@@ -15,6 +15,7 @@ uses = [
     "dev_org.core.board",
     "dev_org.core.board_files",
     "dev_org.core.branches",
+    "dev_org.core.cargo_results",
     "dev_org.core.checks_handback",
     "dev_org.core.ci_budget",
     "dev_org.core.ci_handback",
