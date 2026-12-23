@@ -28,6 +28,7 @@ from dev_org.core.delivery import check_tests
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
+from dev_org.core.delivery_error import MissingToolError
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.core.processes import check_mark
@@ -382,6 +383,10 @@ class ChecksMixin:
         started = time.monotonic()
         try:
             done = self.check_runner(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
+        except FileNotFoundError as missing:
+            # The runner found the check's tool missing before it ran: the
+            # machine's fault, named, never a failed check (issue #3230).
+            raise MissingToolError(str(missing.filename), str(missing.filename2)) from missing
         except subprocess.TimeoutExpired as timeout:
             # A check that outran its budget is a failed check, not a
             # crash: the delivery keeps moving and the PR reports the

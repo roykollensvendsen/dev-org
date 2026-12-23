@@ -81,4 +81,28 @@ class DeliveryRefusedError(DeliveryError):
         super().__init__(error)
 
 
-__all__ = ["DeliveryError", "DeliveryRefusal", "DeliveryRefusedError"]
+#: The reason code of a delivery stopped by the machine, never by the engine
+#: (issue #3230): a tool its checks need is missing here, so a retry on the
+#: same machine would only fail the same way.
+ENVIRONMENT_FAULT = "environment_fault"
+
+
+class MissingToolError(DeliveryError):
+    """A tool the checks need is not on this machine; the message names it and the path searched."""
+
+    def __init__(self, tool: str, searched: str) -> None:
+        """Bind the missing tool and the path it was looked for in."""
+        super().__init__(
+            f"the checks did not start: {tool} is not in the path {searched}", reason=ENVIRONMENT_FAULT
+        )
+        self.tool = tool
+        self.searched = searched
+
+
+__all__ = [
+    "ENVIRONMENT_FAULT",
+    "DeliveryError",
+    "DeliveryRefusal",
+    "DeliveryRefusedError",
+    "MissingToolError",
+]
