@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, green_draft, merge_pass
+from dev_org.core import ci_hold, green_draft, merge_pass, red_pr_sweep
 from dev_org.core.branches import is_own_branch
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import relief as stall_relief
@@ -331,9 +331,15 @@ def _pr_verdicts(snapshot: Mapping[str, object]) -> list[Broken]:
     found: list[Broken] = []
     if _green_unarmed(snapshot):
         found.append(Broken(GREEN_NOT_ARMED, _pr(snapshot)))
-    if _checks(snapshot) in _RED and not _is_draft(snapshot):
+    if _checks(snapshot) in _RED and not _is_draft(snapshot) and not _sent_to_engine(snapshot):
         found.append(Broken(RED_NOT_HANDED_BACK, _pr(snapshot)))
     return found
+
+
+def _sent_to_engine(snapshot: Mapping[str, object]) -> bool:
+    """Whether the PR's red head already went back to its engine, which waits for a lane (issue #3450)."""
+    number = str(snapshot.get("number") or snapshot.get("pr") or "")
+    return red_pr_sweep.handed_back(number, str(snapshot.get("head_sha") or ""))
 
 
 def _rule_blocked_behind(facts: PassFacts) -> list[Broken]:
