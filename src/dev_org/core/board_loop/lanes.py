@@ -98,9 +98,12 @@ class LaneRunner:
         lanes too (issue #2495), so the two loops together never run more
         than the configured number at once.
         """
-        paused = bool(self._engine_resumes_at) or self._checks_paused_until is not None
         busy = len(self._threads) + self._draining_busy()
-        return busy < self._lanes() and not paused and not self._stopping()
+        return busy < self._lanes() and not self._paused() and not self._stopping()
+
+    def _paused(self) -> bool:
+        """An engine stop or a checks pause holds every start."""
+        return bool(self._engine_resumes_at) or self._checks_paused_until is not None
 
     def _draining_busy(self) -> int:
         """How many lanes a draining loop beside this one still fills (issue #2495).
@@ -163,11 +166,19 @@ class LaneRunner:
 
         Asked every few seconds, so the cheap questions come first: whether
         a lane can be filled reads the machine and the draining loop's list.
+        An old look is due even when the machine or a draining loop seems to
+        hold the lanes: the look then writes why it fills none, where the
+        watch used to stay silent for minutes (issue #3174).
         """
         freed = any(at > self._last_look for at in list(self._freed_at.values()))
-        if not freed and self._clock() - self._last_look < max_gap_s:
+        overdue = self._clock() - self._last_look >= max_gap_s
+        if not freed and not overdue:
             return False
-        return len(self._threads) < self.max_concurrent and self._can_fill_lane()
+        if len(self._threads) >= self.max_concurrent:
+            return False
+        if overdue:
+            return not self._paused() and not self._stopping()
+        return self._can_fill_lane()
 
     def _release_running(self, *, number: int | None, files: frozenset[str]) -> None:
         """Drop one delivery from the running account once it has finished.
