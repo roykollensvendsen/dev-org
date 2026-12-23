@@ -150,6 +150,9 @@ class CiHandback:
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
     #: The red runs whose failures were all main's, asked about again until main is fixed.
     _on_main: set[tuple[str, str, str, str]] = field(default_factory=set)
+    #: Each red run handed back, answered again on every later look (issue #3516).
+    #: PR #3494 is ready, and a look that answered nothing dropped its release before a lane was free.
+    _handed: dict[tuple[str, str, str, str], SentBack] = field(default_factory=dict)
 
     def __call__(self, issue: BoardIssue) -> SentBack | None:
         """The hand-back for one issue's red run, or None when there is nothing to do."""
@@ -157,7 +160,9 @@ class CiHandback:
         if red is None or red.pr in self.gave_up:
             return None
         key = (red.pr, red.head_sha, red.run_id, red.attempt)
-        if key in self._handled or self._waits_on_main(red, key):
+        if key in self._handled:
+            return self._handed.get(key)  # the same hand-back, until a lane takes it (issue #3516)
+        if self._waits_on_main(red, key):
             return None
         if self.unreachable is not None and unreachable(red.log):
             if self._network(red, self.unreachable) != "wait":
@@ -284,7 +289,9 @@ class CiHandback:
             self.turns[red.pr] = done + 1
             turn = f"turn {done + 1} of {MAX_TURNS}"
             lead = f"PR #{red.pr} failed the check {red.check} in CI ({turn}). Its log ends:"
-            return _sent(red, CI_EVENT, lead)
+            sent = _sent(red, CI_EVENT, lead)
+            self._handed[(red.pr, red.head_sha, red.run_id, red.attempt)] = sent
+            return sent
         self.gave_up.add(red.pr)
         self.give_up(red)
         if self.released is not None:
