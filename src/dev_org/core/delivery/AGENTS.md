@@ -20,8 +20,8 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `claim.py`, `git_auth.py`, `publish_check.py`: the claim, Git sign-in and push check.
 - `engine_report.py`, `session_model.py`, `unwired.py`, `file_drift.py`,
   `errors.py`: reading what the engine reports and what it left out.
-- `checks.py`, `check_tests.py`, `local_tests.py`, `late_checks.py`: the local checks,
-  their tests, time, late skips.
+- `checks.py`, `check_tests.py`, `local_tests.py`, `late_checks.py`, `check_load.py`:
+  the local checks, their tests, time, late skips, machine load.
 - `scratch.py`: the scratch space: measuring its disk and /tmp, the doctor's
   warning, the loop's pause reason, and cleaning up after a dead attempt.
 - `workspace.py`: removing a closed issue's worktree, its loose work kept
