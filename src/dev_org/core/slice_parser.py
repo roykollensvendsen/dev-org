@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
+from dev_org.core.view_demo import demo_faults
+
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
 
@@ -550,6 +552,12 @@ def _in_order(found: dict[str, str]) -> tuple[Fault, ...]:
     return tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found)
 
 
+def _known(labels: Iterable[str]) -> frozenset[str] | None:
+    """The labels, or None when none were given and the body is read alone."""
+    found = frozenset(labels)
+    return found or None
+
+
 def parse_issue(
     body: str,
     *,
@@ -568,17 +576,22 @@ def parse_issue(
     body that names its own ``self_number`` is a circle on its own.
     Every fault is reported once, in the order of BOARD-R6.
     """
+    labels = tuple(labels)
     read, found = _read_body(body)
     notes = _notes(title, read, criteria_ok="no_criteria" not in found)
     faults = found | _label_faults(labels) | _board_faults(read, **board)
-    return replace(read, faults=_in_order(faults), notes=_in_order(notes))
+    demo = demo_faults(body, read.expected_files, labels=_known(labels))
+    view = tuple(Fault(code, words) for code, words in demo.items())
+    return replace(read, faults=_in_order(faults) + view, notes=_in_order(notes))
 
 
 #: The faults a body's own sections can earn (BOARD-R6), judged with neither
 #: labels nor the board. The type and priority are labels, not body text, and
 #: the epic and dependency checks need the board, so a body checked alone
 #: never guesses them. ``issue-check --file`` keeps exactly this set (GH-566).
-BODY_FAULT_CODES = frozenset({"twice", "no_why", "no_criteria", "no_files", "bad_file", "no_depends"})
+BODY_FAULT_CODES = frozenset(
+    {"twice", "no_why", "no_criteria", "no_files", "bad_file", "no_depends", "no_demo"}
+)
 
 
 def parse_body(body: str) -> ParsedSlice:
