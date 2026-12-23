@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.delivery.pr_body import _part_of_line
+from dev_org.core.issue_line import NOT_FINISHED, last_lines
 from dev_org.core.partial_end import body_keeps_issue_open, closing_sentences, out_of_time_end
 
 
@@ -31,4 +31,4 @@ def test_not_before_closing_word_still_counts_as_closing() -> None:
 
 
 def test_partial_draft_body_holds_no_closing_word_before_the_number() -> None:
-    assert body_keeps_issue_open(_part_of_line("GH-419"))
+    assert body_keeps_issue_open(last_lines("GH-419", NOT_FINISHED))
