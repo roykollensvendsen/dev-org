@@ -37,7 +37,9 @@ class LockRecords(Protocol):
     """The stored records the lock repair uses: tasks, attempts and reservations.
 
     The repair asks for these operations only, so a change to any other
-    stored record does not reach it. Every ``Store`` already offers them.
+    stored record does not reach it. This is the whole contract the repair
+    takes: the issue (task), attempt and reservation records. Nothing else
+    a store offers is used here.
     """
 
     def all_tasks(self) -> list[Task]:
@@ -64,8 +66,9 @@ class StoreLockReconciler(Reconciler):
     ownership of an attempt. When it has passed its lease expiry it no longer
     fences anything, so it is stale and safe to release. Repairing means
     telling the store the lock is gone, so a later worker is not refused by a
-    lock nothing holds. The store and the clock are injected so tests set time
-    without sleeping.
+    lock nothing holds. ``store`` is a :class:`LockRecords` (issues, attempts
+    and reservations only), and it and the clock are injected so tests set
+    time without sleeping.
     """
 
     kind = "expired_lock"
