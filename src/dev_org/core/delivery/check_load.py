@@ -20,3 +20,15 @@ def machine_load(read: LoadReader = os.getloadavg) -> dict[str, float]:
     except OSError:
         return {}
     return {"load_1m": round(one, 2), "load_5m": round(five, 2), "load_15m": round(fifteen, 2)}
+
+
+STEP_FIELDS = ("command", "elapsed_s", "load_1m", "load_5m", "load_15m")
+
+
+def step_times(results: list[object]) -> list[dict[str, object]]:
+    """Each check step's command, time and machine load, for the trace."""
+    return [_step(item) for item in results if isinstance(item, dict)]
+
+
+def _step(item: dict[str, object]) -> dict[str, object]:
+    return {key: item[key] for key in STEP_FIELDS if key in item}
