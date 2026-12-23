@@ -29,7 +29,8 @@ COLUMNS = (
     ("up", 4, "desc"),
     ("cyc", 4, "desc"),
     ("cov%", 5, "asc"),
-    ("noqa", 5, "desc"),
+    # Lint rules switched off by hand: Python's noqa, Rust's allow; no one language's word (issue #3269).
+    ("off", 5, "desc"),
 )
 #: The view opens sorted on 'CC>10', as the demo does.
 SORT_ON = 3
