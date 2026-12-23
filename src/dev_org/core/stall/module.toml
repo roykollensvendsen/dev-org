@@ -7,7 +7,8 @@
 # dev_org.state.forms (issue #2141). lesson.py takes the names of the labels it
 # files a lesson with from dev_org.core.labels (issue #2657). watch.py asks
 # dev_org.core.branches whether dev-org opened a branch, as the merge gate does
-# (issue #3122).
+# (issue #3122). watch.py asks dev_org.core.red_pr_sweep whether a red head
+# already went back to its engine (issue #3450).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
@@ -19,6 +20,7 @@ uses = [
     "dev_org.core.green_draft",
     "dev_org.core.labels",
     "dev_org.core.merge_pass",
+    "dev_org.core.red_pr_sweep",
     "dev_org.state.forms",
 ]
 

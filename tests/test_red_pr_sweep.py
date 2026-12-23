@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from dev_org.commands import merge_step_wiring
-from dev_org.core import ci_handback
+from dev_org.core import ci_handback, red_pr_sweep
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
 from dev_org.core.merge import MergePolicy, MergeService, PullRequest
@@ -470,3 +470,56 @@ def test_a_held_pr_whose_rerun_failed_again_is_not_said_to_wait_for_one(tmp_path
             stalls=lambda: stalls,
         )()
         assert register.red_note("3398") == note
+
+
+# PR #3427 of 23 December (issue #3450): handed back at 14:16, its engine waited for a lane until 14:39.
+_BACK_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_handed_back_waits_for_a_lane.jsonl"
+_BACK_EVENTS: list[dict[str, Any]] = [json.loads(line) for line in _BACK_TRACE.read_text().splitlines()]
+_BACK_STALL = _BACK_EVENTS[-1]
+_BACK_AT = datetime.fromisoformat(_BACK_STALL["occurred_at"])
+_BACK_RED_AT = _BACK_AT - timedelta(seconds=_BACK_STALL["payload"]["age_seconds"])
+
+
+def _replayed_handback(head: str) -> list[tuple[str, dict[str, object]]]:
+    """The loop's red-CI trace through ``noting``, then the stall watch on ready PR #3427 still red."""
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def emit(name: str, payload: dict[str, object]) -> None:
+        events.append((name, payload))
+
+    loop_emit = noting(emit)
+    for event in _BACK_EVENTS[:-1]:
+        loop_emit(event["event_type"], event["payload"])
+    snapshot = {"number": "3427", "checks": "FAILURE", "head_sha": head, "auto_merge_armed": True}
+    now = _BACK_RED_AT
+    while now < _BACK_AT + timedelta(minutes=2):
+        stall_watch.watch_pass([snapshot], "replayed", emit, now)
+        now += timedelta(minutes=2)
+    return events
+
+
+def test_the_replayed_trace_leaves_pr_3427_alone_once_handed_back() -> None:
+    """AC1: PR #3427 already went back to its engine, so the rule holds while the engine waits for a lane."""
+    assert (_BACK_STALL["payload"]["rule"], _BACK_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3427",
+    )
+    head = str(_BACK_EVENTS[0]["payload"]["head_sha"])
+    events = _replayed_handback(head)
+    assert [name for name, _ in events] == ["ci.failed_again", "ci.handback"]
+    assert WAITING.red_note("3427") == HANDED_BACK
+
+
+def test_a_new_red_head_after_the_handback_still_stalls() -> None:
+    """The replay can fail: a head the engine never got back is named as before."""
+    events = _replayed_handback("a-new-head")
+    stalls = [payload for name, payload in events if name == "flow.stalled"]
+    assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3427")]
+
+
+def test_without_the_handback_check_pr_3427_stalls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Take the check away and the recorded stall of 14:40 comes back."""
+    monkeypatch.setattr(red_pr_sweep, "handed_back", lambda *_args: False)
+    events = _replayed_handback(str(_BACK_EVENTS[0]["payload"]["head_sha"]))
+    stalls = [payload for name, payload in events if name == "flow.stalled"]
+    assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3427")]
