@@ -12,7 +12,7 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org.core.shared_failure import SharedFailureWatch
-from dev_org.gateway import github_dir
+from dev_org.git_run import run_git
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,9 +38,9 @@ def last_commit(root: pathlib.Path) -> Callable[[str], str]:
     """A lookup of the newest commit on main that changed a test's subject, as ``sha subject``."""
 
     def _lookup(test: str) -> str:
-        args = ["-C", str(root), "log", "-1", "--format=%h %s", MAIN, "--", *subject_paths(test, root)]
-        done = github_dir._git(args, cwd=None)
-        return done.stdout.strip() if done.returncode == 0 else ""
+        args = ["log", "-1", "--format=%h %s", MAIN, "--", *subject_paths(test, root)]
+        code, output = run_git(root, args)
+        return output.strip() if code == 0 else ""
 
     return _lookup
 
