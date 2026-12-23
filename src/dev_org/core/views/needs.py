@@ -423,6 +423,8 @@ def _held_by(records: Sequence[LogRecord], issue: int) -> int | None:
 #: The journal events that open and clear a stall (epic #1605, issue #2469).
 STALL_OPENS = "flow.stalled"
 STALL_CLEARS = "flow.unstalled"
+#: The journal event that passes over a blocker, relieving the stalls behind it (issue #3165).
+STALL_RELIEVES = "flow.relieved"
 
 
 def _stall_key(record: Mapping[str, object]) -> tuple[str, str] | None:
@@ -475,10 +477,26 @@ def open_stall_rows(
     ]
 
 
+def _relieved_keys(record: Mapping[str, object]) -> list[tuple[str, str]]:
+    """The stalls a ``flow.relieved`` record passed over: its rule with each passed-over subject."""
+    if record.get("event_type") != STALL_RELIEVES:
+        return []
+    payload = record.get("payload")
+    if not isinstance(payload, dict):
+        return []
+    passed = payload.get("passed_over")
+    if not isinstance(passed, list):
+        return []
+    rule = str(payload.get("rule") or "")
+    return [(rule, str(subject)) for subject in passed]
+
+
 def _opened_stalls(records: Sequence[Mapping[str, object]]) -> dict[tuple[str, str], object]:
-    """The first open time of each stall that no later record cleared, by rule and subject."""
+    """The first open time of each stall that no later record cleared or relieved, by rule and subject."""
     opened: dict[tuple[str, str], object] = {}
     for record in records:
+        for relieved in _relieved_keys(record):
+            opened.pop(relieved, None)
         key = _stall_key(record)
         if key is None:
             continue
