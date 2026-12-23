@@ -125,7 +125,7 @@ def test_the_layer_grid_numbers_layers_and_skips_rule_rows() -> None:
         async with view.run_test(size=(160, 45)) as pilot:
             await _open_layers(pilot, view)
             tab = view.screen.query_one(QualityTab)
-            await pilot.press("right", "right", "right", "right")
+            await pilot.press(*["right"] * QualityTab.BUILT.index(LAYERS))
             await pilot.pause()
             assert tab.view == LAYERS
             assert LAYERS in str(view.screen.query_one("#quality_head").render())
@@ -163,7 +163,8 @@ def test_the_layer_grid_numbers_layers_and_skips_rule_rows() -> None:
 
 @pytest.mark.speed
 def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of_a_second() -> None:
-    keys = ["right", "right", "right", "right", "down", "down", "end", "home", "up", "down", "left", "right"]
+    to_grid = ["right"] * QualityTab.BUILT.index(LAYERS)
+    keys = [*to_grid, "down", "down", "end", "home", "up", "down", "left", "right"]
 
     async def run() -> list[float]:
         took: list[float] = []
