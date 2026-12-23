@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 
 _LOG = logging.getLogger(__name__)
@@ -133,6 +134,66 @@ def _record_rerun(
         "the job (image pull or runner), not in a test"
     )
     record("merge.ci_rerun", {"pr": pr, "head_sha": head, "checks": checks, "runs": run_ids}, message)
+
+
+#: How long a required check may stay unfinished before it counts as hung.
+#: Shorter than the stall watch's sixty minutes, so the rerun comes first (issue #3203).
+HUNG_AFTER = timedelta(minutes=45)
+
+_UNFINISHED = frozenset({"queued", "in_progress", "pending", "waiting", "requested"})
+
+
+def hung_runs(jobs: Sequence[Mapping[str, object]], now: datetime) -> list[str]:
+    """The runs whose unfinished jobs started longer ago than the hung bound.
+
+    A run already rerun on this head commit is never named again.
+    """
+    hung = {str(job.get("run_id")) for job in jobs if _is_hung(job, now) and job.get("run_id")}
+    return sorted(hung)
+
+
+def _is_hung(job: Mapping[str, object], now: datetime) -> bool:
+    if str(job.get("status") or "").lower() not in _UNFINISHED:
+        return False
+    if _as_int(job.get("run_attempt")) >= _RERUN_ATTEMPT:
+        return False
+    started = _when(job.get("started_at"))
+    return started is not None and now - started >= HUNG_AFTER
+
+
+def rerun_hung_checks(
+    gateway: object,
+    *,
+    pr: str,
+    now: datetime,
+    record: Callable[[str, dict[str, object], str], None],
+) -> bool:
+    """Cancel and rerun once a PR's required checks that never finished.
+
+    Returns True when a rerun was asked for. A gateway without
+    ``unfinished_check_jobs(pr=...)`` and ``restart_run(run_id=...)`` keeps the old behaviour.
+    """
+    read = getattr(gateway, "unfinished_check_jobs", None)
+    restart = getattr(gateway, "restart_run", None)
+    if not callable(read) or not callable(restart):
+        return False
+    jobs = _read_failed_jobs(read, pr)
+    run_ids = hung_runs(jobs, now)
+    for run_id in run_ids:
+        restart(run_id=run_id)
+    if run_ids:
+        checks = sorted(str(job.get("name") or "") for job in jobs if str(job.get("run_id")) in run_ids)
+        message = f"restarted the hung checks of PR #{pr} once: {', '.join(checks)} never finished"
+        record("merge.ci_rerun", {"pr": pr, "checks": checks, "runs": run_ids, "hung": True}, message)
+    return bool(run_ids)
+
+
+def _when(value: object) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _sequence(value: object) -> Sequence[object]:

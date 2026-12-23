@@ -8,9 +8,10 @@ a stand-in GitHub that reports the failed jobs and records each rerun.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
 
-from dev_org.core.ci_rerun import classify_job
+from dev_org.core.ci_rerun import classify_job, hung_runs, rerun_hung_checks
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
 from dev_org.gateway.github.ci import GitHubCiMixin
 
@@ -185,3 +186,47 @@ def test_the_github_side_reads_failed_steps_and_reruns_the_run() -> None:
     assert jobs[0]["run_id"] == "77"
     assert classify_job(jobs[0]) == "setup"
     assert ("POST", "/repos/o/r/actions/runs/77/rerun-failed-jobs") in github.raw_calls
+
+
+#: Issue #3203: the stall watch named PR #3183 at 03.25 UTC, its checks unfinished for 3688 seconds.
+_STALLED_AT = datetime.fromisoformat("2026-12-23T03:25:18.899126+00:00")
+_ARMED_AT = (_STALLED_AT - timedelta(seconds=3688)).isoformat()
+
+
+class _HungGitHub:
+    """A stand-in GitHub whose two required checks of PR #3183 hang unfinished."""
+
+    def __init__(self, attempt: int = 1) -> None:
+        self.restarted: list[str] = []
+        self.jobs = [
+            {
+                "name": name,
+                "run_id": run,
+                "status": "in_progress",
+                "run_attempt": attempt,
+                "started_at": _ARMED_AT,
+            }
+            for name, run in (("checks (3.14)", "501"), ("commits", "502"))
+        ]
+
+    def unfinished_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        return self.jobs if pr == "3183" else []
+
+    def restart_run(self, *, run_id: str) -> None:
+        self.restarted.append(run_id)
+
+
+def test_the_hung_checks_of_pr_3183_are_restarted_before_the_stall_watch_names_them() -> None:
+    github = _HungGitHub()
+    journal: list[tuple[str, dict[str, object]]] = []
+    before_stall = _STALLED_AT - timedelta(minutes=10)
+
+    def record(event: str, payload: dict[str, object], _message: str) -> None:
+        journal.append((event, payload))
+
+    assert rerun_hung_checks(github, pr="3183", now=before_stall, record=record)
+    assert github.restarted == ["501", "502"]
+    assert journal[0][1]["checks"] == ["checks (3.14)", "commits"]
+    again = _HungGitHub(attempt=2)
+    assert not rerun_hung_checks(again, pr="3183", now=_STALLED_AT, record=record)
+    assert not hung_runs(_HungGitHub().jobs, datetime.fromisoformat(_ARMED_AT) + timedelta(minutes=5))
