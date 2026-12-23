@@ -4,8 +4,8 @@ Each test run leaves a numbered ``pytest-N`` folder under
 ``pytest-of-<user>`` in the temporary folder. The runner keeps only its last
 few, but many runs side by side never prune each other's. On 19 Dec 388 old
 runs held 5.2 GB of a 16 GB temporary disk. The loop's start-up scratch
-sweep removes every run folder older than a day; a run that old is no
-longer running.
+sweep removes every run folder older than three hours (issue #3437); no
+test run lasts that long.
 """
 
 from __future__ import annotations
@@ -17,8 +17,11 @@ import time
 
 from dev_org.state import forms
 
-#: A run folder untouched for this many seconds is no longer running.
-PYTEST_RUN_MAX_AGE_S = 24 * 60 * 60
+#: A run folder untouched for this many seconds is no longer running (issue #3437).
+PYTEST_RUN_MAX_AGE_S = 3 * 60 * 60
+
+#: A trace copy untouched for this many seconds is no longer read.
+TRACE_COPY_MAX_AGE_S = 24 * 60 * 60
 
 
 def _folders(base: pathlib.Path, pattern: str) -> list[pathlib.Path]:
@@ -88,7 +91,7 @@ def _only_an_old_trace(folder: pathlib.Path, cutoff: float) -> bool:
 def sweep_old_trace_copies(
     root: pathlib.Path | None = None,
     *,
-    max_age_s: float = PYTEST_RUN_MAX_AGE_S,
+    max_age_s: float = TRACE_COPY_MAX_AGE_S,
     now: float | None = None,
 ) -> tuple[int, int]:
     """Remove ``tmp*`` folders that hold only a ``follow.jsonl`` older than ``max_age_s``.
