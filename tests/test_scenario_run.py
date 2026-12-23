@@ -103,6 +103,8 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> tuple[Script
     clock = Clock()
     stand_in = ScriptedRig(clock)
     monkeypatch.setenv("DEVORG_ENGINE_SCRIPT", str(tmp_path / "script.toml"))
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(run_cmd, "COMMIT", lambda: "abc1234")
     monkeypatch.setattr(scenario_cmd, "BOARD_FACTORY", lambda _repo: LocalBoard())
     monkeypatch.setattr(run_cmd, "LOOP_FACTORY", lambda: stand_in)
     monkeypatch.setattr(run_cmd, "WATCH_FACTORY", lambda _repo: stand_in)
@@ -155,3 +157,44 @@ def test_a_case_that_never_ends_times_out(
     _main(["scenario", "run", "--repo", "me/test", "--file", str(file), "--limit", "20"])
     assert "actual timed-out" in capsys.readouterr().out
     assert stand_in.stopped
+
+
+def test_a_finished_run_is_kept_as_one_history_line(
+    rig: tuple[ScriptedRig, pathlib.Path], tmp_path: pathlib.Path
+) -> None:
+    _, file = rig
+    _main(["scenario", "run", "--repo", "me/test", "--file", str(file)])
+    lines = (tmp_path / "state" / "scenario-history.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    kept = json.loads(lines[0])
+    assert (kept["scenario"], kept["commit"]) == ("two", "abc1234")
+    assert kept["started"]
+    assert kept["cases"][0] == {
+        "key": "easy",
+        "outcome": "merged",
+        "pick_to_pr": 10,
+        "pr_to_green": 20,
+        "green_to_merge": 10,
+    }
+
+
+def test_history_prints_the_kept_runs_oldest_first(
+    rig: tuple[ScriptedRig, pathlib.Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, file = rig
+    for _ in range(2):
+        _main(["scenario", "run", "--repo", "me/test", "--file", str(file)])
+    capsys.readouterr()
+    assert _main(["scenario", "run", "--history"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert "two at abc1234: easy merged 10s/20s/10s; too-big merged" in lines[0]
+    assert _main(["scenario", "run", "--history", "--json"]) == 0
+    runs = json.loads(capsys.readouterr().out)
+    assert [run["scenario"] for run in runs] == ["two", "two"]
+
+
+@pytest.mark.usefixtures("rig")
+def test_an_empty_history_says_so_and_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
+    assert _main(["scenario", "run", "--history"]) == 0
+    assert "no scenario run has been kept yet" in capsys.readouterr().out

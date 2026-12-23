@@ -13,11 +13,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, service
+from dev_org.checkout_staleness import checkout_head
 from dev_org.core.scenario import ScenarioError, load_scenario
+from dev_org.core.scenario_history import append_run, history_text, read_history, run_record
 from dev_org.core.scenario_run import deadline, report_json, report_text, run
 from dev_org.follow.trace import read_trace
 from dev_org.gateway.scenario_watch import GhCaseWatch
 from dev_org.loop_control import start as loop_start
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -97,6 +100,22 @@ def gh_case_watch(repo: str) -> CaseWatch:
 LOOP_FACTORY: Callable[[], ScenarioLoop] = ScriptedLoop
 WATCH_FACTORY: Callable[[str], CaseWatch] = gh_case_watch
 CLOCK: Callable[[], float] = time.monotonic
+#: The commit dev-org runs from, kept with each run in the history.
+COMMIT: Callable[[], str | None] = checkout_head
+
+
+def show_history(args: argparse.Namespace) -> int:
+    """Print the kept runs oldest first, as text lines or one JSON list (issue #3315)."""
+    kept = read_history(forms.scenario_history_path())
+    for warning in kept.warnings:
+        sys.stderr.write(f"{_PREFIX} warning: {warning}\n")
+    if getattr(args, "json", False):
+        sys.stdout.write(json.dumps(kept.runs) + "\n")
+    elif not kept.runs:
+        sys.stdout.write(f"{_PREFIX} no scenario run has been kept yet\n")
+    else:
+        sys.stdout.write("".join(f"{history_text(record)}\n" for record in kept.runs))
+    return 0
 
 
 def run_command(args: argparse.Namespace, repo: str, file: str, board: Callable[[str], ScenarioBoard]) -> int:
@@ -110,11 +129,13 @@ def run_command(args: argparse.Namespace, repo: str, file: str, board: Callable[
         sys.stdout.write(f"{_PREFIX} {error}\n")
         return 1
     limit = float(getattr(args, "limit", None) or DEFAULT_LIMIT_S)
+    started = datetime.now(UTC).isoformat(timespec="seconds")
     try:
         rows = run(board(repo), loaded, LOOP_FACTORY(), WATCH_FACTORY(repo), deadline(limit, CLOCK))
     except RuntimeError as error:
         sys.stdout.write(f"{_PREFIX} run of {repo} stopped: {error}\n")
         return 1
+    append_run(forms.scenario_history_path(), run_record(loaded.name, COMMIT() or "unknown", started, rows))
     if getattr(args, "json", False):
         sys.stdout.write(json.dumps({"scenario": loaded.name, **report_json(rows)}) + "\n")
     else:
