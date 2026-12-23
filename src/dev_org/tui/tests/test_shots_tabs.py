@@ -10,7 +10,7 @@ import functools
 import re
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui import shots, shots_tabs
+from dev_org.tui import shots, shots_tabs, shots_views
 from dev_org.tui.quality import rows as quality_rows
 
 if TYPE_CHECKING:
@@ -25,13 +25,13 @@ def _pictures() -> dict[str, str]:
 
 def test_the_quality_stats_and_upkeep_tabs_are_drawn_at_the_fixed_size_each_time() -> None:
     pictures = _pictures()
-    assert tuple(pictures) == tuple(f"tab-{tab}" for tab in shots_tabs.TABS)
+    assert tuple(pictures) == tuple(name for tab in shots_tabs.TABS for name in shots_views.names(tab))
     assert shots_tabs.TABS == ("quality", "stats", "upkeep")
     words = {"tab-quality": "whole system", "tab-stats": "Merges", "tab-upkeep": "board-loop"}
     for name, svg in pictures.items():
         rows = {float(y) for y in re.findall(r'<text [^>]*y="([0-9.]+)"', svg)}
         assert len(rows) == shots.SIZE[1] + 1  # the terminal's rows and the window title
-        assert words[name] in shots.screen_text(svg)
+        assert words.get(name, "") in shots.screen_text(svg)
 
 
 def test_a_change_to_the_quality_rows_text_changes_the_quality_picture(

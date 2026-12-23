@@ -7,7 +7,10 @@ that the only difference between the two sets is the change itself.
 
 Run as ``python -m dev_org.tui.shots <folder>``: one SVG per screen lands in
 the folder, named after the screen, and one per project tab of
-:mod:`dev_org.tui.shots_tabs` (Quality, Stats, Upkeep), named ``tab-<name>``.
+:mod:`dev_org.tui.shots_tabs` (Quality, Stats, Upkeep), named ``tab-<name>``,
+with one more per sub-view of a tab, named ``tab-<name>-<view>``. The file
+``views.json`` beside them says which code draws each sub-view and which
+approved demo it has; ``--demo <folder>`` writes the demo's own pictures.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-from dev_org.tui import shots_tabs
+from dev_org.tui import shots_demo, shots_tabs, shots_views
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
@@ -63,7 +66,7 @@ async def _take_tabs(world: World) -> dict[str, str]:
 
 
 def take_tabs(world: World | None = None) -> dict[str, str]:
-    """An SVG picture of each project tab, keyed ``tab-<name>``, drawn from the fixed trace."""
+    """An SVG picture of each project tab and its sub-views, drawn from the fixed trace."""
     return asyncio.run(_take_tabs(world if world is not None else World(seed=SEED)))
 
 
@@ -75,10 +78,22 @@ def take(world: World | None = None) -> dict[str, str]:
 
 
 def write(folder: Path, world: World | None = None) -> list[Path]:
-    """Write each screen's picture to ``folder`` as ``<screen>.svg``."""
+    """Write each screen's picture to ``folder`` as ``<screen>.svg``, and what draws the sub-views."""
+    written = _write_all(folder, take(world))
+    text = json.dumps(shots_views.manifest(), indent=1, sort_keys=True)
+    (folder / shots_views.MANIFEST).write_text(text, encoding="utf-8")
+    return written
+
+
+def write_demo(folder: Path) -> list[Path]:
+    """Write the approved demo's picture of each sub-view it has, under the real picture's name."""
+    return _write_all(folder, asyncio.run(shots_demo.take(SIZE)))
+
+
+def _write_all(folder: Path, pictures: dict[str, str]) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
     written = []
-    for name, svg in take(world).items():
+    for name, svg in pictures.items():
         path = folder / f"{name}.svg"
         path.write_text(svg, encoding="utf-8")
         written.append(path)
@@ -113,15 +128,19 @@ def write_texts(path: Path, world: World | None = None) -> dict[str, str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Write the pictures to the folder named, or with ``--texts <file>`` the screens' text."""
+    """Write the pictures to the folder named, ``--demo`` the demo's, or ``--texts <file>`` the text."""
     args = sys.argv[1:] if argv is None else argv
     match args:
         case ["--texts", file]:
             write_texts(Path(file))
+        case ["--demo", folder]:
+            write_demo(Path(folder))
         case [folder]:
             write(Path(folder))
         case _:
-            sys.stderr.write("usage: python -m dev_org.tui.shots <folder> | --texts <file>\n")
+            sys.stderr.write(
+                "usage: python -m dev_org.tui.shots <folder> | --demo <folder> | --texts <file>\n"
+            )
             return 2
     return 0
 
