@@ -14,17 +14,24 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_view, service
 from dev_org.core import board as board_core
-from dev_org.core.work_view import STALE_AFTER
+from dev_org.core.work_view import STALE_AFTER, WorkRecords
 from dev_org.core.work_view import WorkView as _WorkView
+from dev_org.follow.trace import TraceRecords
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from dev_org.core.board import BoardIssue
+
+
+class HealthRecords(TraceRecords, WorkRecords, Protocol):
+    """The issues, attempts and events the trace is loaded into and the work rows are read from."""
+
 
 #: The repository the command reads, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
@@ -72,10 +79,14 @@ def _trace_rows() -> list[dict[str, object]]:
     the engine's own last reported progress. An unreadable or absent trace
     yields no rows, never a fabricated answer.
     """
-    store = service.InMemoryStore()
     trace = service.CONFIG_DIR / "follow.jsonl"
-    service.load_trace(trace, store)
-    return _WorkView(store=store, now=datetime.now(UTC)).snapshot()
+    return _work_rows(service.InMemoryStore(), trace, now=datetime.now(UTC))
+
+
+def _work_rows(records: HealthRecords, trace: Path, *, now: datetime) -> list[dict[str, object]]:
+    """The work view's rows over ``trace``, loaded into ``records``, which offer only these operations."""
+    service.load_trace(trace, records)
+    return _WorkView(store=records, now=now).snapshot()
 
 
 def _live_issues() -> set[str]:
