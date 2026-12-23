@@ -4,7 +4,9 @@ A shortcut is an import from an interface layer (the commands, the terminal
 view, the voice and the api) straight into an adapter layer (the agents, the
 gateway and the machines), past the core and the service that should stand
 between them (epic #3322). The quality document lists them per module in
-``shortcut_lines`` and counts them in the system record's ``shortcuts``.
+``shortcut_lines`` and counts them in each module's and the system record's
+``shortcuts``. The module count is a ratchet measure: it may fall on a branch,
+never rise above the merge-base with main (issue #3505).
 """
 
 from __future__ import annotations

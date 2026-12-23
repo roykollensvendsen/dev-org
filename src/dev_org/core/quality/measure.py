@@ -376,6 +376,7 @@ def _document(
             "upward_imports": None if blind else upward[name],
             upward_import.FIELD: None if blind else named[name],
             shortcuts.FIELD: skips[name],
+            shortcuts.COUNT: shortcuts.count({name: skips[name]}),
             "in_cycle": name in in_cycle,
             **held[name].record(),
             "complex": _complex(tally),
@@ -525,7 +526,9 @@ def _total(counts: Iterable[int | None]) -> int | None:
 
 
 #: The module measures that may fall but never rise (issue #1651, acceptance A87).
-RATCHET_MEASURES = ("over_10", "over_20", "files_over_800", "upward_imports", "in_cycle")
+RATCHET_MEASURES = ("over_10", "over_20", "files_over_800", "upward_imports", "in_cycle", shortcuts.COUNT)
+#: The ratchet measures whose rise is imports to fix, each with the module record's field listing them.
+_IMPORT_LISTS = {"upward_imports": upward_import.FIELD, shortcuts.COUNT: shortcuts.FIELD}
 
 
 def worsenings(
@@ -547,7 +550,7 @@ def worsenings(
         if old is None:
             continue
         for name in RATCHET_MEASURES:
-            if old[name] is None or mod[name] is None:
+            if old[name] is None or mod.get(name) is None:
                 continue
             was, now = int(old[name]), int(mod[name])
             if now > was:
@@ -557,7 +560,7 @@ def worsenings(
 
 def _bars(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str]) -> dict[str, dict[str, Any]]:
     """Each module's ratchet bar from ``base``, with the counts of modules gone into another added."""
-    bars = {m["module"]: {n: m[n] for n in RATCHET_MEASURES} for m in base["modules"]}
+    bars = {m["module"]: {n: m.get(n) for n in RATCHET_MEASURES} for m in base["modules"]}
     present = {m["module"] for m in head["modules"]}
     for gone, into in moved.items():
         if gone not in present and gone != into and gone in bars:
@@ -626,11 +629,12 @@ def describe(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] |
 def _named(
     base: dict[str, Any], head: dict[str, Any], mod: str, name: str, moved: dict[str, str]
 ) -> tuple[str, list[str]]:
-    """What a worsening asks: the new upward imports to fix (issue #2509), or the functions to split."""
-    if name != "upward_imports":
+    """What a worsening asks: the new imports to fix (issues #2509, #3505), or the functions to split."""
+    lists = _IMPORT_LISTS.get(name)
+    if lists is None:
         return "split", causes(base, head, mod, name, moved)
-    held = upward_import.listed(base, _sources(head, mod, moved))
-    return "fix", upward_import.new_imports(held, upward_import.listed(head, {mod}))
+    held = upward_import.listed(base, _sources(head, mod, moved), lists)
+    return "fix", upward_import.new_imports(held, upward_import.listed(head, {mod}, lists))
 
 
 def read_history(path: Path) -> list[dict[str, Any]]:
