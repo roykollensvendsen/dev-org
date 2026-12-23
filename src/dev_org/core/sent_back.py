@@ -11,6 +11,7 @@ upward (ADR-DEV-012).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -28,6 +29,8 @@ LIKENESS_EVENT = "loop.retry_after_likeness"
 LIKENESS_MARK = "<!-- dev-org:likeness-return head="
 #: The heading the person's likeness comment is put under in the re-delivery's brief.
 LIKENESS_HEADING = "## Likeness to fix"
+#: How long one delivery may take; a return counts again only once this has passed (issue #2088).
+DELIVERY_LIMIT = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)

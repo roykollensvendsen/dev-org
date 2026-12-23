@@ -15,8 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
-from dev_org.core.sent_back import CONFLICT_EVENT, LIKENESS_EVENT, REVIEW_EVENT
+from dev_org.core.sent_back import CONFLICT_EVENT, DELIVERY_LIMIT, LIKENESS_EVENT, REVIEW_EVENT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
