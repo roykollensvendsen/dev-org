@@ -1,0 +1,63 @@
+"""A Rust file's imports inside its crate become dotted module names (issue #3208)."""
+
+from __future__ import annotations
+
+from dev_org.agents.quality_rust_imports import module_path, rust_imports
+
+
+def _imports(text: str, module: tuple[str, ...] = ()) -> tuple[str, ...]:
+    found = rust_imports(text, module)
+    assert found is not None
+    return found.imports
+
+
+def test_crate_paths_groups_super_and_self_become_dotted_names() -> None:
+    assert _imports("use crate::a::b::C;\n") == ("a.b.C",)
+    assert _imports("use crate::a::{b, c::D};\n") == ("a.b", "a.c.D")
+    assert _imports("use crate::a::{self, b as B};\n") == ("a", "a.b")
+    assert _imports("use super::x;\n", ("p", "q")) == ("p.x",)
+    assert _imports("use super::super::x;\n", ("p", "q")) == ("x",)
+    assert _imports("use self::x::{Y, Z};\n", ("p",)) == ("p.x.Y", "p.x.Z")
+    assert _imports("pub mod child;\n", ("p",)) == ("p.child",)
+
+
+def test_module_path_follows_the_file_under_src() -> None:
+    assert module_path("src/a/b.rs") == ("a", "b")
+    assert module_path("src/a/mod.rs") == ("a",)
+    assert module_path("src/lib.rs") == ()
+    assert module_path("src/main.rs") == ()
+
+
+def test_outside_imports_are_left_out_and_lines_kept_in_order() -> None:
+    text = "use std::io;\nuse serde::Serialize;\n\nuse crate::a::B;\nmod c;\nuse crate::{d, e};\n"
+    found = rust_imports(text, ())
+    assert found is not None
+    assert found.imports == ("a.B", "c", "d", "e")
+    assert found.import_lines == (4, 5, 6, 6)
+
+
+def test_comments_and_strings_do_not_count_as_imports() -> None:
+    text = '// use crate::gone;\n/* use crate::also; */\nlet s = "use crate::nope;";\nuse crate::kept;\n'
+    assert _imports(text) == ("kept",)
+
+
+def test_imports_under_cfg_test_are_left_out() -> None:
+    text = (
+        "use crate::a;\n"
+        "#[cfg(test)]\nuse crate::only_test;\n"
+        "#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::b;\n}\n"
+        "use crate::c;\n"
+    )
+    found = rust_imports(text, ("m",))
+    assert found is not None
+    assert found.imports == ("a", "c")
+    assert found.import_lines == (1, 9)
+
+
+def test_unreadable_text_gives_none_never_an_empty_tuple() -> None:
+    assert rust_imports("use crate::a::{b;\n", ()) is None
+    assert rust_imports("/* never closed\nuse crate::a;\n", ()) is None
+    assert rust_imports('let s = "never closed;\n', ()) is None
+    empty = rust_imports("fn main() {}\n", ())
+    assert empty is not None
+    assert empty.imports == ()
