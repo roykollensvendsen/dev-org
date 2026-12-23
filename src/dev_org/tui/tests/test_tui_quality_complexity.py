@@ -19,8 +19,8 @@ from dev_org.tui.world import World
 
 #: TUI-17: switching to the view or moving a row costs at most this much of the view's own time.
 LIMIT = 0.1
-#: Left from the Summary wraps round to the last view built, the Complexity view.
-TO_VIEW = ("left",)
+#: The Complexity view is drawn fifth, after Modules, and the right arrow reaches it in that order.
+TO_VIEW = ("right",) * QualityTab.BUILT.index(complexity.VIEW)
 
 
 def _row(table: DataTable[Any], i: int) -> list[str]:
@@ -45,35 +45,47 @@ def test_the_complexity_view_joins_complex_long_and_wide_functions() -> None:
             table = view.screen.query_one("#quality_t", DataTable)
             assert tab.view == complexity.VIEW
             headers = [c.label.plain for c in table.columns.values()]
-            assert headers == [label for label, _ in complexity.COLUMNS]
+            assert headers == ["\N{BLACK DOWN-POINTING TRIANGLE}CC", *(c[0] for c in complexity.COLUMNS[1:])]
             first = DOC["worst_functions"][0]
             assert _row(table, 0) == [
                 str(first["cc"]), str(first["body"]), str(first["args"]), str(first["flags"]),
-                first["name"], f"{first['file']}:{first['line']}",
+                first["name"], complexity.place(first),
             ]  # fmt: skip
-            # The most complex, then the longest, then the widest; a function listed twice shows once.
+            assert not complexity.place(first).startswith(complexity.PREFIX)
+            # The most complex, the longest and the widest, each once, opened sorted on CC.
             names = [_row(table, i)[4] for i in range(table.row_count)]
-            joined = [f["name"] for f in (*DOC["worst_functions"], *DOC["longest_functions"])]
-            assert names == [*dict.fromkeys(joined), "wide"]
-            assert _row(table, table.row_count - 1) == ["2", "8", "7", "1", "wide", "src/a.py"]
-            assert complexity.TITLE in str(view.screen.query_one("#quality_head").render())
+            listed = (*DOC["worst_functions"], *DOC["longest_functions"], wide)
+            assert sorted(names) == sorted({f["name"] for f in listed})
+            ccs = [int(_row(table, i)[0]) for i in range(table.row_count)]
+            assert ccs == sorted(ccs, reverse=True)
+            shown = [_row(table, i) for i in range(table.row_count)]
+            assert ["2", "8", "7", "1", "wide", "src/a.py"] in shown
+            head = str(view.screen.query_one("#quality_head").render())
+            assert f"The worst functions of {DOC['system']['functions']:,}" in head
             assert table.virtual_size.width <= table.size.width  # every column fits 120 columns
+            await pilot.press("s")  # 's' sorts on the next column, the body lines
+            await pilot.pause()
+            assert next(iter(table.columns.values())).label.plain == "CC"
+            bodies = [int(_row(table, i)[1]) for i in range(table.row_count)]
+            assert bodies == sorted(bodies, reverse=True)
             await pilot.press("question_mark")
             await pilot.pause()
             assert isinstance(view.screen, Explain)
             assert view.screen.view == complexity.VIEW
+            assert "at CC 10 or less" in complexity.explain(DOC)
 
     asyncio.run(run())
 
 
 def test_a_value_over_the_limit_is_red_and_over_the_ideal_yellow() -> None:
-    # ADR-DEV-040: too big over complexity 10, a body over 40 lines, over 5 arguments; the ideal is half.
-    red = complexity.cells({"name": "f", "file": "a.py", "cc": 11, "body": 41, "args": 6, "flags": 2})
-    yellow = complexity.cells({"name": "f", "file": "a.py", "cc": 10, "body": 21, "args": 4, "flags": 1})
-    plain = complexity.cells({"name": "f", "file": "a.py", "cc": 5, "body": 20, "args": 3, "flags": 0})
-    assert [str(c.style) for c in red[:4]] == ["red"] * 4
+    # The demo's colours: CC red over 20, yellow over ADR-DEV-040's limit of 10; a body red over
+    # the limit of 40, yellow over 20; arguments red over 5, yellow over 3; any flag yellow, none dim.
+    red = complexity.cells({"name": "f", "file": "a.py", "cc": 21, "body": 41, "args": 6, "flags": 2})
+    yellow = complexity.cells({"name": "f", "file": "a.py", "cc": 11, "body": 21, "args": 4, "flags": 1})
+    plain = complexity.cells({"name": "f", "file": "a.py", "cc": 10, "body": 20, "args": 3, "flags": 0})
+    assert [str(c.style) for c in red[:4]] == ["red", "red", "red", "yellow"]
     assert [str(c.style) for c in yellow[:4]] == ["yellow"] * 4
-    assert [str(c.style) for c in plain[:4]] == [""] * 4
+    assert [str(c.style) for c in plain[:4]] == ["", "", "", "dim"]
     unread = complexity.cells({"name": "f", "file": "a.py", "cc": 3, "body": None, "args": None})
     assert [c.plain for c in unread[1:4]] == [complexity.NONE] * 3
     assert complexity.title({}) == complexity.EMPTY
