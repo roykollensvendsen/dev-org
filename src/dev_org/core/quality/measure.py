@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-    from dev_org.agents.protocol import FileFacts, LanguageAdapter
+    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
 
 SCHEMA = "dev-org.quality.v1"
 

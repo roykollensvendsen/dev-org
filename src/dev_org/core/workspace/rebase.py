@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core import fetch_retry as fr
 from dev_org.core.conflict_end import end_on_conflict
 from dev_org.core.delivery_error import DeliveryError

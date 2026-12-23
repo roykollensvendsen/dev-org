@@ -25,7 +25,7 @@ from dev_org.state.models import Checkpoint, Event
 from dev_org.state.store import AttemptStore, EventStore
 
 if TYPE_CHECKING:
-    from dev_org.agents.protocol import AgentAdapter
+    from dev_org.core.adapter_contracts.engine import AgentAdapter
     from dev_org.core.lifecycle import TaskLifecycle
     from dev_org.state.models import Task
 

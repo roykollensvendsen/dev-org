@@ -7,6 +7,7 @@
 [module]
 name = "dev_org.agents"
 uses = [
+    "dev_org.core.adapter_contracts",
     "dev_org.core.backlog_groom",
     "dev_org.core.backlog_refill",
     "dev_org.core.board",

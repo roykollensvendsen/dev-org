@@ -5,7 +5,7 @@ running in its own folder, and the doctor lists the same leaks in folders
 whose delivery has ended. Both need to see which processes are running in a
 delivery folder and whether each was started by this program's engine. An
 engine-started process is marked in its environment with the owner id (the
-adapter contract's :data:`dev_org.agents.protocol.OWNER_ENV`): its owner is
+adapter contract's :data:`dev_org.core.adapter_contracts.engine.OWNER_ENV`): its owner is
 the process that started it. A marked process whose owner is gone is a
 leftover a past session left running, which the delivery may end and the
 doctor lists; a process without the mark was started by a person and is
@@ -24,7 +24,7 @@ import pathlib
 import signal
 from dataclasses import dataclass
 
-from dev_org.agents.protocol import ATTEMPT_ENV, OWNER_ENV, attempt_mark
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV, OWNER_ENV, attempt_mark
 
 #: Where the kernel shows every process. A test points this at a made-up tree.
 _PROBE_ROOT = pathlib.Path("/proc")

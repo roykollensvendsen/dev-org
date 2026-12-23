@@ -27,7 +27,7 @@ the delivery runner (`core/delivery/`) and the loop's clean-up call it.
 ## What it may use
 
 Only the modules listed under `uses` in `module.toml`: the state layer, the
-engine contract `agents.protocol` and small shared core modules.
+engine contract `core.adapter_contracts` and small shared core modules.
 `tests/test_architecture.py` refuses any other. Nothing here imports the
 delivery runner or an adapter; the caller hands in git, the journal and the
 pull request list.

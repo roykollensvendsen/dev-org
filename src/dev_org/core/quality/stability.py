@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.agents.protocol import FileFacts
+    from dev_org.core.adapter_contracts.language import FileFacts
 
 #: An SDP break counts in the grade when the instability gap is at least this.
 CLEAR_SDP = 0.25

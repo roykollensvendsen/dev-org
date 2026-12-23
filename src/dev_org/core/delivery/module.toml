@@ -6,7 +6,7 @@
 [module]
 name = "dev_org.core.delivery"
 uses = [
-    "dev_org.agents:engine@1",
+    "dev_org.core.adapter_contracts",
     "dev_org.core.aborted_work",
     "dev_org.core.actual_files",
     "dev_org.core.already_on_main",

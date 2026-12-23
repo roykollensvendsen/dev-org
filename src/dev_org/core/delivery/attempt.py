@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import DeliveryPartialError, EngineError, ModelUnknownError
+from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError, ModelUnknownError
 from dev_org.core import (
     ci_budget,
     draft_body,
