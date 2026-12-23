@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org import quality_refresh
+from dev_org import loop_control, quality_refresh
 from dev_org.commands import merge_step_wiring, workspace_round
-from dev_org.core import ready_on_ci_round, stranded_drafts, waiting_conflicts
+from dev_org.core import hub_checks, ready_on_ci_round, stranded_drafts, waiting_conflicts
+from dev_org.core.board import BoardIssue
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.ready_on_ci import WaitingDraft
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
@@ -138,3 +139,64 @@ def test_the_loops_step_hands_a_conflicting_draft_to_the_merge_pass_conflict_ste
     assert [number for number, _ in github.written] == ["2905", "GH-2897"]
     assert [kind for kind, _ in events] == ["merge.conflict_returned", waiting_conflicts.CONFLICT_EVENT]
     assert events[-1][1] == {"pr": "2905", "head": "abc", "step": "its engine"}
+
+
+def _stop() -> None:
+    """Take the loop to stopped the way ``dev-org stop`` does."""
+    assert loop_control.stop_loop(argparse.Namespace()) == 0
+
+
+def _start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Take the loop to running the way ``dev-org start`` does, on a hub that lacks nothing."""
+    monkeypatch.setattr(hub_checks, "first_missing", lambda _facts: None)
+    assert loop_control.start_loop(argparse.Namespace()) == 0
+
+
+def test_a_stopped_loop_merges_nothing_and_says_so_once(ran: list[str]) -> None:
+    """While the stored state says stopped, no merge pass runs and the hold is journaled once."""
+    _stop()
+    events: list[tuple[str, dict[str, object]]] = []
+    _, timer = _build(loop=True, events=events)
+    assert timer is not None
+    assert timer.run_if_due()
+    assert ran == []
+    hold = loop_control.StoppedHold(lambda kind, payload: events.append((kind, payload)))
+    step = hold.merging(lambda: ran.append("merge pass"))
+    step()
+    step()
+    assert ran == []
+    held = [kind for kind, _ in events if kind == "loop.held_stopped"]
+    assert len(held) == 2  # one per hold, the timer's and this one, never one per pass
+
+
+def test_a_mergeable_pr_stays_unmerged_while_stopped_also_after_a_restart(
+    ran: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One mergeable pull request is not merged, also by a loop built afresh, until start."""
+    _stop()
+    for _restart in range(2):
+        events: list[tuple[str, dict[str, object]]] = []
+        _, timer = _build(loop=True, events=events)
+        assert timer is not None
+        timer.run_if_due()
+        assert "merge pass" not in ran
+        assert ("loop.merge", {"pass": "merged #1"}) not in events
+    _start(monkeypatch)
+    _, timer = _build(loop=True, events=[])
+    assert timer is not None
+    timer.run_if_due()
+    assert "merge pass" in ran
+
+
+def test_a_loop_started_while_stopped_picks_nothing_until_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loop the watch starts while the state is stopped reads an empty board until dev-org start."""
+    _stop()
+    events: list[tuple[str, dict[str, object]]] = []
+    issue = BoardIssue(external_id="GH-1", title="ready work")
+    hold = loop_control.StoppedHold(lambda kind, payload: events.append((kind, payload)))
+    fetch = hold.picking(lambda: [issue])
+    assert fetch() == []
+    assert fetch() == []
+    assert [kind for kind, _ in events] == ["loop.held_stopped"]
+    _start(monkeypatch)
+    assert fetch() == [issue]
