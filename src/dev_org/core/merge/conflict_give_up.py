@@ -51,6 +51,11 @@ def returns_on_head(returns: Mapping[str, str], pr: PullRequest) -> int:
     return _parts(returns, pr)[0]
 
 
+def last_returned(returns: Mapping[str, str], pr: PullRequest) -> datetime | None:
+    """When ``pr`` last went back for a conflict on its current head, or None (issue #3414)."""
+    return _parts(returns, pr)[1]
+
+
 def count_return(
     returns: MutableMapping[str, str],
     pr: PullRequest,
