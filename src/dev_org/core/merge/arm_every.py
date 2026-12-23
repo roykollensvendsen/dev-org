@@ -23,11 +23,13 @@ from dev_org.core.merge.conflict_give_up import (
     RETURN_LIMIT,
     count_return,
     give_up_if_returned,
+    last_returned,
     returns_on_head,
 )
 from dev_org.core.merge.conflict_release import release_if_blocking
 from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, hand_on_any
 from dev_org.core.merge.review_ask import ask_for_review
+from dev_org.core.rebase_wait import waits_for_rebase
 from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
@@ -213,7 +215,7 @@ class ArmEvery:
             return f"no step after {RETURN_LIMIT} returns, so closed as {given_up}"
         if returns_on_head(returns, pr):
             count_return(returns, pr, self._now(), self._delivered(pr))
-            return ENGINE_HAS_IT
+            return f"{ENGINE_HAS_IT}, {waits_for_rebase(last_returned(returns, pr))}"
         step = hand_on_any(self.gateway, pr.number, self._record)
         if step == ENGINE_STEP:
             count_return(returns, pr, self._now(), self._delivered(pr))

@@ -28,6 +28,7 @@ from dev_org.core.ready_pr_guard import (
     holds_ready_pr,
     ready_withheld,
 )
+from dev_org.core.rebase_wait import rebase_due
 from dev_org.core.sent_back import (
     CONFLICT_EVENT,
     REVIEW_EVENT,
@@ -95,6 +96,8 @@ class ReviewRetry:
     refusals: dict[str, int] = field(default_factory=dict)
     #: Each ready PR's conflict head already handed to the engine (issue #1770).
     conflicts_tried: set[tuple[str, str, str]] = field(default_factory=set)
+    #: When, on ``clock``, each send-back was last released, for the rebase wait (issue #3414).
+    handed: dict[tuple[str, str, str], float] = field(default_factory=dict)
     _seen: set[tuple[str, str, str]] = field(default_factory=set)
 
     def _read(
@@ -248,12 +251,28 @@ class ReviewRetry:
         why = self._ready_pr_waits(key, sent) if issue.has_ready_pr else None
         if why is not None:
             holds_ready_pr(issue, self.answered)
-        elif _seen_key(key, sent) in self._seen and not _ready_conflict(issue, sent):
+        elif self._awaits_push(issue, sent):
             why = f"PR #{sent.pr}'s review was already sent back; it awaits a push"
         if why is None:
             return True
         self.withheld[key] = why
         return False
+
+    def _awaits_push(self, issue: BoardIssue, sent: SentBack) -> bool:
+        """Whether this send-back was already released and is not yet due again.
+
+        A conflict send-back with no new commit is due again after the shared
+        rebase wait, so the loop picks its issue to rebase (issue #3414).
+        """
+        seen = _seen_key(issue.external_id, sent)
+        if seen not in self._seen or _ready_conflict(issue, sent):
+            return False
+        return not self._rebase_due(issue.external_id, sent)
+
+    def _rebase_due(self, key: str, sent: SentBack) -> bool:
+        """Whether a conflict send-back released earlier, with no new commit since, is due again."""
+        handed = self.handed.get(_seen_key(key, sent))
+        return sent.event == CONFLICT_EVENT and handed is not None and rebase_due(handed, self.clock())
 
     def _ready_pr_waits(self, key: str, sent: SentBack) -> str | None:
         """Why a send-back leaves a ready pull request waiting, or None when it releases it.
@@ -262,7 +281,7 @@ class ReviewRetry:
         """
         if sent.event not in READY_RELEASES:
             return ready_withheld(sent.pr, sent.review.state)
-        if _conflict_tried(self.conflicts_tried, key, sent):
+        if _conflict_tried(self.conflicts_tried, key, sent) and not self._rebase_due(key, sent):
             return f"PR #{sent.pr} is ready and its conflict was already tried; it awaits a push"
         return None
 
@@ -276,6 +295,7 @@ class ReviewRetry:
         """Release the issue so it may be picked again, and remember the review as answered."""
         key = issue.external_id
         self._seen.add(_seen_key(key, sent))
+        self.handed[_seen_key(key, sent)] = self.clock()
         self.answered[key] = sent
         started.discard(key)
         emit(sent.event, _payload(issue, sent))
