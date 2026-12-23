@@ -1,0 +1,400 @@
+{
+ "adapter": "rust",
+ "commit": "172daeb2552beb8d6386e61e93f59fcac1e97e93",
+ "layer_edges": [
+  {
+   "from": "level 1",
+   "imports": 1,
+   "to": "level 0"
+  },
+  {
+   "from": "level 2",
+   "imports": 1,
+   "to": "level 0"
+  },
+  {
+   "from": "level 2",
+   "imports": 1,
+   "to": "level 1"
+  },
+  {
+   "from": "level 3",
+   "imports": 1,
+   "to": "level 2"
+  }
+ ],
+ "layers": [
+  {
+   "cc_max": 17,
+   "cc_mean": 6.33,
+   "coverage": null,
+   "files": 2,
+   "files_over_800": 0,
+   "functions": 3,
+   "functions_over_80": 0,
+   "grade": "B",
+   "grades": {
+    "complexity": "E",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "level 0",
+   "lines": 34,
+   "lines_in_big_files": 0,
+   "modules": 2,
+   "modules_in_cycles": 0,
+   "noqa": null,
+   "over_10": 1,
+   "over_20": 0,
+   "rank": 0,
+   "sdp_clear": 0,
+   "upward_imports": 0
+  },
+  {
+   "cc_max": 27,
+   "cc_mean": 21,
+   "coverage": null,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 2,
+   "functions_over_80": 0,
+   "grade": "B",
+   "grades": {
+    "complexity": "E",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "level 1",
+   "lines": 57,
+   "lines_in_big_files": 0,
+   "modules": 1,
+   "modules_in_cycles": 0,
+   "noqa": null,
+   "over_10": 2,
+   "over_20": 1,
+   "rank": 1,
+   "sdp_clear": 0,
+   "upward_imports": 0
+  },
+  {
+   "cc_max": 2,
+   "cc_mean": 2,
+   "coverage": null,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "level 2",
+   "lines": 10,
+   "lines_in_big_files": 0,
+   "modules": 1,
+   "modules_in_cycles": 0,
+   "noqa": null,
+   "over_10": 0,
+   "over_20": 0,
+   "rank": 2,
+   "sdp_clear": 0,
+   "upward_imports": 0
+  },
+  {
+   "cc_max": 1,
+   "cc_mean": 1,
+   "coverage": null,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_pain": 0,
+   "layer": "level 3",
+   "lines": 10,
+   "lines_in_big_files": 0,
+   "modules": 1,
+   "modules_in_cycles": 0,
+   "noqa": null,
+   "over_10": 0,
+   "over_20": 0,
+   "rank": 3,
+   "sdp_clear": 0,
+   "upward_imports": 0
+  }
+ ],
+ "measured_at": "2026-12-23T12:00:00+00:00",
+ "modules": [
+  {
+   "abstractness": 0.0,
+   "cc_max": 2,
+   "cc_mean": 2,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.33,
+   "fan_in": 1,
+   "fan_out": 2,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": 0.67,
+   "layer": "level 2",
+   "lines": 10,
+   "lines_in_big_files": 0,
+   "module": "app",
+   "noqa": null,
+   "over_10": 0,
+   "over_20": 0,
+   "painful": false,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 1.0,
+   "cc_max": 1,
+   "cc_mean": 1,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.0,
+   "fan_in": 1,
+   "fan_out": 0,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 2,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": 0.0,
+   "layer": "level 0",
+   "lines": 11,
+   "lines_in_big_files": 0,
+   "module": "count",
+   "noqa": null,
+   "over_10": 0,
+   "over_20": 0,
+   "painful": false,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 17,
+   "cc_mean": 17,
+   "complex": {
+    "over_10": [
+     {
+      "complexity": 17,
+      "function": "lexer.rs:next_token"
+     }
+    ],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 1.0,
+   "fan_in": 1,
+   "fan_out": 0,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "B",
+   "grades": {
+    "complexity": "E",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": 0.0,
+   "layer": "level 0",
+   "lines": 23,
+   "lines_in_big_files": 0,
+   "module": "lexer",
+   "noqa": null,
+   "over_10": 1,
+   "over_20": 0,
+   "painful": false,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 1,
+   "cc_mean": 1,
+   "complex": {
+    "over_10": [],
+    "over_20": []
+   },
+   "coverage": null,
+   "distance": 0.0,
+   "fan_in": 0,
+   "fan_out": 1,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 1,
+   "functions_over_80": 0,
+   "grade": "A",
+   "grades": {
+    "complexity": "A",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": 1.0,
+   "layer": "level 3",
+   "lines": 10,
+   "lines_in_big_files": 0,
+   "module": "main",
+   "noqa": null,
+   "over_10": 0,
+   "over_20": 0,
+   "painful": false,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  },
+  {
+   "abstractness": 0.0,
+   "cc_max": 27,
+   "cc_mean": 21,
+   "complex": {
+    "over_10": [
+     {
+      "complexity": 27,
+      "function": "parser.rs:parse"
+     },
+     {
+      "complexity": 15,
+      "function": "parser.rs:parse_term"
+     }
+    ],
+    "over_20": [
+     {
+      "complexity": 27,
+      "function": "parser.rs:parse"
+     }
+    ]
+   },
+   "coverage": null,
+   "distance": 0.5,
+   "fan_in": 1,
+   "fan_out": 1,
+   "files": 1,
+   "files_over_800": 0,
+   "functions": 2,
+   "functions_over_80": 0,
+   "grade": "B",
+   "grades": {
+    "complexity": "E",
+    "coupling": "A",
+    "coverage": null,
+    "size": "A"
+   },
+   "in_cycle": false,
+   "in_pain": false,
+   "instability": 0.5,
+   "layer": "level 1",
+   "lines": 57,
+   "lines_in_big_files": 0,
+   "module": "parser",
+   "noqa": null,
+   "over_10": 2,
+   "over_20": 1,
+   "painful": false,
+   "sdp_breaks": 0,
+   "sdp_clear": 0,
+   "sdp_violations": 0,
+   "upward_imports": 0,
+   "upward_lines": []
+  }
+ ],
+ "path_breaks": null,
+ "profile": {
+  "name": "clean",
+  "version": 1
+ },
+ "schema": "dev-org.quality.v1",
+ "sdp": [],
+ "system": {
+  "cc_max": 27,
+  "cc_mean": 9.14,
+  "coverage": null,
+  "files": 5,
+  "files_over_800": 0,
+  "functions": 7,
+  "functions_over_80": 0,
+  "grade": "B",
+  "grades": {
+   "complexity": "E",
+   "coupling": "A",
+   "coverage": null,
+   "size": "A"
+  },
+  "lines": 111,
+  "lines_in_big_files": 0,
+  "module_cycles": [],
+  "modules": 5,
+  "modules_in_cycles": 0,
+  "noqa": null,
+  "over_10": 3,
+  "over_20": 1,
+  "painful": [],
+  "painful_count": 0,
+  "sdp_breaks": 0,
+  "sdp_clear": 0,
+  "upward_imports": 0,
+  "zone_of_pain": []
+ },
+ "upward": []
+}

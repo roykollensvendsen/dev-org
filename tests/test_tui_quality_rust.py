@@ -12,12 +12,15 @@ import pytest
 from textual.app import App
 from textual.widgets import DataTable
 
+from dev_org.tui import shots, shots_tabs
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_key_speed import LIMIT
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from textual.app import ComposeResult
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rust_quality_document.json"
@@ -61,9 +64,9 @@ def _cells(tab: QualityTab) -> list[list[str]]:
     return [[str(c) for c in table.get_row_at(i)] for i in range(table.row_count)]
 
 
-def _view_cells(view: str) -> dict[str, list[list[str]]]:
-    """Every view's rows drawn from the fixture, opening every layer of the Summary first."""
-    doc = _doc()
+def _view_cells(view: str, doc: dict[str, Any] | None = None) -> dict[str, list[list[str]]]:
+    """Every view's rows drawn from the document, opening every layer of the Summary first."""
+    doc = _doc() if doc is None else doc
     drawn: dict[str, list[list[str]]] = {}
 
     async def go() -> None:
@@ -118,9 +121,29 @@ def test_a_module_whose_coverage_is_null_shows_as_not_measured() -> None:
     assert "0" not in unmeasured[2]
 
 
+def _recorded() -> dict[str, Any]:
+    """What ``dev-org quality`` measured on a small crate, nothing added by hand."""
+    return dict(json.loads(shots_tabs.RUST_DOC.read_text(encoding="utf-8")))
+
+
+def test_the_pull_request_pictures_hold_the_rust_tab_beside_dev_orgs_own() -> None:
+    pictures = shots.take_tabs()
+    ours, both = (shots.screen_text(pictures[n]) for n in ("tab-quality", shots_tabs.RUST_PICTURE))
+    assert ours in both
+    rust = both.replace(ours, "")
+    assert "whole system" in ours
+    assert "level 3" not in ours
+    assert "whole system" in rust
+    assert "level 3" in rust
+    assert pictures[shots_tabs.RUST_PICTURE].count("<svg ") == pictures["tab-quality"].count("<svg ") * 2 + 1
+
+
 @pytest.mark.speed
-def test_each_key_on_the_quality_tab_answers_within_a_fifth_of_a_second_on_a_rust_document() -> None:
-    doc = _doc()
+@pytest.mark.parametrize("read", [_doc, _recorded], ids=["with coverage", "as measured"])
+def test_each_key_on_the_quality_tab_answers_within_a_fifth_of_a_second_on_a_rust_document(
+    read: Callable[[], dict[str, Any]],
+) -> None:
+    doc = read()
     keys = ["end", "enter", "up", "enter", "up", "enter", "down", "home"]
     keys += ["right"] * len(QualityTab.BUILT) + ["s", "S", "question_mark", "escape"]
 
