@@ -51,6 +51,7 @@ from dev_org.agents.credential_reads import (
     is_credential_path,
     read_targets,
 )
+from dev_org.agents.delivery_tmp import delivery_tmp, with_delivery_tmp
 from dev_org.agents.protocol import Capabilities, EngineError, SessionUsage, attempt_mark
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
@@ -363,8 +364,17 @@ class ClaudeCodeAdapter:
         self.stop_guard = StopGuard.for_delivery(
             mandate=mandate, budget=budget, workspace=workspace, head=self._delivery_head
         )
-        prior, transcript = attempt.engine_session_id, None
         prompt = self._delivery_prompt(task=task, mandate=mandate, budget=budget, workspace=workspace)
+        with delivery_tmp(workspace):  # its tests write here, never the shared /tmp (issue #3437)
+            transcript = self._delivery_turns(attempt, prompt, workspace)
+        cost_usd, self._model = _reported_cost_usd(transcript), reported_model(transcript)
+        self._reject_credential_read(transcript)
+        self._window().record(cost_usd)
+        return self._delivery_head(workspace)
+
+    def _delivery_turns(self, attempt: Attempt, prompt: str, workspace: str) -> list[ResultMessage]:
+        """Resume the attempt's used session, or start a new one; the transcript."""
+        prior, transcript = attempt.engine_session_id, None
         if prior is not None:  # a used id is resumed, never restarted (t-GH-1066)
             with suppress(EngineError):
                 options = self._delivery_options(cwd=workspace, session_id=prior, resume=True)
@@ -373,10 +383,7 @@ class ClaudeCodeAdapter:
             attempt.engine_session_id = str(uuid.uuid4())
             options = self._delivery_options(cwd=workspace, session_id=attempt.engine_session_id)
             transcript = self._delivery_run(options, prompt, workspace=workspace)
-        cost_usd, self._model = _reported_cost_usd(transcript), reported_model(transcript)
-        self._reject_credential_read(transcript)
-        self._window().record(cost_usd)
-        return self._delivery_head(workspace)
+        return transcript
 
     def session_usage(self) -> object:
         """What a delivery session reported it used (LOG-R24).
@@ -454,7 +461,9 @@ class ClaudeCodeAdapter:
             can_use_tool=self._can_use_tool,
             stderr=self.stderr_tail.keep,
             hooks=self.stop_guard.hooks() if self.stop_guard else None,  # issue #1145
-            env=scrub_python_env(attempt_mark(self.refusals.attempt_id), cwd, blank=True),  # #1252, #1311
+            env=scrub_python_env(  # #1252, #1311, and the delivery's own temporary folder (#3437)
+                with_delivery_tmp(attempt_mark(self.refusals.attempt_id), cwd), cwd, blank=True
+            ),
         )
 
     def _delivery_prompt(self, *, task: Task, mandate: str, budget: str, workspace: str) -> str:
