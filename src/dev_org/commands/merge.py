@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, cast
 
 from dev_org import hub_repo, service
 from dev_org.cli_shell import unreachable
 from dev_org.core.merge import (
     MergeDecision,
-    MergeService,
+    MergeFront,
     MergeStateStore,
     review_summary,
 )
@@ -57,15 +57,10 @@ def merge(args: argparse.Namespace) -> int:
         state.armed_pr = None
         store.save(state)
         disarmed: list[str] = []
-        adapter = merge_gateway.merge_adapter(repo)
-        if adapter is not None:
-            merge_service = MergeService(
-                gateway=merge_gateway.merge_gateway(adapter, gateway_type=service.GatewayService), store=store
-            )
-            try:
-                disarmed = merge_service.disable()
-            except Exception as error:  # noqa: BLE001 - the off switch still worked
-                print(f"dev-org merge: could not disarm live PRs: {error}")  # noqa: T201
+        try:
+            disarmed = _front().disarm(repo, store)
+        except Exception as error:  # noqa: BLE001 - the off switch still worked
+            print(f"dev-org merge: could not disarm live PRs: {error}")  # noqa: T201
         print("dev-org merge: automatic merging is off.")  # noqa: T201
         if disarmed:
             print(f"dev-org merge: disarmed PR(s): {', '.join('#' + pr for pr in disarmed)}")  # noqa: T201
@@ -92,6 +87,14 @@ def merge(args: argparse.Namespace) -> int:
         return 0
 
     return _merge_pass(args)
+
+
+def _front() -> MergeFront[_PullRequestReader]:
+    """The merge commands' one door to GitHub; the loop wiring picks the adapter (issue #3510)."""
+    # The GitHub adapter reads like the reader above; the door's type parameter is invariant.
+    return cast(
+        "MergeFront[_PullRequestReader]", merge_gateway.merge_front(gateway_type=service.GatewayService)
+    )
 
 
 def _merge_state_store(args: argparse.Namespace) -> MergeStateStore:
@@ -172,7 +175,8 @@ def _merge_status_line(state: MergeState) -> str:
 def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
     """Run one merge pass against the live repository."""
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
-    adapter = merge_gateway.merge_adapter(repo)
+    front = _front()
+    adapter = front.adapter(repo)
     if adapter is None:
         if not quiet:
             raise unreachable(
@@ -182,11 +186,7 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
             )
         return 1
     store = _merge_state_store(args)
-    merge_service = MergeService(
-        gateway=merge_gateway.merge_gateway(adapter, gateway_type=service.GatewayService),
-        store=store,
-        on_event=_merge_event_sink(),
-    )
+    merge_service = front.service(adapter, store, on_event=_merge_event_sink())
     try:
         snapshots = _merge_snapshots(adapter)
     except Exception as error:  # a read failure must not arm anything
