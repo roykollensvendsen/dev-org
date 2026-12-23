@@ -137,11 +137,13 @@ The trial must be repeatable, so its starting state is a tag:
    note, so each run starts on fresh issue numbers with no comments.
 4. Remove the trial's attempt folders under dev-org's work folder.
 
-`python scripts/rust_trial_reset.py` prints steps 2 and 3 as a plan, in that
-order, and changes nothing; `--apply` carries them out. It refuses any other
-repository and any push to `main` from anything but `start`, and it reads the
-slice bodies from the blocks above, so this note stays the one place they are
-written. Step 4 is still done by hand.
+`python scripts/rust_trial_reset.py` prints steps 2, 3 and 4 as a plan, in
+that order, and changes nothing; `--apply` carries them out. For step 4 it
+lists every folder under the work folder whose git origin is the trial
+repository, and removes only those, never a folder of another repository. It
+refuses any other repository and any push to `main` from anything but
+`start`, and it reads the slice bodies from the blocks above, so this note
+stays the one place they are written.
 
 ## Expected engine use
 
