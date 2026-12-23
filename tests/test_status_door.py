@@ -67,6 +67,29 @@ def test_the_status_and_health_gatherers_import_no_gateway_module() -> None:
         assert _reaches_an_adapter(SRC / "commands" / "status" / name) == [], name
 
 
+def test_the_door_hands_dependency_numbers_and_bodies_to_the_chosen_readers() -> None:
+    """The ready check's two reads pass through the door unchanged (issue #3531)."""
+    asked: list[object] = []
+
+    def states(repo: str, numbers: object) -> dict[str, str]:
+        asked.append((repo, numbers))
+        return {"9": "completed"}
+
+    def experts(repo: str, body: str) -> dict[str, int]:
+        asked.append((repo, body))
+        return {"a/AGENTS.md": 12}
+
+    assert status_door.closed_states(states, "o/n", frozenset({"9"})) == {"9": "completed"}
+    assert status_door.closed_states(states, "o/n", frozenset()) == {}
+    assert status_door.expert_lines(experts, "o/n", "body") == {"a/AGENTS.md": 12}
+    assert asked == [("o/n", frozenset({"9"})), ("o/n", "body")]
+
+
+def test_the_ready_check_imports_no_gateway_module() -> None:
+    """The ready check reaches its reads only through the door (issue #3531)."""
+    assert _reaches_an_adapter(SRC / "commands" / "ready_check.py") == []
+
+
 def test_both_gatherers_read_a_local_board_through_the_service_reader(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
