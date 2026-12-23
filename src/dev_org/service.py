@@ -79,7 +79,9 @@ from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
 from dev_org.follow.watch import durable_events
+from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
+from dev_org.gateway.board_read import expert_reads as _expert_reads
 from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
@@ -120,6 +122,7 @@ if TYPE_CHECKING:
     import argparse
     import pathlib
     from collections.abc import Callable
+    from collections.abc import Set as AbstractSet
 
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
@@ -352,6 +355,22 @@ def status_board() -> Callable[[str], list[BoardIssue]]:
     It reads GitHub as the App, or the file-backed board for ``local:<dir>``.
     """
     return _fetch_open_issues
+
+
+def _gh_path() -> str:
+    return shutil.which("gh") or "gh"
+
+
+def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
+    """The dependency-state reader ``dev-org ready-check`` hands the board door (issue #3531)."""
+    return lambda repo, numbers: _dependency_reads.closed_dependency_states(
+        _gh_path(), repo, numbers, run=gh_auth.run_gh
+    )
+
+
+def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
+    """The expert line reader ``dev-org ready-check`` hands the board door (issue #3531)."""
+    return lambda repo, body: _expert_reads.expert_lines(_gh_path(), repo, body, run=gh_auth.run_gh)
 
 
 def show_pull_requests() -> GitHubDirAdapter | None:
