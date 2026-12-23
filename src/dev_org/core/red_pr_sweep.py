@@ -108,12 +108,24 @@ class RedPrSweep:
             if self._updated_from_main(str(issue), str(pr)):
                 continue
             self.register.hold_for_handback(str(issue), str(pr))
-            self.register.note_red(str(pr), WAITING_RERUN)
             self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
             held_now.append((str(issue), str(pr)))
-            self._ask_rerun(str(issue), str(pr))
+            self._note(str(pr), asked=self._ask_rerun(str(issue), str(pr)), otherwise=WAITING_RERUN)
         self._release_partials()
         return held_now
+
+    def _note(self, pr: str, *, asked: bool, otherwise: str) -> None:
+        """Note what the merge pass says about a red PR; a hand-back stays noted unless a rerun was asked.
+
+        PR #3494 went back to its engine at 17:40 UTC on 23 December, and its
+        issue was not held, so the sweep held it at 17:49 and noted it as waiting
+        for a rerun nobody asked. The watch then called it red and not handed
+        back for 21 minutes (issue #3501).
+        """
+        if asked:
+            self.register.note_red(pr, WAITING_RERUN)
+        elif self.register.red_note(pr) != HANDED_BACK:
+            self.register.note_red(pr, otherwise)
 
     def _newly_stalled(self) -> frozenset[str]:
         """The PRs of red stalls opened since the last call; a closed one is forgotten (issue #2645)."""
@@ -142,11 +154,7 @@ class RedPrSweep:
         """
         if pr not in stalled:
             return
-        asked = self._ask_rerun(issue, pr)
-        if asked:
-            self.register.note_red(pr, WAITING_RERUN)
-        elif self.register.red_note(pr) != HANDED_BACK:
-            self.register.note_red(pr, FAILED_AGAIN)
+        self._note(pr, asked=self._ask_rerun(issue, pr), otherwise=FAILED_AGAIN)
 
     def _ask_rerun(self, issue: str, pr: str) -> bool:
         """Ask for the PR's first rerun now, answering whether one was asked (issue #3078).
