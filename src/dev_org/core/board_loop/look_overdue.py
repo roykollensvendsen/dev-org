@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 #: How many look intervals may pass with a lane free before the stacks are written.
 OVERDUE_LOOKS = 3
+#: The shortest look interval the watchdog counts in: a test loop that looks every few
+#: milliseconds is never stuck, and a fresh look from here would race its own looks.
+MIN_INTERVAL_S = 60.0
 
 
 def thread_stacks() -> str:
@@ -55,7 +58,8 @@ class LookWatchdog:
         """Write the stacks and start a fresh look if a look is overdue; say whether it was."""
         last = self.last_look()
         gap = self.clock() - last
-        if gap < OVERDUE_LOOKS * self.interval_s or self._dumped_for == last or not self.lane_free():
+        too_soon = gap < OVERDUE_LOOKS * max(self.interval_s, MIN_INTERVAL_S)
+        if too_soon or self._dumped_for == last or not self.lane_free():
             return False
         self._dumped_for = last
         stacks = thread_stacks()
