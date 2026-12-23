@@ -19,16 +19,21 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.narrow_records import StatusOnly
 
-from dev_org import cli, loop_control
+from dev_org import cli, loop_control, service
 from dev_org.commands import next as next_cmd_module
 from dev_org.commands import status as status_module
 from dev_org.commands.status import gather
+from dev_org.core import status_door
 from dev_org.core.board import BoardIssue
+from dev_org.gateway.local import LocalBoard
+
+if TYPE_CHECKING:
+    import pathlib
 from dev_org.state.models import Attempt, Task
 
 #: The moment the reference story is read: 2026-12-02, 09:31 UTC.
@@ -579,6 +584,51 @@ def test_lane_facts_when_the_log_cannot_be_read() -> None:
 
     store = SimpleNamespace(events_for_attempt=broken)
     assert _read_lane(store, SimpleNamespace(id="a-1")) == (True, None, None, None, None, None)
+
+
+def _local_story(directory: str) -> None:
+    """A small local board: a ready slice, one waiting on it, and one needing the operator."""
+    board = LocalBoard(directory)
+    rows = (
+        ("21", "Ready slice", ["ready", "prio:2"], "## Expected files\n- src/a.py\n"),
+        ("22", "Waits on it", ["ready"], "## Depends on\n- #21\n"),
+        ("23", "Asks a question", ["needs-human"], ""),
+    )
+    for number, title, labels, body in rows:
+        row = {"external_id": number, "internal_id": number, "title": title, "state": "Open"}
+        board.save_issue(number, {**row, "labels": labels, "body": body})
+
+
+def _spy_on_the_door(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The repositories the status door is asked for, as the door reads them."""
+    asked: list[str] = []
+    real = status_door.open_issues
+
+    def spy(read: status_door.OpenIssueReads, repo: str) -> list[BoardIssue]:
+        asked.append(repo)
+        return real(read, repo)
+
+    monkeypatch.setattr(status_door, "open_issues", spy)
+    return asked
+
+
+def test_status_prints_the_same_on_a_local_board_through_the_status_door(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path
+) -> None:
+    """``dev-org status`` reads the board through the core door and prints what the old path printed."""
+    _local_story(str(tmp_path))
+    monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: None)
+    command = ["status", "--repo", f"local:{tmp_path}"]
+    # Before the door the gatherer called the service's reader itself.
+    monkeypatch.setattr(status_module, "_board", service.status_board())
+    assert cli.main(command) == 0
+    before = capsys.readouterr().out
+    monkeypatch.setattr(status_module, "_board", vars(gather)["_board"])
+    asked = _spy_on_the_door(monkeypatch)
+    assert cli.main(command) == 0
+    assert capsys.readouterr().out == before
+    assert asked == [f"local:{tmp_path}"]
+    assert "Ready slice" in before
 
 
 def test_the_overview_reads_and_settles_through_the_status_records_alone(
