@@ -160,6 +160,26 @@ def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, 
     return red_prs
 
 
+def red_logs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, str, tuple[str, ...]]]]:
+    """Every open delivery PR red on its head, as ``(issue, pr, logs)`` with each failed job's log.
+
+    A ``partial`` one is read too: it may be red only from main (issue #3361).
+    """
+
+    def red_logs() -> list[tuple[str, str, tuple[str, ...]]]:
+        github = gateway()
+        found: list[tuple[str, str, tuple[str, ...]]] = []
+        for pr in github.list_open_prs():
+            branch = str(pr.get("branch") or "")
+            red = _red(github, pr) if is_delivery_branch(branch) else None
+            if red is not None:
+                issue = branch.removeprefix("devorg/").split("-", 1)[0]
+                found.append((issue, red.pr, (red.log, *red.other_logs)))
+        return found
+
+    return red_logs
+
+
 class PartialReleaser(CiReader, Protocol):
     """What closing a red ``partial`` PR needs on top of reading its CI (issue #1504)."""
 

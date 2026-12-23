@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
-from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
+from dev_org.core import ci_hold, main_wait, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.merge.review_ask import mark_awaited
@@ -137,6 +137,7 @@ def loop_merge_pass(
         )
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
         service = MergeService(gateway=gateway, store=store, on_event=sink, delivery_running=delivery_running)
+        service.waits_for_main = main_wait.MAIN.reason  # a PR red only from main is kept (issue #3361)
         try:
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop

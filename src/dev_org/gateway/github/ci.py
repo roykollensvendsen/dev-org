@@ -186,6 +186,10 @@ class GitHubCiMixin(
             return []
         return self._failed_run_logs(latest.get("id"))
 
+    def run_failed_logs(self, *, run_id: str) -> list[str]:
+        """The log tails of the failed jobs in one run on main, named by the main watch (issue #3361)."""
+        return self._failed_run_logs(run_id)
+
     def red_only_from_main(self, *, pr: str) -> bool:
         """Whether every failing test of a PR's last checks also failed on main at its base (issue #2019).
 
