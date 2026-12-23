@@ -10,6 +10,7 @@ from __future__ import annotations
 from tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
 from dev_org.core.merge import MergePolicy, MergeService
+from dev_org.core.stall import watch as stall_watch
 
 _BEHIND = {"state": "behind", "failed_checks": []}
 
@@ -99,3 +100,35 @@ def test_the_pass_names_the_pr_and_its_step_not_could_not_update() -> None:
     assert "could not update" not in decision.reason
     assert "#1374" in decision.reason
     assert "its engine" in decision.reason
+
+
+class _DiagnosisBranchGateway(_ConflictGateway):
+    """PR #3486 on 23 Dec: a diagnosis branch names no issue, so no engine takes it back."""
+
+    def __init__(self) -> None:
+        _RefusingRebaseGateway.__init__(self, {"3486": dict(_BEHIND)}, refused={"3486"})
+        self.resolves, self.engine_takes = False, False
+        self.returned = []
+        self.labelled: list[tuple[str, str]] = []
+        self.comments: list[str] = []
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        self.labelled.append((external_id, label))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id
+        self.comments.append(body)
+
+
+def test_the_replayed_pr_3486_stall_hands_the_conflict_to_the_owner() -> None:
+    gateway = _DiagnosisBranchGateway()
+    pr = _pr(number="3486", branch="devorg/diagnosis-3475-stale-quality-test")
+
+    decision = _service(gateway).run_once([pr])
+
+    assert "handed to no step" not in decision.reason
+    assert "#3486 not updated, handed to the owner (needs:human)" in decision.reason
+    assert gateway.labelled == [("3486", "needs:human")]
+    assert gateway.comments
+    snapshot = {"number": 3486, "mergeable": "CONFLICTING", "needs_human": True}
+    assert stall_watch.broken_rules([snapshot]) == []
