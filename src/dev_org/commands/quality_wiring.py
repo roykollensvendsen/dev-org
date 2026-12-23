@@ -20,7 +20,7 @@ from dev_org.core.cargo_results import is_crate_checkout
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.agents.protocol import LanguageAdapter, Unit
+    from dev_org.core.adapter_contracts.language import LanguageAdapter, Unit
 
 
 def is_rust(checkout: Path) -> bool:
