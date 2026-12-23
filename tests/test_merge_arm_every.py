@@ -7,13 +7,23 @@ reason in the pass's message as before the reasons were split into steps.
 
 from __future__ import annotations
 
+import dataclasses
 import pathlib
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
+from dev_org.core.flow.diagnosis import diagnose
+from dev_org.core.merge import (
+    MergeDecision,
+    MergePolicy,
+    MergeService,
+    MergeState,
+    MergeStatus,
+    PullRequest,
+)
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.quality import measure as quality
 
@@ -132,3 +142,76 @@ def test_the_pass_message_is_unchanged() -> None:
         "#5 (held by needs:human); #7 (it has a rebase conflict); "
         "#8 (required check(s) failed: tests); #9 not updated, handed to the engine"
     )
+
+
+#: Issue #3365: the merge passes on 23 December that named PR #3332, in UTC.
+RECORDED = (
+    "2026-12-23T10:08:40.606334+00:00",
+    "2026-12-23T10:27:11.573111+00:00",
+    "2026-12-23T10:32:27.522477+00:00",
+    "2026-12-23T10:37:03.680542+00:00",
+    "2026-12-23T10:44:28.369648+00:00",
+    "2026-12-23T10:58:17.370562+00:00",
+    "2026-12-23T11:06:23.504550+00:00",
+    "2026-12-23T11:15:30.377808+00:00",
+)
+WINDOW_START = datetime(2026, 12, 23, 9, 20, 17, tzinfo=UTC)
+WINDOW_END = datetime(2026, 12, 23, 11, 20, 17, tzinfo=UTC)
+
+
+class _GitHub:
+    """PR #3332 as GitHub held it, with its required check failed until a new run passes."""
+
+    def __init__(self) -> None:
+        self.failed = ["checks (3.14)"]
+        self.pr = PullRequest(
+            number="3332",
+            branch="devorg/3314-lesson-stall-rule-green-draft",
+            author="dev-org-app[bot]",
+            required_checks=True,
+            review_present=True,
+            approvals=1,
+        )
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        assert pr == self.pr.number
+        return {"state": "blocked" if self.failed else "clean", "failed_checks": self.failed}
+
+    def arm_auto_merge(self, *, pr: str, actor: str, context: object) -> None:
+        """Turn auto-merge on; GitHub then merges the pull request, as its checks are green."""
+        del actor, context
+        assert pr == self.pr.number
+        assert not self.failed
+        self.pr = dataclasses.replace(self.pr, auto_merge_armed=True)
+
+    def main_head_sha(self) -> str:
+        return "main"
+
+
+def test_the_recorded_passes_name_a_red_pull_request_and_the_next_one_merges_it_green() -> None:
+    """PR #3332 was red in every recorded pass, not green; the first pass that sees it green arms it."""
+    github = _GitHub()
+    service = MergeService(
+        gateway=github,  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        state=MergeState(shadow_rounds=0),
+    )
+    records = [
+        {
+            "event_type": "loop.merge",
+            "occurred_at": at,
+            "payload": {"pass": service.run_once([github.pr]).reason},
+        }
+        for at in RECORDED
+    ]
+    assert not github.pr.auto_merge_armed
+    kinds = {f.kind for f in diagnose(records, since=WINDOW_START, until=WINDOW_END).findings}
+    assert "merge-red-past-limit" in kinds
+    assert "merge-ready-passed-over" not in kinds
+
+    github.failed = []  # the new check run passed
+    decision = service.run_once([github.pr])
+
+    assert decision.armed
+    assert decision.pr == "3332"
+    assert github.pr.auto_merge_armed
