@@ -28,6 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.core import issue_line
 from dev_org.core.draft_promote import promote
 
 if TYPE_CHECKING:
@@ -158,14 +159,20 @@ def ready_body(draft: WaitingDraft, body: str = "") -> str:
     criteria section gets one above the closing line, which appears once.
     The status lines dev-org wrote above the first section, such as
     ``Status: waiting on CI.``, are dropped: they described the draft (issue #2309).
+    So are its next step and the line that kept its issue open (issue #3307).
+    An adopted draft, whose criteria nobody recorded, keeps its own text when
+    that text says work is left: a green CI does not finish the issue then.
     """
-    rows = _from_first_section(body.rstrip().splitlines())
+    if not draft.criteria and issue_line.left_open(body):
+        return body.rstrip() + "\n"
+    text = issue_line.finished(body, draft.closing_line)
+    rows = _from_first_section(text.splitlines())
     start = next((i for i, row in enumerate(rows) if row.strip().lower() in _CRITERIA_HEADINGS), None)
     if start is None:
-        return _with_closing(_above_closing(rows, draft), draft.closing_line)
+        return "\n".join(_above_closing(rows, draft)) + "\n"
     end = _section_end(rows, start + 1, draft.closing_line)
     kept = [*rows[:start], rows[start], "", *_criteria_lines(draft), "", *rows[end:]]
-    return _with_closing(kept, draft.closing_line)
+    return "\n".join(kept) + "\n"
 
 
 def _from_first_section(rows: list[str]) -> list[str]:
@@ -188,13 +195,6 @@ def _above_closing(rows: list[str], draft: WaitingDraft) -> list[str]:
     head = "\n".join(rows[:at]).rstrip().splitlines()
     section = ["## Acceptance criteria", "", *_criteria_lines(draft), ""]
     return [*head, *([""] if head else []), *section, *rows[at:]]
-
-
-def _with_closing(rows: list[str], closing_line: str) -> str:
-    """The text of ``rows``, ending on ``closing_line`` when it is not there yet."""
-    if not any(row.strip() == closing_line for row in rows):
-        rows = ["\n".join(rows).rstrip(), "", closing_line]
-    return "\n".join(rows).rstrip() + "\n"
 
 
 def red_body(draft: WaitingDraft, failing: tuple[str, ...]) -> str:
