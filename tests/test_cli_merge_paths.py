@@ -113,7 +113,7 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _use(monkeypatch: pytest.MonkeyPatch, adapter: FakeAdapter | None) -> None:
     monkeypatch.setattr(merge_gateway, "merge_adapter", lambda _repo: adapter)
-    monkeypatch.setattr(merge_gateway, "merge_gateway", lambda given: given)
+    monkeypatch.setattr(merge_gateway, "merge_gateway", lambda given, **_kw: given)
 
 
 def _args(state: Path, **flags: object) -> argparse.Namespace:

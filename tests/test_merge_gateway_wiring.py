@@ -46,7 +46,7 @@ def test_the_merge_gateway_is_wired_outside_the_service(
     monkeypatch.setattr(settings, "read_key", lambda _key: "123")
     monkeypatch.setattr(settings, "PEM_FILE", tmp_path / "missing.pem")
     assert merge_gateway.merge_adapter("owner/repo") is None
-    gateway = merge_gateway.merge_gateway(FakeAdapter([]))  # type: ignore[arg-type]
+    gateway = merge_gateway.merge_gateway(FakeAdapter([]), gateway_type=GatewayService)  # type: ignore[arg-type]
     assert isinstance(gateway, GatewayService)
     for command in (merge_command, flow_lessons):
         assert "merge_adapter" in _names(str(command.__file__))

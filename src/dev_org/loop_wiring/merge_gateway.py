@@ -2,15 +2,22 @@
 
 This is a composition root (ADR-DEV-012): it builds the concrete GitHub
 adapter and wraps it in the gateway under the separate promotion policy, so the
-service and the core never choose an adapter for merging.
+service and the core never choose an adapter for merging. The gateway's own
+type is handed in by the command, as the merge pass takes it (issue #2095).
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from dev_org import settings
 from dev_org.core.merge import make_merge_policy
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.service import GatewayService
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dev_org.core.merge import MergeGateway
 
 
 def merge_adapter(repo: str) -> GitHubAdapter | None:
@@ -21,9 +28,9 @@ def merge_adapter(repo: str) -> GitHubAdapter | None:
     return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
 
 
-def merge_gateway(adapter: GitHubAdapter) -> GatewayService:
+def merge_gateway(adapter: GitHubAdapter, *, gateway_type: Callable[..., MergeGateway]) -> MergeGateway:
     """Wire the merge adapter under the separate promotion policy."""
-    return GatewayService(
+    return gateway_type(
         board=adapter,
         git=adapter,
         merge=adapter,
