@@ -19,13 +19,17 @@ from typing import TYPE_CHECKING
 
 from tests.narrow_records import IssueRecordsOnly
 
+from dev_org import service
 from dev_org.commands import health
 from dev_org.commands.status import health_gather as gather
-from dev_org.core import model_failures
+from dev_org.core import model_failures, status_door
 from dev_org.core.board import BoardIssue
+from dev_org.gateway.local import LocalBoard
 
 if TYPE_CHECKING:
     import pathlib
+
+    import pytest
 
 #: A moment both ``now`` and the trace rows agree on.
 NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
@@ -635,3 +639,49 @@ def test_the_work_rows_load_and_read_through_the_issue_records_alone(tmp_path: p
     work_rows = vars(gather)["_work_rows"]
     rows = work_rows(IssueRecordsOnly(), trace, now=datetime(2026, 12, 2, 9, 30, tzinfo=UTC))
     assert [row["task_id"] for row in rows] == ["t-GH-13"]
+
+
+def _hold_the_health_seams(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every seam but the board held still, so only the board read differs."""
+    monkeypatch.setattr(health, "_now", lambda: NOW)
+    monkeypatch.setattr(health, "_trace_rows", list)
+    monkeypatch.setattr(health, "_live_issues", set)
+    monkeypatch.setattr(health, "_loop_running", lambda: True)
+    monkeypatch.setattr(health, "_blocked", lambda: None)
+    monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
+    monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
+
+
+def _spy_on_the_door(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The repositories the status door is asked for, as the door reads them."""
+    asked: list[str] = []
+    real = status_door.open_issues
+
+    def spy(read: status_door.OpenIssueReads, repo: str) -> list[BoardIssue]:
+        asked.append(repo)
+        return real(read, repo)
+
+    monkeypatch.setattr(status_door, "open_issues", spy)
+    return asked
+
+
+def test_health_prints_the_same_on_a_local_board_through_the_status_door(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path
+) -> None:
+    """``dev-org health`` reads the board through the core door and prints what the old path printed."""
+    board = LocalBoard(str(tmp_path))
+    for number, labels in (("31", ["ready", "prio:1"]), ("32", ["needs-human"])):
+        row = {"external_id": number, "internal_id": number, "title": f"slice {number}", "state": "Open"}
+        board.save_issue(number, {**row, "labels": labels, "body": "## Expected files\n- src/a.py\n"})
+    _hold_the_health_seams(monkeypatch)
+    monkeypatch.setattr(health, "REPO", f"local:{tmp_path}")
+    # Before the door the gatherer called the service's reader itself.
+    monkeypatch.setattr(health, "_board", service.status_board())
+    assert health.health(argparse.Namespace()) == 0
+    before = capsys.readouterr().out
+    asked = _spy_on_the_door(monkeypatch)
+    monkeypatch.setattr(health, "_board", vars(gather)["_board"])
+    assert health.health(argparse.Namespace()) == 0
+    assert capsys.readouterr().out == before
+    assert asked == [f"local:{tmp_path}"]
+    assert "#31" in before
