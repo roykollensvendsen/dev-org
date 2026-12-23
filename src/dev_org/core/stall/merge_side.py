@@ -31,7 +31,9 @@ if TYPE_CHECKING:
 #: A PR the merge pass named, as its message writes it: ``#12 (why)``, or
 #: ``#12 not updated, handed to its engine`` for a PR whose update on main
 #: was refused, which is how the real pass names a conflict (18 Dec trace).
-_NAMED = re.compile(r"#(\d+) (?:\(([^)]+)\)|not updated, (handed to [^;]+))")
+#: A reason may hold one bracket of its own, as ``required check(s) failed``
+#: does: cut at that bracket, a red PR read as green (issue #3365).
+_NAMED = re.compile(r"#(\d+) (?:\(((?:[^()]|\([^()]*\))+)\)|not updated, (handed to [^;]+))")
 
 #: How long a ready PR may stay red before it counts as a stall: 30 minutes.
 RED_LIMIT_S = 30 * 60

@@ -39,8 +39,9 @@ if TYPE_CHECKING:
 #: pass's own repeated skips share it (issue #1623).
 SKIPPED_AGAIN = "skipped-again"
 
-#: A PR the merge pass passed over, as its message writes it: ``#12 (why)``.
-_SKIP = re.compile(r"#(\d+) \(([^)]+)\)")
+#: A PR the merge pass passed over, as its message writes it: ``#12 (why)``;
+#: the reason may hold one bracket of its own, as ``check(s)`` (issue #3365).
+_SKIP = re.compile(r"#(\d+) \(((?:[^()]|\([^()]*\))+)\)")
 
 #: The engine's time for one attempt when the caller names none: 22 minutes.
 DEFAULT_BUDGET_S = 22 * 60

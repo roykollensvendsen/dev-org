@@ -18,7 +18,7 @@ from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullReque
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.quality import measure as quality
-from dev_org.core.stall import watch
+from dev_org.core.stall import merge_side, watch
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -201,3 +201,41 @@ def test_the_replayed_trace_no_longer_names_a_pr_the_owner_was_told_waits_for_a_
 def test_a_review_wait_nobody_was_told_of_is_still_named(tmp_path: pathlib.Path) -> None:
     """When the label could not go on, nobody knows the PR waits, so the rule keeps its bite."""
     assert (watch.GREEN_NOT_ARMED, "PR #3374") in _stalled_rules(tmp_path, accepts=False)
+
+
+#: The merge passes of 23 Dec that the lesson of issue #3365 names, as recorded.
+EVIDENCE = [
+    "2026-12-23T10:08:40.606334+00:00",
+    "2026-12-23T10:27:11.573111+00:00",
+    "2026-12-23T10:32:27.522477+00:00",
+    "2026-12-23T10:37:03.680542+00:00",
+    "2026-12-23T10:44:28.369648+00:00",
+    "2026-12-23T10:58:17.370562+00:00",
+    "2026-12-23T11:06:23.504550+00:00",
+    "2026-12-23T11:15:30.377808+00:00",
+]
+LESSON_UNTIL = datetime(2026, 12, 23, 11, 20, 17, tzinfo=UTC)
+
+
+def _replayed() -> tuple[list[str], list[merge_side.MergeStall]]:
+    """Run one real pass per evidence record; what was armed, and the stalls read from the messages."""
+    armed: list[str] = []
+    records = []
+    for at in EVIDENCE:
+        arming, decision = _run()
+        armed += arming.armed
+        records.append({"event_type": "loop.merge", "occurred_at": at, "payload": {"pass": decision.reason}})
+    stalls = merge_side.merge_stalls(
+        records, until=LESSON_UNTIL, moment=lambda r: datetime.fromisoformat(str(r["occurred_at"]))
+    )
+    return armed, stalls
+
+
+def test_the_replayed_passes_merge_the_green_pr_and_read_the_red_one_as_red() -> None:
+    """Issue #3365: a reason cut at ``check(s`` read a red PR as green and passed over."""
+    armed, stalls = _replayed()
+    assert armed == ["10"] * len(EVIDENCE)  # the green, ready PR is armed on every pass
+    by_kind = {(stall.kind, stall.subjects): stall for stall in stalls}
+    assert ("merge-ready-passed-over", ("PR #8",)) not in by_kind
+    red = by_kind[("merge-red-past-limit", ("PR #8",))]
+    assert red.evidence["reason"] == "required check(s) failed: tests"
