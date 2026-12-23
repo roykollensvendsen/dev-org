@@ -112,6 +112,9 @@ Shrink the second list like this:
    (issue #3010). An empty list is an invitation to add to it.
 5. Then add a test that fails when a composition root no longer takes the wide
    contract, so an exception that is not needed goes too.
+6. When the list of composition roots is empty too, delete it and its code. Then
+   guard all files but those that define and carry out the contract (issue #3136).
 
-The epic is done when only the composition roots take the wide contract, the
-guard has no other list, and every step's issue is closed.
+The epic is done when every step's issue is closed, the guard has no other
+list, and only the composition roots take the wide contract, or, with no root
+left, only the contract's own files take the whole contract.
