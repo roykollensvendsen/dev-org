@@ -27,7 +27,7 @@ from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
 from dev_org.follow import module_work
-from dev_org.tui import quality_head
+from dev_org.tui import quality_head, quality_sublevels
 from dev_org.tui.quality import coupling as quality_coupling
 from dev_org.tui.quality import coupling_trend as quality_coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
@@ -390,7 +390,7 @@ class QualityTab(Vertical, can_focus=True):
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:
-        """Enter on a layer or a module folds it out or in; nothing on this tab opens a screen."""
+        """Enter folds a layer or a module out or in; on the layer grid it opens the layer's inner order."""
         event.stop()
         if self.view == quality_jobs.VIEW:
             key = str(event.row_key.value or "")
@@ -399,6 +399,9 @@ class QualityTab(Vertical, can_focus=True):
                 0
             ]  # the cursor stays on the module it folded
             self.draw()
+            return
+        if self.view == LAYERS:
+            self._open_sublevels(str(event.row_key.value or ""))
             return
         if self.view != "Summary":
             return
@@ -409,6 +412,11 @@ class QualityTab(Vertical, can_focus=True):
         table = self.query_one("#quality_t", DataTable)
         self.keys[table.cursor_row] = layer  # the cursor stays on the layer it folded
         self.draw()
+
+    def _open_sublevels(self, key: str) -> None:
+        """Enter on a layer of the grid opens its inner order, read from the kept document (issue #3169)."""
+        if key and quality_layers.resting(key):
+            self.app.push_screen(quality_sublevels.SublevelPage(self.doc, key))
 
     def action_explain(self) -> None:
         """'?' explains the columns, left to right, and where the system stands."""
