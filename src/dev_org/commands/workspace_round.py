@@ -1,7 +1,7 @@
 """The loop removes closed issues' worktrees each round and sweeps once a night (issue #1788).
 
 The sweep in ``dev_org.core.delivery.workspace`` knows only plain callables;
-this module wires them for the running loop: git through ``subprocess``, the
+this module wires them for the running loop: git through ``git_run``, the
 open issues from ``gh``, and "running" as a worktree touched in the last two
 hours. When the open issues cannot be read, nothing counts as closed, so a
 failing ``gh`` never removes a live worktree.
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Final
 
 from dev_org import gh_auth
 from dev_org.core.delivery.workspace import SweepPorts, WorkspaceSweep, issue_of
-from dev_org.gateway import github_dir
+from dev_org.git_run import run_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -35,11 +35,6 @@ if TYPE_CHECKING:
 _HELD_SECONDS: Final = 2 * 3600
 #: The local hours in which the night's full sweep may run.
 _NIGHT_HOURS: Final = range(1, 6)
-
-
-def _git(folder: pathlib.Path, args: tuple[str, ...]) -> tuple[int, str]:
-    done = github_dir._git(["-C", str(folder), *args], cwd=None)
-    return done.returncode, done.stdout
 
 
 def open_issues(repo: str) -> set[str] | None:
@@ -121,7 +116,7 @@ class WorkspaceRound:
     def _sweep(self, moment: datetime, still_open: set[str]) -> int:
         """Remove the closed issues' worktrees that are there now; the caller holds the lock."""
         ports = SweepPorts(
-            git=_git,
+            git=run_git,
             closed=lambda issue: issue not in still_open,
             running=lambda issue: held_recently(self.work_root, issue, moment.timestamp()),
             emit=self._emit,

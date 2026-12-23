@@ -227,7 +227,7 @@ def test_two_loops_never_sweep_the_same_worktree_at_once(
             removed_by_fresh[0] = fresh(NOW.replace(hour=12, minute=39))
         return _run_git(where, args)
 
-    monkeypatch.setattr(workspace_round, "_git", git_with_the_other_loop_beside_it)
+    monkeypatch.setattr(workspace_round, "run_git", git_with_the_other_loop_beside_it)
 
     assert draining(NOW.replace(hour=12)) == 1
 
