@@ -6,13 +6,19 @@ and prints nothing; the report renders the rows it is given.
 
 from __future__ import annotations
 
+import ast
+import pathlib
 from datetime import UTC, datetime
 
 import pytest
 
+import dev_org
 from dev_org import checkout_staleness, service
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands.doctor import checks, report
+from dev_org.commands.doctor.checks import _check_log
 from dev_org.core import tmux as tmux_sessions
+from dev_org.core.quality import history as quality_history
 
 #: The checks the doctor package makes itself, by the name it gives each.
 OWN_CHECKS = (
@@ -62,3 +68,45 @@ def test_the_report_renders_rows_it_is_given_without_checking_anything() -> None
     assert lines[1].startswith(f"{checks.REPO}, checked ")
     names = [line.split()[0] for line in lines[3:] if line.startswith("  ") and not line.startswith("   ")]
     assert names[-3:] == ["isolation", "kept", "model"]
+
+
+def _doctor_files() -> list[pathlib.Path]:
+    """Every Python file of the doctor package."""
+    return sorted(pathlib.Path(str(checks.__file__)).parent.glob("*.py"))
+
+
+def test_no_file_of_the_doctor_names_the_whole_store() -> None:
+    """The checks and the report take no ``Store``, by import, annotation or attribute (issue #3467)."""
+    files = _doctor_files()
+    assert {"checks.py", "report.py"} <= {path.name for path in files}
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                assert "Store" not in [alias.name for alias in node.names], path.name
+            assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
+
+
+def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_path: pathlib.Path) -> None:
+    """The ``whole_store`` list of ``dev-org quality --json``, over the doctor's files (issue #3467)."""
+    root = pathlib.Path(str(dev_org.__file__)).parent
+    adapter = PythonAdapter()
+    facts = [adapter.read(root, path) for path in _doctor_files()]
+    assert all(str(fact.path).startswith("commands/doctor/") for fact in facts)
+    assert quality_history.whole_store(facts) == []
+    wide = tmp_path / "dev_org" / "commands" / "doctor"
+    wide.mkdir(parents=True)
+    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
+    assert quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")]) == [
+        "commands/doctor/wide.py"
+    ]
+
+
+def test_the_log_check_needs_only_an_answer_from_the_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A double with no record operation at all is enough for the doctor to find the log in place."""
+    monkeypatch.setattr(service, "_durable_store", lambda **_k: object())
+    row = _check_log()
+    assert (row.name, row.state) == ("log", "ok")
+    rows = [checks.Row(name=name, state="ok", found="fine") for name in checks.CHECK_NAMES if name != "log"]
+    lines = report.render([*rows, row], [], datetime(2026, 12, 23, tzinfo=UTC))
+    assert lines[0] == "all 14 in place, 1 note"
+    assert any(line.split()[:2] == ["log", "ok"] for line in lines)
