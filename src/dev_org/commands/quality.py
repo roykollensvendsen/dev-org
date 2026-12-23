@@ -2,7 +2,9 @@
 
 Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality`,
 and reads line and branch coverage from ``coverage.json`` when the checkout has
-one. ``--json`` prints the whole ``dev-org.quality.v1`` document, and
+one. A Rust project (a ``Cargo.toml`` and no ``src/dev_org``) is measured with
+the Rust adapter, its coverage read from ``cargo llvm-cov``'s JSON report
+(issue #3195). ``--json`` prints the whole ``dev-org.quality.v1`` document, and
 ``--hotspots`` the Hotspots ranking the Quality tab shows (issue #2214). ``--sublevels``
 prints the inner order of one layer (issue #3006). ``--record``
 appends the system's record for the checked-out commit to the history file in
@@ -19,8 +21,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, quality_backfill
-from dev_org.agents import quality_python_jobs
+from dev_org.agents import quality_python_jobs, quality_rust_coverage
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_rust import RustAdapter, source_dir
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
@@ -150,8 +153,32 @@ def _source_root(checkout: Path) -> Path:
     return root
 
 
+def is_rust(checkout: Path) -> bool:
+    """Whether ``checkout`` is a Rust project: a ``Cargo.toml`` at its root and no dev-org source."""
+    return (checkout / "Cargo.toml").is_file() and not (checkout / "src" / "dev_org").is_dir()
+
+
+def rust_document(checkout: Path) -> dict[str, Any]:
+    """The quality document of a Rust project, its coverage from the ``cargo llvm-cov`` report."""
+    profile = quality_profile.load(checkout)
+    cov = quality_rust_coverage.read(checkout)
+    doc = quality.measure(source_dir(checkout), cov, adapter=RustAdapter(), profile=profile)
+    quality_stability.mark_painful(doc)
+    return doc
+
+
+def _stamped(checkout: Path, doc: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "commit": commit_of(checkout),
+        "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        **doc,
+    }
+
+
 def document(checkout: Path) -> dict[str, Any]:
     """The quality document of ``checkout``, with its commit and the time it was measured."""
+    if is_rust(checkout):
+        return _stamped(checkout, rust_document(checkout))
     root = _source_root(checkout)
     profile = quality_profile.load(checkout)
     adapter = PythonAdapter()
@@ -162,11 +189,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
     quality_stability.mark_painful(doc)
-    return {
-        "commit": commit_of(checkout),
-        "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        **doc,
-    }
+    return _stamped(checkout, doc)
 
 
 def history_record(doc: dict[str, Any], earlier: list[dict[str, Any]] | None = None) -> dict[str, Any]:
