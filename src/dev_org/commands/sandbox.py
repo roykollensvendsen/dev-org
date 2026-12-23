@@ -11,16 +11,23 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.providers.job_request import JobRequest
-from dev_org.providers.jobs import JobResult, new_key, resolve_commit, run_job
-from dev_org.providers.spend import GO_SWITCH, SpendGuard, SpendRefused
+from dev_org.machines_door import (
+    GO_SWITCH,
+    JobRequest,
+    JobResult,
+    SpendGuard,
+    SpendRefused,
+    new_key,
+    resolve_commit,
+    run_job,
+)
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
     from decimal import Decimal
 
-    from dev_org.providers.sandbox_io import SandboxIO
+    from dev_org.machines_door import SandboxIO
 
 #: The first job a room runs: the test suite, with a report to bring home.
 #: The room's network is closed, so the image must already hold the
