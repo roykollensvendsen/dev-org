@@ -574,3 +574,78 @@ def test_with_the_head_required_the_stall_of_16_37_comes_back(monkeypatch: pytes
     monkeypatch.setattr(red_pr_sweep, "handed_back", lambda *_args: False)
     stalls = [p for name, p in _replayed_old_handback(_OLD_HEAD) if name == "flow.stalled"]
     assert [p["subject"] for p in stalls] == ["PR #3447"]
+
+
+# PR #3494 of 23 December (issue #3501): handed back at 17:40, swept afresh at 17:49, stalled at 18:16.
+_SWEPT_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_swept_after_handback.jsonl"
+_SWEPT_EVENTS: list[dict[str, Any]] = [json.loads(line) for line in _SWEPT_TRACE.read_text().splitlines()]
+_SWEPT_STALL = _SWEPT_EVENTS[-1]
+_SWEPT_AT = datetime.fromisoformat(_SWEPT_STALL["occurred_at"])
+_SWEPT_HEAD = str(_SWEPT_EVENTS[0]["payload"]["head_sha"])
+
+
+class _SweptAfterHandbackGitHub(_RestartedGitHub):
+    """Ready PR #3494 on issue #3412 fails ``checks (3.14)`` on the second attempt of its one head."""
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        pr = {"number": "3494", "branch": "devorg/3412-give-commands", "head_sha": _SWEPT_HEAD}
+        return [{**pr, "labels": []}]
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        del pr
+        job = {"name": "checks (3.14)", "run_id": "51394615610", "head_sha": _SWEPT_HEAD, "log": ""}
+        return [{**job, "run_attempt": "2"}]
+
+
+def _replayed_sweep_after_handback(
+    github: _SweptAfterHandbackGitHub, monkeypatch: pytest.MonkeyPatch
+) -> list[tuple[str, dict[str, object]]]:
+    """The loop's hand-backs, the restarted loop's sweep at 17:49:49, then each merge pass to the stall."""
+    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def emit(name: str, payload: dict[str, object]) -> None:
+        events.append((name, payload))
+
+    loop_emit, sweeps = noting(emit), []
+    snapshot = {"number": "3494", "checks": "FAILURE", "head_sha": _SWEPT_HEAD, "auto_merge_armed": False}
+    pending, now = list(_SWEPT_EVENTS[:-2]), datetime.fromisoformat(_SWEPT_EVENTS[0]["occurred_at"])
+    while now < _SWEPT_AT + timedelta(minutes=2):
+        while pending and datetime.fromisoformat(pending[0]["occurred_at"]) <= now:
+            event = pending.pop(0)
+            if event["event_type"] == SWEPT_EVENT:  # the loop restarted and its sweep looked on start
+                sweeps.append(merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit))
+            else:
+                loop_emit(event["event_type"], event["payload"])
+        for sweep in sweeps:
+            sweep()
+        stall_watch.watch_pass([snapshot], "replayed", emit, now)
+        now += timedelta(minutes=2)
+    return events
+
+
+def test_the_replayed_trace_keeps_pr_3494_handed_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AC1: the sweep holds PR #3494 afresh but keeps its hand-back, so red-not-handed-back never stalls."""
+    assert (_SWEPT_STALL["payload"]["rule"], _SWEPT_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3494",
+    )
+    github = _SweptAfterHandbackGitHub()
+    events = _replayed_sweep_after_handback(github, monkeypatch)
+    assert (SWEPT_EVENT, {"issue": "3412", "pr": "3494"}) in events
+    assert github.reruns == []
+    assert [p for name, p in events if p.get("rule") == stall_watch.RED_NOT_HANDED_BACK] == []
+    assert WAITING.red_note("3494") == HANDED_BACK
+
+
+def test_with_the_note_overwritten_the_stall_of_18_16_comes_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay can fail: let the fresh hold note a rerun nobody asked and the recorded stall returns."""
+
+    def overwrite(self: RedPrSweep, pr: str, *, asked: bool, otherwise: str) -> None:
+        self.register.note_red(pr, WAITING_RERUN if asked else otherwise)
+
+    monkeypatch.setattr(RedPrSweep, "_note", overwrite)
+    events = _replayed_sweep_after_handback(_SweptAfterHandbackGitHub(), monkeypatch)
+    stalls = [p for name, p in events if name == "flow.stalled"]
+    stalls = [p for p in stalls if p["rule"] == stall_watch.RED_NOT_HANDED_BACK]
+    assert [p["subject"] for p in stalls] == ["PR #3494"]
