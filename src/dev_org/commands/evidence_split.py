@@ -12,12 +12,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service, settings
-from dev_org.core import split_evidence
+from dev_org.core import board_front, split_evidence
 from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import split_for_time
 from dev_org.follow import trace as follow_trace
 from dev_org.follow.trace import read_trace
-from dev_org.gateway.github import GitHubAdapter
 
 if TYPE_CHECKING:
     import pathlib
@@ -38,10 +37,12 @@ def loop_flag_unfinished(repo: str) -> Callable[[], str]:
     """
 
     def _pass() -> str:
-        app_id = settings.read_key("GITHUB_APP_ID")
-        if not app_id or not settings.PEM_FILE.exists():
+        chosen = service.show_board(repo)
+        if chosen is None:
             return "evidence split skipped: the GitHub App id or key is missing"
-        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+        adapter = board_front.comment_board(chosen)
+        if adapter is None:
+            return f"evidence split skipped: the board {repo} holds no comments"
         issues = service._fetch_open_issues(repo)
         endings = delivery_ending_evidence()
         late = time_split_issues(settings.load_limits(), [issue.external_id for issue in issues])

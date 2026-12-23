@@ -1,4 +1,7 @@
-"""The front door the status and show commands read the board through (issue #3509).
+"""The front door the commands reach the board through (issues #3509 and #3539).
+
+The iteration, evidence-split and approve commands read milestones and
+take the split and comment surfaces through it too.
 
 A command may not import an adapter (epic #3322). This door takes the board
 and the pull-request reader the caller chose (ADR-DEV-012) and returns the
@@ -14,7 +17,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.comments import CommentBoard
 from dev_org.core.pull_request import merge_object, pull_request_object
+from dev_org.core.split import SplitBoard
 
 if TYPE_CHECKING:
     from dev_org.gateway.protocol import BoardAdapter
@@ -42,6 +47,30 @@ def board_rows(board: BoardAdapter) -> list[dict[str, object]]:
     with contextlib.suppress(Exception):
         return board.fetch_changes()
     return []
+
+
+def milestone_issues(board: BoardAdapter, title: str) -> list[dict[str, object]]:
+    """Every issue of the milestone titled ``title`` (BOARD-R26), as ``dev-org iteration`` reads it.
+
+    A board that reads milestones itself, as GitHub does, answers with open
+    and closed issues; any other board answers from the rows it holds that
+    carry the milestone, each with its ``number``.
+    """
+    read = getattr(board, "milestone_issues", None)
+    if callable(read):
+        return list(read(title))
+    rows = board.fetch_changes()
+    return [{**row, "number": row.get("external_id")} for row in rows if row.get("milestone") == title]
+
+
+def split_board(board: object) -> SplitBoard | None:
+    """The board, when it offers what carrying out a split writes; None otherwise."""
+    return board if isinstance(board, SplitBoard) else None
+
+
+def comment_board(board: object) -> CommentBoard | None:
+    """The board, when it holds issue comments for a split note; None otherwise."""
+    return board if isinstance(board, CommentBoard) else None
 
 
 def pull_request_member(prs: PullRequestReads | None, issue: int) -> dict[str, object] | None:
