@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +30,11 @@ PROJECT = "shop"
 TABS = ("quality", "stats", "upkeep")
 #: A trimmed Quality document of 18 Dec 2026, the numbers the approved demo shows.
 QUALITY_DOC = Path(__file__).with_name("shots_quality.json")
+#: What ``dev-org quality`` measured on a five-file Rust crate on 23 Dec 2026 (issue #3305).
+RUST_DOC = Path(__file__).with_name("shots_quality_rust.json")
+#: One picture of two Quality tabs: dev-org's own document to the left, that crate's to the right.
+#: A pull request shows only pictures that changed, so the two must share one to be seen side by side.
+RUST_PICTURE = "tab-quality-rust"
 #: A Stats document of sixteen merges in the 24 h before 17 Dec 2026 14.32 UTC, as
 #: ``dev-org stats --json`` printed it; kept as a file, because the tabs may not import a command.
 STATS_DOC = Path(__file__).with_name("shots_stats.json")
@@ -48,6 +54,8 @@ _JOBS: list[dict[str, Any]] = [
 _STATES = ("ok", "ok", "bad", "unseen")
 #: The longest a tab may take to show its document; a busy machine can need seconds.
 READ_LIMIT_S = 20.0
+#: The width and height an exported picture names in its first line.
+_VIEW_BOX = re.compile(r'viewBox="0 0 ([0-9.]+) ([0-9.]+)"')
 #: How often a tab is looked at while it reads.
 _LOOK_S = 0.05
 
@@ -55,6 +63,12 @@ _LOOK_S = 0.05
 async def read_quality() -> dict[str, Any]:
     """The fixed Quality document."""
     doc: dict[str, Any] = json.loads(QUALITY_DOC.read_text(encoding="utf-8"))
+    return doc
+
+
+async def read_rust_quality() -> dict[str, Any]:
+    """The fixed Quality document of a Rust crate."""
+    doc: dict[str, Any] = json.loads(RUST_DOC.read_text(encoding="utf-8"))
     return doc
 
 
@@ -95,13 +109,33 @@ async def _wait_for_read(app: DevOrgTop, pilot: Pilot[Any], name: str) -> None:
 
 
 async def take(app: DevOrgTop, pilot: Pilot[Any]) -> dict[str, str]:
-    """An SVG picture of each tab of :data:`TABS`, keyed ``tab-<name>``."""
+    """An SVG picture of each tab of :data:`TABS`, keyed ``tab-<name>``, and the Rust crate's Quality tab."""
     fix_readers(app)
+    pictures = await _draw(app, pilot, TABS)
+    top: Any = app
+    top.quality_reader = read_rust_quality
+    rust = await _draw(app, pilot, ("quality",))
+    pictures[RUST_PICTURE] = side_by_side(pictures["tab-quality"], rust["tab-quality"])
+    return pictures
+
+
+def side_by_side(left: str, right: str) -> str:
+    """Two SVG pictures of one size as a single SVG, ``left`` first."""
+    [(wide, high)] = _VIEW_BOX.findall(left)
+    width, height = float(wide), float(high)
+    size = f'width="{width}" height="{height}"'
+    placed = [svg.replace("<svg ", f'<svg x="{x}" {size} ', 1) for x, svg in ((0, left), (width, right))]
+    outer = f'<svg viewBox="0 0 {2 * width} {height}" xmlns="http://www.w3.org/2000/svg">'
+    return "\n".join([outer, *placed, "</svg>"])
+
+
+async def _draw(app: DevOrgTop, pilot: Pilot[Any], names: tuple[str, ...]) -> dict[str, str]:
+    """An SVG picture of each named tab of a project screen opened for it."""
     await app.push_screen(screens.ProjectScreen(PROJECT))
     await pilot.pause()
     wait = max(quality.READ_AFTER_S, stats.READ_AFTER_S, upkeep.READ_AFTER_S) + 0.3
     pictures: dict[str, str] = {}
-    for name in TABS:
+    for name in names:
         app.screen.query_one("#tabs", TabbedContent).active = name
         await pilot.pause(wait)
         await _wait_for_read(app, pilot, name)
