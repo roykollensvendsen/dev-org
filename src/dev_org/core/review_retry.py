@@ -29,6 +29,7 @@ from dev_org.core.ready_pr_guard import (
     ready_withheld,
 )
 from dev_org.core.rebase_wait import rebase_due
+from dev_org.core.released_split import for_rework
 from dev_org.core.sent_back import (
     CONFLICT_EVENT,
     REVIEW_EVENT,
@@ -65,7 +66,8 @@ def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
     lead = sent.lead or f"PR #{sent.pr} was sent back{who} with this review:"
     note = f"{sent.heading}\n\n{lead}\n\n{sent.review.body}\n"
     body = f"{issue.body.rstrip()}\n\n{note}"
-    return replace(issue, body=body, has_open_pr=False, has_ready_pr=False, has_branch=False)
+    reworked = for_rework(issue)  # a split holds only a fresh delivery (issue #3541)
+    return replace(reworked, body=body, has_open_pr=False, has_ready_pr=False, has_branch=False)
 
 
 @dataclass
