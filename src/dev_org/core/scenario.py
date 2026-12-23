@@ -37,6 +37,9 @@ MERGING_OUTCOMES = frozenset({"merged", "merged-after-retry"})
 #: A reference in a body to an earlier case, filled with its issue number.
 _REF = re.compile(r"\{issue:([a-z0-9-]+)\}")
 
+#: A case whose first attempt applies the broken change ``solutions/<key>-broken``.
+_RED_FIRST = re.compile(r"^\s*Scripted:\s*red-first\s*$", re.IGNORECASE | re.MULTILINE)
+
 
 class ScenarioError(ValueError):
     """A scenario file that cannot be read as a scenario."""
@@ -207,8 +210,16 @@ def fill_body(body: str, filed: dict[str, str]) -> str:
 def missing_solutions(board: ScenarioBoard, scenario: Scenario) -> list[str]:
     """The prepared branches the scenario needs and the test project lacks, in file order."""
     present = set(board.branches())
-    needed = [SOLUTION_PREFIX + case.key for case in scenario.cases if case.outcome in MERGING_OUTCOMES]
+    needed = [name for case in scenario.cases if case.outcome in MERGING_OUTCOMES for name in _prepared(case)]
     return [name for name in needed if name not in present]
+
+
+def _prepared(case: ScenarioCase) -> list[str]:
+    """The branches a merging case needs: its change, and for ``red-first`` the broken one."""
+    branch = SOLUTION_PREFIX + case.key
+    if _RED_FIRST.search(case.body):
+        return [branch, f"{branch}-broken"]
+    return [branch]
 
 
 def reset(board: ScenarioBoard, scenario: Scenario) -> ResetReport:
