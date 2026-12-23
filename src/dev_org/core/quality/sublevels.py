@@ -44,11 +44,18 @@ def show(root: Path, layer: str, *, adapter: LanguageAdapter, profile: Profile =
         "schema": SCHEMA,
         "layer": layer,
         "sublevels": _from_imports(graph, inside),
+        **_inner_counts(graph, inside),
+        "upward": _against_the_map(files, known, place, profile),
+        "unplaced": sorted(inside - set(place)),
+    }
+
+
+def _inner_counts(graph: dict[str, set[str]], inside: set[str]) -> dict[str, Any]:
+    """Each module's users inside the layer, the imports inside it, and its cycles."""
+    return {
         "users": {m: sum(m in targets for targets in graph.values()) for m in sorted(inside)},
         "edges": sum(len(targets) for targets in graph.values()),
         "cycles": cycles(graph),
-        "upward": _against_the_map(files, known, place, profile),
-        "unplaced": sorted(inside - set(place)),
     }
 
 
