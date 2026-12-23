@@ -129,6 +129,21 @@ def suspect(merges: Sequence[Merge], failing_tests: Sequence[str]) -> Merge | No
     return (pointed or list(merges))[-1]
 
 
+#: The longest assertion line the issue quotes.
+_MESSAGE_LIMIT = 500
+
+
+def _failing_lines(run: MainRun) -> list[str]:
+    """One line per failing test, with its first assertion line when the log gave one."""
+    messages = dict(run.failure_messages)
+    lines: list[str] = []
+    for test in run.failing_tests or ("(the run named no failing test)",):
+        # Quoted as code, so a message can neither mention a person nor link an issue.
+        message = messages.get(test, "").replace("`", "'")[:_MESSAGE_LIMIT]
+        lines.append(f"- `{test}`" + (f": `{message}`" if message else ""))
+    return lines
+
+
 def _expected_files(merges: Sequence[Merge]) -> list[str]:
     """Every file the merges since green changed, once each, in order."""
     seen: dict[str, None] = {}
@@ -156,7 +171,7 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
         "",
         "## Failing tests",
         "",
-        *[f"- `{test}`" for test in tests],
+        *_failing_lines(newest),
         "",
         "## Merges since the last green run",
         "",

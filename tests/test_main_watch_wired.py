@@ -32,6 +32,10 @@ class StandIn:
     def main_runs(self) -> list[MainRun]:
         return self.runs
 
+    def main_run_logs(self, run_id: str) -> list[str]:
+        del run_id
+        return []
+
     def main_merges(self) -> list[Merge]:
         return [
             Merge(

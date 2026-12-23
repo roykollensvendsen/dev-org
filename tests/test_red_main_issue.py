@@ -36,6 +36,10 @@ class FakeGateway:
     def main_runs(self) -> list[main_watch.MainRun]:
         return [GREEN, RED]
 
+    def main_run_logs(self, run_id: str) -> list[str]:
+        del run_id
+        return []
+
     def main_merges(self) -> list[main_watch.Merge]:
         return [MERGE]
 

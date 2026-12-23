@@ -218,12 +218,25 @@ class GitHubCiMixin(
         failed_jobs = [job for job in jobs.get("jobs") or [] if _failed(job)]
         return [self._job_log_tail(str(job.get("id") or "")) for job in failed_jobs]
 
+    def main_run_logs(self, run_id: str) -> list[str]:
+        """The whole logs of the failed jobs in one run on main (issue #3348).
+
+        Not the tail: the services' own output after the tests can push the
+        line naming the failed test out of it.
+        """
+        jobs = self._api("GET", f"/repos/{self.repo}/actions/runs/{run_id}/jobs?per_page=100")
+        return [self._job_log(str(job.get("id") or "")) for job in jobs.get("jobs") or [] if _failed(job)]
+
     def _job_log_tail(self, job_id: str) -> str:
         """The end of one job's log, or empty when GitHub does not give it."""
+        return self._job_log(job_id)[-_LOG_TAIL:]
+
+    def _job_log(self, job_id: str) -> str:
+        """One job's whole log, or empty when GitHub does not give it."""
         if not job_id:
             return ""
         try:
-            return self._raw("GET", f"/repos/{self.repo}/actions/jobs/{job_id}/logs")[-_LOG_TAIL:]
+            return self._raw("GET", f"/repos/{self.repo}/actions/jobs/{job_id}/logs")
         except urllib.error.URLError, OSError:
             return ""
 

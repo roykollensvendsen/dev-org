@@ -35,6 +35,8 @@ class MainRun:
     #: When the run was made. Runs on main are made in commit order, so this
     #: orders them by commit; a late finish on an older commit stays older.
     created: dt.datetime | None = None
+    #: Failing tests with the first assertion line each one gave (issue #3348).
+    failure_messages: tuple[tuple[str, str], ...] = ()
 
     @property
     def made(self) -> dt.datetime:

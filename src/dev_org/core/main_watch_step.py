@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core import main_watch
 from dev_org.core.board import BoardIssue, slice_reasons
+from dev_org.core.main_failures import FailureReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -26,6 +27,10 @@ class MainWatchGateway(Protocol):
 
     def main_runs(self) -> Sequence[main_watch.MainRun]:
         """Recent finished runs on main."""
+        ...
+
+    def main_run_logs(self, run_id: str) -> Sequence[str]:
+        """The whole logs of one main run's failed jobs."""
         ...
 
     def main_merges(self) -> Sequence[main_watch.Merge]:
@@ -83,14 +88,24 @@ class MainWatchStep:
         self.gateway = gateway
         self.on_event = on_event
         self.now = now
+        self._failures = FailureReader(gateway.main_run_logs)
         self.red = False
         self.watch_issue: str | None = None
         #: Whether this look filed the issue; the board read predates it (t-GH-1806).
         self.just_filed = False
 
+    def _runs(self) -> list[main_watch.MainRun]:
+        """Main's recent runs, the newest red one naming its failing tests (issue #3348)."""
+        runs = list(self.gateway.main_runs())
+        _, red = main_watch.red_stretch(runs)
+        if not red:
+            return runs
+        newest = red[-1]
+        return [self._failures.name(run) if run is newest else run for run in runs]
+
     def look(self) -> bool:
         """Run the watch once; True while main is red."""
-        runs = list(self.gateway.main_runs())
+        runs = self._runs()
         self.just_filed = False
         self.watch_issue = self.gateway.open_issue_titled(main_watch.TITLE_MARK)
         last_green, red = main_watch.red_stretch(runs)
@@ -173,8 +188,7 @@ class MainWatchStep:
         if reasons is None:
             return
         payload: dict[str, object] = {"issue": self.watch_issue, "reasons": reasons}
-        runs = list(self.gateway.main_runs())
-        last_green, red = main_watch.red_stretch(runs)
+        last_green, red = main_watch.red_stretch(self._runs())
         since = main_watch.merges_since(list(self.gateway.main_merges()), last_green)
         culprit = main_watch.suspect(since, red[-1].failing_tests) if red else None
         if culprit is not None and not self.gateway.revert_pr_open():
