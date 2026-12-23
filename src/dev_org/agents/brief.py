@@ -29,6 +29,13 @@ GROWTH_RULE: Final = (
     f"and calls. Run `{RATCHET_TEST}` before you finish."
 )
 
+#: On 23 December PR #3206 (issue #3154) added a module to the agents folder
+#: without a line in its guide, and only CI ran the guide test (issue #3210).
+GUIDE_RULE: Final = (
+    "A new Python file in a folder with an `AGENTS.md` gets its own line under "
+    "that guide's \"What is here\" list; the folder's guide test fails without it."
+)
+
 #: The check that refuses a module whose upward imports, cycles or complex
 #: functions rose from the main it started from (acceptance A87).
 QUALITY_RATCHET_TEST: Final = "tests/test_quality_ratchet.py"
@@ -152,6 +159,8 @@ MECHANICAL_FAULTS_RULE: Final = (
     + CACHE_RULE
     + " "
     + GROWTH_RULE
+    + " "
+    + GUIDE_RULE
     + " "
     + LAYER_RULE
     + " "
