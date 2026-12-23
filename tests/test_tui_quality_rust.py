@@ -13,6 +13,9 @@ from textual.app import App
 from textual.widgets import DataTable
 
 from dev_org.tui import shots, shots_tabs
+from dev_org.tui.quality import hotspots, trend
+from dev_org.tui.quality import modules as quality_modules
+from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests.key_rounds import best_of_rounds
@@ -124,6 +127,48 @@ def test_a_module_whose_coverage_is_null_shows_as_not_measured() -> None:
 def _recorded() -> dict[str, Any]:
     """What ``dev-org quality`` measured on a small crate, nothing added by hand."""
     return dict(json.loads(shots_tabs.RUST_DOC.read_text(encoding="utf-8")))
+
+
+def test_what_the_rust_adapter_does_not_measure_is_never_shown_as_zero() -> None:
+    doc = _recorded()
+    drawn = _view_cells("Summary", doc)
+    dash = "\N{EN DASH}"
+    # Summary: coverage and extra jobs, on the system, every layer and every module.
+    for row in drawn["Summary"]:
+        assert (row[4].strip(), row[6].strip()) == (dash, dash), row
+    modules = [label for label, _, _ in quality_modules.COLUMNS]
+    for row in drawn["Modules"]:
+        assert row[modules.index("cov%")] == row[modules.index("noqa")] == dash
+    hot = [label for label, _ in hotspots.COLUMNS]
+    for row in drawn["Hotspots"]:
+        assert {row[hot.index(name)] for name in ("chg", "issues", "tries", "failed", "confl")} == {dash}
+    assert all(row[1:] == ["not measured", ""] for row in drawn["Coverage"])
+    assert all(row[-1] == "not measured" for row in drawn["Responsibility"])
+
+
+def test_a_rust_file_the_adapter_could_not_read_is_drawn_as_not_measured() -> None:
+    doc = _recorded()
+    unread = ("functions", "cc_mean", "cc_max", "over_10", "over_20", "functions_over_80")
+    lexer = next(m for m in doc["modules"] if m["module"] == "lexer")
+    for record in (doc["system"], lexer, next(x for x in doc["layers"] if x["layer"] == lexer["layer"])):
+        record.update(dict.fromkeys(unread))
+        record["grades"]["complexity"] = None
+    drawn = _view_cells("Summary", doc)
+    assert quality_rows.NOT_MEASURED in _row_of(drawn["Summary"], "whole system")[2]
+    assert _row_of(drawn["Summary"], "lexer")[2].strip() == "\N{EN DASH}"
+    assert _row_of(drawn["Modules"], "lexer")[3:6] == ["\N{EN DASH}"] * 3
+
+
+def test_the_trend_draws_no_line_for_a_measure_the_adapter_lacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[trend.Line, ...]] = []
+    real = trend.drawn
+    monkeypatch.setattr(trend, "drawn", lambda *a: (seen.append(a[2]), real(*a))[1])
+    system = _recorded()["system"]
+    days = [{"measured_at": f"2026-12-2{n}", "system": system} for n in (1, 2)]
+    trend.chart({"history": days}, 100, 18)
+    values = {label: line for label, _, line in seen[0]}
+    assert values["switched-off complexity rules"] == (None, None)
+    assert values["functions with CC > 10"] == (3, 3)
 
 
 def test_the_pull_request_pictures_hold_the_rust_tab_beside_dev_orgs_own() -> None:
