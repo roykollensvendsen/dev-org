@@ -150,6 +150,18 @@ class GitHubPullsMixin(GitHubClient):
                 return {"number": pr.get("number"), "draft": pr.get("draft"), "labels": pr.get("labels")}
         return None
 
+    def merged_pr_for_issue(self, *, issue: str) -> str | None:
+        """The newest merged delivery PR whose branch names ``issue``, or None (issue #3261)."""
+        number = issue.removeprefix("GH-")
+        prs = self._api_list(
+            "GET", f"/repos/{self.repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100"
+        )
+        for raw in prs:
+            branch = str((raw.get("head") or {}).get("ref") or "")
+            if raw.get("merged_at") and branch.startswith(f"devorg/{number}-"):
+                return str(raw.get("number"))
+        return None
+
     def remove_pr_labels(self, pr: str, labels: tuple[str, ...]) -> None:
         """Remove the named labels from a pull request, one call each (GIT-R20).
 
