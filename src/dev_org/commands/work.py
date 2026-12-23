@@ -462,7 +462,12 @@ def _build_loop(
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
     graph_store = service._durable_store()
     # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
-    merge_step, merge_timer = merge_step_wiring.step_and_timer(args, on_event, _groom_board, _pr_gateway)
+    # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
+    hold = loop_control.StoppedHold(on_event)
+    merge_step, merge_timer = merge_step_wiring.step_and_timer(
+        args, on_event, _groom_board, _pr_gateway, hold
+    )
+    fetch = hold.picking(fetch)
     loop = service.BoardLoop(
         keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
         places=lanes.places,

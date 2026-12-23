@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.board_loop import BoardLoop
 
 #: The loop-wide graceful-stop marker: `dev-org interrupt` writes it, and a
@@ -156,6 +157,56 @@ def _set_loop_run_state(state_state: str, state_dir: pathlib.Path | None = None)
     return state_state, since
 
 
+class StoppedHold:
+    """Hold a loop step back while the stored run state says ``stopped`` (issue #3543).
+
+    ``dev-org stop`` promises that nothing new starts and nothing merges. The
+    marker stops a running loop only once, and a loop the night watch starts
+    again never sees it, so each guarded step reads the stored state itself.
+    The first held step journals ``loop.held_stopped`` once; the hold is noted
+    again only after a ``dev-org start`` let the steps run in between.
+    """
+
+    def __init__(
+        self, on_event: Callable[[str, dict[str, object]], None], state_dir: pathlib.Path | None = None
+    ) -> None:
+        """Journal to ``on_event``; read the run state from ``state_dir``, or the shared folder."""
+        self._on_event = on_event
+        self._state_dir = state_dir
+        self._noted = False
+
+    def stopped(self) -> bool:
+        """Whether the stored run state is ``stopped``; journals the hold once."""
+        if _loop_run_state(self._state_dir)[0] != "stopped":
+            self._noted = False
+            return False
+        if not self._noted:
+            self._noted = True
+            self._on_event(
+                "loop.held_stopped",
+                {"reason": "the loop is stopped; merging and picking wait for dev-org start"},
+            )
+        return True
+
+    def merging(self, step: Callable[[], object]) -> Callable[[], object]:
+        """The merge step, which runs nothing and arms nothing while stopped."""
+
+        def guarded() -> object:
+            if self.stopped():
+                return "merge skipped: the loop is stopped; dev-org start resumes merging"
+            return step()
+
+        return guarded
+
+    def picking(self, fetch: Callable[[], list[BoardIssue]]) -> Callable[[], list[BoardIssue]]:
+        """The board read, which offers no issue while stopped, so nothing new starts."""
+
+        def guarded() -> list[BoardIssue]:
+            return [] if self.stopped() else fetch()
+
+        return guarded
+
+
 def start_loop(args: argparse.Namespace) -> int:
     """``dev-org start``: take the loop to running and report it (CLI-R26).
 
@@ -259,6 +310,7 @@ def _consume_loop_stop_request() -> None:
 
 __all__ = [
     "STOP_MARKER",
+    "StoppedHold",
     "start_loop",
     "stop_loop",
     "write_loop_stop_request",

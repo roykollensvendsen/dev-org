@@ -35,6 +35,7 @@ from dev_org.gateway.github_ci_handback import (
     rerun_on,
 )
 from dev_org.gateway.service import GatewayService
+from dev_org.loop_control import StoppedHold
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 
 if TYPE_CHECKING:
@@ -52,13 +53,16 @@ def step_and_timer(
     on_event: Sink,
     board: Callable[[str], GitHubAdapter],
     pr_gateway: Callable[[str], object],
+    hold: StoppedHold | None = None,
 ) -> tuple[Callable[[], object] | None, MergeTimer | None]:
     """The step the loop's cycle runs, and the timer that runs it instead.
 
     Exactly one is set. A single look merges once in its cycle; the running
     loop merges on its own two-minute timer, busy lanes or not (issue #1572).
+    While the stored run state says stopped, the step merges nothing (issue #3543).
     """
-    step = merge_step(args.repo, on_event, board, pr_gateway)
+    hold = hold if hold is not None else StoppedHold(on_event)
+    step = hold.merging(merge_step(args.repo, on_event, board, pr_gateway))
     if getattr(args, "loop", False):
         return None, MergeTimer(step, on_event)
     return step, None
