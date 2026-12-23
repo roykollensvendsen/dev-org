@@ -1,4 +1,4 @@
-"""The quality command measures a Rust checkout as Rust, every other as Python (issue #3225)."""
+"""The quality command measures a Rust checkout as Rust, every other as Python (issue #3225, issue #3377)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import pytest
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter
 from dev_org.commands import quality as quality_cmd
+from dev_org.commands import quality_wiring
 from dev_org.core.quality import deliveries as quality_deliveries
 
 CRATE = {
@@ -45,8 +46,8 @@ def test_a_crate_is_measured_as_rust_and_a_python_package_as_before(
 ) -> None:
     crate = _tree(tmp_path / "crate", CRATE)
     package = _tree(tmp_path / "package", PACKAGE)
-    assert isinstance(quality_cmd.adapter_for(crate), RustAdapter)
-    assert isinstance(quality_cmd.adapter_for(package), PythonAdapter)
+    assert isinstance(quality_wiring.adapter_for(crate), RustAdapter)
+    assert isinstance(quality_wiring.adapter_for(package), PythonAdapter)
     rust = _json(capsys, monkeypatch, crate)
     assert {row["module"] for row in rust["modules"]} == {"lib", "lane"}
     python = _json(capsys, monkeypatch, package)
@@ -72,15 +73,15 @@ REFUSED_RUST = type("Refused", (), {"name": "rust", "__init__": _refuse})
 def _spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Count each call of the one chooser, and refuse any adapter built beside it."""
     chosen: list[str] = []
-    adapter = quality_cmd.adapter_for(Path.cwd())
+    adapter = quality_wiring.adapter_for(Path.cwd())
 
     def counted(_checkout: Path) -> Any:
         chosen.append(adapter.name)
         return adapter
 
-    monkeypatch.setattr(quality_cmd, "adapter_for", counted)
-    monkeypatch.setattr(quality_cmd, "PythonAdapter", _refuse)
-    monkeypatch.setattr(quality_cmd, "RustAdapter", REFUSED_RUST)
+    monkeypatch.setattr(quality_wiring, "adapter_for", counted)
+    monkeypatch.setattr(quality_wiring, "PythonAdapter", _refuse)
+    monkeypatch.setattr(quality_wiring, "RustAdapter", REFUSED_RUST)
     monkeypatch.setattr(quality_deliveries, "recent", dict)
     return chosen
 
