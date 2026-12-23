@@ -266,6 +266,13 @@ def _within(target: str, module: str) -> bool:
     return target == module or target.startswith(module + ".")
 
 
+def test_the_slice_grammar_never_imports_the_view_demo() -> None:
+    """Every reader of an issue body rests on the grammar, so no demo module may reach it (issue #3370)."""
+    targets = _dev_org_targets(CORE / "slice_parser.py")
+    back = sorted(t for t in targets if _within(t, "dev_org.core.view_demo"))
+    assert not back, f"take the shared marks from core/demo_marks.py instead: {back}"
+
+
 def undeclared_imports(folder: pathlib.Path, modules: list[module_map.Module] | None = None) -> list[str]:
     """Each import into a module or contract the folder does not name, or of a name not provided.
 
