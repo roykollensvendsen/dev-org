@@ -15,13 +15,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.agents.session_history import claude_code_projects_path
+from dev_org import service
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow.rate import DROPPED
 from dev_org.core.flow.response import FlowResponse
 from dev_org.core.issue_diagnosis import IssueDiagnosis
-from dev_org.gateway.github import GitHubAdapter
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -95,7 +93,7 @@ def diagnosing_deliver[T](
                         read=lambda: read_trace(trace),
                         board=_adapter(repo),
                         emit=emit,
-                        last_words=lambda issues: last_words(claude_code_projects_path(), issues),
+                        last_words=lambda issues: last_words(service.claude_code_projects_path(), issues),
                     )
                 )
             watch[0].after_delivery(int(number))
@@ -106,12 +104,12 @@ def diagnosing_deliver[T](
     return run
 
 
-def _adapter(repo: str) -> GitHubAdapter:
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
+def _adapter(repo: str) -> service.GitHubAdapter:
+    adapter = service.merge_adapter(repo)
+    if adapter is None:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
-    return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+    return adapter
 
 
 def _response(repo: str, trace: Path) -> FlowResponse:
@@ -119,5 +117,5 @@ def _response(repo: str, trace: Path) -> FlowResponse:
         read=lambda: read_trace(trace),
         board=_adapter(repo),
         investigate=start_investigation,
-        last_words=lambda issues: last_words(claude_code_projects_path(), issues),
+        last_words=lambda issues: last_words(service.claude_code_projects_path(), issues),
     )

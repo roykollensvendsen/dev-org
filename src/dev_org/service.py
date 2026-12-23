@@ -30,6 +30,8 @@ from dev_org.agents import registry as engine_registry
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
+    claude_code_folder,
+    claude_code_projects_path,
     transcript_entries,
     transcript_supported,
 )
@@ -689,7 +691,7 @@ ATTEMPT_PARTS = AttemptParts(load=load_attempts, look=_seamed_look)
 
 
 def merge_adapter(repo: str) -> GitHubAdapter | None:
-    """The GitHub adapter the merge command uses, or None without app credentials (issue #3421)."""
+    """The GitHub adapter for merge and flow lessons, or None without app credentials (issue #3421)."""
     app_id = settings.read_key("GITHUB_APP_ID")
     if not app_id or not settings.PEM_FILE.exists():
         return None
@@ -721,6 +723,7 @@ __all__ = [
     "Entry",
     "EntryRecords",
     "EntryService",
+    "GitHubAdapter",
     "InMemoryStore",
     "IssueFacts",
     "KnowledgeProposal",
@@ -737,6 +740,8 @@ __all__ = [
     "UnknownRoleError",
     "WorkView",
     "board_stamp",
+    "claude_code_folder",
+    "claude_code_projects_path",
     "durable_events",
     "eligible",
     "hub_credentialed",
