@@ -116,7 +116,8 @@ How the numbers are made, for any language and any view of quality, is
   always gives the system's grade and its bottleneck, the worst grade, in
   words. Started in another project's checkout, the tab draws the document
   `dev-org quality` kept there. What a language's adapter does not measure
-  shows as a dash or "not measured", never as zero (issue #3305).
+  shows as a dash or "not measured", never as zero (issue #3305), and no
+  heading or help text names another language's own words (issue #3269).
 - **TUI-12. Summary is a tree of grades.** The whole system sits at the
   top, with its layers under it. Enter on a layer folds its modules out.
   Each row has a grade A to E per measure and an overall grade. The letters

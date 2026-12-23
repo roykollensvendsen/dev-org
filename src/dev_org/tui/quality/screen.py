@@ -264,6 +264,7 @@ class QualityTab(Vertical, can_focus=True):
         self.reading = False
         self.doc = doc
         self.draw_head()
+        self.name_columns()
         self.draw()
         if own:
             await self._load_work(doc)
@@ -307,16 +308,22 @@ class QualityTab(Vertical, can_focus=True):
         if self.view != "Modules":
             return
         self.sort_on = quality_modules.step(self.sort_on, by)
+        self.name_columns()
+        self.draw()
+
+    def name_columns(self) -> None:
+        """Modules names its columns again: the sort moved, or the document came after its headers."""
+        if self.view != "Modules":
+            return
         table = self.query_one("#quality_t", DataTable)
         for index, column in enumerate(table.columns.values()):
-            column.label = quality_modules.header(index, self.sort_on)
-        self.draw()
+            column.label = quality_modules.header(index, self.sort_on, self.doc)
 
     def view_columns(self) -> list[tuple[Text | str, int]]:
         """The chosen view's column headers and widths."""
         if self.view == "Modules":
             return [
-                (quality_modules.header(i, self.sort_on), w)
+                (quality_modules.header(i, self.sort_on, self.doc), w)
                 for i, (_, w, _) in enumerate(quality_modules.COLUMNS)
             ]
         if self.view == quality_jobs.VIEW:

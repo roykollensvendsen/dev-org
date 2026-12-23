@@ -57,8 +57,8 @@ WORDS = (
     (
         "CC",
         (
-            "cyclomatic complexity: the paths through a function, 1 plus one per if, elif, for,\n"
-            "while, except, and/or, case; over 10 is hard to test"
+            "cyclomatic complexity: the paths through a function, 1 plus one per if, loop, case,\n"
+            "and/or, and place an error is handled; over 10 is hard to test"
         ),
     ),
     ("▸ ▾", "a closed or open layer; Enter folds its modules out or in"),
