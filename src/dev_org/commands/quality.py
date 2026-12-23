@@ -2,9 +2,10 @@
 
 Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality`,
 and reads line and branch coverage from ``coverage.json`` when the checkout has
-one. A Rust project (a ``Cargo.toml`` and no ``src/dev_org``) is measured with
-the Rust adapter, its coverage read from ``cargo llvm-cov``'s JSON report
-(issue #3195). ``--json`` prints the whole ``dev-org.quality.v1`` document, and
+one. A Rust project (a ``Cargo.toml``, no ``pyproject.toml`` and no
+``src/dev_org``) is measured with the Rust adapter, its coverage read from
+``cargo llvm-cov``'s JSON report (issue #3195); :func:`adapter_for` is the one
+place that choice is made (issue #3225). ``--json`` prints the whole ``dev-org.quality.v1`` document, and
 ``--hotspots`` the Hotspots ranking the Quality tab shows (issue #2214). ``--sublevels``
 prints the inner order of one layer (issue #3006). ``--record``
 appends the system's record for the checked-out commit to the history file in
@@ -24,6 +25,7 @@ from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs, quality_rust_coverage
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter, source_dir
+from dev_org.core.cargo_results import is_rust_project
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
@@ -36,6 +38,8 @@ from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:
     import argparse
+
+    from dev_org.agents.protocol import LanguageAdapter
 
 #: The history file's name in the state folder: one JSON line per main commit.
 HISTORY_FILE = quality.HISTORY_FILE
@@ -128,8 +132,9 @@ def _attach_changes(doc: dict[str, Any], changes: dict[str, int]) -> None:
         row["changes"] = changes.get(str(row["module"]), 0)
 
 
-def _job_inputs(checkout: Path, root: Path, profile: quality_profile.Profile) -> quality_jobs.JobInputs:
-    adapter = PythonAdapter()
+def _job_inputs(
+    checkout: Path, root: Path, profile: quality_profile.Profile, adapter: LanguageAdapter
+) -> quality_jobs.JobInputs:
     paths = adapter.files(root)
     facts = [adapter.read(root, p) for p in paths]
     modules = {quality.module_of(p.relative_to(root), profile) for p in paths}
@@ -154,15 +159,33 @@ def _source_root(checkout: Path) -> Path:
 
 
 def is_rust(checkout: Path) -> bool:
-    """Whether ``checkout`` is a Rust project: a ``Cargo.toml`` at its root and no dev-org source."""
-    return (checkout / "Cargo.toml").is_file() and not (checkout / "src" / "dev_org").is_dir()
+    """Whether ``checkout`` is a Rust project, by the engine brief's rule, and holds no dev-org source.
+
+    The rule is :func:`dev_org.core.cargo_results.is_rust_project`: a ``Cargo.toml``
+    at the root and no ``pyproject.toml`` (issue #3225).
+    """
+    return is_rust_project(checkout) and not (checkout / "src" / "dev_org").is_dir()
 
 
-def rust_document(checkout: Path) -> dict[str, Any]:
+def adapter_for(checkout: Path) -> LanguageAdapter:
+    """The one place the command picks the language adapter that measures ``checkout`` (issue #3225).
+
+    A Rust project is read by :class:`RustAdapter`, every other checkout by
+    :class:`PythonAdapter`; the core only knows the contract (ADR-DEV-012).
+    """
+    return RustAdapter() if is_rust(checkout) else PythonAdapter()
+
+
+def _measured_root(checkout: Path, adapter: LanguageAdapter) -> Path:
+    """The folder ``adapter`` measures: the crate's source for Rust, ``src/dev_org`` otherwise."""
+    return source_dir(checkout) if adapter.name == RustAdapter.name else _source_root(checkout)
+
+
+def rust_document(checkout: Path, adapter: LanguageAdapter) -> dict[str, Any]:
     """The quality document of a Rust project, its coverage from the ``cargo llvm-cov`` report."""
     profile = quality_profile.load(checkout)
     cov = quality_rust_coverage.read(checkout)
-    doc = quality.measure(source_dir(checkout), cov, adapter=RustAdapter(), profile=profile)
+    doc = quality.measure(_measured_root(checkout, adapter), cov, adapter=adapter, profile=profile)
     quality_stability.mark_painful(doc)
     return doc
 
@@ -177,13 +200,13 @@ def _stamped(checkout: Path, doc: dict[str, Any]) -> dict[str, Any]:
 
 def document(checkout: Path) -> dict[str, Any]:
     """The quality document of ``checkout``, with its commit and the time it was measured."""
-    if is_rust(checkout):
-        return _stamped(checkout, rust_document(checkout))
-    root = _source_root(checkout)
+    adapter = adapter_for(checkout)
+    if adapter.name == RustAdapter.name:
+        return _stamped(checkout, rust_document(checkout, adapter))
+    root = _measured_root(checkout, adapter)
     profile = quality_profile.load(checkout)
-    adapter = PythonAdapter()
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
-    inputs = _job_inputs(checkout, root, profile)
+    inputs = _job_inputs(checkout, root, profile, adapter)
     quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
     doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
@@ -364,7 +387,8 @@ def sublevel_lines(found: dict[str, Any]) -> list[str]:
 
 def _print_sublevels(args: argparse.Namespace) -> None:
     checkout = Path.cwd()
-    root, profile, adapter = _source_root(checkout), quality_profile.load(checkout), PythonAdapter()
+    adapter = adapter_for(checkout)
+    root, profile = _measured_root(checkout, adapter), quality_profile.load(checkout)
     layers = quality_sublevels.layers_of(root, adapter=adapter, profile=profile)
     if args.sublevels not in layers:
         raise cli_shell.usage(
