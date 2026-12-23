@@ -1,0 +1,110 @@
+"""The quality command measures a Rust checkout as Rust, every other as Python (issue #3225)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_rust import RustAdapter
+from dev_org.commands import quality as quality_cmd
+from dev_org.core.quality import deliveries as quality_deliveries
+
+CRATE = {
+    "Cargo.toml": '[package]\nname = "trial"\nversion = "0.1.0"\n',
+    "src/lib.rs": "mod lane;\nfn run(a: u8) -> u8 {\n    if a > 1 { a } else { 0 }\n}\n",
+    "src/lane.rs": "pub struct Lane;\nfn open() -> u8 {\n    1\n}\n",
+}
+PACKAGE = {
+    "pyproject.toml": '[project]\nname = "trial"\n',
+    "src/dev_org/__init__.py": "",
+    "src/dev_org/lane.py": "def open(a):\n    if a:\n        return 1\n    return 0\n",
+}
+
+
+def _tree(root: Path, files: dict[str, str]) -> Path:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+def _json(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, root: Path) -> dict[str, Any]:
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+    monkeypatch.chdir(root)
+    assert quality_cmd.quality_command(argparse.Namespace(json=True)) == 0
+    return dict(json.loads(capsys.readouterr().out))
+
+
+def test_a_crate_is_measured_as_rust_and_a_python_package_as_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    crate = _tree(tmp_path / "crate", CRATE)
+    package = _tree(tmp_path / "package", PACKAGE)
+    assert isinstance(quality_cmd.adapter_for(crate), RustAdapter)
+    assert isinstance(quality_cmd.adapter_for(package), PythonAdapter)
+    rust = _json(capsys, monkeypatch, crate)
+    assert {row["module"] for row in rust["modules"]} == {"lib", "lane"}
+    python = _json(capsys, monkeypatch, package)
+    assert "lane" in {row["module"] for row in python["modules"]}
+
+
+def test_the_document_names_the_adapter_it_measured_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _json(capsys, monkeypatch, _tree(tmp_path / "crate", CRATE))["adapter"] == "rust"
+    assert _json(capsys, monkeypatch, _tree(tmp_path / "package", PACKAGE))["adapter"] == "python"
+
+
+def _refuse(*_args: object) -> None:
+    msg = "a measuring path built an adapter of its own"
+    raise AssertionError(msg)
+
+
+#: Stands in for the Rust adapter's class: its name still reads, but building one fails.
+REFUSED_RUST = type("Refused", (), {"name": "rust", "__init__": _refuse})
+
+
+def _spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Count each call of the one chooser, and refuse any adapter built beside it."""
+    chosen: list[str] = []
+    adapter = quality_cmd.adapter_for(Path.cwd())
+
+    def counted(_checkout: Path) -> Any:
+        chosen.append(adapter.name)
+        return adapter
+
+    monkeypatch.setattr(quality_cmd, "adapter_for", counted)
+    monkeypatch.setattr(quality_cmd, "PythonAdapter", _refuse)
+    monkeypatch.setattr(quality_cmd, "RustAdapter", REFUSED_RUST)
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+    return chosen
+
+
+def _run_each_path(capsys: pytest.CaptureFixture[str]) -> None:
+    for args in (
+        argparse.Namespace(),
+        argparse.Namespace(record=True),
+        argparse.Namespace(hotspots=True, json=True),
+    ):
+        assert quality_cmd.quality_command(args) == 0
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize(("files", "kind"), [(CRATE, "rust"), (PACKAGE, "python")])
+def test_the_plain_record_and_hotspots_paths_all_use_the_one_chooser(
+    files: dict[str, str],
+    kind: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(_tree(tmp_path, files))
+    chosen = _spy(monkeypatch)
+    _run_each_path(capsys)
+    # No commit outside git, so hotspots measures again instead of reading a kept document.
+    assert chosen == [kind, kind, kind]
