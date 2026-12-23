@@ -9,7 +9,11 @@ green CI the delivery's own text keeps every section but its criteria, which
 read as checked by CI (issue #2293), the draft labels come off, the pull request turns ready, and
 ``delivery.ready_on_ci`` records the head and the local failures it
 overrode. On a red CI the draft stays a draft and its text names CI's
-failing checks. No check is weakened: CI is already required before merge.
+failing checks, unless every failing test also failed on main at the
+draft's base: then the draft is brought up to date with main and keeps
+waiting, and ``ci.red_from_main`` is written instead of ``delivery.ci_red``,
+so no diagnosis starts for main's own red (issue #3356). No check is weakened: CI is already required
+before merge.
 A draft whose head moved is judged on its new head instead (issue #2925).
 
 A criterion without a passing named test never takes this path, and neither
@@ -73,6 +77,24 @@ class PrHeads(Protocol):
 
     def pr_head(self, *, pr: str) -> Mapping[str, object]:
         """Return its ``state``, ``merged``, ``head`` and ``draft``, and whether it ``conflicts``."""
+        ...
+
+
+#: The event a look writes when a red draft failed only where main failed and was brought up to date.
+#: It is the red-CI sweep's own event (issue #2019), so no diagnosis starts for it (issue #3356).
+FROM_MAIN_EVENT = "ci.red_from_main"
+
+
+@runtime_checkable
+class MainReds(Protocol):
+    """What the look needs to tell a red that was main's own, and to bring the draft up to date."""
+
+    def red_only_from_main(self, *, pr: str) -> bool:
+        """Whether every failing test of the pull request also failed on main at its base."""
+        ...
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        """Bring the pull request up to date with main; False when GitHub refused."""
         ...
 
 
@@ -246,11 +268,7 @@ def _judge(
         return WAITING
     failing = tuple(sorted(n for n, c in checks.items() if c not in _PASSED and c not in _PENDING))
     if failing:
-        edit = getattr(gateway, "edit_pr_body", None)
-        if callable(edit):
-            edit(pr=draft.pr, body=red_body(draft, failing))
-        emit("delivery.ci_red", {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
-        return KEPT_DRAFT
+        return _red(gateway, draft, failing, emit)
     if any(c in _PENDING for c in checks.values()):
         return WAITING
     why = promote(gateway, pr=draft.pr, body=ready_body(draft, body))
@@ -259,6 +277,37 @@ def _judge(
         return REFUSED
     emit(READY_EVENT, {"pr": draft.pr, "head": draft.head, "local_failures": list(draft.local_failures)})
     return READY
+
+
+def _red(
+    gateway: CiChecks,
+    draft: WaitingDraft,
+    failing: tuple[str, ...],
+    emit: Callable[[str, dict[str, object]], None],
+) -> str:
+    """Judge a draft CI failed on: main's own red is brought up to date, any other is the delivery's."""
+    if _updated_from_main(gateway, draft):
+        emit(FROM_MAIN_EVENT, {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
+        return WAITING  # the next look follows the updated head (issue #3356)
+    edit = getattr(gateway, "edit_pr_body", None)
+    if callable(edit):
+        edit(pr=draft.pr, body=red_body(draft, failing))
+    emit("delivery.ci_red", {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
+    return KEPT_DRAFT
+
+
+def _updated_from_main(gateway: object, draft: WaitingDraft) -> bool:
+    """Whether ``draft`` was red only from main and is now brought up to date with it (issue #3356).
+
+    A gateway that cannot tell, an unknown answer, or a refused update
+    leaves the red the delivery's own, as before.
+    """
+    if not isinstance(gateway, MainReds):
+        return False
+    try:
+        return gateway.red_only_from_main(pr=draft.pr) and gateway.rebase_pr(pr=draft.pr)
+    except RuntimeError, OSError, ValueError:
+        return False
 
 
 def look_all(
