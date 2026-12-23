@@ -203,8 +203,7 @@ it names a `src/dev_org` path that is missing.
   `windows.py`, `delivery_window.py` and `overview.py` (issues #1595 and
   #2248).
 - **report** sits in `src/dev_org/core/report/`: `model.py`, `text.py`,
-  `totals.py`, `defects.py` and `iteration_close.py`.
-  `src/dev_org/core/proposals.py` still sits beside the folder.
+  `totals.py`, `defects.py`, `proposals.py` and `iteration_close.py`.
 - **comments** sits in `src/dev_org/core/comments/`: `done.py`,
   `guidance.py` and the shared sentence helpers in `sentences.py`.
 - **voice** sits in `src/dev_org/voice/`, with the spoken phrasing in
@@ -498,7 +497,6 @@ dev_org.core.quality
 dev_org.core.report
   provides iteration-report@1 (module): dev_org.core.report
   -> dev_org.core.log [module]
-  -> dev_org.core.proposals [module]
 dev_org.core.split
   -> dev_org.core.backlog_groom [module]
   -> dev_org.core.board [module]
