@@ -1,0 +1,93 @@
+"""A delivery runs locally only the tests touching its change, with CI's guards (issue #3211)."""
+
+from __future__ import annotations
+
+import subprocess
+from typing import TYPE_CHECKING
+
+from dev_org.core.delivery import local_tests
+from dev_org.core.delivery.checks import ChecksMixin
+from dev_org.core.module_tests import CHOSEN_TESTS_ENV
+
+if TYPE_CHECKING:
+    import pathlib
+    from collections.abc import Mapping
+
+
+def _project(root: pathlib.Path) -> pathlib.Path:
+    """A checkout with no declared modules, so CI's rule asks for the whole suite."""
+    (root / "src" / "pkg").mkdir(parents=True)
+    (root / "src" / "pkg" / "clock.py").write_text("X = 1\n", encoding="utf-8")
+    (root / "tests").mkdir()
+    files = {
+        "test_architecture.py": "",
+        "test_manifest.py": "",
+        "test_clock.py": "from pkg import clock\n",
+        "test_dotted.py": "import pkg.clock\n",
+        "test_other.py": "from pkg import other\n",
+    }
+    for name, text in files.items():
+        (root / "tests" / name).write_text(text, encoding="utf-8")
+    return root
+
+
+def test_a_change_runs_its_own_tests_and_the_guards_not_the_suite(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    assert local_tests.local_tests(["src/pkg/clock.py"], root) == (
+        "tests/test_architecture.py",
+        "tests/test_clock.py",
+        "tests/test_dotted.py",
+        "tests/test_manifest.py",
+    )
+
+
+def test_a_changed_test_runs_itself_with_the_guards(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    chosen = local_tests.local_tests(["tests/test_other.py", "docs/note.md"], root)
+    assert chosen == ("tests/test_architecture.py", "tests/test_manifest.py", "tests/test_other.py")
+
+
+def test_a_doubt_still_runs_the_whole_suite(tmp_path: pathlib.Path) -> None:
+    root = _project(tmp_path)
+    assert local_tests.local_tests([], root) == ()
+    assert local_tests.local_tests(["src/pkg/clock.py", "uv.lock"], root) == ()
+
+
+class _Runner(ChecksMixin):
+    def __init__(self, root: pathlib.Path) -> None:
+        self.root = root
+        self.seen: list[str] = []
+        self.verify_commands = ("tests",)
+        self.verify_budget_s = 60
+        self.scratch_root = None
+
+    def check_runner(
+        self, command: str, *, cwd: pathlib.Path, env: Mapping[str, str], timeout: float | None
+    ) -> subprocess.CompletedProcess[str]:
+        del cwd, timeout
+        self.seen.append(env[CHOSEN_TESTS_ENV])
+        return subprocess.CompletedProcess(command, 0, "ok\n", "")
+
+    def _git(self, *args: str) -> str:
+        return "" if args == ("remote",) else "src/pkg/clock.py\n"
+
+    def _emit(self, record: dict[str, object]) -> None:
+        del record
+
+    def _active_dir(self) -> pathlib.Path:
+        return self.root
+
+    def _end_leftover_processes_in_folder(self, external_id: str) -> None:
+        del external_id
+
+    def verify(self) -> dict[str, object]:
+        return self._verify(branch="b")
+
+
+def test_the_delivery_check_names_only_the_touching_tests(tmp_path: pathlib.Path) -> None:
+    runner = _Runner(_project(tmp_path))
+    verification = runner.verify()
+    assert runner.seen == [
+        "tests/test_architecture.py tests/test_clock.py tests/test_dotted.py tests/test_manifest.py"
+    ]
+    assert verification["tests"] == runner.seen[0].split()
