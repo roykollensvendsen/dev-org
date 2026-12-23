@@ -21,6 +21,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from dev_org.core import main_wait
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
 from dev_org.core.checks_handback import NARROWED
 from dev_org.core.ci_handback import stop_after_merge
@@ -349,10 +350,11 @@ class ChecksMixin:
         if tmpdir is not None:
             env["TMPDIR"] = str(tmpdir)
             env["TMP"] = str(tmpdir)
-        tests = only_tests or local_tests.local_tests(
-            check_tests.changed_files(self._git, branch), self._active_dir()
-        )
+        changed = check_tests.changed_files(self._git, branch)
+        tests = only_tests or local_tests.local_tests(changed, self._active_dir())
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
+        known_red = main_wait.MAIN.excused(external_id, changed)  # main's own failure (issue #3361)
+        main_wait.leave_out(env, known_red)
         forget_cargo_output(self._active_dir())  # a Rust run's results are this run's (issue #3171)
         try:
             results = []
@@ -371,7 +373,8 @@ class ChecksMixin:
         return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
             {"branch": branch, "results": results, "ran_any": bool(results)}
             | {"budget_s": self.verify_budget_s, "tests": list(tests)}
-            | ({NARROWED: list(only_tests)} if only_tests else {}),
+            | ({NARROWED: list(only_tests)} if only_tests else {})
+            | ({main_wait.KNOWN_RED: list(known_red)} if known_red else {}),
             self._active_dir(),
         )
 
