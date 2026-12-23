@@ -701,6 +701,7 @@ __all__ = [
     "Entry",
     "EntryRecords",
     "EntryService",
+    "GatewayService",
     "GitHubAdapter",
     "InMemoryStore",
     "IssueFacts",
