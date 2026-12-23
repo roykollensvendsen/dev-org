@@ -256,8 +256,8 @@ def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     for snap in [s for s in snapshots if not _is_draft(s)]:
         run = _failed_required(snap)
         if run is not None:
-            name = str(run.get("name") or run.get("context") or "")
-            broken.append(Broken(RED_READY_PR, _pr(snap), check=name, error=_run_error(run)))
+            name, head = str(run.get("name") or run.get("context") or ""), str(snap.get("head_sha") or "")
+            broken.append(Broken(RED_READY_PR, _pr(snap), check=name, error=_run_error(run), head=head))
     return broken
 
 
@@ -472,6 +472,28 @@ def _release(
             record("flow.unstalled", {"rule": entry["rule"], "subject": entry["subject"]})
 
 
+#: The rules whose open stall a new commit closes: the new head is a new red, not the old one.
+HEAD_CLOSES_STALL = frozenset({RED_READY_PR})
+
+
+def _close_on_new_head(
+    item: Broken, memory: dict[str, dict[str, object]], record: Callable[[str, dict[str, object]], None]
+) -> None:
+    """Close a red-ready-pr stall whose PR has a new head since it stalled (issue #3503).
+
+    PR #3457 stalled red at 18.23 UTC on 23 December; its engine pushed at
+    18.24 and the new head was red again at 18.28. A pass that missed the
+    running checks kept the old stall open, with the old head's age.
+    """
+    entry = memory.get(_key(item))
+    if item.rule not in HEAD_CLOSES_STALL or not item.head or entry is None or not entry.get("stalled"):
+        return
+    if entry.get("head", item.head) == item.head:
+        return
+    memory.pop(_key(item))
+    record("flow.unstalled", {"rule": item.rule, "subject": item.subject})
+
+
 def tend(
     broken: Sequence[Broken],
     now: datetime,
@@ -483,6 +505,7 @@ def tend(
     path = _path(state_path)
     memory = _load(path)
     for item in [b for b in broken if not b.unread]:
+        _close_on_new_head(item, memory, record)
         age = _newly_stalled(item, memory, now)
         if age is not None:
             record("flow.stalled", _stall_payload(item, age, reason, now))
