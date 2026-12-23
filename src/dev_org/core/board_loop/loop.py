@@ -529,7 +529,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         watchdog = LookWatchdog(
             clock=self._clock,
             last_look=lambda: self._last_look,
-            lane_free=lambda: len(self._threads) < self.max_concurrent,
+            # A stopping or draining loop picks nothing new, so a stale look there is no fault.
+            lane_free=lambda: not self._stopping() and len(self._threads) < self.max_concurrent,
             look=lambda: guarded_cycle(self._cycle_pick, self._emit),
             emit=self._emit,
             interval_s=interval_s,
