@@ -191,3 +191,50 @@ def test_the_draft_of_issue_3258_left_for_its_running_delivery_is_not_a_stall(
     )
     assert gateway.released == []  # the pass leaves the draft for its delivery
     assert [facts for event, facts in records if event == "flow.stalled"] == []
+
+
+#: The trace record of issue #3287: PR #3250 was released one pass before.
+STALLED_3250 = """{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",
+"occurred_at": "2026-12-23T07:47:39.806889+00:00", "payload": {"rule": "green-draft-unchanged",
+"subject": "PR #3250", "age_seconds": 0,
+"reason": "PR #3285 is merging; one PR at a time"}}""".replace("\n", " ")
+
+
+def test_the_draft_of_issue_3287_released_a_pass_earlier_is_not_a_stall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay the pass of 23 Dec: a draft released one pass before, still listed, is never named."""
+    stalled = json.loads(STALLED_3250)
+    now = datetime.fromisoformat(stalled["occurred_at"])
+    draft = stalled["payload"]["subject"].removeprefix("PR #")
+    snapshots: list[dict[str, object]] = [
+        {"number": "3285", "branch": "devorg/3280-other", "checks": "pending", "auto_merge_armed": True},
+        {
+            "number": draft,
+            "branch": "devorg/3214-some-slice",
+            "draft": True,
+            "labels": ["partial"],
+            "checks": "success",
+            "committed_at": "2026-12-23T06:40:00Z",
+        },
+    ]
+    assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
+
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    records: list[tuple[str, dict[str, object]]] = []
+    gateway = _ReleasingGateway()
+    state = MergeState(enabled=True, shadow_rounds=0, armed_pr="3285")
+    state.released_drafts[draft] = "partial/3214/20261223T074637Z"
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        state=state,
+        now=lambda: now,
+        delivery_running=lambda _issue: False,
+    )
+    live = stall_watch.LiveFacts(lanes=[], now=now, released=frozenset(state.released_drafts))
+    stall_watch.watched_pass(
+        snapshots, gateway, service.run_once, lambda event, facts: records.append((event, facts)), live
+    )
+    assert gateway.released == []  # released once already, never again
+    assert [facts for event, facts in records if event == "flow.stalled"] == []
