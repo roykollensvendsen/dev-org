@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service, settings
-from dev_org.commands import flow_hourly
+from dev_org.commands import flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import FlowView
 from dev_org.core.limits import LimitsError, lanes_line
@@ -51,10 +51,13 @@ def flow(args: argparse.Namespace) -> int:
     otherwise it prints the flow rows of CLI-R38, each measure unknown (never
     zero) when the log carries nothing to measure it with. ``--stages``
     replaces those rows with the one-row-per-stage table of CLI-R50, so the
-    operator sees where the work waits.
+    operator sees where the work waits. ``--pace`` prints the flow per hour
+    beside the lanes that ran.
     """
     if bool(getattr(args, "hourly", False)):
         return flow_hourly.hourly(args)  # the per-bucket chart (t-GH-1157)
+    if bool(getattr(args, "pace", False)):
+        return flow_pace.show(args)  # Little's law beside the lanes running (issue #3376)
     as_json = bool(getattr(args, "json", False))
     as_stages = bool(getattr(args, "stages", False))
     store = service._durable_store(read_only=True)

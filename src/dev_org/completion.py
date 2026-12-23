@@ -266,6 +266,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             "print one row per hour (default: the last 24 h): merged, ready, draft, other, with a bar",
             action="store_true",
         ),
+        Option(
+            ("--pace",),
+            "print one row per hour (default: the last 24 h): issues started, PRs merged and waiting,"
+            " median lead time, load, and the work in progress they imply beside the lanes running",
+            action="store_true",
+        ),
         Option(("--bucket",), "the width of one --hourly row: 1h (default) or 30m"),
         Option(
             ("--mark",),
