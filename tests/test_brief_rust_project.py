@@ -29,6 +29,19 @@ def test_a_rust_folder_gets_a_cargo_brief(tmp_path: pathlib.Path) -> None:
         assert "pytest" not in brief
 
 
+def test_a_rust_brief_never_names_dev_orgs_own_tests(tmp_path: pathlib.Path) -> None:
+    """A Rust repository has no ratchet tests and no ``src/dev_org`` (issue #3155)."""
+    (tmp_path / "Cargo.toml").write_text('[package]\nname = "x"\n')
+    for directive in _directives():
+        brief = for_folder(directive, str(tmp_path))
+        named = [
+            word
+            for word in ("test_quality_ratchet", "test_complexity_ratchet", "src/dev_org")
+            if word in brief
+        ]
+        assert (named, CARGO_RULE in brief) == ([], True)
+
+
 def test_a_python_folder_keeps_its_brief(tmp_path: pathlib.Path) -> None:
     (tmp_path / "pyproject.toml").write_text("[project]\n")
     for directive in _directives():
