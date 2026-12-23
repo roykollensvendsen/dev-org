@@ -25,13 +25,14 @@ from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs, quality_rust_coverage
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter, source_dir
-from dev_org.core.cargo_results import is_rust_project
+from dev_org.core.cargo_results import is_crate_checkout
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
+from dev_org.core.quality import project_store
 from dev_org.core.quality import stability as quality_stability
 from dev_org.core.quality import sublevels as quality_sublevels
 from dev_org.core.runner import _git as runner_git
@@ -59,6 +60,16 @@ def history_path() -> Path:
 def documents_path() -> Path:
     """Where the whole document of each recorded commit is kept."""
     return quality.documents_folder()
+
+
+def _history_of(checkout: Path) -> Path:
+    """The history file of ``checkout``: a Rust project's own, else dev-org's (issue #3213)."""
+    return project_store.history_file(checkout) if is_rust(checkout) else history_path()
+
+
+def documents_of(checkout: Path) -> Path:
+    """The folder of ``checkout``'s kept documents: a Rust project's own, else dev-org's."""
+    return project_store.documents_folder(checkout) if is_rust(checkout) else documents_path()
 
 
 def _git_dir(checkout: Path) -> Path:
@@ -162,10 +173,10 @@ def _source_root(checkout: Path) -> Path:
 def is_rust(checkout: Path) -> bool:
     """Whether ``checkout`` is a Rust project, by the engine brief's rule, and holds no dev-org source.
 
-    The rule is :func:`dev_org.core.cargo_results.is_rust_project`: a ``Cargo.toml``
+    The rule is :func:`dev_org.core.cargo_results.is_crate_checkout`: a ``Cargo.toml``
     at the root and no ``pyproject.toml`` (issue #3225).
     """
-    return is_rust_project(checkout) and not (checkout / "src" / "dev_org").is_dir()
+    return is_crate_checkout(checkout)
 
 
 def adapter_for(checkout: Path) -> LanguageAdapter:
@@ -222,7 +233,7 @@ def history_record(doc: dict[str, Any], earlier: list[dict[str, Any]] | None = N
 
 
 def _print_history(module: str | None) -> None:
-    records = quality_history.read(history_path())
+    records = quality_history.read(_history_of(Path.cwd()))
     if not module:
         cli_shell.result(json.dumps(records, indent=2))
         return
@@ -268,13 +279,14 @@ def quality_command(args: argparse.Namespace) -> int:
 
 def _record(doc: dict[str, Any]) -> None:
     """Keep this measurement in the history and its whole document beside it, each once per commit."""
-    record = history_record(doc, quality_history.read(history_path()))
-    written = quality_history.append(history_path(), record)
+    history, documents = _history_of(Path.cwd()), documents_of(Path.cwd())
+    record = history_record(doc, quality_history.read(history))
+    written = quality_history.append(history, record)
     state = "recorded" if written else "already recorded"
-    cli_shell.result(f"{state}: {doc['commit'][:8]} in {history_path()}")
-    kept = quality.keep_document(documents_path(), doc)
+    cli_shell.result(f"{state}: {doc['commit'][:8]} in {history}")
+    kept = quality.keep_document(documents, doc)
     state = "kept" if kept else "already kept"
-    cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents_path()}")
+    cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents}")
 
 
 def _backfill(days: str | None) -> int:
@@ -285,9 +297,10 @@ def _backfill(days: str | None) -> int:
             why="--backfill measures the last commit of each of the last N days on main",
             next_step="run dev-org quality --backfill --days 14",
         )
-    added = quality_backfill.backfill(Path.cwd(), int(days or 0), history_path(), document)
+    history = _history_of(Path.cwd())
+    added = quality_backfill.backfill(Path.cwd(), int(days or 0), history, document)
     for sha in added:
-        cli_shell.result(f"rebuilt: {sha[:8]} in {history_path()}")
+        cli_shell.result(f"rebuilt: {sha[:8]} in {history}")
     cli_shell.result(f"rebuilt {len(added)} day(s); the other days were in the history already")
     return 0
 
@@ -295,12 +308,12 @@ def _backfill(days: str | None) -> int:
 def kept_or_measured(checkout: Path) -> dict[str, Any]:
     """The kept document of the checkout's commit; measured and kept once when there is none."""
     commit = commit_of(checkout)
-    kept = quality.kept_document(documents_path(), commit) if commit else None
+    kept = quality.kept_document(documents_of(checkout), commit) if commit else None
     if kept is not None:
         return kept
     doc = document(checkout)
     if doc["commit"]:
-        quality.keep_document(documents_path(), doc)
+        quality.keep_document(documents_of(checkout), doc)
     return doc
 
 

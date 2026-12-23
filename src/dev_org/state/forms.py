@@ -255,6 +255,11 @@ def quality_checkout_dir(root: Path | str | None = None) -> Path:
     return _root(root) / "quality-checkout"
 
 
+def quality_project_dir(project: str, root: Path | str | None = None) -> Path:
+    """The folder of one other project's quality documents and history (issue #3213)."""
+    return _root(root) / "quality-projects" / project
+
+
 def quality_lock_file(root: Path | str | None = None) -> Path:
     """The lock a quality measurement holds, so two never run at once (issues #1791, #1720)."""
     return _root(root) / "quality-refresh.lock"

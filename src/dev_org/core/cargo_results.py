@@ -63,6 +63,14 @@ def is_rust_project(folder: pathlib.Path) -> bool:
     return (folder / "Cargo.toml").is_file() and not (folder / "pyproject.toml").is_file()
 
 
+def is_crate_checkout(folder: pathlib.Path) -> bool:
+    """Whether ``folder``'s quality is measured as Rust: a Rust project that holds no dev-org source.
+
+    The quality command and the Quality tab both ask it (issue #3213).
+    """
+    return is_rust_project(folder) and not (folder / "src" / "dev_org").is_dir()
+
+
 def read_cargo_results(work_dir: pathlib.Path) -> dict[str, str] | None:
     """Each test's result from the cargo output the checks kept, or None when there is none."""
     try:

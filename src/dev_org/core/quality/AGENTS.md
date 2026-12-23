@@ -15,6 +15,7 @@ next, so the measure, the history and the grooming all live here.
 - `profile.py`: the layers, ranks, limits and grade cuts a measurement reads.
 - `measure.py`: reads source facts and turns them into a quality document.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
+- `project_store.py`: where another project's documents and history are kept, apart from dev-org's.
 - `upward.py`: lists each import that points up a layer, by file and line.
 - `sublevels.py`: the sub-levels inside one layer, and its imports that point up the module map's order.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
