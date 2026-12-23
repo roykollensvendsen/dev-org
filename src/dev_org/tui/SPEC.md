@@ -114,7 +114,9 @@ How the numbers are made, for any language and any view of quality, is
   modules at least three others use by users times changes in 30 days,
   highest first. The last line
   always gives the system's grade and its bottleneck, the worst grade, in
-  words.
+  words. Started in another project's checkout, the tab draws the document
+  `dev-org quality` kept there. What a language's adapter does not measure
+  shows as a dash or "not measured", never as zero (issue #3305).
 - **TUI-12. Summary is a tree of grades.** The whole system sits at the
   top, with its layers under it. Enter on a layer folds its modules out.
   Each row has a grade A to E per measure and an overall grade. The letters

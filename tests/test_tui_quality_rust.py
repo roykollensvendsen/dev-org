@@ -12,6 +12,7 @@ import pytest
 from textual.app import App
 from textual.widgets import DataTable
 
+from dev_org.core.quality import measure as core_quality
 from dev_org.tui import shots, shots_tabs
 from dev_org.tui.quality import hotspots, trend
 from dev_org.tui.quality import modules as quality_modules
@@ -127,6 +128,49 @@ def test_a_module_whose_coverage_is_null_shows_as_not_measured() -> None:
 def _recorded() -> dict[str, Any]:
     """What ``dev-org quality`` measured on a small crate, nothing added by hand."""
     return dict(json.loads(shots_tabs.RUST_DOC.read_text(encoding="utf-8")))
+
+
+def _kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, doc: dict[str, Any], head: str) -> None:
+    """Keep ``doc`` beside dev-org's own document, with the view started in a checkout at ``head``."""
+    project, own = tmp_path / "project", tmp_path / "dev-org"
+    project.mkdir()
+    folder = tmp_path / "quality"
+    dev_org = {"schema": core_quality.SCHEMA, "commit": "devorg", "adapter": "python", "modules": []}
+    core_quality.keep_document(folder, {**dev_org, "measured_at": "2026-12-24", "system": {"grade": "B"}})
+    core_quality.keep_document(folder, doc)
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(core_quality, "documents_folder", lambda: folder)
+    monkeypatch.setattr(core_quality, "head_commit", lambda at: head if at == project else "devorg")
+    monkeypatch.setattr(quality_tab, "checkout", lambda: own)
+
+
+def test_a_kept_rust_document_is_listed_with_grades_and_the_worst_modules_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doc = _recorded()
+    _kept(tmp_path, monkeypatch, doc, doc["commit"])
+    shown = asyncio.run(quality_tab.read_quality())
+    assert (shown["adapter"], shown["commit"]) == ("rust", doc["commit"])
+    drawn = _view_cells("Summary", shown)
+    assert "bottleneck complexity E" in drawn["why"][0][0]
+    for layer in doc["layers"]:
+        assert layer["grade"] in _row_of(drawn["Summary"], layer["layer"])[1]
+    assert {row[0] for row in drawn["Modules"]} == {"app", "count", "lexer", "main", "parser"}
+    for mod in doc["modules"]:
+        assert _row_of(drawn["Summary"], mod["module"])
+    # Every function of level 1 is too complex, and the highest CC still fits the column uncut.
+    crowded = _row_of(drawn["Summary"], "level 1")[2]
+    assert crowded == "E  100% CC>10, max 27"
+    assert len(crowded) <= dict(quality_rows.COLUMNS)["complexity"]
+    # parser holds two functions over complexity 10, lexer one.
+    assert [row[1] for row in drawn["Hotspots"]] == ["parser", "lexer"]
+
+
+def test_dev_orgs_own_checkout_still_shows_dev_orgs_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _kept(tmp_path, monkeypatch, _recorded(), "")
+    assert asyncio.run(quality_tab.read_quality())["commit"] == "devorg"
 
 
 def test_what_the_rust_adapter_does_not_measure_is_never_shown_as_zero() -> None:
