@@ -51,8 +51,8 @@ def _overview(target: int, row: int, *, colour: bool = False) -> list[str]:
 
 async def _bar_at(pilot: Pilot[None], view: DevOrgTop, width: int) -> KeyBar:
     """The key bar once it has taken the new width; a loaded machine may need more than one pause."""
-    for _ in range(50):
-        await pilot.pause()
+    for _ in range(200):
+        await pilot.pause(0.05)
         bar = view.screen.query_one(KeyBar)
         if bar.size.width == width:
             return bar
