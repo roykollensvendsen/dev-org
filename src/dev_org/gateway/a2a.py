@@ -19,7 +19,6 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from dev_org.state.models import Event
-from dev_org.state.store import InMemoryStore
 
 #: The versioned A2A adapter protocol (A71).
 A2A_PROTOCOL = "dev-org.a2a.v1"
@@ -36,7 +35,11 @@ class AgentCard:
 
 
 class AgentMessageEvents(Protocol):
-    """The one write the adapter needs: adding to the event log."""
+    """The one write the adapter needs: adding to the event log.
+
+    It is the ``append_event`` part of the event contract (``EventStore``),
+    so any event store fits, and the caller chooses which one (issue #3241).
+    """
 
     def append_event(self, event: Event) -> None:
         """Append an event to the append-only log."""
@@ -46,9 +49,9 @@ class AgentMessageEvents(Protocol):
 class A2AAdapter:
     """Connect external agents through the versioned A2A adapter (A71)."""
 
-    def __init__(self, *, store: AgentMessageEvents | None = None) -> None:
-        """Bind the adapter to a store for its event log."""
-        self.store = store or InMemoryStore()
+    def __init__(self, *, store: AgentMessageEvents) -> None:
+        """Bind the adapter to the event log its caller chose."""
+        self.store = store
         self._cards: dict[str, AgentCard] = {}
 
     def connect(self, card: AgentCard) -> None:
