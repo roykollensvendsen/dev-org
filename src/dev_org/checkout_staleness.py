@@ -17,12 +17,13 @@ from dev_org.core.board_loop import CheckoutStatus
 
 def _pin_startup_line() -> str:
     """The version the loop names at start; the settings read the pin (t-GH-852)."""
-
-    def checkout_head() -> str | None:
-        root = _checkout_root()
-        return _short_sha(root, "HEAD") if root is not None else None
-
     return settings.pin_startup_line(checkout_head)
+
+
+def checkout_head() -> str | None:
+    """The short sha of the commit this program runs from, or None outside a checkout."""
+    root = _checkout_root()
+    return _short_sha(root, "HEAD") if root is not None else None
 
 
 #: The remote's main branch the loop compares its checkout against (t-GH-441).
