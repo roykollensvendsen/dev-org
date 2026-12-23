@@ -41,6 +41,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
 - `refill_source.py`, `refill_hotspots.py`: new slices an engine drafts; cleanups from the hotspot list.
 - `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
+- `quality_rust_functions.py`: each Rust function's length, branches and arguments, read from its text.
 
 ## The order a delivery passes through them
 
