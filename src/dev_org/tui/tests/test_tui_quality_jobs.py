@@ -17,8 +17,18 @@ from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
 
-#: From the Summary: Hotspots, Coupling hotspots, Modules, Layers & cycles, then Responsibility.
-TO_JOBS = ("right",) * 5
+
+def to_view(view: str) -> tuple[str, ...]:
+    """The arrow presses from the Summary to a view, counted from the tab's own order of views.
+
+    A count written by hand lands on the wrong view as soon as a new one is put in front of it
+    (PR #3177 put Sub-levels before Responsibility, and these tests then saw Sub-levels).
+    """
+    return ("right",) * QualityTab.BUILT.index(view)
+
+
+#: From the Summary to the Responsibility view.
+TO_JOBS = to_view(quality_jobs.VIEW)
 
 
 async def _open(view: Any, pilot: Any) -> None:

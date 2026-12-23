@@ -19,7 +19,7 @@ from dev_org.tui.quality import trend as quality_trend
 from dev_org.tui.quality.screen import Explain, QualityTab
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_matches_demo import _text
-from dev_org.tui.tests.test_tui_quality_jobs import TO_JOBS, _open
+from dev_org.tui.tests.test_tui_quality_jobs import _open, to_view
 from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -29,8 +29,9 @@ if TYPE_CHECKING:
 
     from rich.text import Text
 
-TO_COVERAGE = (*TO_JOBS, "right")
-TO_TREND = (*TO_COVERAGE, "right")
+TO_COVERAGE = to_view(quality_coverage.VIEW)
+TO_TREND = to_view(quality_trend.VIEW)
+TO_COUPLING_TREND = to_view(coupling_trend.VIEW)
 
 
 def _day(day: str, noqa: int, profile: str = "clean 1") -> dict[str, Any]:
@@ -244,7 +245,7 @@ def test_the_coupling_trend_shows_each_count_per_day_from_the_kept_history(
             await _open(view, pilot)
             await pilot.pause(0.3)
             await view.workers.wait_for_complete()
-            await pilot.press(*TO_TREND, "right")
+            await pilot.press(*TO_COUPLING_TREND)
             await pilot.pause()
             assert view.screen.query_one(QualityTab).view == coupling_trend.VIEW
             shown = _text(view.export_screenshot())
@@ -311,7 +312,7 @@ def test_a_narrow_terminal_keeps_the_coupling_table_and_the_line_under_it_on_scr
         view.quality_reader = reader
         async with view.run_test(size=size) as pilot:
             await _open(view, pilot)
-            await pilot.press(*TO_TREND, "right")
+            await pilot.press(*TO_COUPLING_TREND)
             await pilot.pause()
             return _text(view.export_screenshot())
 
