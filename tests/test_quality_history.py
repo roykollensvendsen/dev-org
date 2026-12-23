@@ -132,6 +132,22 @@ def test_the_daily_measure_records_the_files_that_take_the_whole_store(
     assert kept["system"]["whole_store"] == ["core/plain.py", "core/typed.py"]
 
 
+def test_the_rest_and_mcp_entries_count_when_they_take_the_whole_store() -> None:
+    """The two entries take only their record contracts, so the measure counts them (issue #3298)."""
+    whole = ("state.store.Store",)
+    narrow = ("dev_org.service.EntryRecords",)
+    facts = [
+        FileFacts(path=path, lines=1, functions=(), classes=(), imports=(), type_imports=used)
+        for path, used in (
+            ("rest/service.py", whole),
+            ("mcp/service.py", whole),
+            ("mcp/views.py", narrow),
+            ("service.py", whole),
+        )
+    ]
+    assert quality_history.whole_store(facts) == ["mcp/service.py", "rest/service.py"]
+
+
 def test_the_whole_store_is_not_known_when_an_adapter_leaves_the_imports_out() -> None:
     facts = [FileFacts(path="core/a.go", lines=1, functions=(), classes=(), imports=("state.Store",))]
     assert quality_history.whole_store(facts) is None

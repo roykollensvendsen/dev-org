@@ -31,7 +31,8 @@ WHOLE_STORE = "whole_store"
 #: The names the record store's whole contract is imported by.
 STORE_NAMES = frozenset({"state.Store", "state.store.Store"})
 #: The files that join dev-org's parts together, where taking the whole store is meant.
-STORE_ENTRIES = frozenset({"service.py", "rest/service.py", "mcp/service.py"})
+#: The REST and MCP entries take only their record contracts, so they are counted (issue #3298).
+STORE_ENTRIES = frozenset({"service.py"})
 
 
 def whole_store(facts: Iterable[FileFacts]) -> list[str] | None:
