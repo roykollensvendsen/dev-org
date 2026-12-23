@@ -1,7 +1,7 @@
 # The follow module (issue #2795, docs/design/module-map.md): it shows a
 # running delivery's steps as they happen, and what waits on a person. It
-# reaches the terminal views only through their contract; it reads the records
-# from the state layer and the wording of a step from the journal.
+# reads the open stalls from the stall watch (issue #3214), the records from the
+# state layer and the wording of a step from the journal.
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses; the module's own parts are always
 # allowed.
@@ -16,7 +16,6 @@ uses = [
     "dev_org.core.quality.measure",
     "dev_org.core.slice_parser",
     "dev_org.core.stall.watch",
-    "dev_org.core.views:views@1",
     "dev_org.core.work_view",
     "dev_org.gh_auth",
     "dev_org.hub_repo",

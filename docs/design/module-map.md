@@ -541,7 +541,6 @@ dev_org.follow
   -> dev_org.core.quality.measure [module]
   -> dev_org.core.slice_parser [module]
   -> dev_org.core.stall.watch [module]
-  -> dev_org.core.views [views@1]
   -> dev_org.core.work_view [module]
   -> dev_org.gh_auth [module]
   -> dev_org.hub_repo [module]

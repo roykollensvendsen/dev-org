@@ -71,5 +71,5 @@ def test_the_follow_module_is_printed_and_shown_in_the_design_note(
 ) -> None:
     assert cli.main(["modules"]) == 0
     printed = printed_block(capsys.readouterr().out)
-    assert "  -> dev_org.core.views [views@1]" in printed
+    assert "  -> dev_org.core.stall.watch [module]" in printed
     assert printed_block(PAGE.read_text()) == printed
