@@ -7,7 +7,9 @@ taken on a pull request differ only by the change to the view.
 
 from __future__ import annotations
 
+import html
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -44,6 +46,7 @@ _JOBS: list[dict[str, Any]] = [
     {"job": "split-check", "trigger": "every day", "last": None, "runs_24h": None, "did": "no record"},
 ]
 _STATES = ("ok", "ok", "bad", "unseen")
+_SVG_TEXT = re.compile(r"<text[^>]*>(.*?)</text>", re.DOTALL)
 
 
 async def read_quality() -> dict[str, Any]:
@@ -82,9 +85,41 @@ async def take(app: DevOrgTop, pilot: Pilot[Any]) -> dict[str, str]:
     for name in TABS:
         app.screen.query_one("#tabs", TabbedContent).active = name
         await pilot.pause(wait)
-        app.screen.refresh(layout=True)
-        await pilot.wait_for_scheduled_animations()
-        await pilot.pause()
-        pictures[f"tab-{name}"] = app.export_screenshot(title=f"dev-org top: {PROJECT}, {name}")
+        pictures[f"tab-{name}"] = await _settled(app, pilot, f"dev-org top: {PROJECT}, {name}")
     app.pop_screen()
     return pictures
+
+
+#: How many times a tab is drawn again at most while its document is still on the way.
+SETTLE_TRIES = 50
+#: The pause between two such drawings, in seconds.
+SETTLE_PAUSE_S = 0.1
+
+
+async def _drawn(app: DevOrgTop, pilot: Pilot[Any], title: str) -> str:
+    app.screen.refresh(layout=True)
+    await pilot.wait_for_scheduled_animations()
+    await pilot.pause()
+    return app.export_screenshot(title=title)
+
+
+async def _settled(app: DevOrgTop, pilot: Pilot[Any], title: str) -> str:
+    """The tab's picture once its document is drawn and two drawings in a row agree.
+
+    On a busy machine a tab's reader can finish after the fixed wait, so a
+    picture taken then would still say it is reading (issue #3279).
+    """
+    picture = await _drawn(app, pilot, title)
+    for _ in range(SETTLE_TRIES):
+        await pilot.pause(SETTLE_PAUSE_S)
+        again = await _drawn(app, pilot, title)
+        if again == picture and not _reading(again):
+            return again
+        picture = again
+    return picture
+
+
+def _reading(svg: str) -> bool:
+    """Whether a picture still shows a tab's note that its document is being read."""
+    text = "".join(html.unescape(part) for part in _SVG_TEXT.findall(svg)).replace("\xa0", " ")
+    return "Reading " in text
