@@ -39,8 +39,11 @@ Two lines in an issue's body steer the engine, each on a line of its own:
   change on the next one. `Scripted: error-first` makes the first attempt
   raise an engine error that reads as a rate limit and apply the change on the
   next one. `Scripted: never` makes every attempt fail with an engine error and
-  changes nothing. Anything else on the line is refused, and the refusal names
-  all three accepted modes.
+  changes nothing. `Scripted: red-first` makes the first attempt apply the
+  branch `solutions/<key>-broken`, a change whose fault only a test run in CI
+  finds, and a later attempt on the same branch leave the files exactly as
+  `solutions/<key>` has them. Anything else on the line is refused, and the
+  refusal names all four accepted modes.
 
 Every case that expects `merged` or `merged-after-retry` names its own `key`
 on a `Solution:` line, so the `plain` case needs the branch `solutions/plain`.
@@ -49,6 +52,9 @@ The `first-attempt-fails` case also carries `Scripted: fail-first`, and
 needs both the line and its branch in the test project; reset refuses to
 start while such a branch is missing. The `never-succeeds` case carries
 `Scripted: never` and no `Solution:` line: nothing is ever applied, so it needs no branch.
+The `red-first` case carries `Scripted: red-first` and needs two branches,
+`solutions/red-first` and `solutions/red-first-broken`; reset refuses to start
+while either is missing.
 
 ## The cases
 
@@ -65,6 +71,7 @@ start while such a branch is missing. The `never-succeeds` case carries
 | `ci-only-test` | a test that only runs in CI | merged |
 | `first-attempt-fails` | a first attempt that fails | merged after a retry |
 | `first-call-errors` | a first engine call refused with a rate limit | merged after a retry |
+| `red-first` | a first pull request that passes on the machine and fails in CI | merged after a retry |
 | `never-succeeds` | an issue that can never be delivered | stopped |
 
 ## Resetting the test project
