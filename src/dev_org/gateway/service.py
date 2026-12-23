@@ -331,6 +331,17 @@ class GatewayService:
         if callable(deleter):
             deleter(branch)
 
+    def close_pr(self, *, pr: str, comment: str) -> None:
+        """Comment on PR ``pr`` and close it, keeping its branch (issue #3261)."""
+        self.add_issue_comment(pr, comment)
+        self.board.update_issue(pr, {"state": "closed"})
+
+    def merged_pr_for_issue(self, *, issue: str) -> str | None:
+        """The merged delivery PR of ``issue`` the adapter finds, or None when it cannot (issue #3261)."""
+        step = self._adapter_call("merged_pr_for_issue")
+        found = step(issue=issue) if step is not None else None
+        return str(found) if found else None
+
     # -- conflict hand-off (issue #1468) -------------------------------------
 
     def resolve_conflict(self, *, pr: str) -> bool:
