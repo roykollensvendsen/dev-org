@@ -98,6 +98,51 @@ def test_red_ci_keeps_the_draft_and_names_failing_checks() -> None:
     assert events[0][0] == "delivery.ci_red"
 
 
+class MainRedGitHub(FakeGitHub):
+    """A fake gateway that also answers whether a red was main's own, and brings a PR up to date."""
+
+    def __init__(self, checks: dict[str, str], *, answer: bool | Exception) -> None:
+        super().__init__(checks)
+        self.answer = answer
+        self.updates: list[str] = []
+
+    def red_only_from_main(self, *, pr: str) -> bool:
+        self.asked = pr
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    def rebase_pr(self, *, pr: str) -> bool:
+        self.updates.append(pr)
+        return True
+
+
+def test_a_draft_red_only_from_main_is_updated_and_starts_no_diagnosis(tmp_path: pathlib.Path) -> None:
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    register.add(_draft())
+    gh = MainRedGitHub({"lint": "success", "tests": "failure"}, answer=True)
+    events, emit = _events()
+    outcomes = ready_on_ci_round.look_round(gh, emit, register)
+    assert outcomes == {"1300": ready_on_ci.WAITING}
+    assert gh.updates == ["1300"]
+    assert [kind for kind, _ in events] == ["delivery.waiting_on_ci", "ci.red_from_main"]
+    assert register.get("1300") is not None  # the next look follows the updated head
+    assert register.handback_issues() == frozenset()
+
+
+#: Not all main's, or no test named in the failed jobs (both answer False), and an unknown answer.
+@pytest.mark.parametrize(
+    "answer", [False, RuntimeError("GitHub did not answer")], ids=["not-mains", "unknown"]
+)
+def test_a_draft_whose_red_is_not_mains_still_writes_ci_red(answer: object) -> None:
+    assert isinstance(answer, (bool, Exception))
+    gh = MainRedGitHub({"lint": "success", "tests": "failure"}, answer=answer)
+    events, emit = _events()
+    assert look(gh, _draft(), emit) == ready_on_ci.KEPT_DRAFT
+    assert gh.updates == []
+    assert [kind for kind, _ in events] == ["delivery.ci_red"]
+
+
 def test_red_ci_keeps_status_lines_that_say_the_draft_is_not_ready() -> None:
     old = f"Status: waiting on CI.\n\n{_INTENT}\nCloses #1199\n"
     gh = OpenDraftGitHub({"tests": "failure"}, old)
