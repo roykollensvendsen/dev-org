@@ -1,4 +1,4 @@
-"""Keep a Claude Code delivery going until its criteria are proven (issue #1145).
+"""Keep a delivery going until its criteria are proven (issue #1145).
 
 On 16 December most drafts were not out of time: Claude Code ended its own
 session after one step and reported the issue as only partly done, with most
@@ -20,23 +20,27 @@ A stop whose report proves every criterion is still sent on, while less than
 half the time is used, when the engine's own last words admit something is
 not proven: three attempts said so and ended as drafts at 178 to 509 of 1320
 seconds (issue #2203).
+OpenCode and Hermes have no such hook: ``acp/carry_on.py`` asks this guard at
+the end of each of their turns instead, since an OpenCode attempt ended after
+238 of 1031 seconds with nothing done (issue #3367). The Claude library is
+therefore loaded only when the hook table is built.
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import pathlib
 import re
 import time
 from typing import TYPE_CHECKING, Final, cast
 
-from claude_agent_sdk import HookMatcher
-
 from dev_org.agents.protocol import EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from claude_agent_sdk import HookMatcher
     from claude_agent_sdk.types import HookContext, HookEvent, HookInput, HookJSONOutput
 
 #: Below this much engine time left, a stop is always allowed: finishing the
@@ -233,7 +237,8 @@ class StopGuard:
 
     def hooks(self) -> dict[HookEvent, list[HookMatcher]]:
         """The SDK hook table that runs this guard on every stop."""
-        return {"Stop": [HookMatcher(hooks=[self.on_stop])]}
+        matcher: type[HookMatcher] = importlib.import_module("claude_agent_sdk").HookMatcher
+        return {"Stop": [matcher(hooks=[self.on_stop])]}
 
 
 def _admitted_reason(phrase: str, left: float) -> str:
