@@ -7,6 +7,7 @@ back with changes requested, but both issues carried ``needs:split`` and
 
 from __future__ import annotations
 
+from dev_org.core import split_evidence
 from dev_org.core.board import BoardIssue, pick, slice_reasons
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.released_split import for_rework
@@ -71,6 +72,27 @@ def test_a_split_still_holds_a_fresh_delivery_with_no_open_pr() -> None:
 
     assert "it must be split first" in slice_reasons(seen[0], seen)
     assert pick(seen) is None
+
+
+def test_the_split_ask_never_takes_ready_from_an_issue_with_an_open_pr() -> None:
+    """The evidence split, which takes ``ready`` off, leaves an issue with an open PR alone."""
+    calls: list[tuple[str, str]] = []
+
+    class _Board:
+        def issue_comments(self, _: str) -> list[str]:
+            return []
+
+        def add_issue_label(self, issue: str, label: str) -> None:
+            calls.append((issue, f"+{label}"))
+
+        def remove_issue_label(self, issue: str, label: str) -> None:
+            calls.append((issue, f"-{label}"))
+
+    endings = {"3303": [object(), object()]}
+    flags = split_evidence.flag_split_on_evidence(_Board(), [_issue("ready")], endings=endings)  # type: ignore[arg-type,dict-item]
+
+    assert flags == []
+    assert calls == []
 
 
 def test_a_ready_someone_else_set_keeps_its_doubt_in_the_rework() -> None:
