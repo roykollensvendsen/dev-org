@@ -28,6 +28,22 @@ def test_both_engines_carry_the_rule() -> None:
     assert GROWTH_RULE in acp
 
 
+def test_both_engines_say_a_new_file_gets_a_line_in_its_folder_guide() -> None:
+    """On 23 December PR #3206 (issue #3154) added a module its folder guide never named.
+
+    The agents guide test went red in CI only; the brief never told the engine.
+    """
+    rule = brief.GUIDE_RULE
+    assert "`AGENTS.md`" in rule
+    assert '"What is here"' in rule
+    assert "new Python file" in rule
+    claude = ClaudeCodeAdapter(client_factory=lambda _options: None).delivery_directive()
+    acp = AcpAdapter(command="fake-acp", version="test").delivery_directive()
+    assert rule in MECHANICAL_FAULTS_RULE
+    assert rule in claude
+    assert rule in acp
+
+
 def test_the_brief_names_every_ratchet_test_in_the_repository() -> None:
     """On 20 December PR #2104 (issue #2097) went red on the quality ratchet the brief never named.
 
