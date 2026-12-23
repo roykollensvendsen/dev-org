@@ -9,7 +9,7 @@ a stand-in GitHub that reports the failed jobs and records each rerun.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from dev_org.core.ci_rerun import classify_job, hung_runs, rerun_hung_checks
 from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
@@ -17,6 +17,9 @@ from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import shapes
 from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.loop_wiring.stall_facts import with_stall_facts
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 IMAGE_PULL_LOG = (
     "Initialize containers\n"
@@ -302,3 +305,43 @@ def test_the_concluded_commits_check_of_pr_3390_is_not_named_unfinished() -> Non
     assert [b for b in broken if b.rule == stall_watch.CHECKS_UNFINISHED] == []
     commits = {"name": "commits", "run_id": "51406649702", "status": "in_progress", "conclusion": "success"}
     assert hung_runs([{**commits, "started_at": "2026-12-23T18:27:08Z"}], _STALLED_3390) == []
+
+
+#: Issue #3544: PR #3533 conflicted with main (GitHub: ``dirty``), so none of its checks ever started.
+_HEAD_3533 = "682955cf760b55d9282894627fc122f1edf08161"
+_STALLED_3533 = datetime.fromisoformat("2026-12-23T21:20:05.134141+00:00")
+
+
+class _Hub3533:
+    """GitHub's reads of PR #3533 at the stall: in conflict, with no check run at all."""
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        assert pr == "3533"
+        required = frozenset({"commits", "checks (3.14)"})
+        runs: dict[str, object] = {"total_count": 0, "check_runs": []}
+        return {
+            "state": "dirty",
+            "failed_checks": shapes.failed_checks(runs, required),
+            "unfinished_checks": shapes.unfinished_checks(runs, required),
+        }
+
+    def check_conclusions(self, *, sha: str) -> dict[str, str]:
+        assert sha == _HEAD_3533
+        return {}
+
+
+def test_the_conflicted_pr_3533_is_named_in_conflict_not_for_checks_that_cannot_start(
+    tmp_path: Path,
+) -> None:
+    snapshot = {"number": "3533", "head_sha": _HEAD_3533, "draft": False, "branch": "devorg/3531-x"}
+    facts = with_stall_facts([snapshot], cast("Any", _Hub3533()))
+    journal: list[tuple[str, dict[str, object]]] = []
+    state = tmp_path / "stalls.json"
+    for minutes in (61, 0):
+        now = _STALLED_3533 - timedelta(minutes=minutes)
+        broken = stall_watch.broken_rules(facts, now=now)
+        stall_watch.tend(broken, now, "merge pass", lambda e, p: journal.append((e, p)), state)
+
+    assert facts[0]["unfinished_checks"] == ["checks (3.14)", "commits"]
+    assert [b.rule for b in broken] == [stall_watch.CONFLICT_LEFT]
+    assert all(payload["rule"] != stall_watch.CHECKS_UNFINISHED for _, payload in journal)
