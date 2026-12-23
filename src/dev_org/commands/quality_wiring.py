@@ -1,0 +1,66 @@
+"""The quality command's wiring: the one place that names a concrete language adapter (issue #3377).
+
+``dev-org quality`` measures through the ``LanguageAdapter`` contract only
+(ADR-DEV-012). Choosing the adapter for a checkout, and the few calls that only
+one language has (the Rust crate's source folder and coverage report, the
+Python job units and sentences), live here, so the command never imports an
+adapter of its own. A Rust project (a ``Cargo.toml``, no ``pyproject.toml``
+and no ``src/dev_org``) is measured as Rust, every other checkout as Python.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from dev_org.agents import quality_python_jobs, quality_rust_coverage
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_rust import RustAdapter, source_dir
+from dev_org.core.cargo_results import is_rust_project
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from dev_org.agents.protocol import LanguageAdapter, Unit
+
+
+def is_rust(checkout: Path) -> bool:
+    """Whether ``checkout`` is a Rust project, by the engine brief's rule, and holds no dev-org source.
+
+    The rule is :func:`dev_org.core.cargo_results.is_rust_project`: a ``Cargo.toml``
+    at the root and no ``pyproject.toml`` (issue #3225).
+    """
+    return is_rust_project(checkout) and not (checkout / "src" / "dev_org").is_dir()
+
+
+def adapter_for(checkout: Path) -> LanguageAdapter:
+    """The one place the command picks the language adapter that measures ``checkout`` (issue #3225).
+
+    A Rust project is read by :class:`RustAdapter`, every other checkout by
+    :class:`PythonAdapter`; the command only knows the contract (ADR-DEV-012).
+    """
+    return RustAdapter() if is_rust(checkout) else PythonAdapter()
+
+
+def is_rust_adapter(adapter: LanguageAdapter) -> bool:
+    """Whether ``adapter`` is the Rust one, told by its name."""
+    return adapter.name == RustAdapter.name
+
+
+def rust_source(checkout: Path) -> Path:
+    """The source folder of the Rust crate at ``checkout``."""
+    return source_dir(checkout)
+
+
+def rust_coverage(checkout: Path) -> dict[str, Any] | None:
+    """The coverage of the Rust crate at ``checkout``, from its ``cargo llvm-cov`` report."""
+    return quality_rust_coverage.read(checkout)
+
+
+def job_units(root: Path, paths: list[Path]) -> dict[str, list[Unit]]:
+    """The job units of each Python file under ``root``."""
+    return quality_python_jobs.file_units(root, paths)
+
+
+def job_sentence(root: Path, module: str) -> str:
+    """The sentence that states the job of one Python module under ``root``."""
+    return quality_python_jobs.job_sentence(root, module)

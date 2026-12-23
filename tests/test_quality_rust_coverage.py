@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import quality_rust_coverage
 from dev_org.commands import quality as quality_cmd
+from dev_org.commands import quality_wiring
 
 if TYPE_CHECKING:
     import pytest
@@ -100,5 +101,5 @@ def test_absolute_names_under_the_checkout_are_found(tmp_path: Path) -> None:
 def test_a_dev_org_checkout_is_not_taken_for_a_rust_project(tmp_path: Path) -> None:
     (tmp_path / "src" / "dev_org").mkdir(parents=True)
     (tmp_path / "Cargo.toml").write_text("", encoding="utf-8")
-    assert not quality_cmd.is_rust(tmp_path)
-    assert quality_cmd.is_rust(_crate(tmp_path / "x", report=False))
+    assert not quality_wiring.is_rust(tmp_path)
+    assert quality_wiring.is_rust(_crate(tmp_path / "x", report=False))
