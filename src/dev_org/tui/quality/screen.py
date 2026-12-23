@@ -257,7 +257,7 @@ class QualityTab(Vertical, can_focus=True):
             chart.update(quality_trend.body(self.doc, width - 2, max(height - 12, 10)))
         else:
             under = Text.from_markup(quality_rows.bottleneck(self.doc)).cell_len
-            room = height - quality_head.lines(width) - 1 - under // width
+            room = height - quality_head.LINES - 1 - under // width
             chart.update(quality_coupling_trend.body(self.doc, width, room))
         return True
 
@@ -308,7 +308,12 @@ class QualityTab(Vertical, can_focus=True):
             quality_coupling_trend.VIEW: quality_coupling_trend.TITLE,
         }
         text = titles.get(self.view, quality_head.TITLE)
-        self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text))
+        width = self.size.width
+        self.query_one("#quality_head", Static).update(quality_head.head(self.doc, self.view, text, width))
+
+    def on_resize(self) -> None:
+        """A new width scrolls the line of views again, so the chosen one stays in sight (issue #3181)."""
+        self.draw_head()
 
     def action_view(self, by: int) -> None:
         """Left and right move to the previous or next view built so far."""

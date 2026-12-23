@@ -50,7 +50,7 @@ VIEWS = {"coverage": "Coverage", "trend": "Ratchet & trend"}
 
 #: The project screen spends two lines more around the tab than the draft does, and its head of
 #: views and title takes the rest; with them given back, both charts get the same room.
-TALLER = (SIZE[0], SIZE[1] + 2 + quality_head.lines(SIZE[0]))
+TALLER = (SIZE[0], SIZE[1] + 2 + quality_head.LINES)
 
 
 def _folder() -> pathlib.Path:
