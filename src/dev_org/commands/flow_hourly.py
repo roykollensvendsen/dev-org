@@ -23,7 +23,8 @@ if TYPE_CHECKING:
 DEFAULT_SPAN = timedelta(hours=24)
 
 
-def _when(text: str, flag: str, *, now: datetime) -> datetime:
+def read_when(text: str, flag: str, *, now: datetime) -> datetime:
+    """A typed time as a moment, local unless it names a zone; else a usage error."""
     typed = text.strip()
     if "T" not in typed and " " in typed:
         typed = typed.replace(" ", "T", 1)
@@ -53,7 +54,7 @@ def _marks(typed: object, *, now: datetime) -> list[flow_hourly.Mark]:
                 why="a mark is <time>=<label>, for example 14:20=fix landed",
                 next_step="dev-org flow --help",
             )
-        marks.append(flow_hourly.Mark(_when(moment, "--mark", now=now), label.strip()))
+        marks.append(flow_hourly.Mark(read_when(moment, "--mark", now=now), label.strip()))
     return marks
 
 
@@ -61,7 +62,7 @@ def hourly(args: argparse.Namespace) -> int:
     """Print the hourly chart, or its ``dev-org.flow.v1`` document with ``--json``."""
     now = datetime.now(UTC)
     since_text = getattr(args, "since", None)
-    since = _when(str(since_text), "--since", now=now) if since_text else now - DEFAULT_SPAN
+    since = read_when(str(since_text), "--since", now=now) if since_text else now - DEFAULT_SPAN
     width = flow_hourly.parse_bucket(getattr(args, "bucket", None) or "1h")
     if width is None:
         raise cli_shell.usage(
@@ -88,4 +89,4 @@ def hourly(args: argparse.Namespace) -> int:
     return int(cli_shell.Exit.OK)
 
 
-__all__ = ["hourly"]
+__all__ = ["DEFAULT_SPAN", "hourly", "read_when"]
