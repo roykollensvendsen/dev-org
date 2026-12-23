@@ -23,7 +23,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
-from dev_org.core.view_demo import demo_faults
+from dev_org.core.demo_marks import demo_faults
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -552,10 +553,9 @@ def _in_order(found: dict[str, str]) -> tuple[Fault, ...]:
     return tuple(Fault(code, found[code]) for code in FAULT_ORDER if code in found)
 
 
-def _known(labels: Iterable[str]) -> frozenset[str] | None:
-    """The labels, or None when none were given and the body is read alone."""
-    found = frozenset(labels)
-    return found or None
+def _held(labels: Collection[str]) -> bool:
+    """Whether the issue waits for a human; with no labels the body is read alone and passes."""
+    return not labels or (READY_LABEL not in labels and NEEDS_HUMAN_LABEL in labels)
 
 
 def parse_issue(
@@ -580,7 +580,7 @@ def parse_issue(
     read, found = _read_body(body)
     notes = _notes(title, read, criteria_ok="no_criteria" not in found)
     faults = found | _label_faults(labels) | _board_faults(read, **board)
-    demo = demo_faults(body, read.expected_files, labels=_known(labels))
+    demo = demo_faults(body, read.expected_files, held=_held(labels))
     view = tuple(Fault(code, words) for code, words in demo.items())
     return replace(read, faults=_in_order(faults) + view, notes=_in_order(notes))
 

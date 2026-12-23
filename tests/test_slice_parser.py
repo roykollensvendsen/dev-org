@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from dev_org.core import demo_marks, slice_parser, view_demo
 from dev_org.core.slice_parser import (
     FAULT_ORDER,
     FAULT_WORDS,
@@ -260,3 +261,10 @@ def test_the_template_holds_the_grammar_and_the_fault_words():
                 words[match.group(1)] = match.group(2)
     assert tuple(words) == FAULT_ORDER
     assert words == FAULT_WORDS
+
+
+def test_the_grammar_and_the_view_demo_read_the_same_demo_marks():
+    """The rule for a missing demo exists once, below both its readers (issue #3370)."""
+    assert slice_parser.demo_faults is demo_marks.demo_faults
+    for name in demo_marks.__all__:
+        assert getattr(view_demo, name) is getattr(demo_marks, name)

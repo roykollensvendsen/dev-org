@@ -90,8 +90,10 @@ _CLEAN_MEMBERS = {
         "board_states",
         "lifecycle",
         "slice_parser",
-        # The demo a view issue follows, read by the slice grammar (issue #3245).
+        # The demo a view issue follows (issue #3245), and the marks it shares
+        # with the slice grammar (issue #3370).
         "view_demo",
+        "demo_marks",
         # The expert line limit the board's readiness reads (issue #2525).
         "expert_room",
         "verdicts",
