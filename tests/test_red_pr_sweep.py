@@ -14,6 +14,7 @@ from dev_org.core.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
 from dev_org.core.merge import MergePolicy, MergeService, PullRequest
 from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts, with_ready_on_ci
 from dev_org.core.red_pr_sweep import (
+    FAILED_AGAIN,
     HANDED_BACK,
     SWEPT_EVENT,
     WAITING_RERUN,
@@ -453,3 +454,19 @@ def test_without_the_held_rerun_the_replayed_trace_stalls_pr_3390(monkeypatch: p
     events = _replayed_again(_RedAgainGitHub(), monkeypatch)
     stalls = [payload for name, payload in events if name == "flow.stalled"]
     assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3390")]
+
+
+def test_a_held_pr_whose_rerun_failed_again_is_not_said_to_wait_for_one(tmp_path: Path) -> None:
+    """PR #3398's head was rerun three times: the early look asks none, and says so (issue #3449)."""
+    register = WaitingDrafts(tmp_path / "w.json")
+    register.hold_for_handback("3213", "3398")
+    stalls = [{"rule": "red-ready-pr", "subject": "PR #3398"}]
+    for asked, note in ((False, FAILED_AGAIN), (True, WAITING_RERUN)):
+        RedPrSweep(
+            lambda: [("3213", "3398")],
+            lambda *_: None,
+            register,
+            rerun={True: lambda _issue: True, False: lambda _issue: False}[asked],
+            stalls=lambda: stalls,
+        )()
+        assert register.red_note("3398") == note
