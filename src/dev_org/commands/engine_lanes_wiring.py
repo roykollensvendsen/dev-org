@@ -18,8 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.agents import engine_settings, engine_spend
+from dev_org import engine_facts, settings
 from dev_org.commands import rented_lanes
 from dev_org.core.board_loop.engine_lanes import EngineLanes
 
@@ -58,7 +57,7 @@ class SpendGate:
         """False for OpenCode once today's spend has reached the cap; True otherwise."""
         if engine != OPENCODE or self.cap_usd is None:
             return True
-        day = engine_spend.oslo_day(self.now())
+        day = engine_facts.oslo_day(self.now())
         spent = self.spent_today(day)
         if spent < self.cap_usd:
             return True
@@ -99,7 +98,7 @@ def build_engine_lanes(
     assignments: Assignments,
 ) -> EngineLanes | None:
     """The loop's engine lanes from the ``lanes`` and ``opencode`` tables, or None without counts."""
-    counts = engine_settings.lane_counts(tables.get("lanes", {}))
+    counts = engine_facts.lane_counts(tables.get("lanes", {}))
     if not counts:
         return None
     return EngineLanes(
@@ -117,8 +116,8 @@ def spend_gate(
 ) -> SpendGate:
     """The OpenCode spend gate from the ``[opencode]`` table, reading the trace each look."""
     return SpendGate(
-        cap_usd=engine_settings.opencode_usd_per_day(opencode),
-        spent_today=lambda day: engine_spend.opencode_spend(trace(), day),
+        cap_usd=engine_facts.opencode_usd_per_day(opencode),
+        spent_today=lambda day: engine_facts.opencode_spend(trace(), day),
         on_event=on_event,
     )
 
@@ -234,10 +233,10 @@ def from_settings(
     ``at_once`` is how many lanes the hub runs when only rented places are counted.
     """
     tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE)}
-    gate = spend_gate(tables[OPENCODE], lambda: engine_spend.read_events(trace_path), on_event)
+    gate = spend_gate(tables[OPENCODE], lambda: engine_facts.read_events(trace_path), on_event)
     assignments = Assignments()
     lanes = build_engine_lanes(tables, gate, assignments)
-    rented = rented_lanes.from_settings(on_event, lambda: engine_spend.read_events(trace_path))
+    rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path))
     if rented is None:
         return WiredLanes(lanes, assignments)
     hub = lanes or EngineLanes(

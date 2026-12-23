@@ -13,8 +13,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org import service
-from dev_org.agents import registry
+from dev_org import engine_facts, service
 from dev_org.attempts import run as attempt_run
 from dev_org.attempts import trajrl_checks, trajrl_place
 
@@ -27,7 +26,7 @@ CLOSED_S = 10 * 60
 
 def runs_away_from_the_hub(engine: str) -> bool:
     """Whether ``engine`` may run on a rented machine: known, and not on the owner's login."""
-    spec = registry.lookup(engine)
+    spec = engine_facts.lookup(engine)
     return spec is not None and not spec.own_login
 
 

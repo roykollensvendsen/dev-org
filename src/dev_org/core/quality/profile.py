@@ -54,6 +54,8 @@ _CLEAN_MEMBERS = {
     "checkout_staleness": "service",
     # Chooses the engine a loop delivery runs on, from labels and past attempts.
     "engine_choice": "service",
+    # The one door the lane and place commands ask about engines (issue #3386).
+    "engine_facts": "service",
     # Runs the loop's own gh calls as the GitHub App, handing the gateway its key.
     "gh_auth": "service",
     # Reads a hub's facts from its settings for the core's hub checks.
