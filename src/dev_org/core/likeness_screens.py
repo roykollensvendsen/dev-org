@@ -7,8 +7,9 @@ earn the label from dev-org with a comment saying so; differing screens keep
 the hold, and the comment shows both pictures. The core only compares text:
 how the screens are rendered is the caller's job.
 
-On 23.12 PR #3290 waited two hours, unasked (issue #3329). Every hold now gets
-a comment naming the screens to look at.
+On 23.12 PR #3290 waited two hours, unasked, although it changed only the
+code that takes the pictures (issue #3329). Such a PR is now compared like
+any other, and every hold gets a comment naming the screens to look at.
 """
 
 from __future__ import annotations
@@ -46,6 +47,9 @@ _DRAWN_BY = (
     ("docs/design/tui-demo/shots/real/stats-", ("tab-stats",)),
 )
 
+#: The code that takes the pictures, ``tui/shots*.py``; no user ever sees what it draws.
+_PICTURE_CODE = "src/dev_org/tui/shots"
+
 #: Files that draw or record a project tab (Quality and its views, Stats, Upkeep).
 #: The comparison renders only the organisation screens, so a change to one of
 #: these could look "identical" while its tab changed (issue #3145, PR #3141).
@@ -66,8 +70,19 @@ UNRENDERED_TEXT = "This PR changes a project tab the screen comparison never ren
 NOT_COMPARED_TEXT = "dev-org could not draw this PR's screens beside main's, so a person checks them"
 
 
-def unrendered(paths: Sequence[str]) -> str | None:
-    """The first changed file that draws a screen the comparison never renders, or None."""
+def is_picture_code(path: str) -> bool:
+    """Whether a file only takes the pictures of the view (issue #3329)."""
+    return path.startswith(_PICTURE_CODE) and path.endswith(".py")
+
+
+def unrendered(paths: Sequence[str], drawing: Sequence[str]) -> str | None:
+    """The first changed file that draws a screen the comparison never renders, or None.
+
+    ``drawing`` is the part of ``paths`` that draws a screen. When all of it is
+    picture code, no tab the user sees can have changed, so that code does not count.
+    """
+    if all(is_picture_code(path) for path in drawing):
+        paths = [path for path in paths if not is_picture_code(path)]
     return next((path for path in paths if path.startswith(_UNRENDERED)), None)
 
 
