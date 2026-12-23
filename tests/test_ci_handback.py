@@ -457,3 +457,88 @@ def test_trace_3449_pr_3398_goes_back_to_its_engine_and_red_ready_pr_closes(tmp_
     look(stalled_at + timedelta(minutes=5))  # the engine pushed a fix and its checks run
     closed = [(e, p.get("rule"), p.get("subject")) for e, p in events]
     assert ("flow.unstalled", "red-ready-pr", "PR #3398") in closed
+
+
+# Issue #3483: on 23 December PR #3447 failed its test group `checks (3.14, 1)`, and the
+# required gate `checks (3.14)` went red after it. The hand-back read the gate alone, whose
+# log names no test, so the engine got nothing to fix and red-ready-pr stalled at 16.45 UTC.
+_GATE_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_gate_without_tests.jsonl"
+_GATE_ISSUE = BoardIssue(
+    external_id="GH-3437", title="test runs keep their temporary files", has_open_pr=True
+)
+_GROUP_TEST = "tests/test_child_runs_use_the_helper.py::test_every_child_pytest_goes_through_the_helper"
+_GATE_LOG = "##[error]a test group failed or was cancelled; this aggregate gate is red\n"
+_GROUP_LOG = f"2026-12-23T15:56:32Z FAILED {_GROUP_TEST} - AssertionError\n" + "server stopped\n" * 100
+
+
+def _gate_events() -> dict[str, dict[str, Any]]:
+    lines = _GATE_TRACE.read_text(encoding="utf-8").splitlines()
+    return {event["event_type"]: event for event in map(json.loads, lines)}
+
+
+def _gate_jobs(*, with_group: bool) -> list[dict[str, object]]:
+    """PR #3447's failed jobs as the gateway reads them: the required gate, then its test group."""
+    red = _gate_events()["ci.failed_again"]["payload"]
+    job = {"head_sha": red["head_sha"], "run_id": red["run_id"], "run_attempt": red["attempt"]}
+    gate = {**job, "name": red["check"], "log": _GATE_LOG}
+    group = {**job, "name": "checks (3.14, 1)", "log": _GROUP_LOG, "required": False}
+    return [gate, group] if with_group else [gate]
+
+
+def _gate_handback(*, with_group: bool) -> tuple[SentBack | None, list[dict[str, object]]]:
+    head = str(_gate_events()["ci.failed_again"]["payload"]["head_sha"])
+    red = ci_handback.red_run(
+        pr="3447", head_sha=head, jobs=_gate_jobs(with_group=with_group), in_progress=False
+    )
+    payloads: list[dict[str, object]] = []
+    step = CiHandback(
+        source=lambda _issue: red,
+        give_up=lambda _red: None,
+        rerun=lambda _red: None,
+        emit=lambda _event, payload: payloads.append(payload),
+    )
+    return step(_GATE_ISSUE), payloads
+
+
+def test_trace_3483_pr_3447_goes_back_with_its_failed_test_and_red_ready_pr_closes(tmp_path: Path) -> None:
+    """Replay: the hand-back names the group's failed test, so the engine can fix it and the stall closes."""
+    stall = _gate_events()["flow.stalled"]
+    assert (stall["payload"]["rule"], stall["payload"]["subject"]) == ("red-ready-pr", "PR #3447")
+    stalled_at = datetime.fromisoformat(stall["occurred_at"])
+    snaps = [_trace_snapshot("3447")]
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def look(now: datetime) -> None:
+        stall_watch.tend(
+            stall_watch.red_ready_prs(snaps), now, "pass", lambda e, p: events.append((e, p)), tmp_path / "s"
+        )
+
+    for minute in range(0, 35, 5):
+        look(stalled_at - timedelta(seconds=stall["payload"]["age_seconds"]) + timedelta(minutes=minute))
+    sent, payloads = _gate_handback(with_group=True)
+    assert sent is not None
+    assert (sent.pr, sent.event, sent.review.author) == ("3447", CI_EVENT, "checks (3.14)")
+    assert f"- `{_GROUP_TEST}`" in sent.review.body
+    assert [p["tests"] for p in payloads] == [[_GROUP_TEST]]
+    snaps[:] = [{"number": 3447, "check_runs": [{"name": TRACE_CHECK, "status": "IN_PROGRESS"}]}]
+    look(stalled_at + timedelta(minutes=5))  # the engine pushed its fix and the checks run
+    assert ("flow.unstalled", "red-ready-pr", "PR #3447") in [
+        (e, p.get("rule"), p.get("subject")) for e, p in events
+    ]
+
+
+def test_trace_3483_with_the_gate_alone_the_hand_back_names_no_test() -> None:
+    """The replay can fail: read the gate without its group and the empty test list comes back."""
+    sent, payloads = _gate_handback(with_group=False)
+    assert sent is not None
+    assert "Failed tests" not in sent.review.body
+    assert [p["tests"] for p in payloads] == [_gate_events()["ci.failed_again"]["payload"]["tests"]]
+
+
+def test_a_failed_job_no_rule_requires_never_makes_a_red_run_alone() -> None:
+    """A test group that failed while the gate passed is not a red required check (issue #3483)."""
+    group = _gate_jobs(with_group=True)[1]
+    assert (
+        ci_handback.red_run(pr="3447", head_sha=str(group["head_sha"]), jobs=[group], in_progress=False)
+        is None
+    )
