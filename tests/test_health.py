@@ -12,13 +12,20 @@ need no network, board, or delivery loop.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
+
+from tests.narrow_records import IssueRecordsOnly
 
 from dev_org.commands import health
 from dev_org.commands.status import health_gather as gather
 from dev_org.core import model_failures
 from dev_org.core.board import BoardIssue
+
+if TYPE_CHECKING:
+    import pathlib
 
 #: A moment both ``now`` and the trace rows agree on.
 NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
@@ -613,3 +620,18 @@ def test_the_health_screen_answers_the_morning_model_question(monkeypatch, capsy
         "models  failed and retried model calls in the last 12h:",
         "  engy/deepseek: 1 failed, 3 retried",
     ]
+
+
+def test_the_work_rows_load_and_read_through_the_issue_records_alone(tmp_path: pathlib.Path) -> None:
+    """A double with only the issue, attempt and event records yields the trace's row (issue #3466)."""
+    trace = tmp_path / "follow.jsonl"
+    record = {
+        "task_id": "t-GH-13",
+        "attempt_id": "a-13",
+        "event_type": "task.progress",
+        "occurred_at": "2026-12-02T09:20:00+00:00",
+    }
+    trace.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    work_rows = vars(gather)["_work_rows"]
+    rows = work_rows(IssueRecordsOnly(), trace, now=datetime(2026, 12, 2, 9, 30, tzinfo=UTC))
+    assert [row["task_id"] for row in rows] == ["t-GH-13"]
