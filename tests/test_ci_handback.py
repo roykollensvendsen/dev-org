@@ -9,6 +9,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import work
 from dev_org.core import ci_handback, ready_on_ci_round, red_pr_sweep
@@ -34,8 +36,6 @@ from dev_org.gateway.github_ci_handback import PartialPr, give_up_on, partial_pr
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    import pytest
 
     from dev_org.core.sent_back import SentBack
 
@@ -597,3 +597,24 @@ def test_trace_3498_pr_3390_stays_handed_back_and_red_ready_pr_closes(tmp_path: 
     assert ("flow.unstalled", "red-ready-pr", "PR #3390") in [
         (e, p.get("rule"), p.get("subject")) for e, p in events
     ]
+
+
+def _restart_step(head: str) -> CiHandback:
+    """A freshly started loop's red-CI step on PR #3390, red on ``head``, with no rerun wired."""
+    red = RedRun(pr="3390", check=TRACE_CHECK, run_id=f"run-{head}", head_sha=head, log="")
+    return CiHandback(source=lambda _issue: red, give_up=lambda _red: None)
+
+
+@pytest.mark.xfail(strict=True, reason="issue #3498: hand-back turns are kept in memory only")
+def test_a_restarted_loop_still_gives_up_after_the_turns_are_spent() -> None:
+    """The loop restarts on every merged change; PR #3390's spent turns should outlive a restart."""
+    issue = BoardIssue(external_id="GH-3307", title="", has_open_pr=True)
+    before = _restart_step("a")
+    first = before(issue)
+    before.source = _restart_step("b").source
+    second = before(issue)
+    assert [s.event for s in (first, second) if s is not None] == [CI_EVENT, CI_EVENT]
+    after = _restart_step("c")  # the loop restarted: a new step, as work.py builds it on start
+    third = after(issue)
+    assert third is not None
+    assert third.event == GAVE_UP_EVENT
