@@ -35,6 +35,7 @@ import pytest
 from dev_org import service
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import sandbox as sandbox_cmd
+from dev_org.providers.job_request import JobRequest
 from dev_org.providers.jobs import KEY_PREFIX, ROOM_BUNDLE, ROOM_CHECKOUT, JobResult, new_key, run_job
 from dev_org.providers.sandbox_io import (
     ExecResult,
@@ -159,9 +160,7 @@ def _run(  # noqa: PLR0913 - the knobs one job has
     nonce: str = "t1",
 ) -> JobResult:
     commit = _head(repo)
-    return run_job(
-        sandbox=sandbox,
-        guard=SpendGuard(journal, environ=environ),
+    request = JobRequest(
         backend="fake",
         rate_usd_per_hour=RATE,
         repo=repo,
@@ -175,6 +174,7 @@ def _run(  # noqa: PLR0913 - the knobs one job has
         lifetime_s=2400,
         timeout_s=timeout_s,
     )
+    return run_job(request, sandbox=sandbox, guard=SpendGuard(journal, environ=environ))
 
 
 def _spend_rows(journal: _Journal) -> list[dict[str, object]]:
@@ -434,20 +434,22 @@ def test_a_result_is_a_plain_file_name(repo: Path, tmp_path: Path, name: str) ->
 
     with pytest.raises(ValueError, match="plain file name"):
         run_job(
+            JobRequest(
+                backend="fake",
+                rate_usd_per_hour=RATE,
+                repo=repo,
+                commit=_head(repo),
+                argv=["pytest"],
+                results=[name],
+                results_dir=tmp_path / "out",
+                key=new_key(_head(repo), "t1"),
+                image="debian-13",
+                size="2cpu-4gib",
+                lifetime_s=2400,
+                timeout_s=60,
+            ),
             sandbox=fake,
             guard=SpendGuard(_Journal(), environ=GO),
-            backend="fake",
-            rate_usd_per_hour=RATE,
-            repo=repo,
-            commit=_head(repo),
-            argv=["pytest"],
-            results=[name],
-            results_dir=tmp_path / "out",
-            key=new_key(_head(repo), "t1"),
-            image="debian-13",
-            size="2cpu-4gib",
-            lifetime_s=2400,
-            timeout_s=60,
         )
 
     assert fake.specs == []
@@ -644,7 +646,7 @@ def test_a_run_that_broke_prints_its_error_and_notes_and_exits_1(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def breaks(**_: object) -> JobResult:
+    def breaks(_request: JobRequest, **_: object) -> JobResult:
         error = SandboxError("the room went away")
         error.add_note("the first note")
         error.add_note("the second note")
@@ -675,10 +677,10 @@ def test_the_defaults_used_when_no_option_is_given(
     capsys: pytest.CaptureFixture[str],
     repo: Path,
 ) -> None:
-    asked: list[dict[str, object]] = []
+    asked: list[tuple[JobRequest, dict[str, object]]] = []
 
-    def records(**job: object) -> JobResult:
-        asked.append(job)
+    def records(request: JobRequest, **services: object) -> JobResult:
+        asked.append((request, services))
         msg = "far enough"
         raise SandboxError(msg)
 
@@ -688,13 +690,13 @@ def test_the_defaults_used_when_no_option_is_given(
     assert sandbox_cmd.sandbox(_args(job_command=None, result=None)) == 1
 
     assert "far enough" in capsys.readouterr().out
-    (job,) = asked
-    assert job["argv"] == ["uv", "run", "--offline", "pytest", "-q", "--junitxml=dev-org-results.xml"]
-    assert job["results"] == ["dev-org-results.xml"]
-    assert (job["lifetime_s"], job["timeout_s"]) == (2400, 1800)
-    assert (job["repo"], job["commit"], job["results_dir"]) == (repo, _head(repo), None)
-    assert (job["sandbox"], job["backend"], job["rate_usd_per_hour"]) == (wired[0], "fake", RATE)
-    assert (job["image"], job["size"]) == ("i", "s")
+    ((job, services),) = asked
+    assert job.argv == ["uv", "run", "--offline", "pytest", "-q", "--junitxml=dev-org-results.xml"]
+    assert job.results == ["dev-org-results.xml"]
+    assert (job.lifetime_s, job.timeout_s) == (2400, 1800)
+    assert (job.repo, job.commit, job.results_dir) == (repo, _head(repo), None)
+    assert (services["sandbox"], job.backend, job.rate_usd_per_hour) == (wired[0], "fake", RATE)
+    assert (job.image, job.size) == ("i", "s")
 
 
 def test_no_function_of_the_command_is_over_complexity_ten() -> None:

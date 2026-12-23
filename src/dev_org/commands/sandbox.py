@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.providers.job_request import JobRequest
 from dev_org.providers.jobs import JobResult, new_key, resolve_commit, run_job
 from dev_org.providers.spend import GO_SWITCH, SpendGuard, SpendRefused
 
@@ -128,9 +129,7 @@ def _names(listed: str) -> list[str]:
 
 def _run(job: _Job, *, provider: str, backend: SandboxBackend, guard: SpendGuard) -> JobResult:
     """Run ``job`` in one new room at ``provider``, once ``guard`` lets it spend."""
-    return run_job(
-        sandbox=backend.open(),
-        guard=guard,
+    request = JobRequest(
         backend=provider,
         rate_usd_per_hour=backend.rate_usd_per_hour,
         repo=job.repo,
@@ -144,6 +143,7 @@ def _run(job: _Job, *, provider: str, backend: SandboxBackend, guard: SpendGuard
         lifetime_s=job.lifetime_s,
         timeout_s=job.timeout_s,
     )
+    return run_job(request, sandbox=backend.open(), guard=guard)
 
 
 def _failure(error: Exception) -> str:
