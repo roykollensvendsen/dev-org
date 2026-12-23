@@ -52,7 +52,7 @@ def test_a_snapshot_of_only_tasks_restores_the_same_tasks() -> None:
         kept.save_task(task)
     service = SnapshotService(store=_only(kept, TaskStore))
 
-    restored = service.restore(service.take(), old_service_lost_publishing=True)
+    restored = service.restore(service.take(), into=InMemoryStore(), old_service_lost_publishing=True)
 
     assert restored is not kept
     assert sorted(restored.all_tasks(), key=lambda task: task.id) == tasks

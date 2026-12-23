@@ -20,8 +20,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.state.store import InMemoryStore
-
 if TYPE_CHECKING:
     from dev_org.core.activation import ActivationService
     from dev_org.state.models import Checkpoint, Task
@@ -97,14 +95,15 @@ class SnapshotService:
 
     # -- restore -------------------------------------------------------
 
-    def restore(self, snapshot: Snapshot, *, old_service_lost_publishing: bool) -> InMemoryStore:
-        """Restore the snapshot into a fresh store on the target machine.
+    def restore(self, snapshot: Snapshot, *, into: TaskStore, old_service_lost_publishing: bool) -> TaskStore:
+        """Restore the snapshot into the target machine's task store, ``into``.
 
-        Refuses when the old service still has publishing rights: active
-        take-over requires the old side to be stopped or to have lost
-        publishing (A08, section 7.2). Restores tasks and checkpoints into
-        the new store so secured work, the PR reference, the wait
-        condition, and the issue id survive the move.
+        The caller chooses the target store, so the snapshot knows only the
+        task contract. Refuses when the old service still has publishing
+        rights: active take-over requires the old side to be stopped or to
+        have lost publishing (A08, section 7.2). Restores tasks into the
+        target so secured work, the PR reference, the wait condition, and
+        the issue id survive the move.
         """
         if not old_service_lost_publishing:
             msg = "the old service still holds publishing rights; take-over refused"
@@ -113,14 +112,9 @@ class SnapshotService:
             msg = f"unsupported snapshot schema {snapshot.schema}"
             raise SnapshotRefusedError(msg)
 
-        target = self._fresh_store()
         for task in snapshot.tasks:
-            target.save_task(task)
-        return target
-
-    def _fresh_store(self) -> InMemoryStore:
-        """A fresh store for the restored state (target machine)."""
-        return InMemoryStore()
+            into.save_task(task)
+        return into
 
 
 class SnapshotRefusedError(RuntimeError):
