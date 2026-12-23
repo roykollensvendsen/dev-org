@@ -716,6 +716,10 @@ sits in a layer (`state`, `policy`, `core-common`, `core`, `service`,
 a higher rank counts as upward. The module `dev_org.core.quality` does the
 measuring from source text alone; the command `dev_org.commands.quality`
 reads the checkout, its commit and coverage file, and keeps the history.
+The command also picks the language adapter, in one function for every way
+it measures (issue #3225): a checkout with a `Cargo.toml` at its root and no
+`pyproject.toml` is read as Rust, every other one as Python, and the document
+names the adapter it used in its `adapter` field (`"rust"` or `"python"`).
 Run it from the root of a checkout; the numbers below are from main of
 18 Dec 2026:
 
