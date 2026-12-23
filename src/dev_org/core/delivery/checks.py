@@ -168,6 +168,9 @@ class ChecksMixin:
     #: The monotonic time after which no general check starts; None for never (issue #3265).
     _late_at: float | None = None
 
+    #: The monotonic time the delivery's budget runs out; a late try command stops there (issue #3265).
+    _ends_at: float | None = None
+
     if TYPE_CHECKING:
         gateway: Any
         engine_budget_s: int
@@ -390,7 +393,9 @@ class ChecksMixin:
         """
         started = time.monotonic()
         try:
-            done = self.check_runner(command, cwd=self._active_dir(), env=env, timeout=self.verify_budget_s)
+            done = self.check_runner(
+                command, cwd=self._active_dir(), env=env, timeout=self._check_timeout(tried=tried)
+            )
         except FileNotFoundError as missing:
             # The runner found the check's tool missing before it ran: the
             # machine's fault, named, never a failed check (issue #3230).
@@ -418,6 +423,12 @@ class ChecksMixin:
             "budget_s": self.verify_budget_s,
             "tail": printed.strip().splitlines()[-6:],
         } | ({FIRST_LINES: first_lines(printed)} if tried else {})
+
+    def _check_timeout(self, *, tried: bool) -> float:
+        """The per-check budget; the try command also stops when the delivery's time is up."""
+        if not tried:
+            return self.verify_budget_s
+        return late_checks.time_left(self.verify_budget_s, self._ends_at)
 
     def _checks_scratch(self) -> pathlib.Path | None:
         """A per-attempt scratch folder for the checks' own temporary files.

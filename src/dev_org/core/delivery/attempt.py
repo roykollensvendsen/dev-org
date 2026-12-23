@@ -254,6 +254,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
         checks_started = time.monotonic()
         self._late_at = late_checks.late_at(run.started, self.engine_budget_s)  # issue #3265
+        self._ends_at = run.started + self.engine_budget_s
         verify = partial(
             self._verify,
             branch=branch,
