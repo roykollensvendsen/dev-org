@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
 from dev_org.core.delivery import local_tests
 from dev_org.core.delivery.checks import ChecksMixin
@@ -57,6 +58,7 @@ class _Runner(ChecksMixin):
     def __init__(self, root: pathlib.Path) -> None:
         self.root = root
         self.seen: list[str] = []
+        self.emitted = []
         self.verify_commands = ("tests",)
         self.verify_budget_s = 60
         self.scratch_root = None
@@ -72,7 +74,9 @@ class _Runner(ChecksMixin):
         return "" if args == ("remote",) else "src/pkg/clock.py\n"
 
     def _emit(self, record: dict[str, object]) -> None:
-        del record
+        self.emitted.append(record)
+
+    emitted: list[dict[str, object]]
 
     def _active_dir(self) -> pathlib.Path:
         return self.root
@@ -82,6 +86,10 @@ class _Runner(ChecksMixin):
 
     def verify(self) -> dict[str, object]:
         return self._verify(branch="b")
+
+    def measure(self) -> None:
+        ids = cast("Any", SimpleNamespace(id="x"))
+        self._record_checks_measured(task=ids, attempt=ids, external_id="GH-1", verification=self.verify())
 
 
 def test_the_delivery_check_names_only_the_touching_tests(tmp_path: pathlib.Path) -> None:
@@ -98,3 +106,12 @@ def test_each_delivery_check_step_keeps_its_time_and_the_machine_load(tmp_path: 
     assert isinstance(results, list)
     (step,) = results
     assert {"elapsed_s", "load_1m", "load_5m", "load_15m"} <= set(step)
+
+
+def test_the_trace_keeps_each_check_steps_time_and_the_machine_load(tmp_path: pathlib.Path) -> None:
+    runner = _Runner(_project(tmp_path))
+    runner.measure()
+    (record,) = runner.emitted
+    payload = cast("dict[str, Any]", record["payload"])
+    (step,) = payload["steps"]
+    assert set(step) == {"command", "elapsed_s", "load_1m", "load_5m", "load_15m"}
