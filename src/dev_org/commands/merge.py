@@ -59,7 +59,9 @@ def merge(args: argparse.Namespace) -> int:
         disarmed: list[str] = []
         adapter = merge_gateway.merge_adapter(repo)
         if adapter is not None:
-            merge_service = MergeService(gateway=merge_gateway.merge_gateway(adapter), store=store)
+            merge_service = MergeService(
+                gateway=merge_gateway.merge_gateway(adapter, gateway_type=service.GatewayService), store=store
+            )
             try:
                 disarmed = merge_service.disable()
             except Exception as error:  # noqa: BLE001 - the off switch still worked
@@ -181,7 +183,7 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
         return 1
     store = _merge_state_store(args)
     merge_service = MergeService(
-        gateway=merge_gateway.merge_gateway(adapter),
+        gateway=merge_gateway.merge_gateway(adapter, gateway_type=service.GatewayService),
         store=store,
         on_event=_merge_event_sink(),
     )
