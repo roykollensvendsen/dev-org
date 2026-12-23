@@ -70,8 +70,8 @@ Action = FileIssue | RevertMerge | Wait
 
 
 def red_stretch(runs: Sequence[MainRun]) -> tuple[MainRun | None, list[MainRun]]:
-    """The last green run and the failing runs after it, oldest first."""
-    ordered = sorted(runs, key=lambda run: run.finished)
+    """The last green run and the failing runs after it, in commit order (issue #3344)."""
+    ordered = sorted(runs, key=lambda run: run.made)
     last_green: MainRun | None = None
     red: list[MainRun] = []
     for run in ordered:

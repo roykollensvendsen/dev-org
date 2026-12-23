@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 #: How many recent runs and merges on main the watch reads each look.
 _RECENT = 20
 
+#: The workflow whose runs judge main (issue #3344). Reading every workflow let
+#: twenty ``issue-check`` runs push the red ``checks`` run out of the window.
+CHECKS_WORKFLOW = "checks.yml"
+
 #: The title mark of the revert pull requests the watch opens.
 REVERT_MARK = "Revert red main"
 
@@ -50,6 +54,7 @@ def _main_run(run: JSON) -> MainRun:
         failing,
         verdict=verdict,
         run_id=str(run.get("id") or ""),
+        created=_when(run["created_at"]) if run.get("created_at") else None,
     )
 
 
@@ -64,14 +69,18 @@ class GitHubMainWatchMixin:
         def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON: ...
 
     def main_runs(self) -> list[MainRun]:
-        """The recent finished workflow runs on main; failing test ids are not parsed yet."""
+        """The recent finished runs of the checks workflow on main; failing test ids are not parsed yet."""
         data = self._api(
-            "GET", f"/repos/{self.repo}/actions/runs?branch=main&status=completed&per_page={_RECENT}"
+            "GET",
+            f"/repos/{self.repo}/actions/workflows/{CHECKS_WORKFLOW}/runs"
+            f"?branch=main&event=push&status=completed&per_page={_RECENT}",
         )
         runs: list[MainRun] = []
         for run in data.get("workflow_runs") or []:
             if not isinstance(run, dict) or run.get("event") != "push":
                 continue
+            if run.get("status", "completed") != "completed":
+                continue  # a run still going is no verdict (issue #3344)
             runs.append(_main_run(run))
         return runs
 

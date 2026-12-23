@@ -5,7 +5,8 @@ the part the loop calls. Each look it reads main's recent runs and merges
 through a gateway the caller chooses (ADR-DEV-012), acts on the decision,
 and journals ``main.red`` while main is red. While main is red the loop's
 board is narrowed to the watch's own issue, so no other delivery starts on a
-broken base; the hold lifts on the first look that finds main green.
+broken base; the hold lifts on the first look that finds a passing run after
+the red one, never on a read that shows no verdict at all (issue #3344).
 """
 
 from __future__ import annotations
@@ -93,6 +94,8 @@ class MainWatchStep:
         self.just_filed = False
         self.watch_issue = self.gateway.open_issue_titled(main_watch.TITLE_MARK)
         last_green, red = main_watch.red_stretch(runs)
+        if self._unproven(last_green, red):
+            return self._still_held()
         was_red, self.red = self.red, bool(red)
         if not red:
             closed = self._close_issue(last_green)
@@ -128,6 +131,29 @@ class MainWatchStep:
             payload["revert"] = self.gateway.open_revert_pr(merge=action.merge, reason=action.reason)
         payload["issue"] = self.watch_issue
         self.on_event("main.red", payload)
+        return True
+
+    def _unproven(self, last_green: main_watch.MainRun | None, red: Sequence[main_watch.MainRun]) -> bool:
+        """Whether a held main shows no verdict at all, so nothing proves it green."""
+        if red or last_green is not None:
+            return False
+        return self.red or self.watch_issue is not None
+
+    def _still_held(self) -> bool:
+        """Keep the hold when no passing run on main follows the red one (issue #3344).
+
+        A read that shows no verdict at all, only cancelled or unfinished runs,
+        proves nothing about main, so it neither lifts the hold nor closes the issue.
+        """
+        self.red = True
+        self.on_event(
+            "main.red",
+            {
+                "held": True,
+                "issue": self.watch_issue,
+                "idle": "main is red: no run on main has passed since the red one",
+            },
+        )
         return True
 
     def _close_issue(self, last_green: main_watch.MainRun | None) -> str | None:
