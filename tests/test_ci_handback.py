@@ -14,6 +14,7 @@ from dev_org.core.ci_handback import (
     CI_HEADING,
     GAVE_UP_EVENT,
     CiHandback,
+    failing_tests,
     log_tail,
     red_run,
     review_or_ci,
@@ -193,3 +194,38 @@ def test_closing_a_red_partial_pr_stays_in_short_steps() -> None:
     assert {
         func.name: complexity(func) for func in funcs if func.name in names and complexity(func) > 10
     } == {}
+
+
+_CARGO_LOG = Path(__file__).parent / "fixtures" / "cargo_ci_job_log.txt"
+
+
+def test_a_cargo_job_log_names_its_two_failed_tests_in_order() -> None:
+    """Cargo's coloured ``test <path> ... FAILED`` lines give full paths, in order (issue #3286)."""
+    log = _CARGO_LOG.read_text(encoding="utf-8")
+
+    assert failing_tests(log) == ("parser::tests::rejects_empty", "tests::subtracts")
+
+
+def test_cargo_failures_list_does_not_repeat_a_test() -> None:
+    """The indented ``failures:`` list after the result lines names nothing twice (issue #3286)."""
+    log = (
+        "test tests::subtracts ... FAILED\n"
+        "test tests::subtracts ... FAILED\n"
+        "failures:\n"
+        "    tests::subtracts\n"
+        "    tests::other\n"
+        "test result: FAILED. 0 passed; 1 failed\n"
+    )
+
+    assert failing_tests(log) == ("tests::subtracts",)
+
+
+def test_a_pytest_job_log_names_the_same_tests_as_before() -> None:
+    """The pytest ``FAILED`` and ``ERROR`` lines are read as before cargo's were (issue #3286)."""
+    log = (
+        "2026-12-23T10:00:00Z FAILED tests/test_a.py::test_one - AssertionError\n"
+        "\x1b[31mERROR tests/test_b.py::test_two\x1b[0m - fixture\n"
+        "FAILED tests/test_a.py::test_one - AssertionError\n"
+    )
+
+    assert failing_tests(log) == ("tests/test_a.py::test_one", "tests/test_b.py::test_two")
