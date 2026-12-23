@@ -50,3 +50,10 @@ def skipped_line(item: dict[str, object], verified_head: str) -> str:
         f"- Local checks at {verified_head[:7]}: `{command}`: skipped, not run "
         "because the delivery was late; CI's run decides."
     )
+
+
+def time_left(budget_s: float, ends_at: float | None) -> float:
+    """The check budget, cut to the delivery's time left; at least one second."""
+    if ends_at is None:
+        return budget_s
+    return max(1.0, min(budget_s, ends_at - time.monotonic()))

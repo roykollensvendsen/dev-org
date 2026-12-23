@@ -32,6 +32,7 @@ class _Checks(ChecksMixin):
         self.scratch_root = None
         self.gateway = None
         self.ran: list[str] = []
+        self.timeouts: list[float | None] = []
         self.slow_try = slow_try
         self.check_runner = self._record
 
@@ -40,6 +41,7 @@ class _Checks(ChecksMixin):
     ) -> subprocess.CompletedProcess[str]:
         del cwd, env
         self.ran.append(command)
+        self.timeouts.append(timeout)
         if self.slow_try and command == "try-it":
             raise subprocess.TimeoutExpired(command, timeout or 0)
         return subprocess.CompletedProcess(command, 0, "ok\n", "")
@@ -57,9 +59,10 @@ class _Checks(ChecksMixin):
     def _end_leftover_processes_in_folder(self, external_id: str) -> None:
         del external_id
 
-    def run(self, *, late: float | None) -> dict[str, object]:
+    def run(self, *, late: float | None, ends_at: float | None = None) -> dict[str, object]:
         """Run the checks the way a delivery does, with the issue's try command."""
         self._late_at = late
+        self._ends_at = ends_at
         return self._verify(branch="devorg/1-x", try_it="try-it")
 
 
@@ -147,3 +150,13 @@ def test_a_whole_late_delivery_opens_its_pr_with_the_check_skipped(
     assert not marker.exists()  # the general check never started
     body = next(iter(git.bodies.values()))
     assert "skipped, not run because the delivery was late; CI's run decides." in body
+
+
+def test_a_late_try_command_stops_when_the_delivery_time_is_up(tmp_path: pathlib.Path) -> None:
+    checks = _Checks(tmp_path, ())
+
+    checks.run(late=_past(), ends_at=time.monotonic() + 5)  # five seconds of budget left
+
+    assert checks.ran == ["try-it"]
+    assert checks.timeouts[0] is not None
+    assert checks.timeouts[0] <= 5  # not the whole 60-second check budget
