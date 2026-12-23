@@ -8,8 +8,10 @@ with the lines it printed before the change.
 
 from __future__ import annotations
 
+import ast
 import json
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -20,7 +22,6 @@ from dev_org.follow.trace import read_trace_records
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
     from dev_org.state.models import Event
 
@@ -144,3 +145,22 @@ def test_follow_prints_the_same_lines_on_a_recorded_trace(
     assert batch is not None
     vars(follow_watch)["_print_follow_batch"](batch[0], started_fresh=batch[2])
     assert _printed(capsys) == _DURABLE_LINES
+
+
+def _store_names(source: Path) -> set[str]:
+    """The names one file takes from the record store's modules."""
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    return {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module in {"dev_org.state", "dev_org.state.store"}
+        for alias in node.names
+    }
+
+
+def test_no_follow_file_takes_the_whole_record_store() -> None:
+    """Every follow file names only small record contracts, never the whole store (issue #3229)."""
+    folder = Path(follow_watch.__file__).parent
+    assert {path.name: _store_names(path) & {"Store"} for path in folder.glob("*.py")} == {
+        path.name: set() for path in folder.glob("*.py")
+    }
