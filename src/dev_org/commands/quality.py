@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, quality_backfill
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_rust import RustAdapter
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
@@ -126,9 +127,11 @@ def _attach_changes(doc: dict[str, Any], changes: dict[str, int]) -> None:
 
 
 def _job_inputs(checkout: Path, root: Path, profile: quality_profile.Profile) -> quality_jobs.JobInputs:
-    adapter = PythonAdapter()
+    adapter, _ = adapter_for(checkout)
     paths = adapter.files(root)
     facts = [adapter.read(root, p) for p in paths]
+    if adapter.name != "python":
+        return quality_jobs.JobInputs(facts=facts, commits=main_commits(checkout))
     modules = {quality.module_of(p.relative_to(root), profile) for p in paths}
     return quality_jobs.JobInputs(
         facts=facts,
@@ -136,6 +139,13 @@ def _job_inputs(checkout: Path, root: Path, profile: quality_profile.Profile) ->
         commits=main_commits(checkout),
         sentences={m: quality_python_jobs.job_sentence(root, m) for m in modules},
     )
+
+
+def adapter_for(checkout: Path) -> tuple[PythonAdapter | RustAdapter, Path]:
+    """The language adapter and source folder ``checkout`` calls for: ``Cargo.toml`` means Rust."""
+    if (checkout / "Cargo.toml").is_file():
+        return RustAdapter(), checkout / "src"
+    return PythonAdapter(), _source_root(checkout)
 
 
 def _source_root(checkout: Path) -> Path:
@@ -152,9 +162,8 @@ def _source_root(checkout: Path) -> Path:
 
 def document(checkout: Path) -> dict[str, Any]:
     """The quality document of ``checkout``, with its commit and the time it was measured."""
-    root = _source_root(checkout)
+    adapter, root = adapter_for(checkout)
     profile = quality_profile.load(checkout)
-    adapter = PythonAdapter()
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
     inputs = _job_inputs(checkout, root, profile)
     quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
@@ -341,7 +350,7 @@ def sublevel_lines(found: dict[str, Any]) -> list[str]:
 
 def _print_sublevels(args: argparse.Namespace) -> None:
     checkout = Path.cwd()
-    root, profile, adapter = _source_root(checkout), quality_profile.load(checkout), PythonAdapter()
+    (adapter, root), profile = adapter_for(checkout), quality_profile.load(checkout)
     layers = quality_sublevels.layers_of(root, adapter=adapter, profile=profile)
     if args.sublevels not in layers:
         raise cli_shell.usage(
