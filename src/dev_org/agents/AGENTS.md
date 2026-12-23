@@ -42,6 +42,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `refill_source.py`, `refill_hotspots.py`: new slices an engine drafts; cleanups from the hotspot list.
 - `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
 - `quality_rust_functions.py`: each Rust function's length, branches and arguments, read from its text.
+- `quality_rust_coverage.py`: each Rust file's tested lines and branches, read from `cargo llvm-cov`'s report.
 
 ## The order a delivery passes through them
 
