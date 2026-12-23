@@ -24,7 +24,6 @@ uses = [
     "dev_org.settings",
     "dev_org.state.forms",
     "dev_org.state.models",
-    "dev_org.state.pg_store",
     "dev_org.state.store",
 ]
 
