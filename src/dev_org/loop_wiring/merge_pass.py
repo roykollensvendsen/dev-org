@@ -145,7 +145,9 @@ def loop_merge_pass(
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
         lanes = stall_facts.running_lanes(attempts, adapter)
         end_closed_attempts(lanes, sink)
-        live = stall_watch.LiveFacts(lanes=lanes, released=released_drafts(service))
+        live = stall_watch.LiveFacts(
+            lanes=lanes, released=released_drafts(service), delivery_running=delivery_running
+        )
         return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
 
     return _pass
