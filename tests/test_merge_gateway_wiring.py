@@ -48,9 +48,11 @@ def test_the_merge_gateway_is_wired_outside_the_service(
     assert merge_gateway.merge_adapter("owner/repo") is None
     gateway = merge_gateway.merge_gateway(FakeAdapter([]), gateway_type=GatewayService)  # type: ignore[arg-type]
     assert isinstance(gateway, GatewayService)
-    for command in (merge_command, flow_lessons):
-        assert "merge_adapter" in _names(str(command.__file__))
-        assert "merge_gateway" in _names(str(command.__file__))
+    assert "merge_adapter" in _names(str(flow_lessons.__file__))
+    assert "merge_gateway" in _names(str(flow_lessons.__file__))
+    # The merge command reaches the same wiring only through its front door (issue #3510).
+    assert "merge_front" in _names(str(merge_command.__file__))
+    assert "merge_gateway" in _names(str(merge_command.__file__))
 
 
 def test_the_service_builds_no_merge_gateway() -> None:
