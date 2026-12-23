@@ -3,6 +3,8 @@
 # conflicted pull request is repaired, and the service that arms merges.
 # partial_release.py releases a stale partial draft for the service; it uses
 # dev_org.core.green_draft and dev_org.core.red_pr_sweep (issue #2079).
+# arm_every.py names when a conflicted PR is picked again with
+# dev_org.core.rebase_wait (issue #3414).
 # review_ask.py tells the owner the risk class with dev_org.core.risk (issue #2975).
 # From the state layer it reads only the folder paths in forms, never the
 # record store (issue #3231, epic #2917).
@@ -19,6 +21,7 @@ uses = [
     "dev_org.core.green_draft",
     "dev_org.core.labels",
     "dev_org.core.merge_pass",
+    "dev_org.core.rebase_wait",
     "dev_org.core.red_pr_sweep",
     "dev_org.core.review_facts",
     "dev_org.core.risk",
