@@ -12,7 +12,9 @@ stops every delivery, as a missing model once did for hours.
 ## Where each setting is read
 
 - **The project table**: `project_settings` gives `[project]`, or `{}` when the
-  file is missing or broken; `settings_table` does the same for any table.
+  file is missing or broken; `settings_table` does the same for any table;
+  `project_check_commands` gives a repository's `[checks."owner/repo"]`
+  commands, or an empty tuple when none are named.
 - **The model**: `engine_model` gives `[project] model`, or `None`, and a
   delivery with no model is refused; there is no fallback model.
 - **The keys**: `read_key` gives one line of `keys.env`, or `None`;
