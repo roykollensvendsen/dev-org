@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from dev_org.core.checks_handback import NARROWED
+from dev_org.core.delivery import late_checks
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
@@ -661,6 +662,8 @@ def _last_elapsed(items: list[dict[str, object]]) -> int | None:
 
 def _check_line(item: dict[str, object], verified_head: str) -> str:
     """One documented command that ran, with its result and measured time."""
+    if late_checks.is_skipped(item):  # a late delivery's skipped check never reads as passed (#3265)
+        return late_checks.skipped_line(item, verified_head)
     command = str(item.get("command") or "")
     status = "passed" if item.get("passed") else "FAILED"
     elapsed = _elapsed(item)

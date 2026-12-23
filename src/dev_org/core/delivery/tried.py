@@ -31,6 +31,8 @@ def split_results(items: list[dict[str, object]]) -> tuple[list[dict[str, object
 def tried_block(item: dict[str, object], verified_head: str) -> list[str]:
     """The command, how it ended, and the first lines it printed in a code block."""
     status = "passed" if item.get("passed") else "FAILED"
+    if item.get("timeout"):  # it ran out of time: say so in plain words (issue #3265)
+        status = "not tried, because it did not finish in time"
     shown = item.get(FIRST_LINES)
     lines = shown if isinstance(shown, list) and shown else ["(it printed nothing)"]
     # Indented, and without a fence of its own, no printed line can end the
