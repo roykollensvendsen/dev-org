@@ -275,8 +275,7 @@ def sub_rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
                     Text(layer, style="bold"),
                     Text(str(s["modules"]), style="bold", justify="right"),
                     Text(
-                        f"{len(s['levels'])} levels, {s['edges']} imports inside, "
-                        f"{len(s['cycles'])} cycles",
+                        f"{len(s['levels'])} levels, {s['edges']} imports inside, {len(s['cycles'])} cycles",
                         style="dim",
                     ),
                 ],
@@ -316,7 +315,9 @@ def sub_note(doc: dict[str, Any]) -> Text:
 
 def sub_explain(doc: dict[str, Any]) -> Group:
     """What '?' shows: the columns left to right, then core's sub-levels in words."""
-    help_table = Table(box=None, padding=(0, 2, 0, 1), show_header=False, title="[b]The columns[/b]", title_justify="left")
+    help_table = Table(
+        box=None, padding=(0, 2, 0, 1), show_header=False, title="[b]The columns[/b]", title_justify="left"
+    )
     help_table.add_column("", style="bold", no_wrap=True)
     help_table.add_column("")
     for name, explained in SUB_HELP:

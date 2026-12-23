@@ -56,16 +56,20 @@ def document(
         graph: dict[str, set[str]] = defaultdict(set)
         users: dict[str, int] = defaultdict(int)
         for module, facts in files:
-            targets = {target_module(name, known, profile) for name in facts.imports or ()}
-            targets = {t for t in targets if t in inside and t != module}
-            graph[module] = targets
-            for target in targets:
-                users[target] += 1
+            for name in facts.imports or ():
+                to = target_module(name, known, profile)
+                if to in inside and to != module:
+                    graph[module].add(to)
+                    users[to] += 1
         found: dict[int, list[str]] = defaultdict(list)
         for module, level in sorted(derived_levels(inside, graph).items()):
             found[level].append(module)
         groups = [
-            {"level": n, "modules": sorted(ms, key=lambda m: (-users[m], m)), "users": {m: users[m] for m in ms}}
+            {
+                "level": n,
+                "modules": sorted(ms, key=lambda m: (-users[m], m)),
+                "users": {m: users[m] for m in ms},
+            }
             for n, ms in sorted(found.items())
         ]
         out.append(
