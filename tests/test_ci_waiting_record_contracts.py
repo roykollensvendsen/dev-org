@@ -94,3 +94,15 @@ def test_the_waiter_does_not_take_the_whole_store() -> None:
     imported |= {f"{node.module}.{alias.name}" for node in chosen for alias in node.names}
     assert "dev_org.state.models.CiWaitCondition" in imported  # the reading finds imports
     assert not {name for name in imported if name.startswith(("dev_org.state.store", "dev_org.state.Store"))}
+
+
+def test_the_waiter_notes_name_its_small_contract() -> None:
+    module = ci_waiting.__doc__ or ""
+    records = ci_waiting.CiWaitRecords.__doc__ or ""
+    waiter = CiWaiter.__doc__ or ""
+    notes = " ".join(f"{module} {records} {waiter}".split())
+    assert "Every ``Store``" not in notes
+    assert "lives in the Store" not in notes
+    assert "CiWaitRecords" in module
+    assert "CiWaitRecords" in waiter
+    assert "CI wait records and the issue (task) records" in " ".join(records.split())
