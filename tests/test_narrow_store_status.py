@@ -40,6 +40,15 @@ def test_status_health_and_doctor_do_not_name_the_whole_store() -> None:
         assert not _names_store(source), f"{module.__name__} names the whole Store"
 
 
+def test_no_file_of_the_status_commands_names_the_whole_store() -> None:
+    """Every file under the status commands, a new one included, takes small contracts only (issue #3424)."""
+    folder = pathlib.Path(str(gather.__file__)).parent
+    files = sorted(folder.glob("*.py"))
+    assert {"gather.py", "health_gather.py", "show_gather.py"} <= {path.name for path in files}
+    named = [path.name for path in files if _names_store(path.read_text(encoding="utf-8"))]
+    assert named == []
+
+
 def test_the_overview_asks_only_for_its_reads_and_the_settling_writes() -> None:
     assert set(gather.StatusRecords.__mro__) & {Store} == set()
     assert settle.SettlingRecords in gather.StatusRecords.__mro__
