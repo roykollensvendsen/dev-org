@@ -34,23 +34,48 @@ COMMIT_CHARS = 8
 LINES = 2
 
 
+#: The chosen view's colours, the active tab's in the demo.
+CHOSEN = "bold #ddedf9 on #0178d4"
+#: The mark at an edge the line was cut at, so a view out of sight is never silent.
+CUT = "…"
+
+
+def _line(chosen: str) -> tuple[Text, int]:
+    """All the views one blank apart, the chosen one blue with its blanks; and where the chosen one ends."""
+    line, end = Text(" ", style="dim", no_wrap=True, overflow="crop"), 0
+    for name in VIEWS:
+        if name == chosen:
+            line.right_crop(1)
+            line.append(f" {name} ", style=CHOSEN)
+            end = line.cell_len
+        else:
+            line.append(f"{name} ", style="dim")
+    return line, end
+
+
+def _scrolled(line: Text, end: int, width: int) -> Text:
+    """``width`` columns of ``line`` that keep column ``end`` in sight, with a mark at each cut edge."""
+    start = min(max(end + 1 - width, 0), line.cell_len - width)
+    window = line[start : start + width]
+    if start > 0:
+        window = Text.assemble((CUT, "dim"), window[1:])
+    if start + width < line.cell_len:
+        window = Text.assemble(window[:-1], (CUT, "dim"))
+    window.no_wrap, window.overflow = True, "crop"
+    return window
+
+
 def views(chosen: str = "Summary", width: int = 0) -> Text:
-    """The sub-views on one line, the chosen one marked blue, each a blank either side as in the demo.
+    """The sub-views on one line, one blank apart, the chosen one marked blue (issue #3181).
 
     When ``width`` is narrower than the whole line, the line is scrolled just
-    far enough to keep the chosen view in sight, never wrapped (issue #3181);
-    a width of 0 means no limit.
+    far enough to keep the chosen view in sight, never wrapped, and a cut edge
+    shows a mark; a width of 0 means no limit.
     """
-    line, end = Text(no_wrap=True, overflow="crop"), 0
-    for name in VIEWS:
-        style = "bold #ddedf9 on #0178d4" if name == chosen else "dim"
-        line.append(f" {name} ", style=style)
-        if name == chosen:
-            end = line.cell_len
+    line, end = _line(chosen)
     if width <= 0 or line.cell_len <= width:
         return line
-    start = max(end - width, 0)
-    return line[start : start + width]
+    return _scrolled(line, end, width)
 
 
 def measured(doc: dict[str, Any]) -> str:
