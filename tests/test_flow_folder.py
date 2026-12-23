@@ -72,7 +72,7 @@ PRINTED_BEFORE_THE_MOVE = [
     "step 5 re-picks: missing - no pick in the window",
     "step 6 guard: clear - no delivery ended on a refusal",
     "step 7 lanes: clear - no lane waited for a place or a restart",
-    "step 8 merge: found - 2 merge-side causes",
+    "step 8 merge: found - 0 stall records, 2 merge-side causes",
 ]
 
 

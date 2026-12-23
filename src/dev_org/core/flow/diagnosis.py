@@ -564,7 +564,8 @@ def _step_merge(
         for s in merge_findings(window, until=until, moment=moment_of)
     ]
     state = "found" if findings else "clear"
-    return Step(8, "merge", state, f"{len(findings)} merge-side causes"), findings
+    stalls = len(_of(window, "flow.stalled"))  # the stall watch's records it read (issue #3320)
+    return Step(8, "merge", state, f"{stalls} stall records, {len(findings)} merge-side causes"), findings
 
 
 def _lost(finding: Finding, durations: Mapping[str, int]) -> Finding:

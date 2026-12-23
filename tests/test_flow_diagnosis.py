@@ -16,6 +16,7 @@ from dev_org.agents.session_history import claude_code_folder
 from dev_org.commands import diagnose as command
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.flow.diagnosis import Transcripts, diagnose, issue_durations
+from dev_org.core.flow.response import explained
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.follow import trace as follow_trace
 from dev_org.state import forms
@@ -232,7 +233,7 @@ PINNED_STEPS = [
     (5, "re-picks", "found", "1 picks read"),
     (6, "guard", "clear", "no delivery ended on a refusal"),
     (7, "lanes", "found", "lanes idle: 1 picks found no place, 2 restart waits"),
-    (8, "merge", "found", "2 merge-side causes"),
+    (8, "merge", "found", "2 stall records, 2 merge-side causes"),
 ]
 PINNED_FINDINGS = [
     (
@@ -508,6 +509,41 @@ def test_the_eighteenth_without_stall_records_keeps_its_findings() -> None:
     after = _drop_findings(records)
     assert not set(before) & set(STALL_RULES)
     assert {k: v for k, v in after.items() if k not in STALL_RULES} == before
+
+
+def test_the_merge_step_counts_the_stall_records_in_its_window() -> None:
+    """Issue #3320: step 8 says how many stall records it read; one before the window is not counted."""
+    records = [
+        _stalled("conflict-left", "PR #1187", SINCE - timedelta(minutes=10), 10),
+        _stalled("conflict-left", "PR #1187", SINCE + timedelta(minutes=30), 10),
+        _stalled("red-ready-pr", "PR #1573", SINCE + timedelta(minutes=40), 120),
+    ]
+    result = diagnose(records, since=SINCE, until=NOW)
+    merge = {step.number: step for step in result.steps}[8]
+    assert merge.note == "2 stall records, 2 merge-side causes"
+    assert sorted(f.kind for f in result.findings) == sorted(STALL_RULES)
+
+
+def test_merge_stalls_without_a_delivery_cause_are_no_engine_cause() -> None:
+    """Issue #3320: the 18 Dec window without its attempt names only merge-side causes."""
+    records = [r for r in follow_trace.read_trace(MERGE_SIDE) if not str(r.get("task_id") or "")]
+    result = diagnose(records, since=DROP - timedelta(hours=1), until=DROP)
+    kinds = [finding.kind for finding in result.findings]
+    assert kinds
+    assert all(kind.startswith("merge-") for kind in kinds)
+    assert "engine-stops-early" not in kinds
+    assert explained(result)
+
+
+def test_replayed_eighteenth_finds_the_merge_side_cause_first() -> None:
+    """Issue #3320: PR #1187 in conflict ahead of green PR #1597 ranks above issue #1583's early stop."""
+    result = diagnose(follow_trace.read_trace(MERGE_SIDE), since=DROP - timedelta(hours=1), until=DROP)
+    kinds = [finding.kind for finding in result.findings]
+    assert kinds[0].startswith("merge-")
+    head = next(f for f in result.findings if f.kind == "merge-conflict-at-head")
+    assert head.subjects == ("PR #1187", "PR #1597")
+    assert head.minutes == 54  # from 12.30 until the drop at 13.24 (Oslo)
+    assert kinds.index("merge-conflict-at-head") < kinds.index("engine-stops-early")
 
 
 def _no_pr_after_101_seconds(reason: str) -> list[dict[str, object]]:
