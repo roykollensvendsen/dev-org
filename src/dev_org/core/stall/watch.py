@@ -115,6 +115,8 @@ class LiveFacts:
 
     lanes: Sequence[Mapping[str, object]] | None = None
     now: datetime | None = None
+    #: The drafts the merge state released in earlier passes (issue #3287).
+    released: frozenset[str] = frozenset()
 
 
 def _closed_running(lane: Mapping[str, object]) -> Broken | None:
@@ -509,7 +511,7 @@ def watched_pass(
     ordered = relieved(shaped, record or _no_record)
     decision = run_once(ordered)
     reason = ci_hold.waiting_text(decision.reason, shaped)
-    still_open = green_draft.without_released(shaped, decision)
+    still_open = green_draft.without_released(shaped, decision, live.released)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 

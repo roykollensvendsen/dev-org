@@ -106,17 +106,19 @@ def unchanged_green_drafts(
 
 
 def without_released(
-    snapshots: Sequence[Mapping[str, object]], decision: object
+    snapshots: Sequence[Mapping[str, object]], decision: object, earlier: frozenset[str] = frozenset()
 ) -> list[Mapping[str, object]]:
-    """The snapshots still open after the pass: the draft its decision released is closed (issue #2770).
+    """The snapshots still open after the pass: a released draft is closed (issues #2770, #3287).
 
     On 22 Dec PR #2759 was named as an unchanged draft by the very pass that
     released it, because the watch read the snapshots taken before the release.
+    On 23 Dec PR #3250, released one pass earlier (``earlier``), was named
+    again because GitHub's list still showed it.
     """
-    if getattr(decision, "action", "") != "release":
-        return list(snapshots)
-    released = str(getattr(decision, "pr", ""))
-    return [snap for snap in snapshots if str(snap.get("number") or snap.get("pr")) != released]
+    released = set(earlier)
+    if getattr(decision, "action", "") == "release":
+        released.add(str(getattr(decision, "pr", "")))
+    return [snap for snap in snapshots if str(snap.get("number") or snap.get("pr")) not in released]
 
 
 @dataclass(frozen=True)
