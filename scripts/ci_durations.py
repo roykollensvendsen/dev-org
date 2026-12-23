@@ -24,6 +24,7 @@ from xml.etree.ElementTree import Element, XMLPullParser
 #: A refresh is opened only when more than this share of test files has no time.
 REFRESH_SHARE = 0.10
 DURATIONS = ".test_durations"
+VIEW_MODULE = "src/dev_org/tui/module.toml"
 
 
 def node_id(classname: str, name: str, root: Path) -> str | None:
@@ -79,11 +80,27 @@ def unmeasured_share(root: Path, durations: dict[str, float]) -> float:
     return len(missing) / len(files) if files else 0.0
 
 
+def view_test_prefixes(root: Path) -> tuple[str, ...]:
+    """The test paths the terminal view's time ceiling sums, from its module file.
+
+    ``tests/test_tui_suite_time.py`` fails when the recorded times of these
+    tests rise, and CI's times can be slower than the ones recorded by hand,
+    so the refresh leaves their entries as they are (issue #3342).
+    """
+    module = root / VIEW_MODULE
+    if not module.is_file():
+        return ()
+    declared = tomllib.loads(module.read_text(encoding="utf-8"))
+    return tuple(declared.get("module", {}).get("tests", []))
+
+
 def refresh(root: Path, junit_files: list[Path]) -> tuple[float, float]:
     """Write the joined times to ``root``'s durations file; the share before and after."""
     path = root / DURATIONS
     old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    new = {**old, **joined_durations(junit_files, root)}
+    held = view_test_prefixes(root)
+    joined = joined_durations(junit_files, root)
+    new = {**old, **{name: time for name, time in joined.items() if not name.startswith(held)}}
     with path.open("w", encoding="utf-8") as out:
         json.dump(new, out, sort_keys=True, indent=4)
     return unmeasured_share(root, old), unmeasured_share(root, new)
