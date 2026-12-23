@@ -102,18 +102,22 @@ def test_the_scheduler_and_registry_need_one_kind_of_record():
     _keep_and_revoke_one_session()
 
 
-def test_activation_and_agent_messages_need_only_events():
+def test_activation_needs_only_events():
     activation_log = OnlyEvents()
     ActivationService(store=activation_log).fail_candidate(candidate_version="v2")
 
+    assert [event.event_type for event in activation_log.events] == ["candidate.failed"]
+
+
+def test_the_a2a_gateway_needs_only_the_event_contract():
     message_log = OnlyEvents()
     adapter = A2AAdapter(store=message_log)
     adapter.connect(AgentCard(agent_id="ext-1", name="external helper"))
     answer_id = adapter.send_task(agent_id="ext-1", task_id="t-1", message="please verify")
     adapter.answer(answer_id=answer_id, task_id="t-1", text="verified")
 
-    assert [event.event_type for event in activation_log.events] == ["candidate.failed"]
     assert [event.event_type for event in message_log.events] == ["a2a.task_sent", "a2a.answer"]
+    assert "InMemoryStore" not in _names_used(SOURCE / "gateway" / "a2a.py")
 
 
 def _names_used(path: Path) -> set[str]:
