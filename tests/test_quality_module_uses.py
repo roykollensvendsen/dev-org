@@ -25,7 +25,7 @@ NAME = "dev_org.core.quality"
 PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
 BLOCK = [
     NAME,
-    "  -> dev_org.agents [engine@1]",
+    "  -> dev_org.core.adapter_contracts [module]",
     "  -> dev_org.core.runner [module]",
     "  -> dev_org.state.forms [module]",
 ]
@@ -55,7 +55,7 @@ def test_an_unlisted_import_from_the_quality_code_is_refused(tmp_path: pathlib.P
     sample = tmp_path / "quality"
     sample.mkdir()
     shutil.copy(QUALITY / DECLARED_USES, sample / DECLARED_USES)
-    (sample / "fine.py").write_text("from dev_org.agents.protocol import FileFacts\n")
+    (sample / "fine.py").write_text("from dev_org.core.adapter_contracts.language import FileFacts\n")
     (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
         "dev_org.core.quality (stray.py) imports dev_org.settings.Setting, which it does not declare",
