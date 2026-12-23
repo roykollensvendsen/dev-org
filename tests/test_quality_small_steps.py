@@ -39,6 +39,7 @@ def test_a_table_that_sets_every_key() -> None:
         "cleanup_limit": "5",
         "layers": {"store": "0", "web": 1},
         "members": {"db": "store", "pages": "web"},
+        "paths": {"web": ["store"]},
         "limits": {"complex": "12"},
         "cuts": {"size": [1, 2, 3, 4]},
     }
@@ -51,6 +52,7 @@ def test_a_table_that_sets_every_key() -> None:
         cleanup_limit=5,
         ranks={"store": 0, "web": 1},
         members={"db": "store", "pages": "web"},
+        paths={"web": ("store",)},
         limits={"big_file": 800, "complex": 12},
         cuts={"size": (1.0, 2.0, 3.0, 4.0), "coverage": (90.0, 80.0)},
     )
