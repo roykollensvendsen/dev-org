@@ -8,6 +8,7 @@ reason in the pass's message as before the reasons were split into steps.
 from __future__ import annotations
 
 import pathlib
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,7 +16,9 @@ import pytest
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
+from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.quality import measure as quality
+from dev_org.core.stall import watch
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -132,3 +135,69 @@ def test_the_pass_message_is_unchanged() -> None:
         "#5 (held by needs:human); #7 (it has a rebase conflict); "
         "#8 (required check(s) failed: tests); #9 not updated, handed to the engine"
     )
+
+
+#: The merge pass's reason for PR #3374 in the trace of 23 Dec (issue #3400).
+NO_REVIEW = "risk class high requires 1 review(s), and no review exists"
+#: PR #3374's head commit in the trace, where the owner let its hold go.
+HEAD = "836415c65b4b"
+#: When the green-not-armed stall was named, and how long it had been broken by then.
+STALLED_AT = datetime(2026, 12, 23, 12, 23, 49, tzinfo=UTC)
+BROKEN_SINCE = STALLED_AT - timedelta(seconds=1154)
+
+
+class _Labels:
+    """A stand-in GitHub that puts a label on when asked, or refuses it."""
+
+    def __init__(self, *, accepts: bool) -> None:
+        self.accepts = accepts
+
+    def add_issue_label(self, number: str, label: str) -> None:
+        del number, label
+        if not self.accepts:
+            message = "refused"
+            raise RuntimeError(message)
+
+
+class _ReviewPass(_Pass):
+    """Passes over only PR #3374, green on GitHub but refused for a missing review."""
+
+    def run_review_pass(self) -> MergeDecision:
+        pr = PullRequest(number="3374", head_sha=HEAD, branch="devorg/3360-ci", risk="high")
+        decision = MergeDecision(action="skip", reason=NO_REVIEW, pr="3374", needs_review=True)
+        return self._arm_every([(pr, decision)], (None, set(), False), "abc123")
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return MergeStatus(state="clean")
+
+
+def _stalled_rules(tmp_path: pathlib.Path, *, accepts: bool) -> list[tuple[object, object]]:
+    """Replay the trace's passes from when PR #3374 broke the rule until it was named; the stalls named."""
+    arming = _ReviewPass()
+    arming.gateway = _Labels(accepts=accepts)
+    snapshot = {"number": "3374", "head_sha": HEAD, "branch": "devorg/3360-ci", "checks": "SUCCESS"}
+    named: list[tuple[object, object]] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        del event
+        named.append((payload["rule"], payload["subject"]))
+
+    for instant in (BROKEN_SINCE, BROKEN_SINCE + timedelta(minutes=3), STALLED_AT):
+        # the gate refuses for the review, not for needs:human: the owner took the label off
+        arming.run_review_pass()
+        snapshots = mark_awaited([snapshot], arming.state.review_asked)
+        watch.tend(watch.broken_rules(snapshots, now=instant), instant, NO_REVIEW, record, tmp_path / "s")
+    return named
+
+
+def test_the_replayed_trace_no_longer_names_a_pr_the_owner_was_told_waits_for_a_review(
+    tmp_path: pathlib.Path,
+) -> None:
+    """PR #3374 was labelled and its owner let the label go, so the wait is known (issue #3400)."""
+    assert (watch.GREEN_NOT_ARMED, "PR #3374") not in _stalled_rules(tmp_path, accepts=True)
+
+
+def test_a_review_wait_nobody_was_told_of_is_still_named(tmp_path: pathlib.Path) -> None:
+    """When the label could not go on, nobody knows the PR waits, so the rule keeps its bite."""
+    assert (watch.GREEN_NOT_ARMED, "PR #3374") in _stalled_rules(tmp_path, accepts=False)
