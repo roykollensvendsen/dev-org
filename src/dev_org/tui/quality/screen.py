@@ -56,11 +56,13 @@ PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_coupling.VIEW: lambda _doc: quality_coupling.columns(),
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
     quality_trend.VIEW: lambda _doc: [],
+    quality_layers.SUBLEVELS: lambda _doc: quality_layers.sublevel_columns(),
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
     quality_coupling.VIEW: quality_coupling.rows,
     quality_coverage.VIEW: quality_coverage.rows,
+    quality_layers.SUBLEVELS: quality_layers.sublevel_rows,
 }
 
 #: What '?' explains per view, given the document; a view not named here explains the Summary.
@@ -69,6 +71,7 @@ EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
     quality_hotspots.VIEW: lambda _doc: quality_hotspots.EXPLAIN,
     quality_coupling.VIEW: quality_coupling.explain,
     quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
+    quality_layers.SUBLEVELS: quality_layers.sublevel_explain,
 }
 
 
@@ -160,6 +163,7 @@ class QualityTab(Vertical, can_focus=True):
         quality_coupling.VIEW,
         "Modules",
         LAYERS,
+        quality_layers.SUBLEVELS,
         quality_jobs.VIEW,
         quality_coverage.VIEW,
         quality_trend.VIEW,
@@ -232,7 +236,17 @@ class QualityTab(Vertical, can_focus=True):
         self.draw_head()
         self.draw()
         if doc and self.reader is read_quality:
+            await self._load_sublevels(doc)
             await self._load_work(doc)
+
+    async def _load_sublevels(self, doc: dict[str, Any]) -> None:
+        """The sub-levels inside the big layers, measured from the source in the background (issue #3097)."""
+        root = checkout()
+        doc["sublevels"] = (
+            [] if root is None else await asyncio.to_thread(quality_layers.read_sublevels, root)
+        )
+        if self.view == quality_layers.SUBLEVELS:
+            self.draw()
 
     async def _load_work(self, doc: dict[str, Any]) -> None:
         """Who works on each module, read last: GitHub takes seconds, and the grades must not wait."""
@@ -245,6 +259,7 @@ class QualityTab(Vertical, can_focus=True):
         titles = {
             "Modules": quality_modules.title(self.doc),
             LAYERS: quality_layers.TITLE,
+            quality_layers.SUBLEVELS: quality_layers.SUBLEVEL_TITLE,
             quality_hotspots.VIEW: quality_hotspots.TITLE,
             quality_coupling.VIEW: quality_coupling.title(self.doc),
             quality_jobs.VIEW: quality_jobs.title(self.doc),
@@ -371,6 +386,8 @@ class QualityTab(Vertical, can_focus=True):
         """The line under the view: the ratchet's state, or the system's bottleneck."""
         if self.view == quality_trend.VIEW and self.doc:
             return quality_trend.ratchet(self.doc)
+        if self.view == quality_layers.SUBLEVELS and self.doc.get("sublevels"):
+            return quality_layers.sublevel_note(self.doc)
         return (
             quality_rows.bottleneck(self.doc)
             or "No quality document kept yet: run dev-org quality in a dev-org checkout."

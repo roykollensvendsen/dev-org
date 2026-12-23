@@ -338,6 +338,18 @@ def sublevel_lines(found: dict[str, Any]) -> list[str]:
     return lines
 
 
+def inner_orders(checkout: Path, layers: tuple[str, ...]) -> list[dict[str, Any]]:
+    """The sub-levels of each of ``layers`` in a dev-org checkout, for the Quality tab (issue #3097).
+
+    Empty outside a dev-org checkout. Choosing the Python reader stays here, with the command.
+    """
+    root = checkout / "src" / "dev_org"
+    if not root.is_dir():
+        return []
+    profile = quality_profile.load(checkout)
+    return quality_sublevels.inner_orders(root, layers, adapter=PythonAdapter(), profile=profile)
+
+
 def _print_sublevels(args: argparse.Namespace) -> None:
     checkout = Path.cwd()
     root, profile, adapter = _source_root(checkout), quality_profile.load(checkout), PythonAdapter()

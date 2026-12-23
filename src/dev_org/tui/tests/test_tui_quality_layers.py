@@ -11,6 +11,8 @@ import pytest
 from rich.text import Text
 from textual.widgets import DataTable
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import sublevels as quality_sublevels
 from dev_org.tui import screens
 from dev_org.tui.quality import layers as quality_layers
 from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
@@ -187,3 +189,73 @@ def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of
     best = best_of_rounds(run, LIMIT)
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
+
+
+def _sublevel_checkout(tmp_path: Path) -> Path:
+    """A checkout whose core has two modules at the bottom, one above them, and a command over it."""
+    files = {
+        "core/left.py": "",
+        "core/right.py": "",
+        "core/merge.py": "from dev_org.core import left, right\n",
+        "commands/run.py": "from dev_org.core import merge\n",
+    }
+    for name, text in files.items():
+        path = tmp_path / "src" / "dev_org" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return tmp_path
+
+
+def test_the_sub_levels_view_lists_every_level_of_each_layer_with_its_modules(tmp_path: Path) -> None:
+    doc = {"sublevels": quality_layers.read_sublevels(_sublevel_checkout(tmp_path))}
+    rows = {key: _plain(cells) for key, cells in quality_layers.sublevel_rows(doc)}
+    assert list(rows) == ["core", "core/0", "core/1", "commands", "commands/0"]
+    assert rows["core"] == ["core", "3", "2 levels, 2 imports inside, 0 cycles"]
+    assert rows["core/0"] == ["  core 0", "2", "left (1), right (1)"]
+    assert rows["core/1"] == ["  core 1", "1", "merge (0)"]
+    assert rows["commands/0"][:2] == ["  commands 0", "1"]
+
+
+def test_the_sub_levels_view_reads_the_core_measure_and_counts_no_level_itself(tmp_path: Path) -> None:
+    checkout = _sublevel_checkout(tmp_path)
+    found = quality_sublevels.inner_orders(
+        checkout / "src" / "dev_org", quality_layers.SUBLEVEL_LAYERS, adapter=PythonAdapter()
+    )
+    assert quality_layers.read_sublevels(checkout) == found
+    # A level the measure gives is drawn as given, even one the imports would not give.
+    made_up = [{**found[0], "sublevels": [["core.merge"], ["core.left", "core.right"]]}]
+    rows = dict(quality_layers.sublevel_rows({"sublevels": made_up}))
+    assert _plain(rows["core/0"])[2] == "merge (0)"
+    assert quality_layers.read_sublevels(tmp_path / "elsewhere") == []
+
+
+def test_the_sub_levels_view_follows_layers_in_the_tab_and_explains_itself() -> None:
+    doc = {
+        **DOC,
+        "sublevels": [{"layer": "core", "sublevels": [["core.a"]], "users": {}, "edges": 0, "cycles": []}],
+    }
+
+    async def reader() -> dict[str, Any]:
+        return doc
+
+    async def run() -> None:
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 45)) as pilot:
+            view.speed = 0
+            await _open_layers(pilot, view)
+            await pilot.press(*["right"] * QualityTab.BUILT.index(LAYERS))
+            await pilot.pause()
+            tab = view.screen.query_one(QualityTab)
+            assert tab.view == LAYERS
+            await pilot.press("right")  # the draft's order: Sub-levels right after Layers & cycles
+            await pilot.pause()
+            assert tab.view == quality_layers.SUBLEVELS
+            assert tab.keys == ["core", "core/0"]
+            assert "1 levels by their imports" in str(tab.why)
+            await pilot.press("question_mark")
+            await pilot.pause()
+            assert isinstance(view.screen, Explain)
+            assert view.screen.view == quality_layers.SUBLEVELS
+
+    asyncio.run(run())

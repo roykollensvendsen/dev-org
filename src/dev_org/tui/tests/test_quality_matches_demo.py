@@ -31,10 +31,11 @@ import tempfile
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from rich.text import Text
 from textual.widgets import DataTable, TabbedContent
 
 from dev_org.tui import screens
-from dev_org.tui.quality import coupling, hotspots
+from dev_org.tui.quality import coupling, hotspots, layers
 from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests import number_columns, shots
 from dev_org.tui.tests.test_top_matches_demo import CELL
@@ -311,6 +312,54 @@ def test_the_coupling_hotspots_have_the_drafts_colours_and_help(draft: ModuleTyp
     said = [pair for pair in draft.qd.VIEW_HELP["coupling"] if pair[0] != "work"]
     assert [pair for pair in said if pair not in coupling.COLUMN_HELP] == []
     assert {label for label, _ in coupling.COLUMNS[1:]} <= {name for name, _ in coupling.COLUMN_HELP}
+
+
+def _sublevels_document() -> dict[str, Any]:
+    """The draft's sub-levels as the core measure gives them, each level's modules in the opposite order."""
+    drawn = json.loads(DRAFT_MEASURED.read_text())
+    found = [
+        {
+            "layer": s["layer"],
+            "sublevels": [list(reversed(lv["modules"])) for lv in s["levels"]],
+            "users": {m: n for lv in s["levels"] for m, n in lv["users"].items()},
+            "edges": s["edges"],
+            "cycles": s["cycles"],
+        }
+        for s in drawn["sublevels"]
+    ]
+    return {"sublevels": found, "system": drawn["system"]}
+
+
+def _sublevel_table(screen: list[str]) -> list[str]:
+    """A Sub-levels screen's header and rows, cut to the table: no frame and no scroll bar."""
+    top = next(i for i, line in enumerate(screen) if "layer / level" in line)
+    left = screen[top].index("layer / level")
+    lines = [
+        line[left : left + sum(w for _, w in layers.SUBLEVEL_COLUMNS) + 4].rstrip() for line in screen[top:]
+    ]
+    names = [s["layer"] for s in _sublevels_document()["sublevels"]]
+    return [lines[0], *(line for line in lines[1:] if line.split()[:1] and line.split()[0] in names)]
+
+
+def test_the_sub_levels_screenshot_reads_as_the_approved_drafts(draft: ModuleType) -> None:
+    demo = _sublevel_table(asyncio.run(_draft_view(draft, "sublevels")))
+    real = _sublevel_table(asyncio.run(_real_view("sublevels", _sublevels_document(), layers.SUBLEVELS)))
+    assert len(demo) > 10
+    assert differences("sublevels", demo, real) == []
+    assert any("core 0" in line for line in real)
+    assert any(line.startswith("service") for line in real)
+
+
+def test_the_sub_levels_have_the_drafts_columns_colours_and_help(draft: ModuleType) -> None:
+    grid = draft.sublevels(json.loads(DRAFT_MEASURED.read_text()))
+    want = [[(Text(c) if isinstance(c, str) else c) for c in row] for row in grid.rows]
+    got = [cells for _, cells in layers.sublevel_rows(_sublevels_document())]
+    assert [[(c.plain, str(c.style)) for c in row] for row in got] == [
+        [(c.plain, str(c.style)) for c in row] for row in want
+    ]
+    assert [(label, width) for label, width, _ in grid.columns] == list(layers.SUBLEVEL_COLUMNS)
+    assert list(draft.qd.VIEW_HELP["sublevels"]) == list(layers.SUBLEVEL_HELP)
+    assert grid.title == layers.SUBLEVEL_TITLE
 
 
 def _hotspots_document() -> dict[str, Any]:

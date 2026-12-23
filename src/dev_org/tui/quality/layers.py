@@ -6,16 +6,24 @@ layer gets a number by its level, from the bottom up; its row names it in
 full and the columns carry only the number, so no short name is made up.
 Lines part the levels both ways and cross in ``┼``. The ``?`` dialog's notes
 name the cycles, the imports up, the clear SDP breaks and the zone of pain.
+Its Sub-levels view lists the natural levels inside core, commands and
+service, as the core's sub-level measure finds them (issue #3097).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from rich.console import Group
 from rich.table import Table
 from rich.text import Text
+
+from dev_org.commands import quality as quality_command
+from dev_org.tui.quality import rows as quality_rows
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 TITLE = "Imports from a layer (row) into another (column, by the row's number). Red: points up the layers."
 #: The level column, and a layer column: an import count, or the group's "level n" above it.
@@ -216,3 +224,76 @@ def notes(doc: dict[str, Any]) -> Group:
         " A count is the imports from the row's layer into the column's: green points down, red up.",
     )
     return Group(read, Text(""), table)
+
+
+#: The Sub-levels view: the natural levels inside a big layer (issue #3097), drawn as the
+#: approved draft ``docs/design/tui-demo/quality_draft.py`` draws its view of that name.
+SUBLEVELS = "Sub-levels"
+SUBLEVEL_TITLE = "Inside a layer: each module one level above the highest it imports there"
+#: The layers whose inner order the view shows, in the draft's order.
+SUBLEVEL_LAYERS = ("core", "commands", "service")
+SUBLEVEL_COLUMNS = (("layer / level", 14), ("modules", 7), ("most used there (users)", 90))
+#: How many modules a level names before it counts the rest.
+SHOWN = 6
+SUBLEVEL_HELP = (
+    ("level", "0 imports nothing else in the layer; each other module sits one above the highest it imports"),
+    ("users", "how many modules in the same layer import it"),
+)
+
+
+def read_sublevels(checkout: Path) -> list[dict[str, Any]]:
+    """The inner order of each of ``SUBLEVEL_LAYERS``, as the core's measure finds it (issue #3006)."""
+    return quality_command.inner_orders(checkout, SUBLEVEL_LAYERS)
+
+
+def sublevel_columns() -> list[tuple[Text, int]]:
+    """The view's headers and widths; the module count is right-aligned."""
+    return [
+        (Text(label, justify="right" if label == "modules" else "left"), width)
+        for label, width in SUBLEVEL_COLUMNS
+    ]
+
+
+def _level_row(layer: str, level: int, modules: list[str], users: dict[str, int]) -> list[Text]:
+    """One sub-level: its name, how many modules, and the most used of them with their users."""
+    ranked = sorted(modules, key=lambda m: (-users.get(m, 0), m))
+    shown = ", ".join(f"{m.split('.', 1)[-1]} ({users.get(m, 0)})" for m in ranked[:SHOWN])
+    more = f"  +{len(ranked) - SHOWN}" if len(ranked) > SHOWN else ""
+    return [Text(f"  {layer} {level}"), Text(str(len(modules)), justify="right"), Text(shown + more)]
+
+
+def sublevel_rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
+    """Each measured layer's line, then its sub-levels from the bottom up."""
+    out: list[tuple[str, list[Text]]] = []
+    for found in doc.get("sublevels", []):
+        layer, levels = found["layer"], found["sublevels"]
+        summary = f"{len(levels)} levels, {found['edges']} imports inside, {len(found['cycles'])} cycles"
+        count = Text(str(sum(len(m) for m in levels)), style="bold", justify="right")
+        out.append((layer, [Text(layer, style="bold"), count, Text(summary, style="dim")]))
+        out += [
+            (f"{layer}/{i}", _level_row(layer, i, modules, found["users"]))
+            for i, modules in enumerate(levels)
+        ]
+    return out
+
+
+def sublevel_note(doc: dict[str, Any]) -> Text:
+    """The core's levels in words, and that a level is not yet a rule."""
+    core = next((f for f in doc.get("sublevels", []) if f["layer"] == "core"), None)
+    if not core or not core["sublevels"]:
+        return Text("")
+    levels = core["sublevels"]
+    widest = max(range(len(levels)), key=lambda i: len(levels[i]))
+    return Text(
+        f"core: {sum(len(m) for m in levels)} modules fall in {len(levels)} levels by their imports; "
+        f"the widest is level {widest} with {len(levels[widest])}. A level is not yet a rule:\n"
+        "issue #3006 compares these with the module map's order and lists every import against it.",
+        style="dim",
+    )
+
+
+def sublevel_explain(doc: dict[str, Any]) -> Group:
+    """What '?' shows on the Sub-levels view: the words, then the core's levels in words."""
+    return Group(
+        quality_rows.labelled("The columns, left to right", SUBLEVEL_HELP), Text(""), sublevel_note(doc)
+    )
