@@ -16,11 +16,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli, service, settings
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import approve as approve_command
 from dev_org.commands import evidence_split
 from dev_org.commands import iteration as iteration_module
 from dev_org.core import board_front
+from dev_org.core.quality import measure as quality
 from dev_org.gateway.local import LocalBoard
 
 if TYPE_CHECKING:
@@ -61,6 +63,19 @@ def local_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 def test_the_board_commands_import_nothing_from_the_gateway(name: str) -> None:
     imported = _imports(SRC / "commands" / name)
     assert not [module for module in imported if module.startswith("dev_org.gateway")]
+
+
+def test_the_quality_measure_counts_no_shortcut_in_the_board_commands(tmp_path: Path) -> None:
+    root = tmp_path / "dev_org"
+    for name in ("__init__.py", "service.py", "commands/__init__.py", *(f"commands/{n}" for n in COMMANDS)):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text((SRC / name).read_text())
+    for stub in ("gateway/__init__.py", "gateway/github/__init__.py", "gateway/local.py"):
+        (root / stub).parent.mkdir(parents=True, exist_ok=True)
+        (root / stub).write_text("")
+    modules = {m["module"]: m for m in quality.measure(root, None, adapter=PythonAdapter())["modules"]}
+    for name in COMMANDS:
+        assert modules[f"commands.{name.removesuffix('.py')}"]["shortcut_lines"] == []
 
 
 def test_the_iteration_report_reads_a_local_board_milestone(
