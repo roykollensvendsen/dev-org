@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core import draft_promote
+from dev_org.core.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -66,12 +67,40 @@ def _green(snapshot: Mapping[str, object]) -> bool:
     return False
 
 
-def unchanged_green_drafts(snapshots: Sequence[Mapping[str, object]], now: datetime) -> list[str]:
-    """Each green draft whose last commit is older than :data:`UNCHANGED_LIMIT`, as ``PR #N``."""
+def running_issues(lanes: Sequence[Mapping[str, object]]) -> frozenset[str]:
+    """The issues with an attempt the lanes record as running."""
+    return frozenset(
+        str(lane.get("issue"))
+        for lane in lanes
+        if str(lane.get("state") or lane.get("status") or "").lower() == "running"
+    )
+
+
+def _left_for_delivery(snapshot: Mapping[str, object], running: frozenset[str]) -> bool:
+    """Whether a partial draft's delivery still runs, so the merge pass leaves it (issue #3258).
+
+    On 23 Dec PR #3252 was named as unchanged by the pass that left it for its
+    running delivery inside the stale bound; the release backstop owns it then.
+    """
+    raw = snapshot.get("labels")
+    labels = {str(label).lower() for label in raw} if isinstance(raw, list | tuple) else set()
+    issue = issue_number_from_branch(str(snapshot.get("branch") or ""))
+    return "partial" in labels and issue in running
+
+
+def unchanged_green_drafts(
+    snapshots: Sequence[Mapping[str, object]], now: datetime, running: frozenset[str] = frozenset()
+) -> list[str]:
+    """Each green draft whose last commit is older than :data:`UNCHANGED_LIMIT`, as ``PR #N``.
+
+    A partial draft whose issue is in ``running`` is left for its delivery and not named.
+    """
     found: list[str] = []
     for snap in snapshots:
         draft = snap.get("draft") or snap.get("isDraft")
-        if draft and _green(snap) and is_stale(last_commit_at(dict(snap)), now, UNCHANGED_LIMIT):
+        if not draft or not _green(snap) or _left_for_delivery(snap, running):
+            continue
+        if is_stale(last_commit_at(dict(snap)), now, UNCHANGED_LIMIT):
             found.append(f"PR #{snap.get('number') or snap.get('pr')}")
     return found
 
@@ -129,6 +158,7 @@ __all__ = [
     "is_stale",
     "last_commit_at",
     "move_on",
+    "running_issues",
     "unchanged_green_drafts",
     "without_released",
 ]

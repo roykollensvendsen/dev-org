@@ -335,7 +335,8 @@ def _rule_conflict_left(facts: PassFacts) -> list[Broken]:
 
 def _rule_green_drafts(facts: PassFacts) -> list[Broken]:
     """Green drafts left unchanged too long (issue #1640)."""
-    unchanged = green_draft.unchanged_green_drafts(facts.snapshots, facts.now)
+    running = green_draft.running_issues(facts.lanes)
+    unchanged = green_draft.unchanged_green_drafts(facts.snapshots, facts.now, running)
     return [Broken(green_draft.GREEN_DRAFT_UNCHANGED, pr) for pr in unchanged]
 
 
