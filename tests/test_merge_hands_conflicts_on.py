@@ -99,3 +99,24 @@ def test_the_pass_names_the_pr_and_its_step_not_could_not_update() -> None:
     assert "could not update" not in decision.reason
     assert "#1374" in decision.reason
     assert "its engine" in decision.reason
+
+
+def test_the_replayed_pr_3255_stall_hands_the_same_head_to_its_engine_again() -> None:
+    """Issue #3271: PR #3255 sat an hour with its engine on one head, only counted."""
+    from datetime import UTC, datetime, timedelta
+
+    gateway = _ConflictGateway(resolves=False)
+    service = _service(gateway)
+    pr = _pr(number="3255", head_sha="abc3255")
+    clock = [datetime(2026, 12, 23, 6, 1, tzinfo=UTC)]
+    service._now = lambda: clock[0]  # type: ignore[method-assign]
+
+    first = service._place_refused(pr)
+    clock[0] += timedelta(minutes=5)
+    inside = service._place_refused(pr)
+    clock[0] += timedelta(minutes=55)
+    after_hour = service._place_refused(pr)
+
+    assert (first, inside) == ("its engine", "its engine earlier, on this same head")
+    assert after_hour == "its engine"
+    assert [number for number, _hunks in gateway.returned] == ["3255", "3255"]
