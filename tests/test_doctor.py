@@ -88,6 +88,30 @@ def test_no_file_of_the_doctor_names_the_whole_store() -> None:
             assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
 
 
+#: The adapter layers a command reaches only through a core door (epic #3322).
+ADAPTER_LAYERS = (
+    "dev_org.machines",
+    "dev_org.gateway",
+    "dev_org.agents",
+    "dev_org.providers",
+    "dev_org.runtime",
+)
+
+
+def _imported(path: pathlib.Path) -> list[str]:
+    """Every module a file imports from, by its full name."""
+    nodes = list(ast.walk(ast.parse(path.read_text(encoding="utf-8"))))
+    names = [alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names]
+    return names + [node.module for node in nodes if isinstance(node, ast.ImportFrom) and node.module]
+
+
+def test_no_file_of_the_doctor_imports_an_adapter_layer() -> None:
+    """The doctor reaches machine facts through the core's door, never an adapter (issue #3520)."""
+    for path in _doctor_files():
+        reached = [name for name in _imported(path) if name.startswith(ADAPTER_LAYERS)]
+        assert reached == [], path.name
+
+
 def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_path: pathlib.Path) -> None:
     """The ``whole_store`` list of ``dev-org quality --json``, over the doctor's files (issue #3467)."""
     root = pathlib.Path(str(dev_org.__file__)).parent
