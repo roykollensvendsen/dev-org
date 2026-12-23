@@ -6,7 +6,7 @@ Rust crate names them with ``use crate::...``, ``use super::...``,
 ``use self::...`` and ``mod name;`` lines. This module turns those into
 dotted names such as ``a.b.C``, each with the line it stands on. Imports from
 other crates and ``std`` are left out, and so is everything under
-``#[cfg(test)]``. Nothing in the measure calls it yet (epic #3152).
+``#[cfg(test)]``. The Rust adapter reads every file's imports with it (issue #3257).
 """
 
 from __future__ import annotations

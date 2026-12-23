@@ -75,7 +75,7 @@ def test_the_adapter_reads_the_crate_into_the_counts_made_by_hand(tmp_path: Path
     # 1 + for + if + && + || + loop + ? + two match arms; the words in the string do not count.
     assert (total.name, total.lines, total.complexity) == ("total", 17, 9)
     assert (total.arguments, total.flag_arguments) == (2, 1)
-    assert lib.imports == ("shapes.Circle", "shapes.Shape")
+    assert lib.imports == ("shapes", "shapes.Circle", "shapes.Shape")
     shapes = RustAdapter().read(root, root / "src/shapes.rs")
     assert shapes.classes == (ClassFacts("Shape", abstract=True), ClassFacts("Circle", abstract=False))
     assert [(f.name, f.lines, f.complexity) for f in shapes.functions or ()] == [("area", 3, 1)]
