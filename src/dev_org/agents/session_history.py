@@ -40,7 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from dev_org.agents.redaction import redact, redact_strict
+from dev_org.redaction import redact, redact_strict
 
 if TYPE_CHECKING:
     from dev_org.agents.session_store import SessionReads

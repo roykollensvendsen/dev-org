@@ -18,7 +18,6 @@ from datetime import UTC, datetime
 
 from dev_org import service
 from dev_org.agents import session_history, session_store
-from dev_org.agents.redaction import redact
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
@@ -26,6 +25,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
+from dev_org.redaction import redact
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 

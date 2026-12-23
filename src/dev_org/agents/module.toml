@@ -17,6 +17,7 @@ uses = [
     "dev_org.providers.contracts",
     "dev_org.providers.sandbox_io",
     "dev_org.providers.trajrl",
+    "dev_org.redaction",
     "dev_org.state.forms",
     "dev_org.state.models",
 ]
