@@ -50,6 +50,10 @@ class Host(GitHubMainWatchMixin):
             self.closed.append(path)
         return {"workflow_runs": self.runs}
 
+    def main_run_logs(self, run_id: str) -> list[str]:
+        del run_id
+        return []
+
     def _api_list(self, method: str, path: str, *, body: object = None) -> list[dict[str, object]]:
         del method, body
         return [{"number": 3334, "title": "Main is red: checks"}] if "/issues?" in path else []

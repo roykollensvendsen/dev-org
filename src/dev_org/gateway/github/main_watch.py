@@ -69,7 +69,7 @@ class GitHubMainWatchMixin:
         def _graphql(self, query: str, variables: dict[str, object] | None = None) -> JSON: ...
 
     def main_runs(self) -> list[MainRun]:
-        """The recent finished runs of the checks workflow on main; failing test ids are not parsed yet."""
+        """The recent finished runs of the checks workflow on main; a failed one names only its workflow."""
         data = self._api(
             "GET",
             f"/repos/{self.repo}/actions/workflows/{CHECKS_WORKFLOW}/runs"

@@ -81,6 +81,10 @@ class WatchHost(GitHubMainWatchMixin):
             return {"number": 1400}
         return {"workflow_runs": self.runs}
 
+    def main_run_logs(self, run_id: str) -> list[str]:
+        del run_id
+        return []
+
     def _api_list(self, method: str, path: str, *, body: object = None) -> list[dict[str, object]]:
         assert (method, body) == ("GET", None)
         return self.open_issues if "/issues?" in path else []
