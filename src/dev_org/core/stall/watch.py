@@ -265,8 +265,10 @@ def _unfinished(snapshot: Mapping[str, object]) -> Broken | None:
     """A ready PR nobody holds whose required checks have not all finished, naming those checks.
 
     When the checks could not be read, what is remembered of the PR is kept as it is.
+    A PR in conflict with main never starts its checks, so the conflict rule names it
+    instead (issue #3544: PR #3533 waited 61 minutes for checks that could not run).
     """
-    if _is_draft(snapshot) or _held(snapshot):
+    if _is_draft(snapshot) or _held(snapshot) or _conflicted(snapshot):
         return None
     if snapshot.get("checks_unread"):
         return Broken(CHECKS_UNFINISHED, _pr(snapshot), unread=True)
