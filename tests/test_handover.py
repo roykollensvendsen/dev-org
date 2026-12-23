@@ -25,8 +25,6 @@ import pytest
 
 from dev_org.agents.protocol import Capabilities
 from dev_org.core import HandoverError, HandoverService, TaskLifecycle
-from dev_org.gateway.service import GatewayService
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.messages import Message, MessageInbox
 from dev_org.state.models import Attempt, Checkpoint, Task
 from dev_org.state.store import InMemoryStore
@@ -38,6 +36,7 @@ class FakeEngine:
     def __init__(self, name: str) -> None:
         self.name = name
         self.handovers: list[tuple[str, str]] = []  # (attempt_id, next_action)
+        self.code_references: list[str | None] = []
         self.started: list[str] = []
 
     def report_capabilities(self) -> Capabilities:
@@ -61,38 +60,10 @@ class FakeEngine:
 
     def continue_or_hand_over(self, attempt: Attempt, checkpoint: Checkpoint) -> None:
         self.handovers.append((attempt.id, checkpoint.next_action or ""))
+        self.code_references.append(checkpoint.code_reference)
 
     def deliver_result(self, attempt: Attempt) -> None:
         del attempt
-
-
-class FakeBoard:
-    def fetch_changes(self) -> list[dict[str, object]]:
-        return []
-
-    def read_issue(self, external_id: str) -> dict[str, object]:
-        del external_id
-        return {}
-
-    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
-        del external_id, fields
-
-
-class FakeGit:
-    def __init__(self) -> None:
-        self.prs: dict[str, str] = {"devorg-t-1-fix": "PR-7"}
-
-    def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
-        del base, commit_message
-        return branch
-
-    def open_pr(self, *, branch: str, title: str, body: str, draft: bool, labels: tuple[str, ...]) -> str:
-        del branch, title, body, draft, labels
-        return "PR-7"
-
-    def find_pr(self, *, branch: str) -> str | None:
-        del branch
-        return "PR-7"
 
 
 def make_task() -> Task:
@@ -116,7 +87,7 @@ def make_checkpoint(*, complete: bool = True) -> Checkpoint:
     )
 
 
-def make_rig() -> tuple[HandoverService, TaskLifecycle, InMemoryStore, FakeEngine, FakeGit, Task]:
+def make_rig() -> tuple[HandoverService, TaskLifecycle, InMemoryStore, FakeEngine, Task]:
     store = InMemoryStore()
     lifecycle = TaskLifecycle(store, lambda: datetime(2026, 11, 27, 9, 0, tzinfo=UTC))
     task = make_task()
@@ -124,23 +95,15 @@ def make_rig() -> tuple[HandoverService, TaskLifecycle, InMemoryStore, FakeEngin
     lifecycle.dispatch(task)
     # A18: the issue has secured code and waits on CI before the handover.
     lifecycle.wait(task, wait_condition="ci:sha:checks", next_action="merge the PR")
-    policy = PolicyEngine(
-        version="1.0",
-        rules=[
-            Rule(CREATE_PR, "allow", roles=frozenset({"worker"}), reason="opening a PR is in the mandate")
-        ],
-    )
-    git = FakeGit()
-    gateway = GatewayService(board=FakeBoard(), git=git, policy=policy, ownership=lambda: True)
-    service = HandoverService(lifecycle=lifecycle, gateway=gateway, store=store)
-    return service, lifecycle, store, FakeEngine("codex"), git, task
+    service = HandoverService(lifecycle=lifecycle, store=store)
+    return service, lifecycle, store, FakeEngine("codex"), task
 
 
 # 1. Complete handover (A18) ---------------------------------------------
 
 
 def test_a_complete_checkpoint_is_handed_over_to_the_new_engine():
-    service, _, store, engine, _, task = make_rig()
+    service, _, store, engine, task = make_rig()
     checkpoint = make_checkpoint()
 
     new_attempt_id = service.hand_over(task=task, checkpoint=checkpoint, engine=engine, engine_name="codex")
@@ -156,7 +119,7 @@ def test_a_complete_checkpoint_is_handed_over_to_the_new_engine():
 
 
 def test_an_incomplete_checkpoint_is_refused():
-    service, _, _, engine, _, task = make_rig()
+    service, _, _, engine, task = make_rig()
     with pytest.raises(HandoverError, match="incomplete"):
         service.hand_over(
             task=task, checkpoint=make_checkpoint(complete=False), engine=engine, engine_name="codex"
@@ -167,19 +130,19 @@ def test_an_incomplete_checkpoint_is_refused():
 
 
 def test_the_existing_pr_is_preserved_and_no_second_publish_happens():
-    service, _, _, engine, git, task = make_rig()
+    service, _, _, engine, task = make_rig()
     checkpoint = make_checkpoint()
 
     service.hand_over(task=task, checkpoint=checkpoint, engine=engine, engine_name="codex")
 
-    # The engine change alone ordered no build: the same PR still exists,
-    # and the gateway would re-find it rather than publish again (A36).
-    assert git.prs == {"devorg-t-1-fix": "PR-7"}
-    assert len(git.prs) == 1
+    # The engine change alone ordered no build: the new engine continues on
+    # the branch the PR was opened from, and starts no work afresh.
+    assert engine.code_references == ["devorg-t-1-fix@abc123"]
+    assert engine.started == []
 
 
 def test_a_duplicate_handover_is_one_logical_continuation():
-    service, _, store, engine, _, task = make_rig()
+    service, _, store, engine, task = make_rig()
     checkpoint = make_checkpoint()
 
     service.hand_over(task=task, checkpoint=checkpoint, engine=engine, engine_name="codex")

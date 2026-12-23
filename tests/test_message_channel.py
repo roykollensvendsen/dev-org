@@ -16,8 +16,6 @@ from dev_org.agents.protocol import Capabilities
 from dev_org.core.handover import HandoverService
 from dev_org.core.lifecycle import TaskLifecycle
 from dev_org.core.message_channel import MessageChannel
-from dev_org.gateway.service import GatewayService
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
 from dev_org.state.messages import MessageInbox
 from dev_org.state.models import Attempt, Checkpoint, Task
 from dev_org.state.store import InMemoryStore
@@ -99,41 +97,8 @@ def _handover_rig() -> tuple[HandoverService, TaskLifecycle, InMemoryStore, Fake
     store.save_task(task)
     lifecycle.dispatch(task)
     lifecycle.wait(task, wait_condition="ci:sha:checks", next_action="merge the PR")
-    policy = PolicyEngine(
-        version="1.0",
-        rules=[
-            Rule(CREATE_PR, "allow", roles=frozenset({"worker"}), reason="opening a PR is in the mandate")
-        ],
-    )
-    git = _FakeGit()
-    gateway = GatewayService(board=_FakeBoard(), git=git, policy=policy, ownership=lambda: True)
-    service = HandoverService(lifecycle=lifecycle, gateway=gateway, store=store)
+    service = HandoverService(lifecycle=lifecycle, store=store)
     return service, lifecycle, store, FakeEngine(), task
-
-
-class _FakeBoard:
-    """A board double for the handover path."""
-
-    def open_pr(self, **kwargs: object) -> int:
-        """A PR number for any open_pr call."""
-        del kwargs
-        return 1
-
-    def current_user(self) -> str:
-        """A stable user name."""
-        return "test"
-
-
-class _FakeGit:
-    """A git double for the handover path."""
-
-    def branch(self, task_id: str) -> str:
-        """A stable branch per task."""
-        return f"devorg-{task_id}-fix"
-
-    def push(self, branch: str) -> None:
-        """Pushing always succeeds."""
-        del branch
 
 
 def test_a_question_lands_on_the_task_event_log() -> None:
