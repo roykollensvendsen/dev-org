@@ -54,6 +54,15 @@ def results_from_output(text: str) -> dict[str, str]:
     return results
 
 
+def is_rust_project(folder: pathlib.Path) -> bool:
+    """Whether ``folder`` holds a Rust project: a ``Cargo.toml`` at its root and no ``pyproject.toml``.
+
+    The one place the project's language is chosen (issue #3205): the engine's
+    brief and the evidence reader both ask it.
+    """
+    return (folder / "Cargo.toml").is_file() and not (folder / "pyproject.toml").is_file()
+
+
 def read_cargo_results(work_dir: pathlib.Path) -> dict[str, str] | None:
     """Each test's result from the cargo output the checks kept, or None when there is none."""
     try:

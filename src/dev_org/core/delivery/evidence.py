@@ -16,7 +16,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.cargo_results import read_cargo_results
+from dev_org.core.cargo_results import is_rust_project, read_cargo_results
 from dev_org.core.delivery.engine_report import EngineReport, parse_engine_report, unread_record
 from dev_org.core.doc_criteria import branch_file_reader, with_doc_evidence
 from dev_org.core.junit_results import junit_result_for, results_by_name
@@ -139,9 +139,11 @@ def read_junit_results(work_dir: pathlib.Path) -> dict[str, str] | None:
     dev-org reads it itself, never the engine's word; no readable tests is None.
     When the checks left no such file, the text a cargo check printed is
     read instead, so a Rust project's tests are evidence too (issue #3171).
+    A Rust project always reads the cargo output, the same choice its brief
+    makes (issue #3205).
     """
     note = work_dir / ".devorg" / "junit.xml"
-    if not note.exists():
+    if is_rust_project(work_dir) or not note.exists():
         return read_cargo_results(work_dir)
     try:
         tree = ET.fromstring(note.read_text(encoding="utf-8"))  # noqa: S314 - the checks wrote this file
