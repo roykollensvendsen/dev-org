@@ -29,8 +29,6 @@ if TYPE_CHECKING:
     from dev_org.gateway.github import GitHubAdapter
 
 MODULE_MAP = Path("docs/design/module-map.md")
-#: Where the quality document's function paths start from in the repository.
-SOURCE_ROOT = "src/dev_org"
 
 
 def refilling(
@@ -91,15 +89,19 @@ def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
     rows = {str(row["module"]): row for row in doc.get("modules", [])}
     changes = {name: int(row.get("changes") or 0) for name, row in rows.items()}
     ranked = quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
-    return [Hotspot(str(h["module"]), _complex_functions(rows[h["module"]])) for h in ranked]
+    root = quality_groom.source_root(doc)
+    return [Hotspot(str(h["module"]), _complex_functions(rows[h["module"]], root)) for h in ranked]
 
 
-def _complex_functions(row: dict[str, Any]) -> tuple[tuple[str, str, int], ...]:
-    """Each ``path:function`` over complexity 10 split into its repository path, name and complexity."""
+def _complex_functions(row: dict[str, Any], root: str) -> tuple[tuple[str, str, int], ...]:
+    """Each ``path:function`` over complexity 10 split into its repository path, name and complexity.
+
+    ``root`` is where the measured paths start: ``src/dev_org`` for Python, the crate's ``src`` for Rust.
+    """
     found = []
     for entry in (row.get("complex") or {}).get("over_10", []):
         path, _, name = str(entry["function"]).rpartition(":")
-        found.append((f"{SOURCE_ROOT}/{path}", name, int(entry["complexity"])))
+        found.append((f"{root}/{path}", name, int(entry["complexity"])))
     return tuple(found)
 
 

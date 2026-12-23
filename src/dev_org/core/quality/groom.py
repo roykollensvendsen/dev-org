@@ -215,6 +215,17 @@ def hotspot_scores(doc: Mapping[str, Any], changes: Mapping[str, int]) -> dict[s
     return {row["module"]: finding_count(row) * max(changes.get(row["module"], 0), 1) for row in rows}
 
 
+#: Where a document's file paths start in the repository, by the adapter that measured it (issue #3281).
+#: The Rust adapter measures the crate's ``src`` folder; a document without a known adapter is Python's.
+_SOURCE_ROOTS = {"rust": "src"}
+PYTHON_SOURCE_ROOT = "src/dev_org"
+
+
+def source_root(doc: Mapping[str, Any]) -> str:
+    """The repository folder the document's ``path:function`` entries are relative to."""
+    return _SOURCE_ROOTS.get(str(doc.get("adapter") or ""), PYTHON_SOURCE_ROOT)
+
+
 def hotspots(
     doc: Mapping[str, Any],
     changes: Mapping[str, int],
