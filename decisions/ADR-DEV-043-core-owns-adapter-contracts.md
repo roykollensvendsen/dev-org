@@ -53,6 +53,8 @@ The core owns the contracts adapters fulfil. They live in
 `src/dev_org/core/adapter_contracts/`, one file per contract. The quality
 profile places that folder in `core-common`.
 
+- A contract the core calls is defined in the core, and adapters import it from
+  there.
 - An adapter may import this folder and the rest of `core-common`, and nothing
   else of the core.
 - A contract file imports only the standard library, `state` and `core-common`.
