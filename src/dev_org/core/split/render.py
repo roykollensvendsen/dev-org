@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import decisions_carried
 from dev_org.core.comments import MAX_LINE_LENGTH
-from dev_org.core.slice_parser import criteria_numbers_text
 from dev_org.core.split.proposal import (
     ANSWERED_MARKER,
     MAX_TITLE_CHARS,
@@ -27,6 +26,7 @@ from dev_org.core.split.proposal import (
     proposal_to_dict,
     split_slice_marker,
 )
+from dev_org.core.split.rewrite import criteria_numbers_text
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

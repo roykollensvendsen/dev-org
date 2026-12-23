@@ -20,7 +20,7 @@ from dev_org.commands import evidence_split
 from dev_org.core import comments, delivery, labels, merge, split, split_evidence
 from dev_org.core.board import READY_LABEL as BOARD_READY_LABEL
 from dev_org.core.board import BoardIssue, eligible, select
-from dev_org.core.slice_parser import parse_slice, rewrite_after_split
+from dev_org.core.slice_parser import parse_slice
 from dev_org.core.spec_surface import SpecRule, SpecSurface
 from dev_org.core.split import (
     PartGroup,
@@ -41,6 +41,7 @@ from dev_org.core.split import (
     split_slice_marker,
     validate_proposal,
 )
+from dev_org.core.split.rewrite import rewrite_after_split
 from dev_org.core.verdicts import CriterionEvidence, verdicts_for
 
 WHEN = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
