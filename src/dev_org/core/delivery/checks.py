@@ -91,6 +91,15 @@ def _whole_suite_time(line: str) -> int | None:
     return seconds
 
 
+def chosen_check_commands(named: tuple[str, ...], own: str) -> tuple[str, ...]:
+    """The checks a delivery runs: the ones its repository names, else dev-org's own (issue #3155).
+
+    A second project names its own, such as ``cargo test``; dev-org names none
+    and so keeps ``own``, its documented check, exactly as before.
+    """
+    return named or (own,)
+
+
 def _kill_group(group: int) -> None:
     """Kill every process left in a check's process group; gone is fine."""
     try:
