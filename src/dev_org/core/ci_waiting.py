@@ -15,8 +15,10 @@ note, and the flow / status view lists it as stuck. Every resolved result
 is both an event and an issue comment (notifier), so the outcome survives
 the engine and is visible on the board.
 
-The wait condition is durable state (section 10.1) and lives in the Store
-port, so a later PostgreSQL adapter persists it like everything else. The
+The wait condition is durable state (section 10.1). The waiter reaches it
+through :class:`CiWaitRecords`, the small contract for CI waits, their
+issues (tasks) and events, so any store that offers those few operations,
+a later PostgreSQL adapter included, persists it like everything else. The
 core chooses the *outcome* from the check state and the retry budget, and
 knows only the notifier contract for the board comment and the lifecycle
 for the task move — never how a specific board, Git, or CI system works
@@ -72,7 +74,9 @@ class CiWaitRecords(Protocol):
     """The stored records a wait uses: its condition, its task, and events.
 
     The waiter asks for these operations only, so a change to any other
-    stored record does not reach it. Every ``Store`` already offers them.
+    stored record does not reach it. This is the whole contract the waiter
+    takes: the CI wait records and the issue (task) records, plus the event
+    log. Nothing else a store offers is used here.
     """
 
     def get_wait_condition(self, task_id: str) -> CiWaitCondition | None:
@@ -105,7 +109,8 @@ def _lower_priority(priority: str) -> Priority:
 class CiWaiter:
     """Hold tasks at a CI wait condition and reconcile them cheaply.
 
-    ``store`` holds the wait conditions (durable state); ``lifecycle`` moves
+    ``store`` is a :class:`CiWaitRecords`: the CI wait and issue (task)
+    records, with the event log, and nothing more; ``lifecycle`` moves
     the task; the ``ci`` adapter reports check status. Reconciliation is
     cheap by design: it asks the adapter only about the waiting check/sha,
     read from the stored condition. ``notifier`` (when given) posts the
