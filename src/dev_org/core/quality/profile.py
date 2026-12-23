@@ -138,6 +138,25 @@ _CLEAN_SUBLEVELS = {
         ("core.board_loop",),
     ),
 }
+#: Per layer, the other layers it may import (epic #3322, issue #3326): the
+#: interfaces take the service layer and the foundation, the adapters the core's
+#: contracts and the foundation, and the core no adapter layer.
+_FOUNDATION = ("state", "support", "policy", "core-common")
+_CLEAN_PATHS = {
+    "state": ("support",),
+    "support": ("state",),
+    "policy": ("state", "support"),
+    "core-common": ("state", "support", "policy"),
+    "agents": _FOUNDATION,
+    "gateway": _FOUNDATION,
+    "machines": _FOUNDATION,
+    "core": _FOUNDATION,
+    "service": (*_FOUNDATION, "agents", "gateway", "machines", "core"),
+    "commands": ("service", *_FOUNDATION),
+    "tui": ("service", *_FOUNDATION),
+    "voice": ("service", *_FOUNDATION),
+    "api": ("service", *_FOUNDATION),
+}
 _CLEAN_LIMITS = {"big_file": 800, "long_function": 80, "complex": 10}
 _CLEAN_CUTS = {
     "complexity": (2.0, 4.0, 7.0, 12.0),
@@ -164,6 +183,8 @@ class Profile:
     split: tuple[str, ...] = ("core", "commands")
     #: Per layer, the order the module map gives its modules, bottom first (issue #3006).
     sublevels: dict[str, tuple[tuple[str, ...], ...]] = field(default_factory=lambda: dict(_CLEAN_SUBLEVELS))
+    #: Per layer, the other layers it may import; empty when the paths are not set up (issue #3326).
+    paths: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(_CLEAN_PATHS))
     limits: dict[str, int] = field(default_factory=lambda: dict(_CLEAN_LIMITS))
     cuts: dict[str, tuple[float, ...]] = field(default_factory=lambda: dict(_CLEAN_CUTS))
     overall: tuple[str, ...] = ("complexity", "coupling", "coverage", "size")
@@ -217,6 +238,9 @@ def _placement(table: dict[str, Any]) -> dict[str, Any]:
     if "layers" in table:
         changes["ranks"] = {str(k): int(v) for k, v in dict(table["layers"]).items()}
         changes["members"] = {}
+        changes["paths"] = {}
+    if "paths" in table:
+        changes["paths"] = {str(k): tuple(str(t) for t in v) for k, v in dict(table["paths"]).items()}
     if "members" in table:
         changes["members"] = {str(k): str(v) for k, v in dict(table["members"]).items()}
     return changes

@@ -27,6 +27,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.quality import paths as layer_paths
 from dev_org.core.quality import stability
 from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
@@ -386,6 +387,7 @@ def _document(
         "layers": _layers(tallies, links, place, profile),
         "system": _system(tallies, links, module_cycles, profile),
         "sdp": stability.breaks(held),
+        layer_paths.FIELD: _path_breaks(graph, place, profile),
         **_layer_imports(graph, place),
     }
 
@@ -404,6 +406,12 @@ def _upward_lines(
         return [e for f in read.get(mod, []) for e in found(f, mod, target, place.layer, rank)]
 
     return {mod: of(mod) for mod in known}
+
+
+def _path_breaks(graph: _Graph, place: _Placement, profile: Profile) -> list[dict[str, Any]] | None:
+    """The imports that break the profile's allowed paths; none when the layers came from imports."""
+    rules = profile.paths if place.ranks is profile.ranks else {}
+    return layer_paths.found(graph.edges, place.layer, rules)
 
 
 def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str, Any]]]:
