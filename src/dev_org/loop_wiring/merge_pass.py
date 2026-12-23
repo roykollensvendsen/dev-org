@@ -24,6 +24,7 @@ from dev_org import settings, workspace_wiring
 from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
+from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.pr_risk import label_names, risk_facts
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
@@ -143,6 +144,7 @@ def loop_merge_pass(
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
+        snapshots = mark_awaited(snapshots, reviews_asked(service))
         lanes = stall_facts.running_lanes(attempts, adapter)
         end_closed_attempts(lanes, sink)
         live = stall_watch.LiveFacts(
@@ -157,6 +159,11 @@ def released_drafts(service: object) -> frozenset[str]:
     """The drafts the merge service released in earlier passes; none when it keeps no state (issue #3287)."""
     released = getattr(getattr(service, "state", None), "released_drafts", None) or {}
     return frozenset(str(pr) for pr in released)
+
+
+def reviews_asked(service: object) -> dict[str, str]:
+    """The reviews earlier merge passes asked for; none when the service keeps no state (issue #3397)."""
+    return dict(getattr(getattr(service, "state", None), "review_asked", None) or {})
 
 
 def end_closed_attempts(

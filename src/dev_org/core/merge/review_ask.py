@@ -22,7 +22,7 @@ from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.risk import DEFAULT_RULES_VERSION, risk_section
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, MutableMapping
+    from collections.abc import Callable, Mapping, MutableMapping, Sequence
 
     from dev_org.core.merge import PullRequest
 
@@ -58,6 +58,23 @@ def ask_for_review(
     elif _label(gateway, pr, reason):
         mark = LABELLED
     asked[pr.number] = f"{pr.head_sha}:{mark}"
+
+
+def mark_awaited(
+    snapshots: Sequence[Mapping[str, object]], asked: Mapping[str, str]
+) -> list[dict[str, object]]:
+    """The snapshots, each marked ``review_awaited`` when this step asked for a review of its head commit.
+
+    The stall watch reads the mark, so it never blames another pull request
+    for a wait only a reviewer can end (issue #3397).
+    """
+    return [{**snap, "review_awaited": _asked_on_head(snap, asked)} for snap in snapshots]
+
+
+def _asked_on_head(snapshot: Mapping[str, object], asked: Mapping[str, str]) -> bool:
+    """Whether a review was asked for on the commit the snapshot is at."""
+    head, _, mark = asked.get(str(snapshot.get("number") or ""), "").partition(":")
+    return bool(mark) and head == str(snapshot.get("head_sha") or "")
 
 
 def lift_if_reviewed(

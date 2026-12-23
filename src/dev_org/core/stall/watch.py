@@ -180,9 +180,20 @@ def _cannot_merge(snapshot: Mapping[str, object]) -> bool:
     return _conflicted(snapshot) or _checks(snapshot) in _RED
 
 
+def _waits_for_person(snapshot: Mapping[str, object]) -> bool:
+    """Whether only a person can move the PR on, whatever stands ahead of it.
+
+    On 23 Dec PR #3374 needed a review and had none, yet the red PR #3390
+    ahead of it was blamed (issue #3397). A PR dev-org did not open is never
+    merged by the gate, so it waits for its author.
+    """
+    asked = snapshot.get("review_awaited") or snapshot.get("review_asked")
+    return bool(asked) or _persons_own(snapshot)
+
+
 def _free_green(snapshot: Mapping[str, object]) -> bool:
-    """Whether the PR is green and nobody holds it on purpose."""
-    return _checks(snapshot) in _GREEN and not _held(snapshot)
+    """Whether the PR is green, nobody holds it on purpose, and it waits for no person."""
+    return _checks(snapshot) in _GREEN and not _held(snapshot) and not _waits_for_person(snapshot)
 
 
 def _blocked_behind(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
