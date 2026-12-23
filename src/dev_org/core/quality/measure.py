@@ -27,6 +27,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.quality import functions as worst_functions
 from dev_org.core.quality import paths as layer_paths
 from dev_org.core.quality import shortcuts, stability
 from dev_org.core.quality import upward as upward_import
@@ -392,6 +393,7 @@ def _document(
         "system": system,
         "sdp": stability.breaks(held),
         layer_paths.FIELD: _path_breaks(graph, place, profile),
+        **worst_functions.worst(read),
         **_layer_imports(graph, place),
     }
 

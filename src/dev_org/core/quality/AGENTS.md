@@ -14,6 +14,7 @@ next, so the measure, the history and the grooming all live here.
 - `__init__.py`: names the parts and the folder's job; callers import what they need from its own file.
 - `profile.py`: the layers, ranks, limits and grade cuts a measurement reads.
 - `measure.py`: reads source facts and turns them into a quality document.
+- `functions.py`: the most complex, the longest and the widest functions, for the Complexity view.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
 - `project_store.py`: where another project's documents and history are kept, apart from dev-org's.
 - `upward.py`: lists each import that points up a layer, by file and line.
