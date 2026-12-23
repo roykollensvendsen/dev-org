@@ -26,8 +26,7 @@ from dev_org.commands import flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import FlowView
 from dev_org.core.limits import LimitsError, lanes_line
-from dev_org.machines_choice import loop_machine
-from dev_org.state import forms
+from dev_org.loop_control import machine_room
 
 if TYPE_CHECKING:
     import argparse
@@ -98,7 +97,7 @@ def _lanes() -> str:
     except LimitsError:
         loop_limits = None
     running_at_once = 2 if loop_limits is None else loop_limits.running_at_once
-    return lanes_line(loop_machine().places(forms.work_dir(), loop_limits)(), running_at_once)
+    return lanes_line(machine_room.places(loop_limits)(), running_at_once)
 
 
 def _read_since(args: argparse.Namespace, *, now: datetime) -> datetime:
