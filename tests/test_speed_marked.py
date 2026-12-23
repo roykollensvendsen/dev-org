@@ -103,3 +103,14 @@ def test_every_speed_named_test_carries_the_speed_marker() -> None:
         f"add @pytest.mark.speed to: {unmarked}, or, if it checks no wall clock, "
         "pass a fake `clock=lambda: ...` or list it in NOT_TIMED with the reason"
     )
+
+
+def test_the_view_responsiveness_skill_says_a_timed_test_carries_the_speed_marker() -> None:
+    """The skill that asks for keys "within 0.2 s" must name the marker its tests need.
+
+    PR #3217's engine followed the skill, measured `time.process_time()` as it
+    says, and left the marker off: the full suite failed on this file's guard.
+    """
+    skill = (ROOT / "skills" / "dev-org-tui-responsiveness" / "SKILL.md").read_text(encoding="utf-8")
+    assert "@pytest.mark.speed" in skill
+    assert "tests/test_speed_marked.py" in skill
