@@ -105,9 +105,9 @@ async def read_quality() -> dict[str, Any]:
     """The kept quality document of the checkout (issue #1791); empty when none is kept.
 
     Started in another project's checkout, the view shows that project's
-    document, the one ``dev-org quality`` keeps there (issue #3305). It never
-    measures: it only reads what ``dev-org quality`` already kept, so no key
-    waits on a measurement.
+    document, the one ``dev-org quality --record`` keeps (issue #3305). It never
+    measures: it only reads what is already kept, so no key waits on a
+    measurement.
     """
     other = await asyncio.to_thread(project_document, Path.cwd())
     if other is not None:
@@ -406,7 +406,7 @@ class QualityTab(Vertical, can_focus=True):
             return quality_trend.ratchet(self.doc)
         return (
             quality_rows.bottleneck(self.doc)
-            or "No quality document kept yet: run dev-org quality in a dev-org checkout."
+            or "No quality document kept yet: run dev-org quality --record in its checkout."
         )
 
     @on(DataTable.RowSelected, "#quality_t")
