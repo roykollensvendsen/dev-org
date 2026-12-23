@@ -14,6 +14,8 @@ broken past its limit, and never changes a pull request on GitHub itself.
 A green pull request whose reviewer was asked to look again waits for that
 person, so it is not named as one nobody armed (issue #3043). Neither is one
 on a branch dev-org did not open: the merge gate never arms it (issue #3122).
+Nor is a green one waiting for a person, such as for its first review, blamed
+on a blocker ahead of it (issue #3397).
 It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here

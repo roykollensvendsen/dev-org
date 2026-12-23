@@ -5,7 +5,9 @@ waited past its limit behind one that cannot merge. This relief acts on it:
 for the next merge pass the green PRs behind the blocker go first, and the
 blocker gets an in-memory hold at the end of the order, so the pass arms the
 green ones instead of spending itself on the blocker. Nothing on GitHub
-changes: no label, comment, close or push. Once the blocker can merge again
+changes: no label, comment, close or push. A green PR that waits for a person,
+such as for a missing review, is not stalled by the blocker, so the watch never
+names it here and it is not moved (issue #3397). Once the blocker can merge again
 the rule holds, the stall closes, and the blocker keeps its own place.
 """
 
