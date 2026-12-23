@@ -551,6 +551,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                 look=lambda: guarded_cycle(self._cycle_pick, self._emit),
                 look_due=self._look_due,
                 poll_s=self.upkeep_poll_s,
+                stopping=self._stopping,
             )
             started += run_upkeep_watching(self._run_upkeep, watch)
         return started
