@@ -121,6 +121,8 @@ class LiveFacts:
     now: datetime | None = None
     #: The drafts the merge state released in earlier passes (issue #3287).
     released: frozenset[str] = frozenset()
+    #: The merge pass's own question whether an issue's delivery runs (issue #3314).
+    delivery_running: Callable[[str], bool] | None = None
 
 
 def _closed_running(lane: Mapping[str, object]) -> Broken | None:
@@ -515,7 +517,8 @@ def watched_pass(
     ordered = relieved(shaped, record or _no_record)
     decision = run_once(ordered)
     reason = ci_hold.waiting_text(decision.reason, shaped)
-    still_open = green_draft.without_released(shaped, decision, live.released)
+    open_drafts = green_draft.without_released(shaped, decision, live.released)
+    still_open = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 

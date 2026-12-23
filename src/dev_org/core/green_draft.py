@@ -85,7 +85,35 @@ def _left_for_delivery(snapshot: Mapping[str, object], running: frozenset[str]) 
     raw = snapshot.get("labels")
     labels = {str(label).lower() for label in raw} if isinstance(raw, list | tuple) else set()
     issue = issue_number_from_branch(str(snapshot.get("branch") or ""))
-    return "partial" in labels and issue in running
+    return "partial" in labels and (issue in running or bool(snapshot.get(DELIVERY_HELD)))
+
+
+#: The snapshot fact that the claim folder holds a live delivery for the PR's issue (issue #3314).
+DELIVERY_HELD = "delivery_held"
+
+
+def with_held_deliveries(
+    snapshots: Sequence[Mapping[str, object]], running: Callable[[str], bool] | None
+) -> list[Mapping[str, object]]:
+    """The snapshots, each draft marked when the merge pass's own question says its delivery runs.
+
+    On 23 Dec PR #3306 was left for its delivery by the pass, which asks the
+    claim folder, while the watch read only the attempt log and named it.
+    Asking the same question makes the two agree.
+    """
+    if running is None:
+        return list(snapshots)
+    return [_held(snap, running) for snap in snapshots]
+
+
+def _held(snapshot: Mapping[str, object], running: Callable[[str], bool]) -> Mapping[str, object]:
+    """One snapshot, marked with :data:`DELIVERY_HELD` when it is a draft whose delivery runs."""
+    if not (snapshot.get("draft") or snapshot.get("isDraft")):
+        return snapshot
+    issue = issue_number_from_branch(str(snapshot.get("branch") or ""))
+    if issue is None or not running(issue):
+        return snapshot
+    return {**snapshot, DELIVERY_HELD: True}
 
 
 def unchanged_green_drafts(
@@ -154,6 +182,7 @@ def move_on(
 
 
 __all__ = [
+    "DELIVERY_HELD",
     "GREEN_DRAFT_UNCHANGED",
     "UNCHANGED_LIMIT",
     "Outcome",
@@ -162,5 +191,6 @@ __all__ = [
     "move_on",
     "running_issues",
     "unchanged_green_drafts",
+    "with_held_deliveries",
     "without_released",
 ]
