@@ -57,7 +57,8 @@ def _delivery(tmp_path: Path, head: str = "a" * 40) -> pr_shots.Delivery:
 
 def test_every_screen_is_drawn_at_120_by_35_the_same_each_time() -> None:
     pictures = _pictures()
-    assert tuple(pictures) == shots.SCREENS + tuple(f"tab-{tab}" for tab in shots_tabs.TABS)
+    tabs = tuple(f"tab-{tab}" for tab in shots_tabs.TABS)
+    assert tuple(pictures) == (*shots.SCREENS, *tabs, shots_tabs.RUST_PICTURE)
     assert shots.SIZE == (120, 35)
     for svg in pictures.values():
         rows = {float(y) for y in re.findall(r'<text [^>]*y="([0-9.]+)"', svg)}
@@ -110,7 +111,8 @@ def test_unchanged_screens_are_named_not_shown(tmp_path: Path) -> None:
         _runner({delivery.main_checkout: before, delivery.head_checkout: after}, []),
     )
     [(_, body)] = github.comments
-    assert "Unchanged: follow, moves, needs, places, tab-quality, tab-stats, tab-upkeep, versions." in body
+    tabs = "tab-quality-rust, tab-quality, tab-stats, tab-upkeep"
+    assert f"Unchanged: follow, moves, needs, places, {tabs}, versions." in body
     assert "places.svg" not in body
     assert not any("places" in path for _, path in github.files)
 
