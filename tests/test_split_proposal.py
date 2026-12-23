@@ -32,6 +32,7 @@ from dev_org.core.split import (
 from dev_org.core.split.proposal import proposal_to_dict
 from dev_org.core.split.render import render_answered_comment, render_timeout_split_note
 from dev_org.core.verdicts import CriterionVerdict
+from dev_org.state import Store
 
 LARGE_TITLE = "The orders page needs an export that also totals by customer and day"
 FOUR_BODY = """## Why
@@ -487,3 +488,12 @@ def test_timeout_split_note_text_is_pinned_for_two_and_three_parts(
     assert prose == expected
     assert json.loads(block) == proposal_to_dict(proposal)
     assert tail == "\n<!-- devorg:split -->\n"
+
+
+def test_flagging_a_large_issue_needs_only_a_split_board_double() -> None:
+    """The board double offers no record operation, and a split is still offered (issue #3511)."""
+    assert not {name for name in dir(Store) if not name.startswith("_")} & set(dir(OfferBoard))
+    board = OfferBoard(_large_issue())
+    flags = flag_split_needs(board, [_large_issue()], propose=lambda _external_id: _proposal(17))
+    assert [flag.status for flag in flags] == ["proposed"]
+    assert parse_proposal_comment(board.comments["17"][-1]) == _proposal(17)
