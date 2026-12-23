@@ -68,6 +68,10 @@ RERUN_EVENT = "ci.rerun"
 MAIN_FAILURE_EVENT = "ci.main_failure"
 FAILED_AGAIN_EVENT = "ci.failed_again"
 
+#: The events of a PR red from main, brought up to date once main is fixed, or refused (issue #3346).
+MAIN_FIXED_EVENT = "ci.main_fixed"
+REFRESH_FAILED_EVENT = "ci.main_fixed_refresh_failed"
+
 
 #: Each PR head whose failed jobs were rerun once in this process, shared by the loop's
 #: red-CI step and the merge step's sweep, so neither repeats the other's rerun (issue #3078).
@@ -134,9 +138,13 @@ class CiHandback:
     local_failures: Callable[[RedRun], Iterable[str]] | None = None
     #: The heads already rerun once, as ``(pr, head)``; the caller shares one set between steps.
     rerun_heads: set[tuple[str, str]] = field(default_factory=set)
+    #: Brings a PR red only from main up to date once main no longer fails its tests (issue #3346).
+    refresh: Callable[[RedRun], None] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
+    #: The red runs whose failures were all main's, asked about again until main is fixed.
+    _on_main: set[tuple[str, str, str, str]] = field(default_factory=set)
 
     def __call__(self, issue: BoardIssue) -> SentBack | None:
         """The hand-back for one issue's red run, or None when there is nothing to do."""
@@ -144,14 +152,14 @@ class CiHandback:
         if red is None or red.pr in self.gave_up:
             return None
         key = (red.pr, red.head_sha, red.run_id, red.attempt)
-        if key in self._handled:
+        if key in self._handled or self._waits_on_main(red, key):
             return None
         if self.unreachable is not None and unreachable(red.log):
             if self._network(red, self.unreachable) != "wait":
                 self._handled.add(key)
             return None
         if self._mains(red):
-            self._handled.add(key)
+            self._on_main.add(key)
             return None
         reran = self._reran(red)  # only a burst-limited rerun raises, so the red run is asked again
         self._handled.add(key)
@@ -168,15 +176,43 @@ class CiHandback:
             return False
         return not self._mains(red) and self._reran(red)
 
-    def _mains(self, red: RedRun) -> bool:
-        """Whether every test the red run failed also failed on main's latest run."""
+    def _waits_on_main(self, red: RedRun, key: tuple[str, str, str, str]) -> bool:
+        """Whether a run red from main still waits for main, or was brought up to date (issue #3346).
+
+        On 23 December main went red, and PR #3333 and three others failed with
+        it. Each run was judged main's once and never looked at again, so the
+        PRs stayed red after main was fixed. Once main no longer fails the
+        run's tests, ``refresh`` brings the PR up to date; without one, or when
+        it is refused, the run takes the usual path.
+        """
+        if key not in self._on_main:
+            return False
+        if self._shared_with_main(red):
+            return True
+        self._on_main.discard(key)
+        if self.refresh is None:
+            return False
+        try:
+            self.refresh(red)
+        except (RuntimeError, OSError) as error:
+            self._trace(REFRESH_FAILED_EVENT, red, reason=f"could not bring the PR up to date: {error}")
+            return False
+        self._handled.add(key)
+        self._trace(MAIN_FIXED_EVENT, red, reason="main no longer fails these tests; PR brought up to date")
+        return True
+
+    def _shared_with_main(self, red: RedRun) -> bool:
+        """Whether every test the red run failed also failed on main's latest run, without a trace."""
         tests = failing_tests(red.log)
         if self.main_failures is None or not tests:
             return False
-        on_main = set(self.main_failures())
-        if not on_main.issuperset(tests):
+        return set(self.main_failures()).issuperset(tests)
+
+    def _mains(self, red: RedRun) -> bool:
+        """Whether every test the red run failed also failed on main's latest run."""
+        if not self._shared_with_main(red):
             return False
-        names = ", ".join(tests)
+        names = ", ".join(failing_tests(red.log))
         self._trace(MAIN_FAILURE_EVENT, red, reason=f"main's failure: {names} also failed on main")
         return True
 
@@ -434,7 +470,9 @@ __all__ = [
     "FINISHED_EVENT",
     "GAVE_UP_EVENT",
     "MAIN_FAILURE_EVENT",
+    "MAIN_FIXED_EVENT",
     "MAX_TURNS",
+    "REFRESH_FAILED_EVENT",
     "RERUN_EVENT",
     "RERUN_HEADS",
     "TAIL_LINES",
