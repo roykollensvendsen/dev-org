@@ -67,6 +67,29 @@ def test_an_unresolved_conflict_goes_back_to_its_engine_with_the_hunks() -> None
     assert "module.toml" in hunks[0]
 
 
+class _NoHunksGateway(_ConflictGateway):
+    """PR #3183 on 23 Dec: the update was refused and the trial rebase read no hunk."""
+
+    def __init__(self) -> None:
+        _RefusingRebaseGateway.__init__(self, {"3183": dict(_BEHIND)}, refused={"3183"})
+        self.resolves, self.engine_takes = False, True
+        self.returned = []
+
+    def conflict_hunks(self, *, pr: str) -> list[str]:
+        del pr
+        return []
+
+
+def test_the_replayed_pr_3183_stall_hands_the_conflict_to_its_engine() -> None:
+    gateway = _NoHunksGateway()
+
+    decision = _service(gateway).run_once([_pr(number="3183")])
+
+    assert [pr for pr, _hunks in gateway.returned] == ["3183"]
+    assert "#3183 not updated, handed to its engine" in decision.reason
+    assert "handed to no step" not in decision.reason
+
+
 def test_the_pass_names_the_pr_and_its_step_not_could_not_update() -> None:
     gateway = _ConflictGateway(resolves=False)
     service = _service(gateway)
