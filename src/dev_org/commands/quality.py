@@ -147,13 +147,14 @@ def _job_inputs(
 
 
 def _source_root(checkout: Path) -> Path:
-    """The measured source folder of ``checkout``; a usage error outside a dev-org checkout."""
+    """The measured Python source of ``checkout``; a usage error naming the languages when there is none."""
     root = checkout / "src" / "dev_org"
     if not root.is_dir():
         raise cli_shell.usage(
-            f"found no src/dev_org under {checkout}",
-            why="dev-org quality measures a dev-org checkout",
-            next_step="run it from the root of a dev-org checkout",
+            f"found no Python or Rust source to measure under {checkout}",
+            why="dev-org quality measures Python (a src/dev_org folder) and Rust"
+            " (a Cargo.toml and no pyproject.toml)",
+            next_step="run it from the root of a Python or Rust checkout",
         )
     return root
 
