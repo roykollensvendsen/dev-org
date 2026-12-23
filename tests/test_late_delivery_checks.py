@@ -6,6 +6,8 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
+from tests.test_delivery import _make_runner
+
 from dev_org.core import checks_handback
 from dev_org.core.delivery import late_checks
 from dev_org.core.delivery.attempt import _a_check_failed
@@ -16,6 +18,8 @@ from dev_org.core.delivery.tried import FIRST_LINES
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Mapping
+
+    import pytest
 
 
 class _Checks(ChecksMixin):
@@ -112,3 +116,34 @@ def test_an_early_delivery_runs_every_check(tmp_path: pathlib.Path) -> None:
 
 def test_late_is_twenty_of_thirty_minutes() -> None:
     assert late_checks.late_at(100.0, 30 * 60) == 100.0 + 20 * 60
+
+
+def _repo(folder: pathlib.Path) -> pathlib.Path:
+    """A git working copy with one commit on main, like the delivery tests use."""
+    folder.mkdir()
+    for args in (
+        ("init", "-b", "main"),
+        ("config", "user.email", "test@dev-org.local"),
+        ("config", "user.name", "dev-org test"),
+    ):
+        subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True)
+    (folder / "docs").mkdir()
+    (folder / "docs" / "README.md").write_text("Docs root.\n")
+    subprocess.run(["git", "add", "."], cwd=folder, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=folder, check=True, capture_output=True)
+    return folder
+
+
+def test_a_whole_late_delivery_opens_its_pr_with_the_check_skipped(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real delivery sets the late time itself; at share 0 it is late at once."""
+    monkeypatch.setattr(late_checks, "LATE_SHARE", 0)
+    marker = tmp_path / "ran.txt"
+    runner, git = _make_runner(_repo(tmp_path / "repo"), verify_commands=(f"touch {marker}",))
+
+    runner.deliver(external_id="GH-77")
+
+    assert not marker.exists()  # the general check never started
+    body = next(iter(git.bodies.values()))
+    assert "skipped, not run because the delivery was late; CI's run decides." in body
