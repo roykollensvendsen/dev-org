@@ -11,3 +11,7 @@ uses = [
     "dev_org.core.limits",
     "dev_org.state.forms",
 ]
+
+# Who looks after the settings reads: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
