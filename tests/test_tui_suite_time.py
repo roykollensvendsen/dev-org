@@ -9,6 +9,11 @@ The goal is 60 s. The tests take far longer today, so two checks hold them:
 a ceiling at today's sum that fails a slower suite now, and the 60 s goal as
 a strict expected failure that turns red once it is met, so the mark comes
 off and the ceiling with it.
+
+A view test with no entry in the file still counts (issue #3352): it is found
+in the test files themselves and counted at ``DEFAULT_SECONDS``, a guess above
+the view's measured average, so filling in its real time later lowers the sum
+rather than raising it.
 """
 
 from __future__ import annotations
@@ -19,14 +24,24 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from _view_test_ids import counted_durations, view_test_ids
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
 DURATIONS = ROOT / ".test_durations"
 LIMIT_SECONDS = 60.0
-# Today's sum, 610.5 s recorded at a load average near 20 (22 December), rounded
-# up. Lower it when the view's tests get faster; never raise it.
-CEILING_SECONDS = 620.0
+# The guessed time of a view test the durations file has no entry for. It is
+# above the measured average (2.6 s on 23 December), so a refresh that fills in
+# the real times of ordinary tests lowers the sum.
+DEFAULT_SECONDS = 3.0
+# 23 December, commit 2c22fd09: 611.9 s recorded for 240 view tests plus 61
+# guessed at 3.0 s, 794.9 s, rounded up. No CI run records per-test times yet
+# (issue #3335); set it from the first one that does. Lower it when the view's
+# tests get faster; never raise it.
+CEILING_SECONDS = 800.0
+# This test runs the other view tests again in a process of its own, so its time
+# is theirs counted twice; the sum leaves it out.
+NESTED_RUN = "tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
 
 
 def view_test_folders(module_file: Path = MODULE) -> list[str]:
@@ -36,8 +51,8 @@ def view_test_folders(module_file: Path = MODULE) -> list[str]:
 
 
 def view_durations(durations: dict[str, float], folders: list[str]) -> dict[str, float]:
-    """Keep the durations of the tests that live in one of ``folders``."""
-    prefixes = tuple(folder.rstrip("/") + "/" for folder in folders)
+    """Keep the durations of the tests that live in one of ``folders`` or in a listed file."""
+    prefixes = tuple(folder.rstrip("/") + ("::" if folder.endswith(".py") else "/") for folder in folders)
     return {name: seconds for name, seconds in durations.items() if name.startswith(prefixes)}
 
 
@@ -46,18 +61,34 @@ def recorded_view_durations() -> dict[str, float]:
     return view_durations(json.loads(DURATIONS.read_text(encoding="utf-8")), view_test_folders())
 
 
+def counted_view_durations(durations: dict[str, float] | None = None) -> tuple[dict[str, float], int]:
+    """Every view test's time, a guess for those without one, and how many were guessed."""
+    known = recorded_view_durations() if durations is None else durations
+    known = {name: seconds for name, seconds in known.items() if name != NESTED_RUN}
+    ids = [test_id for test_id in view_test_ids(ROOT, view_test_folders()) if test_id != NESTED_RUN]
+    return counted_durations(known, ids, DEFAULT_SECONDS)
+
+
 def slowest(durations: dict[str, float], count: int = 5) -> list[tuple[str, float]]:
     """Return the ``count`` slowest tests, slowest first."""
     return sorted(durations.items(), key=lambda item: item[1], reverse=True)[:count]
 
 
-def over_limit_message(durations: dict[str, float], limit: float = LIMIT_SECONDS) -> str | None:
-    """Say why the tests are too slow, naming the slowest five, or None when they are not."""
+def guessed_note(guessed: int) -> str:
+    """Say how many tests had no recorded time and what each was counted at."""
+    return f"{guessed} of them had no recorded time and count {DEFAULT_SECONDS:.1f} s each"
+
+
+def over_limit_message(
+    durations: dict[str, float], limit: float = LIMIT_SECONDS, guessed: int = 0
+) -> str | None:
+    """Say why the tests are too slow, naming the slowest five and the guessed, or None when they are not."""
     total = sum(durations.values())
     if total <= limit:
         return None
     lines = [f"{seconds:6.1f} s  {name}" for name, seconds in slowest(durations)]
-    head = f"the terminal view's own tests take {total:.1f} s, over {limit:.0f} s; slowest five:"
+    over = f"over {limit:.0f} s ({guessed_note(guessed)})"
+    head = f"the terminal view's own tests take {total:.1f} s, {over}; slowest five:"
     return "\n".join([head, *lines])
 
 
@@ -75,14 +106,39 @@ def test_the_durations_file_knows_the_views_tests() -> None:
 def test_the_views_own_tests_stay_under_todays_ceiling() -> None:
     # Sums the committed durations file and reads no clock, so it needs no
     # speed mark: it gives the same answer on a loaded machine.
-    message = over_limit_message(recorded_view_durations(), CEILING_SECONDS)
+    durations, guessed = counted_view_durations()
+    message = over_limit_message(durations, CEILING_SECONDS, guessed)
     assert message is None, message
 
 
 @pytest.mark.xfail(strict=True, reason="the view's tests sum to far over 60 s today (issue #2446)")
 def test_the_views_own_tests_recorded_durations_stay_below_the_limit() -> None:
-    message = over_limit_message(recorded_view_durations())
+    durations, guessed = counted_view_durations()
+    message = over_limit_message(durations, LIMIT_SECONDS, guessed)
     assert message is None, message
+
+
+def test_a_view_test_without_a_time_is_counted_at_the_default_and_named() -> None:
+    first, *rest = view_test_ids(ROOT, view_test_folders())
+    known = dict.fromkeys(rest, 1.0)
+    durations, guessed = counted_view_durations(known)
+    assert guessed == 1
+    assert durations[first] == DEFAULT_SECONDS
+    message = over_limit_message(durations, 1.0, guessed)
+    assert message is not None
+    assert f"1 of them had no recorded time and count {DEFAULT_SECONDS:.1f} s each" in message.splitlines()[0]
+
+
+def test_a_parametrized_test_counts_as_timed_by_any_of_its_cases() -> None:
+    durations, guessed = counted_durations({"t.py::test_a[1]": 2.0}, ["t.py::test_a", "t.py::test_b"], 3.0)
+    assert guessed == 1
+    assert sum(durations.values()) == 5.0
+
+
+def test_the_default_is_above_the_views_measured_average() -> None:
+    measured = {name: seconds for name, seconds in recorded_view_durations().items() if name != NESTED_RUN}
+    average = sum(measured.values()) / len(measured)
+    assert average < DEFAULT_SECONDS
 
 
 def test_a_slow_suite_is_refused_with_its_slowest_five_named() -> None:
