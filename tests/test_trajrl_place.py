@@ -68,6 +68,9 @@ def git(*words):
 if command == "sizes":
     named = here / "sizes.json"
     print(named.read_text() if named.exists() else '[{"name": "large", "per_hour": 0.04}]')
+elif command == "billing" and rest[:1] == ["usage"]:
+    named = here / "usage.json"
+    print(named.read_text() if named.exists() else "signed out")
 elif command == "billing":
     named = here / "billing.json"
     print(named.read_text() if named.exists() else '{"balance": 100, "burn_per_hour": 0}')
@@ -499,6 +502,68 @@ def test_the_machine_is_ended_and_its_cost_told_whatever_happened(rig: _Rig, *, 
     assert [row["cost"] for row in ended] == ["cost unknown"]
     [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
     assert held["status"] == "unknown"
+
+
+#: ``trajrl billing usage --range 24h --json`` as it answered on 22 December (issue #3062).
+RECORDED_USAGE = {
+    "credited": 0,
+    "sandboxes": [
+        {
+            "sandbox": "sbx-d251244c6f53c99a",
+            "name": "dev-org-173eab70",
+            "compute_seconds": 180,
+            "compute": 0.0009989999999999999,
+            "disk": 0,
+        },
+        {
+            "sandbox": "sbx-29b8ad4c61ff3380",
+            "name": "dev-org-bb80e3bd",
+            "compute_seconds": 943,
+            "compute": 0.0026250000000000006,
+            "disk": 0,
+        },
+    ],
+    "since": "2026-12-22T00:53:41.236935007Z",
+}
+
+
+def _rent_as(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Every machine of the delivery is given ``name``, the one the recorded billing names."""
+    monkeypatch.setattr(trajrl_adapter, "_machine_name", lambda _key: name)
+    monkeypatch.setattr(trajrl_place, "_machine_name", lambda _key: name)
+
+
+def _ended_and_settled(rig: _Rig) -> tuple[list[object], dict[str, object]]:
+    ended = [row["cost"] for row in rig.rows if row.get("kind") == "sandbox.ended"]
+    [held] = [row for row in rig.journal.rows.values() if row.get("operation") == "spend"]
+    return ended, held
+
+
+def test_a_recorded_billing_usage_settles_the_machine_at_what_trajrl_billed(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _rent_as(monkeypatch, "dev-org-bb80e3bd")
+    (rig.folder / "usage.json").write_text(json.dumps(RECORDED_USAGE))
+    assert rig.deliver() == 0
+    ended, held = _ended_and_settled(rig)
+    assert ended == ["cost 0.0026 USD"]
+    assert (held["status"], held["cost_usd"], held["charge_usd"]) == ("settled", "0.0026", "0.0026")
+    assert ["billing", "usage", "--range", "24h", "--json"] in rig.calls()
+    [(_, body)] = rig.comments
+    assert "cost 0.0026 USD" in body
+
+
+@pytest.mark.parametrize("answer", ["signed out", json.dumps({"sandboxes": []}), json.dumps(RECORDED_USAGE)])
+def test_a_billing_that_does_not_name_the_machine_leaves_its_cost_unknown_not_zero(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch, answer: str
+) -> None:
+    _rent_as(monkeypatch, "dev-org-00000000")
+    (rig.folder / "usage.json").write_text(answer)
+    assert rig.deliver() == 0
+    ended, held = _ended_and_settled(rig)
+    assert ended == ["cost unknown"]
+    assert (held["status"], held["cost_usd"]) == ("unknown", None)
+    assert held["charge_usd"] == held["reserved_usd"]
 
 
 @pytest.mark.parametrize(

@@ -308,7 +308,7 @@ class PaidSandbox(TrajrlAdapter):
             raise EngineError(msg) from failure
 
     def end(self, resource_id: str) -> Decimal | None:
-        """End the machine, trying twice, and tell its cost, or that it still runs."""
+        """End the machine, trying twice, and tell its cost from TrajRL's billing, or that it still runs."""
         try:
             try:
                 cost = super().end(resource_id)
@@ -318,6 +318,8 @@ class PaidSandbox(TrajrlAdapter):
             self._settle(resource_id, None, tell=self.told.still_running)
             raise
         self.told.returned(resource_id)
+        if cost is None:
+            cost = self.machine_cost(resource_id)
         self._settle(resource_id, cost, tell=self.told)
         return cost
 
