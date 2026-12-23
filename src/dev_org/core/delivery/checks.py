@@ -21,6 +21,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests
 from dev_org.core.delivery.check_env import checks_environment
@@ -325,6 +326,7 @@ class ChecksMixin:
             env["TMP"] = str(tmpdir)
         tests = check_tests.tests_for(check_tests.changed_files(self._git, branch), self._active_dir())
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
+        forget_cargo_output(self._active_dir())  # a Rust run's results are this run's (issue #3171)
         try:
             results = []
             for command in self.verify_commands:
@@ -383,6 +385,7 @@ class ChecksMixin:
                 "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
             } | ({FIRST_LINES: [late]} if tried else {})
         printed = done.stdout or done.stderr
+        keep_cargo_output(self._active_dir(), command, (done.stdout or "") + (done.stderr or ""))
         return {
             "command": command,
             "passed": done.returncode == 0,
