@@ -23,6 +23,8 @@ seconds (issue #2203).
 A first stop whose report proves every criterion but whose session made no
 commit at all is sent on once while less than half the time is used: two
 attempts ended unfinished that way at 179 and 192 of 1320 seconds (issue #3442).
+It is sent on again, up to three times, since three attempts sent on once
+stopped again with no commit, saying the branch already held it (issue #3546).
 OpenCode and Hermes have no such hook: ``acp/carry_on.py`` asks this guard at
 the end of each of their turns instead, since an OpenCode attempt ended after
 238 of 1031 seconds with nothing done (issue #3367). The Claude library is
@@ -149,6 +151,7 @@ class StopGuard:
         self.start_head = self.last_head  # the head before the session's first step
         self.blocked_at: str | None = None  # the head at the last blocked stop
         self.repeats = 0  # blocked stops in a row at that same head
+        self.told_uncommitted = False  # the last blocked stop was for a missing commit
 
     @classmethod
     def for_delivery(
@@ -200,7 +203,10 @@ class StopGuard:
         stalled = head == previous and self.blocked_at == head
         if stalled and not self._may_repeat(left):
             return None  # told already and nothing moved: let it end
-        reason = self._first_rule(left, last_words, stalled=stalled) or self._uncommitted_reason(head, left)
+        reason = self._first_rule(left, last_words, stalled=stalled)
+        uncommitted = None if reason else self._uncommitted_reason(head, left)
+        self.told_uncommitted = uncommitted is not None
+        reason = reason or uncommitted
         if reason is None or left <= MIN_LEFT_S:
             return None
         self.repeats = self.repeats + 1 if stalled else 0
@@ -220,11 +226,16 @@ class StopGuard:
 
         Two issue #3424 attempts wrote a report whose tests already existed,
         made no commit, and stopped at 179 and 192 of 1320 seconds, so the
-        delivery ended unfinished. Such a stop is sent on once, early only.
+        delivery ended unfinished. Three issue #3536 attempts, sent on once,
+        stopped again at 121 to 164 seconds saying the branch already held the
+        change (issue #3546). So while early, such a stop is sent on again,
+        up to ``EARLY_REPEATS`` times, asking for a commit that pins the change.
+        A stop sent on by another rule first is still sent on here only once.
         """
-        if self.blocked_at is not None or head != self.start_head or not self._early(left):
+        again = self.blocked_at is not None
+        if (again and not self.told_uncommitted) or head != self.start_head or not self._early(left):
             return None
-        return _uncommitted_message(left)
+        return _uncommitted_message(left, again=again)
 
     def _uncounted_reason(self, head: str, previous: str, left: float) -> str | None:
         """Why a turn with no numbered criteria may not end yet, or None (issue #1782).
@@ -267,8 +278,16 @@ def _admitted_reason(phrase: str, left: float) -> str:
     )
 
 
-def _uncommitted_message(left: float) -> str:
+def _uncommitted_message(left: float, *, again: bool) -> str:
     """The message for a stop whose report is proven but whose session added no commit."""
+    if again:
+        return (
+            f"You stopped again with no commit and about {int(left // 60)} minutes left, "
+            "well over half your time. A session with no commit has no pull request to "
+            "open, so the delivery ends unfinished. If the branch already holds the "
+            "change, write a test that pins each criterion on it, commit that test, and "
+            "point `.devorg/report.json` at it; otherwise make the change and commit it."
+        )
     return (
         f"Your report proves every criterion, but this session has made no commit and "
         f"about {int(left // 60)} minutes are left, well over half your time. Check the "
