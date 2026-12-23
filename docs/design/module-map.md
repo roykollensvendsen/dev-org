@@ -110,6 +110,12 @@ gateway adapters, then the composition (attempts, loop wiring, service) and
 the commands at the top. No core module may use an adapter, settings, or
 anything above it.
 
+Today the contracts the adapters fulfil sit beside the adapters, and the core
+imports them from there.
+[ADR-DEV-043](../../decisions/ADR-DEV-043-core-owns-adapter-contracts.md)
+proposes to move them into the core, and lists the moves in order. The table
+below shows where they sit now.
+
 | Module | Folder | Responsibility | May use | Tests |
 |---|---|---|---|---|
 | state | src/dev_org/state/ | Keeps dev-org's stored records and folders. | none | test_two_folders.py, test_store*.py |

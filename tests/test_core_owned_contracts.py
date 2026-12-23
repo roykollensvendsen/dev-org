@@ -1,0 +1,130 @@
+"""The plan for moving the adapter contracts into the core stays true (issue #3371).
+
+ADR-DEV-043 says the core owns the contracts its adapters fulfil, and lists
+every module that moves. These tests compare its tables with the imports in
+the code, so a new core import of an adapter layer cannot appear without the
+record saying what becomes of it.
+"""
+
+from __future__ import annotations
+
+import ast
+import pathlib
+import re
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SRC = ROOT / "src" / "dev_org"
+DECISIONS = ROOT / "decisions"
+RECORD = DECISIONS / "ADR-DEV-043-core-owns-adapter-contracts.md"
+AMENDED = DECISIONS / "ADR-DEV-012-core-depends-on-contracts-not-concretes.md"
+MODULE_MAP = ROOT / "docs" / "design" / "module-map.md"
+NEW_HOME = "core/adapter_contracts/"
+#: The packages that hold adapters, which the core stops importing.
+ADAPTER_LAYERS = ("agents", "gateway", "providers", "runtime")
+
+
+def _section(path: pathlib.Path, heading: str) -> str:
+    """The text under ``heading``, down to the next heading of its level or above."""
+    level = len(heading) - len(heading.lstrip("#"))
+    after = path.read_text(encoding="utf-8").split(f"\n{heading}\n", 1)[1]
+    return re.split(rf"^#{{1,{level}}} ", after, maxsplit=1, flags=re.MULTILINE)[0]
+
+
+def _rows(text: str) -> list[list[str]]:
+    """The body rows of the one table in ``text``, each cell without its code marks."""
+    lines = [line for line in text.splitlines() if line.startswith("|")]
+    return [[cell.strip().strip("`") for cell in line.strip("|").split("|")] for line in lines[2:]]
+
+
+def _moves() -> list[list[str]]:
+    return _rows(_section(RECORD, "### What moves, in delivery order"))
+
+
+def _others() -> list[list[str]]:
+    return _rows(_section(RECORD, "### Core imports that are not contracts"))
+
+
+def _targets(path: pathlib.Path) -> set[str]:
+    """Every dotted name ``path`` imports, wherever the import stands."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return found
+
+
+def _file_of(target: str) -> str:
+    """The source file a dotted ``dev_org`` name comes from, as the record writes it."""
+    parts = target.split(".")[1:]
+    # The last part may be a class or a function inside the module, not a file.
+    for size in range(len(parts), 0, -1):
+        name = "/".join(parts[:size]) + ".py"
+        if (SRC / name).is_file():
+            return name
+    return f"{parts[0]}/__init__.py"
+
+
+def adapter_files(core: pathlib.Path) -> set[str]:
+    """The adapter-layer files the code under ``core`` imports."""
+    layers = tuple(f"dev_org.{layer}." for layer in ADAPTER_LAYERS)
+    targets = {target for path in core.rglob("*.py") for target in _targets(path)}
+    return {_file_of(target) for target in targets if f"{target}.".startswith(layers)}
+
+
+def test_the_record_gives_the_core_the_contracts_and_says_why_not_otherwise() -> None:
+    """Criterion 1: the owner, the folder, and each rejected option with its reason."""
+    decision = " ".join(_section(RECORD, "## Decision").split())
+    assert "The core owns the contracts adapters fulfil." in decision
+    assert f"`src/dev_org/{NEW_HOME}`" in decision
+
+    options = _section(RECORD, "## Options considered").split("\n- ")[1:]
+    rejected = [" ".join(option.split()) for option in options if "Rejected" in option]
+    assert len(rejected) == len(options) - 1, "every option but the chosen one is rejected"
+    without_reason = [option for option in rejected if not re.search(r"Rejected[^:]*: \S+", option)]
+    assert without_reason == []
+
+
+def test_the_record_lists_every_protocol_module_the_core_imports_in_order() -> None:
+    """Criterion 2: no core import of an adapter layer is missing, and ADR-DEV-012 is amended."""
+    moves = _moves()
+    assert [row[0] for row in moves] == [str(step) for step in range(1, len(moves) + 1)]
+    assert [row for row in moves if not row[3].startswith(NEW_HOME)] == []
+
+    listed = {row[1] for row in moves} | {row[0] for row in _others()}
+    unlisted = adapter_files(SRC / "core") - listed
+    assert unlisted == set(), f"ADR-DEV-043 does not say where these core imports go: {unlisted}"
+
+    assert "amends ADR-DEV-012" in " ".join(_section(RECORD, "## Status").split())
+    assert RECORD.name in _section(AMENDED, "## Status")
+
+
+def test_each_listed_module_is_still_at_its_old_or_its_new_place() -> None:
+    """A renamed module would leave the plan pointing at nothing."""
+    gone = [row[1] for row in _moves() if not ((SRC / row[1]).is_file() or (SRC / row[3]).is_file())]
+    assert gone == []
+
+
+def test_the_module_map_links_the_record_from_its_section_on_layers() -> None:
+    """Criterion 3: the link stands with the order of the layers and leads to the record."""
+    layers = _section(MODULE_MAP, "## Proposed modules")
+    assert "Layers keep their order" in layers
+    links = re.findall(r"\[ADR-DEV-043\]\(([^)]+)\)", layers)
+    assert [(MODULE_MAP.parent / link).resolve() for link in links] == [RECORD]
+
+
+def test_a_new_core_import_of_an_adapter_is_found(tmp_path: pathlib.Path) -> None:
+    """Both import forms are read, and an import of the core's own code is left out."""
+    (tmp_path / "merge").mkdir()
+    (tmp_path / "a.py").write_text("from dev_org.gateway.local import LocalBoard\n")
+    (tmp_path / "merge" / "b.py").write_text(
+        "from dev_org.core import labels\ndef f():\n    import dev_org.runtime.podman\n"
+    )
+    (tmp_path / "c.py").write_text("from dev_org.agents import AgentAdapter, registry\n")
+    assert adapter_files(tmp_path) == {
+        "agents/__init__.py",
+        "agents/registry.py",
+        "gateway/local.py",
+        "runtime/podman.py",
+    }
