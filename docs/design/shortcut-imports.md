@@ -74,10 +74,10 @@ board, a scenario's test board) and read issue facts from it.
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/approve.py` | 39 | gateway.github.GitHubAdapter | gateway |
+| `src/dev_org/commands/approve.py` | 39 | gateway.github.GitHubAdapter | gateway (done, issue #3539) |
 | `src/dev_org/commands/audit.py` | 38 | gateway.board_dir.BoardDirAdapter | gateway |
-| `src/dev_org/commands/evidence_split.py` | 20 | gateway.github.GitHubAdapter | gateway |
-| `src/dev_org/commands/iteration.py` | 24 | gateway.github.GitHubAdapter | gateway |
+| `src/dev_org/commands/evidence_split.py` | 20 | gateway.github.GitHubAdapter | gateway (done, issue #3539) |
+| `src/dev_org/commands/iteration.py` | 24 | gateway.github.GitHubAdapter | gateway (done, issue #3539) |
 | `src/dev_org/commands/status/show_object.py` | 66 | gateway.github_dir.GitHubDirAdapter | gateway |
 | `src/dev_org/commands/status/show_object.py` | 168 | gateway.local.LocalBoard | gateway |
 | `src/dev_org/commands/status/show_object.py` | 168 | gateway.local.LocalBoardAdapter | gateway |
