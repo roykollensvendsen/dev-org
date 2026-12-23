@@ -28,10 +28,15 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from datetime import datetime
 
+#: A pass's reason for one PR, in its brackets. The reason may hold brackets of its own, as in
+#: ``(required check(s) failed: checks (3.14))``; cut at the first one, a red PR read as green
+#: (issue #3365).
+REASON = r"\(((?:[^()]|\([^()]*\))+)\)"
+
 #: A PR the merge pass named, as its message writes it: ``#12 (why)``, or
 #: ``#12 not updated, handed to its engine`` for a PR whose update on main
 #: was refused, which is how the real pass names a conflict (18 Dec trace).
-_NAMED = re.compile(r"#(\d+) (?:\(([^)]+)\)|not updated, (handed to [^;]+))")
+_NAMED = re.compile(rf"#(\d+) (?:{REASON}|not updated, (handed to [^;]+))")
 
 #: How long a ready PR may stay red before it counts as a stall: 30 minutes.
 RED_LIMIT_S = 30 * 60
@@ -195,4 +200,4 @@ def merge_stalls(
     ]
 
 
-__all__ = ["RED_LIMIT_S", "MergeStall", "merge_stalls"]
+__all__ = ["REASON", "RED_LIMIT_S", "MergeStall", "merge_stalls"]

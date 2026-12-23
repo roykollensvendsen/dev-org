@@ -31,6 +31,7 @@ from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import ready_pr_at
+from dev_org.core.stall.merge_side import REASON
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -40,7 +41,7 @@ if TYPE_CHECKING:
 SKIPPED_AGAIN = "skipped-again"
 
 #: A PR the merge pass passed over, as its message writes it: ``#12 (why)``.
-_SKIP = re.compile(r"#(\d+) \(([^)]+)\)")
+_SKIP = re.compile(rf"#(\d+) {REASON}")
 
 #: The engine's time for one attempt when the caller names none: 22 minutes.
 DEFAULT_BUDGET_S = 22 * 60
