@@ -7,11 +7,12 @@ temporary disk, and three deliveries ended with a full disk.
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.commands import work
+from dev_org.commands import work, workspace_round
 from dev_org.core.delivery.pytest_sweep import (
     PYTEST_RUN_MAX_AGE_S,
     TRACE_COPY_MAX_AGE_S,
@@ -105,3 +106,18 @@ def test_a_test_run_older_than_three_hours_goes(tmp_path: pathlib.Path) -> None:
     recent = _run(tmp_path, "pytest-2", 2 * 3600)
     count, _ = sweep_old_pytest_runs(tmp_path)
     assert (count, old.exists(), recent.is_dir()) == (1, False, True)
+
+
+def test_each_upkeep_round_clears_old_test_runs_from_the_shared_tmp(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #3437: the loop's every round, not only its start, removes runs over three hours old."""
+    old = _run(tmp_path, "pytest-7", 4 * 3600)
+    recent = _run(tmp_path, "pytest-8", 600)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(workspace_round, "WorkspaceRound", lambda *_a: lambda: 0)
+    events: list[tuple[str, dict[str, object]]] = []
+    step = workspace_round.sweeping(lambda: "merged", "o/r", lambda kind, data: events.append((kind, data)))
+    assert step() == "merged"
+    assert (old.exists(), recent.is_dir()) == (False, True)
+    assert events == [("tmp.swept", {"removed": 1, "freed_bytes": 1000, "tmp_root": str(tmp_path)})]
