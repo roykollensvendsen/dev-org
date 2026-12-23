@@ -73,3 +73,11 @@ def test_who_names_the_board_loop_guide(capsys: pytest.CaptureFixture[str]) -> N
     args = argparse.Namespace(target="src/dev_org/core/board_loop/selection.py", json=False)
     assert who.who(args, root=ROOT) == 0
     assert "module expert: src/dev_org/core/board_loop/AGENTS.md" in capsys.readouterr().out
+
+
+def test_the_rules_say_a_new_file_gets_its_own_line() -> None:
+    """The completeness test above is a rule an agent must read, not only meet (issue #3197)."""
+    rules = _sections(GUIDE.read_text(encoding="utf-8"))["Rules for a change"]
+    assert re.search(r"new file[^\n]*What is here", rules), (
+        "the rules must say a new file goes under What is here"
+    )
