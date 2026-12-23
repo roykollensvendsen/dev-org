@@ -19,12 +19,17 @@ from typing import TYPE_CHECKING
 from dev_org import cli
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.follow import watch as follow_watch
 from dev_org.follow.trace_tail import TraceTail
 from dev_org.loop_wiring import merge_pass
 from dev_org.sinks.records import log_store
+from dev_org.state.models import Event
+from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
 
 def _picked(issue: int, title: str) -> dict[str, object]:
@@ -195,3 +200,58 @@ def test_trace_tail_reads_only_new_whole_records(tmp_path: Path) -> None:
 
     trace.write_bytes(_trace_line("loop.picked", 3, now))  # rotated: a new, shorter file
     assert _kinds(tail.read(now)) == [("loop.picked", "t-GH-3")]
+
+
+class _Connection:
+    """A stand-in database connection that only remembers being closed."""
+
+    closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _event_log(count: int) -> InMemoryStore:
+    """An in-memory store holding ``count`` recorded progress events."""
+    store = InMemoryStore()
+    for n in range(1, count + 1):
+        store.append_event(
+            Event(
+                id=f"e-{n}",
+                event_type="task.progress",
+                organization_id="o",
+                project_id="p",
+                task_id=f"t-GH-{n}",
+                source="s",
+            )
+        )
+    return store
+
+
+def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both durable reads see the same events through the event contract alone (issue #3167).
+
+    The opened log is handed over as the events it offers; the whole history and
+    the bounded batch come out as before, and the connection is closed after each.
+    """
+    store, conns = _event_log(3), []
+
+    def opened() -> tuple[_Connection, InMemoryStore]:
+        conns.append(_Connection())
+        return conns[-1], store
+
+    monkeypatch.setattr(follow_watch, "_open_event_log", opened)
+    assert [event.task_id for event in follow_watch.durable_events() or []] == ["t-GH-1", "t-GH-2", "t-GH-3"]
+    batch = vars(follow_watch)["_durable_follow_batch"](None)
+    assert batch is not None
+    events, latest, started_fresh = batch
+    assert [event.task_id for event in events] == ["t-GH-1", "t-GH-2", "t-GH-3"]
+    assert (latest, started_fresh) == (3, True)
+    assert [conn.closed for conn in conns] == [True, True]
+
+
+def test_follow_reads_nothing_without_hub_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No hub credentials opens no durable log, so both reads fall back (issue #211)."""
+    monkeypatch.setattr(follow_watch, "hub_credentialed", lambda: False)
+    assert vars(follow_watch)["_open_event_log"]() is None
+    assert follow_watch.durable_events() is None
