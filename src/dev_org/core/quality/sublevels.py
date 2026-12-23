@@ -14,7 +14,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import upward
-from dev_org.core.quality.measure import derived_levels, module_of, target_module
+from dev_org.core.quality.measure import cycles, derived_levels, module_of, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
@@ -30,6 +30,54 @@ _Files = list[tuple[str, "FileFacts"]]
 def layers_of(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[str]:
     """The layers that hold a module of the tree at ``root``, by name."""
     return sorted({profile.layer_of(module_of(p.relative_to(root), profile)) for p in adapter.files(root)})
+
+
+#: The big layers the Quality tab shows the sub-levels of, bottom up across the whole tree.
+TABBED_LAYERS = ("core", "commands", "service")
+
+
+def document(
+    root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN, layers: tuple[str, ...] = TABBED_LAYERS
+) -> list[dict[str, Any]]:
+    """Each of ``layers`` with its sub-levels, as the Quality tab draws them, from the measure.
+
+    A module that imports nothing else in the layer is at 0, others sit one
+    above the highest they import, and a cycle shares one sub-level. Each
+    level lists its modules most imported first, with how many modules in the
+    layer import each. This is the one place the sub-levels are worked out;
+    the view only reads what this returns.
+    """
+    named = [(module_of(p.relative_to(root), profile), p) for p in adapter.files(root)]
+    known = {module for module, _ in named}
+    out: list[dict[str, Any]] = []
+    for layer in layers:
+        inside = {module for module in known if profile.layer_of(module) == layer}
+        files = [(module, adapter.read(root, path)) for module, path in named if module in inside]
+        graph: dict[str, set[str]] = defaultdict(set)
+        users: dict[str, int] = defaultdict(int)
+        for module, facts in files:
+            targets = {target_module(name, known, profile) for name in facts.imports or ()}
+            targets = {t for t in targets if t in inside and t != module}
+            graph[module] = targets
+            for target in targets:
+                users[target] += 1
+        found: dict[int, list[str]] = defaultdict(list)
+        for module, level in sorted(derived_levels(inside, graph).items()):
+            found[level].append(module)
+        groups = [
+            {"level": n, "modules": sorted(ms, key=lambda m: (-users[m], m)), "users": {m: users[m] for m in ms}}
+            for n, ms in sorted(found.items())
+        ]
+        out.append(
+            {
+                "layer": layer,
+                "modules": len(inside),
+                "edges": sum(len(targets) for targets in graph.values()),
+                "cycles": [c for c in cycles(graph) if len(c) > 1],
+                "levels": groups,
+            }
+        )
+    return out
 
 
 def show(root: Path, layer: str, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> dict[str, Any]:

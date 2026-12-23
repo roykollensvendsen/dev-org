@@ -162,6 +162,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
     quality_stability.mark_painful(doc)
+    doc["sublevels"] = quality_sublevels.document(root, adapter=adapter, profile=profile)
     return {
         "commit": commit_of(checkout),
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -268,6 +269,9 @@ def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
     if any("changes" not in row for row in doc.get("modules", [])):
         _attach_changes(doc, module_changes(main_commits(checkout), quality_profile.load(checkout)))
     quality_stability.mark_painful(doc)
+    if "sublevels" not in doc:
+        root, profile = _source_root(checkout), quality_profile.load(checkout)
+        doc["sublevels"] = quality_sublevels.document(root, adapter=PythonAdapter(), profile=profile)
     doc["deliveries"] = quality_deliveries.recent()
     return doc
 
