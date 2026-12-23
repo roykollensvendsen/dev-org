@@ -26,9 +26,10 @@ from dev_org.state.store import EventStore, TaskStore
 
 SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 
-#: The file that defines ``Store`` and the one that offers it by name. Every
-#: other file in ``state`` is held to the rule too (issue #3117).
-CONTRACT_FILES = ("state/__init__.py", "state/store.py")
+#: The store's own files: the one that defines ``Store`` and carries it out in
+#: memory, the one that offers it by name, and the database store. Every other
+#: file in ``state`` is held to the rule too (issue #3117, issue #3136).
+STORE_FILES = ("state/__init__.py", "state/store.py", "state/pg_store.py")
 
 #: The entries that were excused until they took small contracts (issue #3039).
 NARROWED_ENTRIES = ("service.py", "mcp/service.py", "rest/service.py")
@@ -61,12 +62,12 @@ def _line_taking_the_whole_store(source: str) -> int | None:
 
 
 def _holders(src: pathlib.Path) -> dict[str, int]:
-    """Each file but the contract's own that takes the whole ``Store``, with the first line that does."""
+    """Each file but the store's own that takes the whole ``Store``, with the first line that does."""
     files = {path.relative_to(src).as_posix(): path for path in sorted(src.rglob("*.py"))}
     lines = {
         name: _line_taking_the_whole_store(path.read_text())
         for name, path in files.items()
-        if name not in CONTRACT_FILES
+        if name not in STORE_FILES
     }
     return {name: line for name, line in lines.items() if line is not None}
 
@@ -114,9 +115,9 @@ def test_a_new_user_of_the_whole_store_is_refused(tmp_path: pathlib.Path) -> Non
 def test_a_new_user_in_the_state_folder_is_refused_too(tmp_path: pathlib.Path) -> None:
     _write(tmp_path, "state/new.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
     _write(tmp_path, "state/near.py", "from .store import Store\n")
-    # Only the folder's own two are excused, not files elsewhere with the same names.
+    # Only the store's own files are excused, not files elsewhere with the same names.
     _write(tmp_path, "state/deeper/store.py", "from dev_org.state.store import Store\n")
-    for name in CONTRACT_FILES:
+    for name in STORE_FILES:
         assert (SRC / name).is_file()
         _write(tmp_path, name, "from dev_org.state.store import Store\n")
 
@@ -126,6 +127,16 @@ def test_a_new_user_in_the_state_folder_is_refused_too(tmp_path: pathlib.Path) -
         _refusal("state/new.py", 3),
     ]
     assert _refusal("state/new.py", 3).startswith("state/new.py:3 takes the whole Store")
+
+
+def test_every_other_file_in_the_real_state_folder_is_checked(tmp_path: pathlib.Path) -> None:
+    # Copy main's state folder, then make each file but the store's own take the contract.
+    state = {path.relative_to(SRC).as_posix() for path in (SRC / "state").rglob("*.py")} - set(STORE_FILES)
+    assert "state/log_exporter.py" in state
+    for name in state | set(STORE_FILES):
+        _write(tmp_path, name, "from dev_org.state.store import Store\n")
+
+    assert _refusals(tmp_path) == [_refusal(name, 1) for name in sorted(state)]
 
 
 def test_a_file_from_the_old_list_is_refused_with_its_file_and_line(tmp_path: pathlib.Path) -> None:
