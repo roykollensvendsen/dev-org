@@ -211,13 +211,11 @@ class ArmEvery:
         given_up = give_up_if_returned(returns, self.gateway, pr, self._record)
         if given_up:
             return f"no step after {RETURN_LIMIT} returns, so closed as {given_up}"
-        # A return older than the delivery bound counts again and is handed on
-        # again: an engine that never pushed left PR #3255 stalled (issue #3271).
-        earlier = returns_on_head(returns, pr)
-        if earlier and not count_return(returns, pr, self._now(), self._delivered(pr)):
+        if returns_on_head(returns, pr):
+            count_return(returns, pr, self._now(), self._delivered(pr))
             return ENGINE_HAS_IT
         step = hand_on_any(self.gateway, pr.number, self._record)
-        if step == ENGINE_STEP and not earlier:
+        if step == ENGINE_STEP:
             count_return(returns, pr, self._now(), self._delivered(pr))
         if step != NO_STEP:
             return step
