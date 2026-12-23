@@ -128,7 +128,7 @@ class MainWatchStep:
         )
         since = main_watch.merges_since(merges, last_green)
         failing = list(red[-1].failing_tests)
-        culprit = main_watch.suspect(since, failing)
+        culprit = main_watch.to_revert(since, failing)
         payload: dict[str, object] = {
             "sha": red[-1].sha,
             "failing_tests": failing,
@@ -190,7 +190,7 @@ class MainWatchStep:
         payload: dict[str, object] = {"issue": self.watch_issue, "reasons": reasons}
         last_green, red = main_watch.red_stretch(self._runs())
         since = main_watch.merges_since(list(self.gateway.main_merges()), last_green)
-        culprit = main_watch.suspect(since, red[-1].failing_tests) if red else None
+        culprit = main_watch.to_revert(since, red[-1].failing_tests) if red else None
         if culprit is not None and not self.gateway.revert_pr_open():
             reason = (
                 f"Main is red and its own issue #{self.watch_issue} cannot be picked "

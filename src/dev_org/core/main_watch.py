@@ -14,7 +14,8 @@ The rule has two steps:
    file a priority-1 issue that names the failing tests and every merge since
    the last green run, labelled so Claude Code takes it at once.
 2. When main is still red an hour after the first failing run, revert the
-   newest merge that the failing tests point to, through a pull request.
+   newest merge that the failing tests point to, through a pull request. When
+   the failing tests are known and no merge touches them, nothing is reverted.
 """
 
 from __future__ import annotations
@@ -129,6 +130,19 @@ def suspect(merges: Sequence[Merge], failing_tests: Sequence[str]) -> Merge | No
     return (pointed or list(merges))[-1]
 
 
+def touches_none(merges: Sequence[Merge], failing_tests: Sequence[str]) -> bool:
+    """Whether the failing test files are known and no merge touches any of them (issue #3348)."""
+    known = [test for test in failing_tests if _test_file(test).endswith(".py")]
+    if not known or len(known) < len(failing_tests):
+        return False
+    return not any(points_to(merge, known) for merge in merges)
+
+
+def to_revert(merges: Sequence[Merge], failing_tests: Sequence[str]) -> Merge | None:
+    """The merge to revert, or None when no merge touches the failing tests."""
+    return None if touches_none(merges, failing_tests) else suspect(merges, failing_tests)
+
+
 #: The longest assertion line the issue quotes.
 _MESSAGE_LIMIT = 500
 
@@ -142,6 +156,32 @@ def _failing_lines(run: MainRun) -> list[str]:
         message = messages.get(test, "").replace("`", "'")[:_MESSAGE_LIMIT]
         lines.append(f"- `{test}`" + (f": `{message}`" if message else ""))
     return lines
+
+
+def _merge_lines(merges: Sequence[Merge], failing_tests: Sequence[str]) -> list[str]:
+    """The merges since the last green run, and whether there is anything to revert."""
+    lines = [f"- PR #{m.number} ({m.sha[:12]}): {m.title}" for m in merges] or ["- none found"]
+    if not merges:
+        return [*lines, "", "There is nothing to revert: no merge was found since the last green run."]
+    if touches_none(merges, failing_tests):
+        return [
+            *lines,
+            "",
+            "There is nothing to revert: no merge since the last green run changed a",
+            "failing test's file or the module it is named after.",
+        ]
+    return lines
+
+
+def _revert_promise(merges: Sequence[Merge], failing_tests: Sequence[str]) -> list[str]:
+    """What the watch does if main stays red, for the issue's first paragraph."""
+    if to_revert(merges, failing_tests) is None:
+        return ["delivery after it is checked against a broken base. It needs a fix, not a revert."]
+    return [
+        "delivery after it is checked against a broken base. If main is still red",
+        "an hour after the first failure, dev-org reverts the newest merge the",
+        "failing tests point to, through a pull request.",
+    ]
 
 
 def _expected_files(merges: Sequence[Merge]) -> list[str]:
@@ -165,9 +205,7 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
         "## Why",
         "",
         f"The checks on main failed at {newest.sha[:12]}. Main is red, and every",
-        "delivery after it is checked against a broken base. If main is still red",
-        "an hour after the first failure, dev-org reverts the newest merge the",
-        "failing tests point to, through a pull request.",
+        *_revert_promise(merges, newest.failing_tests),
         "",
         "## Failing tests",
         "",
@@ -175,7 +213,7 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
         "",
         "## Merges since the last green run",
         "",
-        *([f"- PR #{m.number} ({m.sha[:12]}): {m.title}" for m in merges] or ["- none found"]),
+        *_merge_lines(merges, newest.failing_tests),
         "",
         "## Acceptance criteria",
         "",
@@ -221,9 +259,9 @@ def decide(
         return Wait("main is red; the issue is open and the hour is not up")
     if revert_open:
         return Wait("main is red; a revert pull request is already open")
-    culprit = suspect(since, red[-1].failing_tests)
+    culprit = to_revert(since, red[-1].failing_tests)
     if culprit is None:
-        return Wait("main is red, but no merge since the last green run to revert")
+        return Wait("main is red, but no merge since the last green run touches the failing tests")
     reason = (
         f"Main has been red since {red[0].finished:%H:%M} UTC, over an hour. "
         f"The failing tests point to PR #{culprit.number}, so it is reverted."
