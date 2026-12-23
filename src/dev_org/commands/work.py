@@ -109,7 +109,7 @@ def disk_has_room() -> bool:
     work folder, so a full mount must stop work before it spends a budget.
     """
     service._loop_startup_cleanup()
-    # Test runs older than a day leave the temporary disk too (issue #1882).
+    # Test runs older than three hours leave the temporary disk too (issues #1882, #3437).
     runs, freed = sweep_old_pytest_runs()
     copies, copied = sweep_old_trace_copies()
     runs, freed = runs + copies, freed + copied
