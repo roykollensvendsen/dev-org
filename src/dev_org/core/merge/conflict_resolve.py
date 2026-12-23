@@ -25,6 +25,8 @@ ENGINE_STEP = "its engine"
 NO_STEP = "no step (nothing could take it)"
 #: The step named for a PR sent back earlier on the head it still has (issue #2889).
 ENGINE_HAS_IT = "its engine earlier, on this same head"
+#: The note sent back when main refused the update but no hunk could be read.
+NO_HUNKS = "the update onto main was refused, but no conflicting hunk could be read; rebase onto main"
 
 
 def hand_on_any(gateway: object, pr: str, record: Record) -> str:
@@ -39,11 +41,10 @@ def hand_on(gateway: ConflictHandOff, pr: str, record: Record) -> str:
     if gateway.resolve_conflict(pr=pr):
         record("merge.conflict_handed", {"pr": pr, "step": "conflict"}, f"PR #{pr} handed to {CONFLICT_STEP}")
         return CONFLICT_STEP
-    hunks = tuple(gateway.conflict_hunks(pr=pr))
-    if not hunks:  # a send-back with nothing to resolve only sends the engine round again (issue #1498)
-        message = f"PR #{pr} could not be updated and no hunks were found to send back"
-        record("merge.conflict_unplaced", {"pr": pr, "reason": "no hunks found"}, message)
-        return NO_STEP
+    # With no hunks found the engine still gets the refused update to redo: the
+    # return limit and the same-head count bound the rounds now (issues #1956,
+    # #2889), so leaving it with no step only stalled it (PR #3183, issue #3204).
+    hunks = tuple(gateway.conflict_hunks(pr=pr)) or (NO_HUNKS,)
     if gateway.return_to_engine(pr=pr, hunks=hunks):
         message = f"PR #{pr} sent back to {ENGINE_STEP} with {len(hunks)} conflicting hunk(s)"
         record("merge.conflict_returned", {"pr": pr, "step": "engine", "hunks": list(hunks)}, message)

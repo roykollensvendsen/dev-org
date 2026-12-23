@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
 from dev_org.core.merge import MergePolicy, MergeService
-from dev_org.core.merge.conflict_resolve import NO_STEP, hand_on
+from dev_org.core.merge.conflict_resolve import ENGINE_STEP, NO_HUNKS, hand_on
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 
 if TYPE_CHECKING:
@@ -107,12 +107,12 @@ def test_every_conflicted_pr_is_sent_back_once_per_main_head() -> None:
     assert sorted(gateway.returned) == ["1", "2"]
 
 
-def test_a_send_back_with_no_hunks_is_never_made() -> None:
+def test_a_refused_update_with_no_hunks_still_goes_back_to_its_engine() -> None:
     gateway = _TwoConflicts(hunks=[])
     events: list[tuple[str, dict[str, object]]] = []
 
     step = hand_on(gateway, "1", lambda kind, payload, _message: events.append((kind, payload)))  # type: ignore[arg-type]
 
-    assert step == NO_STEP
-    assert gateway.returned == []
-    assert events == [("merge.conflict_unplaced", {"pr": "1", "reason": "no hunks found"})]
+    assert step == ENGINE_STEP
+    assert gateway.returned == ["1"]
+    assert events == [("merge.conflict_returned", {"pr": "1", "step": "engine", "hunks": [NO_HUNKS]})]
