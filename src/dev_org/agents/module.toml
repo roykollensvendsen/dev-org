@@ -10,6 +10,7 @@ uses = [
     "dev_org.core.backlog_groom",
     "dev_org.core.backlog_refill",
     "dev_org.core.board",
+    "dev_org.core.cargo_results",
     "dev_org.core.labels",
     "dev_org.core.released_split",
     "dev_org.core.slice_parser",
