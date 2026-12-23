@@ -22,6 +22,7 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `stopping.py`: notices that somebody asked the loop to stop, and who.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
 - `upkeep_watch.py`: looks at the board again while those slow steps run.
+- `look_overdue.py`: writes every thread's stack when the loop stops looking.
 - `bounded_step.py`: runs one slow step with a time bound, never two at once.
 
 ## The steps of one look at the board
@@ -55,6 +56,5 @@ Only what `uses` in `module.toml` lists: other core modules, never GitHub, tmux
 or an engine. Those come in as callables. `tests/test_architecture.py` checks it.
 
 ## Skills it loads
-
 - [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
 - [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)

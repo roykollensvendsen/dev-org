@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.board import BoardIssue, edit_notice, pick
 from dev_org.core.board_loop.accounting import FailureAccounting
 from dev_org.core.board_loop.lanes import RESTART_DRAIN_POLL_S, RESTART_WAIT_S, LaneRunner
+from dev_org.core.board_loop.look_overdue import LookWatchdog
 from dev_org.core.board_loop.policy import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
@@ -73,6 +74,7 @@ from dev_org.core.loop_cycle import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
+    from pathlib import Path
 
     from dev_org.core.already_on_main import AlreadyOnMain
     from dev_org.core.board_loop.engine_lanes import EngineLanes
@@ -342,6 +344,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self.writing_code, self.on_draining = writing_code, on_draining
         self.held_lanes, self.engine_lanes = held_lanes, engine_lanes
         self._clock = clock if clock is not None else time.monotonic
+        #: The state-folder file an overdue look's stacks go to; the caller sets it (issue #3274).
+        self.look_dump_path: Path | None = None
         self._remote_stop = stop_requested if stop_requested is not None else _never_stop
         self._start_run_state()
 
@@ -482,6 +486,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self._begin_run(interval_s=interval_s, dry_run=dry_run)
         deliveries = cycles = 0
         backoff = CycleBackoff(self._emit, interval_s)  # failed looks in a row slow the pause (t-GH-827)
+        watchdog = self._watch_looks(interval_s)  # a look overdue writes every thread's stack (issue #3274)
         try:
             while (max_cycles is None or cycles < max_cycles) and not self._stopping():
                 cycles += 1
@@ -505,6 +510,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                     {"deliveries": deliveries, "cycles": cycles, "requested_by": self._stop_source()},
                 )
         finally:
+            watchdog.stop()
             self._end_run(sleep=sleep, dry_run=dry_run)
         return deliveries
 
@@ -517,6 +523,21 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         if self.log is not None and not dry_run:
             self.log.recover()
             self.log.started(interval_s=int(interval_s), running_at_once=self._lanes(), started_by="dev-org")
+
+    def _watch_looks(self, interval_s: float) -> LookWatchdog:
+        """Start the watchdog that writes every thread's stack when a look is overdue."""
+        watchdog = LookWatchdog(
+            clock=self._clock,
+            last_look=lambda: self._last_look,
+            lane_free=lambda: len(self._threads) < self.max_concurrent,
+            look=lambda: guarded_cycle(self._cycle_pick, self._emit),
+            emit=self._emit,
+            interval_s=interval_s,
+            dump_path=self.look_dump_path,
+        )
+        if interval_s > 0:
+            watchdog.start(poll_s=interval_s)
+        return watchdog
 
     def _end_run(self, *, sleep: Callable[[float], None], dry_run: bool) -> None:
         """After the last cycle: drain the lanes one of three ways, then log the stop."""
