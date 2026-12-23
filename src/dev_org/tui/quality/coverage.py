@@ -69,5 +69,5 @@ def title(doc: dict[str, Any]) -> str:
     """The view's title: the share of the whole system the tests run."""
     share = doc.get("system", {}).get("coverage")
     if share is None:
-        return "Coverage: not measured. Run the tests with --cov and measure again"
+        return "Coverage: not measured. Run the tests with coverage and measure again"
     return f"Lines and branches the tests run: {float(share):.1f}% of the system"
