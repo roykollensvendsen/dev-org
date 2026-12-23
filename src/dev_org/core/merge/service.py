@@ -32,6 +32,7 @@ from dev_org.core.merge.model import (
 )
 from dev_org.core.merge.partial_release import PartialRelease
 from dev_org.core.merge.review_ask import lift_if_reviewed
+from dev_org.core.merge.superseded import close_superseded
 from dev_org.core.merge_pass import StallWatch, retry_superseded
 
 _LOG = logging.getLogger("dev_org.core.merge")
@@ -127,7 +128,8 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         """The open, unmerged PRs of this pass, with dead drafts dropped."""
         raw_prs = list(prs) if prs is not None else list(self._list_open_prs())
         open_prs = [pr for pr in map(_coerce_pr, raw_prs) if not pr.merged]
-        return drop_dead_drafts(self.gateway, open_prs, self._record)
+        live = drop_dead_drafts(self.gateway, open_prs, self._record)
+        return close_superseded(self.gateway, live, self._record)  # issue #3261
 
     def _lift_review_hold(self, pr: PullRequest) -> PullRequest:
         """``pr`` let go from the hold this service put on it, once its reviews are there (issue #2679)."""

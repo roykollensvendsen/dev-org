@@ -1,0 +1,105 @@
+"""The merge pass closes an open PR another merged PR already replaced (issue #3261).
+
+On 23 December PR #3183 stood in conflict for hours although its issue was
+delivered again as PR #3236, which merged. These tests build the pass as the
+loop's service does and show the old PR is closed with a comment naming the
+merged one, its branch kept, and never passed over again.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from tests.test_merge_gates import _pr, _RefusingRebaseGateway
+
+from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
+from dev_org.gateway.service import GatewayService
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_DIRTY = {"state": "dirty", "failed_checks": []}
+
+
+class _Board(_RefusingRebaseGateway):
+    """A GitHub stand-in: issue #3204 closed by merged PR #3236, old PR #3183 still open and conflicted."""
+
+    def __init__(self, closed: set[str]) -> None:
+        super().__init__({"3183": dict(_DIRTY), "3300": dict(_DIRTY)}, refused={"3183", "3300"})
+        self.closed_issues = closed
+        self.comments: list[tuple[str, str]] = []
+        self.updates: list[tuple[str, dict[str, object]]] = []
+        self.deleted: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        return {
+            "external_id": external_id,
+            "state": "closed" if external_id in self.closed_issues else "open",
+        }
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        self.updates.append((external_id, fields))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        self.comments.append((external_id, body))
+
+    def merged_pr_for_issue(self, *, issue: str) -> str | None:
+        return "3236" if issue == "3204" else None
+
+    def delete_remote_branch(self, branch: str) -> None:
+        self.deleted.append(branch)
+
+
+def _run(board: _Board, tmp_path: Path) -> list[str]:
+    """One merge pass wired as the loop wires it; the event types it wrote."""
+    events: list[str] = []
+    gateway = GatewayService(
+        board=board,  # type: ignore[arg-type]
+        git=board,  # type: ignore[arg-type]
+        merge=board,  # type: ignore[arg-type]
+        policy=make_merge_policy(),
+        ownership=lambda: True,
+    )
+    store = MergeStateStore(tmp_path / "merge.json")
+    store.save(MergeState(shadow_rounds=0))
+    service = MergeService(gateway=gateway, store=store, on_event=lambda kind, _payload: events.append(kind))
+    service.run_once(
+        [
+            _pr(number="3183", branch="devorg/3204-find-quality-view", head_sha="a1"),
+            _pr(number="3300", branch="devorg/3301-other-work", head_sha="b2"),
+        ]
+    )
+    return events
+
+
+def test_an_open_pr_is_closed_once_another_pr_for_its_issue_merged(tmp_path: Path) -> None:
+    board = _Board(closed={"3204"})
+
+    events = _run(board, tmp_path)
+
+    assert "merge.superseded_closed" in events
+    assert board.updates == [("3183", {"state": "closed"})]
+    [(pr, body)] = board.comments
+    assert pr == "3183"
+    assert "PR #3236" in body
+    assert "issue #3204" in body
+    assert board.deleted == []  # the branch is kept
+
+
+def test_a_conflicted_pr_of_a_closed_issue_is_closed_not_passed_over(tmp_path: Path) -> None:
+    board = _Board(closed={"3204"})
+
+    events = _run(board, tmp_path)
+
+    unplaced = [kind for kind in events if kind == "merge.conflict_unplaced"]
+    assert len(unplaced) == 1  # only PR #3300, whose issue is open, still waits for a step
+    assert all(pr != "3300" for pr, _ in board.updates)
+
+
+def test_no_pr_is_closed_while_its_issue_is_open(tmp_path: Path) -> None:
+    board = _Board(closed=set())
+
+    events = _run(board, tmp_path)
+
+    assert "merge.superseded_closed" not in events
+    assert board.updates == []
