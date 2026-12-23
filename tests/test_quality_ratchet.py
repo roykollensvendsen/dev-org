@@ -16,13 +16,15 @@ import io
 import pathlib
 import subprocess
 import tarfile
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure as quality
-from dev_org.core.quality.profile import CLEAN
+from dev_org.core.quality import sublevels
+from dev_org.core.quality.profile import CLEAN, Profile
 
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).parent.parent
@@ -63,13 +65,28 @@ def moved_modules(root: pathlib.Path, commit: str) -> dict[str, str]:
     return moved
 
 
-def measure_at(root: pathlib.Path, commit: str, into: pathlib.Path) -> dict[str, object]:
-    """The quality document of ``src/dev_org`` as it was at ``commit``."""
+def tree_at(root: pathlib.Path, commit: str, into: pathlib.Path) -> pathlib.Path:
+    """``src/dev_org`` as it was at ``commit``, unpacked under ``into``."""
     archive = _git(root, "archive", "--format=tar", commit, SCOPE)
     assert archive.returncode == 0, archive.stderr.decode()
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
         tar.extractall(into, filter="data")
-    return quality.measure(into / SCOPE, adapter=PythonAdapter())
+    return into / SCOPE
+
+
+def measure_at(root: pathlib.Path, commit: str, into: pathlib.Path) -> dict[str, object]:
+    """The quality document of ``src/dev_org`` as it was at ``commit``."""
+    return quality.measure(tree_at(root, commit, into), adapter=PythonAdapter())
+
+
+def check_inner_order(base: pathlib.Path, head: pathlib.Path, profile: Profile = CLEAN) -> None:
+    """Fail when a layer gained an import up the order the profile names inside it (issue #3147)."""
+    adapter = PythonAdapter()
+    found = sublevels.rose(
+        sublevels.upward_by_layer(base, adapter=adapter, profile=profile),
+        sublevels.upward_by_layer(head, adapter=adapter, profile=profile),
+    )
+    assert not found, "a layer got worse than on main:\n" + "\n".join(found)
 
 
 def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str] | None = None) -> None:
@@ -270,6 +287,39 @@ def test_a_moved_function_raised_over_twenty_is_named(folder: pathlib.Path, tmp_
     )
 
 
+# --- the order inside one layer (issue #3147) -----------------------------
+
+#: A made-up inner order of the core: ``core.a`` at the bottom, ``core.b`` above it.
+ORDERED = replace(CLEAN, sublevels={"core": (("core.a",), ("core.b",))})
+
+
+def _inner_order(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    base = base_of(repo, ("main",))
+    assert base
+    check_inner_order(tree_at(repo, base, tmp_path / "base"), repo / SCOPE, ORDERED)
+
+
+def test_a_new_import_up_the_inner_order_is_refused_naming_its_line(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _commit(repo, {"core/b.py": SIMPLE}, "main holds both, in order")
+    _git(repo, "checkout", "-q", "-b", "upward")
+    _commit(repo, {"core/a.py": "import json\n\n\nfrom dev_org.core import b\n"}, "a imports up")
+    with pytest.raises(AssertionError) as refused:
+        _inner_order(repo, tmp_path)
+    rose = "layer core: upward sub-level imports rose from 0 to 1"
+    assert f"{rose} (fix: core/a.py:4 imports core.b)" in str(refused.value)
+
+
+def test_keeping_or_lowering_the_inner_order_count_passes(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _commit(repo, {"core/a.py": "from dev_org.core import b\n", "core/b.py": SIMPLE}, "main holds one")
+    _git(repo, "checkout", "-q", "-b", "same")
+    _commit(repo, {"core/a.py": "import json\n\nfrom dev_org.core import b\n"}, "moved down a line")
+    _inner_order(repo, tmp_path / "kept")
+    _commit(repo, {"core/a.py": SIMPLE}, "and gone")
+    _inner_order(repo, tmp_path / "lowered")
+
+
 # --- the real checkout ----------------------------------------------------
 
 
@@ -287,6 +337,14 @@ def test_no_module_is_worse_than_on_the_main_it_started_from(
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
     check(measure_at(ROOT, base, tmp_path), head, moved_modules(ROOT, base))
+
+
+def test_no_layer_gains_an_import_up_its_inner_order(tmp_path: pathlib.Path) -> None:
+    """The same guard for the order the module map gives inside a layer (issue #3147)."""
+    base = base_of(ROOT)
+    if base is None:
+        pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
+    check_inner_order(tree_at(ROOT, base, tmp_path), ROOT / SCOPE)
 
 
 def test_no_function_in_the_system_is_over_complexity_twenty(head: dict[str, Any]) -> None:
