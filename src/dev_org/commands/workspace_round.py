@@ -18,12 +18,14 @@ import fcntl
 import json
 import shutil
 import subprocess
+import tempfile
 import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final
 
 from dev_org import gh_auth
-from dev_org.core.delivery.workspace import SweepPorts, WorkspaceSweep, issue_of
+from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs
+from dev_org.core.delivery.workspace import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
 from dev_org.git_run import run_git
 from dev_org.state import forms
 
@@ -144,9 +146,23 @@ def sweeping[R](
             workspace_round()
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             emit("work.sweep_failed", {"error": str(error)})
+        sweep_shared_tmp(emit)
         return result
 
     return run
 
 
-__all__ = ["WorkspaceRound", "held_recently", "open_issues", "sweeping"]
+def sweep_shared_tmp(emit: Callable[[str, dict[str, object]], None], root: pathlib.Path | None = None) -> int:
+    """Remove test runs older than three hours from the shared /tmp; emit ``tmp.swept`` (issue #3437).
+
+    The loop's start-up sweep ran once, while a loop runs for days; each round now
+    clears what parallel deliveries left behind. Return how many folders went.
+    """
+    removed, freed = sweep_old_pytest_runs(root)
+    if removed:
+        tmp_root = str(root) if root is not None else tempfile.gettempdir()
+        emit(TMP_SWEPT_EVENT, {"removed": removed, "freed_bytes": freed, "tmp_root": tmp_root})
+    return removed
+
+
+__all__ = ["WorkspaceRound", "held_recently", "open_issues", "sweep_shared_tmp", "sweeping"]
