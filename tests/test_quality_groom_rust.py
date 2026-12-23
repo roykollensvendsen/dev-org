@@ -12,15 +12,16 @@ import json
 from pathlib import Path
 from typing import Any
 
+from dev_org.agents.quality_rust import RustAdapter
 from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.commands.refill_wiring import hotspots_of
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, triage_holds
 from dev_org.core.board import BoardIssue
-from dev_org.core.quality import groom
+from dev_org.core.quality import groom, measure, profile
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rust_hotspot_document.json"
-PYTHON_TERMS = ("radon", "python", ".py", "src/dev_org")
+PYTHON_TERMS = ("radon", "python", ".py", "pytest", "src/dev_org", "skills/")
 
 
 def recorded() -> dict[str, Any]:
@@ -96,6 +97,36 @@ def test_the_rust_cleanup_names_the_measure_in_words() -> None:
 def test_the_rust_cleanup_passes_the_triage_limits() -> None:
     (cleanup,) = refill_once([epic(), ready("1", "src/main.rs")])[0]
     assert triage_holds(cleanup) is None
+
+
+def groomed(tmp_path: Path) -> list[Candidate]:
+    """What the groomer files for a crate measured now, with one function over complexity 10."""
+    arms = "".join(f"    if n == {i} {{ return {i}; }}\n" for i in range(12))
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "lib.rs").write_text("pub mod parser;\n", encoding="utf-8")
+    (source / "parser.rs").write_text(f"pub fn parse(n: u32) -> u32 {{\n{arms}    n\n}}\n", encoding="utf-8")
+    doc = measure.measure(source, adapter=RustAdapter(), profile=profile.load(tmp_path))
+    filed: list[Candidate] = []
+
+    def file_issue(title: str, body: str, priority: int) -> None:
+        filed.append(Candidate(epic="", title=title, body=body, priority=priority))
+
+    groom.groom(doc, {}, {}, groom.Board([], file_issue, lambda _number, _why: None))
+    return filed
+
+
+def test_the_groomer_names_the_rust_file_function_and_complexity(tmp_path: Path) -> None:
+    (cleanup,) = groomed(tmp_path)
+    assert "Its most complex function is `parse` in src/parser.rs, with complexity 13." in cleanup.body
+    assert cleanup.files == frozenset({"src/parser.rs"})
+
+
+def test_the_groomers_rust_issue_keeps_the_limits_and_names_cargo_test(tmp_path: Path) -> None:
+    (cleanup,) = groomed(tmp_path)
+    assert triage_holds(cleanup) is None
+    assert "check it with `cargo test`" in cleanup.body
+    assert not [term for term in PYTHON_TERMS if term in cleanup.body.lower()]
 
 
 def test_a_python_document_still_names_files_under_src_dev_org() -> None:
