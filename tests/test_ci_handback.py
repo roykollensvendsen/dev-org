@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -401,3 +402,58 @@ def test_trace_3399_without_the_attempt_the_restarted_loop_reruns_pr_3354_again(
     step = _drain_step(reruns, [])
     assert step.rerun_first(_DRAIN_ISSUE) is True
     assert [(red.pr, red.attempt) for red in reruns] == [("3354", "2")]
+
+
+# Issue #3449: on 23 December dev-org reran PR #3398's head three times (12.41, 13.19 and
+# 13.50 UTC) and each run failed a real test. The early look on the stall asked no fourth
+# rerun, yet the merge pass still said the PR waited for one, and red-ready-pr stalled.
+_THRICE_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_after_three_reruns.jsonl"
+_THRICE_ISSUE = BoardIssue(external_id="GH-3213", title="a Rust project's quality tab", has_open_pr=True)
+_THRICE_LOG = "FAILED src/dev_org/tui/tests/test_tui_quality_trend.py::test_the_coupling_trend - TypeError"
+
+
+def _thrice_stall() -> dict[str, Any]:
+    """The trace's red-ready-pr stall on PR #3398."""
+    events = map(json.loads, _THRICE_TRACE.read_text(encoding="utf-8").splitlines())
+    return next(e for e in events if e["payload"]["rule"] == "red-ready-pr")
+
+
+def _thrice_step(reruns: list[RedRun], events: list[str]) -> CiHandback:
+    """The red-CI step over PR #3398's fourth attempt, with no rerun remembered."""
+    red = RedRun(pr="3398", check=TRACE_CHECK, run_id="51331445924", head_sha="7eebdb55", log=_THRICE_LOG)
+    return CiHandback(
+        source=lambda _issue: replace(red, attempt="4"),
+        give_up=lambda _red: None,
+        rerun=reruns.append,
+        emit=lambda event, _payload: events.append(event),
+        rerun_heads=set(),
+    )
+
+
+def test_trace_3449_pr_3398_goes_back_to_its_engine_and_red_ready_pr_closes(tmp_path: Path) -> None:
+    """Replay: the early look reruns PR #3398 no more, the step hands it back, and the stall closes."""
+    stall = _thrice_stall()
+    assert (stall["payload"]["rule"], stall["payload"]["subject"]) == ("red-ready-pr", "PR #3398")
+    stalled_at = datetime.fromisoformat(stall["occurred_at"])
+    snaps = [_trace_snapshot("3398")]
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def look(now: datetime) -> None:
+        broken = stall_watch.red_ready_prs(snaps)
+        stall_watch.tend(broken, now, "pass", lambda e, p: events.append((e, p)), tmp_path / "s")
+
+    red_since = stalled_at - timedelta(seconds=stall["payload"]["age_seconds"])
+    for minute in range(0, 40, 5):
+        look(red_since + timedelta(minutes=minute))
+    reruns: list[RedRun] = []
+    step_events: list[str] = []
+    step = _thrice_step(reruns, step_events)
+    assert step.rerun_first(_THRICE_ISSUE) is False  # the sweep's early look: no fourth rerun
+    sent = step(_THRICE_ISSUE)  # the loop's step, with the next free lane
+    assert reruns == []
+    assert sent is not None
+    assert (sent.pr, sent.event) == ("3398", CI_EVENT)
+    snaps[:] = [{"number": 3398, "check_runs": [{"name": TRACE_CHECK, "status": "IN_PROGRESS"}]}]
+    look(stalled_at + timedelta(minutes=5))  # the engine pushed a fix and its checks run
+    closed = [(e, p.get("rule"), p.get("subject")) for e, p in events]
+    assert ("flow.unstalled", "red-ready-pr", "PR #3398") in closed
