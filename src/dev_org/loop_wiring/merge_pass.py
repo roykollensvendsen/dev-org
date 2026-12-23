@@ -145,10 +145,16 @@ def loop_merge_pass(
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
         lanes = stall_facts.running_lanes(attempts, adapter)
         end_closed_attempts(lanes, sink)
-        live = stall_watch.LiveFacts(lanes=lanes, released=frozenset(service.state.released_drafts))
+        live = stall_watch.LiveFacts(lanes=lanes, released=released_drafts(service))
         return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
 
     return _pass
+
+
+def released_drafts(service: object) -> frozenset[str]:
+    """The drafts the merge service released in earlier passes; none when it keeps no state (issue #3287)."""
+    released = getattr(getattr(service, "state", None), "released_drafts", None) or {}
+    return frozenset(str(pr) for pr in released)
 
 
 def end_closed_attempts(
