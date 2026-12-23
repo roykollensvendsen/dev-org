@@ -82,6 +82,38 @@ def test_the_reason_tells_the_author_where_the_detail_goes(monkeypatch: pytest.M
     assert "at most one line in the expert pointing to it" in reason
 
 
+def test_the_ready_check_names_the_same_open_dependency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An issue waiting on an open issue is refused with the loop's words (issue #3531)."""
+    body = BODY.replace("## Depends on\n\n- nothing\n", "## Depends on\n\n- #2400\n")
+    view = {"number": 2510, "title": "timings", "labels": [], "body": body, "state": "OPEN"}
+    answers = {
+        "view": _result(0, json.dumps(view)),
+        "list": _result(0, json.dumps([{"number": 2510}, {"number": 2400}])),
+    }
+
+    def fake_run(cmd: list[str], **kwargs: object) -> object:
+        del kwargs
+        if "pr" in cmd:
+            return _result(0, "")
+        key = next((word for word in answers if word in cmd), "")
+        return answers.get(key, _result(1, ""))
+
+    monkeypatch.setattr(ready_check_module, "_gh", lambda: "gh")
+    monkeypatch.setattr(vars(gh_run)["subprocess"], "run", fake_run)
+    issue = vars(ready_check_module)["_read_one_issue"]("owner/repo", "2510")
+    assert issue is not None
+    assert issue.dependencies == {"2400": "open"}
+    labelled = BoardIssue(
+        external_id=issue.external_id,
+        title=issue.title,
+        labels=frozenset({"type:delivery", "prio:1", "ready"}),
+        body=issue.body,
+        dependencies=issue.dependencies,
+        expert_lines=issue.expert_lines,
+    )
+    assert slice_reasons(labelled, [labelled]) == ["waits for #2400 to merge"]
+
+
 def test_only_the_criteria_name_experts() -> None:
     body = BODY.replace("## Why\n\nNeeded.", "## Why\n\nSee experts/testing.md.")
     assert named_experts(body) == (EXPERT,)

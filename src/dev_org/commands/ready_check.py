@@ -6,9 +6,10 @@ import json
 import shutil
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, hub_repo
+from dev_org import gh_auth, hub_repo, service
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core import split as _split
+from dev_org.core import status_door
 from dev_org.core.board import (
     BoardIssue,
     dependency_states,
@@ -19,8 +20,6 @@ from dev_org.core.decisions_carried import decisions_reasons
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_issue
-from dev_org.gateway import dependency_reads
-from dev_org.gateway.board_read.expert_reads import expert_lines
 
 if TYPE_CHECKING:
     import argparse
@@ -97,15 +96,15 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
         dependencies=dependency_states(
             body,
             open_numbers=open_numbers,
-            closed=_closed_issue_states(gh, repo, body, open_numbers=open_numbers),
+            closed=_closed_issue_states(repo, body, open_numbers=open_numbers),
         ),
-        # The loop's board read counts the same experts the same way (issue #2525).
-        expert_lines=expert_lines(gh, repo, body, run=gh_auth.run_gh),
+        # The loop's board read counts the same experts the same way (issue #2525),
+        # reached through the core's board door with the reader the service chose.
+        expert_lines=status_door.expert_lines(service.expert_lines_reader(), repo, body),
     )
 
 
 def _closed_issue_states(
-    gh: str,
     repo: str,
     body: str,
     *,
@@ -114,12 +113,13 @@ def _closed_issue_states(
     """The state of a body's ``## Depends on`` numbers off the open board.
 
     Matches the loop's one read: a closed issue or a pull request, resolved
-    by the same gateway reader. A number no read can show is left out, so
-    ``dependency_states`` marks it ``unreadable`` and the issue waits for it
-    as for an open one — never guessed done (issue #831, issue #1472).
+    by the same reader, which the service hands the core's board door. A
+    number no read can show is left out, so ``dependency_states`` marks it
+    ``unreadable`` and the issue waits for it as for an open one —
+    never guessed done (issue #831, issue #1472).
     """
     depends_on = frozenset(str(number) for number in parse_issue(body).depends_on)
-    return dependency_reads.closed_dependency_states(gh, repo, depends_on - open_numbers, run=gh_auth.run_gh)
+    return status_door.closed_states(service.closed_states_reader(), repo, depends_on - open_numbers)
 
 
 #: The one-issue read, for another command that needs the same facts (``dev-org who``).
