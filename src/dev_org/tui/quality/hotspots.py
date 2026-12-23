@@ -37,6 +37,8 @@ COLUMNS = (
     ("work", 22),
 )
 NONE = "\N{EN DASH}"
+#: What the trace counts per module; a document without the counts shows a dash for each.
+DELIVERY_COUNTS = ("issues", "attempts", "merged", "failed", "conflicts")
 #: Findings per thousand lines drawn red, and yellow.
 DENSE_RED, DENSE_YELLOW = 6, 3
 #: What '?' says about each column.
@@ -103,24 +105,29 @@ def _then(module: str, dens: float, history: dict[str, Any]) -> Text:
 
 
 def ranked(doc: dict[str, Any]) -> list[dict[str, Any]]:
-    """The document's modules in the groomer's order."""
-    changes = {str(m["module"]): int(m.get("changes") or 0) for m in doc.get("modules", [])}
-    return quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
+    """The document's modules in the groomer's order; a count nobody made is None, never 0."""
+    changes = {str(m["module"]): m.get("changes") for m in doc.get("modules", [])}
+    counted = {name: int(n or 0) for name, n in changes.items()}
+    unread = {} if "deliveries" in doc else dict.fromkeys(DELIVERY_COUNTS)
+    found = quality_groom.hotspots(doc, counted, doc.get("deliveries") or {})
+    return [{**h, "changes": changes[h["module"]], **unread} for h in found]
 
 
-def _num(value: int, style: str) -> Text:
+def _num(value: int | None, style: str) -> Text:
+    if value is None:
+        return Text(NONE, style="dim", justify="right")
     return Text(str(value), style=style, justify="right")
 
 
 def _tries(h: dict[str, Any]) -> Text:
-    tries, merged = int(h.get("attempts", 0)), int(h.get("merged", 0))
+    tries, merged = int(h.get("attempts") or 0), int(h.get("merged") or 0)
     if not tries:
         return Text(NONE, style="dim", justify="right")
     return Text(f"{tries}/{merged}", style="red" if tries >= 4 * max(merged, 1) else "", justify="right")
 
 
-def _level(value: int, red: int) -> str:
-    if value >= red:
+def _level(value: int | None, red: int) -> str:
+    if value is not None and value >= red:
         return "red"
     return "yellow" if value else "dim"
 
@@ -140,14 +147,14 @@ def cells(
     """One hotspot's row, coloured as the demo colours it; ``work`` is None until it is read."""
     found = int(h["findings"])
     dens = 1000 * found / max(int(h.get("lines") or 1), 1)
-    issues, failed, confl = int(h.get("issues", 0)), int(h.get("failed", 0)), int(h.get("conflicts", 0))
+    issues, failed, confl = (h.get(name, 0) for name in ("issues", "failed", "conflicts"))
     return [
         Text(str(i), justify="right"),
         Text(str(h["module"])[:20]),
         _num(found, _level(found, 20) if found else "yellow"),
         Text(f"{dens:.1f}", style=_density_style(dens), justify="right"),
         _then(str(h["module"]), dens, history or {}),
-        _num(int(h["changes"]), ""),
+        _num(h["changes"], ""),
         _num(issues, "" if issues else "dim"),
         _tries(h),
         _num(failed, _level(failed, 10)),

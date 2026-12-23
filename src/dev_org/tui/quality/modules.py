@@ -46,7 +46,8 @@ NAME_COLUMNS = 2
 
 
 def _num(value: object, style: str = "") -> Text:
-    return Text(str(value), style=style, justify="right")
+    """A number, or a dash when it was not measured."""
+    return Text(NONE if value is None else str(value), style=style, justify="right")
 
 
 def _ratio(value: float | None, style: str = "") -> Text:
@@ -75,7 +76,7 @@ def cells(m: dict[str, Any]) -> list[Text]:
         _num(f"{m.get('lines', 0):,}"),
         _count(m.get("over_10", 0), "yellow"),
         _count(m.get("over_20", 0), "red"),
-        _num(m.get("cc_max", 0), "red" if m.get("cc_max", 0) > CC_RED else ""),
+        _num(m.get("cc_max", 0), "red" if (m.get("cc_max") or 0) > CC_RED else ""),
         _num(m.get("fan_in", 0)),
         _num(m.get("fan_out", 0)),
         _ratio(m.get("instability")),
