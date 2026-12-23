@@ -243,7 +243,8 @@ def _red_checks(github: CiReader, pr: str, head: str) -> list[str]:
     """The names of the checks that failed on ``head``; none when the head is unknown."""
     if not head:
         return []
-    return [str(j.get("name") or "") for j in github.failed_check_jobs(pr=pr) if j.get("head_sha") == head]
+    jobs = [j for j in github.failed_check_jobs(pr=pr) if j.get("head_sha") == head]
+    return [str(j.get("name") or "") for j in jobs if j.get("required") is not False]
 
 
 def _ready(github: PartialReleaser, issue: str) -> bool:

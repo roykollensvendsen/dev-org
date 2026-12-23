@@ -73,6 +73,11 @@ def _counts_as_failed(run: object, required: frozenset[str]) -> bool:
     return not required or str(run.get("name") or "") in required
 
 
+def _unrequired_failures(runs: list[JSON], required_failures: list[JSON]) -> list[JSON]:
+    """The failed check runs no rule requires, such as the test groups behind CI's gate (issue #3483)."""
+    return [run for run in runs if _failed(run) and run not in required_failures]
+
+
 def _failed_step_names(job: JSON) -> list[str]:
     """The names of the steps that failed in one job GitHub returned."""
     steps = [step for step in job.get("steps") or [] if isinstance(step, dict)]
@@ -117,7 +122,13 @@ class GitHubCiMixin(
         runs = self._api("GET", f"/repos/{self.repo}/commits/{sha}/check-runs?per_page=100&filter=latest")
         required = self._required_check_names()
         failed = [run for run in runs.get("check_runs") or [] if _counts_as_failed(run, required)]
-        return [self._failed_job(run, sha) for run in failed]
+        groups = _unrequired_failures(runs.get("check_runs") or [], failed)
+        return [self._failed_job(run, sha) for run in failed] + [self._group_job(run, sha) for run in groups]
+
+    def _group_job(self, run: JSON, sha: str) -> dict[str, object]:
+        """A failed job no rule requires, with its whole log: a test group behind CI's gate (issue #3483)."""
+        job = self._failed_job(run, sha)
+        return {**job, "required": False, "log": self._job_log(str(job["job_id"]))}
 
     def _failed_job(self, run: JSON, sha: str) -> dict[str, object]:
         """One failed check run's job, with its failed steps and log tail."""

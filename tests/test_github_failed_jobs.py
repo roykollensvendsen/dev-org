@@ -90,7 +90,19 @@ class _CannedGitHub(GitHubCiMixin):
 def test_a_pr_counts_failed_timed_out_and_startup_failures_among_required_checks() -> None:
     jobs = _CannedGitHub(required=_REQUIRED).failed_check_jobs(pr="11")
 
-    assert [job["name"] for job in jobs] == ["failed", "timed-out", "startup"]
+    assert [job["name"] for job in jobs if job.get("required") is not False] == [
+        "failed",
+        "timed-out",
+        "startup",
+    ]
+
+
+def test_a_failed_check_no_rule_requires_comes_last_marked_with_its_whole_log() -> None:
+    """A test group behind CI's required gate names the failed test, so it is read too (issue #3483)."""
+    jobs = _CannedGitHub(required=_REQUIRED).failed_check_jobs(pr="11")
+
+    assert [(job["name"], job.get("required")) for job in jobs][-1] == ("not-required", False)
+    assert jobs[-1]["log"]
 
 
 def test_a_pr_counts_every_failed_check_when_no_check_is_required() -> None:
