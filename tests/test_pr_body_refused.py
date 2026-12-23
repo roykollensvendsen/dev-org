@@ -19,7 +19,7 @@ from typing import Any, cast
 import pytest
 
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.pr_body import PrBodyMixin
+from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -79,15 +79,17 @@ class _Writer(PrBodyMixin):
     def rebuilt(self, outcome: AttemptOutcome) -> str:
         """The body dev-org rebuilds from its own record, with no engine report."""
         return self._pr_body(
-            external_id="GH-347",
-            branch="deliver/GH-347",
-            title="The cart shows its total",
+            PrFacts(
+                external_id="GH-347",
+                branch="deliver/GH-347",
+                title="The cart shows its total",
+                verification=VERIFICATION,
+                verified_head="abc1234",
+                outcome=outcome,
+                issue_body="## Acceptance criteria\n\n- [ ] 1. The cart shows its total\n",
+            ),
             report=None,
-            verification=VERIFICATION,
-            verified_head="abc1234",
-            outcome=outcome,
             budget_s=600,
-            issue_body="## Acceptance criteria\n\n- [ ] 1. The cart shows its total\n",
         )
 
     def faults(self, body: str) -> list[str]:
@@ -98,12 +100,14 @@ class _Writer(PrBodyMixin):
         """Mend an engine body for issue GH-347 as the runner does."""
         return self._mended_pr_body(
             body,
-            external_id="GH-347",
-            branch="deliver/GH-347",
-            title="The cart shows its total",
-            verification=VERIFICATION,
-            verified_head="abc1234",
-            outcome=OUTCOMES["all-checked"],
+            PrFacts(
+                external_id="GH-347",
+                branch="deliver/GH-347",
+                title="The cart shows its total",
+                verification=VERIFICATION,
+                verified_head="abc1234",
+                outcome=OUTCOMES["all-checked"],
+            ),
             task=cast("Any", SimpleNamespace(id="task-1")),
             attempt=cast("Any", SimpleNamespace(id="attempt-1")),
         )

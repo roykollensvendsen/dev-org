@@ -18,6 +18,7 @@ from test_pr_body_refused import CHECKED, VERIFICATION
 from test_unwired_by_imports import _DiffBoard, _tree
 from test_unwired_followup import WIRED_REPORT
 
+from dev_org.core.delivery.pr_body import PrFacts
 from dev_org.core.lifecycle import attempt_outcome
 
 #: The new module of each delivery, and the test that alone imported it.
@@ -37,13 +38,15 @@ class _Delivery(_DiffBoard):
         where = ("deliver/x", {})
         self._wire_in = self._unwired("GH-1729", "Run on a second machine", WIRED_REPORT, outcome, where)
         return self._pr_body(
-            external_id="GH-1729",
-            branch="deliver/GH-1729",
-            title="Run on a second machine",
+            PrFacts(
+                external_id="GH-1729",
+                branch="deliver/GH-1729",
+                title="Run on a second machine",
+                verification=VERIFICATION,
+                verified_head="abc1234",
+                outcome=outcome,
+            ),
             report=WIRED_REPORT,
-            verification=VERIFICATION,
-            verified_head="abc1234",
-            outcome=outcome,
             budget_s=600,
         )
 

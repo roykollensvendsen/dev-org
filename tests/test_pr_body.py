@@ -18,7 +18,7 @@ from typing import Any, cast
 import pytest
 
 from dev_org.agents.quality_python import complexity
-from dev_org.core.delivery.pr_body import PrBodyMixin
+from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
 from dev_org.core.lifecycle import (
     LABEL_NEEDS_HUMAN,
     LABEL_NEEDS_SPLIT,
@@ -325,13 +325,15 @@ class _TitleWriter(PrBodyMixin):
     def no_report_body(self, title: str) -> str:
         """The body dev-org writes itself when the engine left no report."""
         return self._pr_body(
-            external_id="GH-2235",
-            branch="deliver/GH-2235",
-            title=title,
+            PrFacts(
+                external_id="GH-2235",
+                branch="deliver/GH-2235",
+                title=title,
+                verification=CHECKS_PASSED,
+                verified_head="abc1234",
+                outcome=attempt_outcome(),
+            ),
             report=None,
-            verification=CHECKS_PASSED,
-            verified_head="abc1234",
-            outcome=attempt_outcome(),
             budget_s=600,
         )
 
@@ -343,12 +345,14 @@ class _TitleWriter(PrBodyMixin):
         """Mend ``body`` as the runner does; the text and whether it opens as a draft."""
         mended = self._mended_pr_body(
             body,
-            external_id="GH-2235",
-            branch="deliver/GH-2235",
-            title="Improve the docs",
-            verification=CHECKS_PASSED,
-            verified_head="abc1234",
-            outcome=attempt_outcome(),
+            PrFacts(
+                external_id="GH-2235",
+                branch="deliver/GH-2235",
+                title="Improve the docs",
+                verification=CHECKS_PASSED,
+                verified_head="abc1234",
+                outcome=attempt_outcome(),
+            ),
             task=cast("Any", SimpleNamespace(id="task-1")),
             attempt=cast("Any", SimpleNamespace(id="attempt-1")),
         )
@@ -400,13 +404,15 @@ class _VerdictWriter(_TitleWriter):
         """The whole body for one criterion carrying ``evidence``."""
         criterion = CriterionEvidence(n=1, text="The cart total includes shipping", evidence=evidence)
         return self._pr_body(
-            external_id="GH-2235",
-            branch="deliver/GH-2235",
-            title="Improve the docs",
+            PrFacts(
+                external_id="GH-2235",
+                branch="deliver/GH-2235",
+                title="Improve the docs",
+                verification=verification,
+                verified_head="abc1234def",
+                outcome=attempt_outcome(evidence=(criterion,)),
+            ),
             report=None,
-            verification=verification,
-            verified_head="abc1234def",
-            outcome=attempt_outcome(evidence=(criterion,)),
             budget_s=600,
         )
 
