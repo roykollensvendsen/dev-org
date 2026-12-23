@@ -22,7 +22,7 @@ This module reads and writes its own folder and nothing else. It opens no
 issue, changes no specification, and names no engine or adapter (the core
 depends on contracts, never on concrete adapters, ADR-DEV-012). Turning a
 recorded defect into a proposal that changes the text is
-:mod:`dev_org.core.proposals` and the owner's approval; recording one never
+:mod:`dev_org.core.report.proposals` and the owner's approval; recording one never
 changes the text by itself.
 """
 

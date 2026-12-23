@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 from dev_org.core.log import LogRecord
-from dev_org.core.proposals import Proposal
 from dev_org.core.report import (
     REPORT_JSON,
     REPORT_TEXT,
@@ -56,6 +55,7 @@ from dev_org.core.report.iteration_close import (
     is_over,
     ready_to_report,
 )
+from dev_org.core.report.proposals import Proposal
 
 SPEC = Path(__file__).parent.parent / "spec" / "generations.md"
 

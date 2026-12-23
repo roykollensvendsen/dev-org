@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Final
 
-from dev_org.core.proposals import Proposal
+from dev_org.core.report.proposals import Proposal
 
 if TYPE_CHECKING:
     from dev_org.core.report.defects import Defect

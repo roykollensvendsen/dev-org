@@ -1,6 +1,6 @@
 """The proposal pair: one issue, one pull request, and the wait it earns.
 
-src/dev_org/core/proposals.py opens the one issue GEN-R9 names and the one
+src/dev_org/core/report/proposals.py opens the one issue GEN-R9 names and the one
 pull request that closes it, carrying the round's proposals. These tests
 drive it against a stand-in surface: the pair opens once, a second call
 opens nothing twice, the pull request closes the issue, and no call changes
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.proposals import (
+from dev_org.core.report.proposals import (
     Proposal,
     ProposalError,
     ProposalSurface,
