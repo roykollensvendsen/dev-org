@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import subprocess
 from datetime import UTC, datetime
 
 import pytest
@@ -16,7 +17,8 @@ import dev_org
 from dev_org import checkout_staleness, service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands.doctor import checks, report
-from dev_org.commands.doctor.checks import _check_log
+from dev_org.commands.doctor.checks import _check_engine, _check_log
+from dev_org.core import machine_door
 from dev_org.core import tmux as tmux_sessions
 from dev_org.core.quality import history as quality_history
 
@@ -110,3 +112,38 @@ def test_the_log_check_needs_only_an_answer_from_the_log(monkeypatch: pytest.Mon
     lines = report.render([*rows, row], [], datetime(2026, 12, 23, tzinfo=UTC))
     assert lines[0] == "all 14 in place, 1 note"
     assert any(line.split()[:2] == ["log", "ok"] for line in lines)
+
+
+class _StubMachine:
+    """A machine for the core's door with opencode installed at a version, or not at all."""
+
+    def __init__(self, version: str | None) -> None:
+        self.version = version
+
+    def find(self, program: str) -> str | None:
+        return f"/stub/{program}" if self.version is not None else None
+
+    def ask(self, args: list[str]) -> machine_door.Answer | None:
+        assert args[1:] == ["--version"]
+        return machine_door.Answer(0, f"{self.version}\n")
+
+
+def _report(engine_row: checks.Row) -> list[str]:
+    others = [name for name in checks.CHECK_NAMES if name != "engine"]
+    rows = [checks.Row(name=name, state="ok", found="fine") for name in others]
+    return report.render([*rows, engine_row], [], datetime(2026, 12, 23, tzinfo=UTC))
+
+
+@pytest.mark.parametrize("version", ["1.4.0", None])
+def test_the_doctor_prints_the_same_engine_report_through_a_stub_machine(
+    version: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The report from a stub machine matches the one the machine itself gives (issue #3520)."""
+    monkeypatch.setattr(checks.shutil, "which", lambda name: None if version is None else f"/stub/{name}")
+    done = subprocess.CompletedProcess(["opencode"], 0, stdout=f"{version}\n", stderr="")
+    monkeypatch.setattr(checks, "_run", lambda *_a, **_k: done)
+    local = _report(_check_engine())
+    stub = _report(_check_engine(_StubMachine(version)))
+    assert stub == local
+    found = "1.4.0" if version else "opencode is not installed"
+    assert any(line.split()[:1] == ["engine"] and found in line for line in stub)
