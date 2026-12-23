@@ -157,7 +157,8 @@ def _is_hung(job: Mapping[str, object], now: datetime) -> bool:
         return False
     if _as_int(job.get("run_attempt")) >= _RERUN_ATTEMPT:
         return False
-    started = _when(job.get("started_at"))
+    # A job still queued has no start; its creation time counts instead (issue #3270).
+    started = _when(job.get("started_at") or job.get("created_at"))
     return started is not None and now - started >= HUNG_AFTER
 
 
