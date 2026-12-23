@@ -123,6 +123,19 @@ def test_the_record_lists_every_protocol_module_the_core_imports_in_order() -> N
     assert RECORD.name in _section(AMENDED, "## Status")
 
 
+def test_the_older_record_says_which_part_is_replaced_and_the_index_lists_the_new_one() -> None:
+    """Issue #3388, criterion 3: the replaced part, the link, and the row in the index."""
+    status = " ".join(_section(AMENDED, "## Status").split())
+    link = f"[ADR-DEV-043]({RECORD.name})"
+    assert link in status
+    replaced = status.split("replaces one part of this record: ")[1].split(". ")[0]
+    assert "the core imports its contracts from the adapter layers" in replaced
+    assert "The rest of this record is not replaced." in status
+
+    index = (DECISIONS / "README.md").read_text(encoding="utf-8")
+    assert len([line for line in index.splitlines() if line.startswith(f"| {link} |")]) == 1
+
+
 def test_each_listed_module_is_still_at_its_old_or_its_new_place() -> None:
     """A renamed module would leave the plan pointing at nothing."""
     gone = [row[1] for row in _moves() if not ((SRC / row[1]).is_file() or (SRC / row[3]).is_file())]
