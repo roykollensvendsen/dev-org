@@ -654,3 +654,51 @@ def test_trace_3503_a_new_red_head_closes_pr_3457s_stall_and_waits_afresh(tmp_pa
     assert [e for e, _p in events].count("flow.stalled") == 1  # the new red is not yet 30 minutes old
     look(_NEW_HEAD, stalled_at + timedelta(minutes=37))
     assert [e for e, _p in events].count("flow.stalled") == 2
+
+
+# Issue #3516: on 23 December ready PR #3494 (issue #3412) failed `checks (3.14)` again after its
+# rerun, and went back to its engine at 18.46 UTC. Another delivery held its files, so no lane took
+# it; the next look met the same red run, answered nothing, and the release was dropped.
+_DROPPED_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_release_dropped.jsonl"
+_DROPPED_HEAD = "c28999c950e8622c62b24ae6cf77531d6061e08e"
+
+
+def _ready_3412() -> BoardIssue:
+    """Issue #3412 as the board shows it: its PR #3494 is open and ready."""
+    return BoardIssue(external_id="3412", title="", has_open_pr=True, has_ready_pr=True)
+
+
+def test_trace_3516_pr_3494_stays_released_until_a_lane_takes_it(tmp_path: Path) -> None:
+    """Replay: PR #3494's hand-back outlives the looks while its files are held, and the stall closes."""
+    stall = json.loads(_DROPPED_TRACE.read_text(encoding="utf-8"))
+    assert (stall["payload"]["rule"], stall["payload"]["subject"]) == ("red-ready-pr", "PR #3494")
+    red = RedRun(
+        pr="3494", check=TRACE_CHECK, run_id="51406760069", head_sha=_DROPPED_HEAD, log="", attempt="2"
+    )
+    step = CiHandback(source=lambda _issue: red, give_up=lambda _red: None, rerun=lambda _red: None)
+    retry = ReviewRetry(source=review_or_ci(lambda _issue: None, step))
+    events: list[tuple[str, dict[str, object]]] = []
+    for _look in range(3):  # 18.46, 18.47 and 18.48 UTC: the expected files stay held, no lane picks it
+        board = retry.reopen(
+            [_ready_3412()], started=set(), running=[], emit=lambda t, p: events.append((t, p))
+        )
+        assert not board[0].has_open_pr, "the hand-back was dropped before a lane took it"
+    assert [kind for kind, _ in events] == [CI_EVENT]
+    watched: list[tuple[str, dict[str, object]]] = []
+    red_since = datetime.fromisoformat(stall["occurred_at"]) - timedelta(
+        seconds=stall["payload"]["age_seconds"]
+    )
+    snaps: list[dict[str, object]] = [{**_trace_snapshot("3494"), "head_sha": _DROPPED_HEAD}]
+    for minute in (0, 33, 40):  # the stall opens; then the engine, picked at last, pushes and checks run
+        stall_watch.tend(
+            stall_watch.red_ready_prs(snaps),
+            red_since + timedelta(minutes=minute),
+            "pass",
+            lambda e, p: watched.append((e, p)),
+            tmp_path / "s",
+        )
+        snaps[:] = [] if minute else snaps
+    assert [(e, p["subject"]) for e, p in watched] == [
+        ("flow.stalled", "PR #3494"),
+        ("flow.unstalled", "PR #3494"),
+    ]
