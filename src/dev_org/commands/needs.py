@@ -79,7 +79,7 @@ def stall_lines(stalls: list[dict[str, object]]) -> list[str]:
 def needs_lines(overview: _status.Overview, items: list[dict[str, object]]) -> list[str]:
     """The text of the view: the NEEDS YOU block, the held pull requests, or that nothing waits."""
     journal = open_stalls(overview.trace_records, overview.now)
-    stalls = _held.merged_stalls(journal, stall_watch.open_stalls(overview.now))
+    stalls = _held.merged_stalls(journal, stall_watch.remembered_stalls(overview.now))
     lines = [*_status.needs_you_lines(overview), *held_lines(items), *stall_lines(stalls)]
     if not overview.blocks["needs_you"] and not items and not stalls:
         lines.append(NOTHING_WAITS)

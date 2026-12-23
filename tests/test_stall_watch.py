@@ -160,7 +160,7 @@ def test_needs_lists_open_stalls(tmp_path: Path, monkeypatch) -> None:  # type: 
         path,
     )
     monkeypatch.setattr(stall_watch, "STATE_PATH", path)
-    lines = needs.stall_lines(stall_watch.open_stalls(T0 + timedelta(minutes=30)))
+    lines = needs.stall_lines(stall_watch.remembered_stalls(T0 + timedelta(minutes=30)))
     assert lines == ["STALLED 1", "PR #1573  red-not-handed-back, stalled 30m"]
 
 
