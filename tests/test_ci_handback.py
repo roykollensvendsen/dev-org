@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import work
-from dev_org.core import ci_handback
+from dev_org.core import ci_handback, ready_on_ci_round, red_pr_sweep
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.ci_handback import (
@@ -542,3 +542,58 @@ def test_a_failed_job_no_rule_requires_never_makes_a_red_run_alone() -> None:
         ci_handback.red_run(pr="3447", head_sha=str(group["head_sha"]), jobs=[group], in_progress=False)
         is None
     )
+
+
+# Issue #3498: on 23 December PR #3390 failed again after its rerun and went back to its engine.
+# red-ready-pr stalled at 17.55 UTC, and the sweep's early look rewrote "handed back" to "waits".
+_HANDED_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_after_handback.jsonl"
+_HANDED_HEAD = "18dff5f73ba061947741bcc46416ecb74ac0c6b1"
+
+
+def _handed_step(register: ready_on_ci_round.WaitingDrafts) -> CiHandback:
+    """The loop's red-CI step on PR #3390's head, whose one rerun already failed again."""
+    red = RedRun(pr="3390", check=TRACE_CHECK, run_id="9", head_sha=_HANDED_HEAD, log="", attempt="2")
+    return CiHandback(
+        source=lambda _issue: red,
+        give_up=lambda _red: None,
+        rerun=lambda _red: None,
+        emit=red_pr_sweep.noting(lambda _event, _payload: None, register),
+    )
+
+
+def test_trace_3498_pr_3390_stays_handed_back_and_red_ready_pr_closes(tmp_path: Path) -> None:
+    """Replay: the stall's early look keeps PR #3390's hand-back, and its engine's push closes the stall."""
+    stall = json.loads(_HANDED_TRACE.read_text(encoding="utf-8"))
+    assert (stall["payload"]["rule"], stall["payload"]["subject"]) == ("red-ready-pr", "PR #3390")
+    register = ready_on_ci_round.WaitingDrafts(tmp_path / "waiting.json")
+    register.hold_for_handback("3307", "3390")
+    sent = _handed_step(register)(BoardIssue(external_id="GH-3307", title="", has_open_pr=True))
+    assert sent is not None
+    assert (sent.pr, sent.event) == ("3390", CI_EVENT)
+    snaps: list[dict[str, object]] = [{**_trace_snapshot("3390"), "head_sha": _HANDED_HEAD}]
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def look(now: datetime) -> None:
+        stall_watch.tend(
+            stall_watch.red_ready_prs(snaps), now, "pass", lambda e, p: events.append((e, p)), tmp_path / "s"
+        )
+
+    stalled_at = datetime.fromisoformat(stall["occurred_at"])
+    for minute in range(0, 35, 5):
+        look(stalled_at - timedelta(seconds=stall["payload"]["age_seconds"]) + timedelta(minutes=minute))
+    opened = [p for e, p in events if e == "flow.stalled"]
+    sweep = red_pr_sweep.RedPrSweep(
+        source=lambda: [("3307", "3390")],
+        emit=lambda _event, _payload: None,
+        register=register,
+        rerun=lambda _issue: False,  # the head was rerun already: no second rerun is asked
+        stalls=lambda: opened,
+    )
+    sweep()  # the early look the open stall causes
+    assert register.red_note("3390") == red_pr_sweep.HANDED_BACK
+    assert red_pr_sweep.handed_back("3390", _HANDED_HEAD, register)
+    snaps[:] = [{"number": 3390, "check_runs": [{"name": TRACE_CHECK, "status": "IN_PROGRESS"}]}]
+    look(stalled_at + timedelta(minutes=5))  # the engine pushed its fix and the checks run
+    assert ("flow.unstalled", "red-ready-pr", "PR #3390") in [
+        (e, p.get("rule"), p.get("subject")) for e, p in events
+    ]

@@ -1,0 +1,1 @@
+{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge", "occurred_at": "2026-12-23T17:55:32.342514+00:00", "payload": {"rule": "red-ready-pr", "subject": "PR #3390", "age_seconds": 1889, "reason": "PR #3496 is merging; one PR at a time; no mergeable PR; passed over #3390 (required check(s) failed: checks (3.14))", "check": "checks (3.14)", "error": ""}}
