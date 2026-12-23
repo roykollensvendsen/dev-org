@@ -26,9 +26,9 @@ from dev_org.core import (
     retry_failures,
 )
 from dev_org.core.actual_files import record as record_actual_files
-from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision
+from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import endings, history_rewrite, on_main
+from dev_org.core.delivery import check_tests, endings, history_rewrite, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.errors import DeliveryError
@@ -262,6 +262,8 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         now = time.monotonic()
         # Room counts the delivery's own budget, keeping the checks' re-run time (t-GH-2491).
         room = Room(self.engine_budget_s, now - run.started, now - checks_started)
+        # Known failing tests make the re-run those tests alone (issue #3246).
+        room = room_at_red(first, room, check_tests.durations(workspace))
         self._note_handback(run, red_check_decision(first, room))
         verification = hand_back_red_checks(  # a red check with time left goes back once (t-GH-1330)
             first,
@@ -270,7 +272,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
                 task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
             ),
             republish=republish,
-            reverify=verify,
+            reverify=partial(verify, only_tests=room.narrowed_to),
         )
         verified = _Verified(verification, self._head(branch=branch))
         self._record_checks_measured(

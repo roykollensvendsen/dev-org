@@ -63,6 +63,11 @@ def share_of_suite(tests: tuple[str, ...], root: pathlib.Path) -> float:
     return sum(chosen.values()) / total
 
 
+def durations(root: pathlib.Path) -> dict[str, float]:
+    """Each test's measured seconds from the committed file; empty when it cannot be read."""
+    return _durations(root)
+
+
 def _durations(root: pathlib.Path) -> dict[str, float]:
     """Each test's measured seconds; empty when the file is missing or not such a list."""
     try:
