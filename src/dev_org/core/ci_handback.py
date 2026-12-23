@@ -37,6 +37,7 @@ from dev_org.core.ci_unreachable import (
     unreachable,
 )
 from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, red_run
+from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, signature
 from dev_org.core.sent_back import Review, SentBack
 
 if TYPE_CHECKING:
@@ -145,6 +146,8 @@ class CiHandback:
     rerun_heads: set[tuple[str, str]] = field(default_factory=set)
     #: Brings a PR red only from main up to date once main no longer fails its tests (issue #3346).
     refresh: Callable[[RedRun], None] | None = None
+    #: Holds an issue whose attempts fail the same test the same way twice in a row (issue #3526).
+    repeats: RepeatedRed | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
@@ -279,11 +282,24 @@ class CiHandback:
         )
         return True
 
+    def _repeated(self, red: RedRun, issue: str) -> bool:
+        """Whether this red attempt failed as the last one did, so the issue is now held (issue #3526)."""
+        if self.repeats is None:
+            return False
+        log = _COLOUR.sub("", red.log)
+        if not self.repeats.held_again(issue, red.pr, signature(failing_tests(log), log)):
+            return False
+        self.gave_up.add(red.pr)
+        self._trace(REPEAT_HELD_EVENT, red, issue=issue, reason="the same tests failed the same way twice")
+        return True
+
     def _trace(self, event: str, red: RedRun, **extra: object) -> None:
         if self.emit is not None:
             self.emit(event, {**_red_payload(red), **extra})
 
-    def _hand_back(self, red: RedRun, issue: str) -> SentBack:
+    def _hand_back(self, red: RedRun, issue: str) -> SentBack | None:
+        if self._repeated(red, issue):
+            return None
         done = self.turns.get(red.pr, 0)
         if done < MAX_TURNS:
             self.turns[red.pr] = done + 1
@@ -473,7 +489,8 @@ def _brief(log: str) -> str:
     tail = log_tail(log)
     if not tail:
         return "(GitHub gave no log for this job.)"
-    tests = "".join(f"- `{name}`\n" for name in failing_tests(log))
+    clean = _COLOUR.sub("", log)
+    tests = failure_lines(failing_tests(clean), clean)  # with each test's assertion text (issue #3526)
     named = f"Failed tests:\n{tests}\n" if tests else ""
     return f"{named}```\n{tail}\n```"
 
