@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
+from dev_org.core.checks_handback import NARROWED
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests
 from dev_org.core.delivery.check_env import checks_environment
@@ -285,7 +286,13 @@ class ChecksMixin:
         )
 
     def _verify(
-        self, *, branch: str, external_id: str = "", try_it: str = "", attempt_id: str = ""
+        self,
+        *,
+        branch: str,
+        external_id: str = "",
+        try_it: str = "",
+        attempt_id: str = "",
+        only_tests: tuple[str, ...] = (),
     ) -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
 
@@ -304,6 +311,8 @@ class ChecksMixin:
         the rule CI uses (issue #2952); with none named they run them all.
         The checks carry the mark of ``attempt_id``, so they can be ended when
         the issue closes while they run (BOARD-R42, issue #3004).
+        ``only_tests`` narrows a hand-back's re-run to the tests that had
+        failed, and the result says so (issue #3246).
         """
         self._end_leftover_processes_in_folder(external_id)
         # Every check runs with the attempt's own dev-org home (#647): a test
@@ -324,7 +333,9 @@ class ChecksMixin:
         if tmpdir is not None:
             env["TMPDIR"] = str(tmpdir)
             env["TMP"] = str(tmpdir)
-        tests = check_tests.tests_for(check_tests.changed_files(self._git, branch), self._active_dir())
+        tests = only_tests or check_tests.tests_for(
+            check_tests.changed_files(self._git, branch), self._active_dir()
+        )
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
         forget_cargo_output(self._active_dir())  # a Rust run's results are this run's (issue #3171)
         try:
@@ -340,7 +351,8 @@ class ChecksMixin:
                 shutil.rmtree(tmpdir, ignore_errors=True)
         return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
             {"branch": branch, "results": results, "ran_any": bool(results)}
-            | {"budget_s": self.verify_budget_s, "tests": list(tests)},
+            | {"budget_s": self.verify_budget_s, "tests": list(tests)}
+            | ({NARROWED: list(only_tests)} if only_tests else {}),
             self._active_dir(),
         )
 

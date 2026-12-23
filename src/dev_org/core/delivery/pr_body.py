@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core.checks_handback import NARROWED
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
@@ -628,7 +629,20 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     budget = verification.get("budget_s")
     if budget:
         lines.append(_bound_line(budget, _last_elapsed(items)))
+    lines.extend(narrowed_lines(verification))
     return "\n".join(lines)
+
+
+def narrowed_lines(verification: dict[str, object]) -> list[str]:
+    """A note that the re-run after a hand-back ran only the failing tests (issue #3246)."""
+    narrowed = verification.get(NARROWED)
+    if not narrowed or not isinstance(narrowed, list):
+        return []
+    line = (
+        f"- The re-run after the hand-back covered only the {len(narrowed)} test(s) that had failed, "
+        "not the whole suite; CI's full run here decides."
+    )
+    return [line]
 
 
 def _elapsed(item: dict[str, object]) -> int | None:
