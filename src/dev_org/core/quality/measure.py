@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import paths as layer_paths
-from dev_org.core.quality import stability
+from dev_org.core.quality import shortcuts, stability
 from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
@@ -360,6 +360,7 @@ def _document(
     in_cycle = {m for c in module_cycles for m in c}
     upward = graph.upward(place.rank())
     named = _upward_lines(read, set(tallies), place, profile)
+    skips = _shortcut_lines(read, tallies, place, profile)
     fan_in: dict[str, int] = defaultdict(int)
     for targets in adjacency.values():
         for t in targets:
@@ -374,6 +375,7 @@ def _document(
             "fan_out": None if blind else len(adjacency.get(name, ())),
             "upward_imports": None if blind else upward[name],
             upward_import.FIELD: None if blind else named[name],
+            shortcuts.FIELD: skips[name],
             "in_cycle": name in in_cycle,
             **held[name].record(),
             "complex": _complex(tally),
@@ -381,11 +383,12 @@ def _document(
         coupling = None if blind else upward[name] + (name in in_cycle) + held[name].weight()
         modules.append(_record(tally, coupling, extra, profile))
     links = _Links(upward, in_cycle, held)
+    system = _system(tallies, links, module_cycles, profile) | {shortcuts.COUNT: shortcuts.count(skips)}
     return {
         "schema": SCHEMA,
         "modules": modules,
         "layers": _layers(tallies, links, place, profile),
-        "system": _system(tallies, links, module_cycles, profile),
+        "system": system,
         "sdp": stability.breaks(held),
         layer_paths.FIELD: _path_breaks(graph, place, profile),
         **_layer_imports(graph, place),
@@ -404,6 +407,23 @@ def _upward_lines(
     def of(mod: str) -> list[dict[str, Any]]:
         found = upward_import.found_in
         return [e for f in read.get(mod, []) for e in found(f, mod, target, place.layer, rank)]
+
+    return {mod: of(mod) for mod in known}
+
+
+def _shortcut_lines(
+    read: dict[str, list[FileFacts]], tallies: dict[str, _Tally], place: _Placement, profile: Profile
+) -> dict[str, list[dict[str, Any]] | None]:
+    """Each module's imports from an interface into an adapter, by file and line (issue #3420)."""
+    known = set(tallies)
+
+    def target(name: str) -> str | None:
+        return target_module(name, known, profile)
+
+    def of(mod: str) -> list[dict[str, Any]] | None:
+        if "imports" in tallies[mod].unmeasured:
+            return None
+        return [e for f in read.get(mod, []) for e in shortcuts.found_in(f, mod, target, place.layer)]
 
     return {mod: of(mod) for mod in known}
 

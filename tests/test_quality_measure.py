@@ -272,3 +272,30 @@ def test_kept_documents_are_pruned_oldest_first(tmp_path: Path) -> None:
     assert newest is not None
     assert newest["commit"] == "c4"
     assert quality.KEPT_DOCUMENTS > 0
+
+
+def test_a_command_importing_the_gateway_is_one_shortcut(tmp_path: Path) -> None:
+    root = tmp_path / "src" / "dev_org"
+    files = {
+        "commands/__init__.py": "",
+        "commands/ship.py": "from dev_org.gateway import github\n",
+        "commands/look.py": "from dev_org import service\n",
+        "core/__init__.py": "",
+        "core/plan.py": "from dev_org.agents import protocol\n",
+        "gateway/__init__.py": "",
+        "gateway/github.py": "",
+        "agents/__init__.py": "",
+        "agents/protocol.py": "",
+        "service.py": "",
+    }
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    doc = quality.measure(root, None, adapter=PythonAdapter())
+    mods = {m["module"]: m for m in doc["modules"]}
+    assert mods["commands.ship"]["shortcut_lines"] == [
+        {"file": "commands/ship.py", "line": 1, "name": "gateway.github", "to": "gateway"}
+    ]
+    assert mods["commands.look"]["shortcut_lines"] == []
+    assert mods["core.plan"]["shortcut_lines"] == []
+    assert doc["system"]["shortcuts"] == 1
