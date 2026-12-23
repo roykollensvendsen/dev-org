@@ -24,7 +24,6 @@ from dev_org import attempt_time, gh_auth, hub_facts, settings
 from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
-from dev_org.core.delivery.checks import chosen_check_commands
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limits import LimitsError
 from dev_org.runtime.check_box import CheckBox
@@ -343,9 +342,7 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
         # The checks' last measured time is withheld from the engine (t-GH-931).
         last_check_time_s=seams._last_check_time(trace),
         # A second repository may name its own checks, such as cargo test (issue #3155).
-        verify_commands=chosen_check_commands(
-            settings.project_check_commands(run.args.repo), seams.DELIVERY_VERIFY_COMMAND
-        ),
+        verify_commands=settings.project_check_commands(run.args.repo) or (seams.DELIVERY_VERIFY_COMMAND,),
         worktrees_root=seams.default_worktrees_root(),
         event_sink=_sinks.delivery_event_sink(durable=durable_sink, trace=trace),
         # The checks write TMPDIR in this attempt's tmp/<attempt>, never /tmp (issue #1803).

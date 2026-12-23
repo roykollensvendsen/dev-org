@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import settings
-from dev_org.core.delivery.checks import chosen_check_commands
 
 if TYPE_CHECKING:
     import pathlib
@@ -31,8 +30,8 @@ def test_rust_repository_runs_its_cargo_checks_and_dev_org_keeps_its_own(
         '[checks."roy/rust-demo"]\n'
         'commands = ["cargo fmt --check", "cargo clippy -- -D warnings", "cargo test"]\n',
     )
-    rust = chosen_check_commands(settings.project_check_commands("roy/rust-demo"), OWN)
-    own = chosen_check_commands(settings.project_check_commands("roy/dev-org"), OWN)
+    rust = settings.project_check_commands("roy/rust-demo") or (OWN,)
+    own = settings.project_check_commands("roy/dev-org") or (OWN,)
     assert (rust, own) == (RUST, (OWN,))
 
 
@@ -40,4 +39,4 @@ def test_a_broken_check_list_keeps_dev_orgs_own_check(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _settings(tmp_path, monkeypatch, '[checks."roy/rust-demo"]\ncommands = [1, 2]\n')
-    assert chosen_check_commands(settings.project_check_commands("roy/rust-demo"), OWN) == (OWN,)
+    assert settings.project_check_commands("roy/rust-demo") == ()
