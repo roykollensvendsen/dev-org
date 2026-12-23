@@ -71,7 +71,6 @@ from dev_org.core.log import (
     DeliveryWork,
     measure_delivery_work,
 )
-from dev_org.core.merge import make_merge_policy
 from dev_org.core.message_channel import MessageChannel, MessageEvents, MessageSink
 from dev_org.core.queue_insight import DelayRecords, QueueInsight
 from dev_org.core.session_registry import SessionRegistry
@@ -688,27 +687,6 @@ def _seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, scri
 #: The attempt parts loop control's start, restart and update run (issue
 #: #2493): the service hands them in, so loop control never imports attempts.
 ATTEMPT_PARTS = AttemptParts(load=load_attempts, look=_seamed_look)
-
-
-def merge_adapter(repo: str) -> GitHubAdapter | None:
-    """The GitHub adapter for merge and flow lessons, or None without app credentials (issue #3421)."""
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
-        return None
-    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-    return adapter
-
-
-def merge_gateway(adapter: GitHubAdapter) -> GatewayService:
-    """Wire the merge adapter under the separate promotion policy (issue #3421)."""
-    gateway: GatewayService = GatewayService(
-        board=adapter,
-        git=adapter,
-        merge=adapter,
-        policy=make_merge_policy(),
-        ownership=lambda: True,
-    )
-    return gateway
 
 
 __all__ = [
