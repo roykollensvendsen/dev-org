@@ -198,6 +198,17 @@ def test_the_module_list_names_only_paths_that_exist() -> None:
     assert not missing, f"the module list names missing paths: {missing}"
 
 
+SHORTCUT_NOTE = ROOT / "docs" / "design" / "shortcut-imports.md"
+
+
+def test_the_shortcut_note_names_only_paths_that_exist() -> None:
+    """Each shortcut and front door the note names is a real place (issue #3506)."""
+    text = SHORTCUT_NOTE.read_text(encoding="utf-8")
+    assert "src/dev_org/commands/" in text
+    missing = _missing_paths(text, ROOT)
+    assert not missing, f"the shortcut note names missing paths: {missing}"
+
+
 def test_slices_wait_only_for_named_slices_in_an_order_that_finishes() -> None:
     rows = _table("Slices in delivery order")
     graph = {row[0]: _names(row[3]) for row in rows}
