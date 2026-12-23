@@ -7,6 +7,7 @@ import threading
 from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board_loop.bounded_step import CUT_SHORT, STILL_RUNNING, BoundedStep
 
 _POLL_S = 0.02
 
@@ -18,13 +19,14 @@ def _board() -> list:
     ]
 
 
-def _loop(propose_splits, events: list, deliver) -> BoardLoop:
+def _loop(propose_splits, events: list, deliver, clock=None) -> BoardLoop:
     loop = BoardLoop(
         fetch=_board,
         deliver=deliver,
         on_event=lambda kind, payload: events.append((kind, payload)),
         propose_splits=propose_splits,
         max_concurrent=1,
+        clock=clock,
     )
     loop.upkeep_poll_s = _POLL_S
     return loop
@@ -62,6 +64,24 @@ def test_a_split_proposal_past_its_bound_is_cut_short_and_traced():
     kinds = [kind for kind, _payload in events]
     assert "loop.split_proposal_cut_short" in kinds
     assert "loop.split_proposal" not in kinds
+
+
+def test_a_cut_short_split_proposal_still_running_is_not_started_twice():
+    release = threading.Event()
+    calls: list[int] = []
+
+    def slow() -> None:
+        calls.append(1)
+        release.wait(timeout=5.0)
+
+    step = BoundedStep()
+    try:
+        first = step.run(slow, 0.02)
+        second = step.run(slow, 0.02)
+    finally:
+        release.set()
+    assert (first[0], second[0]) == (CUT_SHORT, STILL_RUNNING)
+    assert len(calls) == 1
 
 
 def test_a_split_proposal_within_its_bound_reports_its_flags():

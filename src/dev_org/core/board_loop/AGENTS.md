@@ -16,13 +16,13 @@ here stops all work. `loop_wiring/` and `commands/work.py` hand in its steps.
 - `run_state.py`: what the loop remembers during a run, and its starting values.
 - `selection.py`: which issue is picked, and the reason every other one waits.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
-- `lanes.py`: starts a delivery on a lane, frees the lane, and empties the
-  lanes at a stop or restart.
+- `lanes.py`: starts a delivery on a lane, frees it, and empties all at a stop.
 - `accounting.py`: what a failure leads to: a retry, a parked issue or a pause.
 - `policy.py`: the failure reasons and limits `accounting.py` decides by.
 - `stopping.py`: notices that somebody asked the loop to stop, and who.
 - `transit.py`: the caller's steps around a look, such as the merge pass.
 - `upkeep_watch.py`: looks at the board again while those slow steps run.
+- `bounded_step.py`: runs one slow step with a time bound, never two at once.
 
 ## The steps of one look at the board
 

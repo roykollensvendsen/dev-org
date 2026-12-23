@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.board_loop.bounded_step import BoundedStep
 from dev_org.core.loop_cycle import SplitCadence
 
 if TYPE_CHECKING:
@@ -73,6 +74,8 @@ class RunState:
         self._upkeep_reads_sent_back = False
         #: When the slow split proposal is due again (t-GH-1070).
         self._split_cadence = SplitCadence(self._clock)
+        #: The split proposal's bounded run, so a cut-short one is not started twice (issue #3174).
+        self._split_step = BoundedStep()
         #: The selection round at which each open issue was first seen. The
         #: gap grows with every round the issue waits and is handed to the
         #: selection as its age, so a long-waiting issue is not starved
