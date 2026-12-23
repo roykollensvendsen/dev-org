@@ -31,7 +31,6 @@ COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
         "audit.py",
         "deploy.py",
         "diagnose.py",
-        "engine_lanes_wiring.py",
         "evidence_split.py",
         "flow.py",
         "flow_lessons.py",
@@ -40,20 +39,15 @@ COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
         "merge.py",
         "merge_step_wiring.py",
         "node_work.py",
-        "places.py",
         "quality.py",
         "ready_check.py",
         "refill_wiring.py",
-        "rented_lanes.py",
-        "rented_places.py",
         "sandbox.py",
         "scenario.py",
         "scenario_run.py",
-        "shared_failure_wiring.py",
         "status/show_object.py",
         "stop_issue.py",
         "work.py",
-        "workspace_round.py",
     }
 )
 
