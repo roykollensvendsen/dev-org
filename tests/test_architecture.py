@@ -37,6 +37,8 @@ import ast
 import pathlib
 import re
 
+from tests import test_architecture_store as whole_store_list
+
 from dev_org.agents import CodexAdapter
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import modules as module_map
@@ -165,6 +167,18 @@ def test_core_takes_no_whole_store():
     """Each core module names only the per-record contracts it calls (issue #3164)."""
     offenders = [where for path in sorted(CORE.rglob("*.py")) for where in _whole_store_names(path)]
     assert offenders == [], "core/ names the whole Store contract: " + ", ".join(offenders)
+
+
+def test_no_unlisted_module_takes_the_whole_store():
+    """A module outside the store and the joining entries takes ``Store`` only from the list (issue #3296)."""
+    refused = whole_store_list.new_holders(whole_store_list.SRC, whole_store_list.ALLOWED)
+    assert not refused, "; ".join(refused)
+
+
+def test_every_listed_whole_store_holder_still_takes_it():
+    """A listed module that took small contracts leaves the list in the same pull request (issue #3296)."""
+    stale = whole_store_list.stale_entries(whole_store_list.SRC, whole_store_list.ALLOWED)
+    assert not stale, "these no longer take the whole Store; drop them from ALLOWED: " + ", ".join(stale)
 
 
 def test_the_module_graph_has_no_import_cycles():
