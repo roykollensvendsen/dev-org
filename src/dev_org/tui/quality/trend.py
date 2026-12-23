@@ -10,14 +10,19 @@ on the first day. The line under the view says whether the ratchet held.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from itertools import pairwise
 from typing import Any
 
 import plotext
 from rich.console import Group
+from rich.style import Style
 from rich.table import Table
-from rich.text import Text
+from rich.text import Span, Text
+
+#: A style that changes nothing on screen, set on every mark so a blank never shares a mark's style.
+MARK = Style(bold=False)
 
 VIEW = "Ratchet & trend"
 TITLE = "Each measure per day on main; the ratchet holds switched-off rules down"
@@ -126,7 +131,27 @@ def drawn(title: str, labels: tuple[str, ...], lines: tuple[Line, ...], size: tu
     plotext.xticks(list(range(len(labels))), list(labels))
     plotext.ylim(0, top * 1.15)
     plotext.title(title)
-    return Text.from_ansi(plotext.build())
+    return bare_spaces(Text.from_ansi(plotext.build()))
+
+
+def bare_spaces(text: Text) -> Text:
+    """The chart with its blank cells unstyled, as the approved demo draws them (issue #3095).
+
+    plotext colours its blanks like the frame, so a picture of the screen wrote a run of blanks
+    and the frame's '│' as one piece of text, and a viewer that sets text in its own widths drew
+    that '│' inside the chart, beside the lines. Unstyled blanks keep every mark on its own cell;
+    a single blank between words keeps its style, so a title still reads as words.
+    """
+    out = text.blank_copy(text.plain)
+    blanks = [match.span() for match in re.finditer(r"\s{2,}", text.plain)]
+    # A mark plotext leaves unstyled still differs from a blank, so the two never join.
+    for span in [Span(0, len(text.plain), MARK), *text.spans]:
+        start = span.start
+        for low, high in [*blanks, (span.end, span.end)]:
+            if low >= start:
+                out.stylize(span.style, start, min(low, span.end))
+            start = max(start, high)
+    return out
 
 
 def step(before: float | None, now: float | None) -> Text:

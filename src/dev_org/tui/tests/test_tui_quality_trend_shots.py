@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import html
 import importlib.util
 import json
 import pathlib
@@ -160,6 +161,44 @@ def _line_colours(svg: str) -> list[str]:
     """The colour of each line of the chart, top to bottom, from the marks before the names of the lines."""
     fills = dict(re.findall(r"\.(\S+-r\d+) { fill: (#\w+)", svg))
     return [fills[name] for name in re.findall(r'<text class="(\S+)"[^>]*>⢕⢕', svg)]
+
+
+#: One piece of text in a picture: its colour's name, its line, and what it says.
+PIECE = r'<text class="(\S+)" x="[\d.]+" y="([\d.]+)"[^>]*>([^<]*)</text>'
+
+
+def _chart_pieces(svg: str) -> list[tuple[str, str]]:
+    """Each piece of text in the chart's rows, from its top line to its bottom one, with its colour."""
+    fills = dict(re.findall(r"\.(\S+-r\d+) { fill: (#\w+)", svg))
+    pieces = [
+        (float(y), fills.get(name, ""), html.unescape(text)) for name, y, text in re.findall(PIECE, svg)
+    ]
+    top = min(y for y, _, text in pieces if "┌" in text)
+    bottom = max(y for y, _, text in pieces if "└" in text)
+    return [(colour, text) for y, colour, text in pieces if top < y < bottom]
+
+
+def _strays(svg: str) -> list[str]:
+    """Marks in the chart that are neither a line's colour nor set on their own cell.
+
+    A mark after a run of blanks in one piece of text is placed by the viewer's font, not by its
+    cell, and lands inside the chart (the white '│' beside the lines, issue #3095).
+    """
+    colours = set(_line_colours(svg))
+    found = []
+    for colour, text in _chart_pieces(svg):
+        braille = any(0x2800 <= ord(mark) <= 0x28FF for mark in text)
+        if braille and colour not in colours:
+            found.append(f"{colour}: {text}")
+        if re.search(r"\s{2,}\S", text):
+            found.append(f"after blanks: {text.strip()}")
+    return found
+
+
+def test_the_coupling_chart_holds_no_stray_marks() -> None:
+    built, _, _ = asyncio.run(_real(coupling_trend.VIEW, _drafted(), TALLER))
+    assert _chart_pieces(built)
+    assert _strays(built) == []
 
 
 def test_the_coupling_trend_reads_the_same_as_the_approved_draft(monkeypatch: pytest.MonkeyPatch) -> None:
