@@ -1,0 +1,38 @@
+{
+  "type": "llvm.coverage.json.export",
+  "version": "2.0.1",
+  "data": [
+    {
+      "files": [
+        {
+          "filename": "/work/demo/src/alpha/lib.rs",
+          "summary": {
+            "lines": {"count": 10, "covered": 8, "percent": 80.0},
+            "branches": {"count": 4, "covered": 2, "notcovered": 2, "percent": 50.0},
+            "functions": {"count": 2, "covered": 2, "percent": 100.0}
+          }
+        },
+        {
+          "filename": "/work/demo/src/alpha/parse.rs",
+          "summary": {
+            "lines": {"count": 20, "covered": 15, "percent": 75.0},
+            "branches": {"count": 0, "covered": 0, "notcovered": 0, "percent": 0.0},
+            "functions": {"count": 3, "covered": 2, "percent": 66.7}
+          }
+        },
+        {
+          "filename": "/work/demo/src/beta/lib.rs",
+          "summary": {
+            "lines": {"count": 5, "covered": 1, "percent": 20.0},
+            "branches": {"count": 2, "covered": 1, "notcovered": 1, "percent": 50.0},
+            "functions": {"count": 1, "covered": 1, "percent": 100.0}
+          }
+        }
+      ],
+      "totals": {
+        "lines": {"count": 35, "covered": 24, "percent": 68.6},
+        "branches": {"count": 6, "covered": 3, "notcovered": 3, "percent": 50.0}
+      }
+    }
+  ]
+}
