@@ -91,3 +91,10 @@ def test_the_delivery_check_names_only_the_touching_tests(tmp_path: pathlib.Path
         "tests/test_architecture.py tests/test_clock.py tests/test_dotted.py tests/test_manifest.py"
     ]
     assert verification["tests"] == runner.seen[0].split()
+
+
+def test_each_delivery_check_step_keeps_its_time_and_the_machine_load(tmp_path: pathlib.Path) -> None:
+    results = _Runner(_project(tmp_path)).verify()["results"]
+    assert isinstance(results, list)
+    (step,) = results
+    assert {"elapsed_s", "load_1m", "load_5m", "load_15m"} <= set(step)
