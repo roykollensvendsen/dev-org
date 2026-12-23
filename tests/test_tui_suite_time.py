@@ -141,6 +141,26 @@ def test_the_default_is_above_the_views_measured_average() -> None:
     assert average < DEFAULT_SECONDS
 
 
+def test_filling_in_the_missing_times_cannot_turn_the_ceiling_red() -> None:
+    """Issue #3352: a refresh that only adds times for untimed tests keeps the guard green.
+
+    The 99 view tests timed on 23 December took 113.7 s, 1.15 s each: below
+    the default, as an average test is. Filled in at that time, the sum falls.
+    The tests the file times at or below the default stand in for tests it
+    has not timed yet, so this keeps its meaning once every test has a time.
+    """
+    recorded = recorded_view_durations()
+    untimed = [name for name in counted_view_durations()[0] if name not in recorded]
+    quick = {name for name, seconds in recorded.items() if seconds <= DEFAULT_SECONDS and "[" not in name}
+    before, guessed = counted_view_durations({n: s for n, s in recorded.items() if n not in quick})
+    assert guessed == len(untimed) + len(quick - {NESTED_RUN})
+    refreshed = {**recorded, **dict.fromkeys(untimed, 113.7 / 99)}
+    after, still_guessed = counted_view_durations(refreshed)
+    assert still_guessed == 0
+    assert sum(after.values()) <= sum(before.values())
+    assert over_limit_message(after, CEILING_SECONDS) is None
+
+
 def test_a_slow_suite_is_refused_with_its_slowest_five_named() -> None:
     durations = {f"src/dev_org/tui/tests/test_x.py::test_{n}": float(n) for n in range(1, 13)}
     durations["tests/test_other.py::test_elsewhere"] = 500.0
