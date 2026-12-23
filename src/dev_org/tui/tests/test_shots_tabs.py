@@ -25,9 +25,14 @@ def _pictures() -> dict[str, str]:
 
 def test_the_quality_stats_and_upkeep_tabs_are_drawn_at_the_fixed_size_each_time() -> None:
     pictures = _pictures()
-    assert tuple(pictures) == tuple(f"tab-{tab}" for tab in shots_tabs.TABS)
+    assert tuple(pictures) == (*(f"tab-{tab}" for tab in shots_tabs.TABS), shots_tabs.RUST_PICTURE)
     assert shots_tabs.TABS == ("quality", "stats", "upkeep")
-    words = {"tab-quality": "whole system", "tab-stats": "Merges", "tab-upkeep": "board-loop"}
+    words = {
+        shots_tabs.RUST_PICTURE: "level 0",
+        "tab-quality": "whole system",
+        "tab-stats": "Merges",
+        "tab-upkeep": "board-loop",
+    }
     for name, svg in pictures.items():
         rows = {float(y) for y in re.findall(r'<text [^>]*y="([0-9.]+)"', svg)}
         assert len(rows) == shots.SIZE[1] + 1  # the terminal's rows and the window title
