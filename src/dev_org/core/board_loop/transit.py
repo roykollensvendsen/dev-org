@@ -151,12 +151,29 @@ class TransitSteps:
         after. The blockage check and the groom join them, so neither holds
         up a look at the board (issue #2542).
         """
-        guarded_cycle(self._read_sent_back, self._emit)
-        self._run_blockage_check()
-        self._run_merge_pass()
-        self._run_propose_splits()
-        self._run_escalate()
-        self._run_idle_groom()
+        steps: tuple[tuple[str, object, Callable[[], object]], ...] = (
+            ("sent_back", self.review_retry, lambda: guarded_cycle(self._read_sent_back, self._emit)),
+            ("blockage_check", self.blockage_check, self._run_blockage_check),
+            ("merge_pass", self.merge_pass, self._run_merge_pass),
+            ("propose_splits", self.propose_splits, self._run_propose_splits),
+            ("escalate", self.escalate, self._run_escalate),
+            ("idle_groom", self.idle_groom, self._run_idle_groom),
+        )
+        for name, wired, step in steps:
+            if wired is None:  # an unwired step does nothing, so it writes nothing
+                step()
+            else:
+                self._timed_upkeep_step(name, step)
+
+    def _timed_upkeep_step(self, name: str, step: Callable[[], object]) -> None:
+        """Run one upkeep step between a start and an end event, so a gap names its cause (issue #3142)."""
+        self._emit("loop.upkeep_step_started", {"step": name})
+        began = self._clock()
+        try:
+            step()
+        finally:
+            seconds = round(self._clock() - began, 3)
+            self._emit("loop.upkeep_step_ended", {"step": name, "seconds": seconds})
 
     def _with_sent_back(self, issues: list[BoardIssue]) -> list[BoardIssue]:
         """The look's issues, with those a review or a red CI run sent back released.
