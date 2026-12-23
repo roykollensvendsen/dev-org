@@ -176,7 +176,7 @@ def test_an_unreadable_fact_keeps_the_pass_and_the_open_stall(
     assert loop.run() == usual == "nothing to merge"
     assert loop.lanes[-1] is None
     assert _named(loop.events, "flow.unstalled") == []
-    assert [s["subject"] for s in stall_watch.open_stalls(NOW)] == ["issue #1600"]
+    assert [s["subject"] for s in stall_watch.remembered_stalls(NOW)] == ["issue #1600"]
 
     loop.board.down = False
     loop.trace.write_text(_started(1600) + _record("delivery.ended", 1600, NOW), encoding="utf-8")
@@ -265,7 +265,7 @@ def test_issue_2723_trace_ends_the_attempt_before_it_stalls(
     loop.ten_minutes_pass()
     loop.run()
     assert _named(loop.events, "flow.stalled") == []
-    assert stall_watch.open_stalls(now) == []
+    assert stall_watch.remembered_stalls(now) == []
 
 
 #: Issue #3004's trace excerpt: the stall that named issue #2953.
@@ -320,7 +320,7 @@ def test_issue_2953_trace_ends_the_checks_before_the_attempt_stalls(loop: Loop, 
     loop.ten_minutes_pass()
     loop.run()
     assert _named(loop.events, "flow.stalled") == []
-    assert stall_watch.open_stalls(now) == []
+    assert stall_watch.remembered_stalls(now) == []
 
 
 @pytest.mark.parametrize("down", [False, True])
