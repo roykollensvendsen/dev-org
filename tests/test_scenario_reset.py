@@ -72,7 +72,19 @@ def loaded() -> core.Scenario:
 
 def _solutions(scenario: core.Scenario) -> tuple[str, ...]:
     """The prepared branches a complete test project holds for the scenario."""
-    return tuple(f"solutions/{case.key}" for case in scenario.cases if case.outcome.startswith("merged"))
+    merging = [case.key for case in scenario.cases if case.outcome.startswith("merged")]
+    return (*(f"solutions/{key}" for key in merging), "solutions/red-first-broken")
+
+
+def test_reset_refuses_without_the_broken_change_of_the_red_first_case(loaded):
+    solutions = tuple(name for name in _solutions(loaded) if name != "solutions/red-first-broken")
+    board = StandInBoard(solutions)
+
+    with pytest.raises(core.MissingSolutionsError) as refused:
+        core.reset(board, loaded)
+
+    assert str(refused.value).endswith("missing prepared branches: solutions/red-first-broken")
+    assert board.open_issues() == ["1", "2"]
 
 
 def test_scenario_file_holds_every_fault_class(loaded):
