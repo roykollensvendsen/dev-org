@@ -58,6 +58,6 @@ def new_imports(base: list[dict[str, Any]], head: list[dict[str, Any]]) -> list[
     return out
 
 
-def listed(doc: dict[str, Any], modules: set[str]) -> list[dict[str, Any]]:
-    """The upward imports listed for ``modules`` in ``doc``; a document from before issue #2509 has none."""
-    return [e for m in doc["modules"] if m["module"] in modules for e in m.get(FIELD) or ()]
+def listed(doc: dict[str, Any], modules: set[str], field: str = FIELD) -> list[dict[str, Any]]:
+    """The imports listed under ``field`` for ``modules`` in ``doc``; an older document may list none."""
+    return [e for m in doc["modules"] if m["module"] in modules for e in m.get(field) or ()]
