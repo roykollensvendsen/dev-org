@@ -4,6 +4,8 @@
 # partial_release.py releases a stale partial draft for the service; it uses
 # dev_org.core.green_draft and dev_org.core.red_pr_sweep (issue #2079).
 # review_ask.py tells the owner the risk class with dev_org.core.risk (issue #2975).
+# From the state layer it reads only the folder paths in forms, never the
+# record store (issue #3231, epic #2917).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
@@ -23,7 +25,7 @@ uses = [
     "dev_org.core.stale_review",
     "dev_org.gateway:gateway@1",
     "dev_org.policy.engine",
-    "dev_org.state",
+    "dev_org.state.forms",
 ]
 
 [maintainers]
