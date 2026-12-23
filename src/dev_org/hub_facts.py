@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import settings
 from dev_org.core import hub_checks
-from dev_org.core.delivery import DeliveryRefusedError
+from dev_org.core.delivery_error import DeliveryRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
