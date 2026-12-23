@@ -778,8 +778,12 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   modules the order does not name, whose imports are not checked. With
   `--json` it prints one `dev-org.quality-sublevels.v1` document.
 - `--json` prints one `dev-org.quality.v1` document: `commit`,
-  `measured_at`, and a list of `modules`, a list of `layers` and one
-  `system` record.
+  `measured_at`, and a list of `modules`, a list of `layers`, one
+  `system` record and a `sublevels` list. The list carries the natural
+  levels inside `core`, `commands` and `service`, worked out from their
+  imports, as the Quality tab's Sub-levels view draws them (issue #3097):
+  per layer its module count, its internal imports and cycles, and each
+  sub-level with its modules most imported first.
 - Each record has `files`, `lines`, `functions`, `cc_mean`, `cc_max`,
   `over_10`, `over_20` (functions whose cyclomatic complexity, counted the
   way radon counts it, is over 10 or 20), `functions_over_80`,
