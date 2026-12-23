@@ -8,11 +8,14 @@ delivery could only fail the expert line limit.
 from __future__ import annotations
 
 import json
+import pathlib
 from typing import TYPE_CHECKING
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.expert_room import EXPERT_LIMIT, named_experts
+from dev_org.core.quality import measure as quality
 from dev_org.gateway import gh_run
 
 if TYPE_CHECKING:
@@ -112,6 +115,30 @@ def test_the_ready_check_names_the_same_open_dependency(monkeypatch: pytest.Monk
         expert_lines=issue.expert_lines,
     )
     assert slice_reasons(labelled, [labelled]) == ["waits for #2400 to merge"]
+
+
+def test_the_quality_report_finds_no_shortcut_in_the_ready_check(tmp_path: pathlib.Path) -> None:
+    """The real command beside the two adapters it used to import holds no shortcut (issue #3531)."""
+    root = tmp_path / "src" / "dev_org"
+    real = pathlib.Path(ready_check_module.__file__).read_text(encoding="utf-8")
+    files = {
+        "commands/__init__.py": "",
+        "commands/ready_check.py": real,
+        "gateway/__init__.py": "",
+        "gateway/dependency_reads.py": "",
+        "gateway/board_read/__init__.py": "",
+        "gateway/board_read/expert_reads.py": "",
+        "core/__init__.py": "",
+        "core/status_door.py": "",
+        "service.py": "",
+    }
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    doc = quality.measure(root, None, adapter=PythonAdapter())
+    mods = {m["module"]: m for m in doc["modules"]}
+    assert mods["commands.ready_check"]["shortcut_lines"] == []
+    assert doc["system"]["shortcuts"] == 0
 
 
 def test_only_the_criteria_name_experts() -> None:
