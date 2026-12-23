@@ -22,6 +22,8 @@ from dev_org.tui.world import World
 if TYPE_CHECKING:
     from types import ModuleType
 
+    from textual.pilot import Pilot
+
 WIDTHS = WIDE, NARROW, TINY = 200, 60, 20
 READ_AT = "2026-12-15T14:32:00+00:00"
 STATUS: dict[str, object] = {
@@ -47,6 +49,17 @@ def _overview(target: int, row: int, *, colour: bool = False) -> list[str]:
     return app.SCREENS["overview"](top, app.Pen(width=60, colour=colour))
 
 
+async def _bar_at(pilot: Pilot[None], view: DevOrgTop, width: int) -> KeyBar:
+    """The key bar once it has taken the new width; a loaded machine may need more than one pause."""
+    for _ in range(50):
+        await pilot.pause()
+        bar = view.screen.query_one(KeyBar)
+        if bar.size.width == width:
+            return bar
+    assert bar.size.width == width
+    return bar
+
+
 @functools.cache
 def _bars() -> dict[int, list[tuple[str, str]]]:
     """The key bar at each width as its pieces, text and style, from one run of the view: a start is slow."""
@@ -57,9 +70,7 @@ def _bars() -> dict[int, list[tuple[str, str]]]:
         async with view.run_test(size=(WIDTHS[0], 24)) as pilot:
             for width in WIDTHS:
                 await pilot.resize_terminal(width, 24)
-                await pilot.pause()
-                bar = view.screen.query_one(KeyBar)
-                assert bar.size.width == width
+                bar = await _bar_at(pilot, view, width)
                 line = bar.line()
                 bars[width] = [(line.plain[span.start : span.end], str(span.style)) for span in line.spans]
         return bars
