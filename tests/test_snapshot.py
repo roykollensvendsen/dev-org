@@ -14,6 +14,9 @@ Issue #50's criteria, mapped one test each, per A08 and section 7.2:
 
 from __future__ import annotations
 
+from dataclasses import fields
+from pathlib import Path
+
 import pytest
 
 from dev_org.core import (
@@ -28,6 +31,8 @@ from dev_org.core import (
 from dev_org.core.activation import ActivationGates
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
+
+SNAPSHOT_SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core" / "snapshot.py"
 
 
 def make_task(task_id: str = "t-1", *, priority: str = "P2") -> Task:
@@ -52,7 +57,7 @@ def test_a_move_preserves_the_waiting_task_and_its_wait_condition():
     snapshot = service.take()
 
     # Machine B restores after the old side lost publishing rights.
-    store_b = service.restore(snapshot, old_service_lost_publishing=True)
+    store_b = service.restore(snapshot, into=InMemoryStore(), old_service_lost_publishing=True)
     restored = store_b.get_task("t-1")
     assert restored is not None
     assert restored.id == task.id  # issue id preserved
@@ -116,7 +121,7 @@ def test_restore_is_refused_while_the_old_service_still_publishes():
     snapshot = service.take()
 
     with pytest.raises(SnapshotRefusedError, match="publishing"):
-        service.restore(snapshot, old_service_lost_publishing=False)
+        service.restore(snapshot, into=InMemoryStore(), old_service_lost_publishing=False)
 
 
 def test_restore_is_refused_for_an_unknown_schema():
@@ -133,7 +138,7 @@ def test_restore_is_refused_for_an_unknown_schema():
         checkpoints=(),
     )
     with pytest.raises(SnapshotRefusedError, match="schema"):
-        service.restore(bad, old_service_lost_publishing=True)
+        service.restore(bad, into=InMemoryStore(), old_service_lost_publishing=True)
 
 
 def test_the_active_program_version_survives_the_move():
@@ -152,3 +157,53 @@ def test_the_active_program_version_survives_the_move():
     service = SnapshotService(store=store_a, activation=activation)
     snapshot = service.take()
     assert snapshot.active_version == "v2"  # the active version moves with the work
+
+
+# The snapshot needs only the task contract (issue #3242) ------------------
+
+
+class _OnlyTasks:
+    """A task store and nothing else: any other kind of record fails loudly."""
+
+    def __init__(self) -> None:
+        self._tasks: dict[str, Task] = {}
+
+    def save_task(self, task: Task) -> None:
+        self._tasks[task.id] = task
+
+    def get_task(self, task_id: str) -> Task | None:
+        return self._tasks.get(task_id)
+
+    def all_tasks(self) -> list[Task]:
+        return list(self._tasks.values())
+
+    def ready_tasks(self, project_id: str) -> list[Task]:
+        return [task for task in self._tasks.values() if task.project_id == project_id]
+
+
+def test_a_snapshot_moves_with_only_the_task_contract():
+    machine_a = _OnlyTasks()
+    machine_a.save_task(make_task("t-1"))
+    machine_a.save_task(make_task("t-2"))
+    machine_b = _OnlyTasks()
+    service = SnapshotService(store=machine_a)
+
+    restored = service.restore(service.take(), into=machine_b, old_service_lost_publishing=True)
+
+    assert restored is machine_b
+    assert sorted(task.id for task in machine_b.all_tasks()) == ["t-1", "t-2"]
+    assert "InMemoryStore" not in SNAPSHOT_SOURCE.read_text(encoding="utf-8")
+
+
+def test_the_snapshot_keeps_the_fields_it_stores():
+    assert SNAPSHOT_SCHEMA == "dev-org.snapshot.v1"
+    assert [f.name for f in fields(Snapshot)] == [
+        "schema",
+        "program_version",
+        "organization_id",
+        "project_id",
+        "tasks",
+        "checkpoints",
+        "active_version",
+        "taken_at",
+    ]

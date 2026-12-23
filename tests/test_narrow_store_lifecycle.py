@@ -108,7 +108,7 @@ def test_a_snapshot_is_taken_and_restored_on_only_the_issues() -> None:
         kept.save_task(task)
     service = SnapshotService(store=_only(kept, TaskStore))
 
-    restored = service.restore(service.take(), old_service_lost_publishing=True)
+    restored = service.restore(service.take(), into=InMemoryStore(), old_service_lost_publishing=True)
 
     assert restored is not kept
     assert sorted(restored.all_tasks(), key=lambda task: task.id) == tasks
