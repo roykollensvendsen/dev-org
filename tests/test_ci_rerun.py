@@ -230,3 +230,19 @@ def test_the_hung_checks_of_pr_3183_are_restarted_before_the_stall_watch_names_t
     again = _HungGitHub(attempt=2)
     assert not rerun_hung_checks(again, pr="3183", now=_STALLED_AT, record=record)
     assert not hung_runs(_HungGitHub().jobs, datetime.fromisoformat(_ARMED_AT) + timedelta(minutes=5))
+
+
+#: Issue #3270: the stall watch named PR #3255 at 07.01 UTC, its checks unfinished for 3603 seconds.
+_STALLED_3255 = datetime.fromisoformat("2026-12-23T07:01:45.093333+00:00")
+
+
+def test_the_queued_checks_of_pr_3255_are_restarted_before_the_stall_watch_names_them() -> None:
+    created = (_STALLED_3255 - timedelta(seconds=3603)).isoformat()
+    github = _HungGitHub()
+    for job in github.jobs:
+        job.update(status="queued", started_at=None, created_at=created)
+
+    assert rerun_hung_checks(
+        github, pr="3183", now=_STALLED_3255 - timedelta(minutes=10), record=lambda *_: None
+    )
+    assert github.restarted == ["501", "502"]
