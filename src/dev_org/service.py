@@ -346,6 +346,14 @@ def show_board(repo: str) -> LocalBoardAdapter | GitHubAdapter | None:
     return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
 
 
+def status_board() -> Callable[[str], list[BoardIssue]]:
+    """The board reader ``dev-org status`` and ``health`` hand the core's status door (issue #3519).
+
+    It reads GitHub as the App, or the file-backed board for ``local:<dir>``.
+    """
+    return _fetch_open_issues
+
+
 def show_pull_requests() -> GitHubDirAdapter | None:
     """The pull requests ``dev-org show`` reads: the GitHub seam when one is set, else none."""
     directory = os.environ.get("DEVORG_GITHUB_DIR") or None
