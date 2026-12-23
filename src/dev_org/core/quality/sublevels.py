@@ -11,6 +11,7 @@ module the map does not place is named, never guessed at.
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import upward
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
 SCHEMA = "dev-org.quality-sublevels.v1"
 
 _Files = list[tuple[str, "FileFacts"]]
+_Named = list[tuple[str, "Path"]]
 
 
 def layers_of(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[str]:
@@ -34,6 +36,17 @@ def layers_of(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN)
 
 #: The big layers the Quality tab shows the sub-levels of, bottom up across the whole tree.
 TABBED_LAYERS = ("core", "commands", "service")
+
+
+@dataclass
+class _Tree:
+    """What every tabbed layer shares: the tree's files and the layer map that places them."""
+
+    root: Path
+    adapter: LanguageAdapter
+    profile: Profile
+    named: _Named
+    known: set[str]
 
 
 def document(
@@ -48,40 +61,48 @@ def document(
     the view only reads what this returns.
     """
     named = [(module_of(p.relative_to(root), profile), p) for p in adapter.files(root)]
-    known = {module for module, _ in named}
-    out: list[dict[str, Any]] = []
-    for layer in layers:
-        inside = {module for module in known if profile.layer_of(module) == layer}
-        files = [(module, adapter.read(root, path)) for module, path in named if module in inside]
-        graph: dict[str, set[str]] = defaultdict(set)
-        users: dict[str, int] = defaultdict(int)
-        for module, facts in files:
-            for name in facts.imports or ():
-                to = target_module(name, known, profile)
-                if to in inside and to != module:
-                    graph[module].add(to)
-                    users[to] += 1
-        found: dict[int, list[str]] = defaultdict(list)
-        for module, level in sorted(derived_levels(inside, graph).items()):
-            found[level].append(module)
-        groups = [
-            {
-                "level": n,
-                "modules": sorted(ms, key=lambda m: (-users[m], m)),
-                "users": {m: users[m] for m in ms},
-            }
-            for n, ms in sorted(found.items())
-        ]
-        out.append(
-            {
-                "layer": layer,
-                "modules": len(inside),
-                "edges": sum(len(targets) for targets in graph.values()),
-                "cycles": [c for c in cycles(graph) if len(c) > 1],
-                "levels": groups,
-            }
-        )
-    return out
+    tree = _Tree(root, adapter, profile, named, {module for module, _ in named})
+    return [_layer_document(layer, tree) for layer in layers]
+
+
+def _layer_document(layer: str, tree: _Tree) -> dict[str, Any]:
+    """One layer's sub-levels: its modules, internal imports, cycles and the levels of them."""
+    inside = {module for module in tree.known if tree.profile.layer_of(module) == layer}
+    files = [(module, tree.adapter.read(tree.root, path)) for module, path in tree.named if module in inside]
+    graph, users = _imports(files, tree.known, inside, tree.profile)
+    return {
+        "layer": layer,
+        "modules": len(inside),
+        "edges": sum(len(targets) for targets in graph.values()),
+        "cycles": [c for c in cycles(graph) if len(c) > 1],
+        "levels": _groups(inside, graph, users),
+    }
+
+
+def _imports(
+    files: _Files, known: set[str], inside: set[str], profile: Profile
+) -> tuple[dict[str, set[str]], dict[str, int]]:
+    """The layer's import graph, and how many of its modules import each of them."""
+    graph: dict[str, set[str]] = defaultdict(set)
+    users: dict[str, int] = defaultdict(int)
+    for module, facts in files:
+        for name in facts.imports or ():
+            to = target_module(name, known, profile)
+            if to in inside and to != module:
+                graph[module].add(to)
+                users[to] += 1
+    return graph, users
+
+
+def _groups(inside: set[str], graph: dict[str, set[str]], users: dict[str, int]) -> list[dict[str, Any]]:
+    """Each sub-level bottom up, its modules most imported first, with their counts."""
+    found: dict[int, list[str]] = defaultdict(list)
+    for module, level in sorted(derived_levels(inside, graph).items()):
+        found[level].append(module)
+    return [
+        {"level": n, "modules": sorted(ms, key=lambda m: (-users[m], m)), "users": {m: users[m] for m in ms}}
+        for n, ms in sorted(found.items())
+    ]
 
 
 def show(root: Path, layer: str, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> dict[str, Any]:
