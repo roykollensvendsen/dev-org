@@ -30,7 +30,7 @@ from acp.stdio import spawn_agent_process
 
 from dev_org.agents.acp import directive, environment, finish, process, reminder, subjects, trace, watch
 from dev_org.agents.acp.client import _Client
-from dev_org.agents.brief import decided_first
+from dev_org.agents.brief import decided_first, for_folder
 from dev_org.agents.protocol import (
     OWNER_ENV,
     Capabilities,
@@ -434,7 +434,8 @@ class AcpAdapter:
         """
         return (
             f"Start task {task.id}: {task.title}\n"
-            f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n{self.delivery_directive()}"
+            f"Mandate: {decided_first(mandate)}\nBudget: {budget}\n"
+            f"{for_folder(self.delivery_directive(), self._workspace)}"
         )
 
     async def _await_work(

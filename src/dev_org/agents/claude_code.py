@@ -39,7 +39,7 @@ from claude_agent_sdk import (
     get_session_messages,
 )
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first
+from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
 from dev_org.agents.claude_code_stream import transcript_events
 from dev_org.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
 from dev_org.agents.claude_model import reported_model
@@ -462,7 +462,7 @@ class ClaudeCodeAdapter:
         return (
             f"Start task {task.id}: {task.title}\n"
             f"Mandate: {decided_first(mandate)}\nBudget: {budget}\nWorkspace: {workspace}"
-            f"{self.delivery_directive()}"
+            f"{for_folder(self.delivery_directive(), workspace)}"
         )
 
     def delivery_directive(self) -> str:
