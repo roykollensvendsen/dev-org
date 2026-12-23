@@ -14,8 +14,8 @@ and `attempts/run.py` put it to use.
 
 - `__init__.py`: `ExecutionBackend`, the contract for a container that is made,
   inspected and ended; it also passes on two names from `podman.py`.
-- `places.py`: plain values only: reads the `[limits]` settings and their
-  defaults, and defines `Places`, the answer to "how many fit here".
+- `places.py`: the old path of the `[limits]` settings and `Places`, the
+  answer to "how many fit here"; it only passes on `dev_org.core.places`.
 - `capacity.py`: measures cores, memory and disk, and counts the deliveries
   that fit on this machine.
 - `disk_guard.py`: names the work or temporary folder whose disk is too full,
@@ -32,16 +32,17 @@ and `attempts/run.py` put it to use.
 
 ## Rules for a change
 
-- `places.py` measures nothing and reads no file: the core imports it.
+- `core/places.py` measures nothing and reads no file: both layers import it.
 - A new limit needs its key, its kind, its default, a field in `Limits` and a
-  line in `parse_limits`, all in `places.py`.
+  line in `parse_limits`, all in `core/places.py`.
 - One rule counts room everywhere: `count_places`.
 - A check never runs outside its box: a box that cannot be made is a failed
   check. Name what the box may see; never list what to hide.
 
 ## What it may use
 
-No other dev_org module: `uses` in `module.toml` is empty.
+Only `dev_org.core.places`, the places values in the core's common part:
+`uses` in `module.toml` lists nothing else.
 `tests/test_architecture.py` checks it.
 
 ## Skills it loads

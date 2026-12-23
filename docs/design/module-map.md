@@ -654,6 +654,7 @@ dev_org.rest
   -> dev_org.service [module]
   -> dev_org.state.models [module]
 dev_org.runtime
+  -> dev_org.core.places [module]
 dev_org.settings
   -> dev_org.core.limits [module]
   -> dev_org.state.forms [module]

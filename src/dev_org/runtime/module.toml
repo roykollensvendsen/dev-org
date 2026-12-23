@@ -1,13 +1,13 @@
 # The execution environment (issue #2957, docs/design/module-map.md): this
 # folder starts containers and counts how many deliveries a machine has room
-# for. It uses no other dev_org module.
+# for. It reads only the places values of the core's common part (issue #3473).
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed under uses; the module's own files are always
 # allowed.
 
 [module]
 name = "dev_org.runtime"
-uses = []
+uses = ["dev_org.core.places"]
 
 # Who looks after the execution environment: read by dev-org who and the
 # delivery brief.

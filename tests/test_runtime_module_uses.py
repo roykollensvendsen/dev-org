@@ -1,8 +1,8 @@
 """The runtime folder keeps to the modules it declares (issue #2957, MOD-R2).
 
 Before, the folder that starts containers had no ``module.toml``, so nothing
-checked what its files import. It uses no other module since the pool of
-rented machines was removed (issue #3084).
+checked what its files import. Since the pool of rented machines was removed
+(issue #3084) it uses only the core's places values (issue #3473).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 RUNTIME = SRC / "runtime"
 NAME = "dev_org.runtime"
 PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
-BLOCK = [NAME]
+BLOCK = [NAME, "  -> dev_org.core.places [module]"]
 
 
 def printed_block(text: str) -> list[str]:
