@@ -31,6 +31,7 @@ uses = [
     "dev_org.core.workspace",
     "dev_org.follow.trace",
     "dev_org.gateway.github",
+    "dev_org.gateway.service",
     "dev_org.hub_repo",
     "dev_org.loop_control",
     "dev_org.reconcilers",

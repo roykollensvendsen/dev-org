@@ -629,6 +629,7 @@ dev_org.loop_wiring
   -> dev_org.core.workspace [module]
   -> dev_org.follow.trace [module]
   -> dev_org.gateway.github [module]
+  -> dev_org.gateway.service [module]
   -> dev_org.hub_repo [module]
   -> dev_org.loop_control [module]
   -> dev_org.reconcilers [module]
