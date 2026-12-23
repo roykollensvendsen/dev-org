@@ -419,13 +419,17 @@ class ChecksMixin:
             } | ({FIRST_LINES: [late]} if tried else {})
         printed = done.stdout or done.stderr
         keep_cargo_output(self._active_dir(), command, (done.stdout or "") + (done.stderr or ""))
-        return {
-            "command": command,
-            "passed": done.returncode == 0,
-            "elapsed_s": round(time.monotonic() - started),
-            "budget_s": self.verify_budget_s,
-            "tail": printed.strip().splitlines()[-6:],
-        } | machine_load() | ({FIRST_LINES: first_lines(printed)} if tried else {})
+        return (
+            {
+                "command": command,
+                "passed": done.returncode == 0,
+                "elapsed_s": round(time.monotonic() - started),
+                "budget_s": self.verify_budget_s,
+                "tail": printed.strip().splitlines()[-6:],
+            }
+            | machine_load()
+            | ({FIRST_LINES: first_lines(printed)} if tried else {})
+        )
 
     def _check_timeout(self, *, tried: bool) -> float:
         """The per-check budget; the try command also stops when the delivery's time is up."""
