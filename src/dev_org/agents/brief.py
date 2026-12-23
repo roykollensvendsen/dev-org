@@ -8,6 +8,7 @@ Code and the ACP engines) add :data:`MECHANICAL_FAULTS_RULE` to their brief.
 
 from __future__ import annotations
 
+import pathlib
 from typing import Final
 
 #: The longest commit subject the message table accepts (GIT-R3).
@@ -68,6 +69,28 @@ PYTHON_ENV_RULE: Final = (
     "folder's own `.venv`; never `--active`, and never install into another environment."
 )
 
+#: Part of epic #3152 (issue #3172): a Rust project has no `uv`, and an engine
+#: told to use it never runs cargo's own build, tests and lints before it reports.
+CARGO_RULE: Final = (
+    "This is a Rust project: run `cargo build`, `cargo test` and `cargo clippy` "
+    "in the attempt folder before you report, and fix what they refuse."
+)
+CARGO_CACHE_RULE: Final = "Never stage cargo's build folder, `target`."
+
+
+def for_folder(directive: str, folder: str | None) -> str:
+    """The directive told in the tools of the project in ``folder``.
+
+    A folder with a ``Cargo.toml`` at its root is a Rust project, and gets
+    :data:`CARGO_RULE` in place of the Python rule, and cargo's build folder
+    in place of the Python caches; any other folder keeps the directive word
+    for word.
+    """
+    if folder is None or not (pathlib.Path(folder) / "Cargo.toml").is_file():
+        return directive
+    return directive.replace(PYTHON_ENV_RULE, CARGO_RULE).replace(CACHE_RULE, CARGO_CACHE_RULE)
+
+
 #: On 16 December Claude Code ended its sessions after one step with most of the
 #: budget left, and the issue became a draft (issue #1145).
 SESSION_GOAL_RULE: Final = (
@@ -118,11 +141,16 @@ EVIDENCE_RULE: Final = (
     "written `path::name`; never a file alone and never a sentence."
 )
 
+#: The sentence a Rust project gets as :data:`CARGO_CACHE_RULE` instead.
+CACHE_RULE: Final = (
+    "Never stage a tool's cache folder: " + ", ".join(f"`{name}`" for name in NEVER_STAGED) + "."
+)
+
 MECHANICAL_FAULTS_RULE: Final = (
     f"Keep every commit subject, type included, at most {SUBJECT_LIMIT} "
-    "characters long. Never stage a tool's cache folder: "
-    + ", ".join(f"`{name}`" for name in NEVER_STAGED)
-    + ". "
+    "characters long. "
+    + CACHE_RULE
+    + " "
     + GROWTH_RULE
     + " "
     + LAYER_RULE
