@@ -39,7 +39,7 @@ from dev_org.state.messages import Message, MessageInbox
 from dev_org.state.models import Checkpoint, Event
 
 if TYPE_CHECKING:
-    from dev_org.agents.protocol import AgentAdapter
+    from dev_org.core.adapter_contracts.engine import AgentAdapter
     from dev_org.core.handover import HandoverService
     from dev_org.state.models import Task
 

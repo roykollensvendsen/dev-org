@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.delivery.dirty_rewrite import rewrite_keeping_uncommitted, set_aside_record
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.filter_branch import quiet_filter_branch_env

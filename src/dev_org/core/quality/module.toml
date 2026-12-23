@@ -9,7 +9,7 @@
 [module]
 name = "dev_org.core.quality"
 uses = [
-    "dev_org.agents:engine@1",
+    "dev_org.core.adapter_contracts",
     "dev_org.core.runner",
     "dev_org.state.forms",
 ]

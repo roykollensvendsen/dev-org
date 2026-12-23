@@ -35,7 +35,7 @@ next, so the measure, the history and the grooming all live here.
 
 ## Steps for adding a measure
 
-1. A new fact about source code is a field of `FileFacts` in `agents/protocol.py`,
+1. A new fact about source code is a field of `FileFacts` in `core/adapter_contracts/language.py`,
    `None` when not counted. `agents/quality_python.py` fills it in.
 2. Work the measure out in a file of its own: `measure.py` is near the 800-line limit.
    What was not measured is `None`, never 0.
