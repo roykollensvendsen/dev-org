@@ -67,6 +67,7 @@ from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import noting
+from dev_org.core.repeated_red import RepeatedRed
 from dev_org.core.review_retry import ReviewRetry
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
@@ -575,6 +576,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).
         unreachable=UnreachableReruns(),
         stuck=asking_on(board),
+        # Two attempts failing the same test the same way put the issue in Needs you (issue #3526).
+        repeats=RepeatedRed(hold=asking_on(board)),
         # Tests the delivery already saw fail locally go back without a rerun (issue #2283).
         local_failures=local_failures_on(lambda: read_trace(service.CONFIG_DIR / "follow.jsonl")),
     )
