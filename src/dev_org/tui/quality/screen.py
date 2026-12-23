@@ -49,6 +49,8 @@ if TYPE_CHECKING:
 READ_AFTER_S = 0.05
 #: The view of the numbered layer grid (TUI-15).
 LAYERS = "Layers & cycles"
+#: The view of the natural levels inside each big layer, from the measure of issue #3006.
+SUBLEVELS = quality_layers.SUBLEVELS
 #: The views drawn from the document alone, with no state of the tab: their columns and rows.
 #: Each plain view's column headers, given the measured document; the trend
 #: is a chart drawn beside the table, so it has none.
@@ -58,6 +60,7 @@ PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
+    SUBLEVELS: lambda _doc: quality_layers.sub_columns(),
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
@@ -65,6 +68,7 @@ PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] 
     quality_coverage.VIEW: quality_coverage.rows,
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
+    SUBLEVELS: quality_layers.sub_rows,
 }
 #: The views drawn as a chart over a small table, in place of the tab's own table.
 CHARTS = (quality_trend.VIEW, quality_coupling_trend.VIEW)
@@ -72,6 +76,7 @@ CHARTS = (quality_trend.VIEW, quality_coupling_trend.VIEW)
 #: What '?' explains per view, given the document; a view not named here explains the Summary.
 EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
     LAYERS: quality_layers.notes,
+    SUBLEVELS: quality_layers.sub_explain,
     quality_hotspots.VIEW: lambda _doc: quality_hotspots.EXPLAIN,
     quality_coupling.VIEW: quality_coupling.explain,
     quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
@@ -167,6 +172,7 @@ class QualityTab(Vertical, can_focus=True):
         quality_coupling.VIEW,
         "Modules",
         LAYERS,
+        SUBLEVELS,
         quality_jobs.VIEW,
         quality_coverage.VIEW,
         quality_trend.VIEW,
@@ -258,6 +264,7 @@ class QualityTab(Vertical, can_focus=True):
         titles = {
             "Modules": quality_modules.title(self.doc),
             LAYERS: quality_layers.TITLE,
+            SUBLEVELS: quality_layers.SUBTITLE,
             quality_hotspots.VIEW: quality_hotspots.TITLE,
             quality_coupling.VIEW: quality_coupling.title(self.doc),
             quality_jobs.VIEW: quality_jobs.title(self.doc),

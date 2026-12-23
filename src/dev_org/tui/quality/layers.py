@@ -1,21 +1,30 @@
-"""The Quality tab's Layers & cycles view: a numbered grid of imports between layers (issue #1700, TUI-15).
+"""The Quality tab's views of a layer's inner structure: the grid and the sub-levels.
 
-Pure functions, no widget, drawn as the approved demo
-``docs/design/tui-demo/quality_demo.py`` draws its Layers & cycles view. Each
-layer gets a number by its level, from the bottom up; its row names it in
-full and the columns carry only the number, so no short name is made up.
-Lines part the levels both ways and cross in ``┼``. The ``?`` dialog's notes
-name the cycles, the imports up, the clear SDP breaks and the zone of pain.
+The Layers & cycles view (issue #1700, TUI-15) is a numbered grid of imports
+between layers, drawn as the approved demo ``docs/design/tui-demo/quality_demo.py``
+draws it: each layer gets a number by its level from the bottom up, its row
+names it in full and the columns carry only the number. Lines part the levels
+both ways and cross in ``┼``; the ``?`` dialog's notes name the cycles, the
+imports up, the clear SDP breaks and the zone of pain.
+
+The Sub-levels view shows the natural levels inside each big layer, worked out
+from the imports alone and kept in the quality document by the measure (issue
+#3006, #3097): a module that imports nothing else in the layer is at 0, others
+sit one above the highest they import, and a cycle shares one sub-level. The
+view reads the document's ``sublevels`` and draws it as the approved draft
+``docs/design/tui-demo/quality_draft.py`` draws its view of that name.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from rich.console import Group
 from rich.table import Table
 from rich.text import Text
+
+from dev_org.tui.quality import rows as quality_rows
 
 TITLE = "Imports from a layer (row) into another (column, by the row's number). Red: points up the layers."
 #: The level column, and a layer column: an import count, or the group's "level n" above it.
@@ -216,3 +225,101 @@ def notes(doc: dict[str, Any]) -> Group:
         " A count is the imports from the row's layer into the column's: green points down, red up.",
     )
     return Group(read, Text(""), table)
+
+
+# --------------------------------------------------------------------------- the Sub-levels view
+
+#: The view's name in the tab's bar of views, and its title, as the approved draft's.
+SUBLEVELS = "Sub-levels"
+SUBTITLE = "Inside a layer: each module one level above the highest it imports there"
+#: The columns, left to right, with their widths, as the draft has them.
+SUB_COLUMNS = (
+    ("layer / level", 14),
+    ("modules", 7),
+    ("most used there (users)", 90),
+)
+#: The columns whose cells read left to right as text; the rest are numbers.
+SUB_NAMES = ("layer / level", "most used there (users)")
+#: How many modules of a wide level the cell names before it says "+N".
+SUB_SHOWN = 6
+#: What '?' says about the columns, left to right, in the draft's words.
+SUB_HELP = (
+    ("level", "0 imports nothing else in the layer; each other module sits one above the highest it imports"),
+    ("users", "how many modules in the same layer import it"),
+)
+
+
+def _sub_justify(label: str) -> Literal["left", "right"]:
+    return "left" if label in SUB_NAMES else "right"
+
+
+def sub_columns() -> list[tuple[Text, int]]:
+    """Every column's header and width; the module count is right-aligned."""
+    return [(Text(label, justify=_sub_justify(label)), width) for label, width in SUB_COLUMNS]
+
+
+def sub_rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
+    """Each layer, then each of its sub-levels from the bottom up, with its modules.
+
+    A layer's row names it, its module count and a line on its shape; a
+    sub-level's row names its modules, the most imported first, at most
+    ``SUB_SHOWN`` of them with how many import each.
+    """
+    out: list[tuple[str, list[Text]]] = []
+    for s in doc.get("sublevels", []):
+        layer = str(s["layer"])
+        out.append(
+            (
+                layer,
+                [
+                    Text(layer, style="bold"),
+                    Text(str(s["modules"]), style="bold", justify="right"),
+                    Text(
+                        f"{len(s['levels'])} levels, {s['edges']} imports inside, "
+                        f"{len(s['cycles'])} cycles",
+                        style="dim",
+                    ),
+                ],
+            )
+        )
+        for lv in s["levels"]:
+            modules = [str(m) for m in lv["modules"]]
+            users = lv.get("users") or {}
+            shown = ", ".join(f"{m.split('.', 1)[-1]} ({users[m]})" for m in modules[:SUB_SHOWN])
+            extra = f"  +{len(modules) - SUB_SHOWN}" if len(modules) > SUB_SHOWN else ""
+            out.append(
+                (
+                    f"{layer}/{lv['level']}",
+                    [
+                        Text(f"  {layer} {lv['level']}"),
+                        Text(str(len(modules)), justify="right"),
+                        Text(shown + extra),
+                    ],
+                )
+            )
+    return out
+
+
+def sub_note(doc: dict[str, Any]) -> Text:
+    """What one line could say of core's sub-levels; empty when none are measured."""
+    core = next((s for s in doc.get("sublevels", []) if s["layer"] == "core"), None)
+    if not core:
+        return Text("")
+    big = max(core["levels"], key=lambda lv: len(lv["modules"]))
+    return Text(
+        f"core: {core['modules']} modules fall in {len(core['levels'])} levels by their imports; "
+        f"the widest is level {big['level']} with {len(big['modules'])}. A level is not yet a rule:\n"
+        "issue #3006 compares these with the module map's order and lists every import against it.",
+        style="dim",
+    )
+
+
+def sub_explain(doc: dict[str, Any]) -> Group:
+    """What '?' shows: the columns left to right, then core's sub-levels in words."""
+    help_table = Table(box=None, padding=(0, 2, 0, 1), show_header=False, title="[b]The columns[/b]", title_justify="left")
+    help_table.add_column("", style="bold", no_wrap=True)
+    help_table.add_column("")
+    for name, explained in SUB_HELP:
+        help_table.add_row(name.strip(), explained)
+    where = Text.from_markup(quality_rows.bottleneck(doc) or " Not measured yet.")
+    return Group(help_table, Text(""), sub_note(doc), Text(""), where)
