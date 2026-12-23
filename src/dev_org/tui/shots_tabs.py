@@ -7,6 +7,7 @@ taken on a pull request differ only by the change to the view.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -18,6 +19,7 @@ from dev_org.tui.quality import screen as quality
 
 if TYPE_CHECKING:
     from textual.pilot import Pilot
+    from textual.widget import Widget
 
     from dev_org.tui.top import DevOrgTop
 
@@ -44,6 +46,10 @@ _JOBS: list[dict[str, Any]] = [
     {"job": "split-check", "trigger": "every day", "last": None, "runs_24h": None, "did": "no record"},
 ]
 _STATES = ("ok", "ok", "bad", "unseen")
+#: The longest a tab may take to show its document; a busy machine can need seconds.
+READ_LIMIT_S = 20.0
+#: How often a tab is looked at while it reads.
+_LOOK_S = 0.05
 
 
 async def read_quality() -> dict[str, Any]:
@@ -72,6 +78,22 @@ def fix_readers(top: DevOrgTop) -> None:
     app.upkeep_reader = read_upkeep
 
 
+def _has_read(pane: Widget) -> bool:
+    """Whether the tab in ``pane`` holds its document and reads nothing more."""
+    widgets = list(pane.query("*"))
+    got = any(getattr(widget, "doc", None) or getattr(widget, "docs", None) for widget in widgets)
+    return got and not any(getattr(widget, "reading", False) for widget in widgets)
+
+
+async def _wait_for_read(app: DevOrgTop, pilot: Pilot[Any], name: str) -> None:
+    """Wait until the tab ``name`` shows its document, not a fixed time a busy machine may overrun."""
+    pane = app.screen.query_one(f"#{name}")
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + READ_LIMIT_S
+    while not _has_read(pane) and loop.time() < deadline:
+        await pilot.pause(_LOOK_S)
+
+
 async def take(app: DevOrgTop, pilot: Pilot[Any]) -> dict[str, str]:
     """An SVG picture of each tab of :data:`TABS`, keyed ``tab-<name>``."""
     fix_readers(app)
@@ -82,6 +104,7 @@ async def take(app: DevOrgTop, pilot: Pilot[Any]) -> dict[str, str]:
     for name in TABS:
         app.screen.query_one("#tabs", TabbedContent).active = name
         await pilot.pause(wait)
+        await _wait_for_read(app, pilot, name)
         app.screen.refresh(layout=True)
         await pilot.wait_for_scheduled_animations()
         await pilot.pause()
