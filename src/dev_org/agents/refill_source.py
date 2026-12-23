@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.refill_hotspots import HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
+from dev_org.agents.refill_hotspots import EPIC_SOURCE, HOTSPOT_TOP, Hotspot, hotspot_lines, with_cleanups
 from dev_org.core.backlog_refill import (
     REFILL_EVENT,
     STOCK_PER_LANE,
@@ -34,6 +34,7 @@ from dev_org.core.backlog_refill import (
     free_ready,
     plan_mended,
     refill,
+    source_note,
 )
 from dev_org.core.labels import TYPE_EPIC_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX
@@ -271,6 +272,7 @@ class RefillStep:
         plan = plan_mended(
             issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=mend
         )
+        plan = replace(plan, sources=(source_note(EPIC_SOURCE, plan, len(drafted.candidates)),))
         plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, mend)
         filed = refill(plan, self.file_issue, self._emit_with_pause, already_done=drafted.already_done)
         self._filed_last = bool(filed)

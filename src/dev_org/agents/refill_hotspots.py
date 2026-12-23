@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_mended
+from dev_org.core.backlog_refill import STOCK_PER_LANE, Candidate, free_ready, plan_mended, source_note
 from dev_org.core.board import expected_files, lane_files
 
 if TYPE_CHECKING:
@@ -24,6 +24,9 @@ if TYPE_CHECKING:
 HOTSPOT_TOP = 5
 #: The priority a cleanup is filed with: code quality comes first (20 December).
 CLEANUP_PRIORITY = 2
+#: The names the refill event gives its sources, in the order they are asked (issue #3497).
+EPIC_SOURCE = "epics"
+HOTSPOT_SOURCE = "hotspots"
 
 
 @dataclass(frozen=True)
@@ -102,16 +105,32 @@ def with_cleanups(
     The slices the epics' plan chose count as free ready issues, so a
     cleanup never overlaps one of them.
     """
-    if plan.free + len(plan.chosen) >= plan.target or not hotspots:
-        return plan
+    idle = _idle_reason(plan, hotspots)
+    if idle:
+        return replace(plan, sources=(*plan.sources, (HOTSPOT_SOURCE, 0, idle)))
     board = [*issues, *(candidate.as_issue() for candidate in plan.chosen)]
     cleanups = free_cleanups(hotspots, board, in_flight_files)
     lanes = plan.target // STOCK_PER_LANE
     more = plan_mended(board, cleanups, lanes=lanes, in_flight_files=in_flight_files, mend=mend)
+    note = source_note(HOTSPOT_SOURCE, more, len(cleanups))
+    if not cleanups:
+        note = (HOTSPOT_SOURCE, 0, "other work touches the files of every hotspot")
     return replace(
         plan,
         chosen=plan.chosen + more.chosen,
         passed_over=plan.passed_over + more.passed_over,
         redrafted=plan.redrafted + more.redrafted,
         from_hotspots=tuple(candidate.title for candidate in more.chosen),
+        sources=(*plan.sources, note),
     )
+
+
+def _idle_reason(plan: RefillPlan, hotspots: Sequence[Hotspot]) -> str:
+    """Why the hotspot list is not asked at all, or an empty string when it is."""
+    if plan.free + len(plan.chosen) >= plan.target:
+        return "the epics already met the target"
+    if not hotspots:
+        return "no hotspot list is kept yet"
+    if not any(h.functions for h in hotspots):
+        return "no hotspot has a function over complexity 10"
+    return ""
