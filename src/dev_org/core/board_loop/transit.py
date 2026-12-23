@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.board_loop.bounded_step import SPLIT_BOUND_S, run_bounded
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
 from dev_org.core.loop_cycle import guarded_cycle
 from dev_org.core.review_retry import ReviewRetry, reopened
@@ -44,6 +45,7 @@ class TransitSteps:
     _running_issues: list[int]
     _split_cadence: SplitCadence
     _clock: Callable[[], float]
+    split_bound_s: float = SPLIT_BOUND_S  # how long the split proposal may run (issue #3174)
 
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
@@ -116,11 +118,14 @@ class TransitSteps:
         if self.propose_splits is None or not self._split_cadence.due():
             return
         try:
-            result = self.propose_splits()
+            ended, result = run_bounded(self.propose_splits, self.split_bound_s)
         except Exception as error:  # noqa: BLE001 - a failed proposal must not stop the loop
             self._emit("loop.split_proposal_failed", {"error": str(error)})
-        else:
-            self._emit("loop.split_proposal", {"flags": str(result)})
+            return
+        if not ended:  # it waits on GitHub or a model; the loop moves on (issue #3174)
+            self._emit("loop.split_proposal_cut_short", {"bound_s": self.split_bound_s})
+            return
+        self._emit("loop.split_proposal", {"flags": str(result)})
 
     def _run_escalate(self) -> None:
         """Run the caller's stuck-detection step once per cycle, best-effort.
