@@ -438,6 +438,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--file",), "the scenario file whose issues are filed again (required)"),
         Option(("--limit",), "run: seconds before an open case times out (default 1800)", kind="float"),
         Option(("--json",), "run: print the report as one JSON object", action="store_true"),
+        Option(("--history",), "run: print the kept runs, oldest first", action="store_true"),
     ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
     "sessions": (
