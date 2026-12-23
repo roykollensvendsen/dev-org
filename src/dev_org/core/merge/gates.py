@@ -21,13 +21,16 @@ from dev_org.core.merge.model import (
 from dev_org.core.stale_review import STALE_REASON
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.merge.model import MergePolicy, MergeState, PullRequest
 
 
 class Gates:
     """The gate checks of the merge service; the service supplies the state below."""
+
+    #: Why a pull request waits for a red main, or empty; set by the caller that knows (issue #3361).
+    waits_for_main: Callable[[str], str] | None = None
 
     if TYPE_CHECKING:
         state: MergeState
@@ -38,7 +41,7 @@ class Gates:
     def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:
         """Decide one PR against every gate; never performs an action."""
         pr = _coerce_pr(raw)
-        for gate in (self._gate_state, self._gate_owner, self._gate_reviews):
+        for gate in (self._gate_main, self._gate_state, self._gate_owner, self._gate_reviews):
             decision = gate(pr)
             if decision is not None:
                 return decision
@@ -47,6 +50,11 @@ class Gates:
             f"risk {pr.risk}, required reviews satisfied, no blocking review finding",
             pr.number,
         )
+
+    def _gate_main(self, pr: PullRequest) -> MergeDecision | None:
+        """Whether the PR is red only from main, so it is neither armed nor released while it waits."""
+        reason = self.waits_for_main(pr.number) if self.waits_for_main is not None else ""
+        return MergeDecision("skip", reason, pr.number) if self.state.enabled and reason else None
 
     def _gate_state(self, pr: PullRequest) -> MergeDecision | None:
         """Whether the service is on and the PR is still waiting to be armed."""

@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.draft_promote import promote
+from dev_org.core.main_wait import MAIN
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -286,6 +287,8 @@ def _red(
     emit: Callable[[str, dict[str, object]], None],
 ) -> str:
     """Judge a draft CI failed on: main's own red is brought up to date, any other is the delivery's."""
+    if MAIN.spared(draft.pr):
+        return WAITING  # it waits for main, or its new checks are starting (issue #3361)
     if _updated_from_main(gateway, draft):
         emit(FROM_MAIN_EVENT, {"pr": draft.pr, "head": draft.head, "failing": list(failing)})
         return WAITING  # the next look follows the updated head (issue #3356)
@@ -305,7 +308,11 @@ def _updated_from_main(gateway: object, draft: WaitingDraft) -> bool:
     if not isinstance(gateway, MainReds):
         return False
     try:
-        return gateway.red_only_from_main(pr=draft.pr) and gateway.rebase_pr(pr=draft.pr)
+        if not gateway.red_only_from_main(pr=draft.pr):
+            return False
+        issue = draft.closing_line.rpartition("#")[2]
+        # It waits its turn while main is red or enough others are being checked (issue #3361).
+        return MAIN.bring_up(issue, draft.pr, lambda _issue, pr: gateway.rebase_pr(pr=pr))
     except RuntimeError, OSError, ValueError:
         return False
 

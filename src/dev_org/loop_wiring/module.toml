@@ -16,6 +16,7 @@ uses = [
     "dev_org.core.ci_hold",
     "dev_org.core.escalation",
     "dev_org.core.labels",
+    "dev_org.core.main_wait",
     "dev_org.core.merge",
     "dev_org.core.pr_risk",
     "dev_org.core.processes",

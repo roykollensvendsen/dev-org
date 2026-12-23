@@ -197,6 +197,11 @@ def waiting_on_ci_path(root: Path | str | None = None) -> Path:
     return _root(root) / "waiting-on-ci.json"
 
 
+def main_wait_path(root: Path | str | None = None) -> Path:
+    """What the loop knows of a red main, and the pull requests waiting for it (issue #3361)."""
+    return _root(root) / "main-wait.json"
+
+
 def ci_hold_path(root: Path | str | None = None) -> Path:
     """Which head commit of each CI-changing pull request was held or released (issue #1602)."""
     return _root(root) / "ci-hold.json"

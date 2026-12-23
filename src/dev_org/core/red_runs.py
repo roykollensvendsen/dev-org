@@ -11,7 +11,7 @@ common layer, so the adapter never imports the loop's rules upward
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -31,6 +31,8 @@ class RedRun:
     head_sha: str
     log: str = ""
     attempt: str = ""
+    #: The logs of the head's other failed jobs; the run is still told by its first one (issue #3361).
+    other_logs: tuple[str, ...] = field(default=(), compare=False)
 
 
 def red_run(
@@ -43,17 +45,19 @@ def red_run(
     """
     if in_progress or not head_sha:
         return None
-    for job in jobs:
-        if _text(job, "head_sha") == head_sha:
-            return RedRun(
-                pr=pr,
-                check=_text(job, "name"),
-                run_id=_text(job, "run_id") or _text(job, "job_id"),
-                head_sha=head_sha,
-                log=_text(job, "log"),
-                attempt=_text(job, "run_attempt"),
-            )
-    return None
+    failed = [job for job in jobs if _text(job, "head_sha") == head_sha]
+    if not failed:
+        return None
+    job = failed[0]
+    return RedRun(
+        pr=pr,
+        check=_text(job, "name"),
+        run_id=_text(job, "run_id") or _text(job, "job_id"),
+        head_sha=head_sha,
+        log=_text(job, "log"),
+        attempt=_text(job, "run_attempt"),
+        other_logs=tuple(_text(other, "log") for other in failed[1:]),
+    )
 
 
 def _text(job: Mapping[str, object], field: str) -> str:
