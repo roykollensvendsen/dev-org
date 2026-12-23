@@ -206,7 +206,12 @@ def test_a_rust_file_the_adapter_could_not_read_is_drawn_as_not_measured() -> No
 def test_the_trend_draws_no_line_for_a_measure_the_adapter_lacks(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[trend.Line, ...]] = []
     real = trend.drawn
-    monkeypatch.setattr(trend, "drawn", lambda *a: (seen.append(a[2]), real(*a))[1])
+
+    def spy(*a: Any) -> Any:
+        seen.append(a[2])
+        return real(*a)
+
+    monkeypatch.setattr(trend, "drawn", spy)
     system = _recorded()["system"]
     days = [{"measured_at": f"2026-12-2{n}", "system": system} for n in (1, 2)]
     trend.chart({"history": days}, 100, 18)
