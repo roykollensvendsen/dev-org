@@ -54,10 +54,14 @@ CHECKS_UNFINISHED = "checks-unfinished"
 #: A ready PR stays in conflict with main (issue #2763): the rule above for a
 #: green PR behind a blocker names only the one waiting, never the conflict itself.
 CONFLICT_LEFT = "conflict-left"
+#: How long a PR may stay in conflict before it is a stall. The merge pass sends
+#: it back to its engine up to three times, half an hour apart, then closes it;
+#: an hour named PR #3255 while that was still under way (issue #3271).
+CONFLICT_LEFT_LIMIT = timedelta(minutes=120)
 
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
-    CONFLICT_LEFT: timedelta(minutes=60),
+    CONFLICT_LEFT: CONFLICT_LEFT_LIMIT,
     # CI stops a test group after 30 minutes, so an hour is never just a slow run
     CHECKS_UNFINISHED: timedelta(minutes=60),
     RED_READY_PR: RED_READY_PR_LIMIT,
