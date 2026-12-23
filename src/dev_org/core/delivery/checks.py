@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
 from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.delivery import check_tests
+from dev_org.core.delivery import check_clock, check_tests
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
@@ -280,12 +280,22 @@ class ChecksMixin:
                 "external_id": external_id,
                 "source": "dev-org",
                 "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": {"checks_time_s": sum(elapsed), "tests": verification.get("tests") or []},
+                "payload": {
+                    "checks_time_s": sum(elapsed),
+                    "tests": verification.get("tests") or [],
+                    "steps": check_clock.steps_of(raw),  # time and load per step (issue #3211)
+                },
             }
         )
 
     def _verify(
-        self, *, branch: str, external_id: str = "", try_it: str = "", attempt_id: str = ""
+        self,
+        *,
+        branch: str,
+        external_id: str = "",
+        try_it: str = "",
+        attempt_id: str = "",
+        deadline: float | None = None,
     ) -> dict[str, object]:
         """Run the project's own documented checks on the branch; measured.
 
@@ -303,7 +313,9 @@ class ChecksMixin:
         The checks learn which tests the branch's changed files call for, by
         the rule CI uses (issue #2952); with none named they run them all.
         The checks carry the mark of ``attempt_id``, so they can be ended when
-        the issue closes while they run (BOARD-R42, issue #3004).
+        the issue closes while they run (BOARD-R42, issue #3004). A check
+        due after the monotonic ``deadline`` is skipped and left to CI
+        (issue #3211).
         """
         self._end_leftover_processes_in_folder(external_id)
         # Every check runs with the attempt's own dev-org home (#647): a test
@@ -330,10 +342,10 @@ class ChecksMixin:
         try:
             results = []
             for command in self.verify_commands:
-                results.append(self._run_one_check(command, env))
+                results.append(self._run_or_skip(command, env, deadline))
                 self._stop_when_done(external_id, results[-1])
             if try_it:
-                results.append(self._run_one_check(try_it, env, tried=True))
+                results.append(self._run_or_skip(try_it, env, deadline, tried=True))
                 self._stop_when_done(external_id, results[-1])
         finally:
             if tmpdir is not None:
@@ -359,6 +371,15 @@ class ChecksMixin:
             raise
         except RuntimeError, OSError:  # an unreadable board is no word that the issue is done
             return
+
+    def _run_or_skip(
+        self, command: str, env: Mapping[str, str], deadline: float | None, *, tried: bool = False
+    ) -> dict[str, object]:
+        """Run one check with the machine's load beside it, or skip it past the deadline (issue #3211)."""
+        if deadline is not None and time.monotonic() >= deadline:
+            return check_clock.skipped_check(command)
+        load = check_clock.machine_load()
+        return self._run_one_check(command, env, tried=tried) | {"load": load}
 
     def _run_one_check(
         self, command: str, env: Mapping[str, str], *, tried: bool = False
