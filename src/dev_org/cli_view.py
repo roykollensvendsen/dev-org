@@ -416,20 +416,26 @@ def alarm(
     operator chose in small letters. A count that may be too low reads
     ``at least N`` (CLI-R18).
     """
-    sources = list(sources)
     moment = now or datetime.now().astimezone()
-    log_down = any(source.name == "log" and not source.is_ok(now=moment) for source in sources)
-    if loop is not None and loop.state == "lost":
-        lead = "LOOP LOST: "
-    elif loop is not None and loop.state == "paused":
-        lead = "LOOP PAUSED: "
-    elif log_down:
-        lead = "LOG DOWN: "
-    elif loop is not None and loop.state == "stopped":
-        lead = "loop stopped: "
-    else:
-        lead = ""
+    raised = {"lost", "paused", "stopped"} & {loop.state} if loop is not None else set()
+    if _log_down(sources, moment):
+        raised.add("log down")
+    lead = next((text for name, text in ALARMS if name in raised), "")
     return lead + needed_count(needs, complete=complete)
+
+
+# The alarms of line 1, the most serious first: the first one raised leads.
+ALARMS = (
+    ("lost", "LOOP LOST: "),
+    ("paused", "LOOP PAUSED: "),
+    ("log down", "LOG DOWN: "),
+    ("stopped", "loop stopped: "),
+)
+
+
+def _log_down(sources: Iterable[Source], moment: datetime) -> bool:
+    """Whether the log source is known and not working at ``moment``."""
+    return any(source.name == "log" and not source.is_ok(now=moment) for source in sources)
 
 
 def needed_count(count: int, *, complete: bool = True) -> str:
