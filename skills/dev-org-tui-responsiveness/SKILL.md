@@ -91,6 +91,13 @@ on start. Run the sweep with an idle loop as well as a busy one.
 Time bounds in tests use `time.process_time()`, not the wall clock. Beside the
 full parallel suite, the wall clock measures the machine's load.
 
+A test whose name promises a time limit ("within a fifth of a second", "under
+a second") carries `@pytest.mark.speed`, even when it measures
+`time.process_time()`. A delivery's local check leaves the marked tests out
+and CI runs them (issue #2294); `tests/test_speed_marked.py` fails the whole
+suite on one that is named for a limit but not marked. PR #3217 went red on
+CI for exactly this, with no time left to hand the failure back.
+
 ## Imports
 
 The view lists everything in dev-org it may use in
