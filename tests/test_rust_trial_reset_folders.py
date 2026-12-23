@@ -95,3 +95,10 @@ def test_a_folder_outside_the_work_folder_is_refused_before_anything_changes(tmp
         reset.apply(bad, record)
     assert calls == []
     assert outside.exists()
+
+
+def test_the_note_no_longer_leaves_step_4_to_be_done_by_hand() -> None:
+    text = reset.NOTE.read_text(encoding="utf-8")
+    section = text.split("## Resetting the trial", 1)[1].split("\n## ", 1)[0]
+    assert "by hand" not in section
+    assert "steps 2, 3 and 4" in section
