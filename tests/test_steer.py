@@ -2,7 +2,26 @@
 
 from __future__ import annotations
 
+import ast
+import tomllib
+from pathlib import Path
+
 from dev_org import service, steer
+from dev_org.agents import quality_python
+from dev_org.core.quality import history as quality_history
+
+ROOT = Path(steer.__file__).parent.parent
+
+
+def test_steer_takes_only_the_record_contracts_it_calls() -> None:
+    """The daily measure lists no steer file, and the module declares no whole state layer (issue #3233)."""
+    files = sorted(Path(steer.__file__).parent.rglob("*.py"))
+    facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(ROOT), "dev_org", 1) for f in files]
+    assert quality_history.whole_store(facts) == []
+    uses = tomllib.loads((ROOT / "steer" / "module.toml").read_text())["module"]["uses"]
+    assert "dev_org.state" not in uses
+    assert {"dev_org.state.models", "dev_org.state.pg_store"} <= set(uses)
+
 
 MOVED = (
     "_can_steer",
