@@ -173,6 +173,19 @@ def test_dev_orgs_own_checkout_still_shows_dev_orgs_document(
     assert asyncio.run(quality_tab.read_quality())["commit"] == "devorg"
 
 
+def test_with_nothing_kept_the_tab_names_the_command_that_keeps_a_measurement() -> None:
+    async def go() -> str:
+        async with _Host({}).run_test(size=(160, 50)) as pilot:
+            tab = pilot.app.query_one(QualityTab)
+            deadline = time.monotonic() + 30
+            while not tab.why and time.monotonic() < deadline:
+                await pilot.pause(0.05)
+            await pilot.pause()
+            return str(tab.query_one("#quality_why").render())
+
+    assert "dev-org quality --record" in asyncio.run(go())
+
+
 def test_what_the_rust_adapter_does_not_measure_is_never_shown_as_zero() -> None:
     doc = _recorded()
     drawn = _view_cells("Summary", doc)
