@@ -107,6 +107,11 @@ allowed-confusables = ["›"]
     "RUF001", "BLE001", "C901", "RUF059", "S108", "ANN001", "PLR0912", "PLR0915", "B007", "ERA001",
     "PERF401", "SIM103", "SLF001", "FURB192", "S311", "C401", "B905", "E702", "PLR0911", "PLR0913", "PLR0917",
 ]
+# The trial seed is an operator-run tool (issue #3173): it deliberately
+# executes the commands it builds from the repository name the operator types,
+# so its subprocess call takes trusting input and skips the S603 provenance
+# check the lint applies to code that might mix in external data.
+"scripts/rust_trial_seed.py" = ["S603"]
 
 [tool.mypy]
 python_version = "3.14"
