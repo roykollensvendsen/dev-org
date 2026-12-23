@@ -78,6 +78,11 @@ REFRESH_FAILED_EVENT = "ci.main_fixed_refresh_failed"
 RERUN_HEADS: set[tuple[str, str]] = set()
 
 
+def rerun_attempt(red: RedRun) -> bool:
+    """Whether the red run is a rerun itself, on its second attempt or later (issue #3343)."""
+    return red.attempt.isdigit() and int(red.attempt) > 1
+
+
 def failing_tests(log: str) -> tuple[str, ...]:
     """The pytest or cargo test ids a job log names as failed, in order, each once.
 
@@ -172,9 +177,18 @@ class CiHandback:
         that is main's are all left for the full step.
         """
         red = self.source(issue)
-        if red is None or (red.pr, red.head_sha) in self.rerun_heads or unreachable(red.log):
+        if red is None or self._rerun_before(red) or unreachable(red.log):
             return False
         return not self._mains(red) and self._reran(red)
+
+    def _rerun_before(self, red: RedRun) -> bool:
+        """Whether the head was rerun already, by this process or before a restart (issue #3343).
+
+        The loop restarted at 10:32 on 23 December and forgot PR #3333's rerun,
+        so it reran the head a second time instead of handing it back. A run on
+        its second attempt or later says on GitHub itself that it was rerun.
+        """
+        return (red.pr, red.head_sha) in self.rerun_heads or rerun_attempt(red)
 
     def _waits_on_main(self, red: RedRun, key: tuple[str, str, str, str]) -> bool:
         """Whether a run red from main still waits for main, or was brought up to date (issue #3346).
@@ -233,7 +247,7 @@ class CiHandback:
         if self.rerun is None:
             return False
         head = (red.pr, red.head_sha)
-        if head in self.rerun_heads:
+        if self._rerun_before(red):
             self._trace(FAILED_AGAIN_EVENT, red)
             return False
         if self._failed_locally(red):
@@ -489,6 +503,7 @@ __all__ = [
     "merged_pr",
     "red_run",
     "releasing",
+    "rerun_attempt",
     "review_or_ci",
     "running_continuation",
     "stop_after_merge",
