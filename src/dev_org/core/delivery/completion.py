@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.issue_line import last_lines
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -32,10 +34,11 @@ def unwired_refs_line(*, number: str, unwired: Sequence[str]) -> str:
     """The last lines: ``Refs #N`` with the files nothing calls, and no closing word."""
     files = ", ".join(unwired)
     noun = "file" if len(unwired) == 1 else "files"
-    return (
+    why = (
         f"Refs #{number}. The new source {noun} {files}: nothing calls it outside tests, "
-        f"so this issue stays open.\n\nPart of #{number}"
+        "so this issue stays open."
     )
+    return last_lines(number, why)
 
 
 __all__ = ["unwired_complete", "unwired_refs_line", "unwired_state_line"]

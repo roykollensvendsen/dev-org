@@ -21,7 +21,7 @@ import threading
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci
+from dev_org.core import issue_line, ready_on_ci
 from dev_org.core.board import closed_by_body
 from dev_org.core.lifecycle import OUTCOME_FAILED
 from dev_org.core.verdicts import SKIPPED_HERE
@@ -320,7 +320,7 @@ def _remember(
             pr=str(pr),
             head=head,
             criteria={key: str(test or "named in the report") for key, test in named.items()},
-            closing_line=f"Closes #{external_id.rsplit('-', 1)[-1]}",
+            closing_line=issue_line.last_lines(external_id.rsplit("-", 1)[-1]),
             local_failures=tuple(failing_tests),
         )
     )

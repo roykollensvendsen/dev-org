@@ -28,6 +28,7 @@ uses = [
     "dev_org.core.draft_retry",
     "dev_org.core.engine_error",
     "dev_org.core.fetch_retry",
+    "dev_org.core.issue_line",
     "dev_org.core.junit_results",
     "dev_org.core.keep",
     "dev_org.core.labels",

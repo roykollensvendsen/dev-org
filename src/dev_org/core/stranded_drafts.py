@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, TypedDict
 
-from dev_org.core import ready_on_ci, ready_on_ci_round
+from dev_org.core import issue_line, ready_on_ci, ready_on_ci_round
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -54,7 +54,8 @@ def adopt(row: Mapping[str, object], register: ready_on_ci_round.WaitingDrafts) 
     if issue is None or not head or not row.get("draft"):
         return None
     pr = str(row.get("number"))
-    register.add(ready_on_ci.WaitingDraft(pr=pr, head=head, criteria={}, closing_line=f"Closes #{issue}"))
+    closing = issue_line.last_lines(issue)
+    register.add(ready_on_ci.WaitingDraft(pr=pr, head=head, criteria={}, closing_line=closing))
     return pr
 
 

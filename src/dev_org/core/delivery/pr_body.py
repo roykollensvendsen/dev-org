@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from dev_org.core import issue_line
 from dev_org.core.checks_handback import NARROWED
 from dev_org.core.delivery import late_checks
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
@@ -300,7 +301,7 @@ class PrBodyMixin:
         """
         external_id, branch, title, outcome = facts.external_id, facts.branch, facts.title, facts.outcome
         verification, verified_head, issue_body = facts.verification, facts.verified_head, facts.issue_body
-        number = external_id.removeprefix("GH-").removeprefix("#")
+        number = issue_line.bare_number(external_id)
         ran_any = bool(verification.get("ran_any"))
         checks_passed = _checks_passed(verification)
         # RULE: a self-delivered PR body opens with its status line
@@ -332,9 +333,9 @@ class PrBodyMixin:
             parts.append(wired_in_line(number=number, followup=self._wire_in))
         elif outcome.complete:
             # RULE: a self-delivered PR body always ends with its Closes line
-            parts.append(f"Closes #{number}")
+            parts.append(issue_line.last_lines(number))
         else:
-            parts.append(_part_of_line(external_id))
+            parts.append(issue_line.last_lines(number, issue_line.NOT_FINISHED))
         return "\n".join(parts).rstrip()
 
     def _intent_part(self, *, report: EngineReport | None, title: str) -> list[str]:
@@ -389,7 +390,7 @@ class PrBodyMixin:
             if weak:
                 return ["## What a reviewer should push on", "", *[f"- {point}" for point in weak], ""]
             return ["## What a reviewer should push on", "The engine named no weak point.", ""]
-        return ["## What happens next", "", _split_request(external_id), ""]
+        return [issue_line.NEXT_HEADING, "", issue_line.next_steps(outcome, external_id), ""]
 
     def _details_part(self, *, number: str, branch: str, verified_head: str, budget_s: int) -> list[str]:
         """The ``## The details`` part: git facts and who made each change (GIT-R13)."""
@@ -467,21 +468,6 @@ def _whole_sentence(text: str) -> str:
     return text if text.rstrip(")\"'*_`]")[-1:] in ".!?:" else f"{text}."
 
 
-def _split_request(external_id: str) -> str:
-    """The request, in a partial PR, to split the oversized issue.
-
-    A budget expiry means the issue was too large for one run: the work is
-    carried but not finished. The draft PR asks a human to split the issue
-    into smaller, independently deliverable pieces and re-deliver each, so
-    the partial work is not merged by accident and the follow-up is concrete.
-    """
-    return (
-        f"The delivery ran out of time before {external_id} was complete. "
-        f"Please split {external_id} into smaller, independently deliverable "
-        "pieces, then re-deliver each one."
-    )
-
-
 def _state_line(outcome: AttemptOutcome) -> str:
     """The first of the three opening lines: the state (GIT-R12).
 
@@ -554,6 +540,8 @@ def _needs_line(outcome: AttemptOutcome, number: str) -> str:
     """
     if outcome.complete:
         return "Needs you: nothing. dev-org merges this when the checks here are green."
+    if outcome.kind == OUTCOME_PARTIAL and outcome.all_checked:
+        return f"Needs you: one more run. Every criterion is checked; to finish: dev-org deliver {number}."
     if outcome.kind == OUTCOME_PARTIAL:
         return f"Needs you: a split. Read the proposal on #{number}, then: dev-org approve {number}."
     if outcome.kind == OUTCOME_STOPPED:
@@ -686,20 +674,6 @@ def _bound_line(budget: object, elapsed_s: int | None) -> str:
     """The budget the checks ran under, with the measured time of the run."""
     measured = f" This run measured {elapsed_s}s." if elapsed_s is not None else ""
     return f"Verification bound: {budget}s (derived from the suite's measured duration).{measured}"
-
-
-def _part_of_line(external_id: str) -> str:
-    """The last line of a body that does not close its issue (GIT-R16).
-
-    A draft that ended "it does not close" would still close the issue on
-    merge, because GitHub ignores the "not"; the ``Part of`` form carries
-    no closing word at all.
-    """
-    number = external_id.removeprefix("GH-").removeprefix("#")
-    # The pull request rules accept the line only as it stands: "Part of #N"
-    # and nothing after it. With ", which stays open." added, every draft was
-    # refused from 13 December, when dev-org began checking its own bodies.
-    return f"This change does not finish the issue, which stays open.\n\nPart of #{number}"
 
 
 __all__ = ["PrBodyMixin", "PrFacts"]
