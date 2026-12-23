@@ -37,7 +37,21 @@ _ORPHAN_GRACE_S = 60
 
 #: Variables a check may see. A list of what is let in, because a secret with
 #: an unknown name would slip through a list of what is kept out.
-_ENV_NAMES = frozenset({"PATH", "HOME", "LANG", "LANGUAGE", "TZ", "TMPDIR", "TMP", "GH_CONFIG_DIR"})
+_ENV_NAMES = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "LANG",
+        "LANGUAGE",
+        "TZ",
+        "TMPDIR",
+        "TMP",
+        "GH_CONFIG_DIR",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "RUSTUP_TOOLCHAIN",
+    }
+)
 _ENV_PREFIXES = ("LC_", "UV_", "XDG_CONFIG_", "XDG_STATE_", "DEVORG_", "PYTEST_")
 
 #: The machine's settings a program needs to start: libraries, certificates, time.
@@ -84,7 +98,12 @@ def _box_env(env: Mapping[str, str]) -> dict[str, str]:
     kept = {
         name: value for name, value in env.items() if name in _ENV_NAMES or name.startswith(_ENV_PREFIXES)
     }
-    return kept | {"UV_OFFLINE": "1", "UV_LINK_MODE": "copy", "TERM": "xterm-256color"}
+    return kept | {
+        "UV_OFFLINE": "1",
+        "UV_LINK_MODE": "copy",
+        "CARGO_NET_OFFLINE": "true",
+        "TERM": "xterm-256color",
+    }
 
 
 def _machine_mounts() -> Iterator[_Mount]:
@@ -104,6 +123,29 @@ def _machine_mounts() -> Iterator[_Mount]:
     pythons = Path("~/.local/share/uv/python").expanduser()
     if pythons.is_dir():
         yield _Mount(pythons, "ro")
+
+
+def _home_folder(env: Mapping[str, str], name: str, default: str) -> Path:
+    """A tool's home folder: the one the variable names, or the usual one."""
+    return Path(env.get(name) or Path(default).expanduser())
+
+
+def _rust_mounts(env: Mapping[str, str]) -> Iterator[_Mount]:
+    """A Rust toolchain outside ``/usr``: its programs read-only, its package cache throw-away.
+
+    Only the named parts of the cargo folder are shown, never the folder
+    itself: it may hold the token that publishes crates.
+    """
+    cargo = _home_folder(env, "CARGO_HOME", "~/.cargo")
+    rustup = _home_folder(env, "RUSTUP_HOME", "~/.rustup")
+    if not (cargo / "bin").is_dir():
+        return
+    yield _Mount(cargo / "bin", "ro")
+    if rustup.is_dir():
+        yield _Mount(rustup, "ro")
+    for cache in ("registry", "git"):
+        if (cargo / cache).is_dir():
+            yield _Mount(cargo / cache, "O")
 
 
 def _make_root(root: Path) -> None:
@@ -181,7 +223,7 @@ class CheckBox:
         args += ["--userns", "keep-id", "--security-opt", "label=disable", "--workdir", str(cwd)]
         if timeout is not None:
             args += ["--timeout", str(int(timeout) + _ORPHAN_GRACE_S)]
-        for mount in [*_machine_mounts(), *self._delivery_mounts(cwd, env)]:
+        for mount in [*_machine_mounts(), *_rust_mounts(env), *self._delivery_mounts(cwd, env)]:
             self._refuse_forbidden(mount.source)
             args += mount.args()
         for key, value in _box_env(env).items():
