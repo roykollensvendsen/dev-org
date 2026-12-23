@@ -568,6 +568,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         # The merge step may already have asked for this head's one rerun (issue #3078).
         rerun_heads=RERUN_HEADS,
         main_failures=main_failures_from(main_logs_on(board)),
+        # A PR red only from main is brought up to date once main is fixed (issue #3346).
+        refresh=lambda red: merge_step_wiring.branch_update_on(board)("", red.pr),
         emit=noting(loop.on_event),
         released=same_failure.MEMORY.record,
         # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).

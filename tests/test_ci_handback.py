@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import work
@@ -14,6 +16,7 @@ from dev_org.core.ci_handback import (
     CI_HEADING,
     GAVE_UP_EVENT,
     CiHandback,
+    RedRun,
     failing_tests,
     log_tail,
     red_run,
@@ -21,9 +24,13 @@ from dev_org.core.ci_handback import (
 )
 from dev_org.core.labels import PARTIAL_LABEL
 from dev_org.core.review_retry import ReviewRetry
+from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway import github_ci_handback
 from dev_org.gateway.github import ci
 from dev_org.gateway.github_ci_handback import PartialPr, give_up_on, partial_pr, red_run_source, releases
+
+if TYPE_CHECKING:
+    from dev_org.core.sent_back import SentBack
 
 HEAD = "abc123def4567890"
 LOG = "\n".join(f"line {n}" for n in range(1, 121)) + "\n\x1b[31mFAILED tests/test_x.py::test_y\x1b[0m"
@@ -229,3 +236,92 @@ def test_a_pytest_job_log_names_the_same_tests_as_before() -> None:
     )
 
     assert failing_tests(log) == ("tests/test_a.py::test_one", "tests/test_b.py::test_two")
+
+
+# Issue #3346: on 23 December main went red at 09.56 UTC, and PR #3333, PR #3332, PR #3311
+# and PR #3308 all failed `checks (3.14)` with it. The merge pass at 10.44 UTC found
+# PR #3333 red and ready for 30 minutes. The step had judged each run main's once and never
+# looked again, so the PRs would stay red even after main was fixed.
+TRACE_PRS = ("3333", "3332", "3311", "3308")
+TRACE_CHECK = "checks (3.14)"
+MAIN_TEST = "tests/test_test_durations.py::test_most_test_files_have_a_measured_time"
+TRACE_T0 = datetime(2026, 12, 23, 10, 14, tzinfo=UTC)
+
+
+def _trace_snapshot(pr: str, conclusion: str = "FAILURE") -> dict[str, object]:
+    """PR ``pr`` as the merge pass saw it: ready, its required check finished as ``conclusion``."""
+    run = {"name": TRACE_CHECK, "status": "COMPLETED", "conclusion": conclusion}
+    return {"number": int(pr), "check_runs": [run]}
+
+
+def _trace_step(on_main: list[str], refresh: object) -> CiHandback:
+    """The loop's red-CI step over the four PRs; issue GH-N holds PR #N in this replay."""
+
+    def source(issue: BoardIssue) -> RedRun:
+        pr = issue.external_id.removeprefix("GH-")
+        return RedRun(pr=pr, check=TRACE_CHECK, run_id="7", head_sha=f"h{pr}", log=f"FAILED {MAIN_TEST}")
+
+    return CiHandback(
+        source=source,
+        give_up=lambda _red: None,
+        main_failures=lambda: list(on_main),
+        emit=lambda _event, _payload: None,
+        refresh=refresh,  # type: ignore[arg-type]
+    )
+
+
+def _trace_issues() -> list[BoardIssue]:
+    return [BoardIssue(external_id=f"GH-{pr}", title="", has_open_pr=True) for pr in TRACE_PRS]
+
+
+def test_trace_3346_red_ready_pr_is_relieved_once_main_is_fixed(tmp_path: Path) -> None:
+    """Replay of 23 Dec: PR #3333 stalls red from main, then main's fix brings it up to date."""
+    snaps = {pr: _trace_snapshot(pr) for pr in TRACE_PRS}
+    on_main, refreshed = [MAIN_TEST], []
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def refresh(red: RedRun) -> None:
+        refreshed.append(red.pr)
+        running = {"name": TRACE_CHECK, "status": "IN_PROGRESS"}
+        snaps[red.pr] = {"number": int(red.pr), "check_runs": [running]}
+
+    step = _trace_step(on_main, refresh)
+
+    def look(minute: int) -> list[SentBack | None]:
+        sent = [step(issue) for issue in _trace_issues()]
+        broken = stall_watch.red_ready_prs(list(snaps.values()))
+        now = TRACE_T0 + timedelta(minutes=minute)
+        stall_watch.tend(broken, now, "no mergeable PR", lambda e, p: events.append((e, p)), tmp_path / "s")
+        return sent
+
+    assert [look(minute) for minute in range(0, 35, 5)] == [[None] * 4] * 7
+    stalled = [p for e, p in events if e == "flow.stalled" and p["subject"] == "PR #3333"]
+    assert [(p["rule"], p["check"], p["error"]) for p in stalled] == [("red-ready-pr", TRACE_CHECK, "")]
+    assert refreshed == []  # main is still red: nothing to bring up to date, nothing handed back
+
+    on_main.clear()  # main's fix merged
+    assert look(40) == [None] * 4
+    assert refreshed == list(TRACE_PRS)
+    assert stall_watch.red_ready_prs(list(snaps.values())) == []
+    assert ("flow.unstalled", "red-ready-pr", "PR #3333") in [
+        (e, p.get("rule"), p.get("subject")) for e, p in events
+    ]
+    assert look(45) == [None] * 4
+    assert refreshed == list(TRACE_PRS)  # each PR is brought up to date once
+
+
+def test_a_refused_refresh_after_main_is_fixed_hands_the_run_back() -> None:
+    """When GitHub refuses the update, the run takes the usual path to the engine (issue #3346)."""
+    on_main = [MAIN_TEST]
+
+    def refused(_red: RedRun) -> None:
+        msg = "GitHub refused to bring PR #3333 up to date with main"
+        raise RuntimeError(msg)
+
+    step = _trace_step(on_main, refused)
+    issue = _trace_issues()[0]
+    assert step(issue) is None
+    on_main.clear()
+    sent = step(issue)
+    assert sent is not None
+    assert (sent.pr, sent.event) == ("3333", CI_EVENT)
