@@ -16,6 +16,7 @@ from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
+from dev_org.core.quality import sublevels as quality_sublevels
 
 CORE_A = """from dev_org.state import thing
 
@@ -272,3 +273,13 @@ def test_kept_documents_are_pruned_oldest_first(tmp_path: Path) -> None:
     assert newest is not None
     assert newest["commit"] == "c4"
     assert quality.KEPT_DOCUMENTS > 0
+
+
+def test_sublevels_count_each_module_s_users_the_imports_and_cycles_inside(tmp_path: Path) -> None:
+    root = _layered_checkout(tmp_path) / "src" / "dev_org"
+    found = quality_sublevels.inner_orders(root, ("core", "nope"), adapter=PythonAdapter())
+    assert [f["layer"] for f in found] == ["core"]
+    core = found[0]
+    users = {"board_loop": 1, "left": 2, "log": 1, "merge": 2, "report": 0, "right": 1}
+    assert core["users"] == {f"core.{name}": n for name, n in users.items()}
+    assert (core["edges"], core["cycles"]) == (7, [["core.left", "core.right"]])

@@ -14,7 +14,7 @@ from collections import defaultdict
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import upward
-from dev_org.core.quality.measure import derived_levels, module_of, target_module
+from dev_org.core.quality.measure import cycles, derived_levels, module_of, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
@@ -39,21 +39,38 @@ def show(root: Path, layer: str, *, adapter: LanguageAdapter, profile: Profile =
     inside = {module for module in known if profile.layer_of(module) == layer}
     files = [(module, adapter.read(root, path)) for module, path in named if module in inside]
     place = {m: i for i, group in enumerate(profile.sublevels.get(layer, ())) for m in group if m in inside}
+    graph = _inner_graph(files, known, inside, profile)
     return {
         "schema": SCHEMA,
         "layer": layer,
-        "sublevels": _from_imports(files, known, inside, profile),
+        "sublevels": _from_imports(graph, inside),
+        "users": {m: sum(m in targets for targets in graph.values()) for m in sorted(inside)},
+        "edges": sum(len(targets) for targets in graph.values()),
+        "cycles": cycles(graph),
         "upward": _against_the_map(files, known, place, profile),
         "unplaced": sorted(inside - set(place)),
     }
 
 
-def _from_imports(files: _Files, known: set[str], inside: set[str], profile: Profile) -> list[list[str]]:
-    """The modules at each sub-level their imports give, the bottom one first."""
+def inner_orders(
+    root: Path, layers: tuple[str, ...], *, adapter: LanguageAdapter, profile: Profile = CLEAN
+) -> list[dict[str, Any]]:
+    """What ``show`` finds for each of ``layers`` the tree holds, in the order given (issue #3097)."""
+    held = set(layers_of(root, adapter=adapter, profile=profile))
+    return [show(root, layer, adapter=adapter, profile=profile) for layer in layers if layer in held]
+
+
+def _inner_graph(files: _Files, known: set[str], inside: set[str], profile: Profile) -> dict[str, set[str]]:
+    """Each module of the layer and the other modules of the layer it imports."""
     graph: dict[str, set[str]] = defaultdict(set)
     for module, facts in files:
         targets = {target_module(name, known, profile) for name in facts.imports or ()}
         graph[module] |= {t for t in targets if t in inside and t != module}
+    return graph
+
+
+def _from_imports(graph: dict[str, set[str]], inside: set[str]) -> list[list[str]]:
+    """The modules at each sub-level their imports give, the bottom one first."""
     found: dict[int, list[str]] = defaultdict(list)
     for module, level in sorted(derived_levels(inside, graph).items()):
         found[level].append(module)
