@@ -28,7 +28,7 @@ from dev_org.core.stall import relief as stall_relief
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
 _LOG = logging.getLogger(__name__)
@@ -550,8 +550,61 @@ def _no_record(_event: str, _payload: dict[str, object]) -> None:
     """Drop an event when the merge service was given no sink."""
 
 
-def open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
-    """The open stalls for ``dev-org needs``: rule, subject and age in minutes."""
+#: The trace records that end a stall: the rule holds again, or its blocker was passed over.
+_STALL_ENDS = {"flow.unstalled", "flow.relieved"}
+
+
+def _ended_keys(event: str, payload: Mapping[str, object]) -> list[tuple[str, str]]:
+    """The rule and subject pairs a clearing or relief record ends."""
+    rule = str(payload.get("rule") or "")
+    if event == "flow.unstalled":
+        return [(rule, str(payload.get("subject") or ""))]
+    greens = payload.get("passed_over")
+    return [(rule, str(g)) for g in greens] if isinstance(greens, list) else []
+
+
+def _minutes_since(when: object, now: datetime) -> int:
+    """Whole minutes from a trace time to ``now``; 0 for a time that cannot be read."""
+    try:
+        start = datetime.fromisoformat(str(when or ""))
+    except ValueError:
+        return 0
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=now.tzinfo)
+    return max(0, int((now - start).total_seconds() // 60))
+
+
+def _note_stall(record: Mapping[str, object], opened: dict[tuple[str, str], object]) -> None:
+    """Open or end the stalls one trace record names; any other record changes nothing."""
+    event = record.get("event_type")
+    payload = record.get("payload")
+    if not isinstance(payload, dict):
+        return
+    if event == "flow.stalled":
+        key = (str(payload.get("rule") or ""), str(payload.get("subject") or ""))
+        opened.setdefault(key, record.get("occurred_at"))
+    elif event in _STALL_ENDS:
+        for key in _ended_keys(str(event), payload):
+            opened.pop(key, None)
+
+
+def open_stalls(records: Iterable[Mapping[str, object]], now: datetime) -> list[dict[str, object]]:
+    """Each ``flow.stalled`` in the trace no later relief or clearing ended (issue #3214).
+
+    One entry per rule and subject, with its age in minutes from the first
+    ``flow.stalled`` still open; one pass over the records.
+    """
+    opened: dict[tuple[str, str], object] = {}
+    for record in records:
+        _note_stall(record, opened)
+    return [
+        {"rule": rule, "subject": subject, "age_minutes": _minutes_since(when, now)}
+        for (rule, subject), when in opened.items()
+    ]
+
+
+def remembered_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
+    """The open stalls the watch's memory holds for ``dev-org needs``: rule, subject and age in minutes."""
     stalls: list[dict[str, object]] = []
     for entry in _load(_path(state_path)).values():
         if entry.get("stalled"):

@@ -75,7 +75,7 @@ def merged_stalls(
 
 def read_open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
     """The open stalls the stall watch remembers at ``now``; a small local file, read each refresh."""
-    return stall_watch.open_stalls(now, state_path)
+    return stall_watch.remembered_stalls(now, state_path)
 
 
 #: Seconds one board read is reused, so the view's refresh never waits on GitHub each time.
