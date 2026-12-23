@@ -135,10 +135,18 @@ class RedPrSweep:
         On 23 December PR #3398's head had been rerun three times and failed each
         time, so no rerun was asked, yet the merge pass kept saying it waited for
         one (issue #3449). Only a rerun really asked for is noted so.
+
+        On 23 December PR #3390 had already gone back to its engine when
+        red-ready-pr stalled at 17.55 UTC, and this look rewrote its note to
+        "waits to go back" (issue #3498). A hand-back stays noted.
         """
-        if pr in stalled:
-            asked = self._ask_rerun(issue, pr)
-            self.register.note_red(pr, WAITING_RERUN if asked else FAILED_AGAIN)
+        if pr not in stalled:
+            return
+        asked = self._ask_rerun(issue, pr)
+        if asked:
+            self.register.note_red(pr, WAITING_RERUN)
+        elif self.register.red_note(pr) != HANDED_BACK:
+            self.register.note_red(pr, FAILED_AGAIN)
 
     def _ask_rerun(self, issue: str, pr: str) -> bool:
         """Ask for the PR's first rerun now, answering whether one was asked (issue #3078).
