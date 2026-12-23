@@ -1,0 +1,15 @@
+# Lessons (issue #3074, docs/design/module-map.md): keeps short lessons from
+# earlier work and finds them again for a new issue. The only other dev-org
+# module its code imports is the shape of the stored records.
+# tests/test_architecture.py refuses an import from this folder's code into any
+# dev_org module not listed under uses.
+
+[module]
+name = "dev_org.knowledge"
+uses = [
+    "dev_org.state.models",
+]
+
+# Who looks after the lessons: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
