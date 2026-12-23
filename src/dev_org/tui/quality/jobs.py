@@ -56,6 +56,11 @@ def _count(value: int | None, bad: int) -> Text:
     return Text(str(number) if number else NONE, style="bold red" if number > bad else "dim", justify="right")
 
 
+def measured(m: dict[str, Any]) -> bool:
+    """Whether the module's jobs were counted at all; the Rust adapter counts none (issue #3305)."""
+    return any(m.get(key) is not None for key in ("jobs", "extra_jobs", "stated"))
+
+
 def says(m: dict[str, Any]) -> Text:
     """● the job is written down plainly, ◐ written with an 'and', a dash when not written down."""
     if not m.get("stated"):
@@ -68,7 +73,8 @@ def says(m: dict[str, Any]) -> Text:
 def sentence(m: dict[str, Any]) -> Text:
     """The sentence the module writes its job in, each joining word in it marked."""
     said = str(m.get("sentence") or "")[:WORDS]
-    words = Text(said or "not written down", style="" if said else "dim")
+    missing = "not written down" if measured(m) else "not measured"
+    words = Text(said or missing, style="" if said else "dim")
     for word in m.get("mixed_words") or []:
         words.highlight_regex(rf"\b{word}\b", "bold yellow")
     return words
@@ -139,6 +145,8 @@ def rows(doc: dict[str, Any], open_mods: frozenset[str] = frozenset()) -> list[t
 def title(doc: dict[str, Any]) -> str:
     """The view's title: the system's extra jobs and in how many modules."""
     s = doc.get("system", {})
+    if doc.get("modules") and not any(measured(m) for m in doc["modules"]):
+        return "Jobs per module: not measured for this project"
     extra, spread = s.get("extra_jobs", 0), s.get("modules_with_extra", 0)
     return f"Jobs per module: {extra} extra jobs in {spread} modules, worst first"
 
