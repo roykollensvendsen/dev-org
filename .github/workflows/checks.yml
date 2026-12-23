@@ -442,6 +442,52 @@ jobs:
           fi
           xargs uv run pytest -q -p no:cacheprovider < "$RUNNER_TEMP/contract-tests.txt"
 
+  # A pull request is warned, in one comment updated on each push, about each
+  # import it adds that breaks the quality profile's allowed paths between
+  # layers or is a new clear stability break (issue #3326). A warning only:
+  # every step is allowed to fail, and no other job waits for this one.
+  layer-warning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          version: "0.12.13"
+      - run: uv sync --locked --all-extras
+      - name: The change's new layer rule breaks are named
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
+          uv run python scripts/layer_warning.py --base "$RUNNER_TEMP/base" --head . \
+            --out "$RUNNER_TEMP/layer-warning.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: One comment on the pull request says it, or none
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- dev-org:layer-warning -->'
+          old=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1)
+          if [ -s "$RUNNER_TEMP/layer-warning.md" ]; then
+            if [ -n "$old" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$old" -F body=@"$RUNNER_TEMP/layer-warning.md"
+            else
+              gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/layer-warning.md"
+            fi
+          elif [ -n "$old" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$old"
+          fi
+
   # A pull request whose code all lies inside declared modules skips the groups
   # (ADR-DEV-036, MOD-R4): this job runs the lint, types and named tests of
   # those modules and of every module that uses them. scripts/ci_changes.py
