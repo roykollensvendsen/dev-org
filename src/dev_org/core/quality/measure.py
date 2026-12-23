@@ -27,6 +27,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.quality import functions as worst_functions
 from dev_org.core.quality import stability
 from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
@@ -386,6 +387,7 @@ def _document(
         "layers": _layers(tallies, links, place, profile),
         "system": _system(tallies, links, module_cycles, profile),
         "sdp": stability.breaks(held),
+        **worst_functions.worst(read),
         **_layer_imports(graph, place),
     }
 
