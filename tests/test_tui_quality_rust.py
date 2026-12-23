@@ -1,0 +1,143 @@
+"""The Quality tab draws a document measured from a Rust crate as it is (issue #3196, epic #3152)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from textual.app import App
+from textual.widgets import DataTable
+
+from dev_org.tui.quality import screen as quality_tab
+from dev_org.tui.quality.screen import QualityTab
+from dev_org.tui.tests.key_rounds import best_of_rounds
+from dev_org.tui.tests.test_top_key_speed import LIMIT
+
+if TYPE_CHECKING:
+    from textual.app import ComposeResult
+
+FIXTURE = Path(__file__).parent / "fixtures" / "rust_quality_document.json"
+#: Words only dev-org's own Python layers would bring into the tab.
+PYTHON_LAYERS = ("core", "agents", "gateway", "state", "commands", "tui", "follow")
+
+
+def _doc() -> dict[str, Any]:
+    return dict(json.loads(FIXTURE.read_text()))
+
+
+class _Host(App[None]):
+    def __init__(self, doc: dict[str, Any], ready: asyncio.Event | None = None) -> None:
+        super().__init__()
+        self.doc = doc
+        self.ready = ready
+
+    def compose(self) -> ComposeResult:
+        async def reader() -> dict[str, Any]:
+            if self.ready is not None:
+                await self.ready.wait()
+            return self.doc
+
+        yield QualityTab(reader)
+
+    def on_mount(self) -> None:
+        self.query_one(QualityTab).shown()
+
+
+async def _until_read(pilot: Any) -> None:
+    tab = pilot.app.query_one(QualityTab)
+    deadline = time.monotonic() + 30
+    while not tab.doc:
+        assert time.monotonic() < deadline, "the quality tab never drew what it read"
+        await pilot.pause(0.05)
+    await pilot.pause()
+
+
+def _cells(tab: QualityTab) -> list[list[str]]:
+    table = tab.query_one("#quality_t", DataTable)
+    return [[str(c) for c in table.get_row_at(i)] for i in range(table.row_count)]
+
+
+def _view_cells(view: str) -> dict[str, list[list[str]]]:
+    """Every view's rows drawn from the fixture, opening every layer of the Summary first."""
+    doc = _doc()
+    drawn: dict[str, list[list[str]]] = {}
+
+    async def go() -> None:
+        async with _Host(doc).run_test(size=(160, 50)) as pilot:
+            await _until_read(pilot)
+            tab = pilot.app.query_one(QualityTab)
+            tab.open_layers = frozenset(layer["layer"] for layer in doc["layers"])
+            tab.draw()
+            for name in QualityTab.BUILT:
+                while tab.view != name:
+                    tab.action_view(1)
+                await pilot.pause()
+                drawn[name] = _cells(tab)
+            drawn["why"] = [[str(tab.query_one("#quality_why").render())]]
+
+    asyncio.run(go())
+    assert view in drawn
+    return drawn
+
+
+def _row_of(rows: list[list[str]], module: str) -> list[str]:
+    return next(row for row in rows if any(module in cell for cell in row))
+
+
+def test_the_quality_tab_draws_a_rust_document() -> None:
+    doc = _doc()
+    drawn = _view_cells("Summary")
+    summary = drawn["Summary"]
+    for mod in doc["modules"]:
+        # The tree keeps a module's name to its first fifteen characters.
+        row = _row_of(summary, mod["module"][:15])
+        assert f"{mod['over_10']} CC>10, max {mod['cc_max']}" in row[2]
+    for layer in doc["layers"]:
+        layer_row = _row_of(summary, layer["layer"])
+        assert layer["grade"] in layer_row[1]
+    # Hotspots ranks the modules with findings, worst first: parser before lexer.
+    hot = [row[1] for row in drawn["Hotspots"]]
+    assert hot == ["tinycalc::parser", "tinycalc::lexer"]
+    everything = " ".join(cell for rows in drawn.values() for row in rows for cell in row)
+    named = [word for word in PYTHON_LAYERS if f" {word} " in f" {everything} " or f"{word}." in everything]
+    assert not named, f"the tab names Python layers the document lacks: {named}"
+
+
+def test_a_module_whose_coverage_is_null_shows_as_not_measured() -> None:
+    drawn = _view_cells("Coverage")
+    # The coverage column of the Summary tree, and of the Modules table, holds a dash.
+    for view, column in (("Summary", 4), ("Modules", 14)):
+        cell = _row_of(drawn[view], "tinycalc::eval")[column].strip()
+        assert cell == "\N{EN DASH}", (view, cell)
+    unmeasured = _row_of(drawn["Coverage"], "level 2")
+    assert "not measured" in unmeasured[1]
+    assert "0" not in unmeasured[2]
+
+
+def test_each_key_on_the_quality_tab_answers_within_a_fifth_of_a_second_on_a_rust_document() -> None:
+    doc = _doc()
+    keys = ["end", "enter", "up", "enter", "up", "enter", "down", "home"]
+    keys += ["right"] * len(QualityTab.BUILT) + ["s", "S", "question_mark", "escape"]
+
+    async def run() -> list[float]:
+        took: list[float] = []
+        ready = asyncio.Event()
+        async with _Host(doc, ready).run_test(size=(140, 40)) as pilot:
+            cpu = time.process_time()
+            ready.set()
+            await pilot.pause(quality_tab.READ_AFTER_S + 0.2)
+            took.append(time.process_time() - cpu)
+            for key in keys:
+                cpu = time.process_time()
+                await pilot.press(key)
+                await pilot.pause()
+                took.append(time.process_time() - cpu)
+        return took
+
+    best = best_of_rounds(run, LIMIT)
+    steps = ["rows arrive", *keys]
+    slow = {f"{i}:{steps[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
+    assert not slow, f"keys over {LIMIT} s: {slow}"

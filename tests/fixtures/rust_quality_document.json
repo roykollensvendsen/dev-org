@@ -1,0 +1,74 @@
+{
+  "schema": "dev-org.quality.v1",
+  "adapter": "rust",
+  "profile": {"name": "clean", "version": 1},
+  "modules": [
+    {
+      "module": "tinycalc::lexer", "layer": "level 0", "changes": 6,
+      "fan_in": 2, "fan_out": 0, "upward_imports": 0, "upward_lines": [], "in_cycle": false,
+      "instability": 0.0, "abstractness": 0.0, "distance": 1.0, "sdp_violations": 0, "sdp_breaks": 0,
+      "sdp_clear": 0, "in_pain": false, "noqa": 0, "complex": {"over_10": ["next_token"], "over_20": []},
+      "files": 1, "lines": 412, "functions": 18, "cc_mean": 4.1, "cc_max": 14, "over_10": 1, "over_20": 0,
+      "functions_over_80": 0, "files_over_800": 0, "lines_in_big_files": 0, "coverage": 91.0,
+      "grades": {"complexity": "B", "coupling": "A", "coverage": "A", "size": "A"}, "grade": "B"
+    },
+    {
+      "module": "tinycalc::parser", "layer": "level 1", "changes": 9,
+      "fan_in": 1, "fan_out": 1, "upward_imports": 0, "upward_lines": [], "in_cycle": false,
+      "instability": 0.5, "abstractness": 0.0, "distance": 0.5, "sdp_violations": 0, "sdp_breaks": 0,
+      "sdp_clear": 0, "in_pain": false, "noqa": 0,
+      "complex": {"over_10": ["parse_expr", "parse_term", "parse_call"], "over_20": ["parse_expr"]},
+      "files": 2, "lines": 930, "functions": 31, "cc_mean": 6.3, "cc_max": 23, "over_10": 3, "over_20": 1,
+      "functions_over_80": 1, "files_over_800": 0, "lines_in_big_files": 0, "coverage": 72.5,
+      "grades": {"complexity": "D", "coupling": "A", "coverage": "C", "size": "B"}, "grade": "D"
+    },
+    {
+      "module": "tinycalc::eval", "layer": "level 1", "changes": 2,
+      "fan_in": 1, "fan_out": 1, "upward_imports": 0, "upward_lines": [], "in_cycle": false,
+      "instability": 0.5, "abstractness": 0.0, "distance": 0.5, "sdp_violations": 0, "sdp_breaks": 0,
+      "sdp_clear": 0, "in_pain": false, "noqa": 0, "complex": {"over_10": [], "over_20": []},
+      "files": 1, "lines": 240, "functions": 12, "cc_mean": 3.0, "cc_max": 8, "over_10": 0, "over_20": 0,
+      "functions_over_80": 0, "files_over_800": 0, "lines_in_big_files": 0, "coverage": null,
+      "grades": {"complexity": "A", "coupling": "A", "coverage": null, "size": "A"}, "grade": "A"
+    },
+    {
+      "module": "tinycalc::main", "layer": "level 2", "changes": 1,
+      "fan_in": 0, "fan_out": 2, "upward_imports": 0, "upward_lines": [], "in_cycle": false,
+      "instability": 1.0, "abstractness": 0.0, "distance": 0.0, "sdp_violations": 0, "sdp_breaks": 0,
+      "sdp_clear": 0, "in_pain": false, "noqa": 0, "complex": {"over_10": [], "over_20": []},
+      "files": 1, "lines": 60, "functions": 3, "cc_mean": 2.0, "cc_max": 4, "over_10": 0, "over_20": 0,
+      "functions_over_80": 0, "files_over_800": 0, "lines_in_big_files": 0, "coverage": 40.0,
+      "grades": {"complexity": "A", "coupling": "A", "coverage": "E", "size": "A"}, "grade": "E"
+    }
+  ],
+  "layers": [
+    {
+      "layer": "level 0", "rank": 0, "modules": 1, "upward_imports": 0, "modules_in_cycles": 0, "in_pain": 0,
+      "sdp_clear": 0, "noqa": 0, "files": 1, "lines": 412, "functions": 18, "cc_mean": 4.1, "cc_max": 14,
+      "over_10": 1, "over_20": 0, "functions_over_80": 0, "files_over_800": 0, "lines_in_big_files": 0,
+      "coverage": 91.0, "grades": {"complexity": "B", "coupling": "A", "coverage": "A", "size": "A"}, "grade": "B"
+    },
+    {
+      "layer": "level 1", "rank": 1, "modules": 2, "upward_imports": 0, "modules_in_cycles": 0, "in_pain": 0,
+      "sdp_clear": 0, "noqa": 0, "files": 3, "lines": 1170, "functions": 43, "cc_mean": 5.4, "cc_max": 23,
+      "over_10": 3, "over_20": 1, "functions_over_80": 1, "files_over_800": 0, "lines_in_big_files": 0,
+      "coverage": 72.5, "grades": {"complexity": "D", "coupling": "A", "coverage": "C", "size": "B"}, "grade": "D"
+    },
+    {
+      "layer": "level 2", "rank": 2, "modules": 1, "upward_imports": 0, "modules_in_cycles": 0, "in_pain": 0,
+      "sdp_clear": 0, "noqa": 0, "files": 1, "lines": 60, "functions": 3, "cc_mean": 2.0, "cc_max": 4,
+      "over_10": 0, "over_20": 0, "functions_over_80": 0, "files_over_800": 0, "lines_in_big_files": 0,
+      "coverage": null, "grades": {"complexity": "A", "coupling": "A", "coverage": null, "size": "A"}, "grade": "A"
+    }
+  ],
+  "system": {
+    "modules": 4, "upward_imports": 0, "modules_in_cycles": 0, "zone_of_pain": [], "sdp_clear": 0,
+    "sdp_breaks": 0, "noqa": 0, "module_cycles": [], "files": 5, "lines": 1642, "functions": 64,
+    "cc_mean": 4.8, "cc_max": 23, "over_10": 4, "over_20": 1, "functions_over_80": 1, "files_over_800": 0,
+    "lines_in_big_files": 0, "coverage": 76.0,
+    "grades": {"complexity": "C", "coupling": "A", "coverage": "B", "size": "A"}, "grade": "C"
+  },
+  "sdp": [],
+  "layer_edges": [],
+  "upward": []
+}
