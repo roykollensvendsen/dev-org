@@ -11,6 +11,9 @@ import datetime as dt
 import pathlib
 from typing import Any
 
+import pytest
+
+from dev_org.core.main_watch import MainRun, Merge, RevertMerge, Wait, decide, issue_for
 from dev_org.core.main_watch_step import MainWatchStep
 from dev_org.gateway.github.ci import GitHubCiMixin
 
@@ -18,6 +21,7 @@ T0 = dt.datetime(2026, 12, 23, 9, 56, tzinfo=dt.UTC)
 LOG = (pathlib.Path(__file__).parent / "fixtures" / "red_main_group_log.txt").read_text(encoding="utf-8")
 FAIL = "tests/test_durations_cover_the_suite.py::test_the_recorded_times_cover_the_suite"
 MESSAGE = "AssertionError: 207 of 822 test files (25.2%) have no measured time"
+NOTHING = "There is nothing to revert"
 
 
 def _run(run_id: int, conclusion: str, minutes: int) -> dict[str, Any]:
@@ -96,6 +100,23 @@ def test_the_issue_names_the_test_and_message_of_the_recorded_log() -> None:
     assert events[0][1]["failing_tests"] == [FAIL]
 
 
+def test_the_issue_says_there_is_nothing_to_revert_when_no_merge_touches_the_test() -> None:
+    """AC2: an unrelated merge is not offered as the thing to revert."""
+    host = Host("docs/a.md")
+    _, events = _look(host)
+    assert NOTHING in host.filed[0]["body"]
+    assert "dev-org reverts" not in host.filed[0]["body"]
+    assert events[0][1]["suspect"] is None
+
+
+def test_a_merge_that_touches_the_test_is_still_the_suspect() -> None:
+    host = Host("tests/test_durations_cover_the_suite.py")
+    _, events = _look(host)
+    assert NOTHING not in host.filed[0]["body"]
+    assert "dev-org reverts" in host.filed[0]["body"]
+    assert events[0][1]["suspect"] == 7
+
+
 def test_the_logs_of_one_red_run_are_read_once() -> None:
     host = Host("docs/a.md")
     step, _ = _look(host)
@@ -108,6 +129,26 @@ def test_a_failed_log_read_keeps_main_held_and_is_tried_again() -> None:
     host.jobs_fail = True
     step, events = _look(host)
     assert events[0][1]["failing_tests"] == ["checks"]
+    assert NOTHING not in host.filed[0]["body"]  # without a test name nothing is known
     host.jobs_fail = False
     step.look()
     assert events[-1][1]["failing_tests"] == [FAIL]
+
+
+@pytest.mark.parametrize(
+    ("failing", "outcome"), [((FAIL,), Wait), (("checks",), RevertMerge), ((FAIL, "checks"), RevertMerge)]
+)
+def test_after_an_hour_only_known_untouched_tests_stop_the_revert(
+    failing: tuple[str, ...], outcome: type
+) -> None:
+    """AC2: the watch keeps to what its issue says, and still reverts when no test is known."""
+    red = MainRun("r" * 40, T0, green=False, failing_tests=failing)
+    merge = Merge(7, "c" * 40, T0, "docs", ("docs/a.md",))
+    action = decide([red], [merge], T0 + dt.timedelta(hours=2), issue_open=True)
+    assert isinstance(action, outcome)
+
+
+def test_the_issue_says_so_when_no_merge_was_found_at_all() -> None:
+    """AC2: the case of issue #3334, with no merge since the last green run."""
+    red = MainRun("r" * 40, T0, green=False, failing_tests=(FAIL,))
+    assert NOTHING in issue_for([red], []).body
