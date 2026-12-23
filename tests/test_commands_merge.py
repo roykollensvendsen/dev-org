@@ -20,6 +20,7 @@ from test_cli_merge_paths import FakeAdapter, _pr
 from dev_org import service, settings
 from dev_org.commands import merge as merge_command
 from dev_org.core import merge_pass
+from dev_org.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,7 +41,7 @@ def _args(state: Path, **flags: object) -> argparse.Namespace:
 
 def _live_with(isolated: Path, monkeypatch: pytest.MonkeyPatch, adapter: FakeAdapter) -> None:
     """Hand the command the fake GitHub, keep its real gateway, end shadow mode."""
-    monkeypatch.setattr(service, "merge_adapter", lambda _repo: adapter)
+    monkeypatch.setattr(merge_gateway, "merge_adapter", lambda _repo: adapter)
     assert merge_command.merge(_args(isolated, shadow=0)) == 0
 
 
@@ -91,8 +92,8 @@ def test_the_adapter_is_built_from_the_app_id_and_key(
 
     monkeypatch.setattr(settings, "read_key", lambda _key: "123")
     monkeypatch.setattr(settings, "PEM_FILE", key)
-    monkeypatch.setattr(service, "GitHubAdapter", fake_adapter)
-    assert service.merge_adapter("owner/repo") == "adapter"
+    monkeypatch.setattr(merge_gateway, "GitHubAdapter", fake_adapter)
+    assert merge_gateway.merge_adapter("owner/repo") == "adapter"
     assert built == [{"app_id": 123, "private_key_path": key, "repo": "owner/repo"}]
 
 

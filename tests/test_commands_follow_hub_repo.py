@@ -19,6 +19,7 @@ from dev_org import cli, loop_control, service
 from dev_org.commands import merge as merge_module
 from dev_org.commands import next as next_module
 from dev_org.commands import status as status_module
+from dev_org.loop_wiring import merge_gateway
 from dev_org.state.forms import CONFIG_DIR_ENV
 
 if TYPE_CHECKING:
@@ -82,7 +83,7 @@ def test_merge_works_on_the_repository_the_hub_settings_name(
     def no_adapter(repo: str) -> None:
         adapters.append(repo)
 
-    monkeypatch.setattr(service, "merge_adapter", no_adapter)
+    monkeypatch.setattr(merge_gateway, "merge_adapter", no_adapter)
     monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
     state = str(tmp_path / "merge-state.json")
     assert merge_module.merge(argparse.Namespace(off=True, state=state)) == 0
