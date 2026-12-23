@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.agents.protocol import FileFacts, FunctionFacts
+    from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts
 
 #: How many functions each list keeps.
 KEPT = 20
