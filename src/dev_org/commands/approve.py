@@ -15,8 +15,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import hub_repo, service, settings
+from dev_org import hub_repo, service
 from dev_org.cli_shell import failed, issue_arg, unreachable, wrong_state
+from dev_org.core import board_front
 from dev_org.core.split import ApproveResult, SplitBoard, SplitError, carry_out_split
 
 if TYPE_CHECKING:
@@ -24,22 +25,15 @@ if TYPE_CHECKING:
 
 
 def _board_for(repo: str) -> SplitBoard | None:
-    """The GitHub board split writes go through, or None without credentials.
+    """The board split writes go through, or None when it cannot take them.
 
-    The adapter is imported here, at the composition edge, so the core
-    service never names it. A ``local:`` repository has no split surface:
-    creating issues with labels and milestones is the GitHub adapter's
-    contract, so it is refused by name rather than half-done.
+    The service chooses the adapter (ADR-DEV-012) and the core's board door
+    keeps it only when it offers the split surface. A ``local:`` board
+    cannot create issues with labels and milestones, so it is refused by
+    name rather than half-done, as is a repository without App credentials.
     """
-    if repo.startswith("local:"):
-        return None
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
-        return None
-    from dev_org.gateway.github import GitHubAdapter  # noqa: PLC0415 - composition edge
-
-    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-    return adapter
+    board = service.show_board(repo)
+    return board_front.split_board(board) if board is not None else None
 
 
 def approve(args: argparse.Namespace) -> int:

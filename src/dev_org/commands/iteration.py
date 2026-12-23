@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, hub_repo, settings
+from dev_org import cli_shell, hub_repo, service
+from dev_org.core import board_front
 from dev_org.core.log import LogError
 from dev_org.core.report import render
 from dev_org.core.report.iteration_close import (
@@ -21,7 +22,6 @@ from dev_org.core.report.iteration_close import (
     SliceStatus,
     build_report,
 )
-from dev_org.gateway.github import GitHubAdapter
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
@@ -100,13 +100,12 @@ def _number(args: argparse.Namespace) -> int:
 
 
 def _milestone_issues(repo: str, title: str) -> list[dict[str, object]]:
-    """The milestone's issues, read through the GitHub App."""
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
+    """The milestone's issues, read through the board door from the board the service chose."""
+    board = service.show_board(repo)
+    if board is None:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
-    adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-    return adapter.milestone_issues(title)
+    return board_front.milestone_issues(board, title)
 
 
 def _read_log() -> list[LogRecord]:
