@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import ast
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import work
+from dev_org.core import ci_handback
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.ci_handback import (
@@ -30,6 +32,10 @@ from dev_org.gateway.github import ci
 from dev_org.gateway.github_ci_handback import PartialPr, give_up_on, partial_pr, red_run_source, releases
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    import pytest
+
     from dev_org.core.sent_back import SentBack
 
 HEAD = "abc123def4567890"
@@ -325,3 +331,73 @@ def test_a_refused_refresh_after_main_is_fixed_hands_the_run_back() -> None:
     sent = step(issue)
     assert sent is not None
     assert (sent.pr, sent.event) == ("3333", CI_EVENT)
+
+
+# Issue #3399: on 23 December PR #3354 stayed red and ready for 40 minutes. Its head was
+# rerun once at 11.34 UTC and failed again; the loop drained for a new rig and restarted
+# at 12.11 UTC, forgot that rerun, and reran the same head again at 12.14 UTC.
+_DRAIN_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_rerun_again_after_drain.jsonl"
+_DRAIN_ISSUE = BoardIssue(external_id="GH-3315", title="scenario run timings", has_open_pr=True)
+
+
+def _drain_events() -> dict[str, dict[str, Any]]:
+    """The replayed trace's events, the last of each type by its type."""
+    lines = _DRAIN_TRACE.read_text(encoding="utf-8").splitlines()
+    return {event["event_type"]: event for event in map(json.loads, lines)}
+
+
+def _at(event: Mapping[str, Any]) -> datetime:
+    return datetime.fromisoformat(str(event["occurred_at"]))
+
+
+def _drain_step(reruns: list[RedRun], events: list[str]) -> CiHandback:
+    """The restarted loop's red-CI step: it reads the head on its rerun, and remembers no rerun."""
+    red = RedRun(**{k: v for k, v in _drain_events()["ci.rerun"]["payload"].items() if k != "tests"})
+    return CiHandback(
+        source=lambda _issue: red,
+        give_up=lambda _red: None,
+        rerun=reruns.append,
+        emit=lambda event, _payload: events.append(event),
+        rerun_heads=set(),  # the restart forgot the rerun of 11.34 UTC
+    )
+
+
+def test_trace_3399_the_restarted_loop_hands_pr_3354_back_and_the_stall_closes(tmp_path: Path) -> None:
+    """Replay: after the restart PR #3354 goes to its engine, not to a second rerun, and the stall closes."""
+    trace = _drain_events()
+    stall = trace["flow.stalled"]["payload"]
+    assert (stall["rule"], stall["subject"]) == ("red-ready-pr", "PR #3354")
+    snaps = [_trace_snapshot("3354")]
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def look(now: datetime) -> None:
+        broken = stall_watch.red_ready_prs(snaps)
+        stall_watch.tend(broken, now, "pass", lambda e, p: events.append((e, p)), tmp_path / "s")
+
+    red_since, asked_at = _at(trace["merge.disarmed"]), _at(trace["ci.rerun"])
+    for minute in range(0, int((asked_at - red_since).total_seconds() // 60), 5):
+        look(red_since + timedelta(minutes=minute))  # the drain: no lane is free, the PR stays red
+    reruns: list[RedRun] = []
+    step_events: list[str] = []
+    step = _drain_step(reruns, step_events)
+    assert step.rerun_first(_DRAIN_ISSUE) is False  # the merge step's sweep, which needs no lane
+    sent = step(_DRAIN_ISSUE)  # the first free lane after the restart
+    assert reruns == []
+    assert sent is not None
+    assert (sent.pr, sent.event) == ("3354", CI_EVENT)
+    assert step_events == ["ci.failed_again"]
+    snaps[:] = [{"number": 3354, "check_runs": [{"name": TRACE_CHECK, "status": "IN_PROGRESS"}]}]
+    look(asked_at + timedelta(minutes=5))  # the engine pushed a fix and its checks run
+    closed = [(e, p.get("rule"), p.get("subject")) for e, p in events]
+    assert ("flow.unstalled", "red-ready-pr", "PR #3354") in closed
+
+
+def test_trace_3399_without_the_attempt_the_restarted_loop_reruns_pr_3354_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The replay can fail: ignore the run's attempt number and the rerun of 12.14 UTC comes back."""
+    monkeypatch.setattr(ci_handback, "rerun_attempt", lambda _red: False)
+    reruns: list[RedRun] = []
+    step = _drain_step(reruns, [])
+    assert step.rerun_first(_DRAIN_ISSUE) is True
+    assert [(red.pr, red.attempt) for red in reruns] == [("3354", "2")]
