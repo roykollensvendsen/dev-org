@@ -195,7 +195,7 @@ def test_what_the_rust_adapter_does_not_measure_is_never_shown_as_zero() -> None
         assert (row[4].strip(), row[6].strip()) == (dash, dash), row
     modules = [label for label, _, _ in quality_modules.COLUMNS]
     for row in drawn["Modules"]:
-        assert row[modules.index("cov%")] == row[modules.index("noqa")] == dash
+        assert row[modules.index("cov%")] == row[modules.index("off")] == dash
     hot = [label for label, _ in hotspots.COLUMNS]
     for row in drawn["Hotspots"]:
         assert {row[hot.index(name)] for name in ("chg", "issues", "tries", "failed", "confl")} == {dash}
