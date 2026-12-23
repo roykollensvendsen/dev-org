@@ -396,14 +396,18 @@ class ChecksMixin:
             # timeout, so the loop cannot be stranded by the very bound
             # it sets.
             late = f"timed out after {self.verify_budget_s}s"
-            return {
-                "command": command,
-                "passed": False,
-                "timeout": True,
-                "elapsed_s": round(time.monotonic() - started),
-                "budget_s": self.verify_budget_s,
-                "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
-            } | ({FIRST_LINES: [late]} if tried else {})
+            return (
+                {
+                    "command": command,
+                    "passed": False,
+                    "timeout": True,
+                    "elapsed_s": round(time.monotonic() - started),
+                    "budget_s": self.verify_budget_s,
+                    "tail": [f"timed out after {self.verify_budget_s}s ({timeout!r})"],
+                }
+                | machine_load()
+                | ({FIRST_LINES: [late]} if tried else {})
+            )
         printed = done.stdout or done.stderr
         keep_cargo_output(self._active_dir(), command, (done.stdout or "") + (done.stderr or ""))
         return (
