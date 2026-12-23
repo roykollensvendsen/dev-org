@@ -12,13 +12,18 @@ start and end lines with the reason on each, and no progress line.
 
 from __future__ import annotations
 
+import ast
 import json
+import tomllib
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
+from dev_org.agents import quality_python
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.core.quality import history as quality_history
 from dev_org.follow import watch as follow_watch
 from dev_org.follow.trace_tail import TraceTail
 from dev_org.loop_wiring import merge_pass
@@ -26,9 +31,9 @@ from dev_org.sinks.records import log_store
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
+
+    from dev_org.agents.protocol import FileFacts
 
 
 def _picked(issue: int, title: str) -> dict[str, object]:
@@ -267,6 +272,23 @@ def test_follow_reads_the_durable_log_only_through_its_events(monkeypatch: pytes
     assert [event.task_id for event in events] == ["t-GH-1", "t-GH-2", "t-GH-3"]
     assert (latest, started_fresh) == (3, True)
     assert [conn.closed for conn in conns] == [True, True]
+
+
+def test_follow_takes_only_the_record_contracts_it_calls() -> None:
+    """The daily measure lists no follow file, and the module declares no whole state layer (issue #3233)."""
+    root = Path(follow_watch.__file__).parent.parent
+    files = sorted((root / "follow").rglob("*.py"))
+    facts = [quality_python.facts(ast.parse(f.read_text()), f.relative_to(root), "dev_org", 1) for f in files]
+    assert quality_history.whole_store(facts) == []
+    assert quality_history.whole_store([*facts, _whole_store_file()]) == ["follow/wide.py"]
+    uses = tomllib.loads((root / "follow" / "module.toml").read_text())["module"]["uses"]
+    assert "dev_org.state" not in uses
+
+
+def _whole_store_file() -> FileFacts:
+    """A made-up follow file that takes the whole store, to show the measure finds one."""
+    tree = ast.parse("from dev_org.state.store import Store\n")
+    return quality_python.facts(tree, Path("follow/wide.py"), "dev_org", 1)
 
 
 def test_follow_reads_nothing_without_hub_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
