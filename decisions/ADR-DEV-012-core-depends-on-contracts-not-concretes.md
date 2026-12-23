@@ -8,6 +8,11 @@ and `tests/test_architecture.py::test_the_module_graph_has_no_import_cycles`.
 
 Accepted. Decided by the project owner on 2026-11-29.
 
+[ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md) proposes to amend
+where the contracts live: in the core instead of beside the adapters. Until the
+owner accepts it, and for each contract that has not moved yet, the rule below
+stands as written.
+
 ## Context
 
 The delivery runner was written with its engine chosen inside the core:
