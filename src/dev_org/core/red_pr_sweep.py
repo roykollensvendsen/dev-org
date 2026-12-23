@@ -57,6 +57,8 @@ STALL_RULES = frozenset({"red-ready-pr", "red-not-handed-back"})
 #: What the merge pass says about a red pull request, before and after its rerun.
 WAITING_RERUN = "red CI, waiting for its rerun"
 HANDED_BACK = "red CI, handed back"
+#: What it says when the head's rerun already failed again and waits to go back (issue #3449).
+FAILED_AGAIN = "red CI, failed again after its rerun; waits to go back to its engine"
 
 #: What the merge pass said before, and still says about a draft that is not red.
 LEFT_FOR_DELIVERY = "the draft advanced inside the stale bound and is left for its delivery"
@@ -129,19 +131,27 @@ class RedPrSweep:
         PR #3390 was held at 12:10 on 23 December, went green, and turned red on
         a new head at 13:15. Its issue was still held, so the sweep passed it by
         and the rerun waited for a free lane. A head already rerun is not rerun.
+
+        On 23 December PR #3398's head had been rerun three times and failed each
+        time, so no rerun was asked, yet the merge pass kept saying it waited for
+        one (issue #3449). Only a rerun really asked for is noted so.
         """
         if pr in stalled:
-            self.register.note_red(pr, WAITING_RERUN)
-            self._ask_rerun(issue, pr)
+            asked = self._ask_rerun(issue, pr)
+            self.register.note_red(pr, WAITING_RERUN if asked else FAILED_AGAIN)
 
-    def _ask_rerun(self, issue: str, pr: str) -> None:
-        """Ask for the PR's first rerun now; a refused one is left for the loop's own step (issue #3078)."""
+    def _ask_rerun(self, issue: str, pr: str) -> bool:
+        """Ask for the PR's first rerun now, answering whether one was asked (issue #3078).
+
+        A refused one is left for the loop's own step.
+        """
         if self.rerun is None:
-            return
+            return False
         try:
-            self.rerun(issue)
+            return bool(self.rerun(issue))
         except (RuntimeError, OSError, ValueError) as error:
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return False
 
     def _updated_from_main(self, issue: str, pr: str) -> bool:
         """Bring a PR red only from main up to date, answering whether it was (issue #1816)."""
@@ -192,6 +202,7 @@ def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
 
 
 __all__ = [
+    "FAILED_AGAIN",
     "FROM_MAIN_EVENT",
     "HANDED_BACK",
     "PARTIAL_RELEASED_EVENT",
