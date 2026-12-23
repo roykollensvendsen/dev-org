@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from tests.test_board_loop import issue
 
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.board_loop.bounded_step import CUT_SHORT, STILL_RUNNING, BoundedStep
+from dev_org.core.limits import Places
 
 _POLL_S = 0.02
 
@@ -50,6 +52,35 @@ def test_a_ready_issue_is_picked_while_a_blocking_split_proposal_runs():
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
     assert second_started.is_set()
     assert sorted(delivered) == ["1", "2"]
+
+
+def _fast_clock() -> float:  # one real millisecond reads as a second, so the look gap passes quickly
+    return time.monotonic() * 1000.0
+
+
+def test_a_look_still_comes_while_the_machine_seems_full_during_a_split_proposal():
+    events: list = []
+    looked = threading.Event()
+    release = threading.Event()
+
+    def propose_splits() -> str:  # blocks far past the look gap, until a look has come
+        looked.wait(timeout=5.0)
+        return "no issue needs a split"
+
+    def on_event(kind: str, payload: dict) -> None:
+        events.append((kind, payload))
+        if kind == "loop.no_place":
+            looked.set()
+            release.set()
+
+    loop = _loop(propose_splits, events, lambda _chosen: release.wait(timeout=5.0), clock=_fast_clock)
+    loop.on_event, loop.max_concurrent = on_event, 2
+    loop.places = lambda: Places(count=1, short="memory", free="1.0 GiB")  # room for one of two lanes
+    try:
+        loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    finally:
+        release.set()
+    assert looked.is_set()  # the overdue look ran and named the short resource
 
 
 def test_a_split_proposal_past_its_bound_is_cut_short_and_traced():
