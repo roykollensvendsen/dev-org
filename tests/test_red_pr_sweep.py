@@ -523,3 +523,54 @@ def test_without_the_handback_check_pr_3427_stalls(monkeypatch: pytest.MonkeyPat
     events = _replayed_handback(str(_BACK_EVENTS[0]["payload"]["head_sha"]))
     stalls = [payload for name, payload in events if name == "flow.stalled"]
     assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3427")]
+
+
+# PR #3447 of 23 December (issue #3482): handed back at 16:19 by a loop that kept no head, stalled at 16:37.
+_OLD_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_handed_back_before_heads_were_kept.jsonl"
+_OLD_EVENTS: list[dict[str, Any]] = [json.loads(line) for line in _OLD_TRACE.read_text().splitlines()]
+_OLD_STALL = _OLD_EVENTS[-1]
+_OLD_AT = datetime.fromisoformat(_OLD_STALL["occurred_at"])
+_OLD_RED_AT = _OLD_AT - timedelta(seconds=_OLD_STALL["payload"]["age_seconds"])
+_OLD_HEAD = str(_OLD_EVENTS[2]["payload"]["head_sha"])
+
+
+def _replayed_old_handback(head: str) -> list[tuple[str, dict[str, object]]]:
+    """The hand-back as the older loop noted it, then the restarted stall watch on red PR #3447."""
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def emit(name: str, payload: dict[str, object]) -> None:
+        events.append((name, payload))
+
+    for event in _OLD_EVENTS:
+        if event["event_type"] == ci_handback.FAILED_AGAIN_EVENT:
+            WAITING.note_red(str(event["payload"]["pr"]), HANDED_BACK)  # the older loop kept no head
+    snapshot = {"number": "3447", "checks": "FAILURE", "head_sha": head, "auto_merge_armed": False}
+    now = _OLD_RED_AT
+    while now < _OLD_AT + timedelta(minutes=2):
+        stall_watch.watch_pass([snapshot], "replayed", emit, now)
+        now += timedelta(minutes=2)
+    return [(name, p) for name, p in events if p.get("rule") == stall_watch.RED_NOT_HANDED_BACK]
+
+
+def test_the_replayed_trace_leaves_pr_3447_alone_once_handed_back_without_a_head() -> None:
+    """AC1: PR #3447 went back at 16:19 before heads were kept, so the rule holds instead of stalling."""
+    assert (_OLD_STALL["payload"]["rule"], _OLD_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3447",
+    )
+    assert _replayed_old_handback(_OLD_HEAD) == []
+    assert red_pr_sweep.handed_back("3447", _OLD_HEAD)
+
+
+def test_a_head_kept_for_another_commit_still_stalls_pr_3447() -> None:
+    """The replay can fail: a hand-back kept for an older head does not cover the red one."""
+    WAITING.note_red("3447@head", "an-older-head")
+    stalls = [p for name, p in _replayed_old_handback(_OLD_HEAD) if name == "flow.stalled"]
+    assert [p["subject"] for p in stalls] == ["PR #3447"]
+
+
+def test_with_the_head_required_the_stall_of_16_37_comes_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Take the relief away and the watch files the stall the trace recorded."""
+    monkeypatch.setattr(red_pr_sweep, "handed_back", lambda *_args: False)
+    stalls = [p for name, p in _replayed_old_handback(_OLD_HEAD) if name == "flow.stalled"]
+    assert [p["subject"] for p in stalls] == ["PR #3447"]

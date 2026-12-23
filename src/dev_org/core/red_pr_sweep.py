@@ -208,9 +208,15 @@ def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
     PR #3427 was handed back at 14:16 on 23 December, but every lane was busy
     until 14:39, so the stall watch called it red and not handed back. A new
     head starts afresh: its red CI has not gone back yet.
+
+    PR #3447 was handed back at 16:19 by a loop older than that head note, so
+    the restarted watch called it stalled at 16:37 (issue #3482). A hand-back
+    noted without a head counts for the head it finds; a new red head gets its
+    rerun first, and that rewrites the note.
     """
+    kept = register.red_note(_head_key(pr))
     noted = register.red_note(pr) == HANDED_BACK
-    return noted and bool(head) and register.red_note(_head_key(pr)) == head
+    return noted and bool(head) and kept in {head, ""}
 
 
 def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
