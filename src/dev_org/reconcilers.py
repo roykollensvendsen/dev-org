@@ -24,7 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.delivery import is_delivery_branch
+from dev_org.core.branches import is_delivery_branch
 from dev_org.core.reconcile import Leftover, Reconciler
 
 if TYPE_CHECKING:
