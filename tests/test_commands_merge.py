@@ -10,6 +10,8 @@ reaches the network.
 from __future__ import annotations
 
 import argparse
+import ast
+import pathlib
 from typing import TYPE_CHECKING
 
 import pytest
@@ -38,7 +40,7 @@ def _args(state: Path, **flags: object) -> argparse.Namespace:
 
 def _live_with(isolated: Path, monkeypatch: pytest.MonkeyPatch, adapter: FakeAdapter) -> None:
     """Hand the command the fake GitHub, keep its real gateway, end shadow mode."""
-    monkeypatch.setattr(merge_command, "_merge_adapter", lambda _repo: adapter)
+    monkeypatch.setattr(service, "merge_adapter", lambda _repo: adapter)
     assert merge_command.merge(_args(isolated, shadow=0)) == 0
 
 
@@ -89,6 +91,18 @@ def test_the_adapter_is_built_from_the_app_id_and_key(
 
     monkeypatch.setattr(settings, "read_key", lambda _key: "123")
     monkeypatch.setattr(settings, "PEM_FILE", key)
-    monkeypatch.setattr(merge_command, "GitHubAdapter", fake_adapter)
-    assert vars(merge_command)["_merge_adapter"]("owner/repo") == "adapter"
+    monkeypatch.setattr(service, "GitHubAdapter", fake_adapter)
+    assert service.merge_adapter("owner/repo") == "adapter"
     assert built == [{"app_id": 123, "private_key_path": key, "repo": "owner/repo"}]
+
+
+def test_the_merge_command_imports_nothing_from_the_gateway() -> None:
+    """Issue #3421: the service's facade chooses the GitHub adapter and hands it in."""
+    tree = ast.parse(pathlib.Path(merge_command.__file__).read_text(encoding="utf-8"))
+    imported: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            imported.append(node.module or "")
+        elif isinstance(node, ast.Import):
+            imported.extend(alias.name for alias in node.names)
+    assert not any(name.startswith("dev_org.gateway") for name in imported)

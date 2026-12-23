@@ -4,29 +4,34 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
-from dev_org import hub_repo, service, settings
+from dev_org import hub_repo, service
 from dev_org.cli_shell import unreachable
 from dev_org.core.merge import (
     MergeDecision,
     MergeService,
     MergeStateStore,
-    make_merge_policy,
     review_summary,
 )
 from dev_org.core.merge_pass import hold_for_likeness, waiting_text
-from dev_org.core.pr_risk import risk_facts
+from dev_org.core.pr_risk import PrFileTexts, risk_facts
 from dev_org.core.protected_paths import any_protected
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
 
     from dev_org.core.merge import MergeState
 
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.service import GatewayService
+
+class _PullRequestReader(PrFileTexts, Protocol):
+    """What the merge pass reads from the adapter the service chose (issue #3421)."""
+
+    def branch_protection(self) -> dict[str, object]: ...
+    def list_open_prs(self) -> Sequence[Mapping[str, object]]: ...
+    def pr_reviews(self, *, pr: str) -> list[dict[str, object]]: ...
+    def pr_files(self, *, pr: str) -> list[str]: ...
 
 
 def merge(args: argparse.Namespace) -> int:
@@ -51,9 +56,9 @@ def merge(args: argparse.Namespace) -> int:
         state.armed_pr = None
         store.save(state)
         disarmed: list[str] = []
-        adapter = _merge_adapter(repo)
+        adapter = service.merge_adapter(repo)
         if adapter is not None:
-            merge_service = MergeService(gateway=_merge_gateway(adapter), store=store)
+            merge_service = MergeService(gateway=service.merge_gateway(adapter), store=store)
             try:
                 disarmed = merge_service.disable()
             except Exception as error:  # noqa: BLE001 - the off switch still worked
@@ -91,27 +96,6 @@ def _merge_state_store(args: argparse.Namespace) -> MergeStateStore:
     return MergeStateStore(getattr(args, "state", None))
 
 
-def _merge_adapter(repo: str) -> GitHubAdapter | None:
-    """A GitHub adapter for the merge surface, or None without app credentials."""
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
-        return None
-    adapter: GitHubAdapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-    return adapter
-
-
-def _merge_gateway(adapter: GitHubAdapter) -> GatewayService:
-    """Wire the merge adapter under the separate promotion policy."""
-    gateway: GatewayService = GatewayService(
-        board=adapter,
-        git=adapter,
-        merge=adapter,
-        policy=make_merge_policy(),
-        ownership=lambda: True,
-    )
-    return gateway
-
-
 def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     """Append merge decisions to the same trace ``dev-org follow`` reads."""
     trace = service.CONFIG_DIR / "follow.jsonl"
@@ -138,7 +122,7 @@ def _merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     return sink
 
 
-def _merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
+def _merge_snapshots(adapter: _PullRequestReader) -> list[dict[str, object]]:
     """Read the open PRs and enrich them with risk and review gate facts."""
     protection = adapter.branch_protection()
     snapshots: list[dict[str, object]] = []
@@ -185,7 +169,7 @@ def _merge_status_line(state: MergeState) -> str:
 def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
     """Run one merge pass against the live repository."""
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
-    adapter = _merge_adapter(repo)
+    adapter = service.merge_adapter(repo)
     if adapter is None:
         if not quiet:
             raise unreachable(
@@ -196,7 +180,7 @@ def _merge_pass(args: argparse.Namespace, *, quiet: bool = False) -> int:
         return 1
     store = _merge_state_store(args)
     merge_service = MergeService(
-        gateway=_merge_gateway(adapter),
+        gateway=service.merge_gateway(adapter),
         store=store,
         on_event=_merge_event_sink(),
     )

@@ -111,8 +111,8 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _use(monkeypatch: pytest.MonkeyPatch, adapter: FakeAdapter | None) -> None:
-    monkeypatch.setattr(merge_command, "_merge_adapter", lambda _repo: adapter)
-    monkeypatch.setattr(merge_command, "_merge_gateway", lambda given: given)
+    monkeypatch.setattr(service, "merge_adapter", lambda _repo: adapter)
+    monkeypatch.setattr(service, "merge_gateway", lambda given: given)
 
 
 def _args(state: Path, **flags: object) -> argparse.Namespace:
@@ -271,7 +271,7 @@ def test_an_unreadable_pr_list_arms_nothing(
 
 def test_the_adapter_needs_the_app_id_and_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "read_key", lambda _key: "")
-    assert vars(merge_command)["_merge_adapter"]("owner/repo") is None
+    assert service.merge_adapter("owner/repo") is None
     monkeypatch.setattr(settings, "read_key", lambda _key: "123")
     monkeypatch.setattr(settings, "PEM_FILE", tmp_path / "missing.pem")
-    assert vars(merge_command)["_merge_adapter"]("owner/repo") is None
+    assert service.merge_adapter("owner/repo") is None

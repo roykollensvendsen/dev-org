@@ -82,7 +82,7 @@ def test_merge_works_on_the_repository_the_hub_settings_name(
     def no_adapter(repo: str) -> None:
         adapters.append(repo)
 
-    monkeypatch.setattr(merge_module, "_merge_adapter", no_adapter)
+    monkeypatch.setattr(service, "merge_adapter", no_adapter)
     monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
     state = str(tmp_path / "merge-state.json")
     assert merge_module.merge(argparse.Namespace(off=True, state=state)) == 0

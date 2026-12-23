@@ -47,7 +47,7 @@ def _pass_with(
     isolated: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], adapter: FakeAdapter
 ) -> str:
     """End shadow mode, run one live pass on the fake GitHub, and return what it printed."""
-    monkeypatch.setattr(merge_command, "_merge_adapter", lambda _repo: adapter)
+    monkeypatch.setattr(service, "merge_adapter", lambda _repo: adapter)
     state = isolated / "merge-state.json"
     assert merge_command.merge(argparse.Namespace(repo="owner/repo", state=state, shadow=0)) == 0
     capsys.readouterr()
