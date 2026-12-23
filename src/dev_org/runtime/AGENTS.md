@@ -23,7 +23,9 @@ and `attempts/run.py` put it to use.
 - `podman.py`: `limit_args`, the limits every container gets, and
   `PodmanBackend`, which so far only tests use.
 - `check_box.py`: `CheckBox` runs one local check in a container without
-  network or keys.
+  network or keys. A Rust toolchain outside `/usr` is shown by its named
+  parts only: the cargo programs and the rustup folder read-only, the crate
+  cache throw-away, never the cargo folder itself, which may hold a token.
 
 ## Rules for a change
 
