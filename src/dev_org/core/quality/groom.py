@@ -98,6 +98,22 @@ class Finding:
     pair: str = ""
     #: Set only on a finding from the zone of pain or the stability rule.
     reach: Reach | None = None
+    #: The most complex function as (file, name, complexity), set where the document's language names it.
+    worst: tuple[str, str, int] | None = None
+    #: The command that tests the project, such as ``cargo test``; empty where the skill says how.
+    check: str = ""
+
+    @property
+    def advice(self) -> str:
+        """How to go about the cleanup: the project's own check, or the skill that helps."""
+        if self.check:
+            return f"Keep the behaviour unchanged, and check it with `{self.check}`."
+        return f"Use the skill {self.skill}."
+
+    @property
+    def files(self) -> str:
+        """The expected file: the worst function's own, or the module's files in words."""
+        return self.worst[0] if self.worst else f"the files of {self.module}"
 
     @property
     def key(self) -> str:
@@ -182,7 +198,17 @@ def findings(doc: Mapping[str, Any], measure: str) -> list[Finding]:
     out = [_module_finding(row, measure) for row in doc["modules"]]
     if measure == "coupling":
         out += [_reach_finding(row) for row in doc["modules"]]
-    return [f for f in out if f is not None]
+    rows = {row["module"]: row for row in doc["modules"]}
+    return [_in_language(doc, rows[f.module], f) for f in out if f is not None]
+
+
+def _in_language(doc: Mapping[str, Any], row: Mapping[str, Any], finding: Finding) -> Finding:
+    """The finding with its worst function and check, for a language the Python skills do not fit."""
+    check = check_command(doc)
+    if not check:
+        return finding
+    named = complex_functions(row, source_root(doc)) if finding.measure == "complexity" else ()
+    return replace(finding, check=check, worst=max(named, key=lambda f: f[2], default=None))
 
 
 def rank(
@@ -219,11 +245,30 @@ def hotspot_scores(doc: Mapping[str, Any], changes: Mapping[str, int]) -> dict[s
 #: The Rust adapter measures the crate's ``src`` folder; a document without a known adapter is Python's.
 _SOURCE_ROOTS = {"rust": "src"}
 PYTHON_SOURCE_ROOT = "src/dev_org"
+#: The command that tests a project, by the same adapter. A Python cleanup names a skill instead.
+_CHECKS = {"rust": "cargo test"}
+
+
+def check_command(doc: Mapping[str, Any]) -> str:
+    """The test command a cleanup names for the document's language; empty for Python."""
+    return _CHECKS.get(str(doc.get("adapter") or ""), "")
 
 
 def source_root(doc: Mapping[str, Any]) -> str:
     """The repository folder the document's ``path:function`` entries are relative to."""
     return _SOURCE_ROOTS.get(str(doc.get("adapter") or ""), PYTHON_SOURCE_ROOT)
+
+
+def complex_functions(row: Mapping[str, Any], root: str) -> tuple[tuple[str, str, int], ...]:
+    """Each ``path:function`` over complexity 10 split into its repository path, name and complexity.
+
+    ``root`` is where the measured paths start, as :func:`source_root` gives it.
+    """
+    found = []
+    for entry in (row.get("complex") or {}).get("over_10", []):
+        path, _, name = str(entry["function"]).rpartition(":")
+        found.append((f"{root}/{path}", name, int(entry["complexity"])))
+    return tuple(found)
 
 
 def hotspots(
@@ -270,11 +315,11 @@ def _to_file(
 
 
 def _why(finding: Finding) -> str:
-    """Why the finding matters, and the skill that helps."""
+    """Why the finding matters, its worst function when named, and how to go about it."""
     if finding.reach is None:
         return (
             f"The quality measurement of main grades {finding.module} {finding.grade} on "
-            f"{finding.measure}, the system's bottleneck grade. Use the skill {finding.skill}."
+            f"{finding.measure}, the system's bottleneck grade. {_worst_words(finding)}{finding.advice}"
         )
     place = (
         "is in the zone of pain: many modules use it, and it has little abstract code to shield them"
@@ -283,8 +328,16 @@ def _why(finding: Finding) -> str:
     )
     return (
         f"Coupling is the system's bottleneck grade, and {finding.module} {place}. "
-        f"{finding.reach.sentence(finding.module)} Use the skill {finding.skill}."
+        f"{finding.reach.sentence(finding.module)} {finding.advice}"
     )
+
+
+def _worst_words(finding: Finding) -> str:
+    """The function to start with, its file and its complexity; empty when none is named."""
+    if finding.worst is None:
+        return ""
+    path, name, complexity = finding.worst
+    return f"Its most complex function is `{name}` in {path}, with complexity {complexity}. "
 
 
 def issue_text(finding: Finding) -> tuple[str, str]:
@@ -304,11 +357,11 @@ def issue_text(finding: Finding) -> tuple[str, str]:
             "",
             "## Expected files",
             "",
-            f"- the files of {finding.module}",
+            f"- {finding.files}",
             "",
             "## Depends on",
             "",
-            "- none",
+            "- nothing",
         ]
     )
     return title, body
