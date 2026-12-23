@@ -86,6 +86,15 @@ def test_the_record_gives_the_core_the_contracts_and_says_why_not_otherwise() ->
     assert without_reason == []
 
 
+def test_the_record_defines_called_contracts_in_the_core_for_adapters_to_import() -> None:
+    """Issue #3388, criterion 1: where a contract is defined, who imports it, and the end state."""
+    decision = " ".join(_section(RECORD, "## Decision").split())
+    assert "A contract the core calls is defined in the core, and adapters import it from there." in decision
+    after_the_moves = decision.split("When the last move has landed, the core imports nothing from ")[1]
+    sentence = after_the_moves.split(". ")[0]
+    assert [layer for layer in ADAPTER_LAYERS if f"`{layer}/`" not in sentence] == []
+
+
 def test_the_record_lists_every_protocol_module_the_core_imports_in_order() -> None:
     """Criterion 2: no core import of an adapter layer is missing, and ADR-DEV-012 is amended."""
     moves = _moves()
