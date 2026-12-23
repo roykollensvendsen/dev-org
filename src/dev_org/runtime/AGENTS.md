@@ -26,6 +26,9 @@ and `attempts/run.py` put it to use.
   network or keys. A Rust toolchain outside `/usr` is shown by its named
   parts only: the cargo programs and the rustup folder read-only, the crate
   cache throw-away, never the cargo folder itself, which may hold a token.
+- `tools.py`: `require_tool` looks up the program a check starts on its own
+  path before the box is made, and raises `ToolMissingError` naming the tool
+  and the path when it is missing.
 
 ## Rules for a change
 
