@@ -138,14 +138,25 @@ folder. The line holds the scenario's name, the commit dev-org ran from, when
 the run started, and each case's outcome with its three times. So a change
 meant to make the rig faster can be compared with the run before it.
 
+Before any run is kept, the history says so and exits 0:
+
 ```console
 $ dev-org scenario run --history
-2026-12-23T10:00:00+00:00 synthetic at d17e747: easy merged 12s/40s/5s; ...
+dev-org scenario: no scenario run has been kept yet
 ```
 
-`--history --json` prints the same runs as one JSON list. An empty history
-says so and exits 0. A line that cannot be read is skipped with a warning
-that names its line number.
+Once runs are kept, it prints one line per run, oldest first: when it
+started, the scenario, the commit, and each case's outcome with its pick to
+pull request, pull request to green, and green to merge times.
+
+<!-- not run: the line depends on runs this machine has kept -->
+```text
+$ dev-org scenario run --history
+2026-12-23T10:00:00+00:00 synthetic at d17e747: easy merged 12s/40s/5s; too-big timed-out 30s/-/-
+```
+
+`--history --json` prints the same runs as one JSON list. A line that cannot
+be read is skipped with a warning that names its line number.
 
 ## Where the code is
 
