@@ -406,13 +406,17 @@ class ChecksMixin:
             } | ({FIRST_LINES: [late]} if tried else {})
         printed = done.stdout or done.stderr
         keep_cargo_output(self._active_dir(), command, (done.stdout or "") + (done.stderr or ""))
-        return {
-            "command": command,
-            "passed": done.returncode == 0,
-            "elapsed_s": round(time.monotonic() - started),
-            "budget_s": self.verify_budget_s,
-            "tail": printed.strip().splitlines()[-6:],
-        } | machine_load() | ({FIRST_LINES: first_lines(printed)} if tried else {})
+        return (
+            {
+                "command": command,
+                "passed": done.returncode == 0,
+                "elapsed_s": round(time.monotonic() - started),
+                "budget_s": self.verify_budget_s,
+                "tail": printed.strip().splitlines()[-6:],
+            }
+            | machine_load()
+            | ({FIRST_LINES: first_lines(printed)} if tried else {})
+        )
 
     def _checks_scratch(self) -> pathlib.Path | None:
         """A per-attempt scratch folder for the checks' own temporary files.
