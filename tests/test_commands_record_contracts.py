@@ -11,6 +11,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import history
+
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 COMMANDS = SRC / "commands"
 WHOLE = frozenset({"Store"})
@@ -37,3 +40,10 @@ def test_status_show_and_health_name_their_small_contracts() -> None:
     assert "class ShownRecords(" in show
     for path in ("status/gather.py", "status/show_gather.py", "status/health_gather.py", "doctor/checks.py"):
         assert not _imported_names(COMMANDS / path) & WHOLE, path
+
+
+def test_the_quality_measure_lists_no_command_module() -> None:
+    adapter = PythonAdapter()
+    found = history.whole_store([adapter.read(SRC, path) for path in adapter.files(SRC)])
+    assert found is not None
+    assert [name for name in found if name.startswith("commands/")] == []
