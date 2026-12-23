@@ -31,8 +31,16 @@ SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 #: file in ``state`` is held to the rule too (issue #3117, issue #3136).
 STORE_FILES = ("state/__init__.py", "state/store.py", "state/pg_store.py")
 
-#: The entries that were excused until they took small contracts (issue #3039).
-NARROWED_ENTRIES = ("service.py", "mcp/service.py", "rest/service.py")
+#: The entries that were excused until they took small contracts (issue #3039),
+#: and the follow view, which reads only events, issues and attempts (issue #3167).
+NARROWED_ENTRIES = (
+    "service.py",
+    "mcp/service.py",
+    "rest/service.py",
+    "follow/steps.py",
+    "follow/trace.py",
+    "follow/watch.py",
+)
 
 
 def _names_the_whole_store(node: ast.AST) -> bool:
