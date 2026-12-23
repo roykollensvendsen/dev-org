@@ -62,7 +62,6 @@ PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
-    quality_complexity.VIEW: lambda _doc: quality_complexity.columns(),
 }
 PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] = {
     quality_hotspots.VIEW: quality_hotspots.rows,
@@ -70,7 +69,6 @@ PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] 
     quality_coverage.VIEW: quality_coverage.rows,
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
-    quality_complexity.VIEW: quality_complexity.rows,
 }
 #: The views drawn as a chart over a small table, in place of the tab's own table.
 CHARTS = (quality_trend.VIEW, quality_coupling_trend.VIEW)
@@ -82,8 +80,10 @@ EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
     quality_coupling.VIEW: quality_coupling.explain,
     quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
     quality_coupling_trend.VIEW: lambda _doc: quality_coupling_trend.EXPLAIN,
-    quality_complexity.VIEW: lambda _doc: quality_complexity.EXPLAIN,
+    quality_complexity.VIEW: quality_complexity.explain,
 }
+#: The views whose '?' dialog is titled with the view's own name, as the demo titles it.
+TITLED = (quality_complexity.VIEW,)
 
 
 def checkout() -> Path | None:
@@ -173,7 +173,8 @@ class Explain(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         """The explanation, and how to close it."""
         with VerticalScroll(id="explain"):
-            yield Static(Text("Quality: what you see", style="bold"))
+            named = self.view if self.view in TITLED else "what you see"
+            yield Static(Text(f"Quality: {named}", style="bold"))
             yield Static(EXPLAINED.get(self.view, quality_rows.explain)(self.doc))
             yield Static(Text("↑↓ scroll · Esc or ? closes", style="dim"))
 
@@ -209,12 +210,12 @@ class QualityTab(Vertical, can_focus=True):
         quality_hotspots.VIEW,
         quality_coupling.VIEW,
         "Modules",
+        quality_complexity.VIEW,
         LAYERS,
         quality_jobs.VIEW,
         quality_coverage.VIEW,
         quality_trend.VIEW,
         quality_coupling_trend.VIEW,
-        quality_complexity.VIEW,
     )
 
     def __init__(self, reader: Callable[[], Awaitable[dict[str, Any]]] | None = None, **kw: object) -> None:
@@ -229,6 +230,7 @@ class QualityTab(Vertical, can_focus=True):
         self.why: str | Text = ""
         self.view = "Summary"
         self.sort_on = quality_modules.SORT_ON
+        self.cc_sort_on = quality_complexity.SORT_ON
         self.rested = 0  # the last grid row the cursor rested on, to tell its way
         self.grid = quality_layers.Grid()
         self.grid_of: dict[str, Any] | None = None  # the document the grid was built from
@@ -331,6 +333,13 @@ class QualityTab(Vertical, can_focus=True):
 
     def action_sort(self, by: int) -> None:
         """'s' sorts Modules on the next column, 'S' on the previous; the cursor stays on its module."""
+        if self.view == quality_complexity.VIEW:
+            self.cc_sort_on = quality_complexity.step(self.cc_sort_on, by)
+            table = self.query_one("#quality_t", DataTable)
+            for index, column in enumerate(table.columns.values()):
+                column.label = quality_complexity.header(index, self.cc_sort_on)
+            self.draw()
+            return
         if self.view != "Modules":
             return
         self.sort_on = quality_modules.step(self.sort_on, by)
@@ -348,6 +357,8 @@ class QualityTab(Vertical, can_focus=True):
             ]
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.columns())
+        if self.view == quality_complexity.VIEW:
+            return list(quality_complexity.columns(self.cc_sort_on))
         if self.view in PLAIN_COLUMNS:
             return list(PLAIN_COLUMNS[self.view](self.doc))
         if self.view == LAYERS:
@@ -361,6 +372,8 @@ class QualityTab(Vertical, can_focus=True):
             return list(quality_modules.rows(self.doc, self.sort_on))
         if self.view == quality_jobs.VIEW:
             return list(quality_jobs.rows(self.doc, self.open_mods))
+        if self.view == quality_complexity.VIEW:
+            return quality_complexity.rows(self.doc, self.cc_sort_on)
         if self.view in PLAIN_ROWS:
             return list(PLAIN_ROWS[self.view](self.doc))
         if self.view == LAYERS:
