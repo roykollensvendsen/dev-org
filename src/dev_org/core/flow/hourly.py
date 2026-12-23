@@ -83,7 +83,8 @@ def zoned_clock(text: str, *, now: datetime) -> datetime | None:
     return moment - timedelta(days=1) if moment > there else moment
 
 
-def _moment(record: dict[str, object]) -> datetime | None:
+def occurred(record: dict[str, object]) -> datetime | None:
+    """When a trace record happened, or None when it does not say."""
     raw = record.get("occurred_at")
     if not isinstance(raw, str):
         return None
@@ -136,7 +137,7 @@ def buckets(
         counts[cursor] = {"merged": 0, "ready": 0, "draft": 0, "other": 0}
         cursor += width
     for record in records:
-        moment = _moment(record)
+        moment = occurred(record)
         kind = outcome(record)
         if moment is None or kind is None or not since <= moment <= now:
             continue
@@ -226,6 +227,7 @@ __all__ = [
     "buckets",
     "document",
     "labels",
+    "occurred",
     "outcome",
     "parse_bucket",
     "render",

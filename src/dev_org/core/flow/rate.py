@@ -137,8 +137,8 @@ def last_alarm(records: Iterable[dict[str, object]]) -> bool:
     return dropped
 
 
-def read_flow_records(trace: Path) -> list[dict[str, object]]:
-    """The trace records the flow watch reads; an unreadable trace is empty.
+def read_flow_records(trace: Path, wanted: tuple[str, ...] = _WANTED) -> list[dict[str, object]]:
+    """The trace records of the ``wanted`` kinds; an unreadable trace is empty.
 
     Lines are filtered as text before they are parsed, so the long trace is
     read once without decoding every line.
@@ -147,13 +147,13 @@ def read_flow_records(trace: Path) -> list[dict[str, object]]:
     try:
         with trace.open(encoding="utf-8") as handle:
             for line in handle:
-                if not any(kind in line for kind in _WANTED):
+                if not any(kind in line for kind in wanted):
                     continue
                 try:
                     record = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(record, dict) and record.get("event_type") in _WANTED:
+                if isinstance(record, dict) and record.get("event_type") in wanted:
                     found.append(record)
     except OSError:
         return []
