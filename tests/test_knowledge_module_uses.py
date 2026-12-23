@@ -11,12 +11,16 @@ from typing import TYPE_CHECKING
 
 from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 
+from dev_org import cli
 from dev_org.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
+    import pytest
+
 FOLDER = SRC / "knowledge"
+PAGE = SRC.parent.parent / "docs" / "design" / "module-map.md"
 
 
 def test_the_lessons_code_declares_its_one_use() -> None:
@@ -32,3 +36,18 @@ def test_an_undeclared_import_is_refused(tmp_path: pathlib.Path) -> None:
     assert undeclared_imports(sample) == [
         "dev_org.knowledge (stray.py) imports dev_org.state.store.Store, which it does not declare",
     ]
+
+
+def _printed_block(text: str) -> list[str]:
+    """The lessons module's name and the indented lines under it."""
+    lines = text.splitlines()
+    start = lines.index("dev_org.knowledge")
+    end = next(i for i in range(start + 1, len(lines)) if not lines[i].startswith("  "))
+    return lines[start:end]
+
+
+def test_the_design_note_shows_the_lessons_code_as_printed(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["modules"]) == 0
+    block = _printed_block(capsys.readouterr().out)
+    assert block == ["dev_org.knowledge", "  -> dev_org.state.models [module]"]
+    assert _printed_block(PAGE.read_text()) == block
