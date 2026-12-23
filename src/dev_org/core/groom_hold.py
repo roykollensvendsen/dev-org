@@ -1,0 +1,73 @@
+"""Hand an issue to a person after its groom proposal failed twice (issue #3534).
+
+The idle lane spends itself on the highest-priority issue that waits on a
+split or a section. When the engine's proposal for that issue keeps failing,
+the issue stays first and the lane never reaches the issues behind it: from
+21 December the lane tried one issue 72 times while four others waited.
+
+:class:`FailedProposals` counts the failures per issue. At the second it
+calls the caller's ``hold`` callable, which puts ``needs:human`` on the issue
+with a comment quoting the last error, and writes ``backlog.groom_held``. A
+held issue is passed over from then on, even before the board is read again,
+so the next idle pass takes the next issue in priority order. Writing the
+label and the comment is the caller's job (ADR-DEV-012).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dev_org.core.backlog_groom import Emit, GroomNeed
+
+#: How many failed proposals for one issue the lane tries before a person takes it.
+MAX_FAILURES = 2
+
+#: Writes the hold on the board: ``needs:human`` and the comment, for one issue.
+Hold = Callable[["GroomNeed", str], None]
+
+
+def hold_comment(need: GroomNeed, error: str) -> str:
+    """The comment that tells a person why the idle lane stopped on this issue."""
+    quoted = "\n".join(f"> {line}" for line in error.splitlines() or [""])
+    return (
+        f"An idle lane tried {MAX_FAILURES} times to write a {need.kind} proposal for this issue, "
+        "and each attempt failed. It now leaves the issue to a person and moves on "
+        "to the next waiting issue. The last error was:\n\n"
+        f"{quoted}\n\n"
+        "Remove `needs:human` to let the idle lane try again."
+    )
+
+
+@dataclass
+class FailedProposals:
+    """Count failed proposals per issue, and hold an issue at the second."""
+
+    hold: Hold
+    counts: dict[str, int] = field(default_factory=dict)
+    held: set[str] = field(default_factory=set)
+
+    def is_held(self, need: GroomNeed) -> bool:
+        """Whether this issue was already handed to a person."""
+        return need.issue.external_id in self.held
+
+    def failed(self, need: GroomNeed, error: str, emit: Emit) -> None:
+        """Count one failure; at the limit, hold the issue and journal it."""
+        external_id = need.issue.external_id
+        self.counts[external_id] = self.counts.get(external_id, 0) + 1
+        if self.counts[external_id] < MAX_FAILURES:
+            return
+        named: dict[str, object] = {"external_id": external_id, "title": need.issue.title, "kind": need.kind}
+        try:
+            self.hold(need, hold_comment(need, error))
+        except (RuntimeError, OSError, ValueError) as hold_error:  # a failed hold must not stop the loop
+            emit("backlog.groom_hold_failed", {**named, "error": str(hold_error)})
+            return
+        self.held.add(external_id)
+        emit("backlog.groom_held", {**named, "failures": self.counts[external_id], "error": error})
+
+    def succeeded(self, need: GroomNeed) -> None:
+        """Forget the failures of an issue whose proposal went through."""
+        self.counts.pop(need.issue.external_id, None)
