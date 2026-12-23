@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.runtime.podman import RuntimeProfile, limit_args
+from dev_org.runtime.tools import require_tool
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -176,8 +177,11 @@ class CheckBox:
         """Run one check in a box of its own; a box that cannot be made is a failed check.
 
         Raises ``subprocess.TimeoutExpired`` when the check outruns
-        ``timeout``; the box and all it runs are gone by then.
+        ``timeout``; the box and all it runs are gone by then. Raises
+        ``dev_org.runtime.tools.ToolMissingError`` before any box is made when the program the
+        check starts is not on its ``PATH`` (issue #3230).
         """
+        require_tool(command, env.get("PATH") or os.defpath)
         name = f"devorg-check-{uuid.uuid4().hex[:12]}"
         with tempfile.TemporaryDirectory(prefix="devorg-box-") as folder:
             root = Path(folder)
