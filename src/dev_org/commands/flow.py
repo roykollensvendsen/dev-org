@@ -26,7 +26,7 @@ from dev_org.commands import flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import FlowView
 from dev_org.core.limits import LimitsError, lanes_line
-from dev_org.runtime.capacity import machine_places
+from dev_org.machines_door import machine_places
 from dev_org.state import forms
 
 if TYPE_CHECKING:
