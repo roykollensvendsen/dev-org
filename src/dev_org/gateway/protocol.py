@@ -50,6 +50,18 @@ class BoardAdapter(Protocol):
 
 
 @runtime_checkable
+class MilestoneBoard(Protocol):
+    """A board that lists the issues of one milestone (BOARD-R26, issue #3550)."""
+
+    def milestone_issues(self, title: str) -> list[dict[str, object]]:
+        """Each issue of the milestone ``title`` as ``number``, ``state`` and ``state_reason``.
+
+        ``state`` is ``open`` or ``closed``; an unknown title gives an empty list.
+        """
+        ...
+
+
+@runtime_checkable
 class GitPrAdapter(Protocol):
     """The Git/PR contract (section 4): publish a branch and one PR."""
 

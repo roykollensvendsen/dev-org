@@ -25,7 +25,7 @@ uses = [
     "dev_org.state.store",
 ]
 provides = [
-    { contract = "gateway", version = 1, minor = 3, form = "protocol", names = ["dev_org.gateway.protocol", "dev_org.gateway.scenario_contract", "dev_org.gateway.local.LocalBoard", "dev_org.gateway.local.LocalBoardAdapter", "dev_org.gateway.dependency_reads.closed_dependency_states"], file = "contracts/gateway.md" },
+    { contract = "gateway", version = 1, minor = 4, form = "protocol", names = ["dev_org.gateway.protocol", "dev_org.gateway.scenario_contract", "dev_org.gateway.local.LocalBoard", "dev_org.gateway.local.LocalBoardAdapter", "dev_org.gateway.dependency_reads.closed_dependency_states"], file = "contracts/gateway.md" },
     { contract = "folder-seams", version = 1, form = "settings", names = ["dev_org.gateway.board_dir.BOARD_DIR_ENV", "dev_org.gateway.engine_script.SCRIPT_ENV", "dev_org.gateway.github_dir.GITHUB_DIR_ENV"], file = "contracts/folder-seams.md" },
 ]
 
