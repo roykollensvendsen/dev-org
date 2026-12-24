@@ -17,9 +17,10 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from dev_org.core.adapter_contracts.board import BoardAdapter
+from dev_org.core.adapter_contracts.gateway import GitPrAdapter
 from dev_org.gateway import GitHubAdapter
 from dev_org.gateway import github as gh_module
-from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
 
 
 def _test_key() -> str:
