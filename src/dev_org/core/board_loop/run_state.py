@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
+from dev_org.core.flow.blocker import owner_hold
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.loop_cycle import SplitCadence
 from dev_org.core.stall.idle import IdleWatch
@@ -69,7 +70,9 @@ class RunState:
         #: The open-board peers of the last look, reused to fill more lanes.
         self._last_peers: list[BoardIssue] = []
         #: The idle spell of free lanes beside waiting ready issues (issue #3613).
-        self._idle = IdleWatch(top_blocker=top_blocker)
+        self._idle = IdleWatch(
+            top_blocker=top_blocker, owner_hold=lambda item: owner_hold(item, self._last_peers)
+        )
         #: The last look's board when it picked nothing.
         self._empty_look: list[BoardIssue] | None = None
         #: The issues whose pull requests the upkeep reads (issue #2542).
