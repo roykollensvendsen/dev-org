@@ -135,6 +135,39 @@ def test_wired_watch_reads_the_decisions_folder(tmp_path: Path, monkeypatch: pyt
     assert marked == []
 
 
+def test_blocker_held_only_through_its_epic_is_never_marked_ready(tmp_path: Path) -> None:
+    statuses = _decisions(tmp_path / "decisions", "Proposed")
+    plain = BLOCKER_BODY.replace("under ADR-DEV-043, ", "").replace("## Why", "Part of epic #3400\n\n## Why")
+    epic = BoardIssue(external_id="3400", title="Adapters move", body="Follows ADR-DEV-043.")
+    blocker = BoardIssue(external_id="3493", title="Move the adapter contracts", body=plain)
+    watch, trace, marked = _rig([blocker, epic, *_board()[1:]], statuses)
+    trace.append(_IDLE)
+    assert watch.step() == []
+    assert marked == []
+
+
+def test_wired_watch_relieves_once_the_record_on_disk_is_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "decisions"
+    _decisions(folder, "Proposed")
+    monkeypatch.chdir(tmp_path)
+    trace = tmp_path / "follow.jsonl"
+    idle = '{"event_type": "flow.idle", "payload": {"top_blocker": {"item": "#3493", "issues": ["3501"]}}}\n'
+    trace.write_text(idle, encoding="utf-8")
+    marked: list[str] = []
+
+    class _Board:
+        def add_issue_label(self, external_id: str, label: str) -> None:
+            marked.append(f"{external_id}:{label}")
+
+    watch = ready_blocker_watch(trace, _board, _Board, lambda *_: None)
+    assert watch.step() == []
+    _decisions(folder, "Accepted")
+    assert watch.step() == ["3493"]
+    assert marked == ["3493:ready"]
+
+
 def test_accepted_decision_is_relieved_like_any_blocker(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
