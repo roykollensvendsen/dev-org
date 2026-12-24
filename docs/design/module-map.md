@@ -721,7 +721,7 @@ dev_org.steer
   -> dev_org.issued_tokens [module]
   -> dev_org.profile [module]
   -> dev_org.state.models [module]
-  -> dev_org.state.pg_store [module]
+  -> dev_org.state.pg.pg_store [module]
 dev_org.tui
   provides view@1 (command): dev_org.tui.command, dev_org.tui.shots
   -> dev_org.cli_shell [module]

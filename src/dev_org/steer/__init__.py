@@ -19,7 +19,7 @@ from dev_org.follow.watch import durable_events
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.state.models import Event
-from dev_org.state.pg_store import PostgresStore
+from dev_org.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     import argparse

@@ -14,7 +14,7 @@ import pytest
 from dev_org import cli, issued_tokens, service, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.state.models import Event
-from dev_org.state.pg_store import PostgresStore
+from dev_org.state.pg.pg_store import PostgresStore
 
 TASK = "t-GH-3072"
 

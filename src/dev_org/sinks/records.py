@@ -22,7 +22,7 @@ from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 from dev_org.state import AttemptStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
-from dev_org.state.pg_store import PostgresStore
+from dev_org.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     import pathlib
