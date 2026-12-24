@@ -60,7 +60,8 @@ def test_an_idle_lane_proposes_a_split_for_the_highest_priority_issue_first():
     started, events = run_one_cycle([no_files, low_split, high_split], proposer)
 
     assert started == []
-    assert [(n.issue.external_id, n.kind) for n in proposer.needs] == [("9", "split")]
+    # The highest priority first; the next free lane takes the next one (issue #3673).
+    assert [(n.issue.external_id, n.kind) for n in proposer.needs] == [("9", "split"), ("7", "split")]
     assert ("backlog.split_proposed", {"external_id": "9", "title": "issue 9"}) in events
 
 
