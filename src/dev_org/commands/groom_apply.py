@@ -93,6 +93,9 @@ def standing_applier(board: Callable[[], StandingBoard]) -> Callable[[GroomNeed]
     def apply(need: GroomNeed) -> bool:
         if need.kind == "split":
             return carry_out_standing_split(board(), need)
+        if need.kind == "ready":  # a blocker the core found passing the ready check (issue #3606)
+            board().add_issue_label(need.issue.external_id, READY_LABEL)
+            return True
         return apply_standing_section(board(), need, (need.issue,))
 
     return apply

@@ -122,6 +122,8 @@ _CLEAN_MEMBERS = {
         "backlog_refill",
         "decision_hold",
         "backlog_groom",
+        # The blockers ready issues wait on, read by the groom and the loop (issue #3606).
+        "waiting_blockers",
         "released_split",
         # The value types and text the GitHub hand-back adapters share with the
         # loop's red-CI and sent-back rules (issue #1975).
