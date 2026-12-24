@@ -495,6 +495,12 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
           uv run python scripts/layer_warning.py --base "$RUNNER_TEMP/base" --head . \
             --out "$RUNNER_TEMP/layer-warning.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Each new import from an interface straight into an adapter becomes a
+      # warning annotation naming its place and the front door to use, and
+      # never fails the job (issue #3879).
+      - name: Each new shortcut past the core is named with its place
+        continue-on-error: true
+        run: uv run python scripts/shortcut_warning.py --base "$RUNNER_TEMP/base" --head . | sed 's/^/::warning title=New shortcut past the core::/'
       - name: One comment on the pull request says it, or none
         continue-on-error: true
         env:
