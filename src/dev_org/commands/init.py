@@ -36,4 +36,5 @@ def init(args: argparse.Namespace) -> int:
         project=getattr(args, "project", "") or "",
         engine=getattr(args, "engine", "") or "opencode",
         model=getattr(args, "model", "") or "",
+        log_copy=getattr(args, "log_copy", "") or "",
     )

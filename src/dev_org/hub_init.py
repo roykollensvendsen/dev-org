@@ -8,7 +8,9 @@ from __future__ import annotations
 import pathlib
 
 
-def hub_init(hub_dir: str | pathlib.Path, *, project: str, engine: str, model: str) -> int:
+def hub_init(
+    hub_dir: str | pathlib.Path, *, project: str, engine: str, model: str, log_copy: str = ""
+) -> int:
     """Set up one project hub in a folder the owner chooses, and exit.
 
     A hub is one loop that serves exactly one project and has its own log
@@ -21,6 +23,8 @@ def hub_init(hub_dir: str | pathlib.Path, *, project: str, engine: str, model: s
     what point a dev-org at the hub. A folder that already holds a hub refuses
     a second project (DEL-R9): the run changes nothing, names the
     ``repository`` setting that already holds the project, and exits 1.
+    A ``log_copy`` folder is written as ``[log] copy``, so every append to
+    the hub's log is also copied there (DEL-R60, issue #782).
     """
     root = pathlib.Path(hub_dir).expanduser()
     config_dir = root / "config"
@@ -39,12 +43,20 @@ def hub_init(hub_dir: str | pathlib.Path, *, project: str, engine: str, model: s
         "[project]\n"
         f"repository = {_toml_value(project)}\n"
         f"engine = {_toml_value(engine)}\n"
-        f"model = {_toml_value(model)}\n",
+        f"model = {_toml_value(model)}\n" + _log_table(log_copy),
         encoding="utf-8",
     )
     print(f"DEVORG_CONFIG_DIR={config_dir}")  # noqa: T201
     print(f"DEVORG_STATE_DIR={state_dir}")  # noqa: T201
     return 0
+
+
+def _log_table(log_copy: str) -> str:
+    """The ``[log]`` table naming the copy folder, or nothing when none is given."""
+    if not log_copy.strip():
+        return ""
+    copy = pathlib.Path(log_copy.strip()).expanduser()
+    return f"\n[log]\ncopy = {_toml_value(str(copy))}\n"
 
 
 def _toml_value(value: str) -> str:

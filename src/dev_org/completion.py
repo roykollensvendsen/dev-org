@@ -303,6 +303,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             ("--model",),
             "the model the hub's deliveries run with by default (stored in [project])",
         ),
+        Option(
+            ("--log-copy",),
+            "a second folder the hub's log is copied to as it is written (stored in [log] copy)",
+        ),
     ),
     "model": (
         Option(
