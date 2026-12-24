@@ -182,6 +182,10 @@ class GitHubAdapter(
             number = external_id.removeprefix("GH-")
             self._api("PATCH", f"/repos/{self.repo}/issues/{number}", body=body)
 
+    def read_issue_raw(self, number: int) -> dict[str, Any]:
+        """GitHub's own answer for one issue number, which says whether it is a pull request (issue #3720)."""
+        return self._api("GET", f"/repos/{self.repo}/issues/{number}")
+
     # -- split surface (t-GH-434): create issues, comment, labels, PRs ------
 
     def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:

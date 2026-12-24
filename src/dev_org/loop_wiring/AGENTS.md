@@ -15,10 +15,9 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `merge_pass.py`: the loop's event sink, the merge pass with the pull request
   snapshots it reads, the blockage check, the step that flags issues too large
   for one delivery, and the start-up clean-up.
-- `merge_step.py`: the loop's whole merge step and its two-minute timer: the
-  red-PR sweep, the drafts' hand-on and the merge pass, around the work after
-  each merge that `commands/merge_step_wiring.py` hands in.
-- `merge_gateway.py`: the GitHub adapter and gateway for `dev-org merge` and lessons.
+- `merge_step.py`: the loop's merge step and its two-minute timer: the red-PR
+  sweep, the drafts' hand-on and the merge pass, around the work after each merge.
+- `merge_gateway.py`: the GitHub adapter and gateway for merges and lessons.
 - `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
 - `stall_facts.py`: what the stall watch needs and GitHub's list lacks: checks,
   conflicts and holds, and the running attempts read from the trace.
@@ -28,6 +27,7 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `flow_watch.py`: the flow watch's rework relief, and its lift of a rewritten issue's split hold.
 - `groom_split.py`: the core's split steps, handed to the engine that proposes
   splits in an idle lane, and the flow watch's hold of a split that keeps failing.
+- `refill_step.py`: the idle lane's refill step on the engine and the GitHub board.
 - `tmux.py`: the `devorg` session's windows and the commands they run, for the
   loop's tick, a delivery's start and `dev-org tmux`.
 
