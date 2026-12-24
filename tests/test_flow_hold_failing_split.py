@@ -8,7 +8,12 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.backlog_groom import groom_needs
 from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, HoldFailingSplit, failing_splits
+from dev_org.core.flow.hold_failing_split import (
+    FAILURES_IN_A_ROW,
+    HoldFailingSplit,
+    body_digest,
+    failing_splits,
+)
 from dev_org.core.stall.idle_relief import check_relieved
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
@@ -100,7 +105,12 @@ def test_a_split_failing_in_a_row_while_others_wait_is_held_with_its_evidence(
     assert relief["rule"] == "split_held"
     assert relief["item"] == "863"
     assert relief["frees"] == ["900"]
-    assert relief["evidence"] == {"kind": "split", "failures": FAILURES_IN_A_ROW, "error": ERROR}
+    assert relief["evidence"] == {
+        "kind": "split",
+        "failures": FAILURES_IN_A_ROW,
+        "error": ERROR,
+        "body": body_digest(BODY),
+    }
 
 
 def test_no_hold_below_the_limit_nor_when_nothing_else_waits(tmp_path: Path) -> None:

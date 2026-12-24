@@ -103,6 +103,13 @@ def split_hold_watch(
         opened.add_issue_comment(external_id, comment)
         opened.add_issue_label(external_id, HOLD_LABEL)
 
+    def body_of(external_id: str) -> str:
+        return next((issue.body for issue in issues() if issue.external_id == external_id), "")
+
     return HoldFailingSplit(
-        read=lambda: read_flow_records(trace, HOLD_EVENTS), waiting=waiting, hold=hold, emit=emit
+        read=lambda: read_flow_records(trace, HOLD_EVENTS),
+        waiting=waiting,
+        hold=hold,
+        emit=emit,
+        body_of=body_of,
     )

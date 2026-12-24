@@ -9,13 +9,16 @@ groomer, it calls the caller's ``hold`` with a comment quoting the count and
 the last error, and records ``flow.relieved`` with rule ``split_held``.
 
 The hold is a label, never a closed issue, so a person releases it by
-removing the label. A ``flow.relieved`` or ``backlog.groom_held`` for the
-issue, or a split that went through, starts its count again. Writing the
+removing the label. The record keeps a digest of the issue's body, so
+``lift_held_split.py`` can lift the hold once the body is rewritten
+(issue #3688). A ``flow.relieved`` or ``backlog.groom_held`` for the issue,
+or a split that went through, starts its count again. Writing the
 label and the comment is the caller's job (ADR-DEV-012).
 """
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -94,14 +97,26 @@ def hold_comment(run: FailingSplit) -> str:
     )
 
 
-def relieved_record(run: FailingSplit, waiting: Sequence[str]) -> dict[str, object]:
-    """The ``flow.relieved`` payload for one held issue."""
+def body_digest(body: str) -> str:
+    """A short digest of an issue body, to tell later whether it was rewritten."""
+    return hashlib.sha256(body.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def _no_body(_external_id: str) -> str:
+    return ""
+
+
+def relieved_record(run: FailingSplit, waiting: Sequence[str], body: str = "") -> dict[str, object]:
+    """The ``flow.relieved`` payload for one held issue, with a digest of its ``body`` when known."""
+    evidence: dict[str, object] = {"kind": "split", "failures": run.failures, "error": run.error}
+    if body:
+        evidence["body"] = body_digest(body)
     return {
         "spell": {"blocker": run.external_id, "waiting": len(waiting)},
         "rule": RULE,
         "item": run.external_id,
         "frees": list(waiting),
-        "evidence": {"kind": "split", "failures": run.failures, "error": run.error},
+        "evidence": evidence,
     }
 
 
@@ -114,6 +129,8 @@ class HoldFailingSplit:
     hold: Callable[[str, str], None]
     emit: Callable[[str, dict[str, object]], None]
     limit: int = FAILURES_IN_A_ROW
+    #: The issue's current body, so the record can tell a later rewrite (issue #3688).
+    body_of: Callable[[str], str] = _no_body
 
     def step(self) -> list[str]:
         """Hold what is due this pass, and return the issues held."""
@@ -133,7 +150,7 @@ class HoldFailingSplit:
         except (RuntimeError, OSError, ValueError) as error:  # a failed hold must not stop the loop
             self.emit("backlog.groom_hold_failed", {"external_id": run.external_id, "error": str(error)})
             return False
-        self.emit("flow.relieved", relieved_record(run, others))
+        self.emit("flow.relieved", relieved_record(run, others, self.body_of(run.external_id)))
         return True
 
 
@@ -144,5 +161,6 @@ __all__ = [
     "RULE",
     "FailingSplit",
     "HoldFailingSplit",
+    "body_digest",
     "failing_splits",
 ]
