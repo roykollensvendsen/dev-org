@@ -20,6 +20,16 @@ from pathlib import Path
 
 from dev_org.gateway.migration import WORK_V1
 
+#: The local states that count as a closed issue, in lower case.
+_CLOSED = frozenset({"done", "closed"})
+
+
+def _milestone_title(milestone: object) -> str:
+    """The title of a stored milestone, kept as a title or as a ``gh`` object."""
+    if isinstance(milestone, dict):
+        return str(milestone.get("title") or "")
+    return str(milestone or "")
+
 
 class LocalBoard:
     """A project's issues stored as one JSON file per issue in a directory.
@@ -119,6 +129,24 @@ class LocalBoardAdapter:
         owned: dict[str, object] = {"external_id": external_id}
         owned.update({k: v for k, v in fields.items() if k in owned_names})
         self.board.save_issue(external_id, owned)
+
+    # -- MilestoneBoard contract (BOARD-R26) -------------------------------
+
+    def milestone_issues(self, title: str) -> list[dict[str, object]]:
+        """Every stored issue whose milestone is ``title``, open and closed.
+
+        A milestone is kept as its title or as ``gh``'s ``{"title": ...}``;
+        an issue in ``Done`` or ``closed`` is closed, every other one open.
+        """
+        return [
+            {
+                "number": int(str(issue["external_id"])),
+                "state": "closed" if str(issue.get("state", "")).lower() in _CLOSED else "open",
+                "state_reason": str(issue.get("state_reason") or ""),
+            }
+            for issue in self.board.list_issues()
+            if _milestone_title(issue.get("milestone")) == title
+        ]
 
     # -- export (section 4: dev-org.work.v1) -------------------------------
 
