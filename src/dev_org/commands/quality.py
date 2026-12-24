@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, quality_backfill, quality_reading
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import delivery_effect as quality_effect
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import jobs as quality_jobs
@@ -310,6 +311,7 @@ def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
         _attach_changes(doc, module_changes(main_commits(checkout), quality_profile.load(checkout)))
     quality_stability.mark_painful(doc)
     doc["deliveries"] = quality_deliveries.recent()
+    doc["delivery_effect"] = quality_effect.recent()
     return doc
 
 
