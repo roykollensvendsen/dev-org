@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import profile as quality_profile
 from dev_org.core.quality.groom import Board, OpenCleanup
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _complex(name: str, n: int, letter: str, **over: Any) -> dict[str, Any]:
@@ -92,8 +95,17 @@ def test_at_most_the_limit_of_cleanup_issues_is_open() -> None:
 
 
 def test_the_limit_is_a_profile_setting() -> None:
-    assert quality_profile.CLEAN.cleanup_limit == 2
-    assert quality_profile.from_table({"cleanup_limit": 4}).cleanup_limit == 4
+    assert quality_profile.CLEAN.cleanup_limit == 4
+    assert quality_profile.from_table({"cleanup_limit": 3}).cleanup_limit == 3
+
+
+def test_the_limit_is_four_unless_the_project_settings_say_otherwise(tmp_path: Path) -> None:
+    assert quality_profile.load(tmp_path).cleanup_limit == 4
+    assert Board(open_issues=[], file=lambda *_: None, close=lambda *_: None).limit == 4
+    settings = tmp_path / quality_profile.SETTINGS_FILE
+    settings.parent.mkdir()
+    settings.write_text("[quality]\ncleanup_limit = 6\n", encoding="utf-8")
+    assert quality_profile.load(tmp_path).cleanup_limit == 6
 
 
 def test_cleanup_is_prio_2_or_prio_1_when_the_bottleneck_is_e() -> None:
