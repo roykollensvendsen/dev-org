@@ -59,6 +59,28 @@ class LockRecords(Protocol):
         ...
 
 
+class NoLockRecords:
+    """The lock records of an unreachable store: none, so nothing is cleared (issue #3847)."""
+
+    def all_tasks(self) -> list[Task]:
+        """Return no task: an unreachable store holds none."""
+        return []
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        """Return no attempt for any task."""
+        del task_id
+        return []
+
+    def get_reservation(self, attempt_id: str) -> Reservation | None:
+        """Return no reservation for any attempt."""
+        del attempt_id
+        return None
+
+    def discard_reservation(self, attempt_id: str) -> None:
+        """Do nothing: there is no reservation to drop."""
+        del attempt_id
+
+
 class StoreLockReconciler(Reconciler):
     """Repair expired time-limited reservations (locks) from the store.
 
@@ -303,6 +325,7 @@ __all__ = [
     "BranchWithoutPrReconciler",
     "EngineWithoutOwnerReconciler",
     "LockRecords",
+    "NoLockRecords",
     "StaleStopMarkerReconciler",
     "StoreLockReconciler",
     "WorktreeWithoutDeliveryReconciler",
