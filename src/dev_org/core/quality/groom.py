@@ -463,6 +463,21 @@ def _close_gone(doc: Mapping[str, Any], board: Board) -> tuple[set[str], list[in
     return still, closed
 
 
+def _module_of(key: str) -> str:
+    """The module a stable key names; empty for the place-holder of an older issue without a key."""
+    measure, _bar, rest = key.partition("|")
+    return rest.partition("|")[0] if measure and rest else ""
+
+
+def _overlaps(finding: Finding, open_keys: set[str]) -> bool:
+    """True when an open cleanup issue already has this finding, or expects files of its module.
+
+    A finding's expected files all lie in its module, so two issues on one
+    module could touch the same files and conflict in two lanes at once.
+    """
+    return finding.key in open_keys or finding.module in {_module_of(k) for k in open_keys}
+
+
 def groom(
     doc: Mapping[str, Any],
     changes: Mapping[str, int],
@@ -472,7 +487,8 @@ def groom(
     """Close the cleanup issues whose finding is gone, then file new ones up to the limit.
 
     A finding is known by its stable key, so one that already has an open
-    issue is never filed again. At most ``board.limit`` cleanup issues are
+    issue is never filed again, nor is one whose module another open issue
+    already expects to change. At most ``board.limit`` cleanup issues are
     open at once, so cleanup cannot crowd out feature work.
     """
     still, closed = _close_gone(doc, board)
@@ -484,7 +500,7 @@ def groom(
     for finding in _to_file(doc, measure, changes, failures):
         if len(still) >= board.limit:
             break
-        if finding.key in still:
+        if _overlaps(finding, still):
             continue
         title, body = issue_text(finding)
         board.file(title, body, prio)
