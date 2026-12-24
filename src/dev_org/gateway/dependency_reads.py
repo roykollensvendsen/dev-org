@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import collections.abc
 
-    from dev_org.gateway.protocol import GhRunner
+    from dev_org.core.adapter_contracts.gateway import GhRunner
 
 #: A pull request's state as GitHub reports it, and the board state it means.
 PULL_REQUEST_STATES = {"MERGED": "completed", "OPEN": "open", "CLOSED": "not_planned"}

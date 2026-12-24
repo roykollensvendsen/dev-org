@@ -32,10 +32,10 @@ from dev_org.attempts.records import (
     _utc_ts,
     load_attempts,
 )
+from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.log import FileLogStore, make_record
-from dev_org.gateway.protocol import BoardAdapter
 
 if TYPE_CHECKING:
     import argparse

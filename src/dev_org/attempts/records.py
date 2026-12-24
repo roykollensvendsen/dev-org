@@ -26,8 +26,8 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     import pathlib
 
+    from dev_org.core.adapter_contracts.board import BoardAdapter
     from dev_org.core.log import FileLogStore, LogRecord
-    from dev_org.gateway.protocol import BoardAdapter
 
 
 class _PrFinder(Protocol):
