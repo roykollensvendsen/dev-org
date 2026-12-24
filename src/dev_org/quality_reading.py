@@ -3,22 +3,24 @@
 ``dev-org quality`` measures through the ``LanguageAdapter`` contract only
 (ADR-DEV-012). Choosing the adapter for a checkout, and the few calls that only
 one language has (the Rust crate's source folder and coverage report, the
-Python job units and sentences), live here in the service layer, so no command
-file imports an adapter. A Rust project (a ``Cargo.toml``, no ``pyproject.toml``
-and no ``src/dev_org``) is measured as Rust, every other checkout as Python.
+Python job units and sentences, the Python measure of one function), live
+here in the service layer, so no command file imports an adapter. A Rust
+project (a ``Cargo.toml``, no ``pyproject.toml`` and no ``src/dev_org``) is
+measured as Rust, every other checkout as Python.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents import quality_python_jobs, quality_rust_coverage
+from dev_org.agents import quality_python, quality_python_jobs, quality_rust_coverage
 from dev_org.agents.move_python import PythonMover
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter, source_dir
 from dev_org.core.cargo_results import is_crate_checkout
 
 if TYPE_CHECKING:
+    import ast
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import LanguageAdapter, Unit
@@ -50,6 +52,16 @@ def mover_for(checkout: Path) -> Mover:
     every other checkout gets :class:`PythonMover`, built on rope.
     """
     return RustAdapter() if is_rust(checkout) else PythonMover()
+
+
+def python_adapter() -> LanguageAdapter:
+    """The Python adapter, for a caller that measures a Python package by name (issue #3693)."""
+    return PythonAdapter()
+
+
+def complexity(func: ast.AST) -> int:
+    """The complexity of one Python function as the quality ratchet counts it (issue #3693)."""
+    return quality_python.complexity(func)
 
 
 def is_rust_adapter(adapter: LanguageAdapter) -> bool:

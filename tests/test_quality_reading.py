@@ -78,6 +78,13 @@ def test_each_checkout_gets_its_own_language_adapter(tmp_path: Path) -> None:
     assert not quality_reading.is_rust_adapter(quality_reading.adapter_for(package))
 
 
+def test_the_door_hands_out_the_python_measure() -> None:
+    """Issue #3693: a caller outside the agents gets the Python adapter and its function measure here."""
+    func = ast.parse("def f(a):\n    if a:\n        return 1\n    return 2\n").body[0]
+    assert isinstance(quality_reading.python_adapter(), PythonAdapter)
+    assert quality_reading.complexity(func) == 2
+
+
 def test_the_language_door_sits_in_the_service_layer() -> None:
     """Issue #3572 AC3: the door's imports of the adapters and the core point down, never up."""
     clean = quality_profile.CLEAN
