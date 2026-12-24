@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
+from dev_org.core.main_watch import TITLE_MARK as RED_MAIN_MARK
 from dev_org.core.slice_parser import (
     parse_slice,
 )
@@ -159,8 +160,9 @@ def _already_offered(board: CommentBoard, external_id: str) -> bool:
 
 
 def _is_epic_or_in_flight(issue: BoardIssue) -> bool:
-    """Whether the issue is an epic, or has a delivery under way."""
-    return "type:epic" in issue.labels or issue.has_open_pr or issue.has_branch
+    """Whether the issue is an epic, has a delivery under way, or is the red-main watch's own (issue #3640)."""
+    held = "type:epic" in issue.labels or issue.has_open_pr or issue.has_branch
+    return held or issue.title.startswith(RED_MAIN_MARK)
 
 
 def propose_a_split(

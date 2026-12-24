@@ -260,6 +260,20 @@ def test_an_issue_already_marked_or_in_flight_is_not_offered():
     assert offered == []
 
 
+def test_the_red_main_issue_is_never_marked_for_a_split():
+    """Issue #3640: a large red-main issue is mended, never held for a split."""
+    red_main = BoardIssue(
+        external_id="23",
+        title="Main is red: checks",
+        labels=frozenset({"type:delivery", "prio:1", "ready"}),
+        body=FOUR_BODY,
+    )
+    board = OfferBoard(red_main)
+    assert large_slice_reasons(title=red_main.title, body=FOUR_BODY)
+    assert flag_split_needs(board, [red_main]) == []
+    assert "needs:split" not in board.rows["23"]["labels"]  # type: ignore[operator]
+
+
 def test_an_issue_the_operator_marked_gets_its_note_and_not_a_second_label():
     marked = BoardIssue(
         external_id="22",
