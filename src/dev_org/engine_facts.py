@@ -26,7 +26,7 @@ from dev_org.agents.engine_settings import (
     place_lane_counts,
     record_engine_attempt,
 )
-from dev_org.agents.groom_proposer import GroomProposer, claude_print
+from dev_org.agents.groom.proposer import GroomProposer, claude_print
 from dev_org.agents.registry import EngineBuild, lookup, names, opencode_adapter
 from dev_org.follow.engine_spend import opencode_spend, oslo_day, read_events
 
