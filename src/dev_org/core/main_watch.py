@@ -135,7 +135,9 @@ def files_point_to(files: Sequence[str], failing_tests: Sequence[str]) -> bool:
     return False
 
 
-def suspect(merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()) -> Merge | None:
+def suspect(
+    merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()
+) -> Merge | None:
     """The newest merge the failing tests point to, or None when none does (issue #3640).
 
     There is no fallback to the newest merge: a merge that touched none of
@@ -150,7 +152,9 @@ def touches_none(merges: Sequence[Merge], failing_tests: Sequence[str], messages
     return suspect(merges, failing_tests, messages) is None
 
 
-def to_revert(merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()) -> Merge | None:
+def to_revert(
+    merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()
+) -> Merge | None:
     """The merge to revert, or None when no merge touches the failing tests."""
     return suspect(merges, failing_tests, messages)
 
@@ -248,7 +252,10 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
         "## Acceptance criteria",
         "",
         "- [ ] 1. The checks on main are green again.",
-        *[f"- [ ] {n}. `{test}` passes." for n, test in enumerate(newest.failing_tests[:_CRITERIA_LIMIT], start=2)],
+        *[
+            f"- [ ] {n}. `{test}` passes."
+            for n, test in enumerate(newest.failing_tests[:_CRITERIA_LIMIT], start=2)
+        ],
         "",
         "## Expected files",
         "",
@@ -267,6 +274,15 @@ def green_note(green: MainRun) -> str:
     return (
         f"Main is green again: {run} at {green.sha[:12]} passed "
         f"({green.finished:%H:%M} UTC). The watch closes its own issue."
+    )
+
+
+def revert_closed_note(green: MainRun) -> str:
+    """The comment that closes a watch revert once main is green without it (issue #3640)."""
+    run = f"run {green.run_id}" if green.run_id else "the run"
+    return (
+        f"Main is green again: {run} at {green.sha[:12]} passed "
+        f"({green.finished:%H:%M} UTC), so this revert is no longer needed. The watch closes it."
     )
 
 

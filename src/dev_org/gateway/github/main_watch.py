@@ -140,6 +140,18 @@ class GitHubMainWatchMixin:
             body={"state": "closed", "state_reason": "completed"},
         )
 
+    def close_revert_prs(self, *, comment: str) -> list[str]:
+        """Comment on every open revert the watch opened, naming the green run, and close it."""
+        closed: list[str] = []
+        for pr in self._api_list("GET", f"/repos/{self.repo}/pulls?state=open&per_page=100"):
+            if not str(pr.get("title") or "").startswith(REVERT_MARK):
+                continue
+            number = str(pr["number"])
+            self._api("POST", f"/repos/{self.repo}/issues/{number}/comments", body={"body": comment})
+            self._api("PATCH", f"/repos/{self.repo}/pulls/{number}", body={"state": "closed"})
+            closed.append(number)
+        return closed
+
     def open_revert_pr(self, *, merge: Merge, reason: str) -> str:
         """Open GitHub's revert pull request for one merge; return its number."""
         node = str(self._api("GET", f"/repos/{self.repo}/pulls/{merge.number}")["node_id"])
