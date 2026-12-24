@@ -5,7 +5,9 @@ functions.
 
 The names the composition edge (the command line, `dev_org.service`) imports
 to talk to GitHub: `GitHubAdapter`, which carries the board, pull request
-and merge operations of the `dev_org.gateway:gateway@1` protocols;
+and merge operations of the `dev_org.gateway:gateway@1` protocols, which
+the core defines in `dev_org.core.adapter_contracts.gateway` and
+`dev_org.core.adapter_contracts.board` (ADR-DEV-043);
 `export_work_v1`, which shapes GitHub issues into the `dev-org.work.v1`
 export; and `rebase_taking_main`, the conflict repair's rebase.
 

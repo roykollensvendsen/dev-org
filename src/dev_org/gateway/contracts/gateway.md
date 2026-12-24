@@ -3,8 +3,11 @@
 Provided by `dev_org.gateway` (MOD-R9). Form: a Python protocol.
 
 What the core may ask of the board and the code host, never how GitHub or
-Redmine answers. It is carried by `dev_org.gateway.protocol`: `Gateway`,
-`BoardAdapter`, `GitPrAdapter`, `PartialReleaseAdapter` and `MergeAdapter`.
+Redmine answers. The core defines it (ADR-DEV-043, issues #3776 and #3785):
+`Gateway`, `GitPrAdapter`, `PartialReleaseAdapter` and `MergeAdapter` live in
+`dev_org.core.adapter_contracts.gateway`, and `BoardAdapter` in
+`dev_org.core.adapter_contracts.board`. The gateway's own files read them
+from there. `dev_org.gateway.protocol` only re-exports them for one release.
 The scenario run reads one issue through `CaseObservation` and `CaseWatch`
 (issue #2159). Adding them raised the minor version to 1.1; nothing a consumer
 relied on changed. The core now defines both in
