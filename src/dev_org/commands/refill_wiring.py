@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import groom_proposer
-from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.commands.quality import documents_of
 from dev_org.core.backlog_refill import DraftMend
@@ -21,6 +20,7 @@ from dev_org.core.board import closed_by_body, lane_files
 from dev_org.core.decision_hold import read_statuses
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import measure as quality
+from dev_org.core.refill_hotspots import Hotspot
 
 if TYPE_CHECKING:
     from collections.abc import Callable

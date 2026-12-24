@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import json
 
-from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep, remaining_modules
 from dev_org.commands.refill_wiring import hotspots_of, refilling
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, free_ready
 from dev_org.core.board import BoardIssue, select
+from dev_org.core.refill_hotspots import Hotspot
 
 MODULE_MAP = """| Module | Folder | Responsibility | May use | Tests |
 |---|---|---|---|---|

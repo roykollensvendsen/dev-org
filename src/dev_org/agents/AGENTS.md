@@ -38,7 +38,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `trajrl_adapter.py`: drives a sealed TrajRL machine through dev-org's pinned program.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
 - `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
-- `refill_source.py`, `refill_hotspots.py`: new slices an engine drafts; cleanups from the hotspot list.
+- `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
 - `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
 - `quality_rust_functions.py`: each Rust function's length, branches and arguments, read from its text.
 - `quality_rust.py`, `quality_rust_imports.py`, `quality_rust_coverage.py`: the same facts about a Rust crate: its functions, types and `use` imports; a file's crate imports as dotted module names; its test coverage from the `cargo llvm-cov` report.
