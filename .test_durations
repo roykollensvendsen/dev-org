@@ -17,7 +17,6 @@
     "src/dev_org/tui/tests/test_quality_matches_demo.py::test_every_accepted_difference_names_its_acceptance_and_reason": 0.0116480877622962,
     "src/dev_org/tui/tests/test_quality_matches_demo.py::test_every_demo_view_is_compared_or_listed_as_not_built": 0.019914064090698957,
     "src/dev_org/tui/tests/test_quality_matches_demo.py::test_the_real_quality_view_reads_the_same_as_the_demo[summary]": 7.718577166087925,
-    "src/dev_org/tui/tests/test_quality_matches_demo.py::test_the_sublevels_have_the_drafts_cells_colours_and_help": 0.024628140032291412,
     "src/dev_org/tui/tests/test_quality_matches_demo.py::test_the_sublevels_screenshot_reads_as_the_approved_drafts": 2.6813578819856048,
     "src/dev_org/tui/tests/test_real_view_fields.py::test_no_screen_reads_a_field_the_real_world_never_sets": 1.1017824276350439,
     "src/dev_org/tui/tests/test_real_view_fields.py::test_the_demo_only_fields_are_found": 0.10583316488191485,
@@ -7791,5 +7790,9 @@
     "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[cloud]": 0.031,
     "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[laptop]": 0.021,
     "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[trajrl]": 0.02,
-    "tests/test_local_tests.py::test_a_new_view_test_runs_the_guard_on_its_recorded_time": 0.05
+    "tests/test_local_tests.py::test_a_new_view_test_runs_the_guard_on_its_recorded_time": 0.05,
+    "src/dev_org/tui/tests/test_quality_matches_demo.py::test_the_sublevels_view_draws_mains_own_sub_levels": 1.8038744367659092,
+    "src/dev_org/tui/tests/test_quality_matches_demo.py::test_the_sublevels_view_matches_the_demo": 0.013320517726242542,
+    "src/dev_org/tui/tests/test_tui_quality_layers.py::test_the_sublevels_view_answers_each_key_within_100_ms[draft]": 2.981032181996852,
+    "src/dev_org/tui/tests/test_tui_quality_layers.py::test_the_sublevels_view_answers_each_key_within_100_ms[main]": 3.213010282255709
 }
