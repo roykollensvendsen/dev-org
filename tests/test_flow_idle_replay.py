@@ -32,6 +32,7 @@ import pytest
 from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.stall.idle import IdleWatch
 from dev_org.core.stall.idle_lesson import file_idle_lesson
+from dev_org.core.stall.idle_relief import RULES
 
 SPELLS = Path(__file__).parent / "data" / "idle_spells"
 
@@ -168,6 +169,13 @@ def test_each_december_idle_spell_is_relieved_without_a_person(name: str) -> Non
     assert relieved[0].get("evidence")
     assert board.filed == []
     assert board.commented == []
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_the_kept_idle_traces_hold_no_relief_a_rule_reads(name: str) -> None:
+    """No excerpt holds a relief event a rule acts on, which is why no replay is relieved yet."""
+    kinds = {str(r["event_type"]) for r in _records(name)}
+    assert not kinds & set(RULES)
 
 
 def test_the_replay_files_a_lesson_for_the_spell_it_names_but_cannot_relieve() -> None:
