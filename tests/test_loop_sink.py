@@ -9,9 +9,28 @@ from __future__ import annotations
 
 import json
 
+from tests.test_architecture_store_contracts import SRC, _line_taking_the_whole_store
+
 from dev_org import cli, settings
+from dev_org.loop_wiring.merge_pass import compose_reconcilers
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
+from dev_org.reconcilers import StoreLockReconciler
 from dev_org.service import read_trace_records
+from dev_org.state.store import InMemoryStore
+
+
+def test_the_merge_pass_and_escalation_take_no_whole_store() -> None:
+    """Both loop steps name only the record contracts they call (issue #3806, epic #2917)."""
+    for name in ("loop_wiring/merge_pass.py", "loop_wiring/escalation.py"):
+        line = _line_taking_the_whole_store((SRC / name).read_text(encoding="utf-8"))
+        assert line is None, f"{name}:{line} takes the whole Store"
+
+
+def test_the_loop_start_clears_locks_from_the_store_the_caller_has() -> None:
+    """The caller still hands in its whole store, and the lock clean-up reads it (issue #3806)."""
+    reconcilers = compose_reconcilers("/nonexistent", InMemoryStore())
+    lock_step = next(step for step in reconcilers if isinstance(step, StoreLockReconciler))
+    assert lock_step.list_leftover() == []  # an empty store leaves no expired lock to clear
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
