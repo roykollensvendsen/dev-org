@@ -11,9 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import scenario_wiring, service
 from dev_org.checkout_staleness import checkout_head
-from dev_org.commands import scenario_wiring
 from dev_org.core.scenario_door import (
     ScenarioError,
     append_run,

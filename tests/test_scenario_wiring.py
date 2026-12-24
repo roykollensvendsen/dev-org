@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING
 
 from tests.test_interfaces_import_no_adapter import adapter_imports
 
-from dev_org import service
+from dev_org import scenario_wiring, service
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
-from dev_org.commands import scenario_wiring
+from dev_org.core.quality import measure
+from dev_org.core.quality import profile as quality_profile
 from dev_org.gateway.scenario_contract import CaseObservation
 
 if TYPE_CHECKING:
@@ -20,7 +22,9 @@ if TYPE_CHECKING:
 
     import pytest
 
-COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
+SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+COMMANDS = SRC / "commands"
+SCENARIO_ADAPTERS = ("dev_org.gateway.scenario_board", "dev_org.gateway.scenario_watch")
 
 SCENARIO = """
 name = "one"
@@ -91,7 +95,30 @@ class IdleLoop:
 def test_the_scenario_commands_import_no_adapter() -> None:
     for name in ("scenario.py", "scenario_run.py"):
         assert adapter_imports(COMMANDS / name) == [], name
-    assert adapter_imports(COMMANDS / "scenario_wiring.py")
+    assert not (COMMANDS / "scenario_wiring.py").exists()
+    assert adapter_imports(SRC / "scenario_wiring.py")
+
+
+def test_no_command_imports_the_scenario_adapters() -> None:
+    """AC1: the building sits in the service layer, and no command names the two adapters."""
+    assert quality_profile.CLEAN.layer_of("scenario_wiring") == "service"
+    found = [
+        f"{path.name}: {name}"
+        for path in sorted(COMMANDS.rglob("*.py"))
+        for name in adapter_imports(path)
+        if name.startswith(SCENARIO_ADAPTERS)
+    ]
+    assert found == []
+
+
+def test_the_measure_lists_no_shortcut_for_the_scenario_commands() -> None:
+    """AC2: ``dev-org quality --json`` counts no shortcut in a scenario command."""
+    doc = measure.measure(SRC, adapter=PythonAdapter())
+    scenario = [m for m in doc["modules"] if m["module"].startswith("commands.scenario")]
+    assert {m["module"] for m in scenario} >= {"commands.scenario", "commands.scenario_run"}
+    assert [line for m in scenario for line in m["shortcut_lines"]] == []
+    wiring = [m for m in doc["modules"] if m["module"] == "scenario_wiring"]
+    assert [m["layer"] for m in wiring] == ["service"]
 
 
 def test_the_commands_take_their_board_and_watch_from_the_wiring() -> None:

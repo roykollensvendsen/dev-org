@@ -80,6 +80,8 @@ _CLEAN_MEMBERS = {
     "steer": "service",
     # Hands the core's housekeeping the hub and engine pieces it needs.
     "workspace_wiring": "service",
+    # Builds the scenario commands' board and case watch (issue #3609).
+    "scenario_wiring": "service",
     "commands": "commands",
     "cli": "commands",
     "cli_shell": "commands",

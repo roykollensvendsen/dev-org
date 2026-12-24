@@ -1,4 +1,7 @@
-"""Build the scenario commands' GitHub side (issue #3552, epic #3322).
+"""Build the scenario commands' GitHub side (issue #3552, issue #3609, epic #3322).
+
+This is a composition root in the service layer, so the commands take the
+board and the watch from here and import no adapter themselves.
 
 The scenario commands drive a test project through made-up issues. They
 know only the scenario contract: a board typed ``ScenarioBoard`` and a case
