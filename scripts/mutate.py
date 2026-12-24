@@ -27,6 +27,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TABLE = ROOT / "scripts/mutations.toml"
@@ -56,35 +57,71 @@ def all_rows() -> list[dict[str, str]]:
     return tomllib.loads(TABLE.read_text()).get("rule", [])
 
 
-def misfiled() -> list[str]:
+def find_lines(table_text: str) -> list[int]:
+    """The line number, counted from 1, of each row's ``find`` in the table."""
+    found, in_rule = [], False
+    for number, line in enumerate(table_text.splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_rule = stripped == "[[rule]]"
+        elif in_rule and re.match(r"find\s*=", stripped):
+            found.append(number)
+            in_rule = False
+    return found
+
+
+def matching_lines(text: str, pattern: str) -> list[tuple[int, str]]:
+    """Every line of ``text`` the pattern matches, as (number from 1, line)."""
+    lines = enumerate(text.splitlines(), start=1)
+    return [(number, line.strip()) for number, line in lines if re.search(pattern, line)]
+
+
+def stray_reason(rule: dict[str, Any], root: pathlib.Path, where: str) -> str | None:
+    """Why one row points at nothing or at too much, or None when it is sound.
+
+    ``where`` is the row's own place, ``scripts/mutations.toml:LINE``, because
+    that is where the fix goes: the source moved, the row did not follow.
+    """
+    path = root / rule["file"]
+    if not path.is_file():
+        return f"{rule['name']}: {where} names {rule['file']}, which does not exist"
+    head = f"{rule['name']}: the find {rule['find']!r} at {where}"
+    try:
+        hits = matching_lines(path.read_text(), rule["find"])
+    except re.error as exc:
+        return f"{head} is not a valid pattern ({exc})"
+    occurrence = rule.get("occurrence", 1)
+    if len(hits) >= occurrence and (len(hits) == 1 or "occurrence" in rule):
+        return None
+    shown = "; ".join(f"line {number}: {line}" for number, line in hits)
+    if not hits:
+        return (
+            f"{head} matches no line in {rule['file']}. Point find at the line that now "
+            f"carries the rule, in the same change that moved it."
+        )
+    if len(hits) < occurrence:
+        return f"{head} matches {len(hits)} lines in {rule['file']}, under occurrence {occurrence} ({shown})"
+    return (
+        f"{head} matches {len(hits)} lines in {rule['file']}, not one ({shown}). "
+        f"Narrow find to the one line that carries the rule."
+    )
+
+
+def misfiled(table: pathlib.Path = TABLE, root: pathlib.Path = ROOT) -> list[str]:
     """Rows whose target no longer sits where the row says it does.
 
-    A row names a file and a line that carries the rule. If the file is gone,
-    or the pattern matches no line in it (at the row's occurrence), the row
-    points at nothing and the mutation would silently do nothing. Those rows
-    are what this returns, as one readable string each.
+    A row names a file and the one line that carries the rule. If the file is
+    gone, or the pattern matches no line in it, the mutation would silently do
+    nothing; if it matches several, it may switch off the wrong one. Each such
+    row comes back as one readable string that names the row's own place in
+    the table, so the reader fixes the row rather than searching the source.
     """
-    astray = []
-    for rule in all_rows():
-        path = ROOT / rule["file"]
-        if not path.is_file():
-            astray.append(f"{rule['name']}: names {rule['file']}, which does not exist")
-            continue
-        occurrence = rule.get("occurrence", 1)
-        seen = 0
-        for line in path.read_text().splitlines():
-            try:
-                matches = re.search(rule["find"], line)
-            except re.error as exc:
-                astray.append(f"{rule['name']}: {rule['find']!r} is not a valid pattern ({exc})")
-                break
-            if matches:
-                seen += 1
-                if seen == occurrence:
-                    break
-        if seen < occurrence:
-            astray.append(f"{rule['name']}: {rule['find']!r} matches no line in {rule['file']}")
-    return astray
+    text = table.read_text()
+    rows = tomllib.loads(text).get("rule", [])
+    name = table.relative_to(root) if table.is_relative_to(root) else table
+    places = [f"{name}:{number}" for number in find_lines(text)]
+    reasons = (stray_reason(rule, root, where) for rule, where in zip(rows, places, strict=False))
+    return [reason for reason in reasons if reason]
 
 
 def line_of(text: str, pattern: str, occurrence: int) -> int:
