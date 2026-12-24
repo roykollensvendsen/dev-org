@@ -511,6 +511,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     ),
     "start": (
         Option(("--once",), "look at the board once, play what is due, and stop", action="store_true"),
+        Option(("--force",), "start the loop even on a hub the checks refuse", action="store_true"),
         _REPO,
         _NODE,
         _MODEL,

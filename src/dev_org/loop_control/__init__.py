@@ -214,21 +214,37 @@ def start_loop(args: argparse.Namespace) -> int:
     that already holds changes nothing (the durable state is already running)
     and exits 0 (DEL-R9). The durable run-state lives in the same state folder
     the looks use, so a later look honors it through the seams of GEN-R44.
+
+    The hub is checked as the loop checks it before an attempt (DEL-R33,
+    issue #3547); ``--force`` starts the loop even on a hub that lacks one.
     """
-    del args
-    missing = hub_checks.first_missing(hub_facts.read())
-    if missing is not None:
-        # A hub that lacks what a delivery needs starts no loop (DEL-R33).
-        fix = missing.fix or "run dev-org doctor"
-        sys.stdout.write(f"dev-org start: the hub lacks {hub_checks.refusal_reason(missing)}\n  {fix}\n")
-        return 1
     state, since = _loop_run_state()
+    if not getattr(args, "force", False) and _refused_start(state):
+        return 1
     if state == "running" and since is not None:
         print("dev-org start: the loop is already running")  # noqa: T201
         return 0
     _set_loop_run_state("running")
     print("dev-org start: the loop is running")  # noqa: T201
     return 0
+
+
+#: The command that starts the loop on a hub the checks refuse (issue #3547).
+START_ANYWAY = "dev-org start --force"
+
+
+def _refused_start(state: str) -> bool:
+    """Say on one line why ``start`` refuses, if it does; the run state is left as it was."""
+    missing = hub_checks.first_missing_for_the_loop(hub_facts.read())
+    if missing is None:
+        return False
+    fix = missing.fix or "run dev-org doctor"
+    reason = hub_checks.refusal_reason(missing)
+    sys.stdout.write(
+        f"dev-org start: the loop stays {state}: the hub lacks {reason}; {fix}; "
+        f"to start it anyway: {START_ANYWAY}\n"
+    )
+    return True
 
 
 def stop_loop(args: argparse.Namespace) -> int:
