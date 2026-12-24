@@ -9,10 +9,14 @@ and that the command is registered in the CLI.
 
 from __future__ import annotations
 
+import pathlib
+
 from dev_org import cli, cli_shell
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.completion import COMMAND_OPTIONS
 from dev_org.core import audit
 from dev_org.core.board import BoardIssue
+from dev_org.core.quality import measure as quality
 from dev_org.core.slice_parser import parse_body
 from dev_org.gateway.local import LocalBoard
 
@@ -506,6 +510,23 @@ class TestCommandLocalBoard:
         cli.main(["audit", "--repo", f"local:{tmp_path}"])
         after = LocalBoard(tmp_path).list_issues()
         assert before == after  # a read-only pass writes nothing
+
+
+_SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+_BOARD_COMMANDS = ("commands/audit.py", "commands/stop_issue.py", "commands/stop_issue_wiring.py")
+
+
+def test_the_audit_and_stop_commands_count_no_shortcut_to_the_gateway(tmp_path: pathlib.Path) -> None:
+    """The quality measure lists no gateway shortcut for audit or stop (issue #3530)."""
+    root = tmp_path / "dev_org"
+    copied = ("__init__.py", "workspace_wiring.py", "commands/__init__.py", *_BOARD_COMMANDS)
+    stubs = ("gateway/__init__.py", "gateway/board_dir.py", "gateway/clock.py")
+    for name in (*copied, *stubs):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text((_SRC / name).read_text() if name in copied else "")
+    modules = {m["module"]: m for m in quality.measure(root, None, adapter=PythonAdapter())["modules"]}
+    for name in _BOARD_COMMANDS:
+        assert modules[name.removesuffix(".py").replace("/", ".")]["shortcut_lines"] == []
 
 
 def _subparser(parser, name):
