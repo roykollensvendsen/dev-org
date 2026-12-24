@@ -18,6 +18,7 @@ uses = [
     "dev_org.core.maintainers",
     "dev_org.core.review_retry",
     "dev_org.core.unpicked_reason",
+    "dev_org.core.waiting_blockers",
 ]
 
 # Who looks after the board loop: read by dev-org who and the delivery brief.

@@ -71,6 +71,7 @@ from dev_org.core.loop_cycle import (
     guarded_cycle,
     sleep_with_tick,
 )
+from dev_org.core.waiting_blockers import no_eligible_payload
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
@@ -389,7 +390,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             return None
         if chosen is None:
             self._write_idle(candidates)
-            self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
+            self._emit("loop.no_eligible", no_eligible_payload(candidates))
             return None
         number, files = self._record_pick(chosen)
         try:
@@ -589,7 +590,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             return 0
         if chosen is None:
             self._write_idle(candidates)
-            self._emit("loop.no_eligible", {"open": [i.external_id for i in candidates]})
+            self._emit("loop.no_eligible", no_eligible_payload(candidates))
             self._empty_look = candidates  # the upkeep grooms the backlog from it
             return 0
         places = None if self.places is None else self.places()  # measured before each pick (issue #352)
