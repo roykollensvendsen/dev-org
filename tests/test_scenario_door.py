@@ -11,7 +11,7 @@ from tests.test_interfaces_import_no_adapter import adapter_imports
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
-from dev_org.gateway.scenario_contract import CaseObservation
+from dev_org.core.adapter_contracts.scenario import CaseObservation
 
 if TYPE_CHECKING:
     import pathlib
