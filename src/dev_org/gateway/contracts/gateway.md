@@ -7,7 +7,10 @@ Redmine answers. It is carried by `dev_org.gateway.protocol`: `Gateway`,
 `BoardAdapter`, `GitPrAdapter`, `PartialReleaseAdapter` and `MergeAdapter`.
 The scenario run reads one issue through `dev_org.gateway.scenario_contract`:
 `CaseObservation` and `CaseWatch` (issue #2159). Adding that module raised the
-minor version to 1.1; nothing a consumer relied on changed.
+minor version to 1.1; nothing a consumer relied on changed. The core now
+defines both in `dev_org.core.adapter_contracts.scenario` (ADR-DEV-043, issue
+#3325), and `dev_org.gateway.scenario_contract` only re-exports them until its
+last reader has moved. The names and what they promise are unchanged.
 
 The loop's board reads (issue #2338) use three more names: the file-based
 board `dev_org.gateway.local.LocalBoard` with its adapter
