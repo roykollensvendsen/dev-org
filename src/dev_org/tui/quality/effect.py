@@ -25,6 +25,8 @@ EFFECTS = (
 )
 #: The name column's width, so the weeks line up under each other.
 NAME = 28
+#: One week's column: wide enough for "100% (9999 deliveries)" and a gap before the next week.
+WEEK = 25
 #: What a week without any delivery shows.
 NO_DATA = "-"
 
@@ -56,5 +58,5 @@ def lines(doc: dict[str, Any]) -> Text:
         out.append(f"\n  {name:<{NAME}}")
         for week_key, label in WEEKS:
             out.append(f"{label} ", style="dim")
-            out.append(f"{week(key, (block.get(week_key) or {}).get(key)):<20}")
+            out.append(f"{week(key, (block.get(week_key) or {}).get(key)):<{WEEK}}")
     return out

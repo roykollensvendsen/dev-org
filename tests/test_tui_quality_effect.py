@@ -89,3 +89,13 @@ def test_a_week_without_deliveries_shows_no_data_never_zero() -> None:
 
 def test_a_document_without_the_block_draws_no_effect_lines() -> None:
     assert not effect.lines({"system": {}}).plain
+
+
+def test_a_wide_week_still_leaves_a_gap_before_the_next() -> None:
+    wide = {"value": 1, "deliveries": 9999}
+    block = {week: {"first_ci_red_share": wide} for week, _ in effect.WEEKS}
+    drawn = effect.lines({"delivery_effect": block}).plain
+    line = _line(drawn.splitlines(), "first CI red")
+    gap = line.split("deliveries)", 1)[1].split("last week", 1)[0]
+    assert len(gap) >= 2
+    assert not gap.strip()
