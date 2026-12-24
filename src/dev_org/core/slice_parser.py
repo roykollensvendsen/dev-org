@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from dev_org.core.demo_marks import demo_faults
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.core.wiring_place import wiring_faults
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -580,8 +581,8 @@ def parse_issue(
     read, found = _read_body(body)
     notes = _notes(title, read, criteria_ok="no_criteria" not in found)
     faults = found | _label_faults(labels) | _board_faults(read, **board)
-    demo = demo_faults(body, read.expected_files, held=_held(labels))
-    view = tuple(Fault(code, words) for code, words in demo.items())
+    extra = demo_faults(body, read.expected_files, held=_held(labels)) | wiring_faults(read.expected_files)
+    view = tuple(Fault(code, words) for code, words in extra.items())
     return replace(read, faults=_in_order(faults) + view, notes=_in_order(notes))
 
 
@@ -590,7 +591,7 @@ def parse_issue(
 #: the epic and dependency checks need the board, so a body checked alone
 #: never guesses them. ``issue-check --file`` keeps exactly this set (GH-566).
 BODY_FAULT_CODES = frozenset(
-    {"twice", "no_why", "no_criteria", "no_files", "bad_file", "no_depends", "no_demo"}
+    {"twice", "no_why", "no_criteria", "no_files", "bad_file", "no_depends", "no_demo", "misplaced_wiring"}
 )
 
 
