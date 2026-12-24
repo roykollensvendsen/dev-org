@@ -46,6 +46,17 @@ def test_the_core_never_imports_the_runtime_places() -> None:
     assert importers == []
 
 
+def test_both_leftover_core_imports_are_recorded_and_gone() -> None:
+    record = CORE.parents[2] / "decisions" / "ADR-DEV-043-core-owns-adapter-contracts.md"
+    text = record.read_text(encoding="utf-8")
+    assert "| `runtime/places.py` | `core/limits.py` |" in text
+    assert "| `gateway/service.py` | `core/handover.py` |" in text
+
+    handover = (CORE / "handover.py").read_text(encoding="utf-8")
+    assert "dev_org.gateway.service" not in handover
+    assert not _imports_old_path((CORE / "limits.py").read_text(encoding="utf-8"))
+
+
 def test_the_old_places_path_passes_on_the_core_s_objects() -> None:
     assert old_places.Limits is core_places.Limits
     assert old_places.LimitsError is core_places.LimitsError
