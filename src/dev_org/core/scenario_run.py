@@ -10,9 +10,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.adapter_contracts.scenario import PENDING, CaseObservation, CaseWatch
 from dev_org.core.comments import FAULT_WORDS, SPLIT, STOPPED, comment_kind, newest_not_a_slice_codes
 from dev_org.core.scenario import reset
-from dev_org.gateway.scenario_contract import PENDING, CaseObservation, CaseWatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

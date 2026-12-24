@@ -37,7 +37,7 @@ contracts in `protocol.py` and never learns which service answers.
 
 ## Files both kinds share
 
-- `protocol.py`, `scenario_contract.py`: the contracts, promised in `contracts/gateway.md`.
+- `protocol.py`, `scenario_contract.py`: the contracts, promised in `contracts/gateway.md`; the second only re-exports `core/adapter_contracts/scenario.py`.
 - `service.py`: `GatewayService`, which asks the policy before it acts.
 - `migration.py`: moves issues between boards, with a preview first.
 - `__init__.py`, `board_read/__init__.py`: the folders' public names, if any.
