@@ -60,7 +60,12 @@ from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import tmux as loop_tmux
-from dev_org.loop_wiring.flow_watch import rework_relief, split_lift_watch, stale_quality_watch
+from dev_org.loop_wiring.flow_watch import (
+    relief_hold_watch,
+    rework_relief,
+    split_lift_watch,
+    stale_quality_watch,
+)
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -420,6 +425,8 @@ def _blockage_check(
     if fetch is not None:
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
+    # An idle spell's top blocker that fails the same way is held, so grooming moves on (issue #3855).
+    check = flow_rate.watched(check, relief_hold_watch(trace, lambda: _groom_board(repo), on_event))
     # A quality history behind main's merges is named with its fix (issue #3748).
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
     return flow_rate.watched(
