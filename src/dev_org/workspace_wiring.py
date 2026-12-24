@@ -15,8 +15,8 @@ import shutil
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo
-from dev_org.agents.protocol import OWNER_ENV
 from dev_org.core import workspace
+from dev_org.core.adapter_contracts.engine import OWNER_ENV
 from dev_org.core.board_states import BoardWriteError
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
