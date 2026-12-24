@@ -25,7 +25,7 @@ import pytest
 from dev_org import cli, loop_control, service
 from dev_org.attempts import records
 from dev_org.cli_shell import CliError, Code
-from dev_org.commands import stop_issue
+from dev_org.commands import stop_issue, stop_issue_wiring
 from dev_org.core.board import BoardIssue
 
 if TYPE_CHECKING:
@@ -183,7 +183,7 @@ def test_stop_issue_with_no_running_attempt_refuses(
     assert "#17 has no attempt running" in out
     # The refusal is a ``wrong_state`` error (CLI-R37), by its ``code``.
     with pytest.raises(CliError) as caught:
-        stop_issue.stop_issue(type("A", (), {"issue": "17"})(), number=17)
+        stop_issue_wiring.stop_issue(type("A", (), {"issue": "17"})(), number=17)
     assert caught.value.code == Code.WRONG_STATE
     assert "next:" in out
     assert "dev-org show 17" in out

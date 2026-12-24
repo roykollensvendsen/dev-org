@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from dev_org import cli
-from dev_org.commands import stop_issue
+from dev_org.commands import stop_issue, stop_issue_wiring
 
 if TYPE_CHECKING:
     import pathlib
@@ -37,7 +37,7 @@ def _store(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> dict[str,
     monkeypatch.setattr(stop_issue, "load_attempts", lambda _place: attempts)
     monkeypatch.setattr(stop_issue, "_save_attempts", lambda _place, data: saved.append(data))
     monkeypatch.setattr(stop_issue, "FileLogStore", _FakeLog)
-    monkeypatch.delenv(stop_issue.BOARD_DIR_ENV, raising=False)
+    monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
     _FakeLog.appended = []
     return attempts
 
