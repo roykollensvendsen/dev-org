@@ -22,7 +22,7 @@ from dev_org import cli, hub_facts, service, settings
 from dev_org.agents import sandbox_room, trajrl_adapter
 from dev_org.agents.sandbox_engine import RoomFiles
 from dev_org.attempts import trajrl_place
-from dev_org.commands import stop_issue
+from dev_org.commands import deliver_guard
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.providers.sandbox_io import FakeSandbox
@@ -344,7 +344,7 @@ def _name_balance(rig: _Rig, balance: float, burn: float = 0) -> None:
 
 def _dry_run(monkeypatch: pytest.MonkeyPatch, *words: str) -> int:
     """The command as a person types it, on a clear issue and a hub that holds everything."""
-    monkeypatch.setattr(stop_issue, "guard_deliverable", lambda *_, **__: None)
+    monkeypatch.setattr(deliver_guard, "guard_deliverable", lambda *_, **__: None)
     monkeypatch.setattr(hub_facts, "refused_attempt", lambda *_, **__: None)
     return cli.main(["deliver", "349", "--dry-run", "--place", "trajrl", "--repo", "owner/repo", *words])
 

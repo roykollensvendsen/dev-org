@@ -1,9 +1,12 @@
-"""Stopping one issue's attempt, and the deliver checks that start it again (CLI-R37).
+"""Stopping one issue's attempt, and taking the stop off it again (CLI-R37).
 
 ``dev-org stop <issue>`` ends that issue's running attempt and keeps its
-work; ``dev-org deliver <issue>`` checks the issue may be delivered and takes
-the ``stopped`` hold off it. These moved here from the entry service, which
-grew past the size the Quality view counts (issue #2170).
+work; ``dev-org deliver <issue>`` takes the ``stopped`` hold off it. These
+moved here from the entry service, which grew past the size the Quality view
+counts (issue #2170). The board and the clock come from
+:mod:`dev_org.commands.stop_issue_wiring`, and the deliver checks live in
+:mod:`dev_org.commands.deliver_guard`, so a stop loads no gateway module
+(issue #3549).
 """
 
 from __future__ import annotations
@@ -13,9 +16,8 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell
 from dev_org.attempts.records import _duration_s, _save_attempts, _seam_state_dir, load_attempts
-from dev_org.core.board import wait_reasons
 from dev_org.core.board_states import BoardWriteError
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
 
@@ -153,34 +155,3 @@ def end_attempt_stopped(
     _say(f"  needs you: stopped by you at {now:%H:%M}")
     _say(f"  next: dev-org deliver {number}")
     return 0
-
-
-def guard_deliverable(number: int, *, repo: str) -> None:
-    """The DEL-R33 issue checks a ``dev-org deliver`` makes before any start.
-
-    ``dev-org deliver <issue>`` answers within five seconds because these
-    checks come first (CLI-R27): the board is read, and an issue that is not
-    clear to deliver is refused with the reason, so nothing starts — no
-    lease, no engine session — and the operator is told which command fits
-    the state instead (CLI-R28). ``wait_reasons`` names every gate at once
-    (a slice not ready, an open dependency, a missing expected-files body),
-    so the operator sees the whole reason, not one guess. The hub's own
-    checks (doctor rows, a node that answers) stay in the service's delivery.
-    """
-    issues = service._fetch_open_issues(repo)
-    target = next((issue for issue in issues if issue.external_id == str(number)), None)
-    if target is None:
-        message = f"#{number} is not on the board"
-        raise cli_shell.no_such_issue(
-            message,
-            why="a delivery starts an issue on this board, and this number is not open here",
-            next_step="dev-org status",
-        )
-    reasons = wait_reasons(target, peers=issues)
-    if reasons:
-        refused = f"#{number} was refused: {reasons[0]}"
-        raise cli_shell.wrong_state(
-            refused,
-            why="the checks of DEL-R33 must pass before an attempt starts",
-            next_step=f"dev-org show {number}",
-        )
