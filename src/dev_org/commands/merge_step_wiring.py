@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import quality_refresh
 from dev_org.commands import workspace_round
-from dev_org.core.delivery import default_workspace
+from dev_org.core.delivery_door import default_workspace
 from dev_org.loop_wiring import merge_step as _merge_step
 from dev_org.loop_wiring.merge_step import branch_update_on
 

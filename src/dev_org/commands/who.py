@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, hub_repo
 from dev_org.commands import ready_check
 from dev_org.core import maintainers
-from dev_org.core.delivery import DeliveryError
+from dev_org.core.delivery_door import DeliveryError
 from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:

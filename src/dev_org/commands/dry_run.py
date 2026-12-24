@@ -19,7 +19,7 @@ from dev_org.attempts import trajrl_checks
 from dev_org.cli_shell import CliError, Exit, result, unreachable
 from dev_org.commands import deliver_guard
 from dev_org.core import hub_checks
-from dev_org.core.delivery import DeliveryError
+from dev_org.core.delivery_door import DeliveryError
 
 if TYPE_CHECKING:
     import argparse
