@@ -65,7 +65,8 @@ CONCRETE_MODULES = (
 )
 #: The adapter protocol modules the core may still import (rule 2). Each one
 #: leaves this list when it moves into ``core/adapter_contracts/`` (ADR-DEV-043).
-PROTOCOL_MODULES = ("dev_org.gateway.protocol",)
+#: ``dev_org.gateway.protocol`` left with the conflict hand-off (issue #3691).
+PROTOCOL_MODULES: tuple[str, ...] = ()
 
 
 def _imports(path: pathlib.Path) -> list[str]:
@@ -121,6 +122,30 @@ def test_core_imports_only_adapter_protocols_never_concretes():
     assert not offenders, "core/ may import adapter protocols only, never concrete adapters: " + ", ".join(
         offenders
     )
+
+
+def test_the_core_imports_no_gateway_module() -> None:
+    """No core file names the gateway layer, not even its protocols (epic #3322, issue #3691).
+
+    The core owns the contracts its adapters fulfil in ``core/adapter_contracts/``
+    (ADR-DEV-043), so an import of ``dev_org.gateway`` from core/ points the wrong way.
+    """
+    offenders: list[str] = []
+    for path in sorted(CORE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        offenders.extend(f"{path.relative_to(CORE)}: {name}" for name in _gateway_imports(tree))
+    assert not offenders, "core/ imports the gateway layer: " + ", ".join(offenders)
+
+
+def _gateway_imports(tree: ast.AST) -> list[str]:
+    """Every module an import in ``tree`` names that is the gateway layer or a part of it."""
+    named: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            named.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            named.append(node.module)
+    return [name for name in named if name.split(".")[:2] == ["dev_org", "gateway"]]
 
 
 def test_core_modules_do_not_touch_the_engine_s_own_store():
