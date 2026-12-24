@@ -78,9 +78,27 @@ def test_an_empty_hotspot_source_says_why_it_gave_none() -> None:
 
 
 def _imported_modules(path: Path) -> list[str]:
-    """Every module a source file imports, as its dotted name."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    """Every module a source file imports, as its dotted name.
+
+    A file another parallel worker deleted after the folder was listed has no
+    imports (issue #3803): it is gone, so it cannot hold the import looked for.
+    """
+    try:
+        source = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    tree = ast.parse(source)
     return [name for node in ast.walk(tree) for name in _names_of(node)]
+
+
+def test_a_file_that_vanished_while_listed_holds_no_imports(tmp_path: Path) -> None:
+    """Issue #3803: a file deleted by another worker after the listing cannot fail the scan."""
+    gone = tmp_path / "_deleted_by_another_worker.py"
+    gone.write_text("from dev_org.agents import refill_hotspots\n", encoding="utf-8")
+    listed = list(tmp_path.glob("*.py"))
+    gone.unlink()
+    assert listed == [gone]
+    assert _imported_modules(gone) == []
 
 
 def _names_of(node: ast.AST) -> list[str]:
