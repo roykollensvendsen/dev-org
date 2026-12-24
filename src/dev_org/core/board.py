@@ -85,6 +85,8 @@ class BoardIssue:
     edited_by_other: bool = False
     #: Expert file a criterion names -> its line count on main (issue #2525).
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
+    #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
+    continues_own_pr: bool = False
 
 
 #: The state of a ``## Depends on`` number that neither the open nor the
@@ -336,7 +338,7 @@ def _has_branch(issue: BoardIssue) -> str | None:
 
 def _overlap_reason(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> str | None:
     """Name the open issues that hold a file this one expects to change."""
-    overlapping = overlap_partners(issue, peers)
+    overlapping = _holders(issue, peers)
     if not overlapping:
         return None
     joined = ", ".join(f"#{number}" for number in overlapping)
@@ -668,7 +670,7 @@ def _route_past_holders(
     goes to a holder whose draft can be continued, or to nobody (None) when
     the holder has no live path, so the walk goes on.
     """
-    holding = overlap_partners(issue, board)
+    holding = _holders(issue, board)
     if not holding:
         return issue
     holder = _advanceable_holder(board, holding)
@@ -682,6 +684,14 @@ def _route_past_holders(
     joined = ", ".join(f"#{number}" for number in holding)
     _report(on_skip, issue, f"its expected files are held by {joined}, with no live path to advance")
     return None
+
+
+def _holders(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> list[str]:
+    """The peers holding the issue's files; none for the rework of its own PR (issue #3569).
+
+    PR #3512 went back to its engine red on 23 December, and the ready PR #3390 held a shared file.
+    """
+    return [] if issue.continues_own_pr else overlap_partners(issue, peers)
 
 
 def _advanceable_holder(

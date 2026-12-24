@@ -61,13 +61,15 @@ def with_review(issue: BoardIssue, sent: SentBack) -> BoardIssue:
 
     The pull request is the issue's own draft, which the delivery continues,
     so it no longer counts as a holder that keeps the issue out of the pick.
+    Its files are already its own, so another issue's PR on them never holds it either (issue #3569).
     """
     who = f" by {sent.review.author}" if sent.review.author else ""
     lead = sent.lead or f"PR #{sent.pr} was sent back{who} with this review:"
     note = f"{sent.heading}\n\n{lead}\n\n{sent.review.body}\n"
     body = f"{issue.body.rstrip()}\n\n{note}"
     reworked = for_rework(issue)  # a split holds only a fresh delivery (issue #3541)
-    return replace(reworked, body=body, has_open_pr=False, has_ready_pr=False, has_branch=False)
+    freed = replace(reworked, has_open_pr=False, has_ready_pr=False, has_branch=False)
+    return replace(freed, body=body, continues_own_pr=True)
 
 
 @dataclass
