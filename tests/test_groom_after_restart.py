@@ -58,7 +58,7 @@ def test_a_draining_loop_s_lanes_do_not_keep_the_groom_silent() -> None:
     kinds = [kind for kind, _ in events]
     assert "loop.no_eligible" in kinds
     assert ("backlog.groom_skipped", {"reason": NO_LANE}) not in events
-    assert proposals == ["3602"]
+    assert proposals[0] == "3602"  # each further idle lane grooms one more (issue #3673)
 
 
 def test_replaying_the_morning_of_24_december_gives_a_groom_proposal() -> None:

@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.board import BoardIssue
 
-__all__ = ["NOTHING_TO_GROOM", "NO_LANE", "NO_STEP", "Propose", "groom_after_empty_look"]
+__all__ = ["NOTHING_TO_GROOM", "NO_LANE", "NO_STEP", "Propose", "groom_after_empty_look", "groom_free_lanes"]
 
 NO_STEP = "no groom step is wired into the loop"
 NO_LANE = "no lane is free"
@@ -55,10 +55,26 @@ def groom_after_empty_look(
     if reason or propose is None:
         emit("backlog.groom_skipped", {"reason": reason or NO_STEP})
         return None
-    # The caller's step may also carry a standing proposal out (issue #2147),
-    # and count failed proposals to hand an issue to a person (issue #3534).
-    apply = getattr(propose, "apply", None)
-    return serve_groom_needs(candidates, propose, emit, apply, getattr(propose, "failures", None))
+    return serve_groom_needs(candidates, propose, emit)
+
+
+def groom_free_lanes(
+    candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit, *, lanes: int
+) -> list[GroomNeed]:
+    """Groom one issue per free lane, not one a round (issue #3673).
+
+    The first lane journals why it did not groom, as before; each further
+    lane takes the next need the round has not served yet.
+    """
+    first = groom_after_empty_look(candidates, propose, emit, lane_free=True)
+    served = [] if first is None else [first]
+    while propose is not None and served and len(served) < lanes:
+        done = frozenset(need.issue.external_id for need in served)
+        need = serve_groom_needs(candidates, propose, emit, served=done)
+        if need is None:
+            break
+        served.append(need)
+    return served
 
 
 def _why_not(candidates: Sequence[BoardIssue], propose: Propose | None, *, lane_free: bool) -> str:
