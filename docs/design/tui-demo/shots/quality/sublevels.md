@@ -28,3 +28,26 @@ same order, and each cell's text and colour. The test
    lists only `?`, `r` and `q`.
 
 None of these is in the table, so none needs an entry in `ACCEPTED`.
+
+## On main's own numbers, 25 December 2026
+
+[real/sublevels-main.svg](real/sublevels-main.svg) is the real view fed
+[sublevels-main.json](sublevels-main.json): the sub-levels that
+`dev-org quality --json` measured on main on 25 December. There, core has 166
+modules in 11 levels, commands 102 in 8, and service 26 in 8. That makes 30
+rows. The 44-line screen holds the first 29, and the last service row is one
+scroll away. `test_the_sublevels_view_draws_mains_own_sub_levels` holds this.
+
+## Each key's time (TUI-17: at most 100 ms)
+
+`test_the_sublevels_view_answers_each_key_within_100_ms` presses these keys
+on both documents. The figures are the processor time of the best of its
+rounds, in milliseconds.
+
+| key | draft | main |
+|---|---|---|
+| right, to the view (6 presses) | 19-33 | 23-39 |
+| down, down | 15, 14 | 15, 16 |
+| end, home, up | 14, 13, 12 | 16, 15, 13 |
+| ? and escape | 27, 28 | 31, 32 |
+| left, right | 18, 32 | 20, 40 |
