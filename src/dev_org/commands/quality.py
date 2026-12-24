@@ -273,8 +273,6 @@ def _record(doc: dict[str, Any]) -> None:
 
 def record_in_history(checkout: Path, doc: dict[str, Any]) -> bool:
     """Append ``doc``'s record to ``checkout``'s history unless its commit is there; True when written."""
-    if not doc.get("commit"):
-        return False
     history = _history_of(checkout)
     return quality_history.append(history, history_record(doc, quality_history.read(history)))
 
