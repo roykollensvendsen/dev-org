@@ -1,0 +1,55 @@
+"""Build the outside world of one seamed look (issue #3823, epic #3322).
+
+A seamed look is the one attempt step the loop runs against a board folder,
+a GitHub folder and an engine script instead of the real services. The
+attempt steps know only the shape of its seams (``Seams``); this module is
+the composition root in the service layer that chooses the folder adapters,
+the scripted engine and the clock behind them, so the service imports none.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from dev_org.attempts.finish import advance_checking, finish_attempt
+from dev_org.attempts.steps import Seams, start_once_seamed
+from dev_org.core.delivery import delivery_identity
+from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
+from dev_org.gateway.clock import Clock
+from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
+from dev_org.gateway.github_dir import GitHubDirAdapter, GitHubDirError
+
+if TYPE_CHECKING:
+    import argparse
+
+    from dev_org.attempts.steps import SeamedLook
+
+__all__ = ["look_seams", "seamed_look"]
+
+
+def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Seams:
+    """The seams of one look: the two folders, the engine script, the clock and the three stop errors."""
+    board = BoardDirAdapter(board_dir, clock)
+    github = GitHubDirAdapter(github_dir, clock)
+
+    def finish(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        finish_attempt(number, state, look, github=github)
+
+    def check(number: str, state: dict[str, Any], look: SeamedLook) -> None:
+        advance_checking(number, state, look, board=board, github=github)
+
+    return Seams(
+        board=board,
+        github=github,
+        engine=ScriptedEngine(script, clock),
+        clock=clock.now,
+        stops=(ScriptError, BoardDirError, GitHubDirError),
+        identity=delivery_identity(),
+        finish=finish,
+        check=check,
+    )
+
+
+def seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, script: str) -> int:
+    """One seamed look with the board folder, the GitHub folder and the engine script."""
+    return start_once_seamed(args, look_seams(Clock(), board_dir, github_dir, script))
