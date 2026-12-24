@@ -18,6 +18,7 @@ from dev_org.commands import iteration_wiring
 from dev_org.completion import bash_script, zsh_script
 from dev_org.core.log import LogRecord
 from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -142,3 +143,23 @@ def test_the_wiring_refuses_a_missing_app_key(tmp_path: Path, monkeypatch: pytes
     monkeypatch.setattr(settings, "read_key", lambda _name: "42")
     with pytest.raises(RuntimeError, match="id or key is missing"):
         iteration_wiring.github_board("owner/project")
+
+
+def test_the_command_reads_its_iteration_from_the_local_board_instead_of_github(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command only knows the board contract, so a local file board serves it as well (issue #3550)."""
+    board = LocalBoard(tmp_path / "board")
+    board.save_issue("11", {"external_id": "11", "state": "Done", "milestone": "Iteration 4"})
+    board.save_issue("12", {"external_id": "12", "state": "Done", "milestone": "Iteration 4"})
+    board.save_issue("13", {"external_id": "13", "state": "Ready", "milestone": "Iteration 5"})
+    monkeypatch.setattr(iteration_wiring, "github_board", lambda _repo: LocalBoardAdapter(board=board))
+    monkeypatch.setattr(iteration_module, "_read_log", lambda: list(_RECORDS))
+    code = cli.main(["iteration", "report", "4", "--repo", "owner/project"])
+    out = capsys.readouterr().out
+    assert code == 0
+    issues = [
+        {"number": 11, "state": "closed", "state_reason": ""},
+        {"number": 12, "state": "closed", "state_reason": ""},
+    ]
+    assert out == iteration_module.report_text(4, issues=issues, records=_RECORDS[:6])
