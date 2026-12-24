@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import jwt
 
+from dev_org.core.branches import merge_json_maps
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
@@ -49,25 +51,52 @@ def _git_in(folder: str, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def rebase_taking_main(folder: str, generated: frozenset[str], base: str = "origin/main") -> None:
+def rebase_taking_main(
+    folder: str,
+    generated: frozenset[str],
+    base: str = "origin/main",
+    merged: frozenset[str] = frozenset(),
+) -> set[str]:
     """Rebase the checked-out branch onto ``base``, taking main's generated files.
 
     Each step that stops on a conflict is resolved only when every conflicted
-    path is in ``generated``: those take the side already on ``base`` (the
-    script rewrites them afterwards). A stop in any other path aborts the
-    rebase and raises, so hand-written code is never resolved here (t-GH-868).
+    path is in ``generated`` or ``merged``: a generated path takes the side
+    already on ``base`` (the script rewrites it afterwards), and a merged path
+    is a JSON map joined key by key with main's values winning (issue #3639).
+    A stop in any other path, or a merged file that is not a JSON map, aborts
+    the rebase and raises, so hand-written code is never resolved here
+    (t-GH-868). Returns the generated paths a step took from main.
     """
     if _git_in(folder, "rebase", base).returncode == 0:
-        return
+        return set()
+    allowed = generated | merged
+    taken: set[str] = set()
     for _step in range(_REBASE_STEP_LIMIT):
         conflicted = _conflicted_paths(folder)
-        if not conflicted or not conflicted <= generated:
-            _abort_rebase(folder, conflicted, generated)
-        if _take_main_side(folder, conflicted):
-            return
+        if not conflicted or not conflicted <= allowed:
+            _abort_rebase(folder, conflicted, allowed)
+        _merge_maps(folder, conflicted & merged)
+        taken |= conflicted - merged
+        if _take_main_side(folder, conflicted - merged):
+            return taken
     _git_in(folder, "rebase", "--abort")
     msg = "the rebase did not finish within its step limit"
     raise RuntimeError(msg)
+
+
+def _merge_maps(folder: str, paths: set[str]) -> None:
+    """Join each conflicted JSON map key by key, main's value winning; abort on a broken side."""
+    for path in sorted(paths):
+        main_side = _git_in(folder, "show", f":2:{path}").stdout
+        branch_side = _git_in(folder, "show", f":3:{path}").stdout
+        try:
+            joined = merge_json_maps(main_side, branch_side)
+        except (ValueError, TypeError) as error:
+            _git_in(folder, "rebase", "--abort")
+            msg = f"cannot join {path} key by key: {error}"
+            raise RuntimeError(msg) from error
+        (Path(folder) / path).write_text(joined, encoding="utf-8")
+        _git_in(folder, "add", "--", path)
 
 
 def _conflicted_paths(folder: str) -> set[str]:
