@@ -916,13 +916,16 @@ The quality ratchet (issue #1651, acceptance A87) holds every module to its
 own numbers on the main a branch started from. `tests/test_quality_ratchet.py`
 measures `src/dev_org` on the checkout and at the merge-base with `main`
 with the same `dev_org.core.quality.measure`, and fails when a module's
-`over_10`, `over_20`, `files_over_800`, `upward_imports`, `in_cycle` or
-`shortcuts` rose. `shortcuts` counts the module's `shortcut_lines`, its
+`over_10`, `over_20`, `files_over_800`, `upward_imports`, `in_cycle`,
+`shortcuts` or `core_imports` rose. `shortcuts` counts the module's `shortcut_lines`, its
 imports from an interface straight into an adapter past the core (issue #3420,
-issue #3545). The message names the module, the measure, and the old and new value,
+issue #3545). `core_imports` counts its `core_import_lines`, its imports from an
+interface into a core module that is not a `_door` module, type-only imports
+included (issue #3941). The message names the module, the measure, and the old and new value,
 as in `module core.a: over_10 rose from 0 to 1`. A rise in complexity adds
 the functions to split; a rise in `upward_imports` or `shortcuts` adds each new
-import, as in `(fix: state/__init__.py:4 imports core.b)`. A new module sets its own
+import, as in `(fix: state/__init__.py:4 imports core.b)`, and a rise in
+`core_imports` also names the door to use instead. A new module sets its own
 bar, and an improvement is the next branch's bar; no record file is shared
 between branches, as for the complexity ratchet (ADR-DEV-035). The test runs
 in the normal suite, so CI refuses a worsening with no job of its own.
