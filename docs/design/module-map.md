@@ -578,7 +578,7 @@ dev_org.follow
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
   provides folder-seams@1 (settings): dev_org.gateway.board_dir.BOARD_DIR_ENV, dev_org.gateway.engine_script.SCRIPT_ENV, dev_org.gateway.github_dir.GITHUB_DIR_ENV
-  provides merge-step@1 (functions): dev_org.gateway.github_ci_handback, dev_org.gateway.service.GatewayService
+  provides merge-step@1 (functions): dev_org.gateway.github_ci_handback, dev_org.gateway.github_sent_back, dev_org.gateway.service.GatewayService
   -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.board [module]
   -> dev_org.core.board_states [module]
@@ -635,6 +635,7 @@ dev_org.loop_wiring
   -> dev_org.core.ci_handback [module]
   -> dev_org.core.ci_hold [module]
   -> dev_org.core.ci_rerun_skip [module]
+  -> dev_org.core.ci_unreachable [module]
   -> dev_org.core.delivery [delivery-claim@1]
   -> dev_org.core.escalation [module]
   -> dev_org.core.flow [module]
@@ -646,9 +647,14 @@ dev_org.loop_wiring
   -> dev_org.core.protected_paths [module]
   -> dev_org.core.quality [module]
   -> dev_org.core.ready_on_ci_round [module]
+  -> dev_org.core.ready_pr_guard [module]
   -> dev_org.core.reconcile [module]
   -> dev_org.core.red_pr_sweep [module]
+  -> dev_org.core.red_runs [module]
   -> dev_org.core.released_split [module]
+  -> dev_org.core.repeated_red [module]
+  -> dev_org.core.review_retry [module]
+  -> dev_org.core.same_failure [module]
   -> dev_org.core.review_facts [module]
   -> dev_org.core.spec_label [module]
   -> dev_org.core.split [module]
