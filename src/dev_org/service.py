@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 
 import psycopg
 
+from dev_org import board_wiring as _board_wiring
 from dev_org import cli_errors, gh_auth, settings
 from dev_org.agents.session_history import (
     Entry,
@@ -79,8 +80,6 @@ from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
 from dev_org.follow.watch import durable_events
 from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
-from dev_org.gateway.board_read import expert_reads as _expert_reads
-from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
 from dev_org.gateway.github import GitHubAdapter
@@ -124,15 +123,15 @@ if TYPE_CHECKING:
 
 
 #: The loop's board reads, under the names they had here before they moved to
-#: the board-read module (issue #1867); commands and tests still reach them so.
-#: The service hands each read the app-token ``gh`` runner the gateway may not import.
-_gh = _board_reads.gh
-_ensure_loop_labels = functools.partial(_board_reads.ensure_loop_labels, run=gh_auth.run_gh)
-_fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_auth.run_gh)
-_open_prs = functools.partial(_board_reads.open_prs, run=gh_auth.run_gh)
-_closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_auth.run_gh)
-_fetch_local_issues = _board_reads.fetch_local_issues
-_branch_issue_number = _board_reads.branch_issue_number
+#: the board wiring (issues #1867, #3850); commands and tests not yet moved
+#: still reach them so. The wiring, not the service, builds each one.
+_gh = _board_wiring.gh
+_ensure_loop_labels = _board_wiring.ensure_loop_labels
+_fetch_open_issues = _board_wiring.fetch_open_issues
+_open_prs = _board_wiring.open_prs
+_closed_dependency_states = _board_wiring.closed_dependency_states
+_fetch_local_issues = _board_wiring.fetch_local_issues
+_branch_issue_number = _board_wiring.branch_issue_number
 
 #: The local check a delivery runs before it opens its pull request. It
 #: installs every optional extra, as continuous integration does, because this
@@ -350,7 +349,7 @@ def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
 
 def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
     """The expert line reader ``dev-org ready-check`` hands the board door (issue #3531)."""
-    return lambda repo, body: _expert_reads.expert_lines(_gh_path(), repo, body, run=gh_auth.run_gh)
+    return _board_wiring.expert_lines_reader()
 
 
 def _work_dry_run(repo: str) -> int:
