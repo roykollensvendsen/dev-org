@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.commands.groom_apply import holder
+from dev_org.core.backlog_groom import SplitProposalRefusedError
 from dev_org.core.board import BoardIssue
 from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.idle_groom_round import groom_after_empty_look
@@ -110,3 +111,28 @@ def test_a_failed_hold_is_journaled_and_tried_again() -> None:
         )
     assert "backlog.groom_hold_failed" in [kind for kind, _ in events]
     assert failures.held == set()
+
+
+class RefusingProposer(Proposer):
+    """Has every proposal for issue 863 refused by the split rules, as #782 was on 24 December."""
+
+    def __call__(self, need: GroomNeed) -> bool:
+        self.asked.append(need.issue.external_id)
+        if need.issue.external_id == "863":
+            raise SplitProposalRefusedError(["the proposal has 1 parts, not between 2 and 6"])
+        return True
+
+
+def test_two_refused_proposals_hold_the_issue_and_reach_the_next() -> None:
+    """On 24 December one refused issue took the idle lane five times a round, and nothing behind it moved."""
+    board = Board()
+    proposer = RefusingProposer(board)
+    events: Events = []
+    issues = [issue("863", "1"), issue("3361", "1")]
+    for _ in range(3):
+        groom_after_empty_look(
+            issues, proposer, lambda kind, data: events.append((kind, data)), lane_free=True
+        )
+    assert board.labels == [("863", "needs:human")]
+    assert "the proposal has 1 parts" in board.comments[0][1]
+    assert proposer.asked == ["863", "863", "3361"]
