@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.decision_hold import owner_decision
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 from dev_org.core.slice_parser import CRITERIA_MAX, TITLE_MAX, parse_body
 
@@ -77,15 +78,25 @@ def _state_reason(issue: BoardIssue) -> str | None:
     return None
 
 
-def no_relief_reason(top: Mapping[str, object] | None, issues: Iterable[BoardIssue]) -> str | None:
-    """Why this rule leaves the top blocker alone, or None when it marks it ``ready``."""
+def no_relief_reason(
+    top: Mapping[str, object] | None,
+    issues: Iterable[BoardIssue],
+    decisions: Mapping[str, str] | None = None,
+) -> str | None:
+    """Why this rule leaves the top blocker alone, or None when it marks it ``ready``.
+
+    A blocker under a decision record the owner has not accepted is left to the
+    owner first, as ``owner-decision`` naming the record (issue #3943).
+    """
     number = _issue_item(top)
     if number is None:
         return "the top blocker is no issue"
-    issue = _find(issues, number)
+    board = tuple(issues)
+    issue = _find(board, number)
     if issue is None:
         return "the blocker is not an open issue on the board"
-    return _state_reason(issue) or slice_reason(issue)
+    held = owner_decision(issue, board, decisions or {})
+    return held or _state_reason(issue) or slice_reason(issue)
 
 
 def relieved_record(top: Mapping[str, object], issue: BoardIssue) -> dict[str, object]:
@@ -143,6 +154,8 @@ class ReadyTopBlocker:
     issues: Callable[[], Sequence[BoardIssue]]
     mark: Callable[[str], None]
     emit: Callable[[str, dict[str, object]], None]
+    #: Each decision record by name with its status word, read anew each pass (issue #3943).
+    decisions: Callable[[], Mapping[str, str]] = dict
     _done: set[str] = field(default_factory=set)
 
     def step(self) -> list[str]:
@@ -152,7 +165,7 @@ class ReadyTopBlocker:
             return []
         board = list(self.issues())
         issue = _find(board, _key(str(top.get("item"))))
-        if issue is None or no_relief_reason(top, board) is not None:
+        if issue is None or no_relief_reason(top, board, self.decisions()) is not None:
             return []
         try:
             self.mark(issue.external_id)

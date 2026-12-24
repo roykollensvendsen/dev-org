@@ -8,6 +8,7 @@
 name = "dev_org.core.flow"
 uses = [
     "dev_org.core.board",
+    "dev_org.core.decision_hold",
     "dev_org.core.labels",
     "dev_org.core.model_failures",
     "dev_org.core.ready_pr_guard",
