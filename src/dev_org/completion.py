@@ -440,7 +440,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "run: print the report as one JSON object", action="store_true"),
         Option(("--history",), "run: print the kept runs, oldest first", action="store_true"),
         Option(
-            ("--compare",), "run --history: what changed between the two newest runs", action="store_true"
+            ("--compare",), "run: start nothing, print what the newest kept run changed", action="store_true"
         ),
     ),
     "session": (_TASK, _ATTEMPT, *_IDENTITY),
