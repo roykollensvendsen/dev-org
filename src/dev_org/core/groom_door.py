@@ -7,6 +7,9 @@ blocker ready, and the ``ready`` label. This door only names them, so a
 change behind any of them stops here instead of reaching the command. It
 holds no logic of its own. Marking a blocker ready belongs to the flow
 watch, so this door takes it from the flow door (issue #3917).
+
+The work command's idle groom step also takes two names here (issue #3939):
+the hold on proposals that keep failing, and the filing of guide trims.
 """
 
 from __future__ import annotations
@@ -19,6 +22,8 @@ from dev_org.core.backlog_groom import (
 )
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow_door import LabelBoard, ReadyMarks
+from dev_org.core.groom_hold import FailedProposals
+from dev_org.core.guide_trim import file_guide_trims
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.split import SplitBoard, SplitError, carry_out_split
 
@@ -26,6 +31,7 @@ __all__ = [
     "HUMAN_LABEL",
     "READY_LABEL",
     "BoardIssue",
+    "FailedProposals",
     "GroomNeed",
     "LabelBoard",
     "ReadyMarks",
@@ -33,5 +39,6 @@ __all__ = [
     "SplitError",
     "SplitProposalRefusedError",
     "carry_out_split",
+    "file_guide_trims",
     "groomed_issue",
 ]

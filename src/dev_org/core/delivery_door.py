@@ -5,24 +5,47 @@ delivery package or one of its submodules. This door hands on exactly the
 names the commands use: the delivery error, the default workspace, the two
 old-run sweeps, the workspace sweep and its types, the generator list, and
 the scratch warning the doctor shows. It adds no behaviour of its own.
+
+The work command runs the delivery loop, so it also takes the loop's own
+parts here (issue #3939): the issue pick, the board graph keeper, the lane
+limits and their line, the main watch step, the merge timer, and the
+handover, restart and CI-round rules.
 """
 
 from __future__ import annotations
 
+from dev_org.core import loop_handover, ready_on_ci_round, restart_handoff
+from dev_org.core.board import pick
 from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.delivery.generators import GENERATORS
 from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.delivery.scratch import scratch_warning
 from dev_org.core.delivery.workspace import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
+from dev_org.core.dependency_graph import GraphKeeper
+from dev_org.core.limits import Limits, LimitsError, Places, lanes_line
+from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
+from dev_org.core.merge_timer import MergeTimer
 
 __all__ = [
     "GENERATORS",
     "TMP_SWEPT_EVENT",
     "DeliveryError",
+    "GraphKeeper",
+    "Limits",
+    "LimitsError",
+    "MainWatchGateway",
+    "MainWatchStep",
+    "MergeTimer",
+    "Places",
     "SweepPorts",
     "WorkspaceSweep",
     "default_workspace",
     "issue_of",
+    "lanes_line",
+    "loop_handover",
+    "pick",
+    "ready_on_ci_round",
+    "restart_handoff",
     "scratch_warning",
     "sweep_old_pytest_runs",
     "sweep_old_trace_copies",
