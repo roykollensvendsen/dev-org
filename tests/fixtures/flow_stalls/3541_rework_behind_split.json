@@ -1,0 +1,15 @@
+{
+  "issue": "3541",
+  "story": "PR #3345 and PR #3358 were sent back for rework while their issues waited for a split, and the pick skipped both.",
+  "start": "2026-12-23T12:26:00+00:00",
+  "trace": [
+    {"event_type": "loop.skipped", "occurred_at": "2026-12-23T12:26:26.941482+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}},
+    {"event_type": "loop.skipped", "occurred_at": "2026-12-23T12:26:29.984072+00:00", "payload": {"external_id": "3181", "reason": "it already has an open PR"}}
+  ],
+  "board": [
+    {"external_id": "3303", "labels": ["ready", "type:delivery", "needs:split", "prio:2"], "body": "slice", "has_open_pr": true},
+    {"external_id": "3181", "labels": ["ready", "type:delivery", "needs:split", "prio:2"], "body": "slice", "has_open_pr": true}
+  ],
+  "sent_back": {"3303": "3345", "3181": "3358"},
+  "relief_rule": "sent_back_waits_on_split"
+}
