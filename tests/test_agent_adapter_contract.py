@@ -72,7 +72,7 @@ def test_each_adapter_reports_capabilities(adapter):
 
 
 @pytest.mark.parametrize("adapter", ADAPTERS)
-def test_each_adapter_is_a_runtime_checkable_agent_adapter(adapter):
+def test_every_engine_adapter_fulfils_the_core_engine_contract(adapter):
     assert isinstance(adapter, AgentAdapter)
 
 
