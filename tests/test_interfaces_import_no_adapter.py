@@ -27,7 +27,6 @@ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
     {
         "refill_wiring.py",
-        "work.py",
     }
 )
 
