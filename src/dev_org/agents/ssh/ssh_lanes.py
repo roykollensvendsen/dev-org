@@ -15,7 +15,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.agents.ssh_node import LOCAL, NODE_LOST, SshNode, handed_back, plan_lanes, reachable
+from dev_org.agents.ssh.ssh_node import LOCAL, NODE_LOST, SshNode, handed_back, plan_lanes, reachable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
