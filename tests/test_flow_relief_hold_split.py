@@ -1,0 +1,104 @@
+"""Issue #3955: a top blocker whose split keeps failing is held for a time, and the groomer moves on.
+
+The replay feeds issue #3534's kept trace of issue #863's failed splits to the
+watch the board loop runs (``hold_and_move_on_watch``), with the four issues
+that waited on the board, then lets the groom round walk the board.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
+from dev_org.core.board import BoardIssue
+from dev_org.core.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_HOURS, RULE, held_issues
+from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.loop_wiring.groom_split import TimedHoldProposals, hold_and_move_on_watch
+
+TRACE = Path(__file__).parent / "data" / "split_failures" / "3534_863_fails_21dec.jsonl"
+BODY = (
+    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+    "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
+)
+WAITING = ("3437", "3361", "3181", "2198")
+NOW = datetime(2026, 12, 21, 3, 0, tzinfo=UTC)
+
+Events = list[tuple[str, dict[str, object]]]
+
+
+def _issue(number: str, prio: str = "prio:2", body: str = BODY) -> BoardIssue:
+    labels = frozenset({"ready", "type:delivery", "needs:split", prio})
+    return BoardIssue(external_id=number, title=f"issue {number}", labels=labels, body=body)
+
+
+def _board(body: str = BODY) -> list[BoardIssue]:
+    return [_issue("863", "prio:1", body), *(_issue(item) for item in WAITING)]
+
+
+def _write(path: Path, records: list[dict[str, object]]) -> None:
+    path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+
+
+def _held(tmp_path: Path, events: Events) -> Path:
+    """Write issue #3534's trace and run one watch round over it; return the trace with the hold in it."""
+    trace = tmp_path / "follow.jsonl"
+    records = [json.loads(line) for line in TRACE.read_text(encoding="utf-8").splitlines() if line.strip()]
+    _write(trace, records)
+    watch = hold_and_move_on_watch(trace, _board, lambda kind, data: events.append((kind, data)))
+    watch.clock = lambda: NOW
+    assert watch.step() == ["863"]
+    held: list[dict[str, object]] = [{"event_type": kind, "payload": data} for kind, data in events]
+    _write(trace, [*records, *held])
+    return trace
+
+
+def test_a_top_blocker_failing_its_split_three_times_is_held_for_six_hours(tmp_path: Path) -> None:
+    events = Events()
+    _held(tmp_path, events)
+
+    [(kind, relief)] = events
+    assert kind == "flow.relieved"
+    check_relieved(relief)
+    assert relief["rule"] == RULE == "hold-and-move-on"
+    assert relief["item"] == "863"
+    assert relief["failures"] == 5 >= FAILURES_IN_A_ROW == 3
+    assert relief["held_until"] == (NOW + timedelta(hours=HOLD_HOURS)).isoformat()
+    assert HOLD_HOURS == 6
+
+
+def _read(trace: Path) -> list[dict[str, object]]:
+    return [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+
+
+def test_the_hold_lifts_when_its_time_is_up_or_the_body_changes(tmp_path: Path) -> None:
+    records = _read(_held(tmp_path, Events()))
+
+    assert held_issues(records, _board(), NOW + timedelta(hours=5)) == {"863"}
+    assert held_issues(records, _board(), NOW + timedelta(hours=6)) == frozenset()
+    assert held_issues(records, _board(BODY + "\nRewritten.\n"), NOW) == frozenset()
+
+
+def _no_hold(_need: GroomNeed, _comment: str) -> None:
+    """No label hold: the replay checks the timed hold alone."""
+
+
+def _ignore(_kind: str, _data: dict[str, object]) -> None:
+    """Drop the groom round's events."""
+
+
+def test_replaying_issue_3534_holds_863_and_the_next_groom_round_grooms_another(tmp_path: Path) -> None:
+    trace = _held(tmp_path, Events())
+    proposed: list[str] = []
+
+    def propose(need: GroomNeed) -> bool:
+        proposed.append(need.issue.external_id)
+        return True
+
+    propose.failures = TimedHoldProposals(_no_hold, trace=trace, clock=lambda: NOW)  # type: ignore[attr-defined]
+    served = serve_groom_needs(_board(), propose, _ignore)
+
+    assert served is not None
+    assert proposed == [served.issue.external_id]
+    assert served.issue.external_id in WAITING
