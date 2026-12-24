@@ -272,14 +272,18 @@ def test_the_sublevels_view_shows_every_sub_level_of_the_kept_document_in_the_ta
     asyncio.run(run())
 
 
+_DESIGN = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo"
 #: The sub-levels the approved draft drew, measured on main's own code (22 Dec 2026): 24 rows.
-DRAFT_DOC = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "quality-draft.json"
+DRAFT_DOC = _DESIGN / "quality-draft.json"
+#: The sub-levels `dev-org quality --json` measured on main on 25 Dec 2026: 30 rows.
+MAIN_DOC = _DESIGN / "shots" / "quality" / "sublevels-main.json"
 
 
 @pytest.mark.speed
-def test_the_sublevels_view_answers_each_key_within_100_ms() -> None:
+@pytest.mark.parametrize("kept", [DRAFT_DOC, MAIN_DOC], ids=["draft", "main"])
+def test_the_sublevels_view_answers_each_key_within_100_ms(kept: Path) -> None:
     """Issue #3304, TUI-17: opening the view, moving its rows, '?' and leaving, each in 0.1 s."""
-    drawn = json.loads(DRAFT_DOC.read_text())
+    drawn = json.loads(kept.read_text())
     doc = {"sublevels": drawn["sublevels"], "system": drawn["system"]}
     to_view = ["right"] * QualityTab.BUILT.index(quality_sublevels.VIEW)
     keys = [*to_view, "down", "down", "end", "home", "up", "question_mark", "escape", "left", "right"]
