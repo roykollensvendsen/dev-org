@@ -2,14 +2,18 @@
 
 The core's door (``dev_org.core.machines_door``) names what a command may ask
 of a machine. This module is the composition that picks who answers: the
-runtime for this machine's places and disks, the providers for a rented room.
-Those two own every answer; nothing is worked out here.
+runtime for this machine's places and disks, the providers for a rented room,
+and the ssh nodes for the loop's other machines (issue #3532). Those own every
+answer; nothing is worked out here.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
+from dev_org.agents.ssh_lanes import NodeLanes
+from dev_org.agents.ssh_node import ssh_nodes
 from dev_org.providers.jobs import new_key, resolve_commit, run_job
 from dev_org.providers.sandbox_io import SandboxIO
 from dev_org.providers.spend import SpendGuard
@@ -17,10 +21,11 @@ from dev_org.runtime.capacity import InFlight, machine_places, with_draining
 from dev_org.runtime.disk_guard import disk_guard
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sized
+    from collections.abc import Callable, Mapping, Sequence, Sized
     from pathlib import Path
 
-    from dev_org.core.machines_door import JobRequest, JobResult, LoopMachine, RentedRooms
+    from dev_org.agents.ssh_node import SshNode
+    from dev_org.core.machines_door import BuildLanes, JobRequest, JobResult, LoopMachine, RentedRooms
     from dev_org.core.places import Limits, Places
 
 
@@ -67,3 +72,13 @@ def loop_machine() -> LoopMachine:
 def rented_rooms() -> RentedRooms:
     """The rented rooms, with every paid run held against the daily cap."""
     return _ProviderRooms()
+
+
+def other_machines(table: Mapping[str, Any]) -> Sequence[SshNode]:
+    """The other machines the settings' tables name, in order: its ssh nodes."""
+    return ssh_nodes(table)
+
+
+def lanes_running(command: str) -> BuildLanes[SshNode, Any]:
+    """What builds the lanes that run ``command`` on the other machines, over ssh."""
+    return partial(NodeLanes, command=command)
