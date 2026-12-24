@@ -103,12 +103,13 @@ def world_from(
     world = node_lanes.add_nodes(
         model.real_world(records, now=moment, lanes=lanes), records, _configured_nodes()
     )
+    from_trace, spells = needs.trace_needs(records, moment)
+    idle = needs.idle_rows(records, moment, held=held or [], project="dev-org")
     world.needs = [
         *needs.held_rows(held or [], now=moment, project="dev-org"),
-        *needs.idle_rows(records, moment, held=held or [], project="dev-org"),
-        *needs.stall_rows(
-            needs.merged_stalls(needs.trace_stalls(records, moment), stalls or []), project="dev-org"
-        ),
+        *idle,
+        *needs.stall_rows(needs.merged_stalls(from_trace, stalls or []), project="dev-org"),
+        *needs.spell_rows(spells, project="dev-org", shown=frozenset(row[1] for row in idle)),
         *world.needs,
     ]
     return world
