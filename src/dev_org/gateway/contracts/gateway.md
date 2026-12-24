@@ -38,8 +38,8 @@ nothing a consumer relied on changed.
 `BoardAdapter` is defined in `dev_org.core.adapter_contracts.board` too, beside
 `MilestoneBoard` (ADR-DEV-043, issue #3454). `dev_org.gateway.protocol` only
 re-exports it for one release, so a reader that has not moved keeps working.
-The GitHub, Redmine and local boards fulfil it unchanged, and the version stays
-as it was, as nothing the contract promises has changed.
+The GitHub, Redmine and local boards fulfil it unchanged. The new address
+raised the minor version to 1.6; the names and what they promise are unchanged.
 
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
