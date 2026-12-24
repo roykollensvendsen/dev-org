@@ -12,7 +12,7 @@ import argparse
 from dataclasses import replace
 from pathlib import Path
 
-from dev_org.agents.groom_rules import grooming_section
+from dev_org.agents.groom_rules import grooming_section, with_rules
 from dev_org.commands.issue_check import issue_check
 from dev_org.core.backlog_refill import Candidate, DraftMend
 from dev_org.core.slice_parser import parse_body
@@ -93,6 +93,13 @@ def test_a_drafted_issue_naming_commands_wiring_is_sent_back_and_redrafted():
     assert WIRING_WORDS in fault
     assert unready == []
     assert "src/dev_org/loop_wiring/session_wiring.py" in filed.body
+
+
+def test_the_groomers_brief_tells_the_engine_where_wiring_belongs():
+    brief = with_rules("Propose one issue.", ROOT / "skills/dev-org-backlog/SKILL.md")
+    assert "No new wiring file under `src/dev_org/commands/`" in brief
+    assert "belongs in `src/dev_org/loop_wiring/`" in brief
+    assert brief.endswith("Propose one issue.")
 
 
 def test_the_groomers_rules_carry_the_same_rule():
