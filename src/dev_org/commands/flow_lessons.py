@@ -17,9 +17,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.commands.diagnose import last_words, read_trace
-from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse, LessonBoard
+from dev_org.core.flow.response import FlowResponse
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.loop_wiring import merge_gateway
 from dev_org.state import forms
@@ -70,35 +69,6 @@ def responding_sink(
             response[0].on_event(kind, payload, datetime.now(UTC))
         except (OSError, RuntimeError, ValueError, KeyError) as error:
             emit("flow.response_failed", {"error": str(error)[:300]})
-
-    return sink
-
-
-#: The events the idle lesson reads; any other event only moves its clock on.
-_IDLE_EVENTS = frozenset({"flow.idle", "flow.relieved", "flow.idle_ended"})
-
-
-def idle_lesson_sink(
-    emit: Callable[[str, dict[str, object]], None],
-    board: Callable[[], LessonBoard],
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> Callable[[str, dict[str, object]], None]:
-    """The event sink, plus a lesson issue for each idle spell no relief explains (issue #3637).
-
-    The board is built at the first spell, so a loop that never idles never reads the GitHub App key.
-    """
-    lesson: list[IdleLesson] = []
-
-    def sink(kind: str, payload: dict[str, object]) -> None:
-        emit(kind, payload)
-        if not lesson and kind != "flow.idle":
-            return
-        try:
-            if not lesson:
-                lesson.append(IdleLesson(board=board()))
-            lesson[0].on_event(kind if kind in _IDLE_EVENTS else "", payload, clock())
-        except (OSError, RuntimeError, ValueError, KeyError) as error:
-            emit("flow.idle_lesson_failed", {"error": str(error)[:300]})
 
     return sink
 

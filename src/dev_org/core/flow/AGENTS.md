@@ -19,7 +19,6 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `merge_findings.py`: turns the merge pass's stalls into findings with their age.
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
 - `response.py`: files or comments on a lesson per finding, or starts an investigation.
-- `idle_lesson.py`: one lesson issue per idle spell no relief rule explained.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: starts, merges, lead time, load and lanes per hour, and Little's-law work in progress.

@@ -6,7 +6,7 @@ waited on a split (issue #3541), and ready issues waiting on issue #3325, never
 labelled ready (issue #3606). Short excerpts of the loop's trace from those days
 are kept in ``tests/data/idle_spells/``. Each is replayed through the idle watch
 the board loop runs (``IdleWatch``), with the lesson filing the loop calls on
-every ``flow.idle`` and the lesson sink of the work command behind it.
+every ``flow.idle``, the one lesson writer left (issue #3787).
 
 The excerpts hold no lane count, so one lane is taken to stand free at the end
 of each pick pass; an issue counts as ready unless its skip says it is not
@@ -30,7 +30,6 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.stall.idle import IdleWatch
 from dev_org.core.stall.idle_lesson import file_idle_lesson
 from dev_org.core.stall.idle_relief import RULES
@@ -104,7 +103,6 @@ class _Board:
 def _replay(name: str, board: _Board) -> Replayed:
     """The watch's records for an excerpt on a test clock, each at the trace time that brought it."""
     watch, ready, out = IdleWatch(), set[str](), []
-    lesson = IdleLesson(board=board)
     for record in _records(name):
         kind, payload = str(record["event_type"]), _payload(record)
         at = datetime.fromisoformat(str(record["occurred_at"]))
@@ -114,7 +112,6 @@ def _replay(name: str, board: _Board) -> Replayed:
             events += watch.pass_ended(at.timestamp(), free_lanes=1, ready=set(ready))
         for event, sent in events:
             out.append((at, event, sent))
-            lesson.on_event(event, sent, at)
             if event == "flow.idle":
                 file_idle_lesson(sent, lambda: board, lambda *_: None)
     return out
