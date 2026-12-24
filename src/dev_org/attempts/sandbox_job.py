@@ -3,8 +3,8 @@
 The command once imported the job runner, the job record and the spending
 guard from the machines layer itself. It now hands one ``RoomJob`` and the
 journal here: this module puts the spending guard in front, runs the job in
-one rented room and returns how it ended. The names the command still needs
-to word its replies (the go switch, the refusal, the result) pass through.
+one rented room and returns how it ended. The go switch, the refusal and the
+result the command words its replies from come from ``core.machines_door``.
 """
 
 from __future__ import annotations
@@ -16,22 +16,14 @@ from typing import TYPE_CHECKING
 from dev_org.providers.job_request import JobRequest
 from dev_org.providers.jobs import JobResult, new_key, resolve_commit, run_job
 from dev_org.providers.sandbox_io import SandboxIO
-from dev_org.providers.spend import GO_SWITCH, SpendGuard, SpendRefused
+from dev_org.providers.spend import SpendGuard
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from decimal import Decimal
     from pathlib import Path
 
-__all__ = [
-    "GO_SWITCH",
-    "JobResult",
-    "RoomJob",
-    "SandboxIO",
-    "SpendRefused",
-    "resolve_commit",
-    "run_one_job",
-]
+__all__ = ["RoomJob", "SandboxIO", "resolve_commit", "run_one_job"]
 
 
 @dataclass(frozen=True)
