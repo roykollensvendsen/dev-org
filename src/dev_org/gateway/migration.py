@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from dev_org.gateway.protocol import BoardAdapter
+    from dev_org.core.adapter_contracts.board import BoardAdapter
 
 
 #: The versioned export format for board migration (section 4).
