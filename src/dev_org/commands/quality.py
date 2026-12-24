@@ -199,6 +199,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["system"][quality.WHOLE_STORE] = quality.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
     doc["change_coupling"] = quality.change_coupling(inputs.commits, profile)
+    doc["sublevels"] = quality.tab_sublevels(root, adapter=adapter, profile=profile)
     quality.mark_painful(doc)
     return _stamped(checkout, doc)
 
