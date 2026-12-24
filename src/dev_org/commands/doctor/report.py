@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view
 from dev_org.commands.doctor.checks import CHECK_NAMES, ISOLATION_NOTE, REPO, Row
-from dev_org.state import generations, record
+from dev_org.state import generations
+from dev_org.state.generation_record import check as record
 
 if TYPE_CHECKING:
     from datetime import datetime
