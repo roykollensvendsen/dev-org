@@ -63,11 +63,9 @@ CONCRETE_MODULES = (
     "dev_org.gateway.github",
     "dev_org.gateway.redmine",
 )
-#: The adapter protocol modules the core may import (rule 2).
-PROTOCOL_MODULES = (
-    "dev_org.gateway.protocol",
-    "dev_org.gateway.scenario_contract",
-)
+#: The adapter protocol modules the core may still import (rule 2). Each one
+#: leaves this list when it moves into ``core/adapter_contracts/`` (ADR-DEV-043).
+PROTOCOL_MODULES = ("dev_org.gateway.protocol",)
 
 
 def _imports(path: pathlib.Path) -> list[str]:

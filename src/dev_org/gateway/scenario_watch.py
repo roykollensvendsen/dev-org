@@ -1,6 +1,6 @@
 """The ``gh`` case watch behind ``dev-org scenario run`` (issue #1348).
 
-It offers the ``CaseWatch`` contract of ``dev_org.gateway.scenario_contract``: an
+It offers the ``CaseWatch`` contract of ``dev_org.core.adapter_contracts.scenario``: an
 issue closed as completed counts as merged, one closed otherwise as refused.
 The step times come from the pull request that closed the issue: its first
 commit stands for the pick, its creation for the PR, the last finished check
@@ -19,7 +19,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.gateway.scenario_contract import CaseObservation
+from dev_org.core.adapter_contracts.scenario import CaseObservation
 
 if TYPE_CHECKING:
     import subprocess
