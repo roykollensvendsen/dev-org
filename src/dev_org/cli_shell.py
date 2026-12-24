@@ -22,7 +22,7 @@ import time
 from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, cli_view
-from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
