@@ -25,6 +25,8 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `escalation.py`: whether dev-org is stuck, read from its own log, and that
   step's stored state and limits. When it is stuck, a repair session's start is
   written to the trace; no live session is wired yet.
+- `flow_watch.py`: the flow watch's rework relief with its clock, handed to the
+  loop's pick.
 - `groom_split.py`: the core's split steps, handed to the engine that proposes
   splits in an idle lane.
 - `tmux.py`: the `devorg` session's windows and the commands they run, for the
