@@ -64,6 +64,26 @@ def test_an_idle_spell_on_the_owners_decision_shows_in_needs_you() -> None:
     assert not any(row[1] == "#3600" for row in world.needs)
 
 
+def _idle_blockers(records: list[dict[str, object]]) -> list[str]:
+    """The blockers of the idle lines the terminal view's Needs you shows."""
+    world = command.world_from({"records": records}, READ_AT)
+    return [str(row[1]) for row in world.needs if "idle" in str(row[2])]
+
+
+def test_the_terminal_view_shows_each_idle_blocker_once() -> None:
+    assert _idle_blockers([OWNER_SPELL]) == ["#3600"]
+    proposed = _idle("#3700", "waits for #3700, a proposed decision", ["3701", "3702"], 25)
+    assert _idle_blockers([proposed]) == ["#3700"]
+    assert (
+        follow_needs.spell_rows(
+            [{"blocker": "#3700", "count": 2, "age_minutes": 5}],
+            project="dev-org",
+            shown=frozenset({"#3700"}),
+        )
+        == []
+    )
+
+
 def test_a_repeated_idle_record_keeps_the_spells_first_start() -> None:
     later = _idle("#3600", "it needs a human decision", ["3601", "3602", "3603"], 5)
     _, spells = open_needs([OWNER_SPELL, later], READ_AT)
