@@ -84,6 +84,13 @@ def test_a_week_without_deliveries_prints_a_dash_never_zero(
     assert all("this week - (0 deliveries)  last week - (0 deliveries)" in line for line in lines)
 
 
+def test_an_empty_week_beside_a_busy_one_prints_a_dash_only_for_the_empty_week() -> None:
+    last_week_only = TRACE[3:]
+    lines = command.effect_lines(delivery_effect.delivery_effect(last_week_only, source_module, NOW))
+    assert "this week - (0 deliveries)  last week 2 (1 deliveries)" in lines[2]
+    assert "this week - (0 deliveries)  last week 0.0 (1 deliveries)" in lines[1]
+
+
 def test_an_unreadable_trace_prints_one_line_and_exits_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
