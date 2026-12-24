@@ -25,8 +25,15 @@ from dev_org.core.quality import measure
 from dev_org.core.quality import profile as quality_profile
 
 COMMANDS = rules.SRC / "commands"
-#: The packages of the machines layer, and the old name of that layer.
-MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
+#: The machines a command may only reach through the door: the rented-room
+#: layer, its old name, and the ssh adapters for the loop's other machines.
+MACHINES = (
+    "dev_org.machines",
+    "dev_org.providers",
+    "dev_org.runtime",
+    "dev_org.agents.ssh_lanes",
+    "dev_org.agents.ssh_node",
+)
 #: The stand-in room the sandbox tests rent, shared rather than copied.
 room = sandbox_tests.room
 #: A sandbox run on the stand-in provider, as the command line would give it.
