@@ -425,6 +425,47 @@ def test_main_that_keeps_moving_is_raised_after_the_second_ask(monkeypatch):
     assert len(commands) == 2
 
 
+def _refusing_to_disarm(adapter, refusal: str) -> list[list[str]]:
+    """Make gh refuse to turn auto-merge off with ``refusal``, and record every command."""
+    commands: list[list[str]] = []
+
+    def runner(args, env):
+        del env
+        commands.append(list(args)[1:])
+        return (1, "", refusal)
+
+    adapter._gh_runner = runner  # noqa: SLF001 - the test seam the adapter exposes
+    return commands
+
+
+def test_disarming_a_pr_with_nothing_armed_is_done(monkeypatch):
+    """A PR closed since the merge pass read it has no auto-merge left to turn off.
+
+    PR #3735 was closed at 14:54:57 UTC, and the merge pass that had read it as
+    armed asked to disarm it at 14:58:15. GitHub answered "Can't disable
+    auto-merge for this pull request", and the whole pass failed. Nothing will
+    merge that PR, which is all a disarm is for, so the refusal is not an error.
+    """
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    refusal = "GraphQL: Can't disable auto-merge for this pull request. (disablePullRequestAutoMerge)"
+    commands = _refusing_to_disarm(adapter, refusal)
+
+    adapter.disarm_auto_merge(pr="3735")
+
+    assert commands == [["pr", "merge", "--disable-auto", "3735", "--repo", adapter.repo]]
+
+
+def test_any_other_refusal_to_disarm_is_raised(monkeypatch):
+    """Only the nothing-to-disarm answer is settled; any other refusal still fails the pass."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    _refusing_to_disarm(adapter, "HTTP 502: Bad Gateway")
+
+    with pytest.raises(RuntimeError, match="Bad Gateway"):
+        adapter.disarm_auto_merge(pr="3735")
+
+
 def test_delete_remote_branch_calls_the_refs_endpoint(monkeypatch):
     """The merged branch's head is kept first, then deleted through gh's DELETE.
 

@@ -37,6 +37,9 @@ _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base bran
 _ALREADY_CLEAN = "is in clean status"
 # Another PR landed on main while gh merged this one at once (PR #3664).
 _BASE_MOVED = "base branch was modified"
+# GitHub's words when a PR has no auto-merge left to turn off, such as one closed since it was read
+# (PR #3735), lower case.
+_NOTHING_ARMED = "can't disable auto-merge for this pull request"
 
 
 class GitHubPullsMixin(GitHubClient):
@@ -266,8 +269,18 @@ class GitHubPullsMixin(GitHubClient):
             self._run_gh(["pr", "merge", "--rebase", pr, "--repo", self.repo])
 
     def disarm_auto_merge(self, *, pr: str) -> None:
-        """Turn off auto-merge for one PR through the gh CLI."""
-        self._run_gh(["pr", "merge", "--disable-auto", pr, "--repo", self.repo])
+        """Turn off auto-merge for one PR through the gh CLI.
+
+        A PR closed, merged or disarmed since the caller read it has no
+        auto-merge left, and GitHub refuses to turn it off (PR #3735). Nothing
+        will merge that PR, which is all a disarm is for, so that refusal is
+        done; every other refusal is raised.
+        """
+        try:
+            self._run_gh(["pr", "merge", "--disable-auto", pr, "--repo", self.repo])
+        except RuntimeError as error:
+            if _NOTHING_ARMED not in str(error).lower():
+                raise
 
     def rebase_pr(self, *, pr: str) -> bool:
         """Ask GitHub to update one PR branch with a rebase.
