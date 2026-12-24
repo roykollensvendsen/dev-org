@@ -177,7 +177,7 @@ rows and is one pull request.
 | 5 | Board choice and board reads | **new** `dev_org.board_choice` | `src/dev_org/commands/approve.py`, `src/dev_org/commands/evidence_split.py`, `src/dev_org/commands/iteration.py`, `src/dev_org/commands/work.py` (line 71), then `src/dev_org/commands/audit.py`, `src/dev_org/commands/stop_issue.py`, `src/dev_org/commands/status/show_object.py`, then `src/dev_org/commands/ready_check.py`, `src/dev_org/commands/scenario.py`, `src/dev_org/commands/scenario_run.py` | 17 |
 | 6 | Quality measure | **new** `dev_org.quality_reading` | `src/dev_org/commands/quality.py` | 5 |
 | 7 | Machine places and nodes | **new** `dev_org.place_facts` | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
-| 8 | Rented rooms | **new** `dev_org.sandbox_jobs` | `src/dev_org/commands/sandbox.py` | 8 |
+| 8 | Rented rooms | `src/dev_org/attempts/sandbox_job.py` (done, issue #3558) | `src/dev_org/commands/sandbox.py` | 8 |
 
 Why this order:
 
