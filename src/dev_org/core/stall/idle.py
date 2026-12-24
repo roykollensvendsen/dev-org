@@ -93,11 +93,21 @@ class IdleWatch:
             self._picked = True
         elif event_type == "loop.skipped" and payload.get("external_id"):
             self._skipped[str(payload["external_id"])] = str(payload.get("reason") or "")
+        if event_type == "flow.relieved" and self._relieves_spell(payload):
+            self._spell = None  # already recorded by the rule that acted (issue #3681)
+            return []
         record = None if self._spell is None else relieved(event_type, payload, self._spell)
         if record is None:
             return []
         self._spell = None
         return [("flow.relieved", record)]
+
+    def _relieves_spell(self, payload: Mapping[str, object]) -> bool:
+        """True when a relief already recorded acts on the open spell's item."""
+        if self._spell is None:
+            return False
+        item = str(payload.get("item") or "").removeprefix("GH-").removeprefix("#")
+        return bool(item) and item == str(self._spell.get("blocker") or "").removeprefix("#")
 
     def pass_ended(self, now: float, *, free_lanes: int, ready: set[str]) -> list[Event]:
         """Close one pick pass, and return the event it records, if any.
