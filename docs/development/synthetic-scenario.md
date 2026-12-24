@@ -195,6 +195,8 @@ exits 0. `--compare --json` prints the comparison as one JSON object; its
 - `dev_org.gateway.scenario_board` is the adapter that offers that contract
   through the `gh` command.
 - `dev_org.commands.scenario` is the command that joins the two.
+- `dev_org.core.scenario_door` is the one scenario module of the core the
+  commands import; it hands on what they use from the others.
 - `dev_org.core.scenario_history` writes and reads the kept runs.
 - `dev_org.core.scenario_compare` tells what changed between the two newest
   kept runs of one scenario; `dev-org scenario run --compare` prints it.
