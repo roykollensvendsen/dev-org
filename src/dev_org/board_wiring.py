@@ -15,23 +15,36 @@ import shutil
 from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, settings
+from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_read import expert_reads as _expert_reads
 from dev_org.gateway.board_read import reads as _board_reads
+from dev_org.gateway.clock import Clock
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_dir import GitHubDirAdapter
 from dev_org.gateway.local import LocalBoardAdapter
+from dev_org.gateway.service import GatewayService, OperationJournal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from collections.abc import Set as AbstractSet
+    from datetime import datetime
 
 __all__ = [
+    "GatewayService",
+    "GitHubAdapter",
+    "OperationJournal",
     "branch_issue_number",
     "closed_dependency_states",
+    "closed_states_reader",
+    "delivery_board",
+    "delivery_gateway",
     "ensure_loop_labels",
+    "entry_clock",
     "expert_lines_reader",
     "fetch_local_issues",
     "fetch_open_issues",
     "gh",
+    "memory_journal",
     "open_prs",
     "show_board",
     "show_pull_requests",
@@ -55,6 +68,37 @@ def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
     return lambda repo, body: _expert_reads.expert_lines(
         shutil.which("gh") or "gh", repo, body, run=gh_auth.run_gh
     )
+
+
+def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
+    """The dependency-state reader ``dev-org ready-check`` hands the board door (issues #3531, #3920)."""
+    return lambda repo, numbers: _dependency_reads.closed_dependency_states(
+        shutil.which("gh") or "gh", repo, numbers, run=gh_auth.run_gh
+    )
+
+
+def delivery_board(repo: str) -> GitHubAdapter:
+    """The GitHub board and git side one delivery runs against, read as the App (issue #3920).
+
+    The adapter class is looked up here at call time, so a test replaces
+    ``board_wiring.GitHubAdapter`` rather than reaching into the service.
+    """
+    app_id = settings.read_key("GITHUB_APP_ID") or "0"
+    return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+
+
+#: The gateway a delivery's runner and the merge commands act through (issue #3920).
+delivery_gateway = GatewayService
+
+
+def memory_journal() -> OperationJournal:
+    """The in-memory operations journal a delivery falls back to without a hub (issues #168, #3920)."""
+    return OperationJournal()
+
+
+def entry_clock() -> Callable[[], datetime]:
+    """The program's one clock (GEN-R44) the entry service reads queue delays against (issue #3920)."""
+    return Clock().now
 
 
 def show_board(repo: str) -> LocalBoardAdapter | GitHubAdapter | None:

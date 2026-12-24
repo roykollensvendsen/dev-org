@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from dev_org import cli, engine_facts, settings
+from dev_org import board_wiring, cli, engine_facts, settings
 from dev_org.attempts import dispatch
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.gateway.service import OperationJournal
@@ -130,7 +130,7 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
             del attempt_id
             return {"external_id": external_id, "pr": 1, "branch": "devorg-t-GH-208-fix"}
 
-    monkeypatch.setattr(cli, "GitHubAdapter", _Gateway)
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", _Gateway)
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: _Adapter)
     monkeypatch.setattr(cli, "DeliveryRunner", _Runner)
     monkeypatch.setattr(

@@ -425,11 +425,10 @@ def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
 def _run_claimed(run: _Run) -> int:
     """Build the gateway, engine and runner under the held lease, then deliver."""
     seams = run.seams
-    app_id = settings.read_key("GITHUB_APP_ID") or "0"
-    adapter = seams.GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=run.args.repo)
+    adapter = seams.delivery_board(run.args.repo)  # the board wiring picks the adapter (issue #3920)
     _claim(run)
     journal, claim_key, run_token = run.journal, run.claim_key, run.run_token
-    gateway = seams.GatewayService(
+    gateway = seams.delivery_gateway(
         board=adapter,
         git=adapter,
         policy=seams.make_policy(),
