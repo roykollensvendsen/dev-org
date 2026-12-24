@@ -20,6 +20,21 @@ if TYPE_CHECKING:
     from dev_org.core.merge import MergeGateway
 
 
+#: The adapter's type, for a command that holds one but must not import the
+#: adapter itself (issue #3583).
+type GitHubBoard = GitHubAdapter
+
+
+def board_adapter(repo: str) -> GitHubAdapter:
+    """The GitHub adapter the work command's loop steps read, built even without a key.
+
+    A missing app id becomes 0, as these steps always had it (issue #3583): the
+    adapter fails on its first call, and the step that made the call reports it.
+    """
+    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
+    return GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
+
+
 def merge_adapter(repo: str) -> GitHubAdapter | None:
     """The GitHub adapter for merge and flow lessons, or None without app credentials."""
     app_id = settings.read_key("GITHUB_APP_ID")

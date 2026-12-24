@@ -68,7 +68,6 @@ from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import noting
 from dev_org.core.repeated_red import RepeatedRed
 from dev_org.core.review_retry import ReviewRetry
-from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_ci_handback import (
     give_up_on,
     holding_on,
@@ -81,6 +80,7 @@ from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unaski
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
+from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import rework_relief
@@ -220,14 +220,12 @@ _RESTART_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.fai
 
 def _pr_gateway(repo: str) -> object:
     """The live GitHub adapter the ready-on-CI look asks about a draft's checks."""
-    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
-    return GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
+    return merge_gateway.board_adapter(repo)
 
 
 def main_watch_gateway(repo: str) -> MainWatchGateway:
     """The gateway the main watch reads main through; the caller's choice (ADR-DEV-012)."""
-    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
-    return GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
+    return merge_gateway.board_adapter(repo)
 
 
 def _loop_writing_code(issue: service.BoardIssue) -> bool:
@@ -559,7 +557,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
 
     # A pull request sent back with a review, or with a red CI run, goes back to the engine
     # (issues #1236, #1326, #1350).
-    def board() -> GitHubAdapter:
+    def board() -> merge_gateway.GitHubBoard:
         return _groom_board(repo)
 
     # An idle spell no relief rule explains files one lesson on this board (issue #3645).
@@ -606,19 +604,16 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     )
     loop.rework_relief = rework_relief()  # a split pending never holds a rework (issue #3620)
     # An issue whose branch adds nothing to main stops being picked (issue #1801).
-    app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
-    loop.already_on_main = already_on_main(
-        GitHubAdapter(app_id=app_id, private_key_path=settings.PEM_FILE, repo=repo)
-    )
+    loop.already_on_main = already_on_main(merge_gateway.board_adapter(repo))
 
 
-def _groom_board(repo: str) -> GitHubAdapter:
+def _groom_board(repo: str) -> merge_gateway.GitHubBoard:
     """The GitHub adapter the idle lane writes its proposals on."""
-    app_id = settings.read_key("GITHUB_APP_ID")
-    if not app_id or not settings.PEM_FILE.exists():
+    adapter = merge_gateway.merge_adapter(repo)
+    if adapter is None:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
-    return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+    return adapter
 
 
 def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
