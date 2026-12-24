@@ -137,10 +137,11 @@ class LocalBoardAdapter:
 
         A milestone is kept as its title or as ``gh``'s ``{"title": ...}``;
         an issue in ``Done`` or ``closed`` is closed, every other one open.
+        ``number`` is the issue's own id, as its file names it.
         """
         return [
             {
-                "number": int(str(issue["external_id"])),
+                "number": issue["external_id"],
                 "state": "closed" if str(issue.get("state", "")).lower() in _CLOSED else "open",
                 "state_reason": str(issue.get("state_reason") or ""),
             }
