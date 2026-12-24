@@ -127,6 +127,8 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         # A stall the watch opened for a red PR makes the sweep look at once (issue #2645),
         # and so does a PR it has just seen red, before that is a stall (issue #3078).
         stalls=lambda: [*stall_watch.open_stalls(datetime.now(UTC)), *stall_watch.seen_red()],
+        # A PR still red 30 minutes after the sweep first saw it is drafted (issue #3676).
+        draft=lambda pr: board().mark_pr_draft(pr),
     )
 
 
