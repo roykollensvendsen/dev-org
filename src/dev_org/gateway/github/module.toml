@@ -21,7 +21,7 @@ uses = [
     "dev_org.gateway.pr_shots",
 ]
 provides = [
-    { contract = "github-adapter", version = 1, form = "protocol", names = ["dev_org.gateway.github.GitHubAdapter", "dev_org.gateway.github.export_work_v1", "dev_org.gateway.github.rebase_taking_main"], file = "contracts/github-adapter.md" },
+    { contract = "github-adapter", version = 1, minor = 1, form = "protocol", names = ["dev_org.gateway.github.GitHubAdapter", "dev_org.gateway.github.export_work_v1", "dev_org.gateway.github.rebase_taking_main"], file = "contracts/github-adapter.md" },
 ]
 
 # Who looks after this module, and whom a change here is given to (MOD-R8,
