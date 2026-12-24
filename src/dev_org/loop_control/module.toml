@@ -8,6 +8,7 @@
 [module]
 name = "dev_org.loop_control"
 uses = [
+    "dev_org.board_wiring",
     "dev_org.cli_errors",
     "dev_org.core.board",
     "dev_org.core.board_loop",

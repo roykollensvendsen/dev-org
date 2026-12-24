@@ -6,7 +6,7 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import board_wiring, service
 from dev_org.commands import dry_run, retry_wiring, work
 from dev_org.core.board import BoardIssue, pick
 from dev_org.core.failure_diagnosis import DIAGNOSED
@@ -78,7 +78,7 @@ def test_the_dry_run_names_why_an_issue_waits(
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     _write(tmp_path / "follow.jsonl", _REFUSED)
     monkeypatch.setattr(dry_run, "work", lambda _repo: 0)
-    monkeypatch.setattr(service, "_fetch_open_issues", lambda _repo: [_issue("1550"), _issue("7")])
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [_issue("1550"), _issue("7")])
     assert work.work(argparse.Namespace(dry_run=True, repo="o/r")) == 0
     out = capsys.readouterr().out
     assert f"retry gate holds #1550: {WAITS_FOR_DIAGNOSIS}" in out

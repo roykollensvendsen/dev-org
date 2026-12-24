@@ -7,7 +7,7 @@ import itertools
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import service
+from dev_org import board_wiring, service
 from dev_org.commands import work
 from dev_org.core import loop_handover, ready_on_ci_round
 from dev_org.core.board_loop import BoardLoop
@@ -132,8 +132,8 @@ def test_dev_org_work_loop_merges_on_the_timer_while_the_loop_is_busy(
         assert merged.wait(5)  # the loop is stuck in its lanes; only the timer can merge
         return 0
 
-    monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
-    monkeypatch.setattr(service, "_fetch_open_issues", lambda _repo: [])
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: [])
     monkeypatch.setattr(
         merge_pass, "loop_event_sink", lambda: lambda kind, payload: events.append((kind, payload))
     )

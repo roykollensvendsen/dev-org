@@ -111,7 +111,7 @@ def test_the_board_door_reads_a_milestone_from_the_rows_it_holds(local_repo: str
 def test_the_evidence_split_skips_a_local_board_that_holds_no_comments(
     local_repo: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("dev_org.service._fetch_open_issues", lambda _repo: [])
+    monkeypatch.setattr("dev_org.board_wiring.fetch_open_issues", lambda _repo: [])
     said = evidence_split.loop_flag_unfinished(local_repo)()
     assert said == f"evidence split skipped: the board {local_repo} holds no comments"
 

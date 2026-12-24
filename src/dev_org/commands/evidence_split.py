@@ -43,7 +43,7 @@ def loop_flag_unfinished(repo: str) -> Callable[[], str]:
         adapter = board_front.comment_board(chosen)
         if adapter is None:
             return f"evidence split skipped: the board {repo} holds no comments"
-        issues = service._fetch_open_issues(repo)
+        issues = board_wiring.fetch_open_issues(repo)
         endings = delivery_ending_evidence()
         late = time_split_issues(settings.load_limits(), [issue.external_id for issue in issues])
         flags = split_evidence.flag_split_on_evidence(adapter, issues, endings=with_time_outs(endings, late))

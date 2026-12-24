@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import attempt_time, cli, service, settings
+from dev_org import attempt_time, board_wiring, cli, service, settings
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
 from dev_org.core import limits, split_evidence
@@ -201,7 +201,7 @@ def test_the_work_command_starts_nothing_and_exits_one_on_a_bad_file(
     settings_file = tmp_path / "config.toml"
     settings_file.write_text('[limits]\nattempt_timee = "5m"\n', encoding="utf-8")
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", settings_file)
-    monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
 
     args = argparse.Namespace(
         repo="owner/repo",

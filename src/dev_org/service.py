@@ -369,7 +369,7 @@ def _work_dry_run(repo: str) -> int:
     never pretends to have read it (BOARD-R39, CLI-R18).
     """
     try:
-        issues = _fetch_open_issues(repo)
+        issues = _board_wiring.fetch_open_issues(repo)
     except DeliveryError as error:
         del error  # the reason is variable; the documented line stays fixed
         print(  # noqa: T201
