@@ -160,7 +160,7 @@ def _already_offered(board: CommentBoard, external_id: str) -> bool:
 
 
 def _is_epic_or_in_flight(issue: BoardIssue) -> bool:
-    """Whether the issue is an epic, has a delivery under way, or is the red-main watch's own (issue #3640)."""
+    """Whether the issue is an epic, has a delivery under way, or is the red-main issue (#3640)."""
     held = "type:epic" in issue.labels or issue.has_open_pr or issue.has_branch
     return held or issue.title.startswith(RED_MAIN_MARK)
 
