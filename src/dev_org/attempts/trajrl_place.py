@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import sandbox_room as room
-from dev_org.agents.protocol import EngineError
 from dev_org.agents.sandbox_engine import RoomFiles, SandboxEngine, SandboxTimes
 from dev_org.agents.trajrl_adapter import COVER_HOURS, TrajrlAdapter, TrajrlRun, _machine_name, removal
 from dev_org.attempts import trajrl_machines
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.providers.sandbox_io import SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
 from dev_org.providers.trajrl import (
