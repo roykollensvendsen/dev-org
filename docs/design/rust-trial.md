@@ -50,7 +50,7 @@ The crate prints nothing yet, so there is nothing for a user to run.
 ## Expected files
 
 - src/main.rs
-- src/count.rs
+- src/count/mod.rs
 
 ## Depends on
 
@@ -71,7 +71,7 @@ A word count alone does not tell the size of a text.
 
 ## Expected files
 
-- src/count.rs
+- src/count/mod.rs
 
 ## Depends on
 
@@ -93,7 +93,7 @@ A user who wants only the line count must cut it out of the output by hand.
 ## Expected files
 
 - src/main.rs
-- src/args.rs
+- src/args/mod.rs
 
 ## Depends on
 
@@ -115,7 +115,7 @@ Counting a file today needs a shell redirect.
 ## Expected files
 
 - src/main.rs
-- src/args.rs
+- src/args/mod.rs
 
 ## Depends on
 
@@ -125,6 +125,60 @@ Counting a file today needs a shell redirect.
 In the trial repository each `Slice N` above is replaced by that issue's
 number once it is opened.
 
+## Modules and layers
+
+dev-org reads a module's rules from a `module.toml` file in the module's
+folder: its name, and the modules it `uses` (MOD-R2). In dev-org itself a
+module is a Python package under `src/dev_org`. The trial crate is cut the
+same way, so the same rules carry over to Rust:
+
+- **One module is one `mod` folder.** A module lives in `src/<name>/mod.rs`
+  with its `module.toml` beside it, never in a single `src/<name>.rs` file,
+  because the rules need a folder to sit in. The crate root, `src/main.rs`,
+  is the module `tally`, declared by `src/module.toml`.
+- **Names are dotted from the crate.** The folder `src/count/` is the module
+  `tally.count`, as `src/dev_org/gateway/` is `dev_org.gateway`.
+- **An import is a `use crate::` line.** `use crate::count::words;` in
+  `src/main.rs` is a use of `tally.count` by `tally`. A use must be listed
+  under `uses`, as an import must be in Python.
+- **The layers, lowest first:** `tally.count` counts text and uses nothing;
+  `tally.args` reads the command line and uses nothing; `tally`, the crate
+  root, uses both. A use that goes up, such as `tally.count` using
+  `tally.args`, is not listed, so a delivery that adds one can be refused.
+
+The reset in the next section writes these three files onto `main`, so every
+run starts with them. Each is read from the block under its path here, so
+this note stays the one place they are written.
+
+#### `src/module.toml`
+
+```toml
+[module]
+name = "tally"
+uses = ["tally.args", "tally.count"]
+```
+
+#### `src/count/module.toml`
+
+```toml
+[module]
+name = "tally.count"
+uses = []
+```
+
+#### `src/args/module.toml`
+
+```toml
+[module]
+name = "tally.args"
+uses = []
+```
+
+`dev-org modules`, run at the root of the trial checkout, lists these three
+modules and the two uses of `tally`: a folder with a `Cargo.toml` and no
+`pyproject.toml` is read as a Rust project, and its `src/` is searched for
+`module.toml` files instead of dev-org's own package.
+
 ## Resetting the trial
 
 The trial must be repeatable, so its starting state is a tag:
@@ -132,7 +186,8 @@ The trial must be repeatable, so its starting state is a tag:
 1. The tag `start` marks the commit with the empty crate (a `main` that
    prints nothing, and a passing `cargo test`).
 2. To reset: close every open pull request, delete every branch except
-   `main`, then `git push --force origin start:main`.
+   `main`, then `git push --force origin start:main`, and add one commit on
+   top that writes the `module.toml` files of the section above.
 3. Close the four slice issues and open them again from the bodies in this
    note, so each run starts on fresh issue numbers with no comments.
 4. Remove the trial's attempt folders under dev-org's work folder.
