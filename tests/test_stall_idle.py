@@ -139,3 +139,28 @@ def test_the_board_loop_records_flow_idle_from_its_own_pick_passes() -> None:
     first = idle[0]["groups"][0]  # type: ignore[index]
     assert first["item"] == "#3325"
     assert first["count"] == 7
+
+
+def test_the_board_loop_ends_the_idle_spell_once_its_blocker_closes() -> None:
+    """Once #3325 closes the loop picks, records one ``flow.idle_ended``, and never repeats ``flow.idle``."""
+    events: list[tuple[str, dict[str, object]]] = []
+    now = [0.0]
+    blocker = {"3325": "open"}
+    waiting = [issue("3600", depends=[3325], body="- src/f.py\n", dependencies=blocker)]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+        if now[0] > IDLE_LIMIT_S * 2:
+            blocker["3325"] = "closed"
+
+    loop = BoardLoop(
+        fetch=lambda: waiting,
+        deliver=lambda _issue: None,
+        on_event=lambda event_type, payload: events.append((event_type, payload)),
+        clock=lambda: now[0],
+    )
+    loop.run(max_cycles=6, sleep=sleep, interval_s=IDLE_LIMIT_S / 2)
+    spell = [(event_type, payload) for event_type, payload in events if event_type.startswith("flow.idle")]
+    assert _names(spell) == ["flow.idle", "flow.idle_ended"]
+    assert spell[1][1]["ended_by"] == "picked"
+    assert spell[1][1]["blocker"] == "#3325"
