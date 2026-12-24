@@ -28,6 +28,7 @@ class StandIn:
         ]
         self.issues: dict[str, str] = {}
         self.reverts: list[int] = []
+        self.revert_notes: list[str] = []
 
     def main_runs(self) -> list[MainRun]:
         return self.runs
@@ -60,6 +61,12 @@ class StandIn:
 
     def close_main_issue(self, number: str, **_: object) -> None:
         del self.issues[number]
+
+    def close_revert_prs(self, *, comment: str) -> list[str]:
+        self.revert_notes.append(comment)
+        closed = ["990"] if self.reverts else []
+        self.reverts.clear()
+        return closed
 
 
 def _setup(minutes: int) -> tuple[StandIn, list[tuple[str, dict[str, object]]], MainWatchStep]:
@@ -118,3 +125,17 @@ def test_a_green_main_is_never_asked_for_its_merges() -> None:
     gateway.main_merges = lambda: 1 / 0
     assert [i.external_id for i in step.guard(lambda: [Issue("5")])()] == ["5"]
     assert not events
+
+
+def test_a_green_main_closes_the_open_revert_naming_the_green_run() -> None:
+    """Issue #3640: once main is green the watch's open revert is closed, the comment naming the run."""
+    gateway, events, step = _setup(70)
+    fetch = step.guard(list[Issue])
+    fetch()
+    fetch()
+    assert gateway.reverts == [2]
+    gateway.runs.append(MainRun("h" * 40, T0 + dt.timedelta(minutes=80), green=True, run_id="51533886597"))
+    fetch()
+    assert gateway.reverts == []
+    assert "run 51533886597" in gateway.revert_notes[-1]
+    assert events[-1] == ("main.green", {"held": False, "closed": "900", "reverts_closed": ["990"]})

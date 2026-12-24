@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.main_watch import MainRun, Merge, RevertMerge, Wait, decide, issue_for
+from dev_org.core.main_watch import MainRun, Merge, Wait, decide, issue_for
 from dev_org.core.main_watch_step import MainWatchStep
 from dev_org.gateway.github.ci import GitHubCiMixin
 

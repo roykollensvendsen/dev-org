@@ -63,6 +63,10 @@ class FakeGateway:
     def close_main_issue(self, number: str, *, comment: str) -> None:
         del number, comment
 
+    def close_revert_prs(self, *, comment: str) -> list[str]:
+        del comment
+        return []
+
 
 def _as_board(filed: main_watch.FileIssue, number: str = "1802") -> BoardIssue:
     return BoardIssue(number, filed.title, labels=frozenset(filed.labels), body=filed.body)

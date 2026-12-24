@@ -75,7 +75,13 @@ def test_a_test_the_failing_check_counts_points_to_its_merge() -> None:
 def test_the_red_main_issue_is_small_enough_never_to_be_held_for_a_split() -> None:
     """AC2: many merges and failing tests still make an issue within every slice count."""
     merges = [
-        Merge(n, f"{n:040d}", T0 + dt.timedelta(minutes=n), f"merge {n}", tuple(f"src/m{n}_{i}.py" for i in range(9)))
+        Merge(
+            n,
+            f"{n:040d}",
+            T0 + dt.timedelta(minutes=n),
+            f"merge {n}",
+            tuple(f"src/m{n}_{i}.py" for i in range(9)),
+        )
         for n in range(1, 6)
     ]
     failing = tuple(f"tests/test_m{n}.py::test_it" for n in range(1, 7))

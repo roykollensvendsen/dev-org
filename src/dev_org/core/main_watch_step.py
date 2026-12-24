@@ -57,6 +57,10 @@ class MainWatchGateway(Protocol):
         """Comment on the watch's issue and close it."""
         ...
 
+    def close_revert_prs(self, *, comment: str) -> list[str]:
+        """Comment on every open watch revert and close it; return their numbers."""
+        ...
+
 
 #: Reasons that mean the watch's issue is already being worked, not stuck.
 _RUNNING = frozenset({"it already has an open PR", "a branch already exists for it"})
@@ -114,8 +118,10 @@ class MainWatchStep:
         was_red, self.red = self.red, bool(red)
         if not red:
             closed = self._close_issue(last_green)
-            if was_red or closed:
-                self.on_event("main.green", {"held": False, "closed": closed})
+            reverts = self._close_reverts(last_green)
+            if was_red or closed or reverts:
+                extra = {"reverts_closed": reverts} if reverts else {}
+                self.on_event("main.green", {"held": False, "closed": closed, **extra})
             return False
         # Only a red main needs the merges, a read of half a minute a look waits for (issue #2542).
         merges = list(self.gateway.main_merges())
@@ -180,6 +186,12 @@ class MainWatchStep:
         self.watch_issue = None
         return number
 
+    def _close_reverts(self, last_green: main_watch.MainRun | None) -> list[str]:
+        """Close the watch's open reverts once a green run proves them needless (issue #3640)."""
+        if last_green is None:
+            return []
+        return list(self.gateway.close_revert_prs(comment=main_watch.revert_closed_note(last_green)))
+
     def _unpicked(self, held: Sequence[object]) -> None:
         """Say why the watch's issue cannot be picked, and revert at once (t-GH-1806)."""
         if self.watch_issue is None or self.just_filed:
@@ -190,7 +202,11 @@ class MainWatchStep:
         payload: dict[str, object] = {"issue": self.watch_issue, "reasons": reasons}
         last_green, red = main_watch.red_stretch(self._runs())
         since = main_watch.merges_since(list(self.gateway.main_merges()), last_green)
-        culprit = main_watch.to_revert(since, red[-1].failing_tests, main_watch.run_messages(red[-1])) if red else None
+        culprit = (
+            main_watch.to_revert(since, red[-1].failing_tests, main_watch.run_messages(red[-1]))
+            if red
+            else None
+        )
         if culprit is not None and not self.gateway.revert_pr_open():
             reason = (
                 f"Main is red and its own issue #{self.watch_issue} cannot be picked "
