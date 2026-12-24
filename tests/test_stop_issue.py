@@ -1,16 +1,62 @@
-"""Stopping one issue ends its running attempt once (issue #2170)."""
+"""Stopping one issue ends its running attempt once (issue #2170).
+
+The stop reaches its board and clock only through the contracts its wiring
+fills in, so it runs on stand-ins with no gateway module loaded (issue #3549).
+"""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from typing import TYPE_CHECKING, Any, ClassVar
+
+import pytest
 
 from dev_org import cli
 from dev_org.commands import stop_issue, stop_issue_wiring
+from dev_org.core.board_states import BoardWriteError
+from dev_org.gateway.board_dir import BoardDirError
 
 if TYPE_CHECKING:
     import pathlib
 
-    import pytest
+# Run in a fresh interpreter that refuses every gateway import, then stop issue 17
+# on a stand-in board and clock, and print what the stop did.
+_STOP_WITHOUT_GATEWAY = """
+import importlib.abc, json, sys
+from datetime import datetime, timezone
+
+class _NoGateway(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path=None, target=None):
+        if name == "dev_org.gateway" or name.startswith("dev_org.gateway."):
+            raise ImportError("gateway refused: " + name)
+        return None
+
+sys.meta_path.insert(0, _NoGateway())
+from dev_org.commands import stop_issue
+
+class Board:
+    cards = []
+    def write_card(self, number, column, now):
+        self.cards.append([number, column, now])
+
+class Clock:
+    def now(self):
+        return datetime(2026, 12, 24, 9, 30, tzinfo=timezone.utc)
+
+state = stop_issue._seam_state_dir()
+stop_issue._save_attempts(state, {"17": {"phase": "running", "attempt": 1, "commits": 2}})
+seams = stop_issue.StopSeams(board=Board(), clock=Clock())
+code = stop_issue.stop_issue(None, number=17, seams=seams)
+print(json.dumps({
+    "code": code,
+    "cards": Board.cards,
+    "phase": stop_issue.load_attempts(state)["17"]["phase"],
+    "gateway": sorted(m for m in sys.modules if m.startswith("dev_org.gateway")),
+}))
+"""
 
 
 class _FakeLog:
@@ -56,3 +102,49 @@ def test_stopping_an_issue_ends_its_attempt_once(
     assert cli.main(["stop", "17"]) == 1
     assert len(_FakeLog.appended) == 1
     assert "has no attempt running" in capsys.readouterr().err
+
+
+def test_a_stop_runs_on_a_stand_in_board_and_clock_with_no_gateway_loaded(tmp_path: pathlib.Path) -> None:
+    """The stop moves the card on a stand-in board, with every gateway import refused."""
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path / "home"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+        "DEVORG_LOG_DIR": str(tmp_path / "log"),
+    }
+    done = subprocess.run(
+        [sys.executable, "-c", _STOP_WITHOUT_GATEWAY], env=env, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    seen = json.loads(done.stdout.strip().splitlines()[-1])
+    assert seen["code"] == 0
+    assert seen["cards"] == [[17, "Needs you", "? stopped by you at 09:30"]]
+    assert seen["phase"] == "stopped"
+    assert seen["gateway"] == []
+
+
+def test_the_wiring_tells_a_board_folder_failure_as_the_core_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """A broken board folder reaches the command as ``BoardWriteError``, not ``BoardDirError``."""
+    folder = tmp_path / "board"
+    folder.mkdir()
+    (folder / "project.json").write_text("not json", encoding="utf-8")
+    monkeypatch.setenv(stop_issue_wiring.BOARD_DIR_ENV, str(folder))
+    board = stop_issue_wiring.seams().board
+    assert board is not None
+    with pytest.raises(BoardWriteError, match="cannot be read") as caught:
+        board.write_card(17, "Needs you", "? stopped by you at 09:30")
+    assert not isinstance(caught.value, BoardDirError)
+    assert isinstance(caught.value.__cause__, BoardDirError)
+
+
+def test_the_wiring_builds_a_board_only_when_a_folder_is_set(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """No board folder setting gives no board; a set one gives the folder's cards."""
+    monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
+    assert stop_issue_wiring.seams().board is None
+    monkeypatch.setenv(stop_issue_wiring.BOARD_DIR_ENV, str(tmp_path / "board"))
+    assert stop_issue_wiring.seams().board is not None
