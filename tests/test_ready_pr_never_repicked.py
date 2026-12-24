@@ -382,3 +382,62 @@ def test_the_loop_picks_ready_pr_3341s_issue_only_once_its_check_failed_twice() 
     second = dataclasses.replace(first, attempt="2")
     assert _looks_at_3320([None, None, None]) == [0, 0, 0]
     assert _looks_at_3320([None, first, second, second, None]) == [0, 0, 1, 1, 1]
+
+
+#: Issue #3307's records from 23 to 24 December, as the trace holds them.
+_HANDED_BACK_3390 = ("2026-12-23T18:21:36", "ci.handback", {"external_id": "3307", "pr": "3390"})
+_PICKED_FOR_3390 = ("2026-12-23T18:22:10", "loop.picked", {"external_id": "3307"})
+_OPENED_3390 = (
+    "2026-12-23T18:33:24",
+    "delivery.ended",
+    {"issue": "GH-3307", "step": "opened", "pr_opened": True, "draft": False, "pr": "3390"},
+)
+_DROPPED_3390 = ("2026-12-24T06:50:08", "ci.handback_dropped", {"pr": "3390", "issue": "3307"})
+_PICKED_3307 = ("2026-12-24T07:53:30", "loop.picked", {"external_id": "3307"})
+
+
+def _repicks_of_3307(*events: tuple[str, str, Mapping[str, object]]) -> list[object]:
+    """The ``picks`` evidence of each ready-PR finding in issue #3677's window."""
+    records = [
+        {"event_type": kind, "task_id": "t-GH-3307", "occurred_at": f"{at}+00:00", "payload": payload}
+        for at, kind, payload in events
+    ]
+    since = datetime(2026, 12, 24, 7, 6, 24, tzinfo=UTC)
+    result = diagnose(records, since=since, until=since + timedelta(hours=2))
+    return [f.evidence["picks"] for f in result.findings if f.kind == "repicked-with-ready-pr"]
+
+
+def test_issue_3307s_pick_after_pr_3390_closed_is_not_a_re_pick_of_a_ready_pr() -> None:
+    """Issue #3677: PR #3390 closed before the pick, so the pick at 07.53 UTC was a fresh start."""
+    night = (_HANDED_BACK_3390, _PICKED_FOR_3390, _OPENED_3390)
+    assert _repicks_of_3307(*night, _DROPPED_3390, _PICKED_3307) == []
+    named = [["picked 2026-12-24T07:53:30+00:00 with PR #3390 ready"]]
+    assert _repicks_of_3307(*night, _PICKED_3307) == named
+
+
+def test_a_pr_closed_by_any_of_the_loops_steps_is_no_longer_ready() -> None:
+    """Each closing event the trace records releases the issue; one after the pick does not."""
+    night = (_HANDED_BACK_3390, _PICKED_FOR_3390, _OPENED_3390)
+    for kind in ("merge.superseded_closed", "merge.dead_draft_closed", "delivery.draft_closed"):
+        closed = ("2026-12-24T06:46:11", kind, {"pr": "3390"})
+        assert _repicks_of_3307(*night, closed, _PICKED_3307) == []
+    late = ("2026-12-24T08:00:00", *_DROPPED_3390[1:])
+    assert _repicks_of_3307(*night, _PICKED_3307, late) != []
+
+
+def _look_at_3307(*, ready: bool, picked: list[str]) -> None:
+    """One loop run over a board where issue #3307 is held by ready PR #3390, or no longer."""
+    held = dataclasses.replace(issue("3307"), has_open_pr=ready, has_ready_pr=ready)
+    BoardLoop(
+        fetch=lambda: [held],
+        deliver=lambda chosen: picked.append(chosen.external_id),
+        on_event=lambda *_: None,
+    ).run_once()
+
+
+def test_the_loop_refuses_issue_3307_while_pr_3390_is_open_and_ready() -> None:
+    """The board read holds issue #3307 while PR #3390 is ready; once it is closed, one pick follows."""
+    picked: list[str] = []
+    for ready in (True, True, False):
+        _look_at_3307(ready=ready, picked=picked)
+    assert picked == ["3307"]
