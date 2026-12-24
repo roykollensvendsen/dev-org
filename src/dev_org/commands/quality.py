@@ -410,9 +410,42 @@ def _print_sublevels(args: argparse.Namespace) -> None:
         cli_shell.result(line)
 
 
+#: The three delivery effects of issue #3742, by the document's key and the label the text prints.
+EFFECTS = (
+    ("modules_per_merged_delivery", "modules touched per merged delivery"),
+    ("first_ci_red_share", "share of pull requests first red on CI"),
+    ("attempts_per_merged_issue", "attempts per merged issue"),
+)
+
+
+def _effect_cell(cell: dict[str, Any]) -> str:
+    value = "-" if cell.get("value") is None else cell["value"]
+    return f"{value} ({cell.get('deliveries', 0)} deliveries)"
+
+
+def effect_lines(effect: dict[str, Any] | None) -> list[str]:
+    """One line per delivery effect, this week beside last week; one line when the trace was unreadable."""
+    if effect is None:
+        return ["effect: the trace could not be read, so the delivery effects are unknown"]
+    now, before = effect["last_7_days"], effect["7_days_before"]
+    return [
+        f"effect {label:<40} this week {_effect_cell(now[key])}  last week {_effect_cell(before[key])}"
+        for key, label in EFFECTS
+    ]
+
+
+def _read_effect() -> dict[str, Any] | None:
+    try:
+        return quality_effect.recent()
+    except OSError:
+        return None
+
+
 def _print_lines(doc: dict[str, Any]) -> None:
     cli_shell.result(_line("system", doc["system"]))
     for row in doc["layers"]:
         cli_shell.result(_line(f"layer {row['layer']}", row))
     for row in doc["modules"]:
         cli_shell.result(_line(row["module"], row))
+    for line in effect_lines(_read_effect()):
+        cli_shell.result(line)
