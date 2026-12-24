@@ -297,12 +297,11 @@ def serve_groom_needs(
     failures: FailedProposals | None = getattr(propose, "failures", None)
     skipped = held_back_candidates(issues)
     for need in _open_needs(issues, failures, served):
-        if need.kind == "ready":  # a blocker that passes: label it, nothing to propose (issue #3606)
-            if _carried(need, propose, apply, emit):
-                return need
-            continue
-        if need.kind == "split" and _opened_whole(need, propose, emit):
+        direct = _served_directly(need, propose, apply, emit)
+        if direct:
             return need
+        if direct is False:
+            continue
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
         wrote = _propose(need, named, propose, emit, failures)
         if wrote is None:
@@ -319,6 +318,19 @@ def serve_groom_needs(
         return need
     if skipped:
         emit("backlog.groom_skipped", {"candidates": skipped})
+    return None
+
+
+def _served_directly(need: GroomNeed, propose: Propose, apply: Apply | None, emit: Emit) -> bool | None:
+    """True when the need was served without a proposal, False to pass it by, None to propose.
+
+    A blocker that passes is labelled, with nothing to propose (issue #3606),
+    and a kept partial whose named tests pass opens as a PR (issue #3927).
+    """
+    if need.kind == "ready":
+        return _carried(need, propose, apply, emit)
+    if need.kind == "split" and _opened_whole(need, propose, emit):
+        return True
     return None
 
 
