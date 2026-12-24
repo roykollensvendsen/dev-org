@@ -918,6 +918,22 @@ bar, and an improvement is the next branch's bar; no record file is shared
 between branches, as for the complexity ratchet (ADR-DEV-035). The test runs
 in the normal suite, so CI refuses a worsening with no job of its own.
 
+Two grades were changed so they stop punishing a module split into smaller
+ones (issue #3744). The coupling grade reads the clear breaks of the
+stable-dependencies rule as a share of all dependencies between modules: ten
+points when every dependency breaks, none when none does. A count rose each
+time one module became five, although the code got easier to change; on
+commit `f0cf6d8ab` the system's coupling score falls from 60 to 41 this way.
+
+The responsibility grade (the "extra jobs" of `core/quality/jobs.py`) is
+shown as information only and stays out of the overall grade. Of the ten
+modules it named most on 24 Dec 2026, only three (`agents`, `state` and
+`gateway`) really do more than one job; `tui`, `core.delivery`, `core.flow`,
+`core.adapter_contracts`, `follow`, `loop_wiring` and `providers` each do one
+job spread over many files that need not import each other. Fewer than half,
+so the count does not yet track a real problem well enough to grade the
+system on.
+
 ## Who looks after a module
 
 A module's `module.toml` may carry a `[maintainers]` table (issue #1458):
