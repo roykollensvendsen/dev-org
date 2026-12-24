@@ -57,6 +57,7 @@ from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import rework_relief, split_lift_watch
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
@@ -541,7 +542,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # A look that picks nothing refills the ready stock from the open epics (issue #1531).
     # It drafts beside the loop, so a pick never waits for it (issue #2542).
     # It reads the whole board before it files, so no draft repeats an open issue (issue #3001).
-    step = refill_wiring.idle_refill_step(loop, board, lambda: service._fetch_open_issues(repo))
+    reads = (refill_wiring.module_map_text, refill_wiring.kept_hotspots)
+    step = loop_refill.idle_refill_step(loop, board, lambda: service._fetch_open_issues(repo), reads)
     loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.in_background(step))
 
     # The red-CI hand-back and the sent-back step, wired in the loop wiring (issue #3651).

@@ -1,9 +1,9 @@
 """Wire the idle lane's refill into ``dev-org work`` (issue #1531).
 
 The loop's selection is wrapped: on every pick the refill step sees the same
-board and tops up the ready stock when it is short (issue #1544). Choosing the engine and the
-GitHub gateway is this seam's job; the core only knows callables
-(ADR-DEV-012).
+board and tops up the ready stock when it is short (issue #1544). The step
+itself, on the engine and the GitHub board, is built in the loop wiring
+(issue #3720); this command only hands it the module map and the hotspots.
 """
 
 from __future__ import annotations
@@ -12,12 +12,8 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents import groom_proposer
-from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.commands.quality import documents_of
-from dev_org.core.backlog_refill import DraftMend
-from dev_org.core.board import closed_by_body, lane_files
-from dev_org.core.decision_hold import read_statuses
+from dev_org.core.board import lane_files
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import measure as quality
 from dev_org.core.refill_hotspots import Hotspot
@@ -25,10 +21,7 @@ from dev_org.core.refill_hotspots import Hotspot
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org import service
-    from dev_org.core.backlog_refill import Candidate
     from dev_org.core.board import BoardIssue
-    from dev_org.gateway.github import GitHubAdapter
 
 MODULE_MAP = Path("docs/design/module-map.md")
 
@@ -80,7 +73,8 @@ def in_background(
     return _start
 
 
-def _module_map() -> str:
+def module_map_text() -> str:
+    """The design note's module list, which the refill step is handed; empty when it is missing."""
     return MODULE_MAP.read_text(encoding="utf-8") if MODULE_MAP.exists() else ""
 
 
@@ -99,49 +93,6 @@ def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
     ]
 
 
-def _hotspots() -> list[Hotspot]:
+def kept_hotspots() -> list[Hotspot]:
+    """The hotspots of the newest kept quality document, which the refill step is handed."""
     return hotspots_of(quality.latest(Path.cwd(), documents_of(Path.cwd())))
-
-
-def idle_refill_step(
-    loop: service.BoardLoop,
-    open_board: Callable[[], GitHubAdapter],
-    read_open: Callable[[], list[BoardIssue]],
-) -> RefillStep:
-    """The refill step on Claude Code and the GitHub board; opened at the first filing.
-
-    ``read_open`` reads every open issue, because the loop's selection is
-    never handed the ones already being delivered (issue #3001).
-    """
-
-    def file_issue(candidate: Candidate) -> str:
-        board = open_board()
-        return board.create_issue(
-            title=candidate.title, body=candidate.body, labels=tuple(sorted(candidate.labels)), milestone=None
-        )
-
-    def ask(prompt: str) -> str:
-        return groom_proposer.claude_print(prompt)
-
-    def issue_for(number: int) -> int | None:
-        """The issue a draft's ``## Depends on`` number stands for (issue #2291)."""
-        board = open_board()
-        try:
-            item = board._api("GET", f"/repos/{board.repo}/issues/{number}")
-        except RuntimeError, OSError, ValueError:
-            return number  # unread, so it stays and the ready-check judges it
-        if not item.get("pull_request"):
-            return number
-        closes = sorted(closed_by_body(str(item.get("body") or "")), key=int)
-        return int(closes[0]) if closes else None
-
-    source = RefillSource(ask=ask, module_map=_module_map, hotspots=_hotspots)
-    return RefillStep(
-        source=source,
-        file_issue=file_issue,
-        emit=loop.on_event,
-        lanes=lambda: loop.max_concurrent,
-        mend=DraftMend(issue_for=issue_for, redraft=source.redraft),
-        read_open=read_open,
-        read_decisions=lambda: read_statuses(Path.cwd() / "decisions"),
-    )
