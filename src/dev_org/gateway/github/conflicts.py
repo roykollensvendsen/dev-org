@@ -12,7 +12,7 @@ import contextlib
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org.core.branches import GENERATED_FILES
+from dev_org.core.branches import GENERATED_FILES, KEYWISE_MERGED_FILES
 from dev_org.gateway.github.client import JSON, rebase_taking_main
 from dev_org.gateway.github.pulls import GitHubPullsMixin
 from dev_org.gateway.github.shapes import base_ref, compared_files, head_sha, is_dirty, merge_base, tree_files
@@ -184,5 +184,39 @@ class GitHubConflictsMixin(GitHubPullsMixin):
                 self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
             self._run_git_in(folder, "push", "--force-with-lease", "origin", branch)
         return list(paths)
+
+    def resolve_conflict(self, *, pr: str) -> bool:
+        """Repair PR ``pr``'s conflict when no file needs judgement; False when it cannot.
+
+        The conflict step of the merge pass (issue #1397) asks for this by name.
+        It rebases the branch onto main in a temporary clone, joining a clash in
+        a key-wise merged file (``.test_durations``, issue #3639) and taking
+        main's side of a generated file, whose script then runs again. A stop in
+        a hand-written file, or a merged file that is not valid JSON, aborts the
+        rebase, nothing is pushed, and the PR goes back to its engine as before.
+        """
+        found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
+        branch = str((found or {}).get("branch") or "")
+        if not branch:
+            return False
+        try:
+            self._rebase_and_push(branch)
+        except RuntimeError, OSError:
+            return False
+        return True
+
+    def _rebase_and_push(self, branch: str) -> None:
+        """Rebase ``branch`` onto main in a temporary clone, repairing what needs no judgement, and push."""
+        with tempfile.TemporaryDirectory(prefix="dev-org-resolve-") as folder:
+            self._run_git("clone", "--no-checkout", self._authed_remote(), folder)
+            self._run_git_in(folder, "fetch", "origin", branch)
+            self._run_git_in(folder, "checkout", "-b", branch, f"origin/{branch}")
+            taken = rebase_taking_main(folder, self._generated_files(), merged=KEYWISE_MERGED_FILES)
+            for command in dict.fromkeys(GENERATED_FILES[path] for path in sorted(taken)):
+                self._run_shell_in(folder, command)
+            if self._git_dirty_in(folder):
+                self._run_git_in(folder, "add", "-A")
+                self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
+            self._run_git_in(folder, "push", "--force-with-lease", "origin", branch)
 
     # -- helpers ------------------------------------------------------------

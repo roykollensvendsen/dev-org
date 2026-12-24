@@ -8,6 +8,7 @@ issue #1992 moved the keep tag names here from ``core/keep.py``).
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -29,6 +30,39 @@ SLUG_LIMIT = 30
 GENERATED_FILES: Mapping[str, str] = {
     "spec/README.md": "python scripts/spec_pages.py --write",
 }
+
+#: The files that are a JSON map whose clash is repaired key by key (issue
+#: #3639). ``.test_durations`` maps each test to its measured seconds, and any
+#: measured time is a good one, so both sides' keys are kept and main's value
+#: wins where both have one.
+KEYWISE_MERGED_FILES: frozenset[str] = frozenset({".test_durations"})
+
+
+def merge_json_maps(main_text: str, branch_text: str) -> str:
+    """Join two JSON maps key by key: every key of both, main's value where both have one.
+
+    The result is written the way ``scripts/ci_durations.py`` writes the file
+    (sorted keys, four-space indent, one closing newline). Either side that is
+    not valid JSON raises ``ValueError`` and one that is not an object
+    ``TypeError``, so a broken file is never guessed at.
+    """
+    main_map = _json_map(main_text, "main")
+    branch_map = _json_map(branch_text, "the branch")
+    joined = {**branch_map, **main_map}
+    return json.dumps(joined, sort_keys=True, indent=4) + "\n"
+
+
+def _json_map(text: str, side: str) -> dict[str, object]:
+    """The JSON object ``text`` holds; ``ValueError`` naming ``side`` when it holds none."""
+    try:
+        loaded = json.loads(text)
+    except json.JSONDecodeError as error:
+        msg = f"{side}'s side is not valid JSON: {error}"
+        raise ValueError(msg) from error
+    if not isinstance(loaded, dict):
+        msg = f"{side}'s side is not a JSON object"
+        raise TypeError(msg)
+    return loaded
 
 
 def is_delivery_branch(name: str) -> bool:
@@ -200,6 +234,7 @@ def keep_tag(prefix: str, subject: str, when: datetime | None = None) -> str:
 
 __all__ = [
     "GENERATED_FILES",
+    "KEYWISE_MERGED_FILES",
     "PARTIAL_PREFIX",
     "REPLACED_PREFIX",
     "SLUG_LIMIT",
@@ -210,4 +245,5 @@ __all__ = [
     "issue_number_from_branch",
     "issue_slug",
     "keep_tag",
+    "merge_json_maps",
 ]
