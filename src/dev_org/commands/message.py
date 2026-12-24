@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.commands import message_wiring
 
 if TYPE_CHECKING:
     import argparse
@@ -31,7 +32,7 @@ def message(args: argparse.Namespace) -> int:
     if task is None:
         print(f"dev-org message: no task {task_id} in the durable log.")  # noqa: T201
         return 0
-    channel = service.MessageChannel(store=store, sink=service._delivery_sink())
+    channel = service.MessageChannel(store=store, sink=message_wiring.delivery_sink())
     if args.kind == "handover":
         print(  # noqa: T201
             "dev-org message: a handover needs the receiving engine; use the handover command"
