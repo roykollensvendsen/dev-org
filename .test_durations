@@ -100,6 +100,7 @@
     "src/dev_org/tui/tests/test_top_key_speed.py::test_tab_enter_esc_and_the_section_keys_each_answer_within_a_fifth_of_a_second": 43.866691707633436,
     "src/dev_org/tui/tests/test_top_key_timing.py::test_a_tab_rebuilds_no_rows_and_keeps_rows_and_cursor_as_a_refresh_draws_them": 23.461532298941165,
     "src/dev_org/tui/tests/test_top_key_timing.py::test_each_tab_on_a_project_screen_answers_within_a_fifth_of_a_second": 80.5983938598074,
+    "src/dev_org/tui/tests/test_top_key_timing.py::test_the_command_line_under_a_project_screen_names_the_open_tabs_command": 7.785386661533266,
     "src/dev_org/tui/tests/test_top_keys.py::test_a_filter_puts_the_board_cursor_back_on_a_visible_row": 0.011409990023821592,
     "src/dev_org/tui/tests/test_top_keys.py::test_a_place_filter_hides_rows_until_its_matches": 0.00100649893283844,
     "src/dev_org/tui/tests/test_top_keys.py::test_a_place_filter_narrows_the_board_to_that_place": 0.0009377351962029934,
