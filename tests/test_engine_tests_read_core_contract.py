@@ -47,3 +47,10 @@ def test_the_engine_tests_import_the_contract_from_the_core(name: str) -> None:
     modules = _imported_from(TESTS_DIR / name)
     assert OLD_ADDRESS not in modules
     assert modules.intersection(CORE_ADDRESSES)
+
+
+@pytest.mark.parametrize("name", ENGINE_TESTS)
+def test_the_engine_tests_reach_the_old_address_in_no_other_way(name: str) -> None:
+    text = (TESTS_DIR / name).read_text(encoding="utf-8")
+    assert OLD_ADDRESS + "." not in text
+    assert "from dev_org.agents import protocol" not in text
