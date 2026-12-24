@@ -6,7 +6,7 @@ it, where Enter folds a layer's modules out, '?' explains the columns, and one
 line at the bottom names the system's grade and its bottleneck.
 
 The tab reads only the document ``dev-org quality`` already kept, through
-``dev_org.core.quality.measure.latest`` (issue #1791). It never measures, so a key
+``dev_org.core.quality_door.latest_document`` (issues #1791, #3937). It never measures, so a key
 never waits on a measurement.
 """
 
