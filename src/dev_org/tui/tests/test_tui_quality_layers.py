@@ -188,3 +188,83 @@ def test_switching_to_the_layer_grid_and_moving_its_rows_stays_inside_a_tenth_of
     best = best_of_rounds(run, LIMIT)
     slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
     assert not slow, f"keys over {LIMIT} s: {slow}"
+
+
+#: Core's bottom sub-level, most used first: each module and how many in core import it.
+BOTTOM = {"log": 3, "left": 1, "right": 1, "a": 0, "b": 0, "c": 0, "d": 0}
+#: A kept document's sub-levels (issue #3097): core in three sub-levels with a cycle, service in one.
+SUBLEVELS: dict[str, Any] = {
+    **KEPT,
+    "sublevels": [
+        {
+            "layer": "core",
+            "modules": 9,
+            "edges": 8,
+            "cycles": [["core.left", "core.right"]],
+            "levels": [
+                {
+                    "level": 0,
+                    "modules": [f"core.{m}" for m in BOTTOM],
+                    "users": {f"core.{m}": n for m, n in BOTTOM.items()},
+                },
+                {"level": 1, "modules": ["core.merge"], "users": {"core.merge": 1}},
+                {"level": 2, "modules": ["core.board_loop"], "users": {"core.board_loop": 0}},
+            ],
+        },
+        {
+            "layer": "service",
+            "modules": 1,
+            "edges": 0,
+            "cycles": [],
+            "levels": [{"level": 0, "modules": ["hub"], "users": {"hub": 0}}],
+        },
+    ],
+}
+
+
+def test_the_sublevels_rows_name_each_level_and_its_most_used_modules() -> None:
+    rows = dict(quality_layers.sub_rows(SUBLEVELS))
+    assert list(rows) == ["core", "core/0", "core/1", "core/2", "service", "service/0"]
+    assert _plain(rows["core"]) == ["core", "9", "3 levels, 8 imports inside, 1 cycles"]
+    assert str(rows["core"][2].style) == "dim"
+    # Six modules by name without the layer's prefix, then how many more.
+    assert _plain(rows["core/0"]) == [
+        "  core 0",
+        "7",
+        "log (3), left (1), right (1), a (0), b (0), c (0)  +1",
+    ]
+    assert _plain(rows["service/0"]) == ["  service 0", "1", "hub (0)"]
+    assert quality_layers.sub_title(SUBLEVELS) == quality_layers.SUB_TITLE
+    assert "widest is level 0 with 7" in quality_layers.sub_note(SUBLEVELS).plain
+
+
+def test_without_kept_sublevels_the_view_says_how_to_measure_them() -> None:
+    assert quality_layers.sub_rows(KEPT) == []
+    assert quality_layers.sub_title(KEPT) == quality_layers.SUB_EMPTY
+    assert quality_layers.sub_note(KEPT).plain == ""
+
+
+def test_the_sublevels_view_shows_every_sub_level_of_the_kept_document_in_the_tab() -> None:
+    async def run() -> None:
+        async def reader() -> dict[str, Any]:
+            return SUBLEVELS
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 45)) as pilot:
+            await _open_layers(pilot, view)
+            tab = view.screen.query_one(QualityTab)
+            await pilot.press(*["right"] * QualityTab.BUILT.index(quality_layers.SUB_VIEW))
+            await pilot.pause()
+            assert tab.view == quality_layers.SUB_VIEW
+            assert quality_layers.SUB_TITLE in str(view.screen.query_one("#quality_head").render())
+            table = view.screen.query_one("#quality_t", DataTable)
+            assert tab.keys == ["core", "core/0", "core/1", "core/2", "service", "service/0"]
+            assert [str(c) for c in table.get_row("core/1")] == ["  core 1", "1", "merge (1)"]
+            await pilot.press("question_mark")
+            await pilot.pause()
+            assert isinstance(view.screen, Explain)
+            assert view.screen.view == quality_layers.SUB_VIEW
+            await pilot.press("escape")
+
+    asyncio.run(run())

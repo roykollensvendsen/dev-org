@@ -453,7 +453,8 @@ def test_the_quality_summary_has_the_demos_columns() -> None:
         assert cells[4].strip() == "85%"
         assert cells[6].strip() == "1 extra jobs"
 
-    _shown(doc, (140, 40), check)
+    # The demo's width: all eleven views fit one line there, as in the draft (issue #3097).
+    _shown(doc, (160, 40), check)
 
 
 def test_the_quality_summary_fits_120_columns() -> None:
