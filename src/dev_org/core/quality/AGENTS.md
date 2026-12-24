@@ -24,6 +24,7 @@ next, so the measure, the history and the grooming all live here.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
+- `delivery_effect.py`: for the whole system, modules touched, first CI red and attempts per merged delivery, this week and last.
 - `groom.py`: files and closes the cleanup issues from the worst graded finding.
 - `module.toml`: what the folder may import, and that this page is its guide.
 
@@ -40,8 +41,7 @@ next, so the measure, the history and the grooming all live here.
 1. A new fact about source code is a field of `FileFacts` in `core/adapter_contracts/language.py`, `None` when not counted. `agents/quality_python.py` fills it in.
 2. Work the measure out in a file of its own (`measure.py` is near the 800-line limit); what was not measured is `None`, never 0.
 3. Add it to the rows: `_document` for modules, `_layers` and `_system` for the rest.
-4. To grade it, add its cuts to `_CLEAN_CUTS` in `profile.py` and its letter to `_grades`.
-   For cleanup issues, add it to `_FIELDS`, `_SKILLS` and `_WORDS` in `groom.py`.
+4. To grade it, add its cuts to `_CLEAN_CUTS` in `profile.py` and its letter to `_grades`; for cleanup issues, to `_FIELDS`, `_SKILLS` and `_WORDS` in `groom.py`.
 5. Only a count that may never rise goes in `RATCHET_MEASURES`: CI then refuses each rise.
 6. Test it on a small source tree in `tests/test_quality_measures.py`.
 

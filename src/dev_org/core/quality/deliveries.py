@@ -74,7 +74,8 @@ class _Tally:
         return dict(out)
 
 
-def _when(event: dict[str, Any]) -> float | None:
+def event_time(event: dict[str, Any]) -> float | None:
+    """When an event happened, in seconds; None for an event without a readable time."""
     try:
         return datetime.fromisoformat(str(event["occurred_at"])).timestamp()
     except KeyError, ValueError:
@@ -93,7 +94,7 @@ def delivery_counts(
     """
     tally = _Tally(module_of)
     for event in events:
-        when = _when(event)
+        when = event_time(event)
         if when is None or when < since:
             continue
         tally.take(
