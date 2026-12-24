@@ -13,12 +13,16 @@ This seam hands the proposer the core's steps (ADR-DEV-012):
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import groom_needs
+from dev_org.core.flow.hold_and_move_on import EVENTS as TIMED_EVENTS
+from dev_org.core.flow.hold_and_move_on import HoldAndMoveOn, held_issues
 from dev_org.core.flow.hold_failing_split import HOLD_EVENTS, HOLD_LABEL, HoldFailingSplit
 from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.released_split import with_saved_tag
 from dev_org.core.split.fit import fit_engine_split
 from dev_org.core.split.proposal import SplitError, newest_proposal
@@ -28,6 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
+    from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.board import BoardIssue
     from dev_org.core.split.proposal import SplitProposal
 
@@ -117,3 +122,40 @@ def split_hold_watch(
         body_of=body_of,
         labels_of=labels_of,
     )
+
+
+def hold_and_move_on_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    emit: Callable[[str, dict[str, object]], None],
+) -> HoldAndMoveOn:
+    """The flow watch's timed hold of a top blocker whose split keeps failing (issue #3955)."""
+
+    def waiting() -> list[str]:
+        return [need.issue.external_id for need in groom_needs(issues())]
+
+    return HoldAndMoveOn(
+        read=lambda: read_flow_records(trace, TIMED_EVENTS),
+        issues=issues,
+        waiting=waiting,
+        emit=emit,
+        clock=lambda: datetime.now(UTC),
+    )
+
+
+@dataclass
+class TimedHoldProposals(FailedProposals):
+    """The groom lane's failure count, which also passes over an issue the flow watch holds for a time."""
+
+    trace: Path | None = None
+    clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+
+    def is_held(self, need: GroomNeed) -> bool:
+        """Whether a person has the issue, or a timed hold on the trace still stands for it."""
+        if super().is_held(need):
+            return True
+        if self.trace is None:
+            return False
+        records = read_flow_records(self.trace, ("flow.relieved",))
+        number = need.issue.external_id.removeprefix("GH-").removeprefix("#")
+        return number in held_issues(records, [need.issue], self.clock())
