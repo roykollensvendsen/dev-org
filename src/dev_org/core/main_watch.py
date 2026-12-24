@@ -104,15 +104,28 @@ def _stem_of_tested_module(test_file: str) -> str:
     return stem.removeprefix("test_")
 
 
-def points_to(merge: Merge, failing_tests: Sequence[str]) -> bool:
-    """Whether a merge changed a failing test's file or the module it names."""
-    return files_point_to(merge.files, failing_tests)
+def points_to(merge: Merge, failing_tests: Sequence[str], messages: Sequence[str] = ()) -> bool:
+    """Whether a merge changed a failing test's file, the module it names, or a test its failure counts.
+
+    ``messages`` are the failing tests' assertion lines: a guard that counts
+    other tests names them there, so a merge that changed one is pointed to.
+    """
+    if files_point_to(merge.files, failing_tests):
+        return True
+    return any(_named_in(changed, messages) for changed in merge.files)
+
+
+def _named_in(changed: str, messages: Sequence[str]) -> bool:
+    """Whether a changed test file is named in one of the failure messages."""
+    if not pathlib.PurePosixPath(changed).name.startswith("test_"):
+        return False
+    return any(changed in message for message in messages)
 
 
 def files_point_to(files: Sequence[str], failing_tests: Sequence[str]) -> bool:
     """Whether changed files hold a failing test's file or the module it names."""
-    for test in failing_tests:
-        test_file = _test_file(test)
+    # A bare workflow name such as ``checks`` is no test: it pointed to ``checks.yml`` (issue #3640).
+    for test_file in [_test_file(test) for test in failing_tests if _test_file(test).endswith(".py")]:
         module = _stem_of_tested_module(test_file)
         for changed in files:
             if changed == test_file:
@@ -122,25 +135,29 @@ def files_point_to(files: Sequence[str], failing_tests: Sequence[str]) -> bool:
     return False
 
 
-def suspect(merges: Sequence[Merge], failing_tests: Sequence[str]) -> Merge | None:
-    """The newest merge the failing tests point to, else the newest merge."""
-    if not merges:
-        return None
-    pointed = [merge for merge in merges if points_to(merge, failing_tests)]
-    return (pointed or list(merges))[-1]
+def suspect(merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()) -> Merge | None:
+    """The newest merge the failing tests point to, or None when none does (issue #3640).
+
+    There is no fallback to the newest merge: a merge that touched none of
+    the failing tests is never reverted, and an unnamed failure points to none.
+    """
+    pointed = [merge for merge in merges if points_to(merge, failing_tests, messages)]
+    return pointed[-1] if pointed else None
 
 
-def touches_none(merges: Sequence[Merge], failing_tests: Sequence[str]) -> bool:
-    """Whether the failing test files are known and no merge touches any of them (issue #3348)."""
-    known = [test for test in failing_tests if _test_file(test).endswith(".py")]
-    if not known or len(known) < len(failing_tests):
-        return False
-    return not any(points_to(merge, known) for merge in merges)
+def touches_none(merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()) -> bool:
+    """Whether no merge touches the failing tests, so nothing is reverted (issues #3348, #3640)."""
+    return suspect(merges, failing_tests, messages) is None
 
 
-def to_revert(merges: Sequence[Merge], failing_tests: Sequence[str]) -> Merge | None:
+def to_revert(merges: Sequence[Merge], failing_tests: Sequence[str], messages: Sequence[str] = ()) -> Merge | None:
     """The merge to revert, or None when no merge touches the failing tests."""
-    return None if touches_none(merges, failing_tests) else suspect(merges, failing_tests)
+    return suspect(merges, failing_tests, messages)
+
+
+def run_messages(run: MainRun) -> list[str]:
+    """The failure messages of one run, for :func:`to_revert`."""
+    return [message for _, message in run.failure_messages]
 
 
 #: The longest assertion line the issue quotes.
@@ -158,24 +175,24 @@ def _failing_lines(run: MainRun) -> list[str]:
     return lines
 
 
-def _merge_lines(merges: Sequence[Merge], failing_tests: Sequence[str]) -> list[str]:
+def _merge_lines(merges: Sequence[Merge], run: MainRun) -> list[str]:
     """The merges since the last green run, and whether there is anything to revert."""
     lines = [f"- PR #{m.number} ({m.sha[:12]}): {m.title}" for m in merges] or ["- none found"]
     if not merges:
         return [*lines, "", "There is nothing to revert: no merge was found since the last green run."]
-    if touches_none(merges, failing_tests):
+    if touches_none(merges, run.failing_tests, run_messages(run)):
         return [
             *lines,
             "",
             "There is nothing to revert: no merge since the last green run changed a",
-            "failing test's file or the module it is named after.",
+            "failing test's file, the module it is named after, or a test its failure counts.",
         ]
     return lines
 
 
-def _revert_promise(merges: Sequence[Merge], failing_tests: Sequence[str]) -> list[str]:
+def _revert_promise(merges: Sequence[Merge], run: MainRun) -> list[str]:
     """What the watch does if main stays red, for the issue's first paragraph."""
-    if to_revert(merges, failing_tests) is None:
+    if to_revert(merges, run.failing_tests, run_messages(run)) is None:
         return ["delivery after it is checked against a broken base. It needs a fix, not a revert."]
     return [
         "delivery after it is checked against a broken base. If main is still red",
@@ -184,12 +201,25 @@ def _revert_promise(merges: Sequence[Merge], failing_tests: Sequence[str]) -> li
     ]
 
 
-def _expected_files(merges: Sequence[Merge]) -> list[str]:
-    """Every file the merges since green changed, once each, in order."""
-    seen: dict[str, None] = {}
-    for merge in merges:
-        seen.update(dict.fromkeys(merge.files))
-    return list(seen)
+#: The most expected files the issue lists; a slice keeps at most 8 (issue #3640).
+_FILES_LIMIT = 8
+
+
+def _expected_files(merges: Sequence[Merge], run: MainRun) -> list[str]:
+    """The failing tests' files and the suspect's files, once each, at most eight.
+
+    Every file of every merge since green made a slice too large to pick, so
+    the issue was held for a split (issue #3640).
+    """
+    seen = dict.fromkeys(_test_file(test) for test in run.failing_tests if _test_file(test).endswith(".py"))
+    culprit = to_revert(merges, run.failing_tests, run_messages(run))
+    if culprit is not None:
+        seen.update(dict.fromkeys(culprit.files))
+    return list(seen)[:_FILES_LIMIT]
+
+
+#: The most failing tests the criteria name one by one; a slice keeps at most three criteria.
+_CRITERIA_LIMIT = 2
 
 
 def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
@@ -200,12 +230,12 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
     """
     newest = red[-1]
     tests = newest.failing_tests or ("(the run named no failing test)",)
-    files = _expected_files(merges) or ["tests/"]
+    files = _expected_files(merges, newest) or ["tests/"]
     lines = [
         "## Why",
         "",
         f"The checks on main failed at {newest.sha[:12]}. Main is red, and every",
-        *_revert_promise(merges, newest.failing_tests),
+        *_revert_promise(merges, newest),
         "",
         "## Failing tests",
         "",
@@ -213,12 +243,12 @@ def issue_for(red: Sequence[MainRun], merges: Sequence[Merge]) -> FileIssue:
         "",
         "## Merges since the last green run",
         "",
-        *_merge_lines(merges, newest.failing_tests),
+        *_merge_lines(merges, newest),
         "",
         "## Acceptance criteria",
         "",
         "- [ ] 1. The checks on main are green again.",
-        *[f"- [ ] {n}. `{test}` passes." for n, test in enumerate(newest.failing_tests, start=2)],
+        *[f"- [ ] {n}. `{test}` passes." for n, test in enumerate(newest.failing_tests[:_CRITERIA_LIMIT], start=2)],
         "",
         "## Expected files",
         "",
@@ -259,7 +289,7 @@ def decide(
         return Wait("main is red; the issue is open and the hour is not up")
     if revert_open:
         return Wait("main is red; a revert pull request is already open")
-    culprit = to_revert(since, red[-1].failing_tests)
+    culprit = to_revert(since, red[-1].failing_tests, run_messages(red[-1]))
     if culprit is None:
         return Wait("main is red, but no merge since the last green run touches the failing tests")
     reason = (

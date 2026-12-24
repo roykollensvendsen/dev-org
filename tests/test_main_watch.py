@@ -77,9 +77,8 @@ def test_an_open_revert_is_not_opened_twice() -> None:
     assert isinstance(action, Wait)
 
 
-def test_without_a_pointer_the_newest_merge_is_the_suspect() -> None:
+def test_without_a_pointer_no_merge_is_the_suspect() -> None:
+    """Issue #3640: a merge the failing tests do not point to is never the suspect."""
     merges = [m for m in _merges() if m.number != 2]
-    culprit = suspect(merges, [FAIL])
-    assert culprit is not None
-    assert culprit.number == 3
+    assert suspect(merges, [FAIL]) is None
     assert suspect([], [FAIL]) is None
