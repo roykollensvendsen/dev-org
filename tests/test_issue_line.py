@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 from tests.test_pr_body import CHECKS_PASSED, _TitleWriter
@@ -148,6 +149,22 @@ def test_an_adopted_late_draft_never_closes_its_issue() -> None:
     assert ISSUE_LINES.findall(ready) == ["Part of #3264"]
     assert "Please split GH-3264" in ready
     assert "2. It is fast." in ready
+
+
+#: The delivery steps that write or rewrite a pull request's text.
+_DELIVERY_STEPS = (
+    *sorted(Path("src/dev_org/core/delivery").glob("*.py")),
+    Path("src/dev_org/core/ready_on_ci.py"),
+    Path("src/dev_org/core/ready_on_ci_round.py"),
+    Path("src/dev_org/core/stranded_drafts.py"),
+)
+_HAND_WRITTEN_LINE = re.compile(r"(?:Closes|Part of) #\{")
+
+
+def test_no_delivery_step_writes_its_own_issue_line() -> None:
+    """Only the issue line module builds ``Closes #N`` or ``Part of #N``, so the two never meet."""
+    writers = [str(path) for path in _DELIVERY_STEPS if _HAND_WRITTEN_LINE.search(path.read_text())]
+    assert writers == []
 
 
 def test_another_issues_line_is_left_alone() -> None:
