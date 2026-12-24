@@ -22,18 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.board import BoardIssue
-
-
-class HoldBoard(Protocol):
-    """The board surface holding an issue needs: one comment and one label (issue #3794)."""
-
-    def add_issue_label(self, external_id: str, label: str) -> None:
-        """Add one label to the issue."""
-        ...
-
-    def add_issue_comment(self, external_id: str, body: str) -> None:
-        """Write one comment on the issue."""
-        ...
+    from dev_org.loop_wiring.groom_split import HoldBoard
 
 
 def same_test_watch(
