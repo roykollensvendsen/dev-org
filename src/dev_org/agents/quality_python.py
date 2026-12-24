@@ -140,10 +140,19 @@ def imports_at(tree: ast.AST, rel: Path, package: str) -> list[tuple[str, int]]:
 
 def type_imports(tree: ast.AST, rel: Path, package: str) -> tuple[str, ...]:
     """The names :func:`imports` leaves out: those imported only for type checking (issue #3095)."""
+    return tuple(name for name, _ in type_imports_at(tree, rel, package))
+
+
+def type_imports_at(tree: ast.AST, rel: Path, package: str) -> list[tuple[str, int]]:
+    """Each name :func:`type_imports` gives, with the line its import statement starts on (issue #3941)."""
     pkg = [package, *rel.with_suffix("").parts][:-1]
     blocks = [n for n in ast.walk(tree) if isinstance(n, ast.If) and _type_checking(n)]
     nodes = [node for block in blocks for node in ast.walk(block)]
-    return tuple(name.removeprefix(package + ".") for node in nodes for name in _imported(node, pkg, package))
+    return [
+        (name.removeprefix(package + "."), getattr(node, "lineno", 0))
+        for node in nodes
+        for name in _imported(node, pkg, package)
+    ]
 
 
 def noqa_count(text: str) -> int:
@@ -160,6 +169,7 @@ def noqa_count(text: str) -> int:
 def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None = None) -> FileFacts:
     """The neutral facts of one parsed file."""
     found = imports_at(tree, rel, package)
+    typed = type_imports_at(tree, rel, package)
     return FileFacts(
         noqa=noqa,
         path=rel.as_posix(),
@@ -170,7 +180,8 @@ def facts(tree: ast.AST, rel: Path, package: str, lines: int, noqa: int | None =
         ),
         imports=tuple(name for name, _ in found),
         import_lines=tuple(line for _, line in found),
-        type_imports=type_imports(tree, rel, package),
+        type_imports=tuple(name for name, _ in typed),
+        type_import_lines=tuple(line for _, line in typed),
     )
 
 
