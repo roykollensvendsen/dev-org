@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core.views.idle_blocker import SPELL_RECORDS, owner_blocker
 from dev_org.core.views.issue_state import local_time
 from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
 from dev_org.core.views.text import clean_text
@@ -485,6 +486,8 @@ IDLE_OPENS = "flow.idle"
 IDLE_ENDS = "flow.idle_ended"
 IDLE_RELIEVED = "flow.relieved"
 IDLE_LESSONS = frozenset({"flow.lesson_filed", "flow.lesson_commented"})
+#: The records the spell is read from; any other record leaves it as it was (issue #3956).
+_SPELL_KINDS = SPELL_RECORDS | IDLE_LESSONS
 
 #: Words in a skip reason that say the item waits on the owner's own decision (issue #3826).
 OWNER_WORDS = ("human decision", "needs:human", "protected", "proposed decision", "decision record")
@@ -535,7 +538,7 @@ def _opened_spell(record: Mapping[str, object], spell: dict[str, object] | None)
     return {
         "blocker": blocker,
         "count": count,
-        "owner": _waits_on_owner(group),
+        "owner": owner_blocker(payload) or _waits_on_owner(group),
         "since": _spell_start(record),
     }
 
@@ -570,7 +573,8 @@ def _read_trace(
     spell: dict[str, object] | None = None
     for record in records:
         _note_stall(opened, record)
-        spell = _note_spell(spell, record)
+        if record.get("event_type") in _SPELL_KINDS:
+            spell = _note_spell(spell, record)
     return opened, spell
 
 
