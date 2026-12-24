@@ -332,6 +332,14 @@ def test_a_removed_shortcut_passes(interface: pathlib.Path, tmp_path: pathlib.Pa
     assert _compare(interface, tmp_path / "second") == [("commands.ship", "shortcuts", 0, 1)]
 
 
+def test_the_module_map_names_every_measure_the_ratchet_holds() -> None:
+    """The design note's ratchet section lists each held measure, shortcuts included (issue #3545)."""
+    note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
+    section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
+    missing = [name for name in (*quality.RATCHET_MEASURES, "shortcut_lines") if f"`{name}`" not in section]
+    assert not missing, f"the module map's ratchet section leaves out {missing}"
+
+
 # --- the order inside one layer (issue #3147) -----------------------------
 
 #: A made-up inner order of the core: ``core.a`` at the bottom, ``core.b`` above it.
