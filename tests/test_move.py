@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
@@ -12,9 +12,6 @@ from dev_org import cli, cli_errors, quality_reading
 from dev_org.agents.move_python import PythonMover, definition_offset
 from dev_org.agents.quality_rust import RustAdapter
 from dev_org.core.adapter_contracts.move import MISSING, NO_MOVER
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 pytest.importorskip("rope")
 
@@ -91,3 +88,10 @@ def test_definition_offset_finds_functions_classes_and_variables() -> None:
     assert text[definition_offset(text, "Box") or 0 :].startswith("Box")
     assert text[definition_offset(text, "run") or 0 :].startswith("run")
     assert definition_offset(text, "os") is None
+
+
+def test_the_architecture_skill_sends_engines_to_dev_org_move_first() -> None:
+    skill = Path(__file__).parents[1] / "skills" / "dev-org-architecture" / "SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    assert "try `dev-org move` first" in text
+    assert "Edit by hand only what the tool cannot do" in text
