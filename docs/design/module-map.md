@@ -916,3 +916,12 @@ dev_org.tui (src/dev_org/tui/)
   engine: claude
   owner: roykollensvendsen
 ```
+
+`dev-org move SOURCE NAME TARGET` moves a function or class between modules
+and rewrites every import of it (issue #3718). A name that is not there
+changes nothing:
+
+```console
+$ dev-org move src/dev_org/absent.py nothing src/dev_org/other.py
+moved nothing (missing): nothing is not defined at the top of src/dev_org/absent.py
+```
