@@ -65,8 +65,8 @@ def test_free_lanes_with_ready_issues_waiting_15_minutes_record_one_flow_idle() 
     assert payload["free_lanes"] == 1
     assert payload["waiting"] == ["1", "2", "3"]
     assert payload["groups"] == [
-        {"item": "#7", "count": 2, "issues": ["1", "2"], "reasons": ["depends on #7"]},
-        {"item": "PR #8", "count": 1, "issues": ["3"], "reasons": ["PR #8 is red"]},
+        {"item": "#7", "count": 2, "issues": ["1", "2"], "reasons": ["depends on #7"], "waiting_since": 0.0},
+        {"item": "PR #8", "count": 1, "issues": ["3"], "reasons": ["PR #8 is red"], "waiting_since": 0.0},
     ]
 
 

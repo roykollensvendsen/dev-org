@@ -95,6 +95,8 @@ class IdleWatch:
     _since: float | None = None
     _named: str | None = None
     _spell: dict[str, object] | None = None
+    #: When each item was first waited on in this spell, for the tie that goes to the longest wait.
+    _first_seen: dict[str, float] = field(default_factory=dict)
 
     def note(self, event_type: str, payload: Mapping[str, object]) -> list[Event]:
         """Remember a skip's reason or a pick, and return a ``flow.relieved`` the event brings.
@@ -133,9 +135,13 @@ class IdleWatch:
             return self._end(now, ended_by)
         if self._since is None:
             self._since = now
+        for reason in waiting.values():
+            self._first_seen.setdefault(blocker_of(reason), now)
         if self._named is not None or now - self._since < self.limit_s:
             return []
-        groups = grouped(waiting)
+        groups = [
+            {**group, "waiting_since": self._first_seen[str(group["item"])]} for group in grouped(waiting)
+        ]
         self._named = str(groups[0]["item"])
         self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
         self._spell["top_blocker"] = self.top_blocker(groups)
@@ -145,6 +151,7 @@ class IdleWatch:
         """End the spell; one ``flow.idle_ended`` follows only a spell that was named."""
         since, named = self._since, self._named
         self._since, self._named, self._spell = None, None, None
+        self._first_seen = {}
         if named is None or since is None:
             return []
         payload: dict[str, object] = {"idle_s": round(now - since, 3), "ended_by": ended_by, "blocker": named}

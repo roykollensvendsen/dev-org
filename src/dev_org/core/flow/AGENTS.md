@@ -27,6 +27,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
+- `top_blocker_rank.py`: ranks those items, the longest wait first on a tie, with their kind.
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
 - `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
