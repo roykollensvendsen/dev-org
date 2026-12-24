@@ -145,6 +145,22 @@ refuses any other repository and any push to `main` from anything but
 `start`, and it reads the slice bodies from the blocks above, so this note
 stays the one place they are written.
 
+## Reading back a run
+
+`python scripts/rust_trial_report.py roykollensvendsen/devorg-rust-trial`
+reads the trace (`follow.jsonl`, the log of every step dev-org takes) and
+prints one line per issue: its number, how many attempts it took, how it
+ended (merged pull request, draft, no pull request, or still open), the
+minutes from its first pick to that end, and the reason the last attempt
+gave when it did not merge. `--json` prints the same facts as one document,
+and `--trace` reads another trace than dev-org's own. The script only reads;
+it runs neither `gh` nor `git`, so it is safe while a run is still going.
+
+A record counts for the trial when it names the repository in a `repo`
+field. Today most trace records name only an issue number, so until the
+loop writes the repository on its picks and endings, the report of a real
+run stays empty.
+
 ## Expected engine use
 
 One run delivers the four slices, one attempt each when nothing fails. An
