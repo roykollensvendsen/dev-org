@@ -431,6 +431,7 @@ dev_org.core.board_loop
   -> dev_org.core.maintainers [module]
   -> dev_org.core.review_retry [module]
   -> dev_org.core.unpicked_reason [module]
+  -> dev_org.core.waiting_blockers [module]
 dev_org.core.comments
   -> dev_org.core.labels [module]
   -> dev_org.core.slice_parser [module]

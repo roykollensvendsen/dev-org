@@ -66,7 +66,7 @@ def test_an_idle_lane_grooms_the_split_waiting_issue() -> None:
     started, events = one_round(board, proposer)
 
     assert started == []
-    assert ("loop.no_eligible", {"open": ["1800", "1192", "1587"]}) in events
+    assert ("loop.no_eligible", {"open": ["1800", "1192", "1587"], "blockers": []}) in events
     assert [(n.issue.external_id, n.kind) for n in needs] == [("1192", "split")]
     assert ("backlog.split_proposed", {"external_id": "1192", "title": "issue 1192"}) in events
 
