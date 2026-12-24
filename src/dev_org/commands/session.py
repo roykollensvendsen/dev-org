@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from dev_org import service, steer
+from dev_org import steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
+from dev_org.commands import session_wiring
 
 if TYPE_CHECKING:
     import argparse
@@ -56,7 +57,7 @@ def nothing_recorded(task_id: str, attempt_id: str) -> str:
 
 def require_transcript_surface(task_id: str, record: dict[str, object]) -> None:
     """Refuse an engine that cannot serve history, so it never passes as an empty success."""
-    if not service.transcript_supported(str(record["engine"])):
+    if not session_wiring.transcript_supported(str(record["engine"])):
         raise unreachable(
             "the transcript cannot be read",
             why=f"engine {record['engine']} has no transcript surface here",
@@ -81,6 +82,6 @@ def print_transcript(session_id: str) -> None:
     The store path comes from the engine surface (ADR-DEV-015), never from
     this command hardcoding the engine's storage location.
     """
-    history = service.SessionHistory(store=service.opencode_session_store())
+    history = session_wiring.history()
     for line in history.render(session_id):
         result(line)

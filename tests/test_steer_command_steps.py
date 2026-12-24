@@ -17,6 +17,7 @@ from dev_org import cli, cli_errors, issued_tokens, service, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.agents.quality_python import complexity
 from dev_org.agents.session_steer import SteerError
+from dev_org.commands import session_wiring
 from dev_org.commands import steer as steer_command
 from dev_org.state.models import Event
 
@@ -71,7 +72,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
     monkeypatch.setattr(service, "_gate_privileged", double.gated.append)
-    monkeypatch.setattr(service, "SessionSteer", lambda: double)
+    monkeypatch.setattr(session_wiring, "SessionSteer", lambda: double)
     monkeypatch.setattr(steer, "durable_events", lambda: double.events)
     monkeypatch.setattr(steer, "_append_steer_event", double.evidence.append)
     return double

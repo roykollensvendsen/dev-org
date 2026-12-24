@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from dev_org import service
 from dev_org import steer as _steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
+from dev_org.commands import session_wiring
 
 if TYPE_CHECKING:
     import argparse
@@ -39,8 +40,8 @@ def _permitted_scope(args: argparse.Namespace, record: dict[str, object], task_i
 def _send(session_id: str, text: str, task_id: str) -> str:
     """Send the text to the engine session and return its receipt; raise when it is unreachable."""
     try:
-        return service.SessionSteer().steer(session_id=session_id, text=text)
-    except service.SteerError as error:
+        return session_wiring.steer(session_id, text)
+    except session_wiring.SteerError as error:
         raise unreachable(
             "the engine could not be reached",
             why=str(error),

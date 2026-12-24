@@ -13,6 +13,7 @@ import pytest
 
 from dev_org import cli, issued_tokens, service, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
+from dev_org.commands import session_wiring
 from dev_org.state.models import Event
 from dev_org.state.pg_store import PostgresStore
 
@@ -92,7 +93,7 @@ def _steerable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
     monkeypatch.setattr(service, "_gate_privileged", lambda _verb: None)
-    monkeypatch.setattr(service, "SessionSteer", Engine)
+    monkeypatch.setattr(session_wiring, "SessionSteer", Engine)
     monkeypatch.setattr(steer, "durable_events", lambda: [started])
 
 
