@@ -25,11 +25,7 @@ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 
 # Command files that import an adapter today; a file leaves this list once it
 # reaches the outside world through the core instead.
-COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
-    {
-        "refill_wiring.py",
-    }
-)
+COMMANDS_IMPORTING_AN_ADAPTER: frozenset[str] = frozenset()  # refill_wiring.py left it (issue #3720)
 
 
 def _is_test(path: pathlib.Path) -> bool:
