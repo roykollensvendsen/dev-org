@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core import ci_hold, green_draft, merge_pass, red_pr_sweep
 from dev_org.core.branches import is_own_branch
+from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import relief as stall_relief
 from dev_org.state import forms
@@ -156,8 +157,16 @@ def _checks(snapshot: Mapping[str, object]) -> str:
 
 
 def _held(snapshot: Mapping[str, object]) -> bool:
-    """Whether a person or a gate holds the PR on purpose."""
-    return bool(snapshot.get("needs_human") or snapshot.get("hold") or snapshot.get("protected"))
+    """Whether a person or a gate holds the PR on purpose, by a flag or the ``needs:human`` label."""
+    flags = (snapshot.get("needs_human"), snapshot.get("hold"), snapshot.get("protected"))
+    return any(flags) or NEEDS_HUMAN_LABEL in _label_names(snapshot)
+
+
+def _label_names(snapshot: Mapping[str, object]) -> set[str]:
+    """The names of the PR's labels, given as strings or as GitHub's label objects."""
+    labels = snapshot.get("labels")
+    items = labels if isinstance(labels, list) else []
+    return {str(label.get("name") if isinstance(label, dict) else label) for label in items}
 
 
 def _conflicted(snapshot: Mapping[str, object]) -> bool:
@@ -271,9 +280,13 @@ def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     PR #3562 was red and in conflict with main on 24 December. Only a rebase could
     move it, and the merge pass gives that longer than this rule's 30 minutes, so the
     conflict rule names such a PR instead (issue #3590).
+
+    PR #3631 changed CI's workflow files and was red on 24 December, held for the
+    operator with ``needs:human``. Only the operator could move it, yet the rule named
+    it after 30 minutes, so a PR held on purpose is never named here (issue #3653).
     """
     broken: list[Broken] = []
-    for snap in [s for s in snapshots if not _is_draft(s) and not _conflict_named(s)]:
+    for snap in [s for s in snapshots if not _is_draft(s) and not _conflict_named(s) and not _held(s)]:
         run = _failed_required(snap)
         if run is not None:
             name, head = str(run.get("name") or run.get("context") or ""), _judged_head(snap)
