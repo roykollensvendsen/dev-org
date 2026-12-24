@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -90,6 +91,16 @@ def test_a_value_over_the_limit_is_red_and_over_the_ideal_yellow() -> None:
     assert [c.plain for c in unread[1:4]] == [complexity.NONE] * 3
     assert complexity.title({}) == complexity.EMPTY
     assert complexity.rows({}) == []
+
+
+def test_the_complexity_pictures_sit_beside_the_demo_with_every_difference_named() -> None:
+    shots = Path(__file__).parents[4] / "docs" / "design" / "tui-demo" / "shots" / "quality"
+    page = (shots / "complexity.md").read_text()
+    for name in ("demo-complexity.svg", "real-complexity.svg", "real-complexity-explain.svg"):
+        assert name in page
+        assert (shots / name).is_file()
+    assert "worst&#160;functions" in (shots / "real-complexity.svg").read_text()
+    assert "## Every difference" in page
 
 
 @pytest.mark.speed
