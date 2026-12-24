@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 
 #: An SDP break counts in the grade when the instability gap is at least this.
 CLEAR_SDP = 0.25
+#: The coupling points a share of clear SDP breaks is worth: all dependencies breaking
+#: weighs as much as ten upward imports. A share, not a count, so splitting a
+#: module into smaller ones does not raise the grade (issue #3744).
+SDP_POINTS = 10
 #: The zone of pain: further than this from the main sequence ...
 PAIN_DISTANCE = 0.7
 #: ... more stable than this ...
@@ -46,11 +50,13 @@ class Stability:
     sdp_clear: int = 0
     in_pain: bool = False
     noqa: int | None = None
+    #: The modules it imports, the dependencies its SDP breaks are a share of.
+    dependencies: int = 0
     breaks: list[dict[str, Any]] = field(default_factory=list)
 
     def weight(self) -> int:
-        """What it adds to its coupling grade: one if in the zone of pain, one per clear SDP break."""
-        return int(self.in_pain) + self.sdp_clear
+        """What it adds to its coupling grade: one if in the zone of pain, plus its clear SDP break share."""
+        return int(self.in_pain) + sdp_points(self.sdp_clear, self.dependencies)
 
     def record(self) -> dict[str, Any]:
         """The fields a module row of the quality document carries."""
@@ -65,6 +71,11 @@ class Stability:
             "in_pain": self.in_pain,
             "noqa": self.noqa,
         }
+
+
+def sdp_points(clear: int, dependencies: int) -> int:
+    """The coupling points of ``clear`` SDP breaks among ``dependencies`` imported modules; 0 with none."""
+    return round(SDP_POINTS * clear / dependencies) if dependencies else 0
 
 
 def abstractness(files: Iterable[FileFacts]) -> float | None:
@@ -102,7 +113,9 @@ def measure(
             fan_in[target] = fan_in.get(target, 0) + 1
     out: dict[str, Stability] = {}
     for name, files in read.items():
-        item = Stability(abstractness=abstractness(files), noqa=noqa(files))
+        item = Stability(
+            abstractness=abstractness(files), noqa=noqa(files), dependencies=len(adjacency.get(name, ()))
+        )
         if name not in blind:
             item.instability = instability(fan_in[name], len(adjacency.get(name, ())))
         if item.instability is not None and item.abstractness is not None:

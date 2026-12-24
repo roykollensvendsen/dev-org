@@ -493,13 +493,14 @@ def _layer_links(names: list[str], links: _Links) -> dict[str, Any]:
     cyc = sum(n in links.in_cycle for n in names)
     pain = sum(links.held[n].in_pain for n in names)
     sdp = sum(links.held[n].sdp_clear for n in names)
+    deps = sum(links.held[n].dependencies for n in names)
     return {
         "upward_imports": ups,
         "modules_in_cycles": cyc,
         "in_pain": pain,
         "sdp_clear": sdp,
         "noqa": _total(links.held[n].noqa for n in names),
-        "_coupling": ups + cyc + pain + sdp,
+        "_coupling": ups + cyc + pain + stability.sdp_points(sdp, deps),
     }
 
 
@@ -517,7 +518,10 @@ def _system(
     extra |= {"zone_of_pain": pain, "sdp_clear": sdp}
     extra["sdp_breaks"] = sum(s.sdp_violations or 0 for s in held.values())
     extra["noqa"] = _total(s.noqa for s in held.values())
-    coupling = None if "imports" in tally.unmeasured else ups + cyc + len(pain) + sdp
+    deps = sum(s.dependencies for s in held.values())
+    coupling = (
+        None if "imports" in tally.unmeasured else ups + cyc + len(pain) + stability.sdp_points(sdp, deps)
+    )
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
 
 
