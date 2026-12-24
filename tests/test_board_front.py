@@ -68,10 +68,11 @@ def test_no_status_command_imports_an_adapter() -> None:
     assert "dev_org.core" in _imports(folder / "show_object.py")
 
 
-def test_the_board_front_knows_only_the_gateway_contract() -> None:
+def test_the_board_front_knows_only_the_core_board_contract() -> None:
     names = _imports(SRC / "core" / "board_front.py")
     reached = [name for name in names if name.startswith(("dev_org.gateway", "dev_org.agents"))]
-    assert reached == ["dev_org.gateway.protocol"]
+    assert reached == []
+    assert "dev_org.core.adapter_contracts.board" in names
 
 
 def test_a_missing_issue_reads_as_none_and_a_present_one_as_its_row() -> None:
