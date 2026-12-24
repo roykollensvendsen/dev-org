@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org.core import red_runs
 from dev_org.core.board import BoardIssue, wait_reasons
 from dev_org.core.ci_handback import FAILED_AGAIN_EVENT
 from dev_org.core.ready_on_ci_round import WaitingDrafts
 from dev_org.core.red_pr_sweep import RELIEVED_EVENT, RedPrSweep, noting, relief_on
+from dev_org.loop_wiring.merge_step import loop_red_sweep
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from dev_org.gateway.github import GitHubAdapter
 
 HEAD = "c0ffee" * 6
 T0 = 1_766_511_600.0  # 23 December, 17.40 UTC, when PR #3390 went back to its engine
@@ -122,6 +125,15 @@ def test_a_new_commit_leaves_the_pr_open(tmp_path: Path) -> None:
     sweep()
     assert "3390" in github.open
     assert not [kind for kind, _ in events if kind == RELIEVED_EVENT]
+
+
+def test_the_loops_own_sweep_closes_a_stalled_pr_over_its_board() -> None:
+    github = _GitHub()
+    sweep = loop_red_sweep(lambda: cast("GitHubAdapter", github), lambda _kind, _payload: None)
+    assert sweep.relieve is not None
+    assert sweep.relieve("3307", "3390", HEAD, 7200.0)
+    assert "3390" not in github.open
+    assert [number for number, _ in github.comments] == ["3390", "3307"]
 
 
 def test_failed_tests_names_each_failure_once() -> None:
