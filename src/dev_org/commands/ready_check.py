@@ -8,18 +8,18 @@ from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, hub_repo, service
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
-from dev_org.core import split as _split
 from dev_org.core import status_door
-from dev_org.core.board import (
+from dev_org.core.slice_check_door import (
+    NEEDS_SPLIT_LABEL,
     BoardIssue,
+    DeliveryError,
+    decisions_reasons,
     dependency_states,
+    parse_issue,
     priority_of,
     slice_reasons,
+    waiting_for_split_reason,
 )
-from dev_org.core.decisions_carried import decisions_reasons
-from dev_org.core.delivery import DeliveryError
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import argparse
@@ -135,8 +135,7 @@ def _reasons(repo: str, issue: BoardIssue) -> list[str]:
     # to do from the reason alone (t-GH-790). Every other gate keeps its words.
     if NEEDS_SPLIT_LABEL in issue.labels:
         missing = [
-            _split.waiting_for_split_reason(issue.external_id) if "split" in reason else reason
-            for reason in missing
+            waiting_for_split_reason(issue.external_id) if "split" in reason else reason for reason in missing
         ]
     return missing
 
