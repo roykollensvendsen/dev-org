@@ -55,6 +55,9 @@ skipped an issue for it:
 - At most 8 expected files, each checked on main
   (`git cat-file -e origin/main:<path>`) or a new test file.
 - Exactly one `type:` label, one `prio:` label, and `ready`.
+- No new wiring file under `src/dev_org/commands/`. Wiring which picks
+  adapters belongs in `src/dev_org/loop_wiring/`, since no command file may
+  import an adapter; `dev-org issue-check` refuses such an issue.
 
 **Old issues.**
 
