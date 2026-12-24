@@ -59,7 +59,7 @@ from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import tmux as loop_tmux
-from dev_org.loop_wiring.flow_watch import rework_relief, split_lift_watch
+from dev_org.loop_wiring.flow_watch import rework_relief, same_test_watch, split_lift_watch
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -419,6 +419,8 @@ def _blockage_check(
     if fetch is not None:
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
+        # An issue whose attempts keep failing one test is held (issue #3794).
+        check = flow_rate.watched(check, same_test_watch(trace, lambda: _groom_board(repo), on_event))
     return flow_rate.watched(
         check,
         flow_rate.FlowWatch(
