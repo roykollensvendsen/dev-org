@@ -522,6 +522,7 @@ dev_org.core.split
   -> dev_org.core.decisions_carried [module]
   -> dev_org.core.dependency_graph [module]
   -> dev_org.core.labels [module]
+  -> dev_org.core.main_watch [module]
   -> dev_org.core.slice_parser [module]
   -> dev_org.core.spec_surface [module]
   -> dev_org.core.verdicts [module]
