@@ -10,7 +10,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.loop_wiring.stall_facts import blocker_relief, idle_relief
+from dev_org.loop_wiring.stall_facts import idle_relief
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"
@@ -52,8 +52,8 @@ def _spell(item: str, waiting: list[str]) -> dict[str, object]:
 
 def _relieve(board_issues: list[BoardIssue], spell: dict[str, object]) -> tuple[_Board, Events]:
     board, events = _Board(), []
-    relief = blocker_relief(lambda: board_issues, lambda: board, lambda k, p: events.append((k, p)))
-    relief.on_idle(spell)
+    relieve = idle_relief(lambda: board_issues, lambda: board)
+    relieve(spell, lambda k, p: events.append((k, p)))
     return board, events
 
 

@@ -275,15 +275,6 @@ def _issue_state(board: IssueReader, issue: int) -> str:
     return state
 
 
-def blocker_relief(
-    issues: Callable[[], Sequence[BoardIssue]],
-    board: Callable[[], LabelBoard],
-    emit: Callable[[str, dict[str, object]], None],
-) -> BlockerRelief:
-    """The flow watch's relief that marks ready the issue an idle spell waits on most (issue #3810)."""
-    return BlockerRelief(marks=ReadyMarks(board=board), issues=issues, emit=emit)
-
-
 #: The failures of a board read or label write that the relief records rather than raises.
 _RELIEF_FAILURES = (OSError, RuntimeError, ValueError, LookupError, TypeError, HTTPException)
 
@@ -313,7 +304,6 @@ __all__ = [
     "Attempt",
     "IssueReader",
     "RunningAttempts",
-    "blocker_relief",
     "idle_relief",
     "running_lanes",
     "with_stall_facts",
