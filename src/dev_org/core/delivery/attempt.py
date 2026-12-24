@@ -39,7 +39,7 @@ from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
 from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
 from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
-from dev_org.core.lifecycle import OUTCOME_PARTIAL, attempt_outcome
+from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_PARTIAL, attempt_outcome
 from dev_org.core.module_scope import module_brief, refuse_strays
 from dev_org.core.slice_parser import parse_issue, try_command
 from dev_org.core.workspace import rebase
@@ -400,25 +400,31 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         )
 
     def _settle_draft(self, run: _Run, ending: _Ending, pr_number: str, verified: _Verified) -> None:
-        """Keep a failed draft open, clear a passing retry, or release a draft for a split."""
+        """Keep a failed draft open, clear a passing retry, or release a draft for a split.
+
+        A complete delivery is a draft only for its body's faults (issue #2263), so it is never
+        released for a split, whatever the attempt budget says (issue #3868).
+        """
         outcome, draft = ending.outcome, ending.draft
         kept = draft and draft_retry.stays_open(outcome.kind)  # a failed draft stays open (#942, #945)
         ended = kept and ci_budget.spent(
             outcome, self._git, run.branch, self._continued_pr, self._attempt_number
         )
-        if kept and not ended:
-            self._draft_kept = True
-            ids = (run.task.id, run.attempt.id, run.external_id)
-            draft_retry.keep_open(
-                self._emit, ids=ids, branch=run.branch, pr=pr_number, head_sha=verified.head
-            )
-            retry_failures.save(self._git, run.branch, verified.verification, outcome)
+        if (draft and outcome.kind == OUTCOME_COMPLETE) or (kept and not ended):
+            self._keep_draft(run, outcome, pr_number, verified)
             return
         if not draft and self._continued_pr:  # turned ready before ``pr.opened`` (issue #1158)
             retry_failures.clear(self._git, run.branch)
             return
         if draft:
             self._release_for_split(run, outcome, pr_number, verified.head, ended=bool(ended))
+
+    def _keep_draft(self, run: _Run, outcome: AttemptOutcome, pr_number: str, verified: _Verified) -> None:
+        """Leave the draft open for its retry, with what failed kept for the next try."""
+        self._draft_kept = True
+        ids = (run.task.id, run.attempt.id, run.external_id)
+        draft_retry.keep_open(self._emit, ids=ids, branch=run.branch, pr=pr_number, head_sha=verified.head)
+        retry_failures.save(self._git, run.branch, verified.verification, outcome)
 
     def _release_for_split(
         self, run: _Run, outcome: AttemptOutcome, pr_number: str, head: str, *, ended: bool
