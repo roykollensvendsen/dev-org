@@ -13,7 +13,10 @@ from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
+from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
+from dev_org.core.labels import READY_LABEL
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality_measure
 
@@ -57,6 +60,30 @@ def split_lift_watch(
     )
 
 
+class ReadyBoard(Protocol):
+    """The board surface marking a blocker ready needs: adding one label (issue #3889)."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+
+def ready_blocker_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], ReadyBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> ReadyTopBlocker:
+    """The flow watch's relief that labels an idle spell's top blocker ready, on the trace and the board."""
+
+    def mark(external_id: str) -> None:
+        board().add_issue_label(external_id, READY_LABEL)
+
+    return ReadyTopBlocker(
+        read=lambda: read_flow_records(trace, READY_EVENTS), issues=issues, mark=mark, emit=emit
+    )
+
+
 def _merge_moments(trace: Path) -> list[datetime]:
     moments = (moment(r.get("occurred_at")) for r in read_flow_records(trace, ("pr.merged",)))
     return [m for m in moments if m is not None]
@@ -77,4 +104,4 @@ def stale_quality_watch(
     )
 
 
-__all__ = ["rework_relief", "split_lift_watch", "stale_quality_watch"]
+__all__ = ["ready_blocker_watch", "rework_relief", "split_lift_watch", "stale_quality_watch"]
