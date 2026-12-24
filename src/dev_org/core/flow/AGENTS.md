@@ -30,9 +30,9 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
   work in progress Little's law implies.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issue #3638).
+- `lift_held_split.py`: lifts that hold once the issue's body is rewritten (issue #3688).
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
-- `unrecorded.py`: finds pull requests that ended with no record of it, by the
-  first merge pass that no longer names them.
+- `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
 ## The order a falling rate passes through
 

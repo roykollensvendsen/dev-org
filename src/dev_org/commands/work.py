@@ -83,7 +83,7 @@ from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
-from dev_org.loop_wiring.flow_watch import rework_relief
+from dev_org.loop_wiring.flow_watch import rework_relief, split_lift_watch
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -443,12 +443,14 @@ def _blockage_check(
 
     The watch reports a falling merge rate on the trace (t-GH-1147), and
     lanes standing idle against the ``lanes`` configured (issue #3629).
-    Given the board's ``fetch``, it also holds a split that keeps failing (issue #3638).
+    Given the board's ``fetch``, it also holds a split that keeps failing (issue #3638),
+    and lifts that hold once the issue is rewritten (issue #3688).
     """
     trace = service.CONFIG_DIR / "follow.jsonl"
     check = loop_merge_pass.loop_blockage_check(repo)
     if fetch is not None:
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
+        check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
     return flow_rate.watched(
         check,
         flow_rate.FlowWatch(
