@@ -30,6 +30,15 @@ Event = tuple[str, dict[str, object]]
 TopBlocker = Callable[[list[dict[str, object]]], "dict[str, object] | None"]
 
 
+#: Says why no relief applies to the top blocker, or None; ``core/flow/ready_top_blocker.py`` has one.
+NoRelief = Callable[["dict[str, object] | None"], "str | None"]
+
+
+def _no_reason(_top: dict[str, object] | None) -> str | None:
+    """The check of a watch built without one: no reason is named."""
+    return None
+
+
 def _no_top_blocker(_groups: list[dict[str, object]]) -> dict[str, object] | None:
     """The picker of a watch built without one: no item is named."""
     return None
@@ -90,6 +99,8 @@ class IdleWatch:
     limit_s: float = IDLE_LIMIT_S
     #: Names the item most waiting issues wait on, recorded as ``top_blocker`` (issue #3695).
     top_blocker: TopBlocker = _no_top_blocker
+    #: Names why no relief applies to that item, recorded as ``no_relief`` (issue #3889).
+    no_relief: NoRelief = _no_reason
     _skipped: dict[str, str] = field(default_factory=dict)
     _picked: bool = False
     _since: float | None = None
@@ -138,7 +149,11 @@ class IdleWatch:
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
         self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
-        self._spell["top_blocker"] = self.top_blocker(groups)
+        top = self.top_blocker(groups)
+        self._spell["top_blocker"] = top
+        reason = self.no_relief(top)
+        if reason is not None:
+            self._spell["no_relief"] = reason
         return [("flow.idle", self._spell)]
 
     def _end(self, now: float, ended_by: str) -> list[Event]:
