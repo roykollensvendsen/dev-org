@@ -42,9 +42,16 @@ def groom_after_empty_look(
     emit: Emit,
     *,
     lane_free: bool,
+    no_lane: str = NO_LANE,
 ) -> GroomNeed | None:
-    """Spend the free lane on the best groom need, or journal why it did not."""
+    """Spend the free lane on the best groom need, or journal why it did not.
+
+    ``no_lane`` is the caller's own words for why no lane is free, so the
+    skip names the true cause, such as a stop or a paused engine (issue #3628).
+    """
     reason = _why_not(candidates, propose, lane_free=lane_free)
+    if reason == NO_LANE:
+        reason = no_lane or NO_LANE
     if reason or propose is None:
         emit("backlog.groom_skipped", {"reason": reason or NO_STEP})
         return None

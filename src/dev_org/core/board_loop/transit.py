@@ -51,7 +51,7 @@ class TransitSteps:
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
         def _emit(self, event_type: str, payload: dict[str, object]) -> None: ...
-        def _can_fill_lane(self) -> bool: ...
+        def _groom_lane_block(self) -> str: ...
 
     def _tick_tmux(self) -> None:
         """Run the caller-wired tmux reconcile once per cycle, best-effort.
@@ -206,10 +206,17 @@ class TransitSteps:
         return 0
 
     def _run_idle_groom(self) -> None:
-        """Groom the backlog when the round's look picked nothing (issue #1224)."""
+        """Groom the backlog when the round's last look picked nothing (issue #1224).
+
+        The lanes a draining loop still finishes do not count here (issue
+        #3628): they kept the groom silent for a whole night after a restart.
+        """
         candidates = self._empty_look
         if candidates is not None:
-            groom_after_empty_look(candidates, self.idle_groom, self._emit, lane_free=self._can_fill_lane())
+            block = self._groom_lane_block()
+            groom_after_empty_look(
+                candidates, self.idle_groom, self._emit, lane_free=not block, no_lane=block
+            )
 
     def _note_first_pick(self, round_start: float, started: int) -> None:
         """Trace how long a round took from its start to its first pick.

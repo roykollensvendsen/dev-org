@@ -101,6 +101,22 @@ class LaneRunner:
         busy = len(self._threads) + self._draining_busy()
         return busy < self._lanes() and not self._paused() and not self._stopping()
 
+    def _groom_lane_block(self) -> str:
+        """Why the idle groom may not run now, or "" when it may (issue #3628).
+
+        A groom proposal is one short engine call that takes no lane letter
+        and no working copy, so the lanes a draining loop still finishes after
+        a restart do not hold it back. Only this loop's own full lanes do,
+        and a stop or a pause, each named as it is.
+        """
+        if self._stopping():
+            return "the loop is stopping"
+        if self._paused():
+            return "an engine stop or a checks pause holds every start"
+        if len(self._threads) >= self._lanes():
+            return f"all {self._lanes()} lanes run a delivery"
+        return ""
+
     def _paused(self) -> bool:
         """An engine stop or a checks pause holds every start."""
         return bool(self._engine_resumes_at) or self._checks_paused_until is not None
