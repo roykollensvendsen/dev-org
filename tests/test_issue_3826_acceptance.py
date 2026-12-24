@@ -54,7 +54,7 @@ def test_criterion_1_an_owner_decision_spell_shows_one_row_and_ends() -> None:
     stalls, spells = open_needs([OWNER_SPELL], READ_AT)
     assert stalls == []
     assert spells == [{"blocker": "#3600", "count": 3, "age_minutes": 40}]
-    rows = follow_needs.idle_rows(spells, project="dev-org")
+    rows = follow_needs.spell_rows(spells, project="dev-org")
     assert len(rows) == 1
     assert rows[0][1] == "#3600"
     assert "3 issues wait" in rows[0][2]
