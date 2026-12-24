@@ -76,7 +76,7 @@ def test_a_read_only_operator_is_refused_before_any_engine_write(monkeypatch, ca
     """An observer role is denied without ever calling the engine adapter."""
     monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
-    monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
+    monkeypatch.setattr(steer, "SessionSteer", lambda: delivering)
     evidence: list[Event] = []
     monkeypatch.setattr(steer, "_append_steer_event", evidence.append)
 
@@ -94,7 +94,7 @@ def test_an_unknown_role_is_refused(monkeypatch) -> None:
     """An unrecognized role falls back to read access and cannot steer."""
     monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
-    monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
+    monkeypatch.setattr(steer, "SessionSteer", lambda: delivering)
 
     with pytest.raises(CliError) as refusal:
         cli.steer(_args(role="mystery-role"))
@@ -107,7 +107,7 @@ def test_a_caller_outside_the_task_scope_is_refused(monkeypatch) -> None:
     """A project-scoped caller outside the task's own scope is denied."""
     monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
-    monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
+    monkeypatch.setattr(steer, "SessionSteer", lambda: delivering)
 
     with pytest.raises(CliError) as refusal:
         cli.steer(_args(project_id="p-999"))
@@ -121,7 +121,7 @@ def test_a_caller_with_no_identity_is_refused(monkeypatch) -> None:
     """Missing identity claims are denied by default, not guessed."""
     monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
-    monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
+    monkeypatch.setattr(steer, "SessionSteer", lambda: delivering)
 
     with pytest.raises(CliError) as refusal:
         cli.steer(_args(actor_id="", project_id=""))
@@ -137,7 +137,7 @@ def test_an_authorized_operator_is_accepted_with_admission_and_consumption_evide
     """An in-scope operator's steer delivers and leaves both evidence events."""
     monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(project_id="p-1")])
     delivering = _DeliveringSteer()
-    monkeypatch.setattr(cli, "SessionSteer", lambda: delivering)
+    monkeypatch.setattr(steer, "SessionSteer", lambda: delivering)
     evidence: list[Event] = []
     monkeypatch.setattr(steer, "_append_steer_event", evidence.append)
 
@@ -168,7 +168,7 @@ def test_an_unreachable_session_surfaces_a_diagnostic_not_a_false_admission(monk
             reason = "steer could not reach the engine server: connection refused"
             raise SteerError(reason)
 
-    monkeypatch.setattr(cli, "SessionSteer", _Down)
+    monkeypatch.setattr(steer, "SessionSteer", _Down)
     evidence: list[Event] = []
     monkeypatch.setattr(steer, "_append_steer_event", evidence.append)
 

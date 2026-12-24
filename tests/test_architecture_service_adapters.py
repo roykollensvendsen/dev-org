@@ -28,7 +28,6 @@ ADAPTER_LAYERS = ("dev_org.agents", "dev_org.gateway")
 #: Each slice that takes one out removes its row in the same pull request.
 ALLOWED: tuple[str, ...] = (
     "dev_org.agents.session_history",
-    "dev_org.agents.session_steer",
     "dev_org.agents.session_store",
     "dev_org.gateway.clock",
     "dev_org.gateway.dependency_reads",

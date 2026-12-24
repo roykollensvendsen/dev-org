@@ -92,7 +92,7 @@ def _steerable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
     monkeypatch.setattr(service, "_gate_privileged", lambda _verb: None)
-    monkeypatch.setattr(service, "SessionSteer", Engine)
+    monkeypatch.setattr(steer, "SessionSteer", Engine)
     monkeypatch.setattr(steer, "durable_events", lambda: [started])
 
 

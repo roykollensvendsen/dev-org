@@ -35,7 +35,6 @@ from dev_org.agents.session_history import (
     transcript_entries,
     transcript_supported,
 )
-from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.agents.session_store import opencode_session_store
 from dev_org.attempts import run as _run
 from dev_org.attempts.records import issue_records, load_attempts
@@ -684,8 +683,6 @@ __all__ = [
     "SessionComms",
     "SessionHistory",
     "SessionRegistry",
-    "SessionSteer",
-    "SteerError",
     "TmuxSessions",
     "UnknownRoleError",
     "WorkView",
