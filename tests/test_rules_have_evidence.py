@@ -71,6 +71,63 @@ def test_every_row_sits_where_its_rule_puts_it():
     assert not astray, "; ".join(astray)
 
 
+MADE_UP_TABLE = """\
+# A made-up rule file, shaped like scripts/mutations.toml.
+
+[[rule]]
+name = "a gone rule"
+file = "src/thing.py"
+find = 'return limit'
+replace = 'return 0'
+
+[[rule]]
+name = "a doubled rule"
+file = "src/thing.py"
+find = 'append\\(x\\)'
+replace = 'pass'
+
+[[rule]]
+name = "a sound rule"
+file = "src/thing.py"
+find = 'if ready:'
+replace = 'if False:'
+"""
+
+MADE_UP_SOURCE = "def f(x, ready):\n    out.append(x)\n    if ready:\n        out.append(x)\n"
+
+
+def _made_up_misfiled(tmp_path: pathlib.Path) -> list[str]:
+    """What the row check says about the made-up rule file above."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "src").mkdir()
+    table = tmp_path / "scripts/mutations.toml"
+    table.write_text(MADE_UP_TABLE)
+    (tmp_path / "src/thing.py").write_text(MADE_UP_SOURCE)
+    return _mutate().misfiled(table, tmp_path)
+
+
+def test_a_stale_find_names_its_row_in_the_rule_file(tmp_path):
+    """Issue #3307 failed twice because the message named only the source file."""
+    gone = _made_up_misfiled(tmp_path)[0]
+    assert gone.startswith("a gone rule: ")
+    assert "scripts/mutations.toml:6" in gone
+    assert "'return limit'" in gone
+    assert "matches no line in src/thing.py" in gone
+    assert "Point find at the line that now carries the rule, in the same change" in gone
+
+
+def test_a_find_matching_several_lines_says_so_with_the_lines(tmp_path):
+    """A pattern that matches twice may switch off the wrong line."""
+    astray = _made_up_misfiled(tmp_path)
+    assert len(astray) == 2, astray
+    doubled = astray[1]
+    assert doubled.startswith("a doubled rule: ")
+    assert "scripts/mutations.toml:12" in doubled
+    assert "matches 2 lines in src/thing.py" in doubled
+    assert "line 2: out.append(x)" in doubled
+    assert "line 4: out.append(x)" in doubled
+
+
 def test_every_rule_has_a_test_named_after_it():
     """A kill is only evidence about a rule when the test that went red names it."""
     name_for = _mutate().test_name_for
