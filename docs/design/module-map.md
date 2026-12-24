@@ -889,6 +889,20 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
   `KEPT_DOCUMENTS` (50) are kept; the oldest are removed first, while the
   one-line history stays whole.
 
+What decoupling does for each delivery (issue #3742) is in the `delivery_effect`
+block of `dev-org quality --json`, read from dev-org's trace for the last 7 days
+and the 7 days before: `modules_per_merged_delivery` is the median number of
+source modules a merged delivery touched, `first_ci_red_share` the share of
+pull requests whose first CI verdict was red, and `attempts_per_merged_issue`
+the median number of attempts an issue took before it merged. Each value
+carries the number of deliveries it is read from, and a week without any reads
+as `null`, never as 0. These three weigh more than the structural grades,
+because they measure what decoupling is for: an issue delivered without
+touching half the system, in few tries and without red CI. A structural grade
+can move the wrong way while the code gets easier to change, as when splitting
+a big module raised the stability breaks from 55 to 60; if these three improve,
+the decoupling work paid off.
+
 The quality ratchet (issue #1651, acceptance A87) holds every module to its
 own numbers on the main a branch started from. `tests/test_quality_ratchet.py`
 measures `src/dev_org` on the checkout and at the merge-base with `main`
