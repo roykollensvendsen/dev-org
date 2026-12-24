@@ -20,6 +20,7 @@ next, so the measure, the history and the grooming all live here.
 - `upward.py`: lists each import that points up a layer, by file and line.
 - `moved_upward.py`: the upward imports a `dev-org move` created in the files it changed.
 - `shortcuts.py`: lists each import from an interface straight into an adapter, past the core.
+- `core_doors.py`: lists each import from an interface straight into a core module past its door, with the door to use.
 - `paths.py`: the imports that break the profile's allowed paths between layers, and the pull request's warning about new ones.
 - `sublevels.py`: the sub-levels inside one layer, and its imports that point up the module map's order.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
@@ -48,8 +49,7 @@ next, so the measure, the history and the grooming all live here.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `state/forms.py`.
-Never any other core module; `tests/test_architecture.py` refuses such an import.
+Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `state/forms.py`. Never any other core module; `tests/test_architecture.py` refuses such an import.
 
 ## Skills it loads
 
