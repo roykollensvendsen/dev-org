@@ -63,7 +63,10 @@ def _document(
     monkeypatch.setattr(quality_deliveries, "recent", dict)
     monkeypatch.chdir(root)
     assert quality_cmd.quality_command(argparse.Namespace(json=True)) == 0
-    return dict(json.loads(capsys.readouterr().out))
+    doc = dict(json.loads(capsys.readouterr().out))
+    # the clock time of each measurement; two runs a second apart differ in it alone
+    doc.pop("measured_at", None)
+    return doc
 
 
 @pytest.mark.parametrize("rel", READERS)
