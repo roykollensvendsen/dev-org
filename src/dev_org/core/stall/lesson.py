@@ -52,7 +52,7 @@ EXCERPT_RECORDS = 8
 _SCAN_LINES = 2000
 
 #: The errors a board write may raise; any of them is recorded, never raised.
-_FAILURES = (OSError, RuntimeError, ValueError, LookupError, TypeError, AttributeError)
+FAILURES = (OSError, RuntimeError, ValueError, LookupError, TypeError, AttributeError)
 
 
 @runtime_checkable
@@ -115,7 +115,7 @@ def _minutes(stall: Mapping[str, object]) -> int:
         return 0
 
 
-def _block(lines: Sequence[str]) -> str:
+def fenced(lines: Sequence[str]) -> str:
     """The excerpt as a fenced block, or a note that the trace had none."""
     if not lines:
         return "(the trace held no records for this subject)"
@@ -132,7 +132,7 @@ def issue_body(stall: Mapping[str, object], lines: Sequence[str]) -> str:
         "A broken rule is a lesson: find its root cause and guard it with a test.\n\n"
         f"- Rule: `{rule}`\n- Subject: {subject}\n- Stalled for: {_minutes(stall)} minutes\n"
         f"- Reason the merge pass gave: {stall.get('reason') or '(none)'}\n\n"
-        f"## Trace excerpt\n\n{_block(lines)}\n\n"
+        f"## Trace excerpt\n\n{fenced(lines)}\n\n"
         "## Acceptance criteria\n\n"
         "- [ ] 1. A test replays the trace excerpt above and shows the rule "
         f"`{rule}` is no longer broken, or is relieved, for that subject.\n\n"
@@ -145,7 +145,7 @@ def comment_body(stall: Mapping[str, object], lines: Sequence[str]) -> str:
     """A later stall of the same rule, as a comment on the open lesson."""
     return (
         f"The rule `{stall.get('rule')}` broke again for {stall.get('subject')}, "
-        f"stalled for {_minutes(stall)} minutes.\n\n{_block(lines)}\n"
+        f"stalled for {_minutes(stall)} minutes.\n\n{fenced(lines)}\n"
     )
 
 
@@ -197,16 +197,18 @@ def file_lessons(
         facts: dict[str, object] = {"rule": stall.get("rule"), "subject": stall.get("subject")}
         try:
             action, number = file_one(stall, board, path, filed)
-        except _FAILURES as error:
+        except FAILURES as error:
             _LOG.warning("stall lesson not filed: %s", error)
-            _safe(record, "flow.lesson_failed", {**facts, "error": str(error)})
+            record_safely(record, "flow.lesson_failed", {**facts, "error": str(error)})
             continue
-        _safe(record, f"flow.lesson_{action}", {**facts, "issue": f"issue #{number}"})
+        record_safely(record, f"flow.lesson_{action}", {**facts, "issue": f"issue #{number}"})
 
 
-def _safe(record: Callable[[str, dict[str, object]], None], event: str, payload: dict[str, object]) -> None:
+def record_safely(
+    record: Callable[[str, dict[str, object]], None], event: str, payload: dict[str, object]
+) -> None:
     """Record one event; a sink that raises never stops the pass."""
     try:
         record(event, payload)
-    except _FAILURES as error:
+    except FAILURES as error:
         _LOG.warning("stall lesson event not recorded: %s", error)
