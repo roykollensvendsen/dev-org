@@ -114,6 +114,21 @@ def test_a_rework_skipped_past_the_limit_for_a_split_gets_one_release_rework_act
     assert action["evidence"] == {"skip_reason": SKIP_REASON, "split_kept": True}
 
 
+def test_a_rework_skipped_just_short_of_the_limit_is_not_released_yet() -> None:
+    """A second before the limit the split still holds; at the limit the one release follows."""
+    start = datetime.fromisoformat("2026-12-23T12:23:27+00:00")
+    clock = _Clock(start)
+    loop, delivered, events = _loop(_issue("3303"), clock)
+    loop.run_once()
+    clock.now = start + IDLE_AFTER - timedelta(seconds=1)
+    loop.run_once()
+    assert (_actions(events), delivered) == ([], [])
+
+    clock.now = start + IDLE_AFTER
+    loop.run_once()
+    assert [a["pr"] for a in _actions(events)] == [3345]
+
+
 def test_the_next_pick_takes_the_rework_before_the_split_and_keeps_the_split() -> None:
     """The released issue goes to the engine as a rework; the board issue keeps ``needs:split``."""
     start = datetime.fromisoformat("2026-12-23T12:23:27+00:00")
