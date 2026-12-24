@@ -8,13 +8,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.commands import work
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.expert_room import named_experts
 from dev_org.core.guide_trim import file_guide_trims, guides_to_trim, trim_body, trim_mark
+from dev_org.core.idle_groom_round import groom_after_empty_look
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    import pytest
 
     from dev_org.core.backlog_groom import GroomNeed
 
@@ -78,6 +82,34 @@ def test_two_rounds_with_a_full_guide_file_one_trim_issue() -> None:
         "backlog.trim_filed",
         "backlog.trim_open",
     ]
+
+
+def test_the_loops_own_groom_step_files_one_trim_on_its_board(monkeypatch: pytest.MonkeyPatch) -> None:
+    board = FakeBoard()
+    monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
+    step = work.idle_groom_step("owner/repo")
+    events: Events = []
+    for _round in range(2):
+        groom_after_empty_look([waiting_issue()], step, lambda k, p: events.append((k, p)), lane_free=False)
+    assert [title for title, _body in board.filed] == [trim_mark(GUIDE)]
+
+
+def test_a_board_that_cannot_open_is_journaled_and_the_round_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_board(_repo: str) -> FakeBoard:
+        msg = "the GitHub App id or key is missing"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(work, "_groom_board", no_board)
+    events: Events = []
+    groom_after_empty_look(
+        [waiting_issue()],
+        work.idle_groom_step("owner/repo"),
+        lambda k, p: events.append((k, p)),
+        lane_free=False,
+    )
+    kinds = [kind for kind, _ in events]
+    assert "backlog.trim_failed" in kinds
+    assert "backlog.groom_skipped" in kinds
 
 
 def test_a_guide_under_the_limit_files_nothing() -> None:
