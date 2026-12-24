@@ -124,6 +124,18 @@ class LiveFacts:
     released: frozenset[str] = frozenset()
     #: The merge pass's own question whether an issue's delivery runs (issue #3314).
     delivery_running: Callable[[str], bool] | None = None
+    #: The released drafts as the merge state holds them once the pass ran (issue #3707).
+    released_since: Callable[[], frozenset[str]] | None = None
+
+
+def _released(live: LiveFacts) -> frozenset[str]:
+    """The drafts released before this pass, read again after it ran (issue #3707).
+
+    On 24 Dec PR #3697 was released while the next pass read GitHub; that pass
+    had loaded its state before, so the watch named the closed draft.
+    """
+    since = live.released_since() if live.released_since is not None else frozenset()
+    return live.released | since
 
 
 def _closed_running(lane: Mapping[str, object]) -> Broken | None:
@@ -606,7 +618,7 @@ def watched_pass(
     ordered = relieved(shaped, record or _no_record)
     decision = run_once(ordered)
     reason = ci_hold.waiting_text(decision.reason, shaped)
-    open_drafts = green_draft.without_released(shaped, decision, live.released)
+    open_drafts = green_draft.without_released(shaped, decision, _released(live))
     held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
     sink = record or _no_record

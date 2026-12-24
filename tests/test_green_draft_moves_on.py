@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import green_draft, merge_pass
 from dev_org.core.merge import MergeService, MergeState
-from dev_org.core.merge.model import _updated_at_from
+from dev_org.core.merge.model import MergeStateStore, _updated_at_from
 from dev_org.core.stall import watch as stall_watch
+from dev_org.loop_wiring import merge_pass as loop_merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -358,3 +359,56 @@ def test_a_partial_draft_is_still_named_when_no_release_happened() -> None:
     released = type("Decision", (), {"action": "release", "pr": "3425"})()
     assert green_draft.without_queued_releases(snapshots, released, asked=False) == snapshots
     assert green_draft.without_queued_releases(snapshots, released, asked=True) == []
+
+
+#: The trace records of issue #3707: one pass released PR #3697, the next named it 41 seconds later.
+RELEASED_3697 = """{"event_type": "loop.merge", "task_id": "", "title": "", "source": "dev-org-loop",
+"occurred_at": "2026-12-24T10:18:52.086900+00:00", "payload": {"pass": "released stale partial PR #3697
+ for issue #3679: work tagged as partial/3679/20261224T101834Z and the draft closed;
+ the issue is eligible again"}}""".replace("\n", "")
+STALLED_3697 = """{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",
+"occurred_at": "2026-12-24T10:19:33.401377+00:00", "payload": {"rule": "green-draft-unchanged",
+"subject": "PR #3697", "age_seconds": 0,
+"reason": "PR #3704 is merging; one PR at a time"}}""".replace("\n", " ")
+
+
+def test_the_draft_of_issue_3707_released_while_the_next_pass_read_github_is_not_a_stall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay 24 Dec: the watching pass loaded its state, another pass released the draft, then it ran."""
+    released, stalled = json.loads(RELEASED_3697), json.loads(STALLED_3697)
+    now = datetime.fromisoformat(stalled["occurred_at"])
+    draft = stalled["payload"]["subject"].removeprefix("PR #")
+    snapshots: list[dict[str, object]] = [
+        {"number": "3704", "branch": "devorg/3700-other", "checks": "pending", "auto_merge_armed": True},
+        _partial(draft, "devorg/3679-some-slice", "2026-12-24T09:40:00Z"),
+    ]
+    assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
+
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    store = MergeStateStore(tmp_path / "merge-state.json")
+    store.save(MergeState(enabled=True, shadow_rounds=0, armed_pr="3704"))
+    gateway = _ReleasingGateway()
+    watching = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        store=store,
+        now=lambda: now,
+        delivery_running=lambda _issue: False,
+    )
+    # While the watching pass read GitHub, the other pass released the draft and saved its state.
+    tag = released["payload"]["pass"].split("tagged as ")[1].split(" ")[0]
+    other = store.load()
+    other.released_drafts[draft] = tag
+    store.save(other)
+
+    records: list[tuple[str, dict[str, object]]] = []
+    live = stall_watch.LiveFacts(
+        lanes=[], now=now, released_since=lambda: loop_merge_pass.released_drafts(watching)
+    )
+    reason = stall_watch.watched_pass(
+        snapshots, gateway, watching.run_once, lambda event, facts: records.append((event, facts)), live
+    )
+    assert "one PR at a time" in reason  # the pass gave the trace's reason
+    assert gateway.released == []  # released once already, never again
+    assert [facts for event, facts in records if event == "flow.stalled"] == []
