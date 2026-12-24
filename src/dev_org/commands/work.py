@@ -55,7 +55,7 @@ from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_dra
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
-from dev_org.loop_wiring import merge_gateway
+from dev_org.loop_wiring import merge_gateway, stall_facts
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import tmux as loop_tmux
@@ -540,6 +540,8 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
 
     # An idle spell no relief rule explains files one lesson on this board (issue #3645).
     loop.lesson_board = board
+    # A named spell's top blocker, a slice in all but ready, is labelled ready (issue #3810).
+    loop.idle_relief = stall_facts.idle_relief(lambda: service._fetch_open_issues(repo), board)
 
     # A look that picks nothing refills the ready stock from the open epics (issue #1531).
     # It drafts beside the loop, so a pick never waits for it (issue #2542).
