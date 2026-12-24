@@ -251,9 +251,26 @@ def _completed_failure(run: Mapping[str, object]) -> bool:
     return status == "COMPLETED" and str(run.get("conclusion") or "").upper() in _FAILED_RUNS
 
 
+def _rerunning(runs: Sequence[Mapping[str, object]]) -> bool:
+    """Whether a required check run has not finished, so the PR's checks are running again (issue #3700).
+
+    PR #3657's failed shards were rerun at 09.53 UTC on 24 December. The summary check
+    ``checks (3.14)`` still showed the old failure, and the watch named it at 09.54.
+    """
+    return any(_required(run) and _status(run) != "COMPLETED" for run in runs)
+
+
+def _status(run: Mapping[str, object]) -> str:
+    """A check run's status as an upper-case word; a run that names none has finished."""
+    return str(run.get("status") or "COMPLETED").upper()
+
+
 def _failed_required(snapshot: Mapping[str, object]) -> Mapping[str, object] | None:
-    """The first completed, required check run that failed; cancelled or running runs never count."""
-    for run in _check_runs(snapshot):
+    """The first completed, required check run that failed, unless the checks run again."""
+    runs = _check_runs(snapshot)
+    if _rerunning(runs):
+        return None
+    for run in runs:
         if _required(run) and _completed_failure(run):
             return run
     return None
