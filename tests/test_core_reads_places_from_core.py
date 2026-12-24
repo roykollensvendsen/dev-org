@@ -1,0 +1,51 @@
+"""The core reads the machine places list from its own common part (issue #3325).
+
+ADR-DEV-043 records that the places values and the ``[limits]`` parser moved
+from the runtime down into ``dev_org.core.places``, so the core's limits never
+reach up into the machines layer. The runtime's old path only passes them on.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import dev_org.core.places as core_places
+import dev_org.runtime.places as old_places
+
+CORE = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core"
+OLD_PATH = "dev_org.runtime.places"
+
+
+def _imports_old_path(source: str) -> bool:
+    """Whether a file imports the runtime's places module in any spelling."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            if any(alias.name == OLD_PATH for alias in node.names):
+                return True
+        elif isinstance(node, ast.ImportFrom):
+            full = {f"{node.module}.{alias.name}" for alias in node.names}
+            if node.module == OLD_PATH or OLD_PATH in full:
+                return True
+    return False
+
+
+def test_the_core_never_imports_the_runtime_places() -> None:
+    for written in (
+        "import dev_org.runtime.places",
+        "from dev_org.runtime import places",
+        "from dev_org.runtime.places import Limits",
+    ):
+        assert _imports_old_path(written)
+
+    files = sorted(CORE.rglob("*.py"))
+    assert CORE / "limits.py" in files
+    importers = [
+        str(path.relative_to(CORE)) for path in files if _imports_old_path(path.read_text(encoding="utf-8"))
+    ]
+    assert importers == []
+
+
+def test_the_old_places_path_passes_on_the_core_s_objects() -> None:
+    assert old_places.Limits is core_places.Limits
+    assert old_places.LimitsError is core_places.LimitsError
