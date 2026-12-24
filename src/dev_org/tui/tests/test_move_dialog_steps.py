@@ -17,9 +17,9 @@ import pytest
 from rich.text import Text
 from textual.widgets import Static
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import dialogs
 from dev_org.tui.dialogs import MoveDialog
+from dev_org.tui.tests.complexity_door import complexity
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_key_speed import LIMIT, _app
 from dev_org.tui.top import DevOrgTop
