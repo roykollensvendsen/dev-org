@@ -9,7 +9,6 @@ facts (DEL-R33).
 from __future__ import annotations
 
 import shutil
-from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -39,15 +38,6 @@ def read() -> hub_checks.HubFacts:
         checks_command=command if isinstance(command, str) else "",
         settings_file=str(settings.PROJECT_SETTINGS_FILE),
     )
-
-
-def _facts_for_an_attempt(facts: hub_checks.HubFacts, *, needs_model: bool) -> hub_checks.HubFacts:
-    """The facts with what the engine or the project brings itself filled in."""
-    if not needs_model:
-        facts = replace(facts, model=facts.model or "the engine's own", key_name=None, key_reason=None)
-    # The delivery reads its check command from the project when the hub
-    # names none, so a missing one is doctor's note, not an attempt's refusal.
-    return replace(facts, checks_command=facts.checks_command or "the project's own")
 
 
 def _fix_in_words(missing: hub_checks.Check) -> str:
@@ -83,7 +73,7 @@ def refused_attempt(
     false for an engine that owns its model (Claude Code, A51).
     """
     found = facts if facts is not None else read()
-    missing = hub_checks.first_missing(_facts_for_an_attempt(found, needs_model=needs_model))
+    missing = hub_checks.first_missing(hub_checks.facts_for_an_attempt(found, needs_model=needs_model))
     if missing is None:
         return None
     reason = hub_checks.refusal_reason(missing)
