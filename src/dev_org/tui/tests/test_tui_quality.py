@@ -16,10 +16,10 @@ from textual.app import App, ComposeResult
 from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import jobs as quality_jobs
-from dev_org.core.quality import measure as core_quality
 from dev_org.follow import module_work
+from dev_org.quality_door import deliveries as quality_deliveries
+from dev_org.quality_door import jobs as quality_jobs
+from dev_org.quality_door import measure as core_quality
 from dev_org.tui import quality_head, screens
 from dev_org.tui.quality import hotspots
 from dev_org.tui.quality import rows as quality_rows

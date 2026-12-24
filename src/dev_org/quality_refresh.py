@@ -19,8 +19,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.commands.quality import documents_of, kept_or_measured, record_in_history
 from dev_org.core.merge import MergeStateStore
-from dev_org.core.quality import measure as quality
 from dev_org.core.runner import _git as runner_git
+from dev_org.quality_door import measure as quality
 from dev_org.state import forms
 
 if TYPE_CHECKING:

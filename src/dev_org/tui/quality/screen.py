@@ -24,12 +24,12 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
 from dev_org.core.cargo_results import is_crate_checkout
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import project_store
 from dev_org.follow import module_work
+from dev_org.quality_door import deliveries as quality_deliveries
+from dev_org.quality_door import groom as quality_groom
+from dev_org.quality_door import history as quality_history
+from dev_org.quality_door import measure as quality
+from dev_org.quality_door import project_store
 from dev_org.tui import quality_head
 from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import coupling as quality_coupling

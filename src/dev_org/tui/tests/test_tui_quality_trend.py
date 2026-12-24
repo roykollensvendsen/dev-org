@@ -11,8 +11,8 @@ import pytest
 from rich.console import Console
 from textual.widgets import DataTable, Static
 
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import measure as quality_measure
+from dev_org.quality_door import deliveries as quality_deliveries
+from dev_org.quality_door import measure as quality_measure
 from dev_org.tui.quality import coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
 from dev_org.tui.quality import trend as quality_trend

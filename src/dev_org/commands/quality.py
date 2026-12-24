@@ -23,17 +23,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, quality_backfill, quality_reading
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import delivery_effect as quality_effect
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import jobs as quality_jobs
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality import project_store
-from dev_org.core.quality import stability as quality_stability
-from dev_org.core.quality import sublevels as quality_sublevels
 from dev_org.core.runner import _git as runner_git
+from dev_org.quality_door import deliveries as quality_deliveries
+from dev_org.quality_door import delivery_effect as quality_effect
+from dev_org.quality_door import groom as quality_groom
+from dev_org.quality_door import history as quality_history
+from dev_org.quality_door import jobs as quality_jobs
+from dev_org.quality_door import measure as quality
+from dev_org.quality_door import profile as quality_profile
+from dev_org.quality_door import project_store
+from dev_org.quality_door import stability as quality_stability
+from dev_org.quality_door import sublevels as quality_sublevels
 
 if TYPE_CHECKING:
     import argparse

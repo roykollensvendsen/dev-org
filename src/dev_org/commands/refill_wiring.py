@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.commands.quality import documents_of
 from dev_org.core.board import lane_files
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import measure as quality
 from dev_org.core.refill_hotspots import Hotspot
+from dev_org.quality_door import groom as quality_groom
+from dev_org.quality_door import measure as quality
 
 if TYPE_CHECKING:
     from collections.abc import Callable

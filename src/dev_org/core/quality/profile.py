@@ -72,6 +72,8 @@ _CLEAN_MEMBERS = {
     "quality_backfill": "service",
     # Picks the language reader the quality command measures a checkout with (issue #3600).
     "quality_reading": "service",
+    # The one door the interfaces take into the code-quality measure (issue #3323).
+    "quality_door": "service",
     # Measures main again after each merge, in the background of the work command.
     "quality_refresh": "commands",
     # Turns loop, delivery and merge events into journal records.

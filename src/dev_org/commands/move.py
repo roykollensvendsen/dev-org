@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, cli_shell, quality_reading
 from dev_org.core.adapter_contracts.move import MOVED
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import moved_upward
-from dev_org.core.quality import profile as quality_profile
+from dev_org.quality_door import measure as quality
+from dev_org.quality_door import moved_upward
+from dev_org.quality_door import profile as quality_profile
 
 if TYPE_CHECKING:
     import argparse
