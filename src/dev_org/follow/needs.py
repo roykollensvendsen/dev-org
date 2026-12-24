@@ -19,7 +19,7 @@ from dev_org import gh_auth, hub_repo
 from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import watch as stall_watch
-from dev_org.core.views.needs import open_stalls
+from dev_org.core.views.needs import open_owner_spells, open_stalls
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -63,6 +63,25 @@ def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[s
     Needs you view, so this screen and ``dev-org needs`` never disagree (issue #2469).
     """
     return open_stalls(records, now)
+
+
+def idle_rows(
+    records: list[dict[str, object]], now: datetime, *, project: str
+) -> list[tuple[str, str, str, int]]:
+    """One Needs you row for an idle spell whose top blocker waits on the owner (issue #3727).
+
+    The row names the blocker, why the owner holds it, how many issues wait on
+    it, and how many minutes the lanes have stood idle.
+    """
+    return [
+        (
+            project,
+            str(spell["blocker"]),
+            f"idle lanes wait on you: {spell['waiting']} issues wait on it; {spell['owner']}",
+            int(str(spell["idle_minutes"])),
+        )
+        for spell in open_owner_spells(records, now)
+    ]
 
 
 def merged_stalls(
