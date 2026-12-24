@@ -20,7 +20,7 @@ from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import watch as stall_watch
 from dev_org.core.views.idle_need import idle_needs
-from dev_org.core.views.needs import open_stalls
+from dev_org.core.views.needs import open_needs, open_stalls
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -83,6 +83,31 @@ def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[s
     Needs you view, so this screen and ``dev-org needs`` never disagree (issue #2469).
     """
     return open_stalls(records, now)
+
+
+def trace_needs(
+    records: list[dict[str, object]], now: datetime
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """The open stalls and the idle spells that wait on the owner, from one pass (issue #3826)."""
+    return open_needs(records, now)
+
+
+def spell_rows(
+    spells: list[dict[str, object]], *, project: str, shown: frozenset[str] = frozenset()
+) -> list[tuple[str, str, str, int]]:
+    """One Needs you row per idle spell on the owner: project, blocker, how many wait, its age.
+
+    A blocker in ``shown`` already has an idle row (``idle_rows``) and is left out.
+    """
+    rows = []
+    for spell in spells:
+        if str(spell.get("blocker") or "") in shown:
+            continue
+        count = spell.get("count")
+        why = f"lanes idle: {count} issues wait on your decision"
+        age = spell.get("age_minutes")
+        rows.append((project, str(spell.get("blocker") or ""), why, age if isinstance(age, int) else 0))
+    return rows
 
 
 def merged_stalls(
