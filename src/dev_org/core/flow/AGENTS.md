@@ -28,6 +28,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
+- `relief.py`: on `flow.idle`, marks ready the top blocker when it is a slice in all but `ready`.
 - `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
 Each file has a line of its own. When the guide is full, shorten prose, never share a line.
