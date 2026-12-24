@@ -33,6 +33,8 @@ class IssueSelection:
     keep_board: Callable[[list[BoardIssue]], None] | None
     held_issues: Callable[[], Mapping[str, str]] | None
     review_retry: ReviewRetry | None
+    #: The flow watch's rework relief: ``(issues, review_retry, emit)`` to what the pick sees (issue #3620).
+    rework_relief: Callable[..., list[BoardIssue]] | None
     engine_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
     _started: set[str]
@@ -146,7 +148,7 @@ class IssueSelection:
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
-        issues = self._with_sent_back(issues)
+        issues = self._relieved(self._with_sent_back(issues))
         self._notice_edits(issues)
         age = self._count_round(issues)
         candidates = [issue for issue in issues if self._pickable(issue)]
@@ -195,6 +197,12 @@ class IssueSelection:
         )
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _relieved(self, issues: list[BoardIssue]) -> list[BoardIssue]:
+        """The issues with each sent-back PR that only a pending split holds released (issue #3620)."""
+        if self.rework_relief is None:
+            return issues
+        return self.rework_relief(issues, self.review_retry, self._emit)
 
     def _count_round(self, issues: list[BoardIssue]) -> dict[str, int]:
         """Start a new round, note each issue's first round, and return every issue's age.
