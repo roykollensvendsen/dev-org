@@ -52,12 +52,12 @@ from dev_org.agents.credential_reads import (
     read_targets,
 )
 from dev_org.agents.delivery_tmp import delivery_tmp, with_delivery_tmp
-from dev_org.agents.protocol import Capabilities, EngineError, SessionUsage, attempt_mark
 from dev_org.agents.python_env import scrub_python_env
 from dev_org.agents.report_place import ReportPlace, workspace_live
 from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
 from dev_org.agents.stop_guard import StopGuard
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.core.adapter_contracts.engine import Capabilities, EngineError, SessionUsage, attempt_mark
 from dev_org.state import forms
 
 if TYPE_CHECKING:

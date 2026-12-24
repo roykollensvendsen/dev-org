@@ -27,7 +27,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from dev_org.agents.protocol import EngineError, SessionUsage
+from dev_org.core.adapter_contracts.engine import EngineError, SessionUsage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
