@@ -14,19 +14,28 @@ from typing import TYPE_CHECKING
 from dev_org import service
 from dev_org.checkout_staleness import checkout_head
 from dev_org.commands import scenario_wiring
-from dev_org.core.scenario import ScenarioError, load_scenario
-from dev_org.core.scenario_compare import compare_newest, comparison_json, comparison_text
-from dev_org.core.scenario_history import append_run, history_text, read_history, run_record
-from dev_org.core.scenario_run import deadline, report_json, report_text, run
+from dev_org.core.scenario_door import (
+    ScenarioError,
+    append_run,
+    compare_newest,
+    comparison_json,
+    comparison_text,
+    deadline,
+    history_text,
+    load_scenario,
+    read_history,
+    report_json,
+    report_text,
+    run,
+    run_record,
+)
 from dev_org.loop_control import start as loop_start
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.scenario import ScenarioBoard
-    from dev_org.core.scenario_compare import RunComparison
-    from dev_org.core.scenario_run import CaseRow, CaseWatch, ScenarioLoop
+    from dev_org.core.scenario_door import CaseRow, CaseWatch, RunComparison, ScenarioBoard, ScenarioLoop
 
 _PREFIX = "dev-org scenario:"
 

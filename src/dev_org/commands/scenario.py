@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.commands import scenario_run, scenario_wiring
-from dev_org.core.scenario import ResetReport, Scenario, ScenarioBoard, ScenarioError, load_scenario, reset
+from dev_org.core.scenario_door import (
+    ResetReport,
+    Scenario,
+    ScenarioBoard,
+    ScenarioError,
+    load_scenario,
+    reset,
+)
 
 if TYPE_CHECKING:
     import argparse
