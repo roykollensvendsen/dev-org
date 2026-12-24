@@ -74,6 +74,7 @@ def render(report: Report) -> str:
         lines.append("")
         lines.extend(_stopped_most(report))
         lines.append("")
+        lines.extend(_idle(report))
         lines.extend(_specification(report))
         lines.extend(_defects(report))
         lines.extend(_proposals(report))
@@ -361,6 +362,25 @@ def _stopped_most(report: Report) -> list[str]:
                 width=80,
             )
         )
+    return lines
+
+
+def _idle(report: Report) -> list[str]:
+    """The idle block and one line per relieved spell, or nothing when no spell (issue #3678)."""
+    idle = report.idle
+    if idle.spells.value is None:
+        return []
+    lines = [
+        "IDLE LANES",
+        _row("idle spells", _count(idle.spells)),
+        _row("minutes idle", _count(idle.idle_minutes)),
+        _row("relieved by a rule", _count(idle.relieved)),
+        _row("filed a lesson", _count(idle.lessons)),
+    ]
+    lines.extend(
+        f"  relieved {relief.blocker} by {relief.rule} after {relief.minutes} min" for relief in idle.reliefs
+    )
+    lines.append("")
     return lines
 
 
