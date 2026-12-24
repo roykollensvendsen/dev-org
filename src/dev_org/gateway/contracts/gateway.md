@@ -25,7 +25,7 @@ board `dev_org.gateway.local.LocalBoard` with its adapter
 `dev_org.gateway.local.LocalBoardAdapter`, and
 `dev_org.gateway.dependency_reads.closed_dependency_states`, the state of each
 dependency that is no open issue. The `gh` runner such a read takes is
-`GhRunner` in `dev_org.gateway.protocol`. Adding them raised the minor
+`GhRunner`, which the core names in `dev_org.core.adapter_contracts.gateway`. Adding them raised the minor
 version to 1.2; nothing a consumer relied on changed.
 
 `CaseObservation` also carries `comments`, the issue's comment bodies, and
@@ -33,7 +33,7 @@ version to 1.2; nothing a consumer relied on changed.
 a default. Adding them raised the minor version to 1.3; nothing a consumer
 relied on changed.
 
-`MilestoneBoard` in `dev_org.gateway.protocol` lists the issues of one
+`MilestoneBoard` lists the issues of one
 milestone, each as `number`, `state` and `state_reason`; the iteration report
 reads its slices through it (issue #3550). The core defines it in
 `dev_org.core.adapter_contracts.board` (ADR-DEV-043), and the gateway names
