@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+import pytest
+
+from dev_org.commands.modules import Use, graph_lines, read_modules, within
 from dev_org.core.places import parse_limits
 from dev_org.loop_control import machine_room
 from dev_org.runtime import capacity, disk_guard
 from dev_org.state import forms
-
-if TYPE_CHECKING:
-    import pytest
 
 COMMANDS = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
 FIXED = capacity.Machine(cores=8, free_memory=6 * 1024**3, free_disk={})
@@ -46,17 +45,35 @@ def test_low_disk_check_measures_the_work_folder(monkeypatch: pytest.MonkeyPatch
     assert seen[0][0] == tmp_path
 
 
-def _runtime_imports(path: Path) -> list[str]:
+def _imports(path: Path) -> list[str]:
+    """Every dotted name a file imports, both the module and each name taken from it."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     names = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    names += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
-    names += [
-        f"dev_org.{alias.name}"
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "dev_org"
-        for alias in node.names
-    ]
-    return [name for name in names if name == "dev_org.runtime" or name.startswith("dev_org.runtime.")]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names.append(node.module or "")
+            names += [f"{node.module}.{alias.name}" for alias in node.names]
+    return names
+
+
+def _runtime_imports(path: Path) -> list[str]:
+    return [name for name in _imports(path) if within(name, "dev_org.runtime")]
+
+
+@pytest.mark.parametrize("command", ["flow.py", "work.py"])
+def test_the_command_asks_the_front_door(command: str) -> None:
+    """Both commands that need the machine's room take it from the front door."""
+    assert "dev_org.loop_control.machine_room" in _imports(COMMANDS / command)
+
+
+def test_the_module_list_shows_the_front_door_s_use_of_the_runtime() -> None:
+    """Loop control declares the runtime, and the design note prints the declared list."""
+    modules = read_modules(COMMANDS.parent)
+    loop_control = next(module for module in modules if module.name == "dev_org.loop_control")
+    assert loop_control.uses is not None
+    assert Use("dev_org.runtime") in loop_control.uses
+    page = (COMMANDS.parents[2] / "docs" / "design" / "module-map.md").read_text(encoding="utf-8")
+    assert "\n".join(graph_lines(modules)) in page
 
 
 def test_no_command_imports_the_runtime() -> None:
