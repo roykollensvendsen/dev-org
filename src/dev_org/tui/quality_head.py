@@ -22,6 +22,7 @@ VIEWS = (
     "Modules",
     "Complexity",
     "Layers & cycles",
+    "Sub-levels",
     "Responsibility",
     "Coverage",
     "Ratchet & trend",

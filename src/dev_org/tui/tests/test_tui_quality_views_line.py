@@ -1,7 +1,7 @@
 """The line of Quality views stays one line at every width (issue #3181).
 
 At the width of the saved pictures every view's name is there in full, spaced
-as the Quality draft demo draws them, with room for its eleventh view; on a narrower
+as the Quality draft demo draws them, its eleventh view too; on a narrower
 terminal the line scrolls to keep the chosen view in sight instead of
 wrapping, and a cut edge shows a mark so a hidden view is never silent.
 """
@@ -20,7 +20,7 @@ from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.tests.test_quality_matches_demo import DRAFT, SIZE, _load_demo
 
 NARROW = (60, 30)
-#: The view the draft demo adds next (issue #3097); the line must have room for it too.
+#: The draft demo's eleventh view (issue #3097); the line has room for it too.
 NEXT = "Sub-levels"
 
 
@@ -77,7 +77,7 @@ def test_the_views_are_spaced_as_the_draft_demo_draws_them() -> None:
     draft = _draft_line()
     assert f" {NEXT} " in draft
     assert len(draft) < SIZE[0]  # the demo's eleventh view fits the same width
-    assert _drawn(SIZE, 0)[0].rstrip() == draft.replace(f" {NEXT} ", "")
+    assert _drawn(SIZE, 0)[0].rstrip() == draft
 
 
 def test_on_a_narrow_terminal_the_line_scrolls_to_the_chosen_view() -> None:
