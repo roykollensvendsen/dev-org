@@ -6,7 +6,9 @@ and does not inherit from the GitHub code.
 
 from __future__ import annotations
 
+from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import standing_applier
+from dev_org.core.already_on_main import MergedWork
 from dev_org.core.backlog_groom import GROOM_MARKER, GroomNeed
 from dev_org.core.board import BoardIssue
 
@@ -71,3 +73,38 @@ def test_a_groomed_section_is_applied_through_any_board() -> None:
     assert written.startswith(BODY.rstrip())
     assert "## Depends on\n\n- nothing" in written
     assert board.labels == [("12", "ready")]
+
+
+class _MergedBoard:
+    """A board that knows one merged change, recording what the stop does to an issue."""
+
+    def __init__(self) -> None:
+        self.reads = 0
+        self.calls: list[tuple[str, str, object]] = []
+
+    def comment(self, external_id: str, body: str) -> None:
+        self.calls.append(("comment", external_id, body))
+
+    def remove_label(self, external_id: str, label: str) -> None:
+        self.calls.append(("remove_label", external_id, label))
+
+    def close_as_duplicate(self, external_id: str, of_issue: int) -> None:
+        self.calls.append(("close", external_id, of_issue))
+
+    def merged_work(self) -> list[tuple[int, int, frozenset[str]]]:
+        self.reads += 1
+        return [(1652, 1660, frozenset({"src/dev_org/x.py"}))]
+
+
+def test_the_merged_work_is_read_through_any_board() -> None:
+    board = _MergedBoard()
+    stop = already_on_main(board)
+    assert board.reads == 0  # read only once a verdict needs it
+
+    note = "The work is already on main in commit 3f2a9c1."
+    verdict = stop.consider("GH-12", "No commits between main and the branch", note, ["src/dev_org/x.py"])
+
+    assert verdict is not None
+    assert verdict.duplicate == MergedWork(1652, 1660, frozenset({"src/dev_org/x.py"}))
+    assert board.reads == 1
+    assert board.calls[1:] == [("remove_label", "GH-12", "ready"), ("close", "GH-12", 1652)]
