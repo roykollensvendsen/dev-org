@@ -35,6 +35,7 @@ __all__ = [
     "LimitsError",
     "Places",
     "attempt_time_for",
+    "grooms_for",
     "keeps_running_to_time",
     "lane_refusal",
     "lanes_for",
@@ -70,6 +71,16 @@ def lane_refusal(
         found = {"resource": places.short, "free": places.free, "places": places.count, "running": running}
         return "loop.no_place", {**named, **found}
     return None
+
+
+def grooms_for(places: Places | None, running_at_once: int, *, running: int) -> int:
+    """How many issues one idle groom round may prepare: one per idle lane (issue #3673).
+
+    On 24 December 8 lanes stood 46% busy while 48 issues waited for the ready
+    label, and the groom prepared one issue a round. Each idle lane now asks
+    for one, so the supply of ready work rises as fast as lanes stand free.
+    """
+    return max(0, lanes_for(places, running_at_once) - running)
 
 
 #: An attempt that used at least this share of its time ran to its time (issue #1478).
