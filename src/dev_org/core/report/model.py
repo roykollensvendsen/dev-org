@@ -155,6 +155,30 @@ class StoppedMost:
 
 
 @dataclass(frozen=True)
+class Relief:
+    """One idle spell a rule lifted: the blocker, the rule, and its minutes (issue #3678)."""
+
+    blocker: str
+    rule: str
+    minutes: int
+
+
+@dataclass(frozen=True)
+class IdleSpells:
+    """The spells lanes stood free while work waited, and what lifted them (issue #3678).
+
+    Every count is unknown when the log holds no spell, so a report of a
+    window without one is the same as before the counts existed.
+    """
+
+    spells: Count = field(default_factory=Count)
+    idle_minutes: Count = field(default_factory=Count)
+    relieved: Count = field(default_factory=Count)
+    lessons: Count = field(default_factory=Count)
+    reliefs: tuple[Relief, ...] = ()
+
+
+@dataclass(frozen=True)
 class Examples:
     """The specification's examples, built and still target (GEN-R42)."""
 
@@ -225,6 +249,7 @@ class Report:
     defects: Defects = field(default_factory=Defects)
     proposals: Proposals = field(default_factory=Proposals)
     needs_you: tuple[Need, ...] = ()
+    idle: IdleSpells = field(default_factory=IdleSpells)
     complete: bool = True
     incomplete_cause: str | None = None
     incomplete_since: datetime | None = None
@@ -239,7 +264,18 @@ class Report:
     # -- the document ----------------------------------------------------
 
     def to_dict(self) -> dict[str, object]:
-        """The report as the JSON object written to ``report.json``."""
+        """The report as the JSON object written to ``report.json``.
+
+        The ``idle`` block is written only when the window held a spell.
+        """
+        idle = {} if self.idle.spells.value is None else {"idle": _encode(self.idle)}
+        return {
+            **self._document(),
+            **idle,
+        }
+
+    def _document(self) -> dict[str, object]:
+        """Every block of the document but the idle spells."""
         return {
             "schema": REPORT_SCHEMA,
             "iteration": self.iteration,
@@ -299,6 +335,7 @@ class Report:
             defects=_defects_in(data.get("defects")),
             proposals=_proposals_in(data.get("proposals")),
             needs_you=_needs_in(data.get("needs_you")),
+            idle=_idle_in(data.get("idle")),
             complete=data.get("complete") is not False,
             incomplete_cause=_str(incomplete.get("cause")),
             incomplete_since=_datetime_in(incomplete.get("since")),
@@ -611,6 +648,29 @@ def _proposals_in(data: object) -> Proposals:
                 except ValueError:
                     continue
     return Proposals(for_version=_str(data.get("for_version")), items=tuple(items))
+
+
+def _idle_in(data: object) -> IdleSpells:
+    """The idle block, or unknown counts when the document has none."""
+    if not isinstance(data, Mapping):
+        return IdleSpells()
+    raw = data.get("reliefs")
+    reliefs = tuple(
+        Relief(
+            blocker=str(item.get("blocker", "")),
+            rule=str(item.get("rule", "")),
+            minutes=_int(item.get("minutes")) or 0,
+        )
+        for item in (raw if isinstance(raw, list) else [])
+        if isinstance(item, Mapping)
+    )
+    return IdleSpells(
+        spells=_count_in(data.get("spells")),
+        idle_minutes=_count_in(data.get("idle_minutes")),
+        relieved=_count_in(data.get("relieved")),
+        lessons=_count_in(data.get("lessons")),
+        reliefs=reliefs,
+    )
 
 
 def _needs_in(data: object) -> tuple[Need, ...]:

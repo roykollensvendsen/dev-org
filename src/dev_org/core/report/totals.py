@@ -13,7 +13,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
-from dev_org.core.report.model import Count, Deliveries, StoppedMost, _int
+from dev_org.core.report.model import Count, Deliveries, IdleSpells, Relief, StoppedMost, _int
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -59,12 +59,32 @@ class _Attempt:
     ended: str | None = None
 
 
+@dataclass
+class _Spell:
+    """One idle spell, as ``flow.idle``, ``flow.relieved`` and ``flow.idle_ended`` tell it."""
+
+    blocker: str
+    named_at: datetime | None
+    idle_s: float
+    rule: str | None = None
+    relieved_s: float | None = None
+    ended_s: float | None = None
+
+    def seconds(self) -> float:
+        """How long the lanes stood idle: to the spell's end, its relief, or its naming."""
+        for known in (self.ended_s, self.relieved_s):
+            if known is not None:
+                return known
+        return self.idle_s
+
+
 @dataclass(frozen=True)
 class DeliveryTotals:
-    """The deliveries block and the cause that stopped most attempts."""
+    """The deliveries block, the cause that stopped most attempts, and the idle spells."""
 
     deliveries: Deliveries
     stopped_most: StoppedMost
+    idle: IdleSpells = field(default_factory=IdleSpells)
 
 
 @dataclass
@@ -80,6 +100,8 @@ class _Fold:
     money: list[Decimal] = field(default_factory=list)
     money_missing: bool = False
     last_time: datetime | None = None
+    spells: list[_Spell] = field(default_factory=list)
+    idle_lessons: int = 0
 
 
 @dataclass(frozen=True)
@@ -220,6 +242,62 @@ def _count_issue_closed(_fold: _Fold, seen: _Seen) -> None:
     _land(seen)
 
 
+#: The rule the idle lesson names in ``flow.lesson_filed`` and ``flow.lesson_commented``.
+_IDLE_LESSON_RULE = "idle-unexplained"
+
+
+def _count_idle(fold: _Fold, seen: _Seen) -> None:
+    """``flow.idle``: the idle watch names a spell, once past its limit."""
+    payload = seen.record.payload
+    idle_s = _seconds(payload.get("idle_s")) or 0.0
+    fold.spells.append(_Spell(blocker=str(payload.get("blocker") or ""), named_at=seen.when, idle_s=idle_s))
+
+
+def _count_relieved(fold: _Fold, seen: _Seen) -> None:
+    """``flow.relieved``: a rule lifts the spell's blocker, so the spell lasted until now."""
+    payload = seen.record.payload
+    named = payload.get("spell")
+    blocker = str(named.get("blocker") or "") if isinstance(named, Mapping) else ""
+    spell = _open_spell(fold, blocker or str(payload.get("blocker") or ""))
+    if spell is None or spell.rule is not None:
+        return
+    spell.rule = str(payload.get("rule") or "a rule")
+    since = 0.0
+    if seen.when is not None and spell.named_at is not None:
+        since = max((seen.when - spell.named_at).total_seconds(), 0.0)
+    spell.relieved_s = spell.idle_s + since
+
+
+def _count_idle_ended(fold: _Fold, seen: _Seen) -> None:
+    """``flow.idle_ended``: the spell ends, with the whole time it lasted."""
+    payload = seen.record.payload
+    spell = _open_spell(fold, str(payload.get("blocker") or ""))
+    if spell is not None:
+        spell.ended_s = _seconds(payload.get("idle_s")) or spell.seconds()
+
+
+def _count_idle_lesson(fold: _Fold, seen: _Seen) -> None:
+    """``flow.lesson_filed`` or ``flow.lesson_commented``: a spell no rule explains got its lesson."""
+    if seen.record.payload.get("rule") == _IDLE_LESSON_RULE:
+        fold.idle_lessons += 1
+
+
+def _open_spell(fold: _Fold, blocker: str) -> _Spell | None:
+    """The latest spell on ``blocker`` that has not ended, or the latest open one."""
+    open_spells = [spell for spell in fold.spells if spell.ended_s is None]
+    for spell in reversed(open_spells):
+        if spell.blocker == blocker:
+            return spell
+    return open_spells[-1] if open_spells and not blocker else None
+
+
+def _seconds(value: object) -> float | None:
+    """A number of seconds from a payload, or ``None``; a bool is not one."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
 def _land(seen: _Seen) -> None:
     """Mark the record's attempt, if any, as merged at the record's time."""
     if seen.attempt is not None:
@@ -241,6 +319,11 @@ _COUNTERS: Mapping[str, Callable[[_Fold, _Seen], None]] = {
     "delivery.finished": _count_finished,
     "pr.merged": _count_pr_merged,
     "issue.closed": _count_issue_closed,
+    "flow.idle": _count_idle,
+    "flow.relieved": _count_relieved,
+    "flow.idle_ended": _count_idle_ended,
+    "flow.lesson_filed": _count_idle_lesson,
+    "flow.lesson_commented": _count_idle_lesson,
 }
 
 
@@ -269,7 +352,31 @@ def _totals(fold: _Fold) -> DeliveryTotals:
             cost=_cost(fold),
         ),
         stopped_most=_stopped_most(started),
+        idle=_idle(fold),
     )
+
+
+def _idle(fold: _Fold) -> IdleSpells:
+    """The idle spells' counts, or unknown counts when the window held none."""
+    if not fold.spells:
+        return IdleSpells()
+    reliefs = tuple(
+        Relief(blocker=spell.blocker, rule=spell.rule, minutes=_minutes(spell.seconds()))
+        for spell in fold.spells
+        if spell.rule is not None
+    )
+    return IdleSpells(
+        spells=Count(value=len(fold.spells)),
+        idle_minutes=Count(value=_minutes(sum(spell.seconds() for spell in fold.spells))),
+        relieved=Count(value=len(reliefs)),
+        lessons=Count(value=fold.idle_lessons),
+        reliefs=reliefs,
+    )
+
+
+def _minutes(seconds: float) -> int:
+    """Whole minutes, rounded, from seconds."""
+    return round(seconds / 60)
 
 
 def _settled(fold: _Fold) -> list[_Attempt]:
