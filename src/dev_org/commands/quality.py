@@ -4,7 +4,7 @@ Measures ``src/dev_org`` of the current checkout with :mod:`dev_org.core.quality
 and reads line and branch coverage from ``coverage.json`` when the checkout has
 one. A Rust project (a ``Cargo.toml``, no ``pyproject.toml`` and no
 ``src/dev_org``) is measured with the Rust adapter, its coverage read from
-``cargo llvm-cov``'s JSON report (issue #3195). ``quality_wiring.adapter_for`` is
+``cargo llvm-cov``'s JSON report (issue #3195). ``quality_reading.adapter_for`` is
 the one place that choice is made (issue #3225); this command knows only the
 adapter contract (issue #3377). ``--json`` prints the whole ``dev-org.quality.v1`` document, and
 ``--hotspots`` the Hotspots ranking the Quality tab shows (issue #2214). ``--sublevels``
@@ -22,8 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell, quality_backfill
-from dev_org.commands import quality_wiring
+from dev_org import cli_shell, quality_backfill, quality_reading
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
@@ -62,12 +61,12 @@ def documents_path() -> Path:
 
 def _history_of(checkout: Path) -> Path:
     """The history file of ``checkout``: a Rust project's own, else dev-org's (issue #3213)."""
-    return project_store.history_file(checkout) if quality_wiring.is_rust(checkout) else history_path()
+    return project_store.history_file(checkout) if quality_reading.is_rust(checkout) else history_path()
 
 
 def documents_of(checkout: Path) -> Path:
     """The folder of ``checkout``'s kept documents: a Rust project's own, else dev-org's."""
-    return project_store.documents_folder(checkout) if quality_wiring.is_rust(checkout) else documents_path()
+    return project_store.documents_folder(checkout) if quality_reading.is_rust(checkout) else documents_path()
 
 
 def _git_dir(checkout: Path) -> Path:
@@ -149,9 +148,9 @@ def _job_inputs(
     modules = {quality.module_of(p.relative_to(root), profile) for p in paths}
     return quality_jobs.JobInputs(
         facts=facts,
-        units=quality_wiring.job_units(root, paths),
+        units=quality_reading.job_units(root, paths),
         commits=main_commits(checkout),
-        sentences={m: quality_wiring.job_sentence(root, m) for m in modules},
+        sentences={m: quality_reading.job_sentence(root, m) for m in modules},
     )
 
 
@@ -170,15 +169,15 @@ def _source_root(checkout: Path) -> Path:
 
 def _measured_root(checkout: Path, adapter: LanguageAdapter) -> Path:
     """The folder ``adapter`` measures: the crate's source for Rust, ``src/dev_org`` otherwise."""
-    if quality_wiring.is_rust_adapter(adapter):
-        return quality_wiring.rust_source(checkout)
+    if quality_reading.is_rust_adapter(adapter):
+        return quality_reading.rust_source(checkout)
     return _source_root(checkout)
 
 
 def rust_document(checkout: Path, adapter: LanguageAdapter) -> dict[str, Any]:
     """The quality document of a Rust project, its coverage from the ``cargo llvm-cov`` report."""
     profile = quality_profile.load(checkout)
-    cov = quality_wiring.rust_coverage(checkout)
+    cov = quality_reading.rust_coverage(checkout)
     doc = quality.measure(_measured_root(checkout, adapter), cov, adapter=adapter, profile=profile)
     quality_stability.mark_painful(doc)
     return doc
@@ -194,8 +193,8 @@ def _stamped(checkout: Path, doc: dict[str, Any]) -> dict[str, Any]:
 
 def document(checkout: Path) -> dict[str, Any]:
     """The quality document of ``checkout``, with its commit and the time it was measured."""
-    adapter = quality_wiring.adapter_for(checkout)
-    if quality_wiring.is_rust_adapter(adapter):
+    adapter = quality_reading.adapter_for(checkout)
+    if quality_reading.is_rust_adapter(adapter):
         return _stamped(checkout, rust_document(checkout, adapter))
     root = _measured_root(checkout, adapter)
     profile = quality_profile.load(checkout)
@@ -383,7 +382,7 @@ def sublevel_lines(found: dict[str, Any]) -> list[str]:
 
 def _print_sublevels(args: argparse.Namespace) -> None:
     checkout = Path.cwd()
-    adapter = quality_wiring.adapter_for(checkout)
+    adapter = quality_reading.adapter_for(checkout)
     root, profile = _measured_root(checkout, adapter), quality_profile.load(checkout)
     layers = quality_sublevels.layers_of(root, adapter=adapter, profile=profile)
     if args.sublevels not in layers:

@@ -9,11 +9,12 @@ from typing import Any
 
 import pytest
 
+from dev_org import quality_reading
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter
 from dev_org.commands import quality as quality_cmd
-from dev_org.commands import quality_wiring
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import profile as quality_profile
 
 CRATE = {
     "Cargo.toml": '[package]\nname = "trial"\nversion = "0.1.0"\n',
@@ -41,13 +42,30 @@ def _json(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, r
     return dict(json.loads(capsys.readouterr().out))
 
 
+def test_the_service_layer_door_picks_each_checkouts_adapter_and_its_own_calls(tmp_path: Path) -> None:
+    """Issue #3600 AC1: the door sits in the service layer and answers for both languages."""
+    assert quality_profile.CLEAN.members["quality_reading"] == "service"
+    crate = _tree(tmp_path / "crate", CRATE)
+    rust = quality_reading.adapter_for(crate)
+    assert isinstance(rust, RustAdapter)
+    assert quality_reading.is_rust_adapter(rust)
+    assert quality_reading.rust_source(crate) == crate / "src"
+    assert quality_reading.rust_coverage(crate) is None
+    package = _tree(tmp_path / "package", PACKAGE)
+    python = quality_reading.adapter_for(package)
+    assert isinstance(python, PythonAdapter)
+    assert not quality_reading.is_rust_adapter(python)
+    root = package / "src" / "dev_org"
+    assert [u.name for u in quality_reading.job_units(root, [root / "lane.py"])["lane.py"]] == ["open"]
+
+
 def test_a_crate_is_measured_as_rust_and_a_python_package_as_before(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     crate = _tree(tmp_path / "crate", CRATE)
     package = _tree(tmp_path / "package", PACKAGE)
-    assert isinstance(quality_wiring.adapter_for(crate), RustAdapter)
-    assert isinstance(quality_wiring.adapter_for(package), PythonAdapter)
+    assert isinstance(quality_reading.adapter_for(crate), RustAdapter)
+    assert isinstance(quality_reading.adapter_for(package), PythonAdapter)
     rust = _json(capsys, monkeypatch, crate)
     assert {row["module"] for row in rust["modules"]} == {"lib", "lane"}
     python = _json(capsys, monkeypatch, package)
@@ -73,15 +91,15 @@ REFUSED_RUST = type("Refused", (), {"name": "rust", "__init__": _refuse})
 def _spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Count each call of the one chooser, and refuse any adapter built beside it."""
     chosen: list[str] = []
-    adapter = quality_wiring.adapter_for(Path.cwd())
+    adapter = quality_reading.adapter_for(Path.cwd())
 
     def counted(_checkout: Path) -> Any:
         chosen.append(adapter.name)
         return adapter
 
-    monkeypatch.setattr(quality_wiring, "adapter_for", counted)
-    monkeypatch.setattr(quality_wiring, "PythonAdapter", _refuse)
-    monkeypatch.setattr(quality_wiring, "RustAdapter", REFUSED_RUST)
+    monkeypatch.setattr(quality_reading, "adapter_for", counted)
+    monkeypatch.setattr(quality_reading, "PythonAdapter", _refuse)
+    monkeypatch.setattr(quality_reading, "RustAdapter", REFUSED_RUST)
     monkeypatch.setattr(quality_deliveries, "recent", dict)
     return chosen
 
