@@ -55,6 +55,7 @@ from dev_org.core.report.iteration_close import (
     is_over,
     ready_to_report,
 )
+from dev_org.core.report.model import IdleSpells, Relief
 from dev_org.core.report.proposals import Proposal
 
 SPEC = Path(__file__).parent.parent / "spec" / "generations.md"
@@ -582,3 +583,66 @@ def test_close_result_defaults_to_not_over():
     )
     assert not result.over
     assert not is_over(result)
+
+
+# -- idle spells and their reliefs (issue #3678) --------------------------
+
+#: A recorded night: two idle spells, one a rule lifted, one that filed a lesson.
+IDLE_TRACE = (
+    _record(
+        "flow.idle",
+        occurred_at="2026-12-20T01:00:00Z",
+        payload={"blocker": "#12", "idle_s": 600, "free_lanes": 2, "waiting": ["13"]},
+    ),
+    _record(
+        "flow.relieved",
+        occurred_at="2026-12-20T01:15:00Z",
+        payload={"spell": {"blocker": "#12", "idle_s": 600}, "rule": "blocker_made_ready", "item": "GH-12"},
+    ),
+    _record(
+        "flow.idle_ended",
+        occurred_at="2026-12-20T01:16:00Z",
+        payload={"blocker": "#12", "idle_s": 1560, "ended_by": "picked"},
+    ),
+    _record(
+        "flow.idle",
+        occurred_at="2026-12-20T03:00:00Z",
+        payload={"blocker": "PR #40", "idle_s": 600, "free_lanes": 1, "waiting": ["14"]},
+    ),
+    _record(
+        "flow.lesson_filed",
+        occurred_at="2026-12-20T03:00:01Z",
+        payload={"rule": "idle-unexplained", "subject": "PR #40", "issue": "issue #90"},
+    ),
+    _record(
+        "flow.idle_ended",
+        occurred_at="2026-12-20T03:20:00Z",
+        payload={"blocker": "PR #40", "idle_s": 1800, "ended_by": "nothing_waiting"},
+    ),
+)
+
+
+def test_the_report_counts_idle_spells_and_reliefs():
+    """Spells, idle minutes, reliefs and lessons reach the built report and its document."""
+    report = build_report(_closable_sources(records=IDLE_TRACE))
+    idle = report.idle
+    assert (idle.spells.value, idle.idle_minutes.value) == (2, 56)
+    assert (idle.relieved.value, idle.lessons.value) == (1, 1)
+    assert idle.reliefs == (Relief(blocker="#12", rule="blocker_made_ready", minutes=26),)
+    assert Report.from_dict(report.to_dict()).idle == idle
+
+
+def test_the_report_prints_one_line_per_relieved_spell():
+    """The page names the blocker, the rule and the minutes of each relief."""
+    text = render(build_report(_closable_sources(records=IDLE_TRACE)))
+    assert "IDLE LANES" in text
+    assert "  idle spells                       2" in text
+    assert "  relieved #12 by blocker_made_ready after 26 min" in text
+
+
+def test_a_window_with_no_idle_spell_prints_no_idle_section():
+    """No flow record leaves the page and the document as they were before."""
+    report = build_report(_closable_sources(records=(_record("delivery.started", issue=1, attempt=1),)))
+    assert report.idle == IdleSpells()
+    assert "IDLE LANES" not in render(report)
+    assert "idle" not in report.to_dict()
