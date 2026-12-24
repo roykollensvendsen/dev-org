@@ -26,9 +26,9 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `codex_adapter.py`, `http_adapter.py`: Codex, and OpenCode over HTTP; neither is registered.
 - `scripted_engine.py`: applies a prepared change without a model, to exercise the loop quickly.
 - `brief.py`, `test_scope.py`, `report_shape.py`: text for every brief: rules, tests to run, report.
-- `python_env.py`: keeps the operator's Python environment out of an engine's session.
-- `retry_count.py`: counts the model calls an `acp/` session had to retry.
-- `session_steer.py`, `session_store.py`: the operator's input into a running OpenCode session; its sessions read from OpenCode's own database, never written.
+- `python_env.py`, `retry_count.py`: keeps the operator's Python out of a session; counts an `acp/` session's retried model calls.
+- `session_steer.py`: sends the operator's input into a running OpenCode session.
+- `session_store.py`: reads sessions from OpenCode's own database, and never writes to it.
 - `session_history.py`: turns one session's records into a transcript for a person.
 - `remote_engine.py`: runs a delivery on a rented node and brings its commit back.
 - `ssh_node.py`, `ssh_lanes.py`: the owner's own ssh machines; the loop's deliveries sent to them.
