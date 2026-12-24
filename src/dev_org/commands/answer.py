@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_shell, service
 from dev_org.cli_shell import Exit, issue_arg, text_arg
+from dev_org.commands import message_wiring
 from dev_org.core.message_channel import MessageEvents
 from dev_org.state.store import TaskStore
 
@@ -169,7 +170,7 @@ def answer(args: argparse.Namespace) -> int:
             next_step=f"dev-org show {number}",
         )
 
-    channel = service.MessageChannel(store=store, sink=service._delivery_sink())
+    channel = service.MessageChannel(store=store, sink=message_wiring.delivery_sink())
     question = _open_question(channel, task.id)
 
     if dry_run:
