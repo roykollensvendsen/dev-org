@@ -12,7 +12,8 @@ relied on changed. The core now defines both in
 gateway's scenario watch fulfils them from there. The new address raised the
 minor version to 1.5; the names and what they promise are unchanged. The old
 gateway address that re-exported them is gone, since no reader used it any
-more (issue #3686).
+more (issue #3686). Removing it raised the minor version to 1.8; every
+consumer already reads the core's address, so none relied on it.
 
 The loop's board reads (issue #2338) use three more names: the file-based
 board `dev_org.gateway.local.LocalBoard` with its adapter
