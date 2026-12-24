@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.agents.protocol import EngineError
 from dev_org.agents.remote_engine import RemoteEngine
 from dev_org.attempts import dispatch
 from dev_org.attempts.dispatch import _delivery_lease, _remote_engine
+from dev_org.core.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     import pytest

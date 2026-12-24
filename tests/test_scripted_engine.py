@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.agents import registry
-from dev_org.agents.protocol import EngineError
 from dev_org.agents.registry import EngineBuild
 from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.engine_error import failure_kind, failure_status
 from dev_org.state.models import Attempt, Task
 
