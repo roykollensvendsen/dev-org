@@ -288,7 +288,6 @@ class QualityTab(Vertical, can_focus=True):
         own = bool(doc) and self.reader is read_quality and dev_orgs_own(doc)
         if own:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
-            doc["delivery_effect"] = await asyncio.to_thread(quality_effect.recent)
         if own or (bool(doc) and self.reader is read_quality and _crate_history()):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
@@ -300,7 +299,12 @@ class QualityTab(Vertical, can_focus=True):
             await self._load_work(doc)
 
     async def _load_work(self, doc: dict[str, Any]) -> None:
-        """Who works on each module, read last: GitHub takes seconds, and the grades must not wait."""
+        """The delivery effect and who works on each module, read last: the grades must not wait on either."""
+        # The whole trace takes seconds to read (issue #3885); only the line under the Summary waits.
+        doc["delivery_effect"] = await asyncio.to_thread(quality_effect.recent)
+        if self.view == "Summary":
+            self.why = self.why_line()
+            self.query_one("#quality_why", Static).update(self.why)
         doc["work"] = await asyncio.to_thread(module_work.read)
         if self.view == quality_hotspots.VIEW:
             self.draw()
