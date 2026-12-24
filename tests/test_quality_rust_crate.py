@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org import quality_reading
 from dev_org.agents.protocol import ClassFacts
 from dev_org.agents.quality_rust import RustAdapter
 from dev_org.commands import quality as quality_command
-from dev_org.commands import quality_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -85,7 +85,7 @@ def test_the_adapter_reads_the_crate_into_the_counts_made_by_hand(tmp_path: Path
 
 def test_dev_org_quality_picks_the_rust_adapter_by_the_cargo_file(tmp_path: Path) -> None:
     root = _crate(tmp_path)
-    assert quality_wiring.is_rust(root)
+    assert quality_reading.is_rust(root)
     doc: dict[str, Any] = quality_command.document(root)
     assert doc["adapter"] == "rust"
     modules = {m["module"]: m for m in doc["modules"]}
