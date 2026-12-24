@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
+import ast
 import shutil
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import Any
 
 import pytest
 from tests import test_architecture as rules
 
 from dev_org import machines_choice
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.ssh_lanes import NodeLanes
+from dev_org.commands import node_work, node_work_wiring
 from dev_org.core import machines_door
 from dev_org.core.quality import measure
 from dev_org.core.quality import profile as quality_profile
 from dev_org.providers import spend
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 #: The packages the quality profile files under the machines layer.
 MACHINES = {name for name, layer in quality_profile.CLEAN.members.items() if layer == "machines"}
@@ -89,3 +90,60 @@ def test_the_rooms_refuse_what_is_no_room_adapter(tmp_path: Path) -> None:
 def test_the_providers_raise_the_refusal_the_core_names() -> None:
     """AC2: a command that catches the door's refusal catches the spend guard's."""
     assert spend.SpendRefused is machines_door.SpendRefused
+
+
+#: The two engine-side imports node work held before it used the door (issue #3532).
+OLD_NODE_IMPORTS = (
+    "from dev_org.agents.ssh_lanes import NodeLanes\nfrom dev_org.agents.ssh_node import ssh_nodes\n"
+)
+
+
+def _imported(module: Any) -> set[str]:
+    """The modules a source file imports from, at any depth, type checking included."""
+    tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+    return {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+
+
+def test_node_work_gets_its_ssh_lanes_through_the_door(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #3532 AC1: no engine-side import is left, and the door's choice supplies machines and lanes."""
+    imported = _imported(node_work) | _imported(node_work_wiring)
+    assert not [name for name in imported if name.startswith("dev_org.agents")]
+    assert "dev_org.core.machines_door" in _imported(node_work)
+    assert "dev_org.machines_choice" in _imported(node_work_wiring)
+    asked: list[str] = []
+
+    def lanes_running(command: str) -> Any:
+        asked.append(command)
+        return machines_choice.lanes_running(command)
+
+    monkeypatch.setattr(node_work_wiring, "lanes_running", lanes_running)
+    settings_file = tmp_path / "config.toml"
+    settings_file.write_text('[nodes.home]\nkind = "ssh"\nhost = "home"\nlanes = 2\ncheckout = "/srv"\n')
+    deliver, width = node_work_wiring.with_nodes(
+        str, local_lanes=1, on_event=lambda _kind, _payload: None, settings_file=settings_file
+    )
+    assert isinstance(deliver, NodeLanes)
+    assert (width, asked) == (3, [node_work.REMOTE_DELIVERY])
+
+
+def _shortcuts(src: Path) -> tuple[int, list[str]]:
+    """The system's shortcut count, and the names node work reaches by one."""
+    doc = measure.measure(src, adapter=PythonAdapter())
+    node = [m for m in doc["modules"] if m["module"].startswith("commands.node_work")]
+    assert node
+    return doc["system"]["shortcuts"], [line["name"] for m in node for line in m["shortcut_lines"]]
+
+
+def test_node_work_adds_no_shortcut_and_its_old_imports_would_add_two(tmp_path: Path) -> None:
+    """Issue #3532 AC2: node work has no shortcut line, and the count is two below its old one."""
+    count, names = _shortcuts(rules.SRC)
+    assert names == []
+    before = tmp_path / "dev_org"
+    shutil.copytree(rules.SRC, before, ignore=shutil.ignore_patterns("__pycache__"))
+    with (before / "commands" / "node_work.py").open("a", encoding="utf-8") as command:
+        command.write(OLD_NODE_IMPORTS)
+    old_count, old_names = _shortcuts(before)
+    assert old_names == ["agents.ssh_lanes.NodeLanes", "agents.ssh_node.ssh_nodes"]
+    assert old_count - count == 2
