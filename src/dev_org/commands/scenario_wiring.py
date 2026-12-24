@@ -22,8 +22,8 @@ from dev_org.gateway.scenario_watch import GhCaseWatch
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from dev_org.core.adapter_contracts.scenario import CaseObservation, CaseWatch
     from dev_org.core.scenario_door import ScenarioBoard
-    from dev_org.gateway.scenario_contract import CaseObservation, CaseWatch
 
 
 def attempts_ended(records: Iterable[Mapping[str, object]], number: str, since: datetime) -> int:
