@@ -21,6 +21,7 @@ from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.state.models import Event
 
 SERVICE = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "service.py"
+COMMAND = SERVICE.parent / "commands" / "steer.py"
 TASK = "t-GH-3870"
 TEXT = "Please look at the failing test."
 
@@ -91,6 +92,16 @@ def test_the_service_imports_no_session_steer() -> None:
     assert "SteerError" not in service.__all__
     assert steer.SessionSteer is SessionSteer
     assert steer.SteerError is SteerError
+
+
+def _service_attributes(tree: ast.Module) -> set[str]:
+    reads = [node for node in ast.walk(tree) if isinstance(node, ast.Attribute)]
+    return {node.attr for node in reads if isinstance(node.value, ast.Name) and node.value.id == "service"}
+
+
+def test_the_steer_command_takes_no_adapter_from_the_service() -> None:
+    tree = ast.parse(COMMAND.read_text(encoding="utf-8"))
+    assert _service_attributes(tree).isdisjoint({"SessionSteer", "SteerError"})
 
 
 def test_steer_sends_through_the_steer_module(engine: Engine, capsys: pytest.CaptureFixture[str]) -> None:
