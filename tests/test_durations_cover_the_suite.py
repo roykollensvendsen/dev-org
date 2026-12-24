@@ -18,6 +18,8 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from _view_test_ids import view_test_ids
+
 from dev_org.core.delivery.messages import message_faults
 
 if TYPE_CHECKING:
@@ -177,6 +179,43 @@ def test_a_view_test_without_a_time_gets_the_one_ci_measured(tmp_path: Path) -> 
     _ci_durations.refresh(root, [junit])
     written = json.loads((root / ".test_durations").read_text(encoding="utf-8"))
     assert written["src/view/tests/test_m0.py::test_a"] == 9.0
+
+
+def untimed_view_tests(root: Path) -> list[str]:
+    """The terminal view's tests with no recorded time in ``root``'s durations file."""
+    durations = json.loads((root / ".test_durations").read_text(encoding="utf-8"))
+    # A parametrized test is recorded once per case, as ``id[case]``.
+    timed = {name.split("[", 1)[0] for name in durations}
+    ids = view_test_ids(root, list(_ci_durations.view_test_prefixes(root)))
+    return [name for name in ids if name not in timed]
+
+
+def untimed_message(untimed: list[str]) -> str | None:
+    """Say which view tests need a measured time and how to record it, or None."""
+    if not untimed:
+        return None
+    return (
+        f"{len(untimed)} of the terminal view's tests have no time in .test_durations, so its "
+        "time ceiling counts each at a guess; measure them and add their entries "
+        f"(issue #3634): {REFRESH_COMMAND} {' '.join(untimed)}"
+    )
+
+
+def test_every_view_test_has_a_recorded_time() -> None:
+    """A delivery that adds view tests records their measured times in the same change."""
+    message = untimed_message(untimed_view_tests(ROOT))
+    assert message is None, message
+
+
+def test_a_new_view_test_without_a_time_is_named(tmp_path: Path) -> None:
+    root = _made_up_suite(tmp_path, measured=11)
+    _view_module(root)
+    untimed = untimed_view_tests(root)
+    assert untimed == [f"src/view/tests/test_m{n}.py::test_a" for n in range(1, 10)]
+    message = untimed_message(untimed)
+    assert message is not None
+    assert message.startswith("9 of the terminal view's tests have no time")
+    assert untimed_message([]) is None
 
 
 def test_a_case_whose_file_is_gone_is_left_out(tmp_path: Path) -> None:
