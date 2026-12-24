@@ -25,6 +25,10 @@ dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.6", "pytest-randomly>=3.15
 store-pg = [
     "psycopg[binary]>=3.2",
 ]
+# The Python mover of `dev-org move` (issue #3718): rope rewrites every import of a moved symbol.
+move = [
+    "rope>=1.13",
+]
 
 [project.scripts]
 dev-org = "dev_org.cli:main"

@@ -373,6 +373,9 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
 ]
+move = [
+    { name = "rope" },
+]
 store-pg = [
     { name = "psycopg", extra = ["binary"] },
 ]
@@ -396,11 +399,12 @@ requires-dist = [
     { name = "pytest-randomly", marker = "extra == 'dev'", specifier = ">=3.15" },
     { name = "pytest-split", marker = "extra == 'dev'", specifier = ">=0.9" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
+    { name = "rope", marker = "extra == 'move'", specifier = ">=1.13" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.13" },
     { name = "textual", specifier = ">=1.0" },
     { name = "textual-plotext", specifier = ">=1" },
 ]
-provides-extras = ["dev", "store-pg"]
+provides-extras = ["dev", "move", "store-pg"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "cryptography", specifier = ">=50.0.2" }]
@@ -1015,6 +1019,23 @@ wheels = [
 ]
 
 [[package]]
+name = "pytoolconfig"
+version = "1.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a1/37/b3485c03256d49bb32c96687e1db3fe895d9930d995ab341cbd651fc67b2/pytoolconfig-1.4.0.tar.gz", hash = "sha256:20513f817523d0adef5f05cdc4fd442e222eb8837c3aeaaca35113daeab22343", size = 19686, upload-time = "2026-12-01T05:16:05.987Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/98/e9/6b397c02456939238f3b5199810b5b33466fc33a4200f1f2da35288e26b5/pytoolconfig-1.4.0-py3-none-any.whl", hash = "sha256:00f8d2d013e6237887c8ccd38b37c07d2928c44dd125c9bdc7205c3f7819ab9d", size = 18634, upload-time = "2026-12-01T05:16:05.19Z" },
+]
+
+[package.optional-dependencies]
+global = [
+    { name = "platformdirs" },
+]
+
+[[package]]
 name = "pywin32"
 version = "312"
 source = { registry = "https://pypi.org/simple" }
@@ -1051,6 +1072,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/c0/8f/0722ca900cc807c13a6a0c696dacf35430f72e0ec571c4275d2371fca3e9/rich-15.0.0.tar.gz", hash = "sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36", size = 230680, upload-time = "2026-04-12T08:24:00.75Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl", hash = "sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb", size = 310654, upload-time = "2026-04-12T08:24:02.83Z" },
+]
+
+[[package]]
+name = "rope"
+version = "1.16.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pytoolconfig", extra = ["global"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/98/29/956c22a4d5116520e31df777e9ba2e92f30cdd5584482a6fd69051c3fd8a/rope-1.16.0.tar.gz", hash = "sha256:396896fe82f58c0f3af8e886461be77e65746e4365bcc0cfcfe25a7c007158a2", size = 311527, upload-time = "2026-11-28T17:18:20.829Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5d/fe/08acb6e60f9e70ba89efde702a5d3a5ebedd74a119b81ce85b63b3d6af41/rope-1.16.0-py3-none-any.whl", hash = "sha256:b4345d9cd7726ca98615b3310daca411552b5b5f79a65f53eee98e31ca3c3f86", size = 209233, upload-time = "2026-11-28T17:18:19.45Z" },
 ]
 
 [[package]]
