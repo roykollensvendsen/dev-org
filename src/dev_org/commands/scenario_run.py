@@ -15,6 +15,7 @@ from dev_org import service
 from dev_org.checkout_staleness import checkout_head
 from dev_org.commands import scenario_wiring
 from dev_org.core.scenario import ScenarioError, load_scenario
+from dev_org.core.scenario_compare import compare_newest, comparison_json, comparison_text
 from dev_org.core.scenario_history import append_run, history_text, read_history, run_record
 from dev_org.core.scenario_run import deadline, report_json, report_text, run
 from dev_org.loop_control import start as loop_start
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.scenario import ScenarioBoard
+    from dev_org.core.scenario_compare import RunComparison
     from dev_org.core.scenario_run import CaseRow, CaseWatch, ScenarioLoop
 
 _PREFIX = "dev-org scenario:"
@@ -58,11 +60,19 @@ CLOCK: Callable[[], float] = time.monotonic
 COMMIT: Callable[[], str | None] = checkout_head
 
 
+def only_reads_history(args: argparse.Namespace) -> bool:
+    """Whether the kept runs are asked for; ``--compare`` alone must not start a run, which closes issues."""
+    return bool(getattr(args, "history", False) or getattr(args, "compare", False))
+
+
 def show_history(args: argparse.Namespace) -> int:
-    """Print the kept runs oldest first, as text lines or one JSON list (issue #3315)."""
+    """Print the kept runs oldest first, or with ``--compare`` what changed between the two newest."""
     kept = read_history(forms.scenario_history_path())
     for warning in kept.warnings:
         sys.stderr.write(f"{_PREFIX} warning: {warning}\n")
+    if getattr(args, "compare", False):
+        _print_comparison(args, compare_newest(kept.runs))
+        return 0
     if getattr(args, "json", False):
         sys.stdout.write(json.dumps(kept.runs) + "\n")
     elif not kept.runs:
@@ -70,6 +80,21 @@ def show_history(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write("".join(f"{history_text(record)}\n" for record in kept.runs))
     return 0
+
+
+def _print_comparison(args: argparse.Namespace, compared: RunComparison) -> None:
+    """Print what changed between two kept runs, or why nothing can be compared (issue #3580)."""
+    earlier, newest = compared.pair.earlier, compared.pair.newest
+    if getattr(args, "json", False):
+        sys.stdout.write(json.dumps(comparison_json(compared)) + "\n")
+    elif earlier is None or newest is None:
+        sys.stdout.write(f"{_PREFIX} {compared.pair.missing}\n")
+    else:
+        sys.stdout.write(
+            f"{_PREFIX} {newest['scenario']} from {earlier['started']} at {earlier['commit']}"
+            f" to {newest['started']} at {newest['commit']}\n"
+        )
+        sys.stdout.write("".join(f"  {line}\n" for line in comparison_text(compared)))
 
 
 def run_command(args: argparse.Namespace, repo: str, file: str, board: Callable[[str], ScenarioBoard]) -> int:

@@ -7,7 +7,7 @@ reads the kept runs, oldest first, and prints the answer.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 __all__ = [
     "NOT_MEASURED",
@@ -18,6 +18,8 @@ __all__ = [
     "case_changes",
     "change_text",
     "compare_newest",
+    "comparison_json",
+    "comparison_text",
     "newest_pair",
 ]
 
@@ -26,6 +28,13 @@ type KeptRun = dict[str, object]
 
 #: The three times a kept case holds, in the order the steps happen.
 STEPS = ("pick_to_pr", "pr_to_green", "green_to_merge")
+
+#: What each step is called in the text, by its name in ``STEPS``.
+_STEP_WORDS = {
+    "pick_to_pr": "pick to pull request",
+    "pr_to_green": "pull request to green",
+    "green_to_merge": "green to merge",
+}
 
 #: What a step's change reads as when either run lacks its time.
 NOT_MEASURED = "not measured"
@@ -122,3 +131,35 @@ def compare_newest(runs: list[KeptRun]) -> RunComparison:
 def change_text(seconds: float | None) -> str:
     """A step's change with its sign, or that it was not measured."""
     return NOT_MEASURED if seconds is None else f"{seconds:+g}s"
+
+
+def _case_line(change: CaseChange) -> str:
+    """One case as its two outcomes and what each step gained or lost."""
+    steps = ", ".join(f"{_STEP_WORDS[step]} {change_text(change.seconds[step])}" for step in STEPS)
+    return f"{change.key}: {change.old_outcome} -> {change.new_outcome}; {steps}"
+
+
+def comparison_text(compared: RunComparison) -> list[str]:
+    """One line per case both runs hold, then one per case only one run holds."""
+    return [
+        *(_case_line(change) for change in compared.changes),
+        *(f"{key}: only in the newest run" for key in compared.added),
+        *(f"{key}: only in the earlier run" for key in compared.removed),
+    ]
+
+
+def _run_json(run: KeptRun | None) -> dict[str, object] | None:
+    """Which run was compared, without its cases; None when there is none."""
+    return None if run is None else {name: run[name] for name in ("scenario", "commit", "started")}
+
+
+def comparison_json(compared: RunComparison) -> dict[str, object]:
+    """The comparison as one object; ``missing`` is why nothing was compared, or empty."""
+    return {
+        "missing": compared.pair.missing,
+        "earlier": _run_json(compared.pair.earlier),
+        "newest": _run_json(compared.pair.newest),
+        "changes": [asdict(change) for change in compared.changes],
+        "added": compared.added,
+        "removed": compared.removed,
+    }
