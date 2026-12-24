@@ -205,6 +205,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
     doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
+    doc["change_coupling"] = quality_history.change_coupling(inputs.commits, profile)
     quality_stability.mark_painful(doc)
     return _stamped(checkout, doc)
 
@@ -309,6 +310,9 @@ def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
     doc = kept_or_measured(checkout)
     if any("changes" not in row for row in doc.get("modules", [])):
         _attach_changes(doc, module_changes(main_commits(checkout), quality_profile.load(checkout)))
+    if "change_coupling" not in doc:
+        profile = quality_profile.load(checkout)
+        doc["change_coupling"] = quality_history.change_coupling(main_commits(checkout), profile)
     quality_stability.mark_painful(doc)
     doc["deliveries"] = quality_deliveries.recent()
     doc["delivery_effect"] = quality_effect.recent()

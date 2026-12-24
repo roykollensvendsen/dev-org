@@ -10,7 +10,9 @@ by days, not by commits.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from itertools import combinations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -72,6 +74,35 @@ def big_functions(facts: Iterable[FileFacts], profile: Profile) -> list[dict[str
         if (func.complexity or 0) > complex_limit or func.lines > long_limit
     ]
     return sorted(out, key=lambda f: (f["module"], f["name"]))
+
+
+#: Two modules are coupled by change from this many merged commits together on (issue #3743).
+COUPLED_COMMITS = 5
+
+
+def change_coupling(commits: Iterable[set[str]], profile: Profile) -> list[dict[str, Any]]:
+    """Pairs of modules that changed in at least ``COUPLED_COMMITS`` of the same commits, strongest first.
+
+    ``commits`` are the changed files of each merged commit in the counted days.
+    Each pair carries its count and the share of each module's own changes it
+    makes up; a pair inside one module is left out.
+    """
+    alone: Counter[str] = Counter()
+    together: Counter[tuple[str, str]] = Counter()
+    for files in commits:
+        mods = sorted({module_of(Path(f), profile) for f in files})
+        alone.update(mods)
+        together.update(combinations(mods, 2))
+    pairs = [_pair(a, b, n, alone) for (a, b), n in together.items() if n >= COUPLED_COMMITS]
+    return sorted(pairs, key=lambda p: (-p["commits"], p["modules"]))
+
+
+def _pair(a: str, b: str, count: int, alone: Counter[str]) -> dict[str, Any]:
+    return {
+        "modules": [a, b],
+        "commits": count,
+        "share": {a: round(count / alone[a], 2), b: round(count / alone[b], 2)},
+    }
 
 
 def filled_modules(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
