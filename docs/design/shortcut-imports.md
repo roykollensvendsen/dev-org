@@ -176,13 +176,17 @@ rows and is one pull request.
 | 4 | Merge and the CI hand-back | `src/dev_org/loop_wiring/merge_gateway.py` (exists; already builds the merge commands' GitHub gateway) | `src/dev_org/commands/merge_step_wiring.py`, then `src/dev_org/commands/work.py` (lines 72 and 80) | 15 |
 | 5 | Board choice and board reads | **new** `dev_org.board_choice` | `src/dev_org/commands/approve.py`, `src/dev_org/commands/evidence_split.py`, `src/dev_org/commands/iteration.py`, `src/dev_org/commands/work.py` (line 71), then `src/dev_org/commands/audit.py`, `src/dev_org/commands/stop_issue.py`, `src/dev_org/commands/status/show_object.py`, then `src/dev_org/commands/ready_check.py`, `src/dev_org/commands/scenario.py`, `src/dev_org/commands/scenario_run.py` | 17 |
 | 6 | Quality measure | **new** `dev_org.quality_reading` | `src/dev_org/commands/quality.py` | 5 |
-| 7 | Machine places and nodes | **new** `dev_org.place_facts` | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
+| 7 | Machine places and nodes | `src/dev_org/loop_control/machine_room.py` for the places and the disk (done, issue #3412); `src/dev_org/machines_choice.py` for the nodes (done, issue #3532) | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
 | 8 | Rented rooms | `src/dev_org/attempts/sandbox_job.py` (done, issue #3558) | `src/dev_org/commands/sandbox.py` | 8 |
 
 The machines rows of areas 7 and 8 went another way (issue #3502). Their
 criteria asked for a door in the core that imports no adapter, so
 `src/dev_org/core/machines_door.py` holds the contracts and
-`src/dev_org/machines_choice.py` picks the adapters. The two
+`src/dev_org/machines_choice.py` picks the adapters. The flow and work
+commands later moved to `src/dev_org/loop_control/machine_room.py`
+(issue #3412), which also fills in the work folder. Issue #3584 asked for the
+same door as a module named `dev_org.place_facts`; it was not made, because
+two doors for one question could drift apart. The two
 `src/dev_org/commands/node_work.py` rows went the same way (issue #3532). The sandbox
 command later got its own door in the attempts folder (issue #3558); it still
 takes the switch, the refusal and the result from the core's contracts.
@@ -200,10 +204,10 @@ Why this order:
   at once, and it is split into three pull requests along the "then" steps
   above: the GitHub board, the folder and local boards, and the board reads
   with the scenario boards.
-- Slices 6 to 8 each serve one command and need a new door, so they wait
-  until the earlier doors have shown the shape.
+- Slices 6 to 8 were planned to wait until the earlier doors had shown the
+  shape. Slices 7 and 8 are done; slice 6 still needs its new door.
 
-Slices 6, 7 and 8 create a door with a single command behind it today. The
+Slices 6 and 8 each put one command behind a door of its own. The
 specification asks for two real users before a new abstraction; here the
 door is not a new abstraction over several adapters but the composition the
 command already does, moved one layer down so the command imports no adapter.
