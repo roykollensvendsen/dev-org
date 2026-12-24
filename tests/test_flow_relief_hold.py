@@ -182,3 +182,38 @@ def test_a_failed_hold_is_recorded_and_does_not_stop_the_loop() -> None:
     relief = ReliefHold(read=lambda: records, hold=refuse, emit=lambda *e: events.append(e))
     assert relief.step() == []
     assert [kind for kind, _ in events] == ["backlog.groom_hold_failed"]
+
+
+def _unlabelled(board: Board, number: str) -> None:
+    issue = board.issues[number]
+    board.issues[number] = BoardIssue(
+        external_id=issue.external_id,
+        title=issue.title,
+        labels=issue.labels - {"needs:human"},
+        body=issue.body,
+    )
+
+
+def test_taking_the_label_off_undoes_the_hold_and_the_count_starts_again(tmp_path: Path) -> None:
+    """The hold is undone by the label alone, and a held run needs N new failures to hold again."""
+    records = [failed("863"), failed("863"), failed("863"), _idle(SPELL_START)]
+    trace = tmp_path / "follow.jsonl"
+    board = Board()
+    events: Events = []
+
+    def write() -> None:
+        trace.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+
+    write()
+    watch = relief_hold_watch(trace, lambda: board, lambda kind, payload: events.append((kind, payload)))
+    assert watch.step() == ["863"]
+    assert "863" not in {need.issue.external_id for need in groom_needs(board.issues.values())}
+    _unlabelled(board, "863")
+    assert "863" in {need.issue.external_id for need in groom_needs(board.issues.values())}
+    records += [{"event_type": kind, "payload": payload} for kind, payload in events]
+    records += [failed("863"), failed("863"), _idle(SPELL_START + timedelta(hours=1))]
+    write()
+    assert watch.step() == []
+    records += [failed("863")]
+    write()
+    assert watch.step() == ["863"]

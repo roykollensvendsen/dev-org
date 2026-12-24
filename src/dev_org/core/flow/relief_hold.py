@@ -152,6 +152,13 @@ def repeated_failure(records: Iterable[Mapping[str, object]], item: str) -> Repe
     return run
 
 
+def _failures_seen(records: Iterable[Mapping[str, object]], item: str) -> int:
+    """Every failure of ``item`` the trace holds, so a new run after an undo has a new key."""
+    payloads = (_payload(r) for r in records if _kind(r) == _FAILED)
+    named = (_number(p.get("external_id") or p.get("item")) for p in payloads)
+    return sum(1 for number in named if number == item)
+
+
 def hold_comment(run: RepeatedFailure) -> str:
     """The comment that tells a person why the item is held."""
     quoted = "\n".join(f"> {line}" for line in run.error.splitlines() or [""])
@@ -188,7 +195,8 @@ class ReliefHold:
     hold: Callable[[str, str], None]
     emit: Callable[[str, dict[str, object]], None]
     limit: int = REPEATS_BEFORE_HOLD
-    #: The runs already held in this process, in case the trace has not caught up yet.
+    #: The runs already held in this process, keyed by item and every failure the trace
+    #: held then, in case the trace has not caught up yet.
     _done: set[tuple[str, int]] = field(default_factory=set)
 
     def due(self, records: list[dict[str, object]]) -> tuple[RepeatedFailure, Blocker] | None:
@@ -197,13 +205,14 @@ class ReliefHold:
         run = None if blocker is None else repeated_failure(records, blocker.item)
         if blocker is None or run is None or run.failures < self.limit:
             return None
-        if (run.item, run.failures) in self._done:
+        if (run.item, _failures_seen(records, run.item)) in self._done:
             return None
         return run, blocker
 
     def step(self) -> list[str]:
         """Hold what is due this pass, and return the items held."""
-        found = self.due(self.read())
+        records = self.read()
+        found = self.due(records)
         if found is None:
             return []
         run, blocker = found
@@ -214,7 +223,7 @@ class ReliefHold:
                 "backlog.groom_hold_failed", {"external_id": run.item, "rule": RULE, "error": str(error)}
             )
             return []
-        self._done.add((run.item, run.failures))
+        self._done.add((run.item, _failures_seen(records, run.item)))
         self.emit("flow.relieved", relieved_record(run, blocker))
         return [run.item]
 
