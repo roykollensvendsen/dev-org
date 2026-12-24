@@ -11,16 +11,22 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_groom import HUMAN_LABEL, SplitProposalRefusedError, groomed_issue
-from dev_org.core.flow_door import LabelBoard, ReadyMarks
-from dev_org.core.labels import READY_LABEL
-from dev_org.core.split import SplitBoard, SplitError, carry_out_split
+from dev_org.core.groom_door import (
+    HUMAN_LABEL,
+    READY_LABEL,
+    LabelBoard,
+    ReadyMarks,
+    SplitBoard,
+    SplitError,
+    SplitProposalRefusedError,
+    carry_out_split,
+    groomed_issue,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.backlog_groom import GroomNeed
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.groom_door import BoardIssue, GroomNeed
 
 
 class GroomBoard(Protocol):
