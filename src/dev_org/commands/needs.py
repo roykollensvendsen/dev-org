@@ -76,12 +76,23 @@ def stall_lines(stalls: list[dict[str, object]]) -> list[str]:
     return lines
 
 
+def idle_lines(rows: list[tuple[str, str, str, int]]) -> list[str]:
+    """The IDLE ON YOU block: the idle spell whose top blocker waits on the owner (issue #3727)."""
+    if not rows:
+        return []
+    lines = [f"IDLE ON YOU {len(rows)}"]
+    for _project, blocker, why, minutes in rows:
+        lines.append(f"{blocker}  {why}, lanes idle {_waited(minutes)}")
+    return lines
+
+
 def needs_lines(overview: _status.Overview, items: list[dict[str, object]]) -> list[str]:
     """The text of the view: the NEEDS YOU block, the held pull requests, or that nothing waits."""
     journal = open_stalls(overview.trace_records, overview.now)
     stalls = _held.merged_stalls(journal, stall_watch.open_stalls(overview.now))
-    lines = [*_status.needs_you_lines(overview), *held_lines(items), *stall_lines(stalls)]
-    if not overview.blocks["needs_you"] and not items and not stalls:
+    idle = idle_lines(_held.idle_rows(overview.trace_records, overview.now, project=overview.repo))
+    lines = [*_status.needs_you_lines(overview), *held_lines(items), *stall_lines(stalls), *idle]
+    if not overview.blocks["needs_you"] and not items and not stalls and not idle:
         lines.append(NOTHING_WAITS)
     return lines
 
@@ -116,6 +127,7 @@ __all__ = [
     "NOTHING_WAITS",
     "held_items",
     "held_lines",
+    "idle_lines",
     "needs",
     "needs_document",
     "needs_lines",
