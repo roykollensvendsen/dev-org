@@ -9,7 +9,9 @@ delivery is in flight. This proves that isolation.
 
 from __future__ import annotations
 
+import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -85,9 +87,15 @@ def _run_worker_proof(tmp_path: pathlib.Path) -> subprocess.CompletedProcess[str
     elsewhere on disk would load no conftest and prove nothing). It is written
     there only for the duration of the child run and removed again, so a clean
     checkout stays clean.
+
+    It sits in a folder of its own under ``tests/``, named for this process,
+    so the conftest still applies but a test that lists the ``*.py`` files in
+    ``tests/`` never sees it come and go (issue #3803).
     """
     del tmp_path
-    child = _REPO_ROOT / "tests" / "_guard_worker_proof_tmp.py"
+    folder = _REPO_ROOT / "tests" / f"_guard_worker_proof_{os.getpid()}"
+    folder.mkdir(exist_ok=True)
+    child = folder / "_guard_worker_proof_tmp.py"
     child.write_text(_WORKER_PROOF, encoding="utf-8")
     try:
         return subprocess.run(
@@ -109,7 +117,7 @@ def _run_worker_proof(tmp_path: pathlib.Path) -> subprocess.CompletedProcess[str
             check=False,
         )
     finally:
-        child.unlink(missing_ok=True)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def test_the_operator_guards_hold_inside_a_worker_process(tmp_path: pathlib.Path) -> None:
