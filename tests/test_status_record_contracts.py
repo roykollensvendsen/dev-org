@@ -7,12 +7,23 @@ own. These tests hold each of the three to that, as the quality measure sees it.
 
 from __future__ import annotations
 
+import argparse
+import json
 import pathlib
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
+from tests.narrow_records import IssueRecordsOnly
+
+from dev_org import service
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import health
 from dev_org.commands.status import gather, health_gather, show_gather
 from dev_org.core.quality import history
 from dev_org.state.store import Store
+
+if TYPE_CHECKING:
+    import pytest
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
@@ -29,3 +40,37 @@ def test_each_status_command_asks_for_a_contract_without_the_whole_store() -> No
     contracts = (gather.StatusRecords, health_gather.HealthRecords, show_gather.ShownRecords)
     for contract in contracts:
         assert Store not in contract.__mro__, contract.__name__
+
+
+def _hold_health_still(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) -> None:
+    """Every health seam but the trace held still, with one live run on the trace."""
+    now = datetime.now(UTC)
+    monkeypatch.setattr(health, "_now", lambda: now)
+    monkeypatch.setattr(health, "_board", lambda _repo: [])
+    monkeypatch.setattr(health, "_live_issues", lambda: {"13"})
+    monkeypatch.setattr(health, "_loop_running", lambda: True)
+    monkeypatch.setattr(health, "_blocked", lambda: None)
+    monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
+    monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
+    monkeypatch.setattr(service, "CONFIG_DIR", folder)
+    seen = now - timedelta(minutes=10, seconds=30)
+    record = {
+        "task_id": "t-GH-13",
+        "attempt_id": "a-13",
+        "event_type": "task.progress",
+        "occurred_at": seen.isoformat(),
+    }
+    (folder / "follow.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+
+def test_the_health_screen_is_the_same_from_only_the_records_it_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path
+) -> None:
+    """``dev-org health`` prints the same screen when its trace loads into the issue records alone."""
+    _hold_health_still(monkeypatch, tmp_path)
+    assert health.health(argparse.Namespace()) == 0
+    whole = capsys.readouterr().out
+    monkeypatch.setattr(service, "InMemoryStore", IssueRecordsOnly)
+    assert health.health(argparse.Namespace()) == 0
+    assert capsys.readouterr().out == whole
+    assert "#13 t-GH-13" in whole
