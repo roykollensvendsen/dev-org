@@ -86,7 +86,7 @@ board, a scenario's test board) and read issue facts from it.
 | `src/dev_org/commands/stop_issue.py` | 19 | gateway.board_dir.BoardDirAdapter | gateway |
 | `src/dev_org/commands/stop_issue.py` | 19 | gateway.board_dir.BoardDirError | gateway |
 | `src/dev_org/commands/stop_issue.py` | 20 | gateway.clock.Clock | gateway |
-| `src/dev_org/commands/work.py` | 71 | gateway.github.GitHubAdapter | gateway |
+| `src/dev_org/commands/work.py` | 71 | gateway.github.GitHubAdapter | gateway (done, issue #3583) |
 | `src/dev_org/commands/ready_check.py` | 22 | gateway.dependency_reads | gateway |
 | `src/dev_org/commands/ready_check.py` | 23 | gateway.board_read.expert_reads.expert_lines | gateway |
 | `src/dev_org/commands/scenario.py` | 11 | gateway.scenario_board.GhScenarioBoard | gateway |
