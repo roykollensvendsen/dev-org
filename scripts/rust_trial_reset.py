@@ -4,8 +4,9 @@
 The trial in docs/design/rust-trial.md only proves something if every run
 starts from the same state. This script prints the reset plan, in order:
 the open pull requests it would close, the branches it would delete, the
-force push of the tag `start` to `main`, and the slice issues it would
-close and open again. It changes nothing unless `--apply` is given.
+force push of the tag `start` to `main`, the one commit on top that writes
+the module rules (`module.toml` files, issue #3179), and the slice issues it
+would close and open again. It changes nothing unless `--apply` is given.
 
     python scripts/rust_trial_reset.py
     python scripts/rust_trial_reset.py --apply
@@ -39,6 +40,11 @@ _SLICE = re.compile(
     flags=re.MULTILINE | re.DOTALL,
 )
 _SLICE_REF = re.compile(r"\bSlice (\d+)\b")
+_MODULE_FILE = re.compile(
+    r"^#### `(src/(?:[\w/]+/)?module\.toml)`\n+```toml\n(.*?)\n```",
+    flags=re.MULTILINE | re.DOTALL,
+)
+MODULES_MESSAGE = "chore: Write the module rules dev-org reads (dev-org issue #3179)"
 
 
 class ResetRefusedError(Exception):
@@ -66,6 +72,7 @@ class Plan:
     open_slice_issues: list[int]
     folders: list[pathlib.Path] = dataclasses.field(default_factory=list)
     work: pathlib.Path | None = None
+    module_files: dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 def run_command(argv: Sequence[str]) -> str:
@@ -80,6 +87,11 @@ def run_command(argv: Sequence[str]) -> str:
 def parse_slices(text: str) -> list[Slice]:
     """Read every `### Slice N: title` block with its markdown body from the note."""
     return [Slice(int(num), title.strip(), body) for num, title, body in _SLICE.findall(text)]
+
+
+def parse_module_files(text: str) -> dict[str, str]:
+    """Read every `#### `src/.../module.toml`` block from the note, path to file content."""
+    return {path: body + "\n" for path, body in _MODULE_FILE.findall(text)}
 
 
 def check_repo(repo: str) -> None:
@@ -209,6 +221,8 @@ def describe(plan: Plan) -> list[str]:
         f"2. Force push the tag {plan.push_source} to {MAIN}"
         f" (git push --force origin {plan.push_source}:{MAIN})"
     )
+    out.append(f"2. Write the module rules onto {MAIN} in one commit:")
+    out += [f"   - {path}" for path in sorted(plan.module_files)] or ["   - none"]
     out.append("3. Close the open slice issues and open the slices again:")
     out += [f"   - close issue #{n}" for n in plan.open_slice_issues]
     out += [f"   - open Slice {s.number}: {s.title}" for s in plan.slices]
@@ -228,7 +242,7 @@ def _remove_folders(plan: Plan) -> None:
         shutil.rmtree(folder)
 
 
-def _force_push(plan: Plan, run: Runner) -> None:
+def _force_push(plan: Plan, run: Runner) -> str:
     check_push(plan.push_source)
     sha = run(["gh", "api", f"repos/{plan.repo}/commits/{plan.push_source}", "--jq", ".sha"])
     run(
@@ -244,6 +258,30 @@ def _force_push(plan: Plan, run: Runner) -> None:
             "force=true",
         ]
     )
+    return sha.strip()
+
+
+def _tree_fields(files: dict[str, str]) -> list[str]:
+    """The `gh api` fields that add each file as one entry of a new git tree."""
+    fields: list[str] = []
+    for path, content in sorted(files.items()):
+        entry = {"path": path, "mode": "100644", "type": "blob", "content": content}
+        for key, value in entry.items():
+            fields += ["-f", f"tree[][{key}]={value}"]
+    return fields
+
+
+def _write_modules(plan: Plan, run: Runner, base: str) -> None:
+    """Commit the note's module rules on top of `base` and move main to that commit."""
+    if not plan.module_files:
+        return
+    api = f"repos/{plan.repo}/git"
+    tree = run(["gh", "api", f"{api}/commits/{base}", "--jq", ".tree.sha"]).strip()
+    fields = ["-f", f"base_tree={tree}", *_tree_fields(plan.module_files)]
+    new_tree = run(["gh", "api", "-X", "POST", f"{api}/trees", *fields, "--jq", ".sha"]).strip()
+    message = ["-f", f"message={MODULES_MESSAGE}", "-f", f"tree={new_tree}", "-f", f"parents[]={base}"]
+    commit = run(["gh", "api", "-X", "POST", f"{api}/commits", *message, "--jq", ".sha"]).strip()
+    run(["gh", "api", "-X", "PATCH", f"{api}/refs/heads/{MAIN}", "-f", f"sha={commit}"])
 
 
 def slice_body(body: str, numbers: dict[int, int]) -> str:
@@ -280,7 +318,7 @@ def apply(plan: Plan, run: Runner) -> dict[int, int]:
         run(["gh", "pr", "close", str(n), "--repo", plan.repo])
     for b in plan.branches:
         run(["gh", "api", "-X", "DELETE", f"repos/{plan.repo}/git/refs/heads/{b}"])
-    _force_push(plan, run)
+    _write_modules(plan, run, _force_push(plan, run))
     for n in plan.open_slice_issues:
         run(["gh", "issue", "close", str(n), "--repo", plan.repo])
     numbers = _open_slices(plan, run)
@@ -299,8 +337,9 @@ def main(
     parser.add_argument("--apply", action="store_true", help="carry the plan out")
     args = parser.parse_args(argv)
     try:
-        slices = parse_slices(NOTE.read_text(encoding="utf-8"))
-        plan = build_plan(args.repo, slices, run, work or forms.work_dir())
+        text = NOTE.read_text(encoding="utf-8")
+        plan = build_plan(args.repo, parse_slices(text), run, work or forms.work_dir())
+        plan = dataclasses.replace(plan, module_files=parse_module_files(text))
         sys.stdout.write("\n".join(describe(plan)) + "\n")
         if not args.apply:
             sys.stdout.write("Nothing changed. Run again with --apply to carry this out.\n")

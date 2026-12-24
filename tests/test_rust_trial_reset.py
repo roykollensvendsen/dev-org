@@ -103,6 +103,25 @@ def test_apply_closes_deletes_pushes_start_and_reopens_the_slices() -> None:
     assert not any("refs/heads/main" in c and "DELETE" in c for c in changes)
 
 
+def _field(argv: list[str], key: str) -> list[str]:
+    return [a.split("=", 1)[1] for a in argv if a.startswith(f"{key}=")]
+
+
+def test_apply_commits_the_notes_module_rules_on_top_of_start() -> None:
+    """The reset writes each `module.toml` block of the note onto main (issue #3179)."""
+    fake = FakeRunner()
+    assert reset.main(["--apply"], run=fake) == 0
+    (tree,) = [c for c in fake.calls if f"repos/{REPO}/git/trees" in c]
+    files = dict(zip(_field(tree, "tree[][path]"), _field(tree, "tree[][content]"), strict=True))
+    assert files == reset.parse_module_files(reset.NOTE.read_text(encoding="utf-8"))
+    assert sorted(files) == ["src/args/module.toml", "src/count/module.toml", "src/module.toml"]
+    assert 'name = "tally.count"' in files["src/count/module.toml"]
+    (commit,) = [c for c in fake.calls if f"repos/{REPO}/git/commits" in c]
+    assert _field(commit, "parents[]") == ["abc123"]
+    moves = [c for c in fake.changes() if c[3] == "PATCH"]
+    assert [m[-1] for m in moves] == ["force=true", "sha="]
+
+
 def test_another_repository_is_refused_with_its_name(capsys: pytest.CaptureFixture[str]) -> None:
     fake = FakeRunner()
     assert reset.main(["--repo", "roykollensvendsen/dev-org", "--apply"], run=fake) == 2
