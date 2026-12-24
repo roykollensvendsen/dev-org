@@ -579,6 +579,18 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         return started
 
     def _cycle_pick(self) -> int:
+        """Fill the free lanes once, then close the pass for the idle watch (issue #3613)."""
+        try:
+            return self._cycle_pick_pass()
+        finally:
+            ready = {i.external_id for i in self._last_peers if "ready" in i.labels}
+            free_lanes = self.max_concurrent - len(self._threads)
+            for event_type, payload in self._idle.pass_ended(
+                self._clock(), free_lanes=free_lanes, ready=ready
+            ):
+                self.on_event(event_type, payload)
+
+    def _cycle_pick_pass(self) -> int:
         """Fill the free lanes once and return how many deliveries started."""
         self._last_look, self._empty_look = self._clock(), None
         low = None if self.disk_low is None else self.disk_low()
@@ -638,7 +650,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                     )
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
-        """Send one loop event to the audit sink."""
+        """Send one loop event to the audit sink, and let the idle watch note it."""
+        self._idle.note(event_type, payload)
         self.on_event(event_type, payload)
 
 
