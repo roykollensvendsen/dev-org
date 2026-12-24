@@ -17,7 +17,7 @@ holds the imports and the commands that use it.
 
 ## Where it was read
 
-- Commit: `fe4c2fafc` on main, 24 December 2026.
+- Commit: `e26c3390c` on main, 24 December 2026.
 - How: `dev-org quality --json` on that commit, read from its `system`
   record and every module's `shortcut_lines`.
 - Total: 0 shortcuts. `tests/test_command_shortcuts_note.py` measures main
