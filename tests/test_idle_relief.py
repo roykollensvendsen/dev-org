@@ -88,6 +88,16 @@ def test_a_released_rework_that_ends_red_is_taken_back() -> None:
     assert "3303" not in relief.relieved
 
 
+def test_a_released_rework_that_ends_red_on_a_lane_is_taken_back() -> None:
+    """A lane's worker ending red undoes the release too, not only the single pass."""
+    loop, relief, delivered, events = _loop(_RED)
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+
+    assert [chosen.external_id for chosen in delivered] == ["3303"]
+    assert _undone(events) == [{"rule": RULE, "issue": "3303", "pr": 3345, "end": "local_checks_failed"}]
+    assert "3303" in relief.undone
+
+
 def test_a_released_rework_whose_attempt_fails_is_taken_back() -> None:
     """A delivery that raises is an end without a ready pull request too."""
     loop, _, _, events = _loop(RuntimeError("engine died"))
