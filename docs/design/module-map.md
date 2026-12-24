@@ -364,7 +364,7 @@ $ dev-org modules
 MODULES 34
 dev_org.agents
   provides engine@1 (protocol): dev_org.core.adapter_contracts.engine
-  provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
+  provides refill-engine@1 (python): dev_org.agents.groom.proposer, dev_org.agents.groom.refill
   provides remote-engine@1 (python): dev_org.agents.remote_engine
   provides sandbox-engine@1 (python): dev_org.agents.sandbox_engine, dev_org.agents.sandbox_room, dev_org.agents.trajrl_adapter
   -> dev_org.core.adapter_contracts [module]
