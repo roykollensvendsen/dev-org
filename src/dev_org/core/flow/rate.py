@@ -20,10 +20,13 @@ the rate. It knows plain callables and records, never the loop or a gateway
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+
+from dev_org.core.flow import lanes as lane_measure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -41,7 +44,9 @@ HALF = 0.5
 RECOVER_RATE = 0.7
 #: ... and drafts back under this share of the attempts (t-GH-1166).
 RECOVER_DRAFTS = 0.4
-_WANTED = ("pr.merged", "delivery.ended", DROPPED, RECOVERED)
+#: Lane use back above this share of the configured lanes (issue #3629).
+RECOVER_LANES = 0.6
+_WANTED = ("pr.merged", DROPPED, RECOVERED, *lane_measure.EVENTS)
 
 
 @dataclass(frozen=True)
@@ -52,6 +57,17 @@ class FlowFigures:
     draft_share: float | None
     baseline_merges_per_hour: float
     baseline_draft_share: float | None
+    #: Busy lanes over configured lanes in the last hour; None when no lanes are known.
+    lane_use: float | None = None
+    baseline_lane_use: float | None = None
+    lanes: int = 0
+    #: The last pass's skip reasons and how many issues each held back.
+    skip_reasons: tuple[tuple[str, int], ...] = ()
+
+    @property
+    def supply_low(self) -> bool:
+        """Under half the configured lanes busy over the last hour (issue #3629)."""
+        return self.lane_use is not None and self.lane_use < HALF
 
     @property
     def low(self) -> bool:
@@ -65,7 +81,7 @@ class FlowFigures:
         slow = base > 0 and self.merges_per_hour < base * HALF
         behind = self.merges_per_hour < base
         drafty = behind and self.draft_share is not None and self.draft_share > HALF
-        return slow or drafty
+        return slow or drafty or self.supply_low
 
     @property
     def recovered(self) -> bool:
@@ -76,15 +92,29 @@ class FlowFigures:
         """
         rate_back = self.merges_per_hour > self.baseline_merges_per_hour * RECOVER_RATE
         drafts_back = self.draft_share is None or self.draft_share < RECOVER_DRAFTS
-        return rate_back and drafts_back
+        lanes_back = self.lane_use is None or self.lane_use > RECOVER_LANES
+        return rate_back and drafts_back and lanes_back
 
     def as_payload(self) -> dict[str, object]:
         """The figures as an event payload or a JSON document."""
-        return {
+        payload: dict[str, object] = {
             "merges_per_hour": round(self.merges_per_hour, 2),
             "draft_share": _rounded(self.draft_share),
             "baseline_merges_per_hour": round(self.baseline_merges_per_hour, 2),
             "baseline_draft_share": _rounded(self.baseline_draft_share),
+        }
+        if self.lane_use is None:
+            return payload
+        return {**payload, **self._lane_payload()}
+
+    def _lane_payload(self) -> dict[str, object]:
+        """Lane use, and the side of the flow a fall is on (issue #3629)."""
+        return {
+            "side": lane_measure.SUPPLY if self.supply_low else "merge",
+            "lane_use": _rounded(self.lane_use),
+            "baseline_lane_use": _rounded(self.baseline_lane_use),
+            "lanes": self.lanes,
+            "skip_reasons": dict(self.skip_reasons),
         }
 
 
@@ -117,14 +147,53 @@ def _window(records: list[tuple[datetime, dict[str, object]]], span: timedelta) 
     return merges / hours, (drafts / attempts if attempts else None)
 
 
-def measure(records: Iterable[dict[str, object]], now: datetime) -> FlowFigures:
-    """The flow figures at ``now`` from the trace's records."""
+def _merges_per_hour(
+    dated: list[tuple[datetime, dict[str, object]]],
+) -> Callable[[datetime, datetime], float]:
+    """Merges per hour between two moments, for the best-day baseline."""
+
+    def rate(start: datetime, end: datetime) -> float:
+        merges = sum(start <= m <= end for m, r in dated if r.get("event_type") == "pr.merged")
+        return merges / ((end - start).total_seconds() / 3600)
+
+    return rate
+
+
+def measure(records: Iterable[dict[str, object]], now: datetime, lanes: int = 0) -> FlowFigures:
+    """The flow figures at ``now`` from the trace's records.
+
+    The merge baseline is the best of the last seven days, so a fall that
+    takes a day cannot drag it down (issue #3629). With ``lanes`` configured
+    lanes, the figures also hold lane use over the last hour.
+    """
     dated = [(moment, record) for record in records if (moment := _moment(record)) is not None]
     baseline = [(m, r) for m, r in dated if now - BASELINE <= m <= now]
     recent = [(m, r) for m, r in baseline if now - RECENT <= m]
     rate, share = _window(recent, RECENT)
     base_rate, base_share = _window(baseline, BASELINE)
-    return FlowFigures(rate, share, base_rate, base_share)
+    best = max(base_rate, lane_measure.best_day(_merges_per_hour(dated), now))
+    figures = FlowFigures(rate, share, best, base_share)
+    if lanes <= 0:
+        return figures
+    return _with_lanes(figures, dated, now, lanes)
+
+
+def _with_lanes(
+    figures: FlowFigures, dated: list[tuple[datetime, dict[str, object]]], now: datetime, lanes: int
+) -> FlowFigures:
+    """The figures with lane use, its best-day baseline and the last skip reasons."""
+    known = list(dated)
+
+    def use(start: datetime, end: datetime) -> float:
+        return lane_measure.lane_use(known, start=start, end=end, lanes=lanes)
+
+    return dataclasses.replace(
+        figures,
+        lane_use=use(now - lane_measure.LANE_WINDOW, now),
+        baseline_lane_use=lane_measure.best_day(use, now),
+        lanes=lanes,
+        skip_reasons=lane_measure.skip_reasons(known, now),
+    )
 
 
 def last_alarm(records: Iterable[dict[str, object]]) -> bool:
@@ -168,9 +237,11 @@ class FlowWatch:
         read: Callable[[], list[dict[str, object]]],
         emit: Callable[[str, dict[str, object]], None],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        lanes: int = 0,
     ) -> None:
-        """Bind the watch to the trace reader, the event sink and the clock."""
+        """Bind the watch to the trace reader, the event sink, the clock and the lane count."""
         self._read = read
+        self._lanes = lanes
         self._emit = emit
         self._now = now
         self._low_cycles = 0
@@ -181,7 +252,7 @@ class FlowWatch:
         records = self._read()
         if self._dropped is None:  # a restarted loop keeps the alarm the trace holds
             self._dropped = last_alarm(records)
-        figures = measure(records, self._now())
+        figures = measure(records, self._now(), self._lanes) if self._lanes else measure(records, self._now())
         self._low_cycles = self._low_cycles + 1 if figures.low else 0
         if not self._dropped and self._low_cycles >= LOW_CYCLES:
             self._dropped = True
