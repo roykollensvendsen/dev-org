@@ -41,24 +41,23 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier
-from dev_org.core import (
-    loop_handover,
-    ready_on_ci_round,
-    restart_handoff,
-)
-from dev_org.core.board import pick
 from dev_org.core.delivery_door import (
     DeliveryError,
+    GraphKeeper,
+    LimitsError,
+    MainWatchGateway,
+    MainWatchStep,
     default_workspace,
+    lanes_line,
+    loop_handover,
+    pick,
+    ready_on_ci_round,
+    restart_handoff,
     sweep_old_pytest_runs,
     sweep_old_trace_copies,
 )
-from dev_org.core.dependency_graph import GraphKeeper
-from dev_org.core.flow import rate as flow_rate
-from dev_org.core.groom_hold import FailedProposals
-from dev_org.core.guide_trim import file_guide_trims
-from dev_org.core.limits import LimitsError, lanes_line
-from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
+from dev_org.core.flow_door import rate as flow_rate
+from dev_org.core.groom_door import FailedProposals, file_guide_trims
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -81,9 +80,8 @@ from dev_org.state import forms
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.backlog_groom import GroomNeed
-    from dev_org.core.limits import Limits, Places
-    from dev_org.core.merge_timer import MergeTimer
+    from dev_org.core.delivery_door import Limits, MergeTimer, Places
+    from dev_org.core.groom_door import GroomNeed
 
     type Sink = Callable[[str, dict[str, object]], None]
     type Fetch = Callable[[], list[service.BoardIssue]]
