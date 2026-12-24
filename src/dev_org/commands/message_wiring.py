@@ -4,8 +4,8 @@
 event log and hand it to the recipient's running session through the
 engine's ``deliver_message`` contract. Choosing and building that engine
 adapter is the caller's job, never the service's (ADR-DEV-012, issue #3732),
-so this module is the one place the message commands read the engine
-registry and its settings.
+so this module is the one place the message commands reach the engine,
+through ``engine_facts`` rather than the adapters themselves (issue #3417).
 """
 
 from __future__ import annotations
@@ -13,8 +13,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
-from dev_org.agents import engine_settings
-from dev_org.agents import registry as engine_registry
+from dev_org import engine_facts
 from dev_org.settings import engine_model, resolve_engine_key, scratch_dir
 
 if TYPE_CHECKING:
@@ -33,9 +32,9 @@ def delivery_sink() -> MessageSink | None:
     """
     with contextlib.suppress(Exception):
         model = engine_model()
-        return engine_registry.opencode_adapter()(
+        return engine_facts.opencode_adapter()(
             model=model,
-            engine_env=engine_settings.engine_env(resolve_engine_key(model)),
+            engine_env=engine_facts.engine_env(resolve_engine_key(model)),
             scratch_root=scratch_dir(),
         )
     return None

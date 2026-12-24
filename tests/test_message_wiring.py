@@ -6,9 +6,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import service
-from dev_org.agents import engine_settings
-from dev_org.agents import registry as engine_registry
+from dev_org import engine_facts, service
 from dev_org.commands import message_wiring
 
 if TYPE_CHECKING:
@@ -23,10 +21,10 @@ class _Adapter:
 
 
 def _set_up(monkeypatch: pytest.MonkeyPatch, adapter: object) -> None:
-    monkeypatch.setattr(engine_registry, "opencode_adapter", lambda: adapter)
+    monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: adapter)
     monkeypatch.setattr(message_wiring, "engine_model", lambda: "a-model")
     monkeypatch.setattr(message_wiring, "resolve_engine_key", lambda model: f"key-for-{model}")
-    monkeypatch.setattr(engine_settings, "engine_env", lambda key: {"KEY": key})
+    monkeypatch.setattr(engine_facts, "engine_env", lambda key: {"KEY": key})
     monkeypatch.setattr(message_wiring, "scratch_dir", lambda: Path("/scratch"))
 
 

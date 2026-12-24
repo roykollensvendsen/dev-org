@@ -27,8 +27,6 @@ ADAPTER_LAYERS = ("dev_org.agents", "dev_org.gateway")
 #: The adapter modules the service still imports, as main imported them at f710d9fd.
 #: Each slice that takes one out removes its row in the same pull request.
 ALLOWED: tuple[str, ...] = (
-    "dev_org.agents.engine_settings",
-    "dev_org.agents.registry",
     "dev_org.agents.session_history",
     "dev_org.agents.session_steer",
     "dev_org.agents.session_store",
