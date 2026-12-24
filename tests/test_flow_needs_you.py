@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
+from dev_org.commands import needs as needs_command
 from dev_org.commands.needs import idle_lines
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
@@ -13,6 +16,9 @@ from dev_org.core.flow.blocker import owner_hold
 from dev_org.core.stall.idle import IDLE_LIMIT_S
 from dev_org.core.views.needs import open_owner_spells
 from dev_org.follow.needs import idle_rows
+
+if TYPE_CHECKING:
+    import pytest
 
 START = datetime(2026, 12, 24, 6, 0, tzinfo=UTC)
 WAITERS = ("3600", "3601", "3602")
@@ -106,6 +112,27 @@ def test_the_line_leaves_in_the_first_round_after_the_owner_acts() -> None:
     run.run(1)
     assert "flow.owner_acted" in [str(record["event_type"]) for record in run.records[before:]]
     assert idle_rows(run.records, run.read_at(), project="dev-org") == []
+
+
+def _needs_text(monkeypatch: pytest.MonkeyPatch, run: _Run) -> list[str]:
+    """What ``dev-org needs`` prints over the run's trace, with no other stall or need."""
+    monkeypatch.setattr("dev_org.core.stall.watch.open_stalls", lambda _now: [])
+    monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
+    overview = SimpleNamespace(trace_records=run.records, now=run.read_at(), blocks={"needs_you": []})
+    return needs_command.needs_lines(overview, [])  # type: ignore[arg-type]
+
+
+def test_dev_org_needs_prints_the_owner_spell_until_the_owner_acts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``dev-org needs`` prints the spell on issue #3493, and nothing waits once ``needs:human`` is off."""
+    run = _Run("needs:human")
+    run.run(5)
+    lines = _needs_text(monkeypatch, run)
+    assert lines[0] == "IDLE ON YOU 1"
+    assert lines[1].startswith("#3493  idle lanes wait on you: 3 issues wait on it")
+    assert "lanes idle" in lines[1]
+    run.board[-1] = _blocker()
+    run.run(1)
+    assert _needs_text(monkeypatch, run) == [needs_command.NOTHING_WAITS]
 
 
 def test_owner_hold_names_only_holds_the_owner_must_lift() -> None:
