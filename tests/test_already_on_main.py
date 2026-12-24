@@ -21,8 +21,9 @@ from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
 from dev_org.gateway.service import GatewayService
 
 if TYPE_CHECKING:
+    from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.core.adapter_contracts.gateway import GitPrAdapter
     from dev_org.gateway.github.client import JSON
-    from dev_org.gateway.protocol import BoardAdapter, GitPrAdapter
 
 _422 = "GitHub 422: No commits between main and devorg/1586-the-log-page"
 _BODY = (
