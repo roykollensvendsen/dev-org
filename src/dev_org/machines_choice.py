@@ -2,12 +2,14 @@
 
 The core's door (``dev_org.core.machines_door``) names what a command may ask
 of a machine. This module is the composition that picks who answers: the
-runtime for this machine's places and disks, the providers for a rented room.
-Those two own every answer; nothing is worked out here.
+runtime for this machine's places and disks, the providers for a rented room,
+the gateway for another machine reached over SSH. Those three own every
+answer; nothing is worked out here.
 """
 
 from __future__ import annotations
 
+import importlib
 from typing import TYPE_CHECKING
 
 from dev_org.providers.jobs import new_key, resolve_commit, run_job
@@ -20,8 +22,15 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sized
     from pathlib import Path
 
-    from dev_org.core.machines_door import JobRequest, JobResult, LoopMachine, RentedRooms
+    from dev_org.core.machines_door import (
+        JobRequest,
+        JobResult,
+        LoopMachine,
+        RemoteMachine,
+        RentedRooms,
+    )
     from dev_org.core.places import Limits, Places
+    from dev_org.gateway.ssh_host import SshHost
 
 
 class _ThisMachine:
@@ -67,3 +76,11 @@ def loop_machine() -> LoopMachine:
 def rented_rooms() -> RentedRooms:
     """The rented rooms, with every paid run held against the daily cap."""
     return _ProviderRooms()
+
+
+def remote_machine(host: str) -> RemoteMachine:
+    """The machine that ``ssh <host>`` reaches."""
+    # Loaded on the first call, not with this module: every command loads this
+    # module at start, and only ``dev-org deploy`` reaches another machine.
+    adapter: type[SshHost] = importlib.import_module("dev_org.gateway.ssh_host").SshHost
+    return adapter(host)

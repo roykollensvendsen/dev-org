@@ -1,12 +1,12 @@
-"""The core's front door to machines: places on this one, and rented rooms (issue #3502).
+"""The core's front door to machines: this one, rented rooms, and one reached by SSH (issue #3502).
 
 A command may not import the machines layer, the runtime and the providers
-(epic #3322). It asks for what it needs through the two contracts here,
-``LoopMachine`` and ``RentedRooms``. The core knows only what they offer; the
-caller hands in the adapter that fulfils them (ADR-DEV-012), which
-``dev_org.machines_choice`` picks. The plain values of a rented job live here
-too, in the core's common part, so the providers read them without importing
-upward.
+(epic #3322). It asks for what it needs through the three contracts here,
+``LoopMachine``, ``RentedRooms`` and ``RemoteMachine``. The core knows only
+what they offer; the caller hands in the adapter that fulfils them
+(ADR-DEV-012), which ``dev_org.machines_choice`` picks. The plain values of a
+rented job live here too, in the core's common part, so the providers read
+them without importing upward.
 """
 
 from __future__ import annotations
@@ -137,4 +137,35 @@ class RentedRooms(Protocol):
         ``sandbox`` is the provider's own adapter, which the core only hands
         on. Raises ``SpendRefused`` before any room is made when the cap says no.
         """
+        ...
+
+
+class RemoteRan(Protocol):
+    """What one command on another machine returned."""
+
+    @property
+    def code(self) -> int:
+        """The exit code; 0 when it went well."""
+        ...
+
+    @property
+    def out(self) -> str:
+        """What the command printed."""
+        ...
+
+
+class RemoteMachine(Protocol):
+    """What ``dev-org deploy`` asks of the machine it sets a hub up on (issue #3573)."""
+
+    @property
+    def host(self) -> str:
+        """The name the machine is reached by."""
+        ...
+
+    def script(self, text: str) -> RemoteRan:
+        """Run ``text`` as a shell script there, stopping at its first failure."""
+        ...
+
+    def copy(self, local: Path, remote: str) -> RemoteRan:
+        """Copy one local file to ``remote``, a path below the home folder there, for its owner only."""
         ...
