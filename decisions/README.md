@@ -72,7 +72,7 @@ decision nobody writes down.
 | [ADR-DEV-040](ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md) | Code quality is measured through language adapters and graded by a profile | Accepted |
 | [ADR-DEV-041](ADR-DEV-041-rented-machines-are-shared-by-deliveries.md) | Deliveries on a rented place share its machines, and a pool on the hub owns them | Superseded by ADR-DEV-042 |
 | [ADR-DEV-042](ADR-DEV-042-each-rented-delivery-has-its-own-machine.md) | Each delivery on a rented place rents its own machine, through the one path that delivers there (supersedes ADR-DEV-041) | Proposed |
-| [ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md) | The core owns the contracts its adapters fulfil, in a folder of its own (amends ADR-DEV-012) | Proposed |
+| [ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md) | The core owns the contracts its adapters fulfil, in a folder of its own (amends ADR-DEV-012) | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing
