@@ -20,8 +20,9 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.state import PostgresStore, pg_migrations
+from dev_org.state import PostgresStore
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+from dev_org.state.pg import pg_migrations
 
 
 @pytest.fixture

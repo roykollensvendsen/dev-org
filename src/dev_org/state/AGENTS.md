@@ -16,11 +16,12 @@ may build on it, so a changed name or field here can reach all of them.
   the smallest contract that holds what you read: `TaskStore` (issues), `AttemptStore` (attempts),
   `ReservationStore` (reservations), `EventStore` (events), `SessionStore` (sessions),
   `WaitConditionStore` (CI waits) or `KnowledgeStore` (knowledge records). `Store` is those seven.
-- `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
-- `pg_graph.py`: the table of which issue waits on which.
-- `pg_operations.py`: the rows of kept operations: save, claim, reserve, release.
-- `pg_sessions.py`: the rows of registered client sessions: save, and read by id, actor or role.
-- `pg_migrations.py`: the numbered changes to the tables after the first ones.
+- `pg/__init__.py`: the folder of the PostgreSQL store; it offers no names of its own.
+- `pg/pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
+- `pg/pg_graph.py`: the table of which issue waits on which.
+- `pg/pg_operations.py`: the rows of kept operations: save, claim, reserve, release.
+- `pg/pg_sessions.py`: the rows of registered client sessions: save, and read by id, actor or role.
+- `pg/pg_migrations.py`: the numbered changes to the tables after the first ones.
 - `operation_journal.py`: remembers each outside action, so a retry skips it.
 - `messages.py`: a message inbox in memory that handles each message once.
 - `log_exporter.py`: exports the events with known secrets removed.
@@ -39,8 +40,7 @@ may build on it, so a changed name or field here can reach all of them.
 ## How a record is written and read back
 
 1. The caller builds a model from `models.py`, which checks the fields.
-2. `save_task` and the other `save_` methods replace the row with the same ID.
-   `append_event` only adds: the database refuses to delete an event.
+2. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete.
 3. `PostgresStore` saves the model as JSON and commits at once; inside `atomic()` all land or none.
 4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
 

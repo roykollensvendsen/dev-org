@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 STATE = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "state"
+PG = STATE / "pg"
 TABLE = "devorg_operations"
 CREATION = f"CREATE TABLE IF NOT EXISTS {TABLE} ("
 
@@ -21,14 +22,14 @@ def _operations_sql(source: str) -> list[str]:
 
 
 def test_the_store_holds_no_operations_sql_and_the_guide_names_the_new_file() -> None:
-    store = (STATE / "pg_store.py").read_text(encoding="utf-8")
-    assert _operations_sql(store) == [], "put SQL for kept operations in src/dev_org/state/pg_operations.py"
-    assert _operations_sql((STATE / "pg_operations.py").read_text(encoding="utf-8"))
-    assert "- `pg_operations.py`:" in (STATE / "AGENTS.md").read_text(encoding="utf-8")
+    store = (PG / "pg_store.py").read_text(encoding="utf-8")
+    assert _operations_sql(store) == [], "put SQL for kept operations in state/pg/pg_operations.py"
+    assert _operations_sql((PG / "pg_operations.py").read_text(encoding="utf-8"))
+    assert "- `pg/pg_operations.py`:" in (STATE / "AGENTS.md").read_text(encoding="utf-8")
 
 
 def test_the_store_file_is_under_650_lines() -> None:
-    assert len((STATE / "pg_store.py").read_text(encoding="utf-8").splitlines()) < 650
+    assert len((PG / "pg_store.py").read_text(encoding="utf-8").splitlines()) < 650
 
 
 def test_only_the_table_creation_is_let_through() -> None:

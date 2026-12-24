@@ -13,7 +13,7 @@ from dev_org.state.models import (
     Task,
 )
 from dev_org.state.operation_journal import PostgresOperationJournal
-from dev_org.state.pg_store import PostgresStore
+from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import (
     AttemptStore,
     EventStore,

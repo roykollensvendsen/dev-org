@@ -29,7 +29,7 @@ SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 #: The store's own files: the one that defines ``Store`` and carries it out in
 #: memory, the one that offers it by name, and the database store. Every other
 #: file in ``state`` is held to the rule too (issue #3117, issue #3136).
-STORE_FILES = ("state/__init__.py", "state/store.py", "state/pg_store.py")
+STORE_FILES = ("state/__init__.py", "state/store.py", "state/pg/pg_store.py")
 
 #: The entries that were excused until they took small contracts (issue #3039),
 #: and the follow view, which reads only events, issues and attempts (issue #3167).
