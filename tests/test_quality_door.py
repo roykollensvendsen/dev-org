@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 
 COMMANDS = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
 DOOR_USERS = ("quality.py", "move.py", "refill_wiring.py")
+#: The Quality tab's files that read through the door too (issue #3937), also binding it as ``quality``.
+TAB = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "tui" / "quality"
+TAB_USERS = ("screen.py", "hotspots.py", "coupling.py")
 AREA = "dev_org.core.quality"
 
 
@@ -60,6 +63,8 @@ def test_the_door_offers_what_the_commands_call_and_no_others() -> None:
     used: set[str] = set()
     for name in DOOR_USERS:
         used |= _door_names(_tree(name))
+    for name in TAB_USERS:
+        used |= _door_names(ast.parse((TAB / name).read_text(encoding="utf-8")))
     assert set(quality_door.__all__) == used
 
 

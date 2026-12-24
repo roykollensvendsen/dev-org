@@ -4,7 +4,8 @@
 import fifteen submodules of :mod:`dev_org.core.quality` between them, so any
 rename inside that package reached into three commands (epic #3322). They
 now import only this door, which offers the functions they call and no
-others. Each function looks its target up when it is called, so a test that
+others. The terminal view's Quality tab reads through it too (issue #3937).
+Each function looks its target up when it is called, so a test that
 replaces a function in the quality package still reaches the command.
 """
 
@@ -37,6 +38,7 @@ __all__ = [
     "CHANGE_DAYS",
     "DOCUMENTS_DIR",
     "HISTORY_FILE",
+    "PYTHON_SOURCE_ROOT",
     "WHOLE_STORE",
     "JobInputs",
     "Profile",
@@ -46,7 +48,10 @@ __all__ = [
     "change_coupling",
     "check_command",
     "complex_functions",
+    "coupling_hotspots",
     "documents_folder",
+    "finding_count",
+    "head_commit",
     "history_file",
     "history_record",
     "hotspots",
@@ -77,6 +82,8 @@ HISTORY_FILE = _measure.HISTORY_FILE
 DOCUMENTS_DIR = _measure.DOCUMENTS_DIR
 #: The system field that names what takes the store's whole contract.
 WHOLE_STORE = _history.WHOLE_STORE
+#: The source folder of dev-org's own document, which tells it from another project's.
+PYTHON_SOURCE_ROOT = _groom.PYTHON_SOURCE_ROOT
 
 
 # Measuring.
@@ -107,6 +114,11 @@ def kept_document(folder: Path, commit: str | None = None) -> dict[str, Any] | N
 def latest_document(checkout: Path, folder: Path | None = None) -> dict[str, Any] | None:
     """The kept document of the checkout's commit, else the newest kept one, else None."""
     return _measure.latest(checkout, folder)
+
+
+def head_commit(checkout: Path) -> str:
+    """The commit the checkout at ``checkout`` stands on; empty when it cannot be read."""
+    return _measure.head_commit(checkout)
 
 
 def history_file() -> Path:
@@ -195,6 +207,11 @@ def complex_functions(row: Mapping[str, Any], root: str) -> tuple[tuple[str, str
     return _groom.complex_functions(row, root)
 
 
+def finding_count(row: Mapping[str, Any]) -> int:
+    """How many findings the module row ``row`` carries."""
+    return _groom.finding_count(row)
+
+
 # Profile, stability and sub-levels.
 
 
@@ -206,6 +223,11 @@ def load_profile(checkout: Path) -> Profile:
 def mark_painful(doc: dict[str, Any]) -> None:
     """Mark each module in the zone of pain that changes often."""
     _stability.mark_painful(doc)
+
+
+def coupling_hotspots(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The modules most coupled to others, in the Quality tab's Coupling order."""
+    return _stability.coupling_hotspots(doc)
 
 
 def layers_of(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[str]:
