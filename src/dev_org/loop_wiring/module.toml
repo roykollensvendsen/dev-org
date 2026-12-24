@@ -30,6 +30,7 @@ uses = [
     "dev_org.core.delivery:delivery-claim@1",
     "dev_org.core.escalation",
     "dev_org.core.flow",
+    "dev_org.core.groom_hold",
     "dev_org.core.labels",
     "dev_org.core.merge",
     "dev_org.core.merge_timer",
