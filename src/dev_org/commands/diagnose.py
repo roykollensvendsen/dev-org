@@ -17,8 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.commands.log import parse_time
-from dev_org.core.flow import merge_side
-from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose
+from dev_org.core.flow_door import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose, merge_side
 from dev_org.follow.trace import read_trace
 from dev_org.state import forms
 

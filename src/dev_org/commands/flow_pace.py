@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, hub_repo, service
 from dev_org.commands import flow_hourly
-from dev_org.core.flow import hourly, pace
-from dev_org.core.flow import rate as flow_rate
+from dev_org.core.flow_door import hourly, pace
+from dev_org.core.flow_door import rate as flow_rate
 
 if TYPE_CHECKING:
     import argparse

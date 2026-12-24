@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view, service, settings
 from dev_org.commands import flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
-from dev_org.core.flow import FlowView
+from dev_org.core.flow_door import FlowView
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.loop_control import machine_room
 
