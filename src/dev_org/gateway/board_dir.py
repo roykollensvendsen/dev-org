@@ -81,7 +81,7 @@ class BoardDirAdapter:
         """The file one line is appended to for each write."""
         return self.directory / WRITES_FILENAME
 
-    # -- the board contract (gateway.protocol.BoardAdapter) ------------------
+    # -- the board contract (core.adapter_contracts.board.BoardAdapter) ------
 
     def fetch_changes(self) -> list[dict[str, object]]:
         """Every issue in the folder, in the common work model the loop sees."""
