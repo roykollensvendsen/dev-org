@@ -561,6 +561,9 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     def board() -> GitHubAdapter:
         return _groom_board(repo)
 
+    # An idle spell no relief rule explains files one lesson on this board (issue #3645).
+    loop.lesson_board = board
+
     # A look that picks nothing refills the ready stock from the open epics (issue #1531).
     # It drafts beside the loop, so a pick never waits for it (issue #2542).
     # It reads the whole board before it files, so no draft repeats an open issue (issue #3001).
