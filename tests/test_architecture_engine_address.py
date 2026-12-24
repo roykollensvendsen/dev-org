@@ -1,0 +1,44 @@
+"""Outside the agents package, nothing reads the engine contract's old address.
+
+The core defines the engine contract in ``dev_org.core.adapter_contracts``
+(ADR-DEV-043). ``dev_org.agents.protocol`` only re-exports it for the adapters
+and their tests, so a composition root that still reads it would keep the old
+address alive (issue #3489).
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+
+SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
+AGENTS = SRC / "agents"
+OLD_ADDRESS = re.compile(
+    r"^\s*(?:from dev_org\.agents\.protocol import"
+    r"|from dev_org\.agents import protocol\b"
+    r"|import dev_org\.agents\.protocol\b)",
+    re.MULTILINE,
+)
+
+
+def _readers_of_the_old_address() -> list[str]:
+    """Every source file outside the agents package that imports the old address."""
+    outside = (path for path in SRC.rglob("*.py") if AGENTS not in path.parents)
+    return sorted(str(path.relative_to(SRC)) for path in outside if OLD_ADDRESS.search(path.read_text()))
+
+
+def test_only_the_agents_package_reads_the_old_engine_contract_address():
+    """The composition roots take the engine names from the core, not from agents."""
+    assert _readers_of_the_old_address() == []
+
+
+def test_the_guard_recognizes_each_form_of_the_old_import():
+    """Pin the pattern so a loosening cannot silently let a reader through."""
+    for line in (
+        "from dev_org.agents.protocol import EngineError",
+        "    from dev_org.agents.protocol import OWNER_ENV",
+        "from dev_org.agents import protocol",
+        "import dev_org.agents.protocol",
+    ):
+        assert OLD_ADDRESS.search(line), line
+    assert not OLD_ADDRESS.search("from dev_org.core.adapter_contracts.engine import EngineError")
