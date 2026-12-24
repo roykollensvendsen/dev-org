@@ -66,6 +66,8 @@ class FileFacts:
     #: The dotted names imported only for type checking, which ``imports`` leaves out (issue #3095);
     #: None when not known.
     type_imports: tuple[str, ...] | None = None
+    #: The line of each entry of ``type_imports``, in the same order (issue #3941); None when not known.
+    type_import_lines: tuple[int, ...] | None = None
 
 
 @runtime_checkable
