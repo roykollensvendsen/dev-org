@@ -30,7 +30,6 @@ COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
         "audit.py",
         "deploy.py",
         "flow.py",
-        "groom_apply.py",
         "merge_step_wiring.py",
         "node_work_wiring.py",
         "quality_wiring.py",

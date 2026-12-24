@@ -13,15 +13,13 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import HUMAN_LABEL, SplitProposalRefusedError, groomed_issue
 from dev_org.core.labels import READY_LABEL
-from dev_org.core.split import SplitError, carry_out_split
+from dev_org.core.split import SplitBoard, SplitError, carry_out_split
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.board import BoardIssue
-    from dev_org.core.split import SplitBoard
-    from dev_org.gateway.github import GitHubAdapter
 
 
 class GroomBoard(Protocol):
@@ -38,6 +36,10 @@ class GroomBoard(Protocol):
     def add_issue_label(self, external_id: str, label: str) -> None:
         """Add one label to the issue."""
         ...
+
+
+class StandingBoard(GroomBoard, SplitBoard, Protocol):
+    """The board surface carrying out either kind of standing proposal needs (issue #3574)."""
 
 
 class HoldBoard(Protocol):
@@ -85,7 +87,7 @@ def holder(board: Callable[[], HoldBoard]) -> Callable[[GroomNeed, str], None]:
     return hold
 
 
-def standing_applier(board: Callable[[], GitHubAdapter]) -> Callable[[GroomNeed], bool]:
+def standing_applier(board: Callable[[], StandingBoard]) -> Callable[[GroomNeed], bool]:
     """The ``apply`` callable the idle groom step carries, opening the board lazily."""
 
     def apply(need: GroomNeed) -> bool:
