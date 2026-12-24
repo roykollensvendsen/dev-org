@@ -103,10 +103,11 @@ def test_two_files_on_one_line_are_named_with_the_guide_full(tmp_path: Path) -> 
     (tmp_path / "old.py").touch()
     (tmp_path / "new.py").touch()
 
-    assert _complaints(tmp_path) == [
+    shared = (
         "new.py shares a line with another file in 'What is here'; the guide is full: "
         "shorten a prose line, never put two files on one line"
-    ]
+    )
+    assert _complaints(tmp_path) == [shared]
 
 
 def test_a_file_missing_from_the_list_is_asked_for(tmp_path: Path) -> None:
