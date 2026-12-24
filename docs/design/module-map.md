@@ -406,6 +406,7 @@ dev_org.attempts
   -> dev_org.settings [module]
   -> dev_org.sinks.loop_journal [module]
   -> dev_org.sinks.records [module]
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.delivery_hooks [module]
   -> dev_org.core.limits [module]
   -> dev_org.core.tmux_ending [module]
