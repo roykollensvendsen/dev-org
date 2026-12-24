@@ -1,0 +1,179 @@
+"""Replay the December idle spells through the flow watch on a test clock (issue #3646, epic #3611).
+
+Three spells stood lanes idle in December: a split proposal for issue #863 that
+kept failing and held the groomer (issue #3534), sent-back pull requests that
+waited on a split (issue #3541), and ready issues waiting on issue #3325, never
+labelled ready (issue #3606). Short excerpts of the loop's trace from those days
+are kept in ``tests/data/idle_spells/``. Each is replayed through the idle watch
+the board loop runs (``IdleWatch``), with the lesson filing the loop calls on
+every ``flow.idle`` and the lesson sink of the work command behind it.
+
+The excerpts hold no lane count, so one lane is taken to stand free at the end
+of each pick pass; an issue counts as ready unless its skip says it is not
+labelled ready. A pick pass ends at a ``loop.picked`` or a ``loop.no_eligible``.
+
+On 24 December the chain does not yet catch these spells from their traces:
+the watch ends a spell at any lane's pick, groups issue #863's spell under its
+skip reason rather than the issue, and the traces hold no relief event for a
+relief rule to act on. The two replays that must name and relieve each spell
+are therefore strict expected failures; each flips to a failure of its own the
+day the chain catches the spell, so the marker is removed then.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from dev_org.core.flow.idle_lesson import IdleLesson
+from dev_org.core.stall.idle import IdleWatch
+from dev_org.core.stall.idle_lesson import file_idle_lesson
+
+SPELLS = Path(__file__).parent / "data" / "idle_spells"
+
+#: Each excerpt: the issue it replays, the item that issue names, and when the spell began.
+CASES = {
+    "3534_split_keeps_failing.jsonl": ("issue #3534", "#863", "2026-12-23T19:55:36+00:00"),
+    "3541_rework_behind_split.jsonl": ("issue #3541", "#3303", "2026-12-23T12:23:27+00:00"),
+    "3606_waits_on_3325.jsonl": ("issue #3606", "#3325", "2026-12-24T06:19:18+00:00"),
+}
+
+#: The record kinds a flow watch reads: the pick pass, the review retry, and the groomer.
+READ_KINDS = frozenset({"loop.skipped", "loop.picked", "loop.no_eligible", "loop.retry_after_review"})
+
+#: A personal path or a token that must never be kept in test data.
+_PRIVATE = re.compile(r"/home/|/Users/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer ")
+
+#: How long after its start a spell must be named, plus the one pick pass that names it.
+NAMED_WITHIN = timedelta(minutes=15) + timedelta(minutes=1)
+
+#: The trace records a replay yields: its time, kind and payload.
+Replayed = list[tuple[datetime, str, dict[str, object]]]
+
+
+def _records(name: str) -> list[dict[str, object]]:
+    """The excerpt's records, in their order."""
+    lines = (SPELLS / name).read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def _payload(record: dict[str, object]) -> dict[str, object]:
+    """One record's payload as a plain dictionary."""
+    payload = record["payload"]
+    assert isinstance(payload, dict)
+    return payload
+
+
+def _ready_after(ready: set[str], kind: str, payload: dict[str, object]) -> None:
+    """Count a skipped issue as ready unless its skip says it is not labelled ready."""
+    reason = str(payload.get("reason") or "")
+    if kind == "loop.skipped" and "not labelled ready" not in reason:
+        ready.add(str(payload.get("external_id")))
+
+
+class _Board:
+    """A board that only remembers the lessons filed and the comments written on it."""
+
+    def __init__(self) -> None:
+        self.filed: list[str] = []
+        self.commented: list[str] = []
+
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        del label
+        return []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return []
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        del body, labels, milestone
+        self.filed.append(title)
+        return str(len(self.filed))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del body
+        self.commented.append(external_id)
+
+
+def _replay(name: str, board: _Board) -> Replayed:
+    """The watch's records for an excerpt on a test clock, each at the trace time that brought it."""
+    watch, ready, out = IdleWatch(), set[str](), []
+    lesson = IdleLesson(board=board)
+    for record in _records(name):
+        kind, payload = str(record["event_type"]), _payload(record)
+        at = datetime.fromisoformat(str(record["occurred_at"]))
+        _ready_after(ready, kind, payload)
+        events = watch.note(kind, payload)
+        if kind in ("loop.picked", "loop.no_eligible"):
+            events += watch.pass_ended(at.timestamp(), free_lanes=1, ready=set(ready))
+        for event, sent in events:
+            out.append((at, event, sent))
+            lesson.on_event(event, sent, at)
+            if event == "flow.idle":
+                file_idle_lesson(sent, lambda: board, lambda *_: None)
+    return out
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_the_kept_idle_traces_hold_what_the_watch_reads(name: str) -> None:
+    """Each excerpt is short, private-free, and holds the skips and pass ends the watch reads."""
+    records = _records(name)
+    text = (SPELLS / name).read_text(encoding="utf-8")
+    kinds = {str(r["event_type"]) for r in records}
+    times = [datetime.fromisoformat(str(r["occurred_at"])) for r in records]
+    assert _PRIVATE.search(text) is None
+    assert all(set(r) == {"event_type", "occurred_at", "payload"} for r in records)
+    assert all(kind in READ_KINDS or kind.startswith("backlog.groom") for kind in kinds)
+    assert {"loop.skipped"} <= kinds
+    assert kinds & {"loop.picked", "loop.no_eligible"}
+    assert max(times) - min(times) <= timedelta(minutes=31)
+    assert min(times) <= datetime.fromisoformat(CASES[name][2]) <= max(times)
+
+
+def test_the_split_trace_holds_the_proposal_that_kept_failing() -> None:
+    """Issue #3534's excerpt holds issue #863's split proposal failing while others wait for a split."""
+    records = _records("3534_split_keeps_failing.jsonl")
+    failed = {_payload(r).get("external_id") for r in records if r["event_type"] == "backlog.groom_failed"}
+    assert failed == {"863"}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="a pick in any lane ends the spell, and issue #863's spell is named by its skip reason",
+)
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_each_december_idle_spell_is_named_within_15_minutes(name: str) -> None:
+    """Replayed, each spell is named in flow.idle with the item its issue names, in time."""
+    _, item, began = CASES[name]
+    events = _replay(name, _Board())
+    named = [at for at, kind, p in events if kind == "flow.idle" and p.get("blocker") == item]
+    assert named
+    assert named[0] <= datetime.fromisoformat(began) + NAMED_WITHIN
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="the traces hold no relief event for issue #863, #3303 or #3325 that a rule reads",
+)
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_each_december_idle_spell_is_relieved_without_a_person(name: str) -> None:
+    """Replayed, each spell ends in one flow.relieved with its evidence, and no lesson is filed."""
+    board = _Board()
+    relieved = [p for _, kind, p in _replay(name, board) if kind == "flow.relieved"]
+    assert len(relieved) == 1
+    assert relieved[0].get("evidence")
+    assert board.filed == []
+    assert board.commented == []
+
+
+def test_the_replay_files_a_lesson_for_the_spell_it_names_but_cannot_relieve() -> None:
+    """Today the replay names issue #3534's spell by its reason, and the loop files a lesson for it."""
+    board = _Board()
+    events = _replay("3534_split_keeps_failing.jsonl", board)
+    blockers = [p.get("blocker") for _, kind, p in events if kind == "flow.idle"]
+    assert blockers == ["it must be split first"]
+    assert board.filed
