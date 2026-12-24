@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.adapter_contracts.board import MilestoneBoard
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.gateway.protocol import MilestoneBoard
 
 if TYPE_CHECKING:
     from pathlib import Path

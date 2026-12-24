@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import pytest
 
+from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.gateway import BoardMigration, InMemoryRedmine, RedmineAdapter
-from dev_org.gateway.protocol import BoardAdapter
 from dev_org.gateway.redmine import WORK_V1
 
 
