@@ -25,6 +25,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
+from dev_org.commands import session_wiring
 from dev_org.redaction import redact
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -95,7 +96,36 @@ def test_only_the_session_store_opens_the_engine_database() -> None:
     moved = {"SessionReads", "SqliteSessionStore", "opencode_store_path", "opencode_session_store"}
     assert set(session_store.__all__) == moved
     assert {getattr(session_store, name).__module__ for name in moved} == {"dev_org.agents.session_store"}
-    assert service.opencode_session_store is session_store.opencode_session_store
+    assert session_wiring.opencode_session_store is session_store.opencode_session_store
+
+
+def test_the_session_commands_get_their_adapters_from_one_wiring() -> None:
+    """The session, steer and transcript commands reach the engine only through the wiring (issue #3692)."""
+    commands = pathlib.Path(session_wiring.__file__).parent
+    for name in ("session.py", "steer.py", "transcript.py"):
+        imported = _imported_names(pathlib.Path(commands / name).read_text(encoding="utf-8"))
+        assert "dev_org.commands.session_wiring" in imported, name
+        assert not {m for m in imported if m.startswith("dev_org.agents.session_")}, name
+
+
+def test_the_service_carries_no_session_adapter() -> None:
+    """The service no longer imports or re-exports the engine's session adapters (issue #3692)."""
+    imported = _imported_names(pathlib.Path(service.__file__).read_text(encoding="utf-8"))
+
+    assert not {m for m in imported if m.startswith("dev_org.agents.session_")}
+    assert not set(session_wiring.ADAPTERS) & set(service.__all__)
+
+
+def _imported_names(source: str) -> set[str]:
+    """Every module a source imports, with ``from a import b`` counted as ``a.b`` too."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            found.add(str(node.module))
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return found
 
 
 def test_the_guide_gives_the_reading_and_the_showing_one_line_each() -> None:
