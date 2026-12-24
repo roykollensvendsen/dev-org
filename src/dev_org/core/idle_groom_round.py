@@ -25,9 +25,12 @@ from dev_org.core.backlog_groom import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.board import BoardIssue
+
+    #: Files the trim issues full guides need, given the round's issues (issue #3845).
+    Trim = Callable[[Sequence[BoardIssue], Emit], object]
 
 __all__ = ["NOTHING_TO_GROOM", "NO_LANE", "NO_STEP", "Propose", "groom_after_empty_look", "groom_free_lanes"]
 
@@ -49,6 +52,7 @@ def groom_after_empty_look(
     ``no_lane`` is the caller's own words for why no lane is free, so the
     skip names the true cause, such as a stop or a paused engine (issue #3628).
     """
+    _file_trims(candidates, propose, emit)
     reason = _why_not(candidates, propose, lane_free=lane_free)
     if reason == NO_LANE:
         reason = no_lane or NO_LANE
@@ -75,6 +79,20 @@ def groom_free_lanes(
             break
         served.append(need)
     return served
+
+
+def _file_trims(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:
+    """File a trim issue for each full guide a ready issue waits on alone (issue #3845).
+
+    The step's ``trim`` callable files them; a failing one is journaled and the round goes on.
+    """
+    trim: Trim | None = getattr(propose, "trim", None)
+    if trim is None:
+        return
+    try:
+        trim(candidates, emit)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed filing must not stop the loop
+        emit("backlog.trim_failed", {"error": str(error)})
 
 
 def _why_not(candidates: Sequence[BoardIssue], propose: Propose | None, *, lane_free: bool) -> str:
