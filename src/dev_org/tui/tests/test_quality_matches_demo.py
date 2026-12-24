@@ -341,15 +341,21 @@ def test_the_sublevels_screenshot_reads_as_the_approved_drafts(draft: ModuleType
     assert any(sublevels.TITLE in line for line in real)
 
 
-def test_the_sublevels_have_the_drafts_cells_colours_and_help(draft: ModuleType) -> None:
+def test_the_sublevels_view_matches_the_demo(draft: ModuleType) -> None:
+    """Issue #3304: the columns, the order of views and rows, the colours and the help equal the draft's."""
     drawn = json.loads(DRAFT_MEASURED.read_text())
     grid = draft.sublevels(drawn)
     want = [
         (key, [(c.plain, str(c.style)) for c in row]) for key, row in zip(grid.keys, grid.rows, strict=True)
     ]
     got = [(key, [(c.plain, str(c.style)) for c in cells]) for key, cells in sublevels.rows(drawn)]
-    assert got == want
+    assert got == want  # every row in the draft's order, each cell in its text and colour
     assert [(label, width) for label, width, _ in grid.columns] == list(sublevels.COLUMNS)
+    right = [label.justify == "right" for label, _ in sublevels.columns()]
+    assert right == [flush for _, _, flush in grid.columns]  # only the count of modules is right-aligned
+    names = [name for _, name in draft.qd.VIEWS]
+    assert names.index(sublevels.VIEW) == QualityTab.BUILT.index(sublevels.VIEW)  # after Layers & cycles
+    assert grid.title == sublevels.TITLE
     assert draft.qd.VIEW_HELP["sublevels"] == list(sublevels.HELP)
     assert sublevels.note(drawn).plain == draft.sublevels_note(drawn).plain
 
