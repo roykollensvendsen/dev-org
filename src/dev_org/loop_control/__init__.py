@@ -241,7 +241,7 @@ def _refused_start(state: str) -> bool:
     fix = missing.fix or "run dev-org doctor"
     reason = hub_checks.refusal_reason(missing)
     sys.stdout.write(
-        f"dev-org start: the loop stays {state}: the hub lacks {reason}; {fix}; "
+        f"dev-org start: the hub lacks {reason}; {fix}; the loop stays {state}; "
         f"to start it anyway: {START_ANYWAY}\n"
     )
     return True
