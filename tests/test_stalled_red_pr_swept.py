@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from dev_org.commands import merge_step_wiring
 from dev_org.core import red_pr_sweep
 from dev_org.core.ready_on_ci_round import WaitingDrafts
 from dev_org.core.red_pr_sweep import EVERY_S, SWEPT_EVENT, RedPrSweep
 from dev_org.core.stall import watch as stall_watch
+from dev_org.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -97,12 +97,12 @@ def test_a_stall_of_another_rule_causes_no_early_look(tmp_path: Path) -> None:
 def test_the_work_loops_sweep_reads_the_stall_watch(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC3: the sweep the work command builds looks early once the real stall watch opens a stall."""
     red: list[tuple[str, str]] = []
-    monkeypatch.setattr(merge_step_wiring, "red_prs_on", lambda _gateway: lambda: list(red))
-    monkeypatch.setattr(merge_step_wiring, "red_partials_released_on", lambda _gateway, _running: list)
-    monkeypatch.setattr(merge_step_wiring, "red_from_main_on", lambda _gateway: lambda _issue, _pr: False)
-    monkeypatch.setattr(merge_step_wiring, "first_rerun_on", lambda _gateway, _emit: lambda _issue: False)
+    monkeypatch.setattr(loop_merge_step, "red_prs_on", lambda _gateway: lambda: list(red))
+    monkeypatch.setattr(loop_merge_step, "red_partials_released_on", lambda _gateway, _running: list)
+    monkeypatch.setattr(loop_merge_step, "red_from_main_on", lambda _gateway: lambda _issue, _pr: False)
+    monkeypatch.setattr(loop_merge_step, "first_rerun_on", lambda _gateway, _emit: lambda _issue: False)
     events: list[str] = []
-    sweep = merge_step_wiring.loop_red_sweep(
+    sweep = loop_merge_step.loop_red_sweep(
         lambda: cast("GitHubAdapter", None), lambda name, _: events.append(name)
     )
     assert sweep() == []

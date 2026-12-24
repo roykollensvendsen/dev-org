@@ -15,6 +15,9 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `merge_pass.py`: the loop's event sink, the merge pass with the pull request
   snapshots it reads, the blockage check, the step that flags issues too large
   for one delivery, and the start-up clean-up.
+- `merge_step.py`: the loop's whole merge step and its two-minute timer: the
+  red-PR sweep, the drafts' hand-on and the merge pass, around the work after
+  each merge that `commands/merge_step_wiring.py` hands in.
 - `merge_gateway.py`: the GitHub adapter and the gateway that `dev-org merge`
   and the flow lessons use, built here so the service chooses no adapter.
 - `stall_facts.py`: what the stall watch needs and GitHub's list lacks: checks,

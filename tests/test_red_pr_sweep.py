@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.commands import merge_step_wiring
 from dev_org.core import ci_handback, red_pr_sweep
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import CI_EVENT, CiHandback, holding_red_drafts
@@ -23,6 +22,7 @@ from dev_org.core.red_pr_sweep import (
 )
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github_ci_handback import red_prs_on, red_run_source, rerun_on
+from dev_org.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     import pytest
@@ -243,13 +243,13 @@ def _replayed(
     github: _BusyLanesGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> list[tuple[str, dict[str, object]]]:
     """The work loop's own sweep and stall watch at the trace's times, with no lane ever free."""
-    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    monkeypatch.setattr(loop_merge_step, "RERUN_HEADS", set())
     events: list[tuple[str, dict[str, object]]] = []
 
     def emit(name: str, payload: dict[str, object]) -> None:
         events.append((name, payload))
 
-    sweep = merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)
+    sweep = loop_merge_step.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)
     sweep()  # the look on start finds nothing red, so the next plain look is an hour away
     github.red = True
     now = _RED_AT
@@ -271,7 +271,7 @@ def test_the_replayed_trace_no_longer_breaks_red_not_handed_back(monkeypatch: py
 
 def test_without_the_early_rerun_the_replayed_trace_still_stalls(monkeypatch: pytest.MonkeyPatch) -> None:
     """The replay itself can stall: take the rerun away and the recorded stall comes back."""
-    monkeypatch.setattr(merge_step_wiring, "first_rerun_on", lambda _board, _emit: lambda _issue: False)
+    monkeypatch.setattr(loop_merge_step, "first_rerun_on", lambda _board, _emit: lambda _issue: False)
     events = _replayed(_BusyLanesGitHub(), monkeypatch)
     stalls = [payload for name, payload in events if name == "flow.stalled"]
     assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3067")]
@@ -344,12 +344,12 @@ def _after_restart(github: _RestartedGitHub, monkeypatch: pytest.MonkeyPatch) ->
     def emit(name: str, _payload: dict[str, object]) -> None:
         events.append(name)
 
-    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
-    merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)()
+    monkeypatch.setattr(loop_merge_step, "RERUN_HEADS", set())
+    loop_merge_step.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)()
     WAITING.release_handback("3333")  # the restarted loop's sweep holds the pull request afresh
     heads: set[tuple[str, str]] = set()
-    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", heads)  # the restart forgets the rerun
-    merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)()
+    monkeypatch.setattr(loop_merge_step, "RERUN_HEADS", heads)  # the restart forgets the rerun
+    loop_merge_step.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)()
     step = CiHandback(
         source=red_run_source(lambda: github),
         give_up=lambda _red: None,
@@ -415,14 +415,14 @@ def _replayed_again(
     github: _RedAgainGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> list[tuple[str, dict[str, object]]]:
     """The loop's sweep and stall watch from the new head's red run, issue #3307 still held."""
-    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    monkeypatch.setattr(loop_merge_step, "RERUN_HEADS", set())
     WAITING.hold_for_handback("3307", "3390")  # held at 12:10 and never let go after it went green
     events: list[tuple[str, dict[str, object]]] = []
 
     def emit(name: str, payload: dict[str, object]) -> None:
         events.append((name, payload))
 
-    sweep = merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)
+    sweep = loop_merge_step.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit)
     sweep()
     github.red = True
     now = _AGAIN_RED_AT
@@ -601,7 +601,7 @@ def _replayed_sweep_after_handback(
     github: _SweptAfterHandbackGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> list[tuple[str, dict[str, object]]]:
     """The loop's hand-backs, the restarted loop's sweep at 17:49:49, then each merge pass to the stall."""
-    monkeypatch.setattr(merge_step_wiring, "RERUN_HEADS", set())
+    monkeypatch.setattr(loop_merge_step, "RERUN_HEADS", set())
     events: list[tuple[str, dict[str, object]]] = []
 
     def emit(name: str, payload: dict[str, object]) -> None:
@@ -614,7 +614,7 @@ def _replayed_sweep_after_handback(
         while pending and datetime.fromisoformat(pending[0]["occurred_at"]) <= now:
             event = pending.pop(0)
             if event["event_type"] == SWEPT_EVENT:  # the loop restarted and its sweep looked on start
-                sweeps.append(merge_step_wiring.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit))
+                sweeps.append(loop_merge_step.loop_red_sweep(lambda: cast("GitHubAdapter", github), emit))
             else:
                 loop_emit(event["event_type"], event["payload"])
         for sweep in sweeps:
