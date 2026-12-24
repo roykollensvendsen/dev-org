@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from dev_org.agents.protocol import FileFacts, FunctionFacts
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import functions
+from dev_org.tui.quality import complexity
+
+SRC = Path(__file__).parents[1] / "src" / "dev_org"
 
 
 def _func(name: str, cc: int | None, body: int | None, args: int) -> FunctionFacts:
@@ -22,3 +28,18 @@ def test_the_measurement_keeps_the_most_complex_longest_and_widest_functions() -
         "name": "wide", "file": "src/a.py", "module": "a",
         "cc": 1, "body": 6, "length": 6, "args": 7, "flags": 0,
     }  # fmt: skip
+
+
+def test_the_complexity_view_draws_the_functions_measured_in_this_repository() -> None:
+    adapter = PythonAdapter()
+    read = {"core.quality": [adapter.read(SRC, p) for p in adapter.files(SRC / "core" / "quality")]}
+    doc = functions.worst(read)
+    drawn = complexity.rows(doc)
+    # Each function once, told apart by its place, since two files may share a function's name.
+    shown = [(cells[5].plain, cells[4].plain) for _, cells in drawn]
+    listed = {(complexity.place(f), f["name"]) for name, _ in functions.LISTS for f in doc[name]}
+    assert drawn
+    assert sorted(shown) == sorted(listed)
+    ccs = [int(cells[0].plain) for _, cells in drawn]
+    assert ccs == sorted(ccs, reverse=True)
+    assert all(cells[5].plain.endswith(".py") for _, cells in drawn)
