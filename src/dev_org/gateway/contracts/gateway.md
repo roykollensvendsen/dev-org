@@ -22,5 +22,11 @@ version to 1.2; nothing a consumer relied on changed.
 a default. Adding them raised the minor version to 1.3; nothing a consumer
 relied on changed.
 
+`MilestoneBoard` in `dev_org.gateway.protocol` lists the issues of one
+milestone, each as `number`, `state` and `state_reason`; the iteration report
+reads its slices through it (issue #3550). The GitHub adapter and
+`LocalBoardAdapter` both answer it. Adding it raised the minor version to 1.4;
+nothing a consumer relied on changed.
+
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
