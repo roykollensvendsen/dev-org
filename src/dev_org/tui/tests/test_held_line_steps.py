@@ -10,8 +10,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import widgets
+from dev_org.tui.tests.complexity_door import complexity
 from dev_org.tui.widgets import held_line
 from dev_org.tui.world import HELD, RED, YEL, Hub, Issue, World
 
