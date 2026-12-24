@@ -26,7 +26,7 @@ from dev_org.agents.claude_code import (
     CLAUDE_CODE_WINDOW,
     ClaudeCodeAdapter,
 )
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:

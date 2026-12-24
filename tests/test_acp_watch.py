@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from dev_org.agents.acp import watch
-from dev_org.agents.protocol import EngineError, ModelUnknownError
+from dev_org.core.adapter_contracts.engine import EngineError, ModelUnknownError
 
 ACP = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "agents" / "acp"
 
