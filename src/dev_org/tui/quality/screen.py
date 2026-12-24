@@ -60,6 +60,7 @@ PLAIN_COLUMNS: dict[str, Callable[[dict[str, Any]], list[tuple[Text, int]]]] = {
     quality_hotspots.VIEW: quality_hotspots.columns,
     quality_coupling.VIEW: lambda _doc: quality_coupling.columns(),
     quality_coverage.VIEW: lambda _doc: quality_coverage.columns(),
+    quality_layers.SUB_VIEW: lambda _doc: quality_layers.sub_columns(),
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
 }
@@ -67,6 +68,7 @@ PLAIN_ROWS: dict[str, Callable[[dict[str, Any]], list[tuple[str, list[Text]]]]] 
     quality_hotspots.VIEW: quality_hotspots.rows,
     quality_coupling.VIEW: quality_coupling.rows,
     quality_coverage.VIEW: quality_coverage.rows,
+    quality_layers.SUB_VIEW: quality_layers.sub_rows,
     quality_trend.VIEW: lambda _doc: [],
     quality_coupling_trend.VIEW: lambda _doc: [],
 }
@@ -76,6 +78,7 @@ CHARTS = (quality_trend.VIEW, quality_coupling_trend.VIEW)
 #: What '?' explains per view, given the document; a view not named here explains the Summary.
 EXPLAINED: dict[str, Callable[[dict[str, Any]], Group | str]] = {
     LAYERS: quality_layers.notes,
+    quality_layers.SUB_VIEW: quality_layers.sub_explain,
     quality_hotspots.VIEW: lambda _doc: quality_hotspots.EXPLAIN,
     quality_coupling.VIEW: quality_coupling.explain,
     quality_trend.VIEW: lambda _doc: quality_trend.EXPLAIN,
@@ -212,6 +215,7 @@ class QualityTab(Vertical, can_focus=True):
         "Modules",
         quality_complexity.VIEW,
         LAYERS,
+        quality_layers.SUB_VIEW,
         quality_jobs.VIEW,
         quality_coverage.VIEW,
         quality_trend.VIEW,
@@ -307,6 +311,7 @@ class QualityTab(Vertical, can_focus=True):
         titles = {
             "Modules": quality_modules.title(self.doc),
             LAYERS: quality_layers.TITLE,
+            quality_layers.SUB_VIEW: quality_layers.sub_title(self.doc),
             quality_hotspots.VIEW: quality_hotspots.TITLE,
             quality_coupling.VIEW: quality_coupling.title(self.doc),
             quality_jobs.VIEW: quality_jobs.title(self.doc),
