@@ -6,9 +6,8 @@ changed in `tests/test_architecture.py` by the first move (issue #3325).
 
 ## Status
 
-Proposed on 2026-12-23, for epic #3322. It waits for the owner's review, and
-no code moves before the owner accepts it. Once accepted, it amends
-ADR-DEV-012.
+Accepted by the owner on 2026-12-24. It was proposed on 2026-12-23 for epic
+#3322, and it amends ADR-DEV-012.
 
 ## Context
 
