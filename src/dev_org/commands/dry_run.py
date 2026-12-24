@@ -17,7 +17,7 @@ from dev_org import hub_facts, service
 from dev_org.attempts import run as attempt_run
 from dev_org.attempts import trajrl_checks
 from dev_org.cli_shell import CliError, Exit, result, unreachable
-from dev_org.commands import stop_issue
+from dev_org.commands import deliver_guard
 from dev_org.core import hub_checks
 from dev_org.core.delivery import DeliveryError
 
@@ -57,7 +57,7 @@ def deliver(issue: int, args: argparse.Namespace) -> int:
     """``deliver --dry-run``: the board's checks, the hub's and the rented place's, as a start makes them."""
     repo = args.repo
     try:
-        stop_issue.guard_deliverable(issue, repo=repo)
+        deliver_guard.guard_deliverable(issue, repo=repo)
     except CliError as refusal:
         result(hub_checks.NOTHING_STARTED)
         refusal.message = hub_checks.as_dry_run(refusal.message)

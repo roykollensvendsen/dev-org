@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from dev_org import service
 from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, start_once_seamed
-from dev_org.commands import stop_issue
+from dev_org.commands import deliver_guard, stop_issue
 from dev_org.commands.deliver import deliver
 from dev_org.core.log import LOG_DIR_ENV, make_record
 from dev_org.sinks.records import log_store
@@ -81,7 +81,7 @@ def test_a_followed_delivery_prints_its_events_and_keeps_its_exit_code(
 ) -> None:
     """Issue #2844: the real command follows a fake delivery and prints only its new events."""
     monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
-    monkeypatch.setattr(stop_issue, "guard_deliverable", lambda *_a, **_k: None)
+    monkeypatch.setattr(deliver_guard, "guard_deliverable", lambda *_a, **_k: None)
     monkeypatch.setattr(stop_issue, "deliver_restart_stopped", lambda *_a: None)
     _log_event(17, "before the delivery")
 
