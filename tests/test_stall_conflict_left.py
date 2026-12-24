@@ -6,8 +6,10 @@ tests of unfinished checks do; only GitHub's answers are stand-ins.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,6 +18,7 @@ from tests import test_stall_unfinished_checks as shared
 from dev_org.core.board import pick, slice_reasons
 from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT, RETURN_LIMIT
 from dev_org.core.slice_parser import parse_slice
+from dev_org.core.stall import watch as stall_watch
 from dev_org.core.stall.watch import CONFLICT_LEFT_LIMIT as LIMIT
 from dev_org.follow import needs
 
@@ -151,3 +154,62 @@ def test_needs_you_says_it_plainly_and_the_lesson_can_be_taken(conflicted: share
     assert [path for path in files if not (shared.ROOT / path).is_file()] == []
     assert slice_reasons(issue, [issue]) == []
     assert pick([issue]) == issue
+
+
+# Issue #3590: PR #3562 (issue #3558) was red and in conflict with main on 24 December. It waited
+# for its rebase, which the merge pass had timed, yet red-ready-pr named it after 32 minutes.
+_RED_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_in_conflict.jsonl"
+_RED = {"docs": "success", "tests": "failure"}
+
+
+def _stalled_rules(loop: shared.Loop) -> list[object]:
+    """The rules named so far, oldest first."""
+    return [facts["rule"] for name, facts in loop.events if name == "flow.stalled"]
+
+
+def _replayed(tmp_path: Path, mergeable: str) -> list[tuple[str, object, object]]:
+    """The stall records the trace's looks give for PR #3562 when GitHub answers ``mergeable``."""
+    *skips, stall = map(json.loads, _RED_TRACE.read_text(encoding="utf-8").splitlines())
+    facts = stall["payload"]
+    named = datetime.fromisoformat(stall["occurred_at"])
+    looks = [named - timedelta(seconds=facts["age_seconds"])]
+    looks += [datetime.fromisoformat(skip["occurred_at"]) for skip in skips]
+    run = {"name": facts["check"], "status": "COMPLETED", "conclusion": "FAILURE"}
+    number = int(facts["subject"].removeprefix("PR #"))
+    snapshot = {"number": number, "head_sha": "8ee9cabb", "check_runs": [run], "mergeable": mergeable}
+    written: list[tuple[str, object, object]] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        written.append((event, payload["rule"], payload["subject"]))
+
+    for now in [*looks, named]:
+        broken = stall_watch.broken_rules([snapshot], now=now)
+        stall_watch.tend(broken, now, "pass", record, tmp_path / mergeable)
+    return written
+
+
+def test_trace_3590_red_pr_3562_in_conflict_is_no_red_ready_stall(tmp_path: Path) -> None:
+    """Replay: the red PR waits for its rebase, so no rule names it; without the conflict one does."""
+    assert _replayed(tmp_path, "CONFLICTING") == []
+    assert ("flow.stalled", "red-ready-pr", "PR #3562") in _replayed(tmp_path, "MERGEABLE")
+
+
+def test_a_red_pull_request_in_conflict_is_named_by_the_conflict_rule_alone(conflicted: shared.Loop) -> None:
+    """The live merge pass still names it, once, when the conflict outlasts its two hours."""
+    for minutes in (0, 31, 119):
+        conflicted.at(minutes, checks=_RED)
+    assert "red-ready-pr" not in _stalled_rules(conflicted)
+    assert RULE not in _stalled_rules(conflicted)
+    conflicted.at(121)
+    assert _ages(conflicted) == [121]
+    assert "red-ready-pr" not in _stalled_rules(conflicted)
+
+
+def test_a_red_pull_request_is_named_once_its_conflict_is_gone(conflicted: shared.Loop) -> None:
+    """The red rule's own wait starts when the conflict ends, so a red PR is never forgotten."""
+    conflicted.at(0, checks=_RED)
+    conflicted.at(40, state="blocked")
+    conflicted.at(69)
+    assert "red-ready-pr" not in _stalled_rules(conflicted)
+    conflicted.at(71)
+    assert "red-ready-pr" in _stalled_rules(conflicted)
