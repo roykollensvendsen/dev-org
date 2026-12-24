@@ -30,7 +30,7 @@ from dev_org.core.flow.ends import End, end_of, issue_of, moment_of, payload_of
 from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
-from dev_org.core.ready_pr_guard import READY_RELEASES, handed_back, ready_pr_at
+from dev_org.core.ready_pr_guard import GONE_EVENTS, READY_RELEASES, handed_back, ready_pr_at
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -118,9 +118,9 @@ def _of(records: Iterable[Mapping[str, object]], kind: str) -> list[Mapping[str,
 
 
 def _merges(records: Iterable[Mapping[str, object]]) -> dict[str, datetime]:
-    """Each merged pull request's number and the moment of its first ``pr.merged``."""
+    """Each merged or closed pull request's number and the first moment the trace saw it gone."""
     merged: dict[str, datetime] = {}
-    for record in _of(records, "pr.merged"):
+    for record in (r for r in records if r.get("event_type") in GONE_EVENTS):
         pr, at = str(payload_of(record).get("pr") or "").removeprefix("#"), moment_of(record)
         if pr and at is not None and (pr not in merged or at < merged[pr]):
             merged[pr] = at

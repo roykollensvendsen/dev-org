@@ -34,6 +34,19 @@ READY_PR_HOLDS_BRANCH = "a ready PR already holds this branch"
 READY_RELEASES = frozenset(
     {REVIEW_EVENT, CONFLICT_EVENT, LIKENESS_EVENT, "ci.handback", "ci.handback_gave_up"}
 )
+#: The trace events after which a pull request is no longer open, so no longer ready:
+#: a merge (issue #1841) and each way dev-org records a closed one (issue #3677). On
+#: 24 December PR #3390 was closed at 06.46 UTC and ``ci.handback_dropped`` said so at
+#: 06.50; the flow diagnosis still called issue #3307's pick at 07.53 a re-pick.
+GONE_EVENTS = frozenset(
+    {
+        "pr.merged",
+        "ci.handback_dropped",
+        "merge.superseded_closed",
+        "merge.dead_draft_closed",
+        "delivery.draft_closed",
+    }
+)
 #: Each ``(issue, pr, head)`` whose conflict was handed to the engine, kept for the
 #: process so a fresh loop run does not release it again (issue #1770).
 CONFLICTS_TRIED: set[tuple[str, str, str]] = set()
@@ -82,7 +95,9 @@ def ready_pr_at(
 
     A pull request in ``merged`` (number to the moment it merged) before ``at``
     is not ready either (issue #1841): PR #1740 merged at 00.18 UTC on 19 December,
-    issue #1729 was reopened, and its pick at 09.28 UTC was a fresh start.
+    issue #1729 was reopened, and its pick at 09.28 UTC was a fresh start. A pull
+    request closed without a merge belongs in ``merged`` too, read from
+    :data:`GONE_EVENTS` (issue #3677).
     """
     earlier = sorted((end for end in ends if end[0] < at), key=lambda end: end[0])
     if not earlier or earlier[-1][1] != "ready":
