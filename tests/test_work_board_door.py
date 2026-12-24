@@ -1,0 +1,67 @@
+"""The work command gets its GitHub board from the merge door, never the adapter (issue #3583)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+import pytest
+
+import dev_org
+from dev_org import settings
+from dev_org.commands import work
+from dev_org.gateway.github import GitHubAdapter
+from dev_org.loop_wiring import merge_gateway
+
+WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
+NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
+
+#: The four places, each with the door function it now asks.
+DOOR_CALLS = {"merge_gateway.board_adapter": 3, "merge_gateway.merge_adapter": 1}
+
+
+def _door_calls(tree: ast.Module) -> list[str]:
+    """Every call in ``tree`` whose function is read as ``merge_gateway.<name>``."""
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+    names = (ast.unparse(node.func) for node in calls)
+    return [name for name in names if name.startswith("merge_gateway.")]
+
+
+def test_the_work_command_builds_no_github_adapter() -> None:
+    """AC1: the adapter is never imported or named; all four places ask the door."""
+    text = WORK.read_text(encoding="utf-8")
+    assert "GitHubAdapter" not in text
+    calls = _door_calls(ast.parse(text))
+    assert {name: calls.count(name) for name in DOOR_CALLS} == DOOR_CALLS
+    assert "from dev_org.loop_wiring import merge_gateway" in text
+
+
+def _without_app_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """No app id is set and the key file does not exist."""
+    monkeypatch.setattr(settings, "read_key", lambda _name: None)
+    monkeypatch.setattr(settings, "PEM_FILE", tmp_path / "missing.pem")
+
+
+def test_a_missing_app_key_is_treated_as_before(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """AC2: the groomer's board refuses, the other three still get an adapter."""
+    _without_app_key(monkeypatch, tmp_path)
+    with pytest.raises(RuntimeError, match="the GitHub App id or key is missing"):
+        vars(work)["_groom_board"]("owner/repo")
+    built = [
+        vars(work)["_pr_gateway"]("owner/repo"),
+        work.main_watch_gateway("owner/repo"),
+        merge_gateway.board_adapter("owner/repo"),
+    ]
+    assert all(isinstance(adapter, GitHubAdapter) for adapter in built)
+
+
+def test_the_work_command_board_row_is_marked_done() -> None:
+    """AC3: the design note's adapter row for the work command is done."""
+    cells = [
+        "`src/dev_org/commands/work.py`",
+        "71",
+        "gateway.github.GitHubAdapter",
+        "gateway (done, issue #3583)",
+    ]
+    row = "| " + " | ".join(cells) + " |"
+    assert row in NOTE.read_text(encoding="utf-8").splitlines()
