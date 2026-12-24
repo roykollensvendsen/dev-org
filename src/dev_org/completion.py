@@ -84,6 +84,7 @@ COMMAND_HELP: dict[str, str] = {
     "send": "send a low-level message to a session or role",
     "needs": "what waits on you, each item with the command that answers it",
     "modules": "the module graph: each module, the contracts it provides, each use",
+    "move": "move a function or class to another module and rewrite its imports",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "places": "where work runs: each place, lanes busy, spend against the cap",
     "quality": "code quality per module, layer and system, graded A to E",
@@ -473,6 +474,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print what needs you as one dev-org.view.v1 document", action="store_true"),
     ),
     "modules": (Option(("--json",), "print the module graph as one JSON document", action="store_true"),),
+    "move": (),
     "who": (
         _REPO,
         Option(("--json",), "print the modules as one dev-org.who.v1 document", action="store_true"),
