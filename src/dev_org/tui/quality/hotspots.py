@@ -2,7 +2,7 @@
 
 Pure functions, no widget, drawn as the approved demo
 ``docs/design/tui-demo/quality_demo.py`` draws its Hotspots view. The order
-is the cleanup groomer's own, ``quality_groom.hotspots``, so the owner sees
+is the cleanup groomer's own, ``quality_door.hotspots``, so the owner sees
 what dev-org cleans next and why. The work column is the one of the approved
 draft ``quality_draft.py``: who already works on each module (issue #3096).
 """
@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from rich.text import Text
 
-from dev_org.core.quality import groom as quality_groom
+from dev_org.core import quality_door as quality
 from dev_org.tui.quality import rows as quality_rows
 
 VIEW = "Hotspots"
@@ -95,7 +95,7 @@ def _then(module: str, dens: float, history: dict[str, Any]) -> Text:
     row = (history.get("modules") or {}).get(module)
     if not row or not row.get("lines"):
         return Text("new", style="dim", justify="right")
-    old = 1000 * quality_groom.finding_count(row) / int(row["lines"])
+    old = 1000 * quality.finding_count(row) / int(row["lines"])
     arrow, style = "=", "dim"
     if dens > old + SAME:
         arrow, style = "\N{UPWARDS ARROW}", "red"
@@ -109,7 +109,7 @@ def ranked(doc: dict[str, Any]) -> list[dict[str, Any]]:
     changes = {str(m["module"]): m.get("changes") for m in doc.get("modules", [])}
     counted = {name: int(n or 0) for name, n in changes.items()}
     unread = {} if "deliveries" in doc else dict.fromkeys(DELIVERY_COUNTS)
-    found = quality_groom.hotspots(doc, counted, doc.get("deliveries") or {})
+    found = quality.hotspots(doc, counted, doc.get("deliveries") or {})
     return [{**h, "changes": changes[h["module"]], **unread} for h in found]
 
 
