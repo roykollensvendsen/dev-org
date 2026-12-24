@@ -71,6 +71,18 @@ def _texts(issue: BoardIssue, issues: Iterable[BoardIssue]) -> tuple[str, ...]:
     return (issue.body, *(epic_body(number, issues) for number in epics))
 
 
+#: The reason the flow watch records when an idle spell's blocker waits on the owner (issue #3943).
+OWNER_DECISION = "owner-decision"
+
+
+def owner_decision(
+    issue: BoardIssue, issues: Iterable[BoardIssue], statuses: Mapping[str, str]
+) -> str | None:
+    """``owner-decision`` naming the records the issue or its epic waits on, or None (issue #3943)."""
+    waiting = waiting_records(_texts(issue, tuple(issues)), statuses)
+    return f"{OWNER_DECISION}: {', '.join(waiting)}" if waiting else None
+
+
 def to_hold(issues: Iterable[BoardIssue], statuses: Mapping[str, str]) -> list[tuple[BoardIssue, str]]:
     """The ``ready`` issues that name a record not yet accepted, each with its hold's reason."""
     board = tuple(issues)

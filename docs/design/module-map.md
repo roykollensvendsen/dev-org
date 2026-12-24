@@ -427,6 +427,7 @@ dev_org.core.board_loop
   -> dev_org.core.attempt_count [module]
   -> dev_org.core.board [module]
   -> dev_org.core.board_states [module]
+  -> dev_org.core.decision_hold [module]
   -> dev_org.core.delivery_error [module]
   -> dev_org.core.flow.ready_top_blocker [module]
   -> dev_org.core.flow.top_blocker [module]
@@ -489,6 +490,7 @@ dev_org.core.delivery
   -> dev_org.state [module]
 dev_org.core.flow
   -> dev_org.core.board [module]
+  -> dev_org.core.decision_hold [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.model_failures [module]
   -> dev_org.core.ready_pr_guard [module]

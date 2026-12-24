@@ -7,9 +7,11 @@ loops never share one. What the caller hands in stays in ``loop.py``.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
+from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.loop_cycle import SplitCadence
@@ -73,7 +75,10 @@ class RunState:
         self._idle = IdleWatch(
             top_blocker=top_blocker,
             # Why the flow watch will not mark that blocker ready, named on flow.idle (issue #3889).
-            no_relief=lambda top: no_relief_reason(top, self._last_peers),
+            # A blocker under a decision not yet accepted is named owner-decision (issue #3943).
+            no_relief=lambda top: no_relief_reason(
+                top, self._last_peers, read_statuses(Path.cwd() / "decisions")
+            ),
         )
         #: The last look's board when it picked nothing.
         self._empty_look: list[BoardIssue] | None = None

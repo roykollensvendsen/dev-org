@@ -7,8 +7,10 @@ so ``commands/work.py`` hands the loop a finished step.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
@@ -22,7 +24,6 @@ from dev_org.core.quality import measure as quality_measure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from dev_org.core.board import BoardIssue
 
@@ -80,7 +81,12 @@ def ready_blocker_watch(
         board().add_issue_label(external_id, READY_LABEL)
 
     return ReadyTopBlocker(
-        read=lambda: read_flow_records(trace, READY_EVENTS), issues=issues, mark=mark, emit=emit
+        read=lambda: read_flow_records(trace, READY_EVENTS),
+        issues=issues,
+        mark=mark,
+        emit=emit,
+        # A blocker under a decision the owner has not accepted is left alone (issue #3943).
+        decisions=lambda: read_statuses(Path.cwd() / "decisions"),
     )
 
 
