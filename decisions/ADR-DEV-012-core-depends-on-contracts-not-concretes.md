@@ -8,11 +8,11 @@ and `tests/test_architecture.py::test_the_module_graph_has_no_import_cycles`.
 
 Accepted. Decided by the project owner on 2026-11-29.
 
-[ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md), which is proposed,
-replaces one part of this record: that the core imports its contracts from the
+[ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md), accepted on
+2026-12-24, replaces one part of this record: that the core imports its contracts from the
 adapter layers (`agents.protocol`, `gateway.protocol`). There the core defines
-them, and adapters import them from the core. Until the owner accepts it, and
-for each contract that has not moved yet, that part stands as written.
+them, and adapters import them from the core. For each contract that has not
+moved yet, that part stands as written.
 
 The rest of this record is not replaced. The core never imports a concrete
 adapter, the caller chooses the adapter, and the module graph has no cycles.
