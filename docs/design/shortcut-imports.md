@@ -137,8 +137,8 @@ The loop's places on this machine, its disk guard and the lanes on ssh nodes.
 | `src/dev_org/commands/work.py` | 85 | runtime.capacity.machine_places | machines (done, issue #3502) |
 | `src/dev_org/commands/work.py` | 85 | runtime.capacity.with_draining | machines (done, issue #3502) |
 | `src/dev_org/commands/work.py` | 86 | runtime.disk_guard.disk_guard | machines (done, issue #3502) |
-| `src/dev_org/commands/node_work.py` | 15 | agents.ssh_lanes.NodeLanes | agents |
-| `src/dev_org/commands/node_work.py` | 16 | agents.ssh_node.ssh_nodes | agents |
+| `src/dev_org/commands/node_work.py` | 15 | agents.ssh_lanes.NodeLanes | agents (done, issue #3532) |
+| `src/dev_org/commands/node_work.py` | 16 | agents.ssh_node.ssh_nodes | agents (done, issue #3532) |
 
 ### 8. Rented rooms
 
@@ -182,7 +182,7 @@ The machines rows of areas 7 and 8 went another way (issue #3502). Their
 criteria asked for a door in the core that imports no adapter, so
 `src/dev_org/core/machines_door.py` holds the contracts and
 `src/dev_org/machines_choice.py` picks the adapters. The two
-`src/dev_org/commands/node_work.py` rows are still open.
+`src/dev_org/commands/node_work.py` rows went the same way (issue #3532).
 
 Why this order:
 
