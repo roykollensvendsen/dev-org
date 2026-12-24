@@ -12,7 +12,7 @@ from tests.test_board_loop import issue as board_issue
 from dev_org.agents import ssh_node
 from dev_org.agents.ssh_lanes import NodeLanes
 from dev_org.agents.ssh_node import SshNode, SshNodeError
-from dev_org.commands import node_work
+from dev_org.commands import node_work_wiring
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery.messages import delivery_trailers, node_trailers
 
@@ -126,7 +126,7 @@ def test_the_loop_runs_a_delivery_through_a_fake_ssh_node(
     events: list[tuple[str, dict[str, object]]] = []
     settings_file = tmp_path / "config.toml"
     settings_file.write_text(f'[nodes.home]\nkind = "ssh"\nhost = "home"\nlanes = 1\ncheckout = "{home}"\n')
-    lanes, width = node_work.with_nodes(
+    lanes, width = node_work_wiring.with_nodes(
         lambda _issue: "local",
         local_lanes=0,
         on_event=lambda kind, payload: events.append((kind, payload)),
