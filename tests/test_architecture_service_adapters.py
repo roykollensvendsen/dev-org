@@ -30,14 +30,11 @@ ALLOWED: tuple[str, ...] = (
     "dev_org.agents.session_history",
     "dev_org.agents.session_steer",
     "dev_org.agents.session_store",
-    "dev_org.gateway.board_dir",
     "dev_org.gateway.board_read.expert_reads",
     "dev_org.gateway.board_read.reads",
     "dev_org.gateway.clock",
     "dev_org.gateway.dependency_reads",
-    "dev_org.gateway.engine_script",
     "dev_org.gateway.github",
-    "dev_org.gateway.github_dir",
     "dev_org.gateway.service",
 )
 
