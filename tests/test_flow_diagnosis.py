@@ -241,7 +241,7 @@ PINNED_FINDINGS = [
         (),
         ("PR #1597",),
         110,
-        "PR #1597 stalled on green not armed",
+        "PR #1597 (110 min) stalled on green not armed",
         {"rule": "green-not-armed", "stalled_minutes": {"PR #1597": 110}},
     ),
     (
@@ -249,7 +249,7 @@ PINNED_FINDINGS = [
         (),
         ("PR #1187",),
         110,
-        'PR #1187 stalled on skipped again: PR #1187 "a PR the operator holds back; protected"',
+        'PR #1187 (110 min) stalled on skipped again: PR #1187 "a PR the operator holds back; protected"',
         {
             "rule": "skipped-again",
             "stalled_minutes": {"PR #1187": 110},
@@ -488,6 +488,18 @@ def test_each_stall_rule_gives_one_finding_with_its_pr_and_minutes() -> None:
     assert conflict.evidence == {"rule": "conflict-left", "stalled_minutes": {"PR #1187": 100}}  # type: ignore[attr-defined]
     assert red.evidence == {"rule": "red-ready-pr", "stalled_minutes": {"PR #1573": 200}}  # type: ignore[attr-defined]
     assert red.minutes == 200  # type: ignore[attr-defined]
+
+
+def test_each_stall_finding_says_its_rule_its_subject_and_its_age() -> None:
+    """Issue #3608: a merge-side finding's own words name the rule, the PR or issue, and its age."""
+    records = [
+        _stalled("conflict-left", "PR #1187", SINCE + timedelta(minutes=30), 10),
+        _stalled("lane-on-closed-issue", "issue #1583", SINCE + timedelta(minutes=100), 0),
+    ]
+    found = _kinds(records)
+    assert found["merge-conflict-left"].summary == "PR #1187 (100 min) stalled on conflict left"  # type: ignore[attr-defined]
+    lane = found["merge-lane-on-closed-issue"]
+    assert lane.summary == "issue #1583 (20 min) stalled on lane on closed issue"  # type: ignore[attr-defined]
 
 
 def test_replayed_eighteenth_names_the_conflict_and_the_red_pr_beside_the_engine() -> None:

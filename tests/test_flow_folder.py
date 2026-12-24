@@ -43,7 +43,7 @@ BEFORE_THE_MOVE = [
 PRINTED_BEFORE_THE_MOVE = [
     "ends: 1 draft",
     (
-        "merge-skipped-again: PR #1187, PR #1597 stalled on skipped again: "
+        "merge-skipped-again: PR #1187 (54 min), PR #1597 (54 min) stalled on skipped again: "
         'PR #1187 "merge conflict with main"; '
         'PR #1597 "green, waits behind the queue head" (issues -; 0 attempts; 108 min lost)'
     ),
