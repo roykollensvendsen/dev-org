@@ -143,17 +143,18 @@ The loop's places on this machine, its disk guard and the lanes on ssh nodes.
 ### 8. Rented rooms
 
 The sandbox command runs one job in a rented machine and checks the spend.
+Its door is `src/dev_org/attempts/sandbox_job.py` (issue #3558).
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/sandbox.py` | 14 | providers.job_request.JobRequest | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.JobResult | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.new_key | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.resolve_commit | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.run_job | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.GO_SWITCH | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendGuard | machines (done, issue #3502) |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendRefused | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 14 | providers.job_request.JobRequest | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.JobResult | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.new_key | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.resolve_commit | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.run_job | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.GO_SWITCH | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendGuard | machines (done, issues #3502 and #3558) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendRefused | machines (done, issues #3502 and #3558) |
 
 Totals: 1 + 15 + 17 + 2 + 6 + 5 + 7 + 8 = 61.
 
@@ -182,7 +183,9 @@ The machines rows of areas 7 and 8 went another way (issue #3502). Their
 criteria asked for a door in the core that imports no adapter, so
 `src/dev_org/core/machines_door.py` holds the contracts and
 `src/dev_org/machines_choice.py` picks the adapters. The two
-`src/dev_org/commands/node_work.py` rows went the same way (issue #3532).
+`src/dev_org/commands/node_work.py` rows went the same way (issue #3532). The sandbox
+command later got its own door in the attempts folder (issue #3558); it still
+takes the switch, the refusal and the result from the core's contracts.
 
 Why this order:
 
