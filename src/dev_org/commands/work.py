@@ -476,7 +476,7 @@ def _build_loop(
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
         select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
-        on_event=on_event,
+        on_event=flow_lessons.idle_lesson_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=loop_merge_pass.reconcile_hook(args.repo, service._durable_store(read_only=True)),
         check_checkout=checkout_staleness.checkout_staleness,
