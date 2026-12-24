@@ -22,10 +22,10 @@ import pytest
 from dev_org.agents.acp import adapter as adapter_module
 from dev_org.agents.acp import process, subjects
 from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.agents.protocol import EngineError, SessionUsage
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.report_shape import REPORT_REMINDER
 from dev_org.agents.retry_count import RetryCount
+from dev_org.core.adapter_contracts.engine import EngineError, SessionUsage
 from dev_org.state.models import Attempt, Task
 
 
