@@ -83,6 +83,7 @@ from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.loop_wiring.flow_watch import rework_relief
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -600,6 +601,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
         # A ready PR's conflict at one head is tried once per process (issue #1770).
         conflicts_tried=ready_pr_guard.CONFLICTS_TRIED,
     )
+    loop.rework_relief = rework_relief()  # a split pending never holds a rework (issue #3620)
     # An issue whose branch adds nothing to main stops being picked (issue #1801).
     app_id = int(settings.read_key("GITHUB_APP_ID") or 0)
     loop.already_on_main = already_on_main(

@@ -290,6 +290,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
 
     idle_groom: Propose | None = None  # the idle lane's groom step (issue #1224), set by the caller
     review_retry: ReviewRetry | None = None  # retry a PR sent back with a review (issue #1236)
+    rework_relief: Callable[..., list[BoardIssue]] | None = None  # a split never holds a rework (issue #3620)
     already_on_main: AlreadyOnMain | None = None  # stop an issue whose work is on main (issue #1801)
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
