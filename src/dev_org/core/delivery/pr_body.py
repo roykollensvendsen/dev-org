@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from dev_org.core import issue_line
 from dev_org.core.checks_handback import NARROWED
 from dev_org.core.delivery import late_checks
+from dev_org.core.delivery.closing_report import closing_part
 from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
@@ -63,6 +64,7 @@ class PrFacts:
     verified_head: str
     outcome: AttemptOutcome
     issue_body: str = ""
+    closing: str = ""  # the engine's last message, carried as its closing report (issue #3760)
 
 
 class PrBodyMixin:
@@ -314,6 +316,7 @@ class PrBodyMixin:
         ]
         parts.extend(self._intent_part(report=report, title=title))
         parts.extend(self._changed_part(report=report, touched=self._changed_paths(branch)))
+        parts.extend(closing_part(facts.closing))  # the engine's measured result (issue #3760)
         parts.extend(self._criteria_part(outcome))
         parts.extend(self._reviewer_part(report=report, outcome=outcome, external_id=external_id))
         parts.extend(["## How it was checked", _checked_text(verification, verified_head), ""])
