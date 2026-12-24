@@ -9,6 +9,7 @@ drifting back to the old address.
 from __future__ import annotations
 
 import ast
+import importlib
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,23 @@ def test_the_engine_tests_import_the_contract_from_the_core(name: str) -> None:
     modules = _imported_from(TESTS_DIR / name)
     assert OLD_ADDRESS not in modules
     assert modules.intersection(CORE_ADDRESSES)
+
+
+def _core_names(path: Path) -> set[tuple[str, str]]:
+    """Each ``(module, name)`` that ``path`` imports from a core address."""
+    found: set[tuple[str, str]] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom) and node.module in CORE_ADDRESSES:
+            found.update((node.module, alias.name) for alias in node.names)
+    return found
+
+
+@pytest.mark.parametrize("name", ENGINE_TESTS)
+def test_the_engine_tests_check_the_same_contract_as_before(name: str) -> None:
+    old = importlib.import_module(OLD_ADDRESS)
+    for module, attr in _core_names(TESTS_DIR / name):
+        core = getattr(importlib.import_module(module), attr)
+        assert getattr(old, attr) is core, f"{name}: {attr}"
 
 
 @pytest.mark.parametrize("name", ENGINE_TESTS)
