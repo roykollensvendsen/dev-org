@@ -13,6 +13,7 @@ from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.flow.relief_hold import RELIEF_HOLD_EVENTS, ReliefHold
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality_measure
@@ -57,6 +58,31 @@ def split_lift_watch(
     )
 
 
+class HoldBoard(Protocol):
+    """The board surface holding an issue needs: one comment and one label (issue #3855)."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+
+def relief_hold_watch(
+    trace: Path, board: Callable[[], HoldBoard], emit: Callable[[str, dict[str, object]], None]
+) -> ReliefHold:
+    """The flow watch's hold of an idle spell's top blocker that keeps failing the same way."""
+
+    def hold(external_id: str, comment: str) -> None:
+        opened = board()
+        opened.add_issue_comment(external_id, comment)
+        opened.add_issue_label(external_id, HOLD_LABEL)
+
+    return ReliefHold(read=lambda: read_flow_records(trace, RELIEF_HOLD_EVENTS), hold=hold, emit=emit)
+
+
 def _merge_moments(trace: Path) -> list[datetime]:
     moments = (moment(r.get("occurred_at")) for r in read_flow_records(trace, ("pr.merged",)))
     return [m for m in moments if m is not None]
@@ -77,4 +103,11 @@ def stale_quality_watch(
     )
 
 
-__all__ = ["rework_relief", "split_lift_watch", "stale_quality_watch"]
+__all__ = [
+    "HoldBoard",
+    "LiftBoard",
+    "relief_hold_watch",
+    "rework_relief",
+    "split_lift_watch",
+    "stale_quality_watch",
+]
