@@ -25,11 +25,11 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
   request, for `dev-org diagnose`. It finds nothing itself.
 - `response.py`: files a lesson issue per kind of finding, comments on the open
   one, or starts an investigation when the fall is not explained.
-- `events.py`: the totals `dev-org flow` prints, read from the event log: queue,
-  lead time, check time, conflicts and stuck work.
+- `idle_lesson.py`: one lesson issue per idle spell no relief rule explained.
+- `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
-- `pace.py`: issues started, merges, lead time and load per hour, and the work in
-  progress Little's law implies from them, beside the lanes that ran.
+- `pace.py`: issues started, merges, lead time, load and lanes per hour, and the
+  work in progress Little's law implies.
 - `unrecorded.py`: finds pull requests that ended with no record of it, by the
   first merge pass that no longer names them.
 
