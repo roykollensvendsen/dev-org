@@ -2,12 +2,13 @@
 
 A command may not import the machines layer, the runtime and the providers
 (epic #3322). It asks for what it needs through the contracts here:
-``LoopMachine``, ``RentedRooms``, ``Machine`` with ``Lanes`` for the other
-machines the loop fills (issue #3532), and ``RemoteMachine`` for one reached by
-SSH (issue #3573). The core knows only what they offer; the caller hands in the
-adapter that fulfils them (ADR-DEV-012), which ``dev_org.machines_choice``
-picks. The plain values of a rented job live here too, in the core's common
-part, so the providers read them without importing upward.
+``LoopMachine``, ``RentedRooms``, and ``Machine`` with ``Lanes`` for the other
+machines the loop fills (issue #3532). The machine ``dev-org deploy`` sets up
+has its own contract, ``dev_org.core.adapter_contracts.host``. The core knows
+only what they offer; the caller hands in the adapter that fulfils them
+(ADR-DEV-012), which ``dev_org.machines_choice`` picks. The plain values of a
+rented job live here too, in the core's common part, so the providers read
+them without importing upward.
 """
 
 from __future__ import annotations
@@ -175,35 +176,4 @@ class BuildLanes[M: Machine, I](Protocol):
         on_event: Callable[[str, dict[str, object]], None],
     ) -> Lanes[I]:
         """The lanes, filling this machine's own first."""
-        ...
-
-
-class RemoteRan(Protocol):
-    """What one command on another machine returned."""
-
-    @property
-    def code(self) -> int:
-        """The exit code; 0 when it went well."""
-        ...
-
-    @property
-    def out(self) -> str:
-        """What the command printed."""
-        ...
-
-
-class RemoteMachine(Protocol):
-    """What ``dev-org deploy`` asks of the machine it sets a hub up on (issue #3573)."""
-
-    @property
-    def host(self) -> str:
-        """The name the machine is reached by."""
-        ...
-
-    def script(self, text: str) -> RemoteRan:
-        """Run ``text`` as a shell script there, stopping at its first failure."""
-        ...
-
-    def copy(self, local: Path, remote: str) -> RemoteRan:
-        """Copy one local file to ``remote``, a path below the home folder there, for its owner only."""
         ...

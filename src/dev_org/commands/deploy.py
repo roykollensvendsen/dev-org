@@ -6,8 +6,8 @@ its own folders and config under ``~/dev-org-hub/<name>``, copies the GitHub
 App key, and starts ``dev-org work --loop`` as a user service, so the loop
 starts again by itself after the machine restarts. On a host that already
 has the hub it runs ``dev-org upgrade`` there instead, and leaves the config
-and the trace as they are. The host itself comes from the core's machines
-door (:mod:`dev_org.core.machines_door`); how it is reached is not known here.
+and the trace as they are. What it asks of the host is the core's contract
+(:mod:`dev_org.core.adapter_contracts.host`); how it is reached is not known here.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ import shlex
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.machines_choice import remote_machine
+from dev_org.host_choice import remote_machine
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.core.machines_door import RemoteMachine, RemoteRan
+    from dev_org.core.adapter_contracts.host import RemoteMachine, RemoteRan
 
 #: The key file's name in a hub's config folder, as dev_org.settings names it.
 KEY_FILE_NAME = "dev-org-app.pem"
