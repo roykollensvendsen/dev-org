@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import Unit
+from dev_org.core.adapter_contracts.language import Unit
 
 if TYPE_CHECKING:
     from pathlib import Path

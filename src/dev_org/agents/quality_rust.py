@@ -1,7 +1,7 @@
 """The Rust language adapter of the quality measure (issue #3209, epic #3152).
 
 It reads each ``.rs`` file as text into the neutral facts of
-:mod:`dev_org.agents.protocol`: the file's lines, every ``fn`` with its
+:mod:`dev_org.core.adapter_contracts.language`: the file's lines, every ``fn`` with its
 length, body length, complexity and arguments as
 :mod:`dev_org.agents.quality_rust_functions` reads them (issue #3154), every ``struct``, ``enum``
 and ``trait`` (a trait counted as abstract), and the imports that stay inside
@@ -15,9 +15,9 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import ClassFacts, FileFacts
 from dev_org.agents.quality_rust_functions import read_functions
 from dev_org.agents.quality_rust_imports import module_path, rust_imports
+from dev_org.core.adapter_contracts.language import ClassFacts, FileFacts
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from dev_org.agents.protocol import FunctionFacts
+from dev_org.core.adapter_contracts.language import FunctionFacts
 
 _OPENER = re.compile(r"//|/\*|(?<!\w)b?r#*\"|(?<!\w)b?\"|\"|'")
 _STRING_REST = re.compile(r'(?:\\.|[^"\\])*"', re.DOTALL)
