@@ -18,7 +18,7 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, settings, workspace_wiring
+from dev_org import board_wiring, delivery_work_wiring, settings, workspace_wiring
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.delivery import live_engine_session_from_trace
 from dev_org.core.limits import LimitsError
@@ -194,7 +194,7 @@ def _start_once_default(args: argparse.Namespace, service: types.ModuleType) -> 
         deliver=deliver,
         on_event=service._merge_pass.loop_event_sink(),  # noqa: SLF001 - the service's merge pass
         max_concurrent=concurrent,
-        measure_delivery=service._delivery_work_measure(args.repo),  # noqa: SLF001 - the service's measure
+        measure_delivery=delivery_work_wiring.delivery_work_measure(args.repo),
     )
     chosen = loop.run_once()
     if chosen is None:

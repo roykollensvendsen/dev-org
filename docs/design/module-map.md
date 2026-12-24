@@ -627,6 +627,7 @@ dev_org.loop_control
   -> dev_org.core.hub_checks [module]
   -> dev_org.core.limits [module]
   -> dev_org.core.loop_lock [module]
+  -> dev_org.delivery_work_wiring [module]
   -> dev_org.gateway [folder-seams@1]
   -> dev_org.hub_facts [module]
   -> dev_org.runtime [module]

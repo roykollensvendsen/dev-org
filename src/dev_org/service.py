@@ -47,7 +47,6 @@ from dev_org.core.board import (
 from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
-from dev_org.core.branches import branch_for_pick
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
@@ -63,10 +62,6 @@ from dev_org.core.delivery import (
 from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
-from dev_org.core.log import (
-    DeliveryWork,
-    measure_delivery_work,
-)
 from dev_org.core.message_channel import MessageChannel, MessageEvents
 from dev_org.core.queue_insight import DelayRecords, QueueInsight
 from dev_org.core.session_registry import SessionRegistry
@@ -391,48 +386,6 @@ def _work_dry_run(repo: str) -> int:
             print(f"  #{issue.external_id}: " + "; ".join(reasons))  # noqa: T201
     print("dev-org work: dry run, no PR opened.")  # noqa: T201
     return 0
-
-
-def _delivery_work_measure(
-    repo: str,
-) -> Callable[[Any], object | None]:
-    """A per-delivery work measurement wired into the loop (t-GH-501).
-
-    Returns a callable the ``BoardLoop`` asks once, right after a delivery
-    returns, for how much work the resulting PR did: distinct commits and the
-    diff size, read from GitHub through the existing gateway. The loop only
-    knows the callable (ADR-DEV-012); this seam picks the concrete gateway,
-    resolves the delivery's branch from the issue, and reads the open PR by
-    it. The best-effort rule is the core contract ``measure_delivery_work``
-    (the ``#501`` pattern, A28): an unreadable board, a missing PR, or a
-    failed gateway call yields unknown work, never a failure, so measurement
-    never stops or slows a delivery.
-
-    The PR is found by branch because at the moment the loop measures it is
-    open (a delivered attempt opens one), so its diff and commit count are
-    what the attempt produced; ``external_id`` names the issue and the branch
-    carries its number and slug.
-    """
-
-    def measure(issue: object) -> object | None:
-        app_id = settings.read_key("GITHUB_APP_ID")
-        if not app_id or not settings.PEM_FILE.exists():
-            return None
-
-        def reader(_: object) -> DeliveryWork:
-            # The concrete gateway is composed here (ADR-DEV-012); the core
-            # measure owns the best-effort contract around the call.
-            adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-            branch = branch_for_pick(issue)
-            pr = adapter.find_pr(branch=branch)
-            if pr is None:
-                return DeliveryWork()
-            return DeliveryWork.from_dict(adapter.pr_work(pr=pr))
-
-        measured = measure_delivery_work(reader, "question")
-        return measured.to_dict()
-
-    return measure
 
 
 #: How much of the trace's end is read for the checks' last measured time: the

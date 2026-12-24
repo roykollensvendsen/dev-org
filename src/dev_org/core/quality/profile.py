@@ -84,6 +84,8 @@ _CLEAN_MEMBERS = {
     "scenario_wiring": "service",
     # Builds the board and pull request adapters the reading commands use (issue #3685).
     "board_wiring": "service",
+    # Builds the per-delivery work measure the board loop asks (issue #3884).
+    "delivery_work_wiring": "service",
     # Builds the folder adapters and scripted engine of one seamed look (issue #3823).
     "look_wiring": "service",
     "commands": "commands",
