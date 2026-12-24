@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import board_wiring, service
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow_door import DROPPED, FlowResponse, IdleLesson, LessonBoard
 from dev_org.core.issue_diagnosis import IssueDiagnosis
@@ -133,7 +133,7 @@ def diagnosing_deliver[T](
     return run
 
 
-def _adapter(repo: str) -> service.GitHubAdapter:
+def _adapter(repo: str) -> board_wiring.GitHubAdapter:
     adapter = merge_gateway.merge_adapter(repo)
     if adapter is None:
         msg = "the GitHub App id or key is missing"
