@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import look_wiring, service
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.core.quality.profile import CLEAN
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
 from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
 from dev_org.gateway.github_dir import GitHubDirAdapter, GitHubDirError
@@ -46,6 +47,14 @@ def test_the_service_imports_no_folder_adapter() -> None:
     assert "dev_org.look_wiring" in imported
     # The wiring is where the three folder adapters are chosen now.
     assert set(FOLDER_ADAPTERS) <= _imported_modules(SRC / "look_wiring.py")
+
+
+def test_the_wiring_is_a_service_module_importing_no_higher_layer() -> None:
+    assert CLEAN.layer_of("look_wiring") == "service"
+    allowed = {"service", *CLEAN.paths["service"]}
+    inner = {name.removeprefix("dev_org.") for name in _imported_modules(SRC / "look_wiring.py")}
+    layers = {CLEAN.layer_of(name) for name in inner if name != "dev_org"}
+    assert layers - allowed == set()
 
 
 def test_the_wiring_builds_the_folder_seams(tmp_path: pathlib.Path) -> None:
