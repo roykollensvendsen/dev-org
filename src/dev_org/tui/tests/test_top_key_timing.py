@@ -12,7 +12,7 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from textual.widgets import DataTable, TabbedContent
+from textual.widgets import DataTable, Static, TabbedContent
 
 from dev_org.tui import screens, widgets
 from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS, _app
@@ -143,3 +143,27 @@ def test_a_tab_rebuilds_no_rows_and_keeps_rows_and_cursor_as_a_refresh_draws_the
                 builds.clear()
 
     asyncio.run(run())
+
+
+def test_the_command_line_under_a_project_screen_names_the_open_tabs_command(
+    tmp_path: pathlib.Path,
+) -> None:
+    app = _app(tmp_path)
+    shown: dict[str, str] = {}
+
+    async def run() -> None:
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            screen = _open_project(app)
+            for tab in TABS:
+                await pilot.press("tab")
+                await pilot.pause()
+                shown[tab] = str(screen.query_one("#cmd", Static).content)
+            shown["project"] = screen.project
+
+    asyncio.run(run())
+    project = shown.pop("project")
+    wrong = {t: s for t, s in shown.items() if screens.ProjectScreen.CMDS[t].format(p=project) not in s}
+    assert not wrong, wrong
