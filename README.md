@@ -29,6 +29,27 @@ uv run dev-org work --dry-run
 pinned dependencies into `.venv`. A real delivery needs GitHub App
 credentials and an engine key; `dev-org doctor` names what is missing.
 
+## Architecture: core in the middle
+
+![Core in the middle: interfaces call the core's small front doors, adapters fit
+the contracts the core defines, and everyone may use the foundation.](docs/design/core-in-the-middle.svg)
+
+The core holds the rules of dev-org, and every arrow points inwards or down:
+
+- **Calls:** the interfaces (commands, the terminal view, voice and the API)
+  call the core through one small front door per area, and never reach an
+  adapter themselves.
+- **Fits:** the adapters (the coding agents, the GitHub gateway and the rented
+  machines) fit contracts the core defines, so the core never knows how one
+  works.
+- **Foundation:** everyone may use the foundation (core-common, policy,
+  support and state), and the foundation uses none of the layers above it.
+
+`tests/test_architecture.py` fails when the core or the service imports an
+adapter layer, so the drawing cannot go stale. The service still imports the
+few adapter modules listed in `tests/test_architecture_service_adapters.py`,
+and that list only shrinks (epic #3322).
+
 ## Development
 
 dev-org runs on Python 3.14 with Pydantic 2 for its contracts. It keeps its
