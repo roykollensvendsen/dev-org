@@ -119,6 +119,17 @@ def _run(name: str, end: str) -> dict[str, object]:
     }
 
 
+class CredentialTouchedError(AssertionError):
+    """A stall test reached the app's key or its token; the call it made needs a stand-in.
+
+    An assertion, not a runtime error, so the adapter's own ``except RuntimeError``
+    around a repair cannot swallow it (issue #3703).
+    """
+
+    def __init__(self, what: str) -> None:
+        super().__init__(f"a stall test reached the GitHub app's {what}; give that call a stand-in")
+
+
 class Adapter(GitHubAdapter):
     """The real adapter over the stand-in GitHub, keeping the issues it files."""
 
@@ -126,6 +137,18 @@ class Adapter(GitHubAdapter):
         super().__init__(app_id=1, private_key_path=key, repo="owner/repo")
         self.hub = hub
         self.filed: list[BoardIssue] = []
+        #: Each time the adapter reached for a credential; a stall test must leave it empty.
+        self.touched: list[str] = []
+
+    def _key(self) -> str:
+        """Refuse the app's private key: a stall test never signs anything (issue #3703)."""
+        self.touched.append("key")
+        raise CredentialTouchedError(self.touched[-1])
+
+    def installation_token(self) -> str:
+        """Refuse to mint a token: a call that needs one has no stand-in yet (issue #3703)."""
+        self.touched.append("token")
+        raise CredentialTouchedError(self.touched[-1])
 
     def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:
         del body

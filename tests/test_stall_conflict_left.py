@@ -23,7 +23,7 @@ from dev_org.core.stall.watch import CONFLICT_LEFT_LIMIT as LIMIT
 from dev_org.follow import needs
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
 
 RULE = "conflict-left"
 
@@ -44,14 +44,20 @@ class ConflictHub(shared.Hub):
 
 
 @pytest.fixture
-def conflicted(loop: shared.Loop, monkeypatch: pytest.MonkeyPatch) -> shared.Loop:
+def conflicted(loop: shared.Loop, monkeypatch: pytest.MonkeyPatch) -> Iterator[shared.Loop]:
     """The merge pass over a GitHub whose one pull request conflicts with main.
 
-    The trial rebase that finds the conflicting lines clones the repository, so its answer is a stand-in.
+    The repair and the trial rebase that finds the conflicting lines both clone
+    the repository with the app's token, so their answers are stand-ins: the
+    repair fails, as it does for hand-written code. Issue #3703: PR #3657 gave
+    the adapter its own repair, and every test here then signed a token with a
+    fake key. No test may reach the key or a token.
     """
     loop.hub = loop.adapter.hub = ConflictHub()
+    monkeypatch.setattr(loop.adapter, "resolve_conflict", lambda **_pr: False, raising=False)
     monkeypatch.setattr(loop.adapter, "conflict_hunks", lambda *, pr: [f"src/a.py @@ PR #{pr}"])
-    return loop
+    yield loop
+    assert loop.adapter.touched == []
 
 
 def _written(loop: shared.Loop, event: str) -> list[Mapping[str, object]]:
@@ -62,6 +68,35 @@ def _written(loop: shared.Loop, event: str) -> list[Mapping[str, object]]:
 def _ages(loop: shared.Loop) -> list[int]:
     """How long each named conflict had lasted, in minutes."""
     return [int(str(facts["age_seconds"])) // 60 for facts in _written(loop, "flow.stalled")]
+
+
+def test_issue_3703_a_repair_that_clones_reaches_for_the_app_token(
+    loop: shared.Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cause: a conflict repair clones from a remote that carries a freshly minted app token.
+
+    PR #3657 gave the adapter that repair, and every test here then signed a
+    token with the fixture's fake key and failed on it. Main's own repair of
+    generated files clones the same way; now the adapter refuses either.
+    """
+    loop.hub = loop.adapter.hub = ConflictHub()
+
+    def clone_and_repair(*, pr: str) -> bool:
+        branch = "devorg/7-change"
+        return bool(loop.adapter.regenerate_conflict_pr(pr=pr, branch=branch, paths=(), commands=()))
+
+    monkeypatch.setattr(loop.adapter, "resolve_conflict", clone_and_repair, raising=False)
+    with pytest.raises(shared.CredentialTouchedError):
+        loop.at(0)
+    assert loop.adapter.touched == ["token"]
+
+
+def test_the_conflict_passes_reach_the_conflict_step_without_a_credential(conflicted: shared.Loop) -> None:
+    """The guard: the conflict goes through the repair and back to its engine, yet no key or token is read."""
+    for minutes in (0, 30, 121, 240):
+        conflicted.at(minutes)
+    assert "merge.conflict_returned" in [name for name, _facts in conflicted.events]
+    assert conflicted.adapter.touched == []
 
 
 def test_a_conflict_left_past_the_limit_is_named_once(conflicted: shared.Loop) -> None:
