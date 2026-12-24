@@ -128,6 +128,8 @@ _CLEAN_MEMBERS = {
         # with the slice grammar (issue #3370).
         "view_demo",
         "demo_marks",
+        # Where a new wiring file may stand, read by the slice grammar (issue #3766).
+        "wiring_place",
         # The expert line limit the board's readiness reads (issue #2525).
         "expert_room",
         "verdicts",
