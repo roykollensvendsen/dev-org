@@ -33,6 +33,11 @@ if TYPE_CHECKING:
     import pathlib
 
 
+def _the_checkout_lies_elsewhere(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> None:
+    """Keep a stand-in folder out of the suite's checkout, where a delivery's TMPDIR lies (issue #3437)."""
+    monkeypatch.setattr(conftest, "_SUITE_DIR", os.path.realpath(tmp_path / "checkout"))
+
+
 def _is_operator_path(path: pathlib.Path) -> bool:
     return conftest.in_operator_folder(path)
 
@@ -64,6 +69,7 @@ def test_a_write_into_an_operator_folder_is_refused_and_recorded(
     A stand-in folder plays the operator's here, so the proof never touches
     the real one.
     """
+    _the_checkout_lies_elsewhere(monkeypatch, tmp_path)
     stand_in = tmp_path / "operator-state"
     stand_in.mkdir()
     monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (os.path.realpath(stand_in),))
@@ -116,6 +122,7 @@ def test_a_delivery_scratch_inside_the_state_folder_is_the_suites_own(
     refused that folder and every delivery's check failed at start. The rest
     of the state folder, such as the loop's stop marker, still refuses.
     """
+    _the_checkout_lies_elsewhere(monkeypatch, tmp_path)
     state = tmp_path / "operator-state"
     scratch = state / "work" / "scratch" / "attempt-checks"
     scratch.mkdir(parents=True)
@@ -146,6 +153,7 @@ def test_a_read_of_an_operator_file_is_recorded(
     they move (so the read is recorded). A stand-in folder plays the
     operator's here, so the proof never touches the real one.
     """
+    _the_checkout_lies_elsewhere(monkeypatch, tmp_path)
     settings = _write_a_settings_file(tmp_path / "operator-config")
     monkeypatch.setattr(conftest, "OPERATOR_FOLDERS", (os.path.realpath(settings.parent),))
     assert settings.read_text(encoding="utf-8") == "merge = true\n"
