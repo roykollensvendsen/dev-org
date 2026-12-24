@@ -5,22 +5,26 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.providers.job_request import JobRequest
-from dev_org.providers.jobs import JobResult, new_key, resolve_commit, run_job
-from dev_org.providers.spend import GO_SWITCH, SpendGuard, SpendRefused
+from dev_org.attempts.sandbox_job import (
+    GO_SWITCH,
+    JobResult,
+    RoomJob,
+    SpendRefused,
+    resolve_commit,
+    run_one_job,
+)
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from decimal import Decimal
 
-    from dev_org.providers.sandbox_io import SandboxIO
+    from dev_org.attempts.sandbox_job import SandboxIO
 
 #: The first job a room runs: the test suite, with a report to bring home.
 #: The room's network is closed, so the image must already hold the
@@ -81,11 +85,11 @@ def sandbox(args: argparse.Namespace) -> int:
     backend = PROVIDERS[provider]
     journal = None
     try:
-        job = _read_job(args)
+        job = _read_job(args, provider=provider, backend=backend)
         # The same journal factory `deliver` uses: PostgreSQL on a hub with
-        # credentials, else the in-memory twin, which SpendGuard refuses.
+        # credentials, else the in-memory twin, which the spending guard refuses.
         journal = service._durable_operation_journal()
-        outcome = _run(job, provider=provider, backend=backend, guard=SpendGuard(journal))
+        outcome = run_one_job(job, sandbox=backend.open(), journal=journal)
     except Exception as error:  # noqa: BLE001 - a broken run is reported plainly, not as a traceback
         print(_failure(error))  # noqa: T201
         return 1
@@ -95,23 +99,17 @@ def sandbox(args: argparse.Namespace) -> int:
     return _exit_code(outcome)
 
 
-@dataclass(frozen=True)
-class _Job:
-    """What the options ask for, with a default for each one not given."""
+def _read_job(args: argparse.Namespace, *, provider: str, backend: SandboxBackend) -> RoomJob:
+    """The job the options describe at ``provider``, or ``ValueError`` for a value that cannot be used.
 
-    repo: Path
-    commit: str
-    argv: list[str]
-    results: list[str]
-    results_dir: Path | None
-    lifetime_s: int
-    timeout_s: int
-
-
-def _read_job(args: argparse.Namespace) -> _Job:
-    """The job the options describe, or ``ValueError`` for a value that cannot be used."""
+    Each option not given takes its default.
+    """
     repo = _working_tree()
-    return _Job(
+    return RoomJob(
+        provider=provider,
+        rate_usd_per_hour=backend.rate_usd_per_hour,
+        image=backend.image,
+        size=backend.size,
         repo=repo,
         commit=resolve_commit(repo, args.commit or "HEAD"),
         argv=shlex.split(args.job_command or DEFAULT_COMMAND),
@@ -125,25 +123,6 @@ def _read_job(args: argparse.Namespace) -> _Job:
 def _names(listed: str) -> list[str]:
     """The names in a comma-separated list, without blanks."""
     return [name.strip() for name in listed.split(",") if name.strip()]
-
-
-def _run(job: _Job, *, provider: str, backend: SandboxBackend, guard: SpendGuard) -> JobResult:
-    """Run ``job`` in one new room at ``provider``, once ``guard`` lets it spend."""
-    request = JobRequest(
-        backend=provider,
-        rate_usd_per_hour=backend.rate_usd_per_hour,
-        repo=job.repo,
-        commit=job.commit,
-        argv=job.argv,
-        results=job.results,
-        results_dir=job.results_dir,
-        key=new_key(job.commit, uuid.uuid4().hex[:8]),
-        image=backend.image,
-        size=backend.size,
-        lifetime_s=job.lifetime_s,
-        timeout_s=job.timeout_s,
-    )
-    return run_job(request, sandbox=backend.open(), guard=guard)
 
 
 def _failure(error: Exception) -> str:
@@ -177,7 +156,7 @@ def _refusal(provider: str) -> str:
     return ""
 
 
-def _report(outcome: JobResult, *, argv: list[str], commit: str, provider: str) -> None:
+def _report(outcome: JobResult, *, argv: Sequence[str], commit: str, provider: str) -> None:
     """Print how the job ended, what came home, and what it cost."""
     ran = "could not unpack the bundle" if outcome.stage == "clone" else f"ran `{shlex.join(argv)}`"
     print(f"{_PREFIX} {ran} at {commit[:12]} in room {outcome.resource_id} on {provider}")  # noqa: T201
