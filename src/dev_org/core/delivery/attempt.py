@@ -31,7 +31,7 @@ from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import check_tests, endings, history_rewrite, late_checks, on_main
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
-from dev_org.core.delivery.closing_report import against_closing
+from dev_org.core.delivery.closing_report import engine_closing
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.generators import rewrite_generated
 from dev_org.core.delivery.git_steps import GitStepsMixin
@@ -312,9 +312,6 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         evidence = self._criterion_evidence(
             run.issue, branch=run.branch, report=report, verification=verification
         )
-        # An engine may offer its last message; a "the PR body states" criterion is checked on it (#3760).
-        closing = str(getattr(self.engine, "closing_message", "") or "")
-        evidence = against_closing(evidence, closing)
         outcome = attempt_outcome(
             evidence=evidence,
             partial_reason=run.cut_short,
@@ -331,7 +328,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
             verified_head=verified.head,
             outcome=outcome,
             issue_body=run.issue_text,
-            closing=closing,
+            closing=engine_closing(self.engine),  # the engine's last message (issue #3760)
         )
         body = self._pr_body(facts, report=report, budget_s=self.engine_budget_s)
         # GIT-R13: a body failing CI's ``pr-body`` check never reaches GitHub, save as a draft (#1426).

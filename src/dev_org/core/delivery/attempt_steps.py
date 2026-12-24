@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.delivery import endings
 from dev_org.core.delivery import evidence as evidence_reading
+from dev_org.core.delivery.closing_report import against_closing, engine_closing
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.pricing import provider_of
 from dev_org.core.delivery.session_model import read_session_usage, session_model
@@ -119,16 +120,21 @@ class AttemptStepsMixin:
         report: EngineReport | None,
         verification: dict[str, object],
     ) -> tuple[CriterionEvidence, ...]:
-        """One evidence line per criterion of the issue (GIT-R14); see ``evidence_reading``."""
+        """One evidence line per criterion of the issue (GIT-R14); see ``evidence_reading``.
+
+        A criterion asking the PR body to state something is checked against
+        the engine's last message instead of a test (issue #3760).
+        """
         head = evidence_reading.BranchHead(
             git=self._git,
             name=branch,
             test_changed=lambda test: self._test_changed_on_branch(branch, test) or self._only_moves(branch),
         )
         junit = evidence_reading.read_junit_results(self._active_dir())
-        return evidence_reading.criterion_evidence_lines(
+        lines = evidence_reading.criterion_evidence_lines(
             issue, report=report, verification=verification, junit=junit, head=head
         )
+        return against_closing(lines, engine_closing(getattr(self, "engine", None)))
 
     def _only_moves(self, branch: str) -> bool:
         """Whether the branch only moves code, so unchanged tests are its proof (t-GH-1086)."""

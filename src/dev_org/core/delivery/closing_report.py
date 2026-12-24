@@ -30,6 +30,11 @@ _BODY = re.compile(r"\b(pr|pull request)( body|'s body)\b", re.IGNORECASE)
 _STATE = re.compile(r"\b(stat(e|es|ing)|shows?|names?|lists?|reports?|carr(y|ies))\b", re.IGNORECASE)
 
 
+def engine_closing(engine: object) -> str:
+    """The engine's last message, when the engine offers one; else empty."""
+    return str(getattr(engine, "closing_message", "") or "")
+
+
 def capped(text: str) -> str:
     """The closing message stripped and cut to :data:`CLOSING_CAP` characters, marked when cut."""
     text = text.strip()
