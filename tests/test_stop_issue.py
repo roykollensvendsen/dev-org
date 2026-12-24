@@ -6,11 +6,15 @@ fills in, so it runs on stand-ins with no gateway module loaded (issue #3549).
 
 from __future__ import annotations
 
+import argparse
+import ast
 import json
 import os
+import pathlib
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any, ClassVar
+from datetime import UTC, datetime
+from typing import Any, ClassVar
 
 import pytest
 
@@ -18,9 +22,6 @@ from dev_org import cli
 from dev_org.commands import stop_issue, stop_issue_wiring
 from dev_org.core.board_states import BoardWriteError
 from dev_org.gateway.board_dir import BoardDirError
-
-if TYPE_CHECKING:
-    import pathlib
 
 # Run in a fresh interpreter that refuses every gateway import, then stop issue 17
 # on a stand-in board and clock, and print what the stop did.
@@ -138,6 +139,50 @@ def test_the_wiring_tells_a_board_folder_failure_as_the_core_error(
         board.write_card(17, "Needs you", "? stopped by you at 09:30")
     assert not isinstance(caught.value, BoardDirError)
     assert isinstance(caught.value.__cause__, BoardDirError)
+
+
+def _imported_modules(path: pathlib.Path) -> set[str]:
+    """Every module a source file names in an ``import`` or ``from ... import``."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom):
+            names.add(node.module or "")
+        elif isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+    return names
+
+
+def test_the_stop_command_imports_nothing_from_the_gateway() -> None:
+    """The command's own module names no gateway module; only its wiring does."""
+    command = _imported_modules(pathlib.Path(stop_issue.__file__))
+    wiring = _imported_modules(pathlib.Path(stop_issue_wiring.__file__))
+    assert not [name for name in command if name.startswith("dev_org.gateway")]
+    assert "dev_org.gateway.board_dir" in wiring
+
+
+class _RefusingBoard:
+    """A stand-in board whose every card move is refused with the core's error."""
+
+    def write_card(self, number: int, column: str, now: str) -> None:
+        del column, now
+        message = f"card {number} refused"
+        raise BoardWriteError(message)
+
+
+class _FixedClock:
+    def now(self) -> datetime:
+        return datetime(2026, 12, 24, 9, 30, tzinfo=UTC)
+
+
+def test_a_refused_card_move_is_reported_and_the_stop_still_ends(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A board refusal told as ``BoardWriteError`` is reported, and the attempt still stops."""
+    attempts = _store(monkeypatch, tmp_path)
+    seams = stop_issue.StopSeams(board=_RefusingBoard(), clock=_FixedClock())
+    assert stop_issue.stop_issue(argparse.Namespace(issue="17"), number=17, seams=seams) == 0
+    assert attempts["17"]["phase"] == "stopped"
+    assert "the board could not be written: card 17 refused" in capsys.readouterr().out
 
 
 def test_the_wiring_builds_a_board_only_when_a_folder_is_set(
