@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, get_protocol_members
 
 from tests import test_architecture_store as whole_store_list
 
-from dev_org import service, settings
+from dev_org import board_wiring, service, settings
 from dev_org.attempts import settle
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -137,7 +137,7 @@ def _keep_records_in(
     monkeypatch.setattr("dev_org.hub_facts.refused_attempt", lambda *_a, **_k: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
     monkeypatch.setattr(service, "_durable_operation_journal", OperationJournal)
-    monkeypatch.setattr(service, "GitHubAdapter", lambda **_: object())
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **_: object())
     monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(service, "apply_tmux_view", lambda **_: None)
     monkeypatch.setattr(service, "DeliveryRunner", _FinishingRunner)

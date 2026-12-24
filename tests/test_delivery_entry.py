@@ -24,7 +24,7 @@ import subprocess
 
 import pytest
 
-from dev_org import cli, engine_facts, service, settings
+from dev_org import board_wiring, cli, engine_facts, service, settings
 from dev_org.attempts.dispatch import _delivery_lease
 from dev_org.core import delivery as _delivery
 from dev_org.core.delivery import DeliveryError, DeliveryRefusedError, DeliveryRunner, make_policy
@@ -356,7 +356,7 @@ def test_a_non_delivery_error_releases_the_lease_so_a_retry_can_run(
     app_id = "1234"
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: app_id))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
-    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
@@ -445,7 +445,7 @@ def _entry(  # noqa: PLR0913 - the entry's fixed doubles plus settings: model, o
     class HybridAdapter(FakeGit, FakeBoard):
         pass
 
-    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
 
     def make_engine(**kwargs: object) -> object:
         captured["engine"] = kwargs
@@ -892,7 +892,7 @@ def _run_with_result(
     monkeypatch.setattr(settings, "KEYS_FILE", keys)
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
-    monkeypatch.setattr(cli, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", staticmethod(lambda **_: HybridAdapter()))
     monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
