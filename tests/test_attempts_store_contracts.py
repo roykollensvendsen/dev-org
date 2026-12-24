@@ -10,6 +10,8 @@ import tomllib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, get_protocol_members
 
+from tests import test_architecture_store as whole_store_list
+
 from dev_org import service, settings
 from dev_org.attempts import settle
 from dev_org.core.delivery import DeliveryRunner
@@ -49,6 +51,13 @@ def test_attempts_never_name_the_whole_store() -> None:
     for name, operation in small.items():
         asked = vars(settle.SettlingRecords)[name]
         assert inspect.signature(asked) == inspect.signature(operation)
+
+
+def test_the_attempts_hold_no_exception_from_the_whole_store_guard() -> None:
+    """The guard of issue #3296 excuses no attempts file, and finds none to excuse (issue #3944)."""
+    assert [name for name in whole_store_list.ALLOWED if name.startswith("attempts/")] == []
+    refused = whole_store_list.new_holders(whole_store_list.SRC, whole_store_list.ALLOWED)
+    assert [line for line in refused if line.startswith("attempts/")] == []
 
 
 class _AttemptRecordsOnly:
