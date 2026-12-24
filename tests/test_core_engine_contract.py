@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import subprocess
+import sys
 
 from dev_org.agents import protocol
 from dev_org.core.adapter_contracts import engine, language
@@ -57,3 +59,26 @@ def test_the_old_module_only_re_exports_the_core_s_contracts() -> None:
         home = engine if name in engine.__all__ else language
         assert getattr(protocol, name) is getattr(home, name), name
     assert set(protocol.__all__) == set(engine.__all__) | set(language.__all__)
+
+
+def test_the_old_engine_contract_path_re_exports_the_core_one() -> None:
+    """Every engine name, its errors and marks included, is one object at both addresses (issue #3472)."""
+    assert engine.__all__
+    for name in engine.__all__:
+        assert getattr(protocol, name) is getattr(engine, name), name
+    defined_here = [
+        name for name, value in vars(protocol).items() if getattr(value, "__module__", None) == OLD
+    ]
+    assert defined_here == []
+
+
+def test_the_core_loads_the_engine_contract_from_the_core() -> None:
+    """A fresh interpreter loads the command line, and the core reads the contract at its new address."""
+    loaded = subprocess.run(
+        [sys.executable, "-c", "import dev_org.cli"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert loaded.returncode == 0, loaded.stderr
+    assert old_address_readers(CORE) == []
