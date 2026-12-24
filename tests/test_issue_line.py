@@ -142,6 +142,17 @@ def test_a_finished_redelivery_of_a_late_attempt_only_closes(retry: AttemptOutco
         assert "stays open" not in ready
 
 
+def test_a_body_with_both_lines_is_mended_to_closes_only() -> None:
+    """The text PR #3302 carried, with both lines and a split request, keeps only ``Closes``."""
+    _, late = _body(LATE_OPEN)
+    both = f"{late}\n\nCloses #3264"
+    assert ISSUE_LINES.findall(both) == ["Part of #3264", "Closes #3264"]
+    ready = _turned_ready(both, {"1": "tests/test_x.py::test_it"})
+    assert ISSUE_LINES.findall(ready) == ["Closes #3264"]
+    assert "split" not in ready
+    assert issue_line.NOT_FINISHED not in ready
+
+
 def test_an_adopted_late_draft_never_closes_its_issue() -> None:
     """A late draft nobody recorded criteria for keeps its split request when CI is green."""
     _, late = _body(LATE_OPEN)
