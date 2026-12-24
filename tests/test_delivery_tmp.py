@@ -14,6 +14,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Self
 
+import pytest
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
 
 from dev_org.agents.claude_code import ClaudeCodeAdapter
@@ -116,3 +117,26 @@ def test_a_deliverys_pytest_writes_in_its_own_folder_which_then_goes(tmp_path: p
     # The delivery's end removed the folder, and kept the report beside it.
     assert not own.exists()
     assert (workspace / ".devorg" / "report.json").is_file()
+
+
+class _FailingClient(_TestingClient):
+    """A stand-in whose turn writes a test run's folder and then fails."""
+
+    async def query(self, _prompt: str) -> None:
+        run = delivery_tmp_path(self.workspace) / "pytest-of-roy" / "pytest-0"
+        run.mkdir(parents=True)
+        msg = "the engine broke off"
+        raise RuntimeError(msg)
+
+
+def test_a_failed_delivery_also_removes_its_own_temporary_folder(tmp_path: pathlib.Path) -> None:
+    workspace = _workspace(tmp_path)
+
+    def factory(options: ClaudeAgentOptions) -> _FailingClient:
+        return _FailingClient(options, workspace, tmp_path / "seen.txt")
+
+    adapter = ClaudeCodeAdapter(client_factory=factory)
+    with pytest.raises(RuntimeError, match="broke off"):
+        adapter.deliver_issue(_task(), Attempt(id="a-1", task_id="t-GH-1"), "Fix it.", "60s", str(workspace))
+
+    assert not delivery_tmp_path(workspace).exists()
