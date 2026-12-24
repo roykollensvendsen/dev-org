@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
+from dev_org import cli_shell, quality_reading
 
 if TYPE_CHECKING:
     import argparse
@@ -222,12 +222,23 @@ def source_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def modules_root(checkout: Path) -> Path:
+    """Where the modules are declared: a Rust crate's own source, or dev-org's package (issue #3179).
+
+    A folder with a ``Cargo.toml`` and no ``pyproject.toml`` is a Rust project, by
+    the same rule ``dev-org quality`` uses; its ``module.toml`` files sit in the
+    crate's ``mod`` folders.
+    """
+    return quality_reading.rust_source(checkout) if quality_reading.is_rust(checkout) else source_root()
+
+
 def modules(args: argparse.Namespace) -> int:
     """The module graph: each module, the contracts it provides, and each use labelled with its contract.
 
     ``--json`` prints the same graph as one ``dev-org.modules.v1`` document.
+    Run in a Rust project, it reads that crate's modules instead of dev-org's own.
     """
-    found = read_modules(source_root())
+    found = read_modules(modules_root(Path.cwd()))
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(graph_document(found)))
         return 0
@@ -246,6 +257,7 @@ __all__ = [
     "graph_document",
     "graph_lines",
     "modules",
+    "modules_root",
     "parse_use",
     "read_module",
     "read_modules",
