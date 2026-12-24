@@ -13,14 +13,17 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedStep
-from dev_org.core.idle_groom_round import Propose, groom_after_empty_look
+from dev_org.core.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
+from dev_org.core.limits import grooms_for
 from dev_org.core.loop_cycle import guarded_cycle
 from dev_org.core.review_retry import ReviewRetry, reopened
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable
 
     from dev_org.core.board import BoardIssue
+    from dev_org.core.limits import Places
     from dev_org.core.loop_cycle import SplitCadence
 
 
@@ -39,6 +42,9 @@ class TransitSteps:
     idle_groom: Propose | None
     review_retry: ReviewRetry | None
     _empty_look: list[BoardIssue] | None
+    places: Callable[[], Places] | None
+    max_concurrent: int
+    _threads: dict[str, threading.Thread]
     _sent_back_board: list[BoardIssue] | None
     _upkeep_reads_sent_back: bool
     _started: set[str]
@@ -212,11 +218,15 @@ class TransitSteps:
         #3628): they kept the groom silent for a whole night after a restart.
         """
         candidates = self._empty_look
-        if candidates is not None:
-            block = self._groom_lane_block()
-            groom_after_empty_look(
-                candidates, self.idle_groom, self._emit, lane_free=not block, no_lane=block
-            )
+        if candidates is None:
+            return
+        block = self._groom_lane_block()
+        if block:
+            groom_after_empty_look(candidates, self.idle_groom, self._emit, lane_free=False, no_lane=block)
+            return
+        places = None if self.places is None else self.places()
+        lanes = grooms_for(places, self.max_concurrent, running=len(self._threads))
+        groom_free_lanes(candidates, self.idle_groom, self._emit, lanes=lanes)
 
     def _note_first_pick(self, round_start: float, started: int) -> None:
         """Trace how long a round took from its start to its first pick.
