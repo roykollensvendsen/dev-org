@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.commands import quality
@@ -12,8 +13,6 @@ from dev_org.core.quality import delivery_effect
 from dev_org.core.quality.deliveries import source_module
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 NOW = datetime(2026, 12, 24, 12, tzinfo=UTC).timestamp()
@@ -96,3 +95,10 @@ def test_quality_json_carries_the_delivery_effect_from_the_trace(
     doc = quality.as_the_tab_sees_it(tmp_path)
 
     assert doc["delivery_effect"]["last_7_days"]["modules_per_merged_delivery"]["deliveries"] == 3
+
+
+def test_the_module_map_explains_the_three_numbers() -> None:
+    note = (Path(__file__).parents[1] / "docs/design/module-map.md").read_text(encoding="utf-8")
+
+    for name in ("modules_per_merged_delivery", "first_ci_red_share", "attempts_per_merged_issue"):
+        assert f"`{name}`" in note
