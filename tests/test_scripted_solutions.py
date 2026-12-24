@@ -7,8 +7,8 @@ import subprocess
 
 import pytest
 
-from dev_org.agents.protocol import EngineError
 from dev_org.agents.scripted_engine import ScriptedEngine, scripted_mode, solution_branch
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.scenario import load_scenario
 from dev_org.state.models import Attempt, Task
 

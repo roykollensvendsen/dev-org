@@ -21,7 +21,6 @@ import pytest
 from tests.rented_room import RentedRoom
 
 from dev_org.agents import sandbox_quarantine, sandbox_room
-from dev_org.agents.protocol import DeliveryPartialError, EngineError
 from dev_org.agents.sandbox_engine import (
     ERROR_TAIL,
     IN_BUNDLE,
@@ -34,6 +33,7 @@ from dev_org.agents.sandbox_engine import (
 )
 from dev_org.agents.sandbox_quarantine import QuarantineRefusedError
 from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
 from dev_org.core.delivery.engine_report import parse_engine_report
 from dev_org.gateway.service import GatewayService, OperationJournal
