@@ -21,8 +21,7 @@ contracts in `protocol.py` and never learns which service answers.
 - `pr_shots/__init__.py`: before and after pictures of the view on a pull request.
 - `pr_shots/text.py`: the words of the comment that shows those pictures.
 - `conflict_hunks.py`: finds conflicting lines by a trial rebase in a scratch clone.
-- `scenario/`: the adapters that drive the scenario run's throwaway test project.
-  `scenario/board.py` empties and fills it; `scenario/watch.py` follows an issue to its merge.
+- `scenario/`: drives the scenario run's test project; `board.py` resets it, `watch.py` follows a case.
 - `scenario_board.py`, `scenario_watch.py`: the old addresses; they only re-export.
 - `ssh_host.py`: runs a script on, or copies a file to, another machine.
 
