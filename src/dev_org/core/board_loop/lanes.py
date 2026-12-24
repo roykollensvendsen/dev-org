@@ -90,6 +90,7 @@ class LaneRunner:
         def _reset_engine_health(self) -> None: ...
         def _reset_checks_streak(self) -> None: ...
         def _held(self) -> Mapping[str, str] | None: ...
+        def _end_rework(self, chosen: BoardIssue, result: object) -> None: ...
 
     def _can_fill_lane(self) -> bool:
         """A lane is free and no stop, engine stop or checks pause came up meanwhile.
@@ -233,6 +234,7 @@ class LaneRunner:
         """
 
         def worker() -> None:
+            result: object = None
             try:
                 result = self.deliver(chosen)
             except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
@@ -259,6 +261,8 @@ class LaneRunner:
                 self._reset_checks_streak()
             finally:
                 self._release_running(number=number, files=files)
+                # A released rework that ended red is taken back (issue #3679).
+                self._end_rework(chosen, result)
                 # The lane stands free from now; noted before it can be filled again (issue #2542).
                 self._freed_at[lane] = self._clock()
                 # Free the lane so the running account and the loop's capacity
