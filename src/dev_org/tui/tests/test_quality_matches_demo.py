@@ -342,6 +342,23 @@ def test_the_sublevels_screenshot_reads_as_the_approved_drafts(draft: ModuleType
     assert any(sublevels.TITLE in line for line in real)
 
 
+#: The sub-levels `dev-org quality --json` measured on main on 25 Dec 2026, for the picture on main's data.
+MAIN_SUBLEVELS = DEMO_DIR / "shots" / "quality" / "sublevels-main.json"
+
+
+def test_the_sublevels_view_draws_mains_own_sub_levels() -> None:
+    """Issue #3304: the real view on main's measure, saved as ``real/sublevels-main.svg``, shows every row."""
+    doc = json.loads(MAIN_SUBLEVELS.read_text())
+    want = sublevels.rows(doc)
+    real = "\n".join(asyncio.run(_real_view("sublevels-main", doc, sublevels.VIEW)))
+    assert [s["layer"] for s in doc["sublevels"]] == ["core", "commands", "service"]
+    assert len(want) == 3 + sum(len(s["levels"]) for s in doc["sublevels"])
+    assert sublevels.TITLE in real
+    shown = [key for key, cells in want if cells[0].plain.strip() in real]
+    # Main has 30 rows; the 44-line screen holds the first 29, and the last is a scroll away.
+    assert shown == [key for key, _ in want][:29]
+
+
 def test_the_sublevels_view_matches_the_demo(draft: ModuleType) -> None:
     """Issue #3304: the columns, the order of views and rows, the colours and the help equal the draft's."""
     drawn = json.loads(DRAFT_MEASURED.read_text())

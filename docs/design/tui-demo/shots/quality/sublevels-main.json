@@ -1,0 +1,895 @@
+{
+ "commit": "3d3e4d8effaf7c2c8653b7fc4adfbb954e161a7f",
+ "measured_at": "2026-12-24T23:46:24+00:00",
+ "sublevels": [
+  {
+   "layer": "core",
+   "modules": 166,
+   "edges": 174,
+   "cycles": [],
+   "levels": [
+    {
+     "level": 0,
+     "modules": [
+      "core.comments",
+      "core.protected_paths",
+      "core.issue_line",
+      "core.main_watch",
+      "core.draft_end",
+      "core.draft_promote",
+      "core.keep",
+      "core.ready_pr_guard",
+      "core.already_on_main",
+      "core.attempt_claim",
+      "core.burst_limit",
+      "core.conflict_end",
+      "core.decisions_carried",
+      "core.draft_retry",
+      "core.fetch_retry",
+      "core.limits",
+      "core.maintainers",
+      "core.rebase_wait",
+      "core.review_facts",
+      "core.runner",
+      "core.scenario",
+      "core.aborted_work",
+      "core.blind_judge",
+      "core.blind_questions",
+      "core.builder_test",
+      "core.carry_over",
+      "core.change_frame",
+      "core.checks_handback",
+      "core.ci_rerun",
+      "core.ci_unreachable",
+      "core.ci_waiting",
+      "core.doc_criteria",
+      "core.engine_error",
+      "core.groom_hold",
+      "core.guide_trim",
+      "core.idle_groom_round",
+      "core.likeness_refusal",
+      "core.likeness_screens",
+      "core.live_sessions",
+      "core.log_catalogue",
+      "core.loop_cycle",
+      "core.loop_lock",
+      "core.merge_timer",
+      "core.message_channel",
+      "core.model_failures",
+      "core.module_tests",
+      "core.nodes",
+      "core.processes",
+      "core.pull_request",
+      "core.refactor_evidence",
+      "core.repeated_red",
+      "core.report",
+      "core.restart_handoff",
+      "core.scenario_compare",
+      "core.scenario_history",
+      "core.scheduler",
+      "core.slicing",
+      "core.step_ins",
+      "core.tolerance",
+      "core.type_only",
+      "core.unpicked_reason",
+      "core.work_view",
+      "core.__init__",
+      "core.activation",
+      "core.board_review",
+      "core.budget",
+      "core.contracts",
+      "core.delivery_hooks",
+      "core.epic_bootstrap",
+      "core.escalation",
+      "core.extensions",
+      "core.generation_switch",
+      "core.handover",
+      "core.held_out",
+      "core.hub_checks",
+      "core.hub_upgrade",
+      "core.iteration",
+      "core.lead_session",
+      "core.left_out",
+      "core.machine_door",
+      "core.manifest",
+      "core.module_learning",
+      "core.node_lease",
+      "core.parallel",
+      "core.partial_end",
+      "core.reconcile",
+      "core.same_failure",
+      "core.session_registry",
+      "core.snapshot",
+      "core.spec_label",
+      "core.spec_surface",
+      "core.startup",
+      "core.status_door",
+      "core.test_planner",
+      "core.version",
+      "core.workspace_prune"
+     ],
+     "users": {
+      "core.comments": 6,
+      "core.protected_paths": 5,
+      "core.issue_line": 4,
+      "core.main_watch": 4,
+      "core.draft_end": 3,
+      "core.draft_promote": 3,
+      "core.keep": 3,
+      "core.ready_pr_guard": 3,
+      "core.already_on_main": 2,
+      "core.attempt_claim": 2,
+      "core.burst_limit": 2,
+      "core.conflict_end": 2,
+      "core.decisions_carried": 2,
+      "core.draft_retry": 2,
+      "core.fetch_retry": 2,
+      "core.limits": 2,
+      "core.maintainers": 2,
+      "core.rebase_wait": 2,
+      "core.review_facts": 2,
+      "core.runner": 2,
+      "core.scenario": 2,
+      "core.aborted_work": 1,
+      "core.blind_judge": 1,
+      "core.blind_questions": 1,
+      "core.builder_test": 1,
+      "core.carry_over": 1,
+      "core.change_frame": 1,
+      "core.checks_handback": 1,
+      "core.ci_rerun": 1,
+      "core.ci_unreachable": 1,
+      "core.ci_waiting": 1,
+      "core.doc_criteria": 1,
+      "core.engine_error": 1,
+      "core.groom_hold": 1,
+      "core.guide_trim": 1,
+      "core.idle_groom_round": 1,
+      "core.likeness_refusal": 1,
+      "core.likeness_screens": 1,
+      "core.live_sessions": 1,
+      "core.log_catalogue": 1,
+      "core.loop_cycle": 1,
+      "core.loop_lock": 1,
+      "core.merge_timer": 1,
+      "core.message_channel": 1,
+      "core.model_failures": 1,
+      "core.module_tests": 1,
+      "core.nodes": 1,
+      "core.processes": 1,
+      "core.pull_request": 1,
+      "core.refactor_evidence": 1,
+      "core.repeated_red": 1,
+      "core.report": 1,
+      "core.restart_handoff": 1,
+      "core.scenario_compare": 1,
+      "core.scenario_history": 1,
+      "core.scheduler": 1,
+      "core.slicing": 1,
+      "core.step_ins": 1,
+      "core.tolerance": 1,
+      "core.type_only": 1,
+      "core.unpicked_reason": 1,
+      "core.work_view": 1,
+      "core.__init__": 0,
+      "core.activation": 0,
+      "core.board_review": 0,
+      "core.budget": 0,
+      "core.contracts": 0,
+      "core.delivery_hooks": 0,
+      "core.epic_bootstrap": 0,
+      "core.escalation": 0,
+      "core.extensions": 0,
+      "core.generation_switch": 0,
+      "core.handover": 0,
+      "core.held_out": 0,
+      "core.hub_checks": 0,
+      "core.hub_upgrade": 0,
+      "core.iteration": 0,
+      "core.lead_session": 0,
+      "core.left_out": 0,
+      "core.machine_door": 0,
+      "core.manifest": 0,
+      "core.module_learning": 0,
+      "core.node_lease": 0,
+      "core.parallel": 0,
+      "core.partial_end": 0,
+      "core.reconcile": 0,
+      "core.same_failure": 0,
+      "core.session_registry": 0,
+      "core.snapshot": 0,
+      "core.spec_label": 0,
+      "core.spec_surface": 0,
+      "core.startup": 0,
+      "core.status_door": 0,
+      "core.test_planner": 0,
+      "core.version": 0,
+      "core.workspace_prune": 0
+     }
+    },
+    {
+     "level": 1,
+     "modules": [
+      "core.split",
+      "core.ready_on_ci",
+      "core.attempt_count",
+      "core.log",
+      "core.merge_pass",
+      "core.module_scope",
+      "core.green_draft",
+      "core.repeat_guard",
+      "core.risk",
+      "core.audit",
+      "core.ci_rerun_skip",
+      "core.epic",
+      "core.loop_handover",
+      "core.quality",
+      "core.rebase_handback",
+      "core.review_retry",
+      "core.scenario_run",
+      "core.stale_review",
+      "core.workspace_prepare",
+      "core.blind_test",
+      "core.build",
+      "core.candidate",
+      "core.comm",
+      "core.evaluation",
+      "core.node_status",
+      "core.queue_insight",
+      "core.scorecard",
+      "core.shared_failure",
+      "core.slice_merge",
+      "core.task_set"
+     ],
+     "users": {
+      "core.split": 5,
+      "core.ready_on_ci": 4,
+      "core.attempt_count": 3,
+      "core.log": 3,
+      "core.merge_pass": 3,
+      "core.module_scope": 3,
+      "core.green_draft": 2,
+      "core.repeat_guard": 2,
+      "core.risk": 2,
+      "core.audit": 1,
+      "core.ci_rerun_skip": 1,
+      "core.epic": 1,
+      "core.loop_handover": 1,
+      "core.quality": 1,
+      "core.rebase_handback": 1,
+      "core.review_retry": 1,
+      "core.scenario_run": 1,
+      "core.stale_review": 1,
+      "core.workspace_prepare": 1,
+      "core.blind_test": 0,
+      "core.build": 0,
+      "core.candidate": 0,
+      "core.comm": 0,
+      "core.evaluation": 0,
+      "core.node_status": 0,
+      "core.queue_insight": 0,
+      "core.scorecard": 0,
+      "core.shared_failure": 0,
+      "core.slice_merge": 0,
+      "core.task_set": 0
+     }
+    },
+    {
+     "level": 2,
+     "modules": [
+      "core.ready_on_ci_round",
+      "core.ci_handback",
+      "core.ci_budget",
+      "core.dead_draft",
+      "core.views",
+      "core.workspace",
+      "core.board_front",
+      "core.contract_talk",
+      "core.iteration_report",
+      "core.log_copy",
+      "core.module_experts",
+      "core.quality_door",
+      "core.report_door",
+      "core.scenario_door",
+      "core.show"
+     ],
+     "users": {
+      "core.ready_on_ci_round": 6,
+      "core.ci_handback": 3,
+      "core.ci_budget": 2,
+      "core.dead_draft": 1,
+      "core.views": 1,
+      "core.workspace": 1,
+      "core.board_front": 0,
+      "core.contract_talk": 0,
+      "core.iteration_report": 0,
+      "core.log_copy": 0,
+      "core.module_experts": 0,
+      "core.quality_door": 0,
+      "core.report_door": 0,
+      "core.scenario_door": 0,
+      "core.show": 0
+     }
+    },
+    {
+     "level": 3,
+     "modules": [
+      "core.red_pr_sweep",
+      "core.retry_failures",
+      "core.main_failures",
+      "core.stranded_drafts",
+      "core.tmux",
+      "core.waiting_conflicts"
+     ],
+     "users": {
+      "core.red_pr_sweep": 2,
+      "core.retry_failures": 2,
+      "core.main_failures": 1,
+      "core.stranded_drafts": 1,
+      "core.tmux": 1,
+      "core.waiting_conflicts": 0
+     }
+    },
+    {
+     "level": 4,
+     "modules": [
+      "core.merge",
+      "core.draft_body",
+      "core.main_watch_step",
+      "core.tmux_ending"
+     ],
+     "users": {
+      "core.merge": 3,
+      "core.draft_body": 1,
+      "core.main_watch_step": 1,
+      "core.tmux_ending": 0
+     }
+    },
+    {
+     "level": 5,
+     "modules": [
+      "core.delivery",
+      "core.pr_risk",
+      "core.failure_diagnosis"
+     ],
+     "users": {
+      "core.delivery": 2,
+      "core.pr_risk": 2,
+      "core.failure_diagnosis": 1
+     }
+    },
+    {
+     "level": 6,
+     "modules": [
+      "core.ci_hold",
+      "core.delivery_door",
+      "core.merge_door",
+      "core.retry_gate",
+      "core.slice_check_door"
+     ],
+     "users": {
+      "core.ci_hold": 1,
+      "core.delivery_door": 0,
+      "core.merge_door": 0,
+      "core.retry_gate": 0,
+      "core.slice_check_door": 0
+     }
+    },
+    {
+     "level": 7,
+     "modules": [
+      "core.stall"
+     ],
+     "users": {
+      "core.stall": 2
+     }
+    },
+    {
+     "level": 8,
+     "modules": [
+      "core.flow"
+     ],
+     "users": {
+      "core.flow": 4
+     }
+    },
+    {
+     "level": 9,
+     "modules": [
+      "core.flow_door",
+      "core.board_loop",
+      "core.issue_diagnosis",
+      "core.split_evidence"
+     ],
+     "users": {
+      "core.flow_door": 1,
+      "core.board_loop": 0,
+      "core.issue_diagnosis": 0,
+      "core.split_evidence": 0
+     }
+    },
+    {
+     "level": 10,
+     "modules": [
+      "core.groom_door"
+     ],
+     "users": {
+      "core.groom_door": 0
+     }
+    }
+   ]
+  },
+  {
+   "layer": "commands",
+   "modules": 102,
+   "edges": 190,
+   "cycles": [],
+   "levels": [
+    {
+     "level": 0,
+     "modules": [
+      "cli_view",
+      "commands.help",
+      "commands.message_wiring",
+      "commands.upgrade",
+      "completion",
+      "commands.already_on_main",
+      "commands.api",
+      "commands.check_speed",
+      "commands.cooperate",
+      "commands.deploy",
+      "commands.diagnosis_wiring",
+      "commands.evidence_split",
+      "commands.groom_apply",
+      "commands.inbox",
+      "commands.knowledge",
+      "commands.loop_drain",
+      "commands.loop_stop_reason",
+      "commands.model",
+      "commands.node",
+      "commands.node_work",
+      "commands.reconstruct",
+      "commands.rented_places",
+      "commands.repeat_wiring",
+      "commands.restart",
+      "commands.retry_wiring",
+      "commands.roles",
+      "commands.sandbox",
+      "commands.scenario_run",
+      "commands.send",
+      "commands.shared_failure_wiring",
+      "commands.start",
+      "commands.stats_github",
+      "commands.stop_continuation",
+      "commands.thread",
+      "commands.top",
+      "commands.update",
+      "commands.workspace_round",
+      "commands.__init__",
+      "commands.upkeep"
+     ],
+     "users": {
+      "cli_view": 16,
+      "commands.help": 3,
+      "commands.message_wiring": 2,
+      "commands.upgrade": 2,
+      "completion": 2,
+      "commands.already_on_main": 1,
+      "commands.api": 1,
+      "commands.check_speed": 1,
+      "commands.cooperate": 1,
+      "commands.deploy": 1,
+      "commands.diagnosis_wiring": 1,
+      "commands.evidence_split": 1,
+      "commands.groom_apply": 1,
+      "commands.inbox": 1,
+      "commands.knowledge": 1,
+      "commands.loop_drain": 1,
+      "commands.loop_stop_reason": 1,
+      "commands.model": 1,
+      "commands.node": 1,
+      "commands.node_work": 1,
+      "commands.reconstruct": 1,
+      "commands.rented_places": 1,
+      "commands.repeat_wiring": 1,
+      "commands.restart": 1,
+      "commands.retry_wiring": 1,
+      "commands.roles": 1,
+      "commands.sandbox": 1,
+      "commands.scenario_run": 1,
+      "commands.send": 1,
+      "commands.shared_failure_wiring": 1,
+      "commands.start": 1,
+      "commands.stats_github": 1,
+      "commands.stop_continuation": 1,
+      "commands.thread": 1,
+      "commands.top": 1,
+      "commands.update": 1,
+      "commands.workspace_round": 1,
+      "commands.__init__": 0,
+      "commands.upkeep": 0
+     }
+    },
+    {
+     "level": 1,
+     "modules": [
+      "cli_shell",
+      "commands.message",
+      "commands.node_work_wiring",
+      "commands.rented_lanes",
+      "commands.scenario",
+      "commands.tmux"
+     ],
+     "users": {
+      "cli_shell": 49,
+      "commands.message": 1,
+      "commands.node_work_wiring": 1,
+      "commands.rented_lanes": 1,
+      "commands.scenario": 1,
+      "commands.tmux": 1
+     }
+    },
+    {
+     "level": 2,
+     "modules": [
+      "commands.ready_check",
+      "commands.quality",
+      "commands.deliver_guard",
+      "commands.lessons",
+      "commands.stop_issue",
+      "commands.approve",
+      "commands.attach",
+      "commands.audit",
+      "commands.backup",
+      "commands.check",
+      "commands.commands",
+      "commands.compare",
+      "commands.completion",
+      "commands.engine_lanes_wiring",
+      "commands.init",
+      "commands.interrupt",
+      "commands.issue_check",
+      "commands.iteration",
+      "commands.log_follow",
+      "commands.login",
+      "commands.merge",
+      "commands.modules",
+      "commands.move",
+      "commands.next",
+      "commands.session",
+      "commands.sessions",
+      "commands.stats",
+      "commands.steer",
+      "commands.workload"
+     ],
+     "users": {
+      "commands.ready_check": 4,
+      "commands.quality": 3,
+      "commands.deliver_guard": 2,
+      "commands.lessons": 2,
+      "commands.stop_issue": 2,
+      "commands.approve": 1,
+      "commands.attach": 1,
+      "commands.audit": 1,
+      "commands.backup": 1,
+      "commands.check": 1,
+      "commands.commands": 1,
+      "commands.compare": 1,
+      "commands.completion": 1,
+      "commands.engine_lanes_wiring": 1,
+      "commands.init": 1,
+      "commands.interrupt": 1,
+      "commands.issue_check": 1,
+      "commands.iteration": 1,
+      "commands.log_follow": 1,
+      "commands.login": 1,
+      "commands.merge": 1,
+      "commands.modules": 1,
+      "commands.move": 1,
+      "commands.next": 1,
+      "commands.session": 1,
+      "commands.sessions": 1,
+      "commands.stats": 1,
+      "commands.steer": 1,
+      "commands.workload": 1
+     }
+    },
+    {
+     "level": 3,
+     "modules": [
+      "commands.status",
+      "commands.log",
+      "commands.dry_run",
+      "commands.doctor",
+      "commands.iteration_wiring",
+      "commands.refill_wiring",
+      "commands.stop_issue_wiring",
+      "commands.who",
+      "quality_refresh"
+     ],
+     "users": {
+      "commands.status": 9,
+      "commands.log": 5,
+      "commands.dry_run": 2,
+      "commands.doctor": 1,
+      "commands.iteration_wiring": 1,
+      "commands.refill_wiring": 1,
+      "commands.stop_issue_wiring": 1,
+      "commands.who": 1,
+      "quality_refresh": 1
+     }
+    },
+    {
+     "level": 4,
+     "modules": [
+      "commands.diagnose",
+      "commands.flow_hourly",
+      "commands.answer",
+      "commands.deliver",
+      "commands.follow",
+      "commands.graph_detail",
+      "commands.health",
+      "commands.merge_step_wiring",
+      "commands.needs",
+      "commands.places",
+      "commands.show",
+      "commands.stop",
+      "commands.transcript"
+     ],
+     "users": {
+      "commands.diagnose": 2,
+      "commands.flow_hourly": 2,
+      "commands.answer": 1,
+      "commands.deliver": 1,
+      "commands.follow": 1,
+      "commands.graph_detail": 1,
+      "commands.health": 1,
+      "commands.merge_step_wiring": 1,
+      "commands.needs": 1,
+      "commands.places": 1,
+      "commands.show": 1,
+      "commands.stop": 1,
+      "commands.transcript": 1
+     }
+    },
+    {
+     "level": 5,
+     "modules": [
+      "commands.flow_lessons",
+      "commands.flow_pace",
+      "commands.graph"
+     ],
+     "users": {
+      "commands.flow_lessons": 1,
+      "commands.flow_pace": 1,
+      "commands.graph": 1
+     }
+    },
+    {
+     "level": 6,
+     "modules": [
+      "commands.flow",
+      "commands.work"
+     ],
+     "users": {
+      "commands.flow": 1,
+      "commands.work": 1
+     }
+    },
+    {
+     "level": 7,
+     "modules": [
+      "cli"
+     ],
+     "users": {
+      "cli": 0
+     }
+    }
+   ]
+  },
+  {
+   "layer": "service",
+   "modules": 26,
+   "edges": 48,
+   "cycles": [],
+   "levels": [
+    {
+     "level": 0,
+     "modules": [
+      "settings",
+      "cli_errors",
+      "hub_log",
+      "reconcilers",
+      "engine_choice",
+      "host_choice",
+      "machines_choice",
+      "quality_backfill",
+      "quality_reading"
+     ],
+     "users": {
+      "settings": 11,
+      "cli_errors": 3,
+      "hub_log": 1,
+      "reconcilers": 1,
+      "engine_choice": 0,
+      "host_choice": 0,
+      "machines_choice": 0,
+      "quality_backfill": 0,
+      "quality_reading": 0
+     }
+    },
+    {
+     "level": 1,
+     "modules": [
+      "gh_auth",
+      "hub_facts",
+      "delivery_work_wiring",
+      "checkout_staleness"
+     ],
+     "users": {
+      "gh_auth": 6,
+      "hub_facts": 2,
+      "delivery_work_wiring": 1,
+      "checkout_staleness": 0
+     }
+    },
+    {
+     "level": 2,
+     "modules": [
+      "follow",
+      "board_wiring",
+      "workspace_wiring"
+     ],
+     "users": {
+      "follow": 7,
+      "board_wiring": 2,
+      "workspace_wiring": 2
+     }
+    },
+    {
+     "level": 3,
+     "modules": [
+      "sinks",
+      "loop_control",
+      "attempt_time",
+      "engine_facts",
+      "steer"
+     ],
+     "users": {
+      "sinks": 3,
+      "loop_control": 2,
+      "attempt_time": 1,
+      "engine_facts": 1,
+      "steer": 0
+     }
+    },
+    {
+     "level": 4,
+     "modules": [
+      "attempts",
+      "loop_wiring"
+     ],
+     "users": {
+      "attempts": 2,
+      "loop_wiring": 1
+     }
+    },
+    {
+     "level": 5,
+     "modules": [
+      "look_wiring"
+     ],
+     "users": {
+      "look_wiring": 1
+     }
+    },
+    {
+     "level": 6,
+     "modules": [
+      "service"
+     ],
+     "users": {
+      "service": 1
+     }
+    },
+    {
+     "level": 7,
+     "modules": [
+      "scenario_wiring"
+     ],
+     "users": {
+      "scenario_wiring": 0
+     }
+    }
+   ]
+  }
+ ],
+ "system": {
+  "modules": 345,
+  "upward_imports": 0,
+  "modules_in_cycles": 0,
+  "zone_of_pain": [
+   "board_wiring",
+   "cli_errors",
+   "cli_shell",
+   "cli_view",
+   "commands.help",
+   "core.attempt_claim",
+   "core.board",
+   "core.board_states",
+   "core.branches",
+   "core.cargo_results",
+   "core.decision_hold",
+   "core.delivery_error",
+   "core.dependency_graph",
+   "core.draft_end",
+   "core.expert_room",
+   "core.flow_door",
+   "core.hub_checks",
+   "core.issue_line",
+   "core.junit_results",
+   "core.keep",
+   "core.labels",
+   "core.limits",
+   "core.log",
+   "core.main_watch",
+   "core.maintainers",
+   "core.processes",
+   "core.protected_paths",
+   "core.quality_door",
+   "core.red_runs",
+   "core.review_facts",
+   "core.runner",
+   "core.sent_back",
+   "core.slice_parser",
+   "core.tmux",
+   "core.verdicts",
+   "core.views",
+   "core.waiting_blockers",
+   "core.work_view",
+   "engine_facts",
+   "gh_auth",
+   "git_run",
+   "hub_repo",
+   "identity",
+   "issued_tokens",
+   "policy",
+   "profile",
+   "settings"
+  ],
+  "sdp_clear": 23,
+  "sdp_breaks": 69,
+  "noqa": 60,
+  "module_cycles": [],
+  "files": 761,
+  "lines": 143401,
+  "functions": 8236,
+  "cc_mean": 3.19,
+  "cc_max": 10,
+  "over_10": 0,
+  "over_20": 0,
+  "functions_over_80": 0,
+  "files_over_800": 0,
+  "lines_in_big_files": 0,
+  "coverage": null,
+  "grades": {
+   "complexity": "A",
+   "coupling": "E",
+   "coverage": null,
+   "size": "A",
+   "responsibility": "E"
+  },
+  "grade": "B",
+  "shortcuts": 0,
+  "extra_jobs": 162,
+  "whole_store": [],
+  "painful": [
+   "core.board",
+   "core.log",
+   "core.work_view",
+   "commands.help",
+   "profile"
+  ],
+  "painful_count": 5
+ }
+}
