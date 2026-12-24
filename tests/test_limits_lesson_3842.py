@@ -1,0 +1,67 @@
+"""Lesson issue #3842: two attempts of issue #3810 ran past their time.
+
+Issue #3810 ran 1397 s and then 1684 s against the diagnosis's 1320 s. The
+first attempt ran past its whole time, which alone earns the next attempt
+twice the time; the second ran out again with that time, so the loop's split
+step asks for issue #3810 to be split rather than tried a third time.
+These tests replay that sequence through the delivery entry and the split step.
+"""
+
+from __future__ import annotations
+
+import argparse
+from typing import TYPE_CHECKING
+
+from tests.test_limits import _attempt_events
+from tests.test_limits_lesson_3426 import _write, budgets
+
+from dev_org import service
+from dev_org.attempts import run
+from dev_org.commands import evidence_split
+from dev_org.commands.diagnose import read_trace
+from dev_org.core import limits
+from dev_org.core.flow import diagnosis as flow_diagnosis
+
+if TYPE_CHECKING:
+    import pathlib
+
+__all__ = ["budgets"]
+
+#: The first attempt of issue #3810: 23 minutes 17 seconds, 1397 s.
+_FIRST = ("a-t-GH-3810-72e320f9dd65", "2026-12-24T16:11:51+00:00", "2026-12-24T16:35:08+00:00")
+#: The second attempt of issue #3810: 28 minutes 4 seconds, 1684 s.
+_SECOND = ("a-t-GH-3810-d55be7949250", "2026-12-24T16:40:00+00:00", "2026-12-24T17:08:04+00:00")
+
+
+def test_the_loop_notices_issue_3810_keeps_running_to_its_time() -> None:
+    """1397 s past 1320 s earns more time; 1684 s after that asks for a split."""
+    default = limits.parse_limits("")
+    judged = flow_diagnosis.DEFAULT_BUDGET_S
+    assert limits.keeps_running_to_time([1397], judged)
+    assert limits.keeps_running_to_time([1397, 1684], judged)
+    assert limits.time_verdict(default, [1397], judged_s=judged) == "more"
+    assert limits.time_verdict(default, [1397, 1684], judged_s=judged) == "split"
+
+
+def test_the_delivery_entry_gives_issue_3810_more_time_after_its_first_run(
+    budgets: list[object], tmp_path: pathlib.Path
+) -> None:
+    """The real delivery entry starts the second attempt of issue #3810 with an hour, not 30 minutes."""
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    _write(tmp_path, [])
+    assert run.run_delivery(service, args, external_id="GH-3810") == 0
+    _write(tmp_path, _attempt_events(3810, *_FIRST, pr=False))
+    assert run.run_delivery(service, args, external_id="GH-3810") == 0
+    assert budgets == [1800, 3600]
+
+
+def test_the_loop_split_step_asks_to_split_issue_3810_after_more_time_failed(tmp_path: pathlib.Path) -> None:
+    """After the first late attempt the issue gets more time; after the second it is split."""
+    default = limits.parse_limits("")
+    ids = ["3810", "77"]
+    first = _attempt_events(3810, *_FIRST, pr=False)
+    trace = _write(tmp_path, first)
+    assert evidence_split.time_split_issues(default, ids, trace) == ()
+    trace = _write(tmp_path, [*first, *_attempt_events(3810, *_SECOND, pr=False)])
+    assert flow_diagnosis.issue_durations(read_trace(trace), 3810) == [1397, 1684]
+    assert evidence_split.time_split_issues(default, ids, trace) == ("3810",)
