@@ -112,6 +112,21 @@ def test_the_session_commands_get_their_adapters_from_one_wiring() -> None:
         assert not {m for m in imported if m.startswith("dev_org.agents.session_")}, name
 
 
+def _attributes_read(source: str) -> set[str]:
+    """Every ``a.b`` attribute read in a source, written as ``a.b``."""
+    reads = (node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Attribute))
+    return {f"{node.value.id}.{node.attr}" for node in reads if isinstance(node.value, ast.Name)}
+
+
+def test_the_session_commands_never_reach_an_adapter_through_the_service() -> None:
+    """No session, steer or transcript command reads a session adapter off the service (issue #3692)."""
+    commands = pathlib.Path(session_wiring.__file__).parents[1] / "commands"
+    adapters = {f"service.{name}" for name in (*session_wiring.ADAPTERS, "transcript_entries")}
+    for name in ("session.py", "steer.py", "transcript.py"):
+        reads = _attributes_read((commands / name).read_text(encoding="utf-8"))
+        assert not reads & adapters, name
+
+
 def test_the_wiring_builds_history_entries_and_steer_from_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
     """The wiring opens the engine's own store for history and entries, and its steer (issue #3692)."""
     store = FakeStore(exists=False)
