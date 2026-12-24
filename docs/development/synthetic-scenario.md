@@ -165,6 +165,28 @@ $ dev-org scenario run --history
 `--history --json` prints the same runs as one JSON list. A line that cannot
 be read is skipped with a warning that names its line number.
 
+To see whether the last change made the rig faster or broke a case, add
+`--compare`. It holds the newest run against the one before it of the same
+scenario. Each case in both runs gets a line with the old and new outcome and
+the change in its three times. A minus means faster, a plus slower, and
+`not measured` that one of the runs lacks that time. Cases only one run holds
+come last.
+
+<!-- not run: the lines depend on runs this machine has kept -->
+```text
+$ dev-org scenario run --history --compare
+dev-org scenario: synthetic from 2026-12-23T10:00:00+00:00 at d17e747 to 2026-12-24T10:00:00+00:00 at ed4bc2c
+  easy: merged -> merged; pick to pull request -1.5s, pull request to green +15s, green to merge +0s
+  too-big: merged -> timed-out; pick to pull request +1s, pull request to green not measured, green to merge not measured
+  long-title: only in the newest run
+  plain: only in the earlier run
+```
+
+With no kept run, or no earlier run of the same scenario, it says so and
+exits 0. `--history --compare --json` prints the comparison as one JSON
+object; its `missing` field holds that reason, and is empty otherwise.
+`--compare` without `--history` does the same and starts no run.
+
 ## Where the code is
 
 - `dev_org.core.scenario` reads and checks the file and runs the reset
@@ -174,7 +196,8 @@ be read is skipped with a warning that names its line number.
 - `dev_org.commands.scenario` is the command that joins the two.
 - `dev_org.core.scenario_history` writes and reads the kept runs.
 - `dev_org.core.scenario_compare` tells what changed between the two newest
-  kept runs of one scenario; no command prints it yet.
+  kept runs of one scenario; `dev-org scenario run --history --compare`
+  prints it.
 - `tests/test_scenario_reset.py` runs the reset against an in-memory
   stand-in board, and `tests/test_scenario_solutions.py` proves that a
   refused reset writes nothing.
