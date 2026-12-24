@@ -19,6 +19,7 @@ from dev_org import gh_auth, hub_repo
 from dev_org.core.green_draft import GREEN_DRAFT_UNCHANGED
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import watch as stall_watch
+from dev_org.core.views.idle_need import idle_needs
 from dev_org.core.views.needs import open_stalls
 
 if TYPE_CHECKING:
@@ -51,6 +52,25 @@ def stall_rows(stalls: list[dict[str, object]], *, project: str) -> list[tuple[s
         age = stall.get("age_minutes")
         rows.append((project, str(stall.get("subject") or ""), why, age if isinstance(age, int) else 0))
     return rows
+
+
+def idle_rows(
+    records: list[dict[str, object]], now: datetime, *, held: list[dict[str, object]], project: str
+) -> list[tuple[str, str, str, int]]:
+    """The open idle spell as one Needs you row, only when its blocker waits on the owner (issue #3831).
+
+    A pull request in ``held`` waits on the owner by its ``needs:human`` label.
+    """
+    owner = [f"PR #{pr.get('number')}" for pr in held if NEEDS_HUMAN_LABEL in _labels(pr)]
+    return [
+        (
+            project,
+            str(need["item"]),
+            f"idle: {need['count']} issues wait on it",
+            int(str(need["age_minutes"])),
+        )
+        for need in idle_needs(records, now, owner)
+    ]
 
 
 def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[str, object]]:
