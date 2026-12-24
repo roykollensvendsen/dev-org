@@ -11,10 +11,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow_door import LabelBoard, ReadyMarks
 from dev_org.core.groom_door import (
     HUMAN_LABEL,
     READY_LABEL,
+    LabelBoard,
+    ReadyMarks,
     SplitBoard,
     SplitError,
     SplitProposalRefusedError,
