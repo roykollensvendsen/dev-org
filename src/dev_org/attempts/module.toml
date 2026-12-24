@@ -20,6 +20,7 @@ uses = [
     "dev_org.providers.spend",
     "dev_org.providers.trajrl",
     "dev_org.attempt_time",
+    "dev_org.engine_facts",
     "dev_org.gh_auth",
     "dev_org.hub_facts",
     "dev_org.settings",
