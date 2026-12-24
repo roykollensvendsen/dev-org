@@ -15,6 +15,7 @@ import pathlib
 import re
 import sqlite3
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.agents import session_history, session_store
@@ -27,6 +28,9 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
 from dev_org.commands import session_wiring
 from dev_org.redaction import redact
+
+if TYPE_CHECKING:
+    import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -106,6 +110,25 @@ def test_the_session_commands_get_their_adapters_from_one_wiring() -> None:
         imported = _imported_names(pathlib.Path(commands / name).read_text(encoding="utf-8"))
         assert "dev_org.commands.session_wiring" in imported, name
         assert not {m for m in imported if m.startswith("dev_org.agents.session_")}, name
+
+
+def test_the_wiring_builds_history_entries_and_steer_from_the_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The wiring opens the engine's own store for history and entries, and its steer (issue #3692)."""
+    store = FakeStore(exists=False)
+    sent: list[tuple[str, str]] = []
+
+    class _Steer:
+        def steer(self, *, session_id: str, text: str) -> str:
+            sent.append((session_id, text))
+            return "msg_1"
+
+    monkeypatch.setattr(session_wiring, "opencode_session_store", lambda: store)
+    monkeypatch.setattr(session_wiring, "SessionSteer", _Steer)
+
+    assert session_wiring.history().render("ses_missing") == SessionHistory(store=store).render("ses_missing")
+    assert session_wiring.entries("ses_missing") == []
+    assert session_wiring.steer("ses_1", "hello") == "msg_1"
+    assert sent == [("ses_1", "hello")]
 
 
 def test_the_service_carries_no_session_adapter() -> None:
