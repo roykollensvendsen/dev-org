@@ -45,6 +45,21 @@ def test_low_disk_check_measures_the_work_folder(monkeypatch: pytest.MonkeyPatch
     assert seen[0][0] == tmp_path
 
 
+def test_the_counter_and_the_draining_room_are_the_runtime_s_own() -> None:
+    """The front door hands these two on as they are, never a copy that could drift."""
+    assert machine_room.InFlight is capacity.InFlight
+    assert machine_room.with_draining is capacity.with_draining
+
+
+def test_the_shortcut_note_marks_both_commands_runtime_rows_done() -> None:
+    """The design note no longer lists the two commands' machine imports as left to do."""
+    page = (COMMANDS.parents[2] / "docs" / "design" / "shortcut-imports.md").read_text(encoding="utf-8")
+    commands = ("| `src/dev_org/commands/flow.py` |", "| `src/dev_org/commands/work.py` |")
+    rows = [line for line in page.splitlines() if line.startswith(commands) and "| runtime." in line]
+    assert len(rows) == 5
+    assert [row for row in rows if "(done, issue #" not in row] == []
+
+
 def _imports(path: Path) -> list[str]:
     """Every dotted name a file imports, both the module and each name taken from it."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
