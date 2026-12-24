@@ -143,17 +143,18 @@ The loop's places on this machine, its disk guard and the lanes on ssh nodes.
 ### 8. Rented rooms
 
 The sandbox command runs one job in a rented machine and checks the spend.
+Its door is `src/dev_org/attempts/sandbox_job.py` (issue #3558).
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/sandbox.py` | 14 | providers.job_request.JobRequest | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.JobResult | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.new_key | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.resolve_commit | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.run_job | machines |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.GO_SWITCH | machines |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendGuard | machines |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendRefused | machines |
+| `src/dev_org/commands/sandbox.py` | 14 | providers.job_request.JobRequest | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.JobResult | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.new_key | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.resolve_commit | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.run_job | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.GO_SWITCH | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendGuard | machines (done, issue #3558) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendRefused | machines (done, issue #3558) |
 
 Totals: 1 + 15 + 17 + 2 + 6 + 5 + 7 + 8 = 61.
 
