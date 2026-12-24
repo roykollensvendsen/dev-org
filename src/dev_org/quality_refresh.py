@@ -17,7 +17,7 @@ import multiprocessing
 import subprocess
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.commands.quality import documents_of, kept_or_measured
+from dev_org.commands.quality import documents_of, kept_or_measured, record_in_history
 from dev_org.core.merge import MergeStateStore
 from dev_org.core.quality import measure as quality
 from dev_org.core.runner import _git as runner_git
@@ -64,7 +64,9 @@ class Refresher:
         if not sha or sha == self.seen or self.running():
             return False
         self.seen = sha
-        if quality.kept_document(documents_of(self.workspace), sha) is not None:
+        kept = quality.kept_document(documents_of(self.workspace), sha)
+        if kept is not None:
+            record_in_history(self.workspace, kept)
             return False
         self.child = self.spawn(self.workspace)
         return True
@@ -123,5 +125,7 @@ def measure_main(workspace: Path, target: Path | None = None) -> bool:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
-        kept_or_measured(checkout_main(workspace, target))
+        checkout = checkout_main(workspace, target)
+        # the trend charts read the history, so each refresh appends main's record once
+        record_in_history(checkout, kept_or_measured(checkout))
         return True
