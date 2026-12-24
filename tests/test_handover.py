@@ -19,7 +19,10 @@ are qualified by the contract suite.
 
 from __future__ import annotations
 
+import ast
+import inspect
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -28,6 +31,9 @@ from dev_org.core import HandoverError, HandoverService, TaskLifecycle
 from dev_org.state.messages import Message, MessageInbox
 from dev_org.state.models import Attempt, Checkpoint, Task
 from dev_org.state.store import InMemoryStore
+
+CORE = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core"
+ADAPTER_LAYERS = ("dev_org.gateway", "dev_org.agents")
 
 
 class FakeEngine:
@@ -151,6 +157,50 @@ def test_a_duplicate_handover_is_one_logical_continuation():
 
     handovers = [e for e in store.events_for_task("t-1") if e.event_type == "task.handover"]
     assert len(handovers) == 1
+
+
+# Issue #3471: the handover names only the core's contracts ----------------
+
+
+def _imported_modules(source: str) -> list[str]:
+    """Every module one source file imports, also inside a type-checking block."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.append(node.module)
+    return found
+
+
+def test_the_handover_imports_no_adapter_layer() -> None:
+    source = (CORE / "handover.py").read_text(encoding="utf-8")
+    adapters = [name for name in _imported_modules(source) if name.startswith(ADAPTER_LAYERS)]
+    assert adapters == []
+    assert "dev_org.core.adapter_contracts.engine" in _imported_modules(source)
+    assert set(inspect.signature(HandoverService).parameters) == {"lifecycle", "store"}
+
+
+def test_handing_work_over_needs_no_github_service() -> None:
+    # Every caller builds the handover from the lifecycle and the records alone.
+    calls = [call for path in sorted(CORE.parent.rglob("*.py")) for call in _handover_calls(path)]
+    assert not any("gateway" in call for call in calls)
+    service, _, store, engine, task = make_rig()
+
+    new_attempt_id = service.hand_over(
+        task=task, checkpoint=make_checkpoint(), engine=engine, engine_name="codex"
+    )
+
+    assert engine.handovers == [(new_attempt_id, "merge the PR")]
+    assert [e.event_type for e in store.events_for_task("t-1")].count("task.handover") == 1
+
+
+def _handover_calls(path: Path) -> list[str]:
+    """The source of every call in ``path`` that builds a handover service."""
+    source = path.read_text(encoding="utf-8")
+    calls = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
+    named = [call for call in calls if isinstance(call.func, ast.Name) and call.func.id == "HandoverService"]
+    return [ast.get_source_segment(source, call) or "" for call in named]
 
 
 # 3. Stable message IDs; received separate from processed (A23/A54) -------
