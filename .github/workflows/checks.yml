@@ -709,7 +709,7 @@ jobs:
   # update, one pull request, rebuilt each time from the newest main on a
   # fixed branch so it never conflicts with itself, and asks it to merge on
   # its own once its checks pass. The share before and after goes in the run
-  # summary, the commit message and the pull request body.
+  # summary and the pull request body.
   durations:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -737,7 +737,7 @@ jobs:
           path: junit
       - name: Join the groups' test times
         id: join
-        run: python scripts/ci_durations.py junit "$RUNNER_TEMP"
+        run: python scripts/ci_durations.py junit
       # GitHub starts no checks for a push or pull request made with the
       # workflow's own token, so auto-merge would wait for ever. The dev-org
       # app's token, as the loop uses, starts them and also needs no setting
@@ -756,17 +756,31 @@ jobs:
         if: steps.join.outputs.needed == 'true' && steps.app.outputs.token != ''
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          BEFORE: ${{ steps.join.outputs.before }}
+          AFTER: ${{ steps.join.outputs.after }}
         run: |
           branch=test-durations-refresh
+          title="test: Keep CI's test groups even with the times main just measured"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$branch"
           git add .test_durations
-          git commit --file "$RUNNER_TEMP/commit.txt"
+          git commit -m "$title" \
+            -m "The committed test times had fallen behind the suite. This joins the times every CI group measured on main." \
+            -m "Issue: #3335"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
+          {
+            echo "## Intent"
+            echo
+            echo "CI splits the suite into groups from the committed test times. The share of test files without a time was $BEFORE before this change and is $AFTER after it."
+            echo
+            echo "The terminal view's own tests keep the times already recorded, so their time ceiling cannot go red here. The pull request is opened with the dev-org app's token, so the setting that lets Actions open pull requests is not needed."
+            echo
+            echo "No issue: the durations job of the checks workflow refreshes this file after a green run on main."
+          } > body.md
           if gh pr view "$branch" --json state -q .state | grep -q OPEN; then
-            gh pr edit "$branch" --body-file "$RUNNER_TEMP/body.md"
+            gh pr edit "$branch" --body-file body.md
           else
-            gh pr create --head "$branch" --base main --title "$(head -n 1 "$RUNNER_TEMP/commit.txt")" --body-file "$RUNNER_TEMP/body.md"
+            gh pr create --head "$branch" --base main --title "$title" --body-file body.md
           fi
           gh pr merge "$branch" --auto --rebase

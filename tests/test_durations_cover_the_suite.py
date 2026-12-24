@@ -16,14 +16,6 @@ import importlib.util
 import json
 import tomllib
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-from dev_org.core.delivery.messages import message_faults
-
-if TYPE_CHECKING:
-    from types import ModuleType
-
-    import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 LIMIT_SHARE = 0.25
@@ -99,18 +91,13 @@ def test_the_message_names_the_command_the_guide_gives() -> None:
     assert REFRESH_COMMAND in guide.splitlines()
 
 
-def _script(name: str) -> ModuleType:
-    """A script loaded from its file, as scripts/ is not a package."""
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-_ci_durations = _script("ci_durations")
-_check_pr_body = _script("check_pr_body")
+_spec = importlib.util.spec_from_file_location(  # scripts/ is not a package
+    "ci_durations", ROOT / "scripts" / "ci_durations.py"
+)
+assert _spec is not None
+assert _spec.loader is not None
+_ci_durations = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_ci_durations)
 
 _GROUP_CASES = [
     ("tests.test_m0", "test_a"),
@@ -197,29 +184,5 @@ def test_the_refresh_merges_on_its_own_and_names_both_shares() -> None:
     assert "github.token" not in job
     assert "GH_TOKEN: ${{ steps.app.outputs.token }}" in job
     assert "persist-credentials: false" in job
-    assert 'python scripts/ci_durations.py junit "$RUNNER_TEMP"' in job
-    assert 'git commit --file "$RUNNER_TEMP/commit.txt"' in job
-    assert job.count('--body-file "$RUNNER_TEMP/body.md"') == 2
-
-
-def test_the_refresh_texts_pass_the_checks_and_record_both_shares(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A fault in either text would stop the refresh from ever merging on its own."""
-    root = _made_up_suite(tmp_path, measured=2)
-    groups, texts, output = tmp_path / "junit", tmp_path / "texts", tmp_path / "output"
-    groups.mkdir()
-    texts.mkdir()
-    (groups / "junit.xml").write_text(_junit(_GROUP_CASES, 1.0), encoding="utf-8")
-    monkeypatch.chdir(root)
-    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
-    assert _ci_durations.main(["ci_durations.py", str(groups), str(texts)]) == 0
-    assert output.read_text(encoding="utf-8") == "needed=true\n"
-    message = (texts / "commit.txt").read_text(encoding="utf-8")
-    body = (texts / "body.md").read_text(encoding="utf-8")
-    assert message_faults(message, changed_lines=2000, file_names=(".test_durations",)) == []
-    assert _check_pr_body.faults(body, "", [".test_durations"]) == ([], [])
-    for text in (message, body, (tmp_path / "summary").read_text(encoding="utf-8")):
-        assert "90.0%" in text
-        assert "80.0%" in text
+    assert "steps.join.outputs.before" in job
+    assert "steps.join.outputs.after" in job

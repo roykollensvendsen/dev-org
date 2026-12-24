@@ -8,9 +8,8 @@ files, joins them with the times already recorded, and writes the file in the
 format ``pytest --store-durations`` writes. It also says how many test files had
 no time before and after, so the workflow opens a refresh only when needed.
 
-Usage: ``python scripts/ci_durations.py JUNIT_DIR TEXT_DIR`` from the
-repository root. The workflow reads ``needed`` from ``GITHUB_OUTPUT``, and the
-refresh's ``commit.txt`` and ``body.md`` from ``TEXT_DIR``.
+Usage: ``python scripts/ci_durations.py JUNIT_DIR`` from the repository root.
+The workflow reads ``before``, ``after`` and ``needed`` from ``GITHUB_OUTPUT``.
 """
 
 from __future__ import annotations
@@ -107,59 +106,8 @@ def refresh(root: Path, junit_files: list[Path]) -> tuple[float, float]:
     return unmeasured_share(root, old), unmeasured_share(root, new)
 
 
-def commit_message(before: float, after: float, run: str) -> str:
-    """The refresh's commit message, for CI run number ``run``.
-
-    It merges on its own, so a fault in it would leave the refresh waiting for ever.
-    """
-    return f"""test: Keep CI's test groups even with the times main just measured
-
-CI splits the suite into groups of like length by each test's measured time.
-New tests had no time yet, so the groups came out uneven. This records the
-times main's own run measured. Test files without a time went from {before:.1%}
-to {after:.1%}.
-
-Issue: #3335
-Attempt: ci-run-{run}
-Engine: github-actions
-Model: none
-Session: ci-run-{run}
-"""
-
-
-def pull_request_body(before: float, after: float, run: str) -> str:
-    """The refresh's pull request body, in the layout every pull request follows."""
-    return f"""## Intent
-
-CI splits the test suite into groups of like length, using the time each test last took. \
-New tests had no measured time, so the groups came out uneven, and main turns red once too many are missing. \
-This records the times main's own run just measured.
-
-## What changed
-
-The share of test files without a measured time goes from {before:.1%} to {after:.1%}. \
-The terminal view's own tests keep the times already recorded, because a ceiling on their sum could turn red.
-
-## How it was checked
-
-The times come from a green run on main; nothing was measured again for this change.
-
-## The details, for whoever maintains this
-
-The `durations` job of `.github/workflows/checks.yml` wrote `.test_durations` with \
-`scripts/ci_durations.py` (issue #3335). \
-It rebuilds this branch from the newest main each time, so do not add commits to it. \
-The pull request is opened with the dev-org app's token, \
-so it does not need the repository setting that lets Actions create pull requests.
-
-- Made by: github-actions, no model, session ci-run-{run}
-
-No issue: the test times are refreshed by a fixed job after a green run on main.
-"""
-
-
 def main(argv: list[str]) -> int:
-    """Refresh the durations from the junit files under ``argv[1]``; write the texts to ``argv[2]``."""
+    """Refresh the durations from the junit files under ``argv[1]`` and report the shares."""
     junit_files = sorted(Path(argv[1]).rglob("*.xml"))
     before, after = refresh(Path.cwd(), junit_files)
     needed = before > REFRESH_SHARE and after < before
@@ -168,9 +116,8 @@ def main(argv: list[str]) -> int:
         f"{before:.1%} before, {after:.1%} after; refresh needed: {needed}"
     )
     sys.stdout.write(line + "\n")
-    texts, run = Path(argv[2]), os.environ.get("GITHUB_RUN_ID", "local")
-    (texts / "commit.txt").write_text(commit_message(before, after, run), encoding="utf-8")
-    (texts / "body.md").write_text(pull_request_body(before, after, run), encoding="utf-8")
+    for key, value in {"before": f"{before:.3f}", "after": f"{after:.3f}"}.items():
+        _append("GITHUB_OUTPUT", f"{key}={value}")
     _append("GITHUB_OUTPUT", f"needed={'true' if needed else 'false'}")
     _append("GITHUB_STEP_SUMMARY", line)
     return 0
