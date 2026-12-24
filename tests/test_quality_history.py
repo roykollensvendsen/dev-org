@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as quality_cmd
 from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts
 from dev_org.core.quality import history as quality_history
@@ -135,3 +137,17 @@ def test_the_daily_measure_records_the_files_that_take_the_whole_store(
 def test_the_whole_store_is_not_known_when_an_adapter_leaves_the_imports_out() -> None:
     facts = [FileFacts(path="core/a.go", lines=1, functions=(), classes=(), imports=("state.Store",))]
     assert quality_history.whole_store(facts) is None
+
+
+def test_the_loop_log_and_its_copy_take_only_the_journal_store_never_the_whole_store() -> None:
+    """Issue #3946: both read the real tree and name the journal's file store, not ``Store``."""
+    root = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+    paths = [root / "core" / "log" / "loop_log.py", root / "core" / "log_copy.py"]
+    facts = [PythonAdapter().read(root, p) for p in paths]
+    assert quality_history.whole_store(facts) == []
+    for file in facts:
+        assert file.imports is not None
+        assert file.type_imports is not None
+        names = set(file.imports + file.type_imports)
+        assert any(n.endswith(".FileLogStore") for n in names), file.path
+        assert not names & quality_history.STORE_NAMES, file.path
