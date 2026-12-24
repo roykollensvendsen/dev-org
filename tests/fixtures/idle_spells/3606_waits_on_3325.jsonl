@@ -1,0 +1,108 @@
+{"event_type": "loop.picked", "occurred_at": "2026-12-24T06:18:03.278733+00:00", "payload": {"external_id": "3610"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:15.783771+00:00", "payload": {"external_id": "3325", "reason": "a live session holds it: draining loop 2608367"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:20.616609+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.050941+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:36.752365+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:37.245558+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:38.150520+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:38.934918+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:39.298343+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:39.802126+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:18:40.559624+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:18:46.747744+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.221144+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.227867+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.235419+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.246062+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.252698+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.258849+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.265412+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:19:13.271728+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-24T06:19:13.947864+00:00", "payload": {"external_id": "3613"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-24T06:19:18.483459+00:00", "payload": {"external_id": "3325"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.499177+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.905678+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.913108+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.923324+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.940146+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.949955+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.956832+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.965434+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:57.977219+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:22:58.029518+00:00", "payload": {"external_id": "3325", "reason": "a delivery of this issue is running in this loop now"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:22:58.629869+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.468015+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.762790+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.774423+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.787062+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.811398+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.822857+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.841119+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.852228+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.865065+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:23:55.976613+00:00", "payload": {"external_id": "3325", "reason": "a delivery of this issue is running in this loop now"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:23:57.179110+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:01.602125+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.139935+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.166008+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.185844+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.230665+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.313500+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.342231+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.376517+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.404611+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:02.579201+00:00", "payload": {"external_id": "3325", "reason": "a delivery of this issue is running in this loop now"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:25:04.110106+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.080098+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.544190+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.560061+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.570907+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.594361+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.605570+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.617574+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.629186+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.641985+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:25:50.721633+00:00", "payload": {"external_id": "3325", "reason": "a delivery of this issue is running in this loop now"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:25:51.597701+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:26:59.549823+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:26:59.950411+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:26:59.961095+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:26:59.972870+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:26:59.994245+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:27:00.006405+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:27:00.020891+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:27:00.032867+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:27:00.044974+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:27:00.435635+00:00", "payload": {"external_id": "3325", "reason": "a delivery of this issue is running in this loop now"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:27:01.131044+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:05.680046+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:09.558091+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:09.909389+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:09.992672+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:10.173528+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:10.284373+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:10.355649+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:10.510027+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:10.605908+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:11.194379+00:00", "payload": {"external_id": "3325", "reason": "a delivery of this issue is running in this loop now"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:28:24.084598+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:57.956720+00:00", "payload": {"external_id": "3431", "reason": "its expected files are held by #3335, with no live path to advance"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.619910+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.638602+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.677663+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.734868+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.750888+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.780080+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.805617+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:58.830611+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:28:59.010379+00:00", "payload": {"external_id": "3325", "reason": "already delivered in this run; it waits for its pull request"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-24T06:29:02.895351+00:00", "payload": {}}
+{"event_type": "backlog.groom_skipped", "occurred_at": "2026-12-24T06:29:34.115506+00:00", "payload": {"reason": "no lane is free"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:53.352425+00:00", "payload": {"external_id": "3454", "reason": "waits for #3325 to merge"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:53.481157+00:00", "payload": {"external_id": "3452", "reason": "it needs a human decision"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:53.612237+00:00", "payload": {"external_id": "3443", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:53.909213+00:00", "payload": {"external_id": "3395", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:54.039698+00:00", "payload": {"external_id": "3369", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:54.284615+00:00", "payload": {"external_id": "3364", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:54.439196+00:00", "payload": {"external_id": "3363", "reason": "no list of files"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-24T06:30:54.582251+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
