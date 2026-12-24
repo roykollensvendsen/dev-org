@@ -8,14 +8,20 @@ moving on to the hotspots, and its event naming each source's count and reason.
 
 from __future__ import annotations
 
+import ast
+import importlib.util
 import json
+from pathlib import Path
 
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate
 from dev_org.core.board import BoardIssue
+from dev_org.core.quality import shortcuts
+from dev_org.core.quality.profile import CLEAN
 from dev_org.core.refill_hotspots import Hotspot
 
 HELD_EPIC = BoardIssue("3322", "Held epic", labels=frozenset({"type:epic"}), body="Built on ADR-DEV-043.\n")
+SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 HOT = Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))
 
 
@@ -69,3 +75,40 @@ def test_an_empty_hotspot_source_says_why_it_gave_none() -> None:
     sources = payload["sources"]
     assert isinstance(sources, list)
     assert sources[1] == {"source": "hotspots", "drafted": 0, "why": "no hotspot list is kept yet"}
+
+
+def _imported_modules(path: Path) -> list[str]:
+    """Every module a source file imports, as its dotted name."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return [name for node in ast.walk(tree) for name in _names_of(node)]
+
+
+def _names_of(node: ast.AST) -> list[str]:
+    """The dotted names one import statement brings in, ``from a import b`` as ``a.b``."""
+    if isinstance(node, ast.ImportFrom):
+        return [f"{node.module or ''}.{alias.name}" for alias in node.names]
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    return []
+
+
+def test_no_agents_module_holds_the_hotspot_cleanups() -> None:
+    """Issue #3610: the hotspot cleanups are a core rule, so no import reaches them in the agents."""
+    files = [*SRC.rglob("*.py"), *Path(__file__).parent.glob("*.py")]
+    imports = [(path, name) for path in files for name in _imported_modules(path)]
+    named = [f"{path}: {name}" for path, name in imports if _names_agents_hotspots(name)]
+    assert named == []
+    assert importlib.util.find_spec("dev_org.agents.refill_hotspots") is None
+
+
+def test_the_work_command_reads_the_hotspot_cleanups_without_a_shortcut() -> None:
+    """Issue #3610: the refill wiring's hotspot import lands in core-common, which no shortcut counts."""
+    wiring = _imported_modules(SRC / "commands" / "refill_wiring.py")
+    assert "dev_org.core.refill_hotspots.Hotspot" in wiring
+    assert CLEAN.layer_of("core.refill_hotspots") == "core-common"
+    assert CLEAN.layer_of("core.refill_hotspots") not in shortcuts.ADAPTERS
+
+
+def _names_agents_hotspots(module: str) -> bool:
+    """Whether a dotted import names the hotspot cleanups inside the agents."""
+    return module.startswith("dev_org.agents") and "refill_hotspots" in module
