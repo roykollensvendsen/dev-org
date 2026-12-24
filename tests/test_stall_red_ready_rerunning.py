@@ -10,8 +10,13 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from dev_org.core.stall import watch as stall_watch
+from dev_org.loop_wiring import stall_facts
+
+if TYPE_CHECKING:
+    from dev_org.gateway.github import GitHubAdapter
 
 _TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_rerunning.jsonl"
 _CHECK = "checks (3.14)"
@@ -58,6 +63,27 @@ def test_trace_3700_pr_3657_rerunning_its_checks_is_not_named_red_ready(tmp_path
 def test_a_pr_still_red_with_nothing_running_is_named(tmp_path: Path) -> None:
     """The same PR, red with every check finished, is still named after 30 minutes."""
     assert _replay(_snapshot("COMPLETED", "COMPLETED"), tmp_path / "stalls.json") == ["PR #3657"]
+
+
+class _Rerunning:
+    """GitHub as the merge pass read it at 09.54: the summary failed, the two shards rerunning."""
+
+    def pr_merge_status(self, *, pr: str) -> dict[str, object]:
+        assert pr == "3657"
+        return {"state": "blocked", "failed_checks": [_CHECK], "unfinished_checks": ["checks (3.14, 1)"]}
+
+    def check_conclusions(self, *, sha: str) -> dict[str, str]:
+        assert sha == "41183d99"
+        return {_CHECK: "failure", "checks (3.14, 1)": "in_progress", "checks (3.14, 4)": "queued"}
+
+
+def test_the_live_facts_of_a_rerun_name_unfinished_checks_not_a_red_pr() -> None:
+    """Through the loop's own fact reader, a rerunning PR is never red ready, only unfinished."""
+    raw = [{"number": 3657, "head_sha": "41183d99"}]
+    snaps = stall_facts.with_stall_facts(raw, cast("GitHubAdapter", _Rerunning()))
+    assert stall_watch.red_ready_prs(snaps) == []
+    rules = {(item.rule, item.subject) for item in stall_watch.broken_rules(snaps)}
+    assert (stall_watch.CHECKS_UNFINISHED, "PR #3657") in rules
 
 
 def test_an_optional_check_still_running_does_not_hide_the_red(tmp_path: Path) -> None:
