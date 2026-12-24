@@ -19,6 +19,13 @@ would refuse is proposed anew, and a proposed section whose issue then passes
 ``dev-org ready-check`` is written into the body with ``ready``
 (``backlog.groom_applied``). Grooming never touches an issue labelled
 ``needs:human`` or ``needs:decision``, or an epic.
+
+An open issue that ``ready`` issues wait on but that is not ``ready`` itself
+is a blocker (issue #3606): no lane may take it, so its waiters never start.
+The groomer checks it first, with the rules of ``dev-org ready-check``: one
+that passes is labelled ``ready`` by the caller's ``apply``
+(``backlog.blocker_ready``), and one that lacks a split or a section gets that
+proposed, as any other stuck issue does.
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
+from dev_org.core.waiting_blockers import waiting_on
 
 if TYPE_CHECKING:
     from dev_org.core.groom_hold import FailedProposals
@@ -52,7 +60,8 @@ class GroomNeed:
     """One issue an idle lane can prepare, and what it lacks."""
 
     issue: BoardIssue
-    kind: Literal["split", "groom"]
+    #: ``ready`` is a blocker that passes the ready check once labelled (issue #3606).
+    kind: Literal["split", "groom", "ready"]
     #: The section headings to propose, for a ``groom`` need; empty for a split.
     sections: tuple[str, ...] = ()
     #: What a review of a ``ready`` issue found against the readiness rules (issue #1444).
@@ -185,13 +194,44 @@ def held_back_candidates(issues: Iterable[BoardIssue]) -> list[dict[str, object]
     return held
 
 
-def groom_needs(issues: Iterable[BoardIssue]) -> list[GroomNeed]:
-    """Every issue an idle lane may prepare: splits first, then sections.
+def _blocker_need(blocker: BoardIssue, board: Sequence[BoardIssue]) -> GroomNeed | None:
+    """What a blocker needs to pass ``dev-org ready-check`` once labelled ``ready``."""
+    labelled = replace(blocker, labels=blocker.labels | {READY_LABEL})
+    reasons = slice_reasons(labelled, board)
+    if not reasons:
+        return GroomNeed(blocker, "ready")
+    if SPLIT_REASON in reasons:
+        return GroomNeed(blocker, "split")
+    sections = _groom_sections(labelled, board, reasons)
+    return GroomNeed(blocker, "groom", sections) if sections else None
 
-    Each group is in pick order (priority, then number). An issue labelled
-    ``needs:human`` or an epic is never offered.
+
+def blocker_needs(issues: Sequence[BoardIssue]) -> list[GroomNeed]:
+    """The blockers ``ready`` issues wait on, most waited on first (issue #3606)."""
+    by_id = {issue.external_id: issue for issue in issues}
+    waiting = waiting_on(issues)
+    needs: list[GroomNeed] = []
+    for blocker_id in sorted(waiting, key=lambda found: (-waiting[found], _order(by_id[found]))):
+        blocker = by_id[blocker_id]
+        need = None if _held_back(blocker) else _blocker_need(blocker, issues)
+        if need is not None:
+            needs.append(need)
+    return needs
+
+
+def groom_needs(issues: Iterable[BoardIssue]) -> list[GroomNeed]:
+    """Every issue an idle lane may prepare: blockers first, then splits, then sections.
+
+    Each group after the blockers is in pick order (priority, then number).
+    An issue labelled ``needs:human`` or an epic is never offered.
     """
     board = list(issues)
+    blockers = blocker_needs(board)
+    first = {need.issue.external_id for need in blockers}
+    return blockers + [need for need in _stuck_needs(board) if need.issue.external_id not in first]
+
+
+def _stuck_needs(board: Sequence[BoardIssue]) -> list[GroomNeed]:
     splits: list[GroomNeed] = []
     grooms: list[GroomNeed] = []
     for issue in sorted(board, key=_order):
@@ -249,19 +289,14 @@ def serve_groom_needs(
     """
     skipped = held_back_candidates(issues)
     for need in _open_needs(issues, failures):
+        if need.kind == "ready":  # a blocker that passes: label it, nothing to propose (issue #3606)
+            if _carried(need, propose, apply, emit):
+                return need
+            continue
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
-        try:
-            wrote = propose(need)
-        except SplitProposalRefusedError as refused:  # approve would refuse it: nothing is posted
-            emit("split.proposal_refused", {**named, "reasons": list(refused.reasons)})
+        wrote = _propose(need, named, propose, emit, failures)
+        if wrote is None:
             return None
-        except GroomRefusedError as refused:  # the engine broke the grooming rules: nothing is posted
-            emit("backlog.groom_refused", {**named, "kind": need.kind, "reasons": list(refused.reasons)})
-            return None
-        except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
-            _failed(need, named, str(error), emit, failures)
-            return None
-        _forget(need, failures)
         if not wrote and _carried(need, propose, apply, emit):
             return need
         if not wrote:
@@ -275,6 +310,25 @@ def serve_groom_needs(
     if skipped:
         emit("backlog.groom_skipped", {"candidates": skipped})
     return None
+
+
+def _propose(
+    need: GroomNeed, named: dict[str, object], propose: Propose, emit: Emit, failures: FailedProposals | None
+) -> bool | None:
+    """Whether the engine wrote a proposal; None when it failed or was refused, journaled."""
+    try:
+        wrote = propose(need)
+    except SplitProposalRefusedError as refused:  # approve would refuse it: nothing is posted
+        emit("split.proposal_refused", {**named, "reasons": list(refused.reasons)})
+        return None
+    except GroomRefusedError as refused:  # the engine broke the grooming rules: nothing is posted
+        emit("backlog.groom_refused", {**named, "kind": need.kind, "reasons": list(refused.reasons)})
+        return None
+    except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
+        _failed(need, named, str(error), emit, failures)
+        return None
+    _forget(need, failures)
+    return wrote
 
 
 def _failed(
@@ -317,9 +371,14 @@ def apply_standing(need: GroomNeed, propose: Propose, apply: Apply, emit: Emit) 
         emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
         return False
     if done:
-        event = "split.carried_out" if need.kind == "split" else "backlog.groom_applied"
-        emit(event, {**named, "sections": list(need.sections)} if need.kind == "groom" else named)
+        emit(
+            _APPLIED[need.kind], {**named, "sections": list(need.sections)} if need.kind == "groom" else named
+        )
     return done
+
+
+#: The event each kind of carried-out need is journaled as.
+_APPLIED = {"split": "split.carried_out", "groom": "backlog.groom_applied", "ready": "backlog.blocker_ready"}
 
 
 def _renew(need: GroomNeed, propose: Propose, emit: Emit, named: dict[str, object]) -> bool:
