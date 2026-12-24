@@ -31,7 +31,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `session_store.py`: reads sessions from OpenCode's own database, and never writes to it.
 - `session_history.py`: turns one session's records into a transcript for a person.
 - `remote_engine.py`: runs a delivery on a rented node and brings its commit back.
-- `ssh_node.py`, `ssh_lanes.py`: the owner's own ssh machines; the loop's deliveries sent to them.
+- `ssh/`: the owner's own ssh machines (`ssh_node.py`); the loop's deliveries sent to them (`ssh_lanes.py`).
 - `sandbox_engine.py`, `sandbox_room.py`: deliver from a rented sandbox; the programs run inside it.
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
 - `trajrl_adapter.py`: drives a sealed TrajRL machine through dev-org's pinned program.

@@ -13,8 +13,8 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.ssh_lanes import NodeLanes
-from dev_org.agents.ssh_node import ssh_nodes
+from dev_org.agents.ssh.ssh_lanes import NodeLanes
+from dev_org.agents.ssh.ssh_node import ssh_nodes
 from dev_org.providers.jobs import new_key, resolve_commit, run_job
 from dev_org.providers.sandbox_io import SandboxIO
 from dev_org.providers.spend import SpendGuard
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence, Sized
     from pathlib import Path
 
-    from dev_org.agents.ssh_node import SshNode
+    from dev_org.agents.ssh.ssh_node import SshNode
     from dev_org.core.machines_door import (
         BuildLanes,
         JobRequest,
