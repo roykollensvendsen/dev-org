@@ -10,6 +10,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core.board import BoardIssue, slice_reasons
+from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.stall.idle import IdleWatch
 from dev_org.core.views.needs import open_needs
 from dev_org.follow import needs as follow_needs
 from dev_org.tui import command
@@ -90,3 +93,29 @@ def test_idle_spells_and_stalls_are_read_in_one_pass() -> None:
     assert [s["subject"] for s in stalls] == ["PR #3610"]
     assert [s["blocker"] for s in spells] == ["#3600"]
     assert open_needs.__module__ == "dev_org.core.views.needs"
+
+
+def _watched_spell(issues: list[BoardIssue]) -> dict[str, object]:
+    """The ``flow.idle`` record the real watch writes for issues the real board skips."""
+    watch = IdleWatch(limit_s=60)
+    for issue in issues:
+        watch.note("loop.skipped", {"external_id": issue.external_id, "reason": slice_reasons(issue)[0]})
+    ready = {issue.external_id for issue in issues}
+    assert watch.pass_ended(0.0, free_lanes=2, ready=ready) == []
+    for issue in issues:
+        watch.note("loop.skipped", {"external_id": issue.external_id, "reason": slice_reasons(issue)[0]})
+    (kind, payload), *_ = watch.pass_ended(120.0, free_lanes=2, ready=ready)
+    return _event(kind, dict(payload), 5)
+
+
+def test_the_boards_own_needs_human_reason_reaches_needs_you() -> None:
+    labels = frozenset({"ready", "type:delivery", "prio:1", NEEDS_HUMAN_LABEL})
+    body = (
+        "## Why\n\nA reason.\n\n## Acceptance criteria\n\n- [ ] 1. It works.\n\n"
+        "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n"
+    )
+    issues = [BoardIssue(external_id=str(n), title="t", labels=labels, body=body) for n in (3701, 3702)]
+    assert slice_reasons(issues[0]) == ["it needs a human decision"]
+    _, spells = open_needs([_watched_spell(issues)], READ_AT)
+    assert [s["count"] for s in spells] == [2]
+    assert "human decision" in str(spells[0]["blocker"])
