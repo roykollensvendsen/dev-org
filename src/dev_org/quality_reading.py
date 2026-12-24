@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import quality_python_jobs, quality_rust_coverage
+from dev_org.agents.move_python import PythonMover
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter, source_dir
 from dev_org.core.cargo_results import is_crate_checkout
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import LanguageAdapter, Unit
+    from dev_org.core.adapter_contracts.move import Mover
 
 
 def is_rust(checkout: Path) -> bool:
@@ -39,6 +41,15 @@ def adapter_for(checkout: Path) -> LanguageAdapter:
     :class:`PythonAdapter`; the command only knows the contract (ADR-DEV-012).
     """
     return RustAdapter() if is_rust(checkout) else PythonAdapter()
+
+
+def mover_for(checkout: Path) -> Mover:
+    """The mover of ``checkout``'s language, picked by the same rule (issue #3718).
+
+    A Rust project gets :class:`RustAdapter`, which answers that it has no mover;
+    every other checkout gets :class:`PythonMover`, built on rope.
+    """
+    return RustAdapter() if is_rust(checkout) else PythonMover()
 
 
 def is_rust_adapter(adapter: LanguageAdapter) -> bool:

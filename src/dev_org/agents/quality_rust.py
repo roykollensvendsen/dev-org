@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from dev_org.agents.quality_rust_functions import read_functions
 from dev_org.agents.quality_rust_imports import module_path, rust_imports
 from dev_org.core.adapter_contracts.language import ClassFacts, FileFacts
+from dev_org.core.adapter_contracts.move import NO_MOVER, MoveResult
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,3 +69,8 @@ class RustAdapter:
             imports=None if found is None else found.imports,
             import_lines=None if found is None else found.import_lines,
         )
+
+    def move(self, root: Path, source: str, symbol: str, target: str) -> MoveResult:
+        """Rust has no mover yet (issue #3651 measures whether one pays off), so nothing changes."""
+        del root, source, target
+        return MoveResult(NO_MOVER, reason=f"Rust has no mover: move {symbol} by hand")
