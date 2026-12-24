@@ -93,6 +93,13 @@ def test_on_a_narrow_terminal_the_line_scrolls_to_the_chosen_view() -> None:
     assert first[0].rstrip().endswith(quality_head.CUT)
 
 
+def test_the_views_take_exactly_one_line_wide_and_narrow() -> None:
+    for size in (SIZE, NARROW):
+        drawn = _drawn(size, -1)
+        assert [any(name in row for name in quality_head.VIEWS[:-1]) for row in drawn[:2]] == [True, False]
+        assert len(drawn) == quality_head.LINES
+
+
 def test_a_view_in_the_middle_shows_a_mark_at_both_cut_edges() -> None:
     line = quality_head.views("Coverage", NARROW[0]).plain
     assert len(line) == NARROW[0]
