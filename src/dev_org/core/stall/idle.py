@@ -35,6 +35,18 @@ def _no_top_blocker(_groups: list[dict[str, object]]) -> dict[str, object] | Non
     return None
 
 
+#: Why the owner holds an item, as ``core/flow/blocker.py`` says from the board; the caller passes it in.
+OwnerHold = Callable[[str], "str | None"]
+
+#: The event that says the owner acted on the open spell's top blocker (issue #3727).
+OWNER_ACTED = "flow.owner_acted"
+
+
+def _no_owner_hold(_item: str) -> str | None:
+    """The reader of a watch built without one: no item waits on the owner."""
+    return None
+
+
 #: How long lanes stand free with ready issues waiting before the spell is named.
 IDLE_LIMIT_S = 15 * 60
 
@@ -90,6 +102,9 @@ class IdleWatch:
     limit_s: float = IDLE_LIMIT_S
     #: Names the item most waiting issues wait on, recorded as ``top_blocker`` (issue #3695).
     top_blocker: TopBlocker = _no_top_blocker
+    #: Why the owner holds an item, recorded as the top blocker's ``owner`` (issue #3727).
+    owner_hold: OwnerHold = _no_owner_hold
+    _owner_item: str | None = None
     _skipped: dict[str, str] = field(default_factory=dict)
     _picked: bool = False
     _since: float | None = None
@@ -131,6 +146,9 @@ class IdleWatch:
         ended_by = _ended_by(picked=picked, waiting=bool(waiting), free_lanes=free_lanes)
         if ended_by is not None:
             return self._end(now, ended_by)
+        acted = self._owner_acted()
+        if acted:
+            return acted
         if self._since is None:
             self._since = now
         if self._named is not None or now - self._since < self.limit_s:
@@ -138,13 +156,29 @@ class IdleWatch:
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
         self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
-        self._spell["top_blocker"] = self.top_blocker(groups)
+        self._spell["top_blocker"] = self._with_owner(self.top_blocker(groups))
         return [("flow.idle", self._spell)]
+
+    def _with_owner(self, top: dict[str, object] | None) -> dict[str, object] | None:
+        """The top blocker, with ``owner`` saying why when the owner holds it, remembered for later."""
+        if top is None:
+            return None
+        owner = self.owner_hold(str(top.get("item") or ""))
+        self._owner_item = str(top["item"]) if owner else None
+        return {**top, "owner": owner} if owner else top
+
+    def _owner_acted(self) -> list[Event]:
+        """One ``flow.owner_acted`` once the owner's hold on the top blocker is gone (issue #3727)."""
+        item = self._owner_item
+        if item is None or self.owner_hold(item) is not None:
+            return []
+        self._owner_item = None
+        return [(OWNER_ACTED, {"blocker": item})]
 
     def _end(self, now: float, ended_by: str) -> list[Event]:
         """End the spell; one ``flow.idle_ended`` follows only a spell that was named."""
         since, named = self._since, self._named
-        self._since, self._named, self._spell = None, None, None
+        self._since, self._named, self._spell, self._owner_item = None, None, None, None
         if named is None or since is None:
             return []
         payload: dict[str, object] = {"idle_s": round(now - since, 3), "ended_by": ended_by, "blocker": named}
@@ -177,6 +211,7 @@ def _idle_payload(
 
 __all__ = [
     "IDLE_LIMIT_S",
+    "OWNER_ACTED",
     "RELIEVED_KINDS",
     "IdleWatch",
     "blocker_kind",
