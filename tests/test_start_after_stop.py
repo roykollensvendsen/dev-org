@@ -12,7 +12,7 @@ import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org import hub_facts, loop_control
+from dev_org import cli, hub_facts, loop_control
 from dev_org.core import hub_checks
 from dev_org.state import forms
 
@@ -85,5 +85,5 @@ def test_a_refused_start_leaves_the_loop_stopped_and_names_the_way_to_start_anyw
     assert out.count("\n") == 1
     assert out.startswith("dev-org start: the loop stays stopped: the hub lacks git: git is not installed")
     assert out.rstrip().endswith(f"to start it anyway: {loop_control.START_ANYWAY}")
-    assert loop_control.start_loop(argparse.Namespace(force=True)) == 0
+    assert cli.main(loop_control.START_ANYWAY.split()[1:]) == 0
     assert _stored_state(state_file) == "running"
