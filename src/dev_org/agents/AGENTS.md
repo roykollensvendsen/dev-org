@@ -36,8 +36,8 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
 - `trajrl_adapter.py`: drives a sealed TrajRL machine through dev-org's pinned program.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
-- `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
-- `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
+- `groom/`: an engine's proposal for an unready issue and its rules; the slices it drafts as refill.
+- `groom_proposer.py`, `groom_rules.py`, `refill_source.py`: old addresses that stand for `groom/`.
 - `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
 - `move_python.py`, `move_python_typing.py`: moves a Python function or class with rope, for `dev-org move`; keeps its type-only imports type-only.
 - `quality_rust_functions.py`: each Rust function's length, branches and arguments, read from its text.
