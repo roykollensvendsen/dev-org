@@ -12,9 +12,9 @@ import pathlib
 
 CORE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core"
 
-#: The core's imports from ``dev_org.gateway`` after the board contract moved:
-#: ``ConflictHandOff`` in two merge modules. Board-front's ``BoardAdapter`` left.
-CEILING = 2
+#: The core's imports from ``dev_org.gateway`` after the conflict hand-off
+#: contract moved too (issue #3691): none are left.
+CEILING = 0
 
 
 def gateway_imports(core: pathlib.Path) -> list[str]:

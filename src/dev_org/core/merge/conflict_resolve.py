@@ -13,8 +13,8 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING
 
+from dev_org.core.adapter_contracts.conflict import ConflictHandOff
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
     from collections.abc import Callable

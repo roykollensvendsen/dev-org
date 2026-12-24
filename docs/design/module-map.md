@@ -497,6 +497,7 @@ dev_org.core.log
   -> dev_org.core.log_catalogue [module]
   -> dev_org.state.forms [module]
 dev_org.core.merge
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.board [module]
   -> dev_org.core.branches [module]
   -> dev_org.core.ci_rerun [module]
@@ -510,7 +511,6 @@ dev_org.core.merge
   -> dev_org.core.risk [module]
   -> dev_org.core.sent_back [module]
   -> dev_org.core.stale_review [module]
-  -> dev_org.gateway [gateway@1]
   -> dev_org.policy.engine [module]
   -> dev_org.state.forms [module]
 dev_org.core.quality

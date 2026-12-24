@@ -16,6 +16,7 @@
 [module]
 name = "dev_org.core.merge"
 uses = [
+    "dev_org.core.adapter_contracts",
     "dev_org.core.board",
     "dev_org.core.branches",
     "dev_org.core.ci_rerun",
@@ -29,7 +30,6 @@ uses = [
     "dev_org.core.risk",
     "dev_org.core.sent_back",
     "dev_org.core.stale_review",
-    "dev_org.gateway:gateway@1",
     "dev_org.policy.engine",
     "dev_org.state.forms",
 ]

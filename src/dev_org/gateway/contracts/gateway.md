@@ -41,5 +41,11 @@ re-exports it for one release, so a reader that has not moved keeps working.
 The GitHub, Redmine and local boards fulfil it unchanged. The new address
 raised the minor version to 1.6; the names and what they promise are unchanged.
 
+`ConflictHandOff`, where the merge pass sends a pull request it cannot update,
+is defined in `dev_org.core.adapter_contracts.conflict` (ADR-DEV-043, issue
+#3691), so the core no longer imports the gateway layer at all.
+`dev_org.gateway.protocol` re-exports it for one release. The new address
+raised the minor version to 1.7; the name and what it promises are unchanged.
+
 A consumer names it as `dev_org.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).
