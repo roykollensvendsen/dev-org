@@ -19,7 +19,8 @@ from dev_org import checkout_staleness, cli, hub_facts, settings
 from dev_org.commands import doctor
 from dev_org.core import hub_checks
 from dev_org.core.board_loop import CheckoutStatus
-from dev_org.state import generations, record
+from dev_org.state import generations
+from dev_org.state.generation_record import text as record
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
 

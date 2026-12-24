@@ -5,8 +5,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.state import record, record_check
 from dev_org.state.generation_record import check
+from dev_org.state.generation_record import check as record_check
+from dev_org.state.generation_record import text as record
 
 #: What the checking file defines and the printing file still offers.
 SHARED = ("SCHEMA", "VERDICTS", "RecordError", "validate", "as_dict", "as_list", "as_int")

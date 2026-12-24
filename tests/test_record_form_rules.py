@@ -16,8 +16,8 @@ import re
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.state import record
 from dev_org.state.generation_record import check, text
+from dev_org.state.generation_record import text as record
 
 #: The most separate paths a function may have, as the quality view counts them.
 COMPLEXITY_LIMIT = 10

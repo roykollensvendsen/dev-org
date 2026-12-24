@@ -14,7 +14,8 @@ import re
 
 import pytest
 
-from dev_org.state import record, record_scorecard
+from dev_org.state.generation_record import scorecard as record_scorecard
+from dev_org.state.generation_record import text as record
 from dev_org.state.generation_record import text as record_text
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"

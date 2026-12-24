@@ -5,8 +5,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.state import record, record_scorecard
 from dev_org.state.generation_record import scorecard
+from dev_org.state.generation_record import scorecard as record_scorecard
+from dev_org.state.generation_record import text as record
 
 #: A record's twin with one kept, one worse and one lost row, one in each deciding tier.
 MIXED: dict[str, object] = {

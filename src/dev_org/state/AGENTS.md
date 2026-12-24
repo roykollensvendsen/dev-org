@@ -32,9 +32,6 @@ may build on it, so a changed name or field here can reach all of them.
 - `generation_record/text.py`: prints a generation's record as text; it opens no file.
 - `generation_record/scorecard.py`: the record's table that compares it with its parent.
 - `generation_record/check.py`: refuses a generation's record whose shape is wrong.
-- `record.py`: the old address of `generation_record/text.py`; it only re-exports its names.
-- `record_scorecard.py`: the old address of `generation_record/scorecard.py`; it only re-exports.
-- `record_check.py`: the old address of `generation_record/check.py`; it only re-exports.
 
 ## How a record is written and read back
 

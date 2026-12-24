@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.state.record import SWITCH, switch_text
+from dev_org.state.generation_record.text import SWITCH, switch_text
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
