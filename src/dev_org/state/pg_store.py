@@ -534,11 +534,11 @@ class PostgresStore:
     def release_operation(self, operation_key: str) -> None:
         """Release a durable lease so a later, genuinely new delivery can retry.
 
-        A failed or aborted delivery releases its own claim so the issue stays
-        retryable on the board (issue #168); a successful delivery deliberately
-        keeps its claim, because the board's own branch/PR state (the A05
-        lease) then marks the issue owned. Deleting the row is the sanctioned
-        way to give the key back; it is a lease, not an append-only event.
+        Every delivery releases its own claim when it ends, a successful one
+        too (RUN-R2, issues #168 and #3579): the board's own branch/PR state
+        (the A05 lease) then marks the issue owned. Deleting the row is the
+        sanctioned way to give the key back; it is a lease, not an append-only
+        event.
         """
         pg_operations.release_operation(self.conn, operation_key, commit=self._tx_depth == 0)
 
