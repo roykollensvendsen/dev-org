@@ -917,11 +917,11 @@ def test_an_unfinished_draft_gives_the_lease_back_for_the_next_attempt(
     assert journal.claim(claim) is True
 
 
-def test_a_finished_pull_request_keeps_its_lease(
+def test_a_finished_pull_request_gives_the_lease_back(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A ready pull request keeps the claim, so no second delivery starts beside it."""
+    """A ready pull request gives the claim back too, so a red CI run can go to its engine (issue #3579)."""
     journal = OperationJournal()
     assert _run_with_result(tmp_path, monkeypatch, journal, draft=False) == 0
     _, claim = _delivery_lease(external_id="GH-78", run_token=_tok("next"))
-    assert journal.claim(claim) is False
+    assert journal.claim(claim) is True

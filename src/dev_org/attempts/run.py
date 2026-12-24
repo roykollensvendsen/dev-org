@@ -391,7 +391,11 @@ def _report_failure(run: _Run, error: DeliveryError) -> None:
 
 
 def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
-    """Run the delivery; the lease goes back on any failure (issue #190) and on a draft (t-GH-950)."""
+    """Run the delivery; the lease goes back however it ends (RUN-R2, issues #190, #950 and #3579).
+
+    On 24 December ready PR #3563 failed CI, and its engine's turn to fix it was refused
+    as "already started": the finished delivery that opened it kept the lease for an hour.
+    """
     seams = run.seams
     attempt_id = f"a-{task_id}-{run.run_token}"
     try:
@@ -414,8 +418,7 @@ def _deliver(run: _Run, runner: Any, after: Any, task_id: str) -> int:
             task_id, remove=tmux_ending.real_remover(), journal=loop_journal.journal_trace_record
         )
     print(f"dev-org deliver: {result['external_id']} -> PR #{result['pr']} on {result['branch']}")  # noqa: T201
-    if result.get("draft"):
-        run.journal.release(run.claim_key)
+    run.journal.release(run.claim_key)  # the open pull request marks the issue taken from here on
     if run.delivered is not None:
         run.delivered(result)
     return 0

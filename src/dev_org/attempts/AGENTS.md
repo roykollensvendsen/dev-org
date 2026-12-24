@@ -52,7 +52,7 @@ Seamed, one look at a time, from `start_once_seamed` in `steps.py`:
 
 Only what `uses` in `module.toml` lists, and never `dev_org.service`: the
 service hands itself or its adapters in. Never run locally when a rented place
-is refused, and give the lease back when a run ends before its pull request.
+is refused, and give the lease back however a run ends (RUN-R2).
 
 ## Skills it loads
 
