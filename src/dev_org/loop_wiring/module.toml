@@ -7,7 +7,8 @@
 # the loop's trace (issue #2682) and dev_org.core.processes to end an attempt whose
 # issue has closed (issue #2760), the merge step with its timer (issue #3529), and
 # the red-CI hand-back and sent-back steps on the GitHub adapter (issue #3651),
-# and the idle lane's refill step on the engine and the GitHub board (issue #3720);
+# and the idle lane's refill step on the engine and the GitHub board (issue #3720),
+# and a kept partial tried on main with git and the test runner (issue #3927);
 # the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
@@ -44,6 +45,7 @@ uses = [
     "dev_org.core.released_split",
     "dev_org.core.repeated_red",
     "dev_org.core.review_retry",
+    "dev_org.core.runner",
     "dev_org.core.same_failure",
     "dev_org.core.review_facts",
     "dev_org.core.spec_label",
@@ -56,6 +58,7 @@ uses = [
     "dev_org.core.workspace",
     "dev_org.follow.trace",
     "dev_org.gateway.github",
+    "dev_org.git_run",
     "dev_org.gateway:merge-step@1",
     "dev_org.hub_repo",
     "dev_org.loop_control",
