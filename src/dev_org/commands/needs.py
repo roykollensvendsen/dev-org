@@ -90,7 +90,8 @@ def needs_lines(overview: _status.Overview, items: list[dict[str, object]]) -> l
     """The text of the view: the NEEDS YOU block, the held pull requests, or that nothing waits."""
     journal = open_stalls(overview.trace_records, overview.now)
     stalls = _held.merged_stalls(journal, stall_watch.open_stalls(overview.now))
-    idle = idle_lines(_held.idle_rows(overview.trace_records, overview.now, project=overview.repo))
+    # The idle block names no project, so it reads only the trace and the time.
+    idle = idle_lines(_held.idle_rows(overview.trace_records, overview.now, project=""))
     lines = [*_status.needs_you_lines(overview), *held_lines(items), *stall_lines(stalls), *idle]
     if not overview.blocks["needs_you"] and not items and not stalls and not idle:
         lines.append(NOTHING_WAITS)
