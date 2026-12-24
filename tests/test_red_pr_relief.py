@@ -127,6 +127,28 @@ def test_a_new_commit_leaves_the_pr_open(tmp_path: Path) -> None:
     assert not [kind for kind, _ in events if kind == RELIEVED_EVENT]
 
 
+def test_a_failed_close_is_reported_and_tried_again_on_the_next_pass(tmp_path: Path) -> None:
+    github, sweep, events, now = _replay(tmp_path)
+    working = relief_on(lambda: github)
+    calls = []
+
+    def flaky(issue: str, pr: str, head: str, waited_s: float) -> bool:
+        calls.append(pr)
+        if len(calls) == 1:
+            reason = "GitHub answered 502"
+            raise RuntimeError(reason)
+        return working(issue, pr, head, waited_s)
+
+    sweep.relieve = flaky
+    now[0] = T0 + 7200
+    sweep()
+    assert "3390" in github.open
+    assert [payload["pr"] for kind, payload in events if kind == "ci.red_sweep_failed"] == ["3390"]
+    sweep()
+    assert "3390" not in github.open
+    assert [kind for kind, _ in events].count(RELIEVED_EVENT) == 1
+
+
 def test_the_loops_own_sweep_closes_a_stalled_pr_over_its_board() -> None:
     github = _GitHub()
     sweep = loop_red_sweep(lambda: cast("GitHubAdapter", github), lambda _kind, _payload: None)
