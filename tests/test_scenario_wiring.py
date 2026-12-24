@@ -1,0 +1,126 @@
+"""The scenario commands get their GitHub side from the wiring (issue #3552)."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+from typing import TYPE_CHECKING
+
+from tests.test_interfaces_import_no_adapter import adapter_imports
+
+from dev_org import service
+from dev_org.cli import build_parser
+from dev_org.commands import scenario as scenario_cmd
+from dev_org.commands import scenario_run as run_cmd
+from dev_org.commands import scenario_wiring
+from dev_org.gateway.scenario_contract import CaseObservation
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import pytest
+
+COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
+
+SCENARIO = """
+name = "one"
+
+[[case]]
+key = "easy"
+title = "An easy fix"
+body = "Fix it."
+outcome = "merged"
+"""
+
+
+class StandInBoard:
+    """Stands in for the ``gh`` scenario board: an empty test project that files issues."""
+
+    def __init__(self, repo: str) -> None:
+        self.repo = repo
+        self.filed: list[str] = []
+
+    def open_pull_requests(self) -> list[str]:
+        return []
+
+    def close_pull_request(self, number: str) -> None:
+        raise AssertionError(number)
+
+    def open_issues(self) -> list[str]:
+        return []
+
+    def close_issue(self, number: str) -> None:
+        raise AssertionError(number)
+
+    def branches(self) -> list[str]:
+        return ["main", "solutions/easy"]
+
+    def delete_branch(self, name: str) -> None:
+        raise AssertionError(name)
+
+    def ensure_label(self, name: str) -> None:
+        """Labels are not checked here."""
+
+    def file_issue(self, *, title: str, body: str, labels: tuple[str, ...]) -> str:
+        self.filed.append(f"{title} {body} {labels}")
+        return str(len(self.filed))
+
+
+class StandInWatch:
+    """Stands in for the ``gh`` case watch: every issue is merged at once."""
+
+    def __init__(self, repo: str, run_gh: Callable[..., object]) -> None:
+        self.repo = repo
+        self.run_gh = run_gh
+
+    def observe(self, number: str) -> CaseObservation:
+        del number
+        return CaseObservation(outcome="merged", picked=0, pr_opened=10, ci_green=30, merged=40)
+
+
+class IdleLoop:
+    """A loop that does nothing on a look."""
+
+    def look(self) -> None:
+        """Nothing to do."""
+
+    def stop(self) -> None:
+        """Nothing to stop."""
+
+
+def test_the_scenario_commands_import_no_adapter() -> None:
+    for name in ("scenario.py", "scenario_run.py"):
+        assert adapter_imports(COMMANDS / name) == [], name
+    assert adapter_imports(COMMANDS / "scenario_wiring.py")
+
+
+def test_the_commands_take_their_board_and_watch_from_the_wiring() -> None:
+    assert scenario_cmd.BOARD_FACTORY is scenario_wiring.scenario_board
+    assert run_cmd.WATCH_FACTORY is scenario_wiring.case_watch
+
+
+def test_one_case_runs_through_the_wiring_with_stand_ins_for_both_adapters(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    boards: list[StandInBoard] = []
+
+    def board(repo: str) -> StandInBoard:
+        boards.append(StandInBoard(repo))
+        return boards[-1]
+
+    monkeypatch.setattr(scenario_wiring, "GhScenarioBoard", board)
+    monkeypatch.setattr(scenario_wiring, "GhCaseWatch", StandInWatch)
+    monkeypatch.setattr(service, "CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("DEVORG_ENGINE_SCRIPT", "script.toml")
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(run_cmd, "LOOP_FACTORY", IdleLoop)
+    monkeypatch.setattr(run_cmd, "COMMIT", lambda: "abc1234")
+    monkeypatch.setattr(run_cmd, "CLOCK", lambda: 0.0)
+    file = tmp_path / "scenario.toml"
+    file.write_text(SCENARIO, encoding="utf-8")
+    argv = ["scenario", "run", "--repo", "me/test", "--file", str(file), "--json"]
+    code = scenario_cmd.scenario(build_parser().parse_args(argv))
+    report = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert [(case["key"], case["passed"]) for case in report["cases"]] == [("easy", True)]
+    assert [(made.repo, len(made.filed)) for made in boards] == [("me/test", 1)]
