@@ -26,7 +26,8 @@ def _core_imports(path: pathlib.Path) -> set[str]:
 
 
 def test_the_groom_command_uses_only_the_groom_door() -> None:
-    assert _core_imports(COMMAND) == {"dev_org.core.groom_door"}
+    """Only the groom door, and the flow door for marking a blocker ready (issue #3917)."""
+    assert _core_imports(COMMAND) == {"dev_org.core.groom_door", "dev_org.core.flow_door"}
 
 
 def test_the_door_offers_every_name_the_command_takes_from_it() -> None:
