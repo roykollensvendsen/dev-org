@@ -26,7 +26,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
-from dev_org.commands import session_wiring
+from dev_org.loop_wiring import session_wiring
 from dev_org.redaction import redact
 
 if TYPE_CHECKING:
@@ -105,10 +105,10 @@ def test_only_the_session_store_opens_the_engine_database() -> None:
 
 def test_the_session_commands_get_their_adapters_from_one_wiring() -> None:
     """The session, steer and transcript commands reach the engine only through the wiring (issue #3692)."""
-    commands = pathlib.Path(session_wiring.__file__).parent
+    commands = pathlib.Path(session_wiring.__file__).parents[1] / "commands"
     for name in ("session.py", "steer.py", "transcript.py"):
         imported = _imported_names(pathlib.Path(commands / name).read_text(encoding="utf-8"))
-        assert "dev_org.commands.session_wiring" in imported, name
+        assert "dev_org.loop_wiring.session_wiring" in imported, name
         assert not {m for m in imported if m.startswith("dev_org.agents.session_")}, name
 
 
