@@ -11,12 +11,30 @@ from dev_org.core.flow import diagnosis, rate
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 COMMANDS = ("diagnose", "evidence_split", "flow_hourly", "flow_lessons", "flow_pace", "flow", "groom_apply")
 DOOR = "dev_org.core.flow_door"
+# The groom command takes its ready marking through the groom door, which takes it from here (issue #3921).
+GROOM_DOOR = SRC / "core" / "groom_door.py"
+
+
+def _imports_in(path: pathlib.Path) -> list[ast.ImportFrom]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
 
 
 def _from_imports(name: str) -> list[ast.ImportFrom]:
     """Every ``from ... import`` in the command, also inside functions."""
-    tree = ast.parse((SRC / "commands" / f"{name}.py").read_text(encoding="utf-8"))
-    return [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    return _imports_in(SRC / "commands" / f"{name}.py")
+
+
+def _taken_from_the_door(nodes: list[ast.ImportFrom]) -> set[str]:
+    return {alias.name for node in nodes if node.module == DOOR for alias in node.names}
+
+
+def _door_names(name: str) -> set[str]:
+    """The names the command takes from the door, or through the groom door that takes them from it."""
+    found = _taken_from_the_door(_from_imports(name))
+    if name == "groom_apply":
+        found |= _taken_from_the_door(_imports_in(GROOM_DOOR))
+    return found
 
 
 def _modules(name: str) -> list[str]:
@@ -28,11 +46,6 @@ def _modules(name: str) -> list[str]:
 
 def _reaches_the_flow_package(module: str) -> bool:
     return module == "dev_org.core.flow" or module.startswith("dev_org.core.flow.")
-
-
-def _door_names(name: str) -> set[str]:
-    """The names the command takes from the door."""
-    return {alias.name for node in _from_imports(name) if node.module == DOOR for alias in node.names}
 
 
 def test_no_flow_command_imports_the_flow_package() -> None:
