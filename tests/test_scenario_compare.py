@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.scenario_compare import STEPS, case_changes, change_text, newest_pair
+from dev_org.core.scenario_compare import STEPS, case_changes, change_text, compare_newest, newest_pair
 
 
 def _run(started: str, *cases: dict[str, object], scenario: str = "synthetic") -> dict[str, object]:
@@ -49,3 +49,18 @@ def test_a_case_shows_both_outcomes_and_each_step_s_change_in_seconds() -> None:
 
     # The same holds when it is the earlier run that lacks the step.
     assert case_changes(newest, earlier)[1].seconds["pr_to_green"] is None
+
+
+def test_a_case_in_only_one_run_is_named_as_added_or_removed() -> None:
+    kept = _case("kept", "merged", 1.0, 2.0, 3.0)
+    earlier = _run("1", _case("gone", "merged", 1.0, 2.0, 3.0), kept)
+    newest = _run("2", kept, _case("fresh", "merged", 1.0, 2.0, 3.0))
+    compared = compare_newest([earlier, newest])
+    assert (compared.added, compared.removed) == (["fresh"], ["gone"])
+    assert [change.key for change in compared.changes] == ["kept"]
+
+
+def test_a_lone_run_names_no_case_as_added() -> None:
+    compared = compare_newest([_run("1", _case("easy", "merged", 1.0, 2.0, 3.0))])
+    assert compared.pair.missing
+    assert (compared.changes, compared.added, compared.removed) == ([], [], [])

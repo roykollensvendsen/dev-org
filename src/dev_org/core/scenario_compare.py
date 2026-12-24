@@ -7,9 +7,19 @@ reads the kept runs, oldest first, and prints the answer.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-__all__ = ["NOT_MEASURED", "STEPS", "CaseChange", "RunPair", "case_changes", "change_text", "newest_pair"]
+__all__ = [
+    "NOT_MEASURED",
+    "STEPS",
+    "CaseChange",
+    "RunComparison",
+    "RunPair",
+    "case_changes",
+    "change_text",
+    "compare_newest",
+    "newest_pair",
+]
 
 #: One kept run, as ``scenario_history.read_history`` returns it.
 type KeptRun = dict[str, object]
@@ -40,6 +50,17 @@ class RunPair:
     earlier: KeptRun | None
     #: Why nothing can be compared; empty when both runs are there.
     missing: str = ""
+
+
+@dataclass(frozen=True)
+class RunComparison:
+    """What changed between the two runs of a pair; empty lists when there is no earlier run."""
+
+    pair: RunPair
+    changes: list[CaseChange] = field(default_factory=list)
+    #: The cases only the newest run holds, and those only the earlier one holds.
+    added: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
 
 
 def newest_pair(runs: list[KeptRun]) -> RunPair:
@@ -82,6 +103,20 @@ def case_changes(earlier: KeptRun, newest: KeptRun) -> list[CaseChange]:
         for key, case in _cases(newest).items()
         if key in before
     ]
+
+
+def compare_newest(runs: list[KeptRun]) -> RunComparison:
+    """The newest kept run held against the one before it of the same scenario, case by case."""
+    pair = newest_pair(runs)
+    if pair.newest is None or pair.earlier is None:
+        return RunComparison(pair)
+    before, after = _cases(pair.earlier), _cases(pair.newest)
+    return RunComparison(
+        pair,
+        changes=case_changes(pair.earlier, pair.newest),
+        added=[key for key in after if key not in before],
+        removed=[key for key in before if key not in after],
+    )
 
 
 def change_text(seconds: float | None) -> str:
