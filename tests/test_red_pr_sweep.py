@@ -689,6 +689,36 @@ def test_without_the_operators_hold_pr_3631_still_stalls() -> None:
     assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3631")]
 
 
+_PERSONS_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_on_a_persons_branch.jsonl"
+_PERSONS_STALL: dict[str, Any] = json.loads(_PERSONS_TRACE.read_text().splitlines()[-1])
+
+
+def _replayed_persons_red(branch: str) -> list[dict[str, object]]:
+    """The stall watch when PR #3926 turned red and at the stall's own time, 1312 seconds later."""
+    snapshot = {"number": "3926", "branch": branch, "checks": "FAILURE", "head_sha": "rescue-head"}
+    stalled_at = datetime.fromisoformat(_PERSONS_STALL["occurred_at"])
+    events: list[dict[str, object]] = []
+    reason = str(_PERSONS_STALL["payload"]["reason"])
+    for now in (stalled_at - timedelta(seconds=1312), stalled_at):
+        stall_watch.watch_pass([snapshot], reason, lambda _name, payload: events.append(payload), now)
+    return [p for p in events if p.get("rule") == stall_watch.RED_NOT_HANDED_BACK]
+
+
+def test_the_replayed_trace_leaves_pr_3926_to_its_author() -> None:
+    """AC1: PR #3926 is red on a branch dev-org did not open, so red-not-handed-back never stalls for it."""
+    assert (_PERSONS_STALL["payload"]["rule"], _PERSONS_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3926",
+    )
+    assert _replayed_persons_red("rescue-3173") == []
+
+
+def test_on_a_delivery_branch_pr_3926_still_stalls() -> None:
+    """The replay can fail: the same red PR on dev-org's own branch is named after 20 minutes."""
+    stalls = _replayed_persons_red("devorg/3173-small-rust-trial")
+    assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3926")]
+
+
 #: The merge passes of issue #3676's evidence: PR #3616 red and ready from 07:45:35 UTC on 24 December.
 _RED_3616_PASSES = [
     "07:09:04", "07:09:47", "07:12:48", "07:32:48", "07:35:33", "07:39:29",
