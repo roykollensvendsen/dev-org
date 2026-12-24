@@ -1,7 +1,8 @@
 # The board loop (issue #2872, docs/design/module-map.md): it picks the next
 # issue, runs the lanes and counts failures. tests/test_architecture.py
 # refuses an import from this folder's code into any dev_org module not
-# listed under uses; the module's own parts are always allowed.
+# listed under uses; the module's own parts are always allowed. It takes
+# the idle watch from dev_org.core.stall (issue #3613).
 
 [module]
 name = "dev_org.core.board_loop"
@@ -17,6 +18,7 @@ uses = [
     "dev_org.core.loop_cycle",
     "dev_org.core.maintainers",
     "dev_org.core.review_retry",
+    "dev_org.core.stall",
     "dev_org.core.unpicked_reason",
     "dev_org.core.waiting_blockers",
 ]
