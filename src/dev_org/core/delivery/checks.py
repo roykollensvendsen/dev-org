@@ -29,6 +29,7 @@ from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.check_load import machine_load, step_times
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.tried import FIRST_LINES, first_lines
+from dev_org.core.delivery.workspace import held_attempt_tmp
 from dev_org.core.delivery_error import MissingToolError
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
@@ -354,17 +355,10 @@ class ChecksMixin:
         )
         env[CHOSEN_TESTS_ENV] = " ".join(tests)
         forget_cargo_output(self._active_dir())  # a Rust run's results are this run's (issue #3171)
+        # A loop restarting meanwhile must not sweep the checks' TMPDIR away (issue #3756).
         try:
-            results = []
-            for command in self.verify_commands:
-                if late_checks.is_late(self._late_at):
-                    results.append(late_checks.skipped_result(command))
-                    continue
-                results.append(self._run_one_check(command, env))
-                self._stop_when_done(external_id, results[-1])
-            if try_it:
-                results.append(self._run_one_check(try_it, env, tried=True))
-                self._stop_when_done(external_id, results[-1])
+            with held_attempt_tmp(self.scratch_root if tmpdir is not None else None):
+                results = self._run_checks(env, external_id=external_id, try_it=try_it)
         finally:
             if tmpdir is not None:
                 shutil.rmtree(tmpdir, ignore_errors=True)
@@ -374,6 +368,22 @@ class ChecksMixin:
             | ({NARROWED: list(only_tests)} if only_tests else {}),
             self._active_dir(),
         )
+
+    def _run_checks(
+        self, env: Mapping[str, str], *, external_id: str, try_it: str
+    ) -> list[dict[str, object]]:
+        """Run each general check in turn, then the issue's own try command."""
+        results = []
+        for command in self.verify_commands:
+            if late_checks.is_late(self._late_at):
+                results.append(late_checks.skipped_result(command))
+                continue
+            results.append(self._run_one_check(command, env))
+            self._stop_when_done(external_id, results[-1])
+        if try_it:
+            results.append(self._run_one_check(try_it, env, tried=True))
+            self._stop_when_done(external_id, results[-1])
+        return results
 
     def _stop_when_done(self, external_id: str, result: Mapping[str, object]) -> None:
         """End the delivery at a failed check whose issue is already done (issue #3004).
