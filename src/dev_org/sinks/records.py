@@ -34,7 +34,9 @@ def trace_path() -> pathlib.Path:
     return settings.CONFIG_DIR / "follow.jsonl"
 
 
-def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
+def log_store(
+    place: str | pathlib.Path | None = None, *, clock: Callable[[], datetime] | None = None
+) -> FileLogStore:
     """The one log store, from the one log setting (LOG-R2, LOG-R9).
 
     This composition root (ADR-DEV-013) chooses the concrete store: the
@@ -44,7 +46,7 @@ def log_store(place: str | pathlib.Path | None = None) -> FileLogStore:
     else the operator default; a ``[log] copy`` setting copies it (t-GH-913).
     A test writer is refused at the operator's place by the store itself.
     """
-    return hub_log.log_store(place)
+    return hub_log.log_store(place, clock=clock)
 
 
 def _issue_from_task(task_id: str) -> int | None:

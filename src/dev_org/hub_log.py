@@ -10,10 +10,15 @@ from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dev_org.core.log import FileLogStore
 from dev_org.core.log_copy import CopiedLogStore
 from dev_org.state import forms
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
 
 
 def copy_place() -> Path | None:
@@ -28,7 +33,9 @@ def copy_place() -> Path | None:
     return Path(value.strip()).expanduser() if isinstance(value, str) and value.strip() else None
 
 
-def log_store(place: str | Path | None = None) -> FileLogStore:
+def log_store(
+    place: str | Path | None = None, *, clock: Callable[[], datetime] | None = None
+) -> FileLogStore:
     """The store at ``place``, copied to the ``[log] copy`` folder when one is named."""
     copy = copy_place()
-    return FileLogStore(place) if copy is None else CopiedLogStore(place, copy)
+    return FileLogStore(place, clock=clock) if copy is None else CopiedLogStore(place, copy, clock=clock)

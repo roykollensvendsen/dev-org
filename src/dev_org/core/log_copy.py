@@ -18,6 +18,9 @@ from typing import TYPE_CHECKING
 from dev_org.core.log import STORE_FILENAME, FileLogStore
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
+
     from dev_org.core.log import LogRecord
 
 
@@ -84,9 +87,11 @@ class CopiedLogStore(FileLogStore):
     still succeeds and one ``warning:`` naming the copy goes to stderr.
     """
 
-    def __init__(self, place: str | Path | None, copy_dir: str | Path) -> None:
+    def __init__(
+        self, place: str | Path | None, copy_dir: str | Path, *, clock: Callable[[], datetime] | None = None
+    ) -> None:
         """Bind the store to ``place`` as :class:`FileLogStore` does, copying to ``copy_dir``."""
-        super().__init__(place)
+        super().__init__(place, clock=clock)
         self.copy_dir = Path(copy_dir).expanduser()
 
     def append(self, record: LogRecord) -> LogRecord:

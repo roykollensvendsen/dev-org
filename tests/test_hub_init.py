@@ -87,6 +87,24 @@ def test_init_hub_makes_the_settings_and_the_log_folder(
     assert project["model"] == "deepseek-v4-flash"
 
 
+def test_init_hub_names_the_log_copy_folder_in_the_settings(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC1: ``--log-copy`` is written as ``[log] copy``; without it no table is written."""
+    hub = tmp_path / "hub"
+    copy = tmp_path / "mounted" / "copy"
+    args = [str(hub) if part == "DIR" else part for part in HUB_ARGS]
+    assert _out(capsys, cli.main([*args, "--log-copy", str(copy)]))[0] == 0
+    with (hub / "config" / "config.toml").open("rb") as handle:
+        data = tomllib.load(handle)
+    assert data["log"] == {"copy": str(copy)}
+    assert data["project"]["repository"] == "example/shop"
+
+    plain = tmp_path / "plain"
+    assert _out(capsys, cli.main([str(plain) if part == "DIR" else part for part in HUB_ARGS]))[0] == 0
+    assert "[log]" not in (plain / "config" / "config.toml").read_text(encoding="utf-8")
+
+
 def test_init_hub_makes_a_missing_folder_before_setting_it_up(
     tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -179,7 +197,9 @@ def cet(hour: int, minute: int, second: int) -> str:
 
 
 @pytest.fixture
-def seam_hub(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> types.SimpleNamespace:
+def seam_hub(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> types.SimpleNamespace:
     """A one-issue board, a working copy and the seams, with the hub's own folders.
 
     The hub folder is the folder the ``init`` command sets up; its two settings
@@ -260,7 +280,12 @@ def seam_hub(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> types.S
     )
 
     # The command's output gives the two settings that point at the hub.
+    # A test may ask, through ``indirect`` parametrisation, for a log copy folder
+    # (named relative to tmp_path), which the command then writes as ``[log] copy``.
+    copy_name = getattr(request, "param", "")
     args = [str(hub) if part == "DIR" else part for part in HUB_ARGS]
+    if copy_name:
+        args += ["--log-copy", str(tmp_path / copy_name)]
     assert cli.main(args) == 0
     monkeypatch.setenv(CONFIG_DIR_ENV, str(config))
     monkeypatch.setenv(STATE_DIR_ENV, str(state))
@@ -313,3 +338,29 @@ def test_a_hub_delivery_lands_in_the_hubs_log_and_names_its_project(
     # The operator's log place, in the temporary home, has no line.
     operator_log = seam_hub.home / ".local" / "state" / "dev-org" / "log" / "events.jsonl"
     assert not operator_log.exists()
+
+
+@pytest.mark.parametrize("seam_hub", ["mounted/copy"], indirect=True)
+def test_a_hub_delivery_is_copied_and_rebuilt_from_the_copy(
+    seam_hub: types.SimpleNamespace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC3: ``init --hub --log-copy`` makes the delivery's log reach the copy as written.
+
+    The hub's own log is then lost, and ``reconstruct --from-copy`` writes the
+    same lines back from the copy, without any database credentials.
+    """
+    copy = seam_hub.hub.parent / "mounted" / "copy"
+    with (seam_hub.config / "config.toml").open("rb") as handle:
+        assert tomllib.load(handle)["log"]["copy"] == str(copy)
+
+    assert cli.main(["start", "--once", "--workspace", str(seam_hub.repo)]) == 0
+
+    events = seam_hub.state / "log" / "events.jsonl"
+    written = events.read_bytes()
+    assert (copy / "events.jsonl").read_bytes() == written
+    events.unlink()
+    capsys.readouterr()
+
+    assert cli.main(["reconstruct", "--from-copy"]) == 0
+    assert "2 record(s)" in capsys.readouterr().out
+    assert events.read_bytes() == written

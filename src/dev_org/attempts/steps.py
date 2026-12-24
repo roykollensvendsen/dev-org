@@ -35,7 +35,8 @@ from dev_org.attempts.records import (
 from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.log import FileLogStore, make_record
+from dev_org.core.log import make_record
+from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
@@ -126,7 +127,7 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
     now = seams.clock()
     state_dir = _seam_state_dir()
     log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
-    log = FileLogStore(log_place, clock=seams.clock)
+    log = log_store(log_place, clock=seams.clock)  # copied as written when [log] copy is set
     project = seams.board.project_name() or "example/shop"
     workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
     attempts = load_attempts(state_dir)
