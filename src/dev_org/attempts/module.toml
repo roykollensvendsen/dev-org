@@ -25,6 +25,7 @@ uses = [
     "dev_org.settings",
     "dev_org.sinks.loop_journal",
     "dev_org.sinks.records",
+    "dev_org.core.adapter_contracts",
     "dev_org.core.delivery_hooks",
     "dev_org.core.limits",
     "dev_org.core.tmux_ending",
