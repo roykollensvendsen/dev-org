@@ -82,3 +82,22 @@ def test_sweep_never_walks_outside_its_own_folder(tmp_path: Path) -> None:
     count, _ = workspace.sweep_attempt_tmp(lambda *_: None, tmp_path / "tmp")
     assert count == 0
     assert outside.is_dir()
+
+
+_SWEEP_ELSEWHERE = (
+    "import sys, pathlib; from dev_org.core.delivery import workspace; "
+    "print(workspace.sweep_attempt_tmp(lambda *_: None, pathlib.Path(sys.argv[1]))[0])"
+)
+
+
+def test_a_restarted_loop_never_sweeps_the_folder_the_checks_run_in(tmp_path: Path) -> None:
+    """Issue #3756: a loop restart swept an attempt's folder while its checks still ran there."""
+    root = tmp_path / "tmp"
+    held = root / "GH-3756"
+    (held / "repo-checks").mkdir(parents=True)  # made by the checks, with no owner mark
+    with workspace.held_attempt_tmp(held):
+        here = workspace.sweep_attempt_tmp(lambda *_: None, root)[0]
+        run = [sys.executable, "-c", _SWEEP_ELSEWHERE, str(root)]
+        elsewhere = subprocess.run(run, capture_output=True, text=True, check=True).stdout.strip()
+        assert (here, elsewhere, (held / "repo-checks").is_dir()) == (0, "0", True)
+    assert workspace.sweep_attempt_tmp(lambda *_: None, root)[0] == 1
