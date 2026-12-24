@@ -2,7 +2,7 @@
 
 Pure functions, no widget, drawn as the approved draft
 ``docs/design/tui-demo/quality_draft.py`` draws its view of that name. The
-order and the numbers are ``stability.coupling_hotspots``. Two things differ
+order and the numbers are ``quality_door.coupling_hotspots``. Two things differ
 from the draft: score and lines stand last, as issue #3094 asks, and the
 draft's work column waits for issue #3096, which reads who works on what.
 """
@@ -14,7 +14,7 @@ from typing import Any, Literal
 from rich.console import Group
 from rich.text import Text
 
-from dev_org.core.quality import stability
+from dev_org.core import quality_door as quality
 from dev_org.tui.quality import rows as quality_rows
 
 VIEW = "Coupling hotspots"
@@ -62,7 +62,7 @@ COLUMN_HELP = (
 
 def title(doc: dict[str, Any]) -> str:
     """What the view ranks, or why it is empty."""
-    return TITLE if not doc or stability.coupling_hotspots(doc) else EMPTY
+    return TITLE if not doc or quality.coupling_hotspots(doc) else EMPTY
 
 
 def _justify(label: str) -> Literal["left", "right"]:
@@ -109,12 +109,12 @@ def cells(i: int, h: dict[str, Any]) -> list[Text]:
 
 def rows(doc: dict[str, Any]) -> list[tuple[str, list[Text]]]:
     """Every coupling hotspot's key and cells, highest score first."""
-    return [(h["module"], cells(i, h)) for i, h in enumerate(stability.coupling_hotspots(doc), 1)]
+    return [(h["module"], cells(i, h)) for i, h in enumerate(quality.coupling_hotspots(doc), 1)]
 
 
 def note(doc: dict[str, Any]) -> Text:
     """The module at the top in words, or that there is none."""
-    found = stability.coupling_hotspots(doc)
+    found = quality.coupling_hotspots(doc)
     if not found:
         return Text(EMPTY, style="dim")
     top = found[0]

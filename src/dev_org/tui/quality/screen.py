@@ -23,12 +23,8 @@ from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
+from dev_org.core import quality_door as quality
 from dev_org.core.cargo_results import is_crate_checkout
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import project_store
 from dev_org.follow import module_work
 from dev_org.tui import quality_head
 from dev_org.tui.quality import complexity as quality_complexity
@@ -98,7 +94,7 @@ def checkout() -> Path | None:
 
 def dev_orgs_own(doc: dict[str, Any]) -> bool:
     """Whether the document measures dev-org's own source, which its trace, history and board are about."""
-    return quality_groom.source_root(doc) == quality_groom.PYTHON_SOURCE_ROOT
+    return quality.source_root(doc) == quality.PYTHON_SOURCE_ROOT
 
 
 def project_document(folder: Path) -> dict[str, Any] | None:
@@ -111,8 +107,8 @@ def project_document(folder: Path) -> dict[str, Any] | None:
 
 def _latest(root: Path) -> dict[str, Any] | None:
     """The newest kept document of ``root``; a Rust project only ever gets its own (issue #3213)."""
-    folder = project_store.documents_folder(root) if is_crate_checkout(root) else None
-    return quality.latest(root, folder)
+    folder = quality.project_documents_folder(root) if is_crate_checkout(root) else None
+    return quality.latest_document(root, folder)
 
 
 def _crate_history() -> bool:
@@ -147,8 +143,8 @@ def read_history() -> list[dict[str, Any]]:
     root = checkout()
     try:
         own = root is not None and is_crate_checkout(root)
-        return quality_history.read(
-            project_store.history_file(root) if root and own else quality.history_file()
+        return quality.read_history(
+            quality.project_history_file(root) if root and own else quality.history_file()
         )
     except OSError, ValueError:
         return []
@@ -285,7 +281,7 @@ class QualityTab(Vertical, can_focus=True):
         # dev-org's trace, history and board say nothing about another project's modules.
         own = bool(doc) and self.reader is read_quality and dev_orgs_own(doc)
         if own:
-            doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
+            doc["deliveries"] = await asyncio.to_thread(quality.recent_deliveries)
         if own or (bool(doc) and self.reader is read_quality and _crate_history()):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
