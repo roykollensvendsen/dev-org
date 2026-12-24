@@ -10,6 +10,9 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from dev_org.core.adapter_contracts.conflict import ConflictHandOff
+from dev_org.gateway import protocol
+
 CORE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "core"
 
 #: The core's imports from ``dev_org.gateway`` after the conflict hand-off
@@ -48,3 +51,9 @@ def test_a_new_core_import_of_the_gateway_is_counted(tmp_path: pathlib.Path) -> 
     (tmp_path / "a.py").write_text("from dev_org.gateway.protocol import BoardAdapter\n")
     (tmp_path / "b.py").write_text("if True:\n    import dev_org.gateway.local\nimport dev_org.state\n")
     assert gateway_imports(tmp_path) == ["a.py: dev_org.gateway.protocol", "b.py: dev_org.gateway.local"]
+
+
+def test_the_gateway_re_exports_the_core_conflict_contract() -> None:
+    """A reader of the old address gets the very contract the core defines (issue #3691)."""
+    assert protocol.ConflictHandOff is ConflictHandOff
+    assert "ConflictHandOff" in protocol.__all__
