@@ -258,6 +258,7 @@ async def _draft_view(draft: ModuleType, view: str = "coupling") -> list[str]:
         await pilot.pause()
         app.action_view([key for key, _ in draft.qd.VIEWS].index(view))
         svg = await _shoot(app, pilot, view)
+        (_folder() / f"draft-{view}.svg").write_text(svg)  # beside the real tab's, for the pull request
         return _region_text(svg, app.query_one(draft.qd.Quality).region)
 
 
