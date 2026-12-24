@@ -27,13 +27,10 @@ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
     {
         "already_on_main.py",
-        "approve.py",
         "audit.py",
         "deploy.py",
-        "evidence_split.py",
         "flow.py",
         "groom_apply.py",
-        "iteration.py",
         "merge_step_wiring.py",
         "node_work.py",
         "quality_wiring.py",
