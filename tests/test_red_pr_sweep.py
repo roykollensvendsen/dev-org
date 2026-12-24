@@ -37,6 +37,17 @@ class _FakeGitHub:
         self.attempt = 1
         self.reruns: list[str] = []
 
+    repo = "roykollensvendsen/dev-org"
+
+    def pr_files(self, *, pr: str) -> list[str]:
+        """Every fake PR changes the project file, so no failure here is unrelated (issue #3829)."""
+        del pr
+        return ["pyproject.toml"]
+
+    def pr_file_texts(self, *, pr: str, paths: list[str]) -> dict[str, tuple[str, str]]:
+        del pr
+        return dict.fromkeys(paths, ("", ""))
+
     def list_open_prs(self) -> list[dict[str, object]]:
         return [
             {"number": "1474", "branch": "devorg/1458-fix-it", "head_sha": "abc123", "labels": []},

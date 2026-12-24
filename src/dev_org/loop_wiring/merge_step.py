@@ -36,6 +36,7 @@ from dev_org.gateway.github_ci_handback import (
 from dev_org.gateway.service import GatewayService
 from dev_org.loop_control import StoppedHold
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.loop_wiring.unrelated_red import unrelated_on
 
 if TYPE_CHECKING:
     import argparse
@@ -114,6 +115,7 @@ def conflict_step_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Call
 
 def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrSweep:
     """The loop's red-PR sweep, wired over GitHub and the stall watch's memory."""
+    rerun = first_rerun_on(board, on_event)
     return RedPrSweep(
         red_prs_on(board),
         on_event,
@@ -123,12 +125,14 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         from_main=red_from_main_on(board),
         update=branch_update_on(board),
         # The first rerun waits for no free lane (issue #3078).
-        rerun=first_rerun_on(board, on_event),
+        rerun=rerun,
         # A stall the watch opened for a red PR makes the sweep look at once (issue #2645),
         # and so does a PR it has just seen red, before that is a stall (issue #3078).
         stalls=lambda: [*stall_watch.open_stalls(datetime.now(UTC)), *stall_watch.seen_red()],
         # A PR still red 30 minutes after the sweep first saw it is drafted (issue #3676).
         draft=lambda pr: board().mark_pr_draft(pr),
+        # A PR red only from tests it never touched is rerun once and kept open (issue #3829).
+        unrelated=unrelated_on(board, on_event, rerun),
     )
 
 

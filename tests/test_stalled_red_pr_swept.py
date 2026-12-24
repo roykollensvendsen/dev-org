@@ -101,6 +101,7 @@ def test_the_work_loops_sweep_reads_the_stall_watch(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(loop_merge_step, "red_partials_released_on", lambda _gateway, _running: list)
     monkeypatch.setattr(loop_merge_step, "red_from_main_on", lambda _gateway: lambda _issue, _pr: False)
     monkeypatch.setattr(loop_merge_step, "first_rerun_on", lambda _gateway, _emit: lambda _issue: False)
+    monkeypatch.setattr(loop_merge_step, "unrelated_on", lambda *_: None)
     events: list[str] = []
     sweep = loop_merge_step.loop_red_sweep(
         lambda: cast("GitHubAdapter", None), lambda name, _: events.append(name)

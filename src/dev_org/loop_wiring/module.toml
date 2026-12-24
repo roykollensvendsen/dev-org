@@ -52,6 +52,7 @@ uses = [
     "dev_org.core.stall",
     "dev_org.core.stranded_drafts",
     "dev_org.core.tmux",
+    "dev_org.core.unrelated_red",
     "dev_org.core.waiting_conflicts",
     "dev_org.core.workspace",
     "dev_org.follow.trace",

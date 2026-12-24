@@ -15,8 +15,8 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `merge_pass.py`: the loop's event sink, the merge pass with the pull request
   snapshots it reads, the blockage check, the step that flags issues too large
   for one delivery, and the start-up clean-up.
-- `merge_step.py`: the loop's merge step and its two-minute timer: the red-PR
-  sweep, the drafts' hand-on and the merge pass, around the work after each merge.
+- `merge_step.py`: the merge step on its two-minute timer: red-PR sweep, hand-on, merge pass.
+- `unrelated_red.py`: a red PR's failing tests and changed files, for the sweep.
 - `merge_gateway.py`: the GitHub adapter and gateway for merges and lessons.
 - `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
 - `stall_facts.py`: what the stall watch needs and GitHub's list lacks: checks,

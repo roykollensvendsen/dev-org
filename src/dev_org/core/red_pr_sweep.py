@@ -30,6 +30,10 @@ seen red, and the sweep asks for that first rerun itself.
 On 24 December PR #3616 stayed red and ready for 34 minutes (issue #3676).
 The sweep now remembers when it first saw each pull request red, looks again
 once that passes the limit, and turns one still red into a draft.
+
+On 24 December PR #3771 was closed for a test it never touched (issue #3829).
+A PR red only from such tests is now rerun once and left open, neither held
+nor drafted; ``core.unrelated_red`` decides that.
 """
 
 from __future__ import annotations
@@ -45,6 +49,8 @@ from dev_org.core.red_runs import partial_release_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
+
+    from dev_org.core.unrelated_red import UnrelatedReds
 
 #: The event the sweep writes for each red pull request it holds.
 SWEPT_EVENT = "ci.red_swept"
@@ -97,6 +103,8 @@ class RedPrSweep:
     #: Turns a pull request still red past ``limit_s`` into a draft, given its number (issue #3676).
     draft: Callable[[str], None] | None = None
     limit_s: float = RED_LIMIT_S
+    #: Keeps open a PR red only from tests it never touched, rerun once (issue #3829).
+    unrelated: UnrelatedReds | None = None
     _last: float | None = field(default=None, init=False)
     #: When the sweep first saw each pull request red, and which ones it drafted.
     _red_since: dict[str, float] = field(default_factory=dict, init=False)
@@ -111,26 +119,43 @@ class RedPrSweep:
         if not self._due(now, stalled):
             return []
         self._last = now
-        held_now: list[tuple[str, str]] = []
-        held = self.register.handback_issues()
         try:
-            red = list(self.source())
+            found = list(self.source())
         except (RuntimeError, OSError) as error:  # a missing key or a down GitHub waits for the next look
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
             return []
-        for issue, pr in red:
-            if str(issue) in held:
-                self._red_again(str(issue), str(pr), stalled)
-                continue
-            if self._updated_from_main(str(issue), str(pr)):
-                continue
-            self.register.hold_for_handback(str(issue), str(pr))
-            self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
-            held_now.append((str(issue), str(pr)))
-            self._note(str(pr), asked=self._ask_rerun(str(issue), str(pr)), otherwise=WAITING_RERUN)
-        self._draft_overdue([str(pr) for _issue, pr in red], now)
+        # A PR red only from tests it never touched is neither held nor drafted (issue #3829).
+        red = [(str(issue), str(pr)) for issue, pr in found if not self._kept_open(str(issue), str(pr))]
+        held_now = self._hold(red, stalled)
+        self._draft_overdue([pr for _issue, pr in red], now)
         self._release_partials()
         return held_now
+
+    def _hold(self, red: list[tuple[str, str]], stalled: frozenset[str]) -> list[tuple[str, str]]:
+        """Hold each red PR not held yet, unless it is red only from main; answer the ones held now."""
+        held_now: list[tuple[str, str]] = []
+        held = self.register.handback_issues()
+        for issue, pr in red:
+            if issue in held:
+                self._red_again(issue, pr, stalled)
+                continue
+            if self._updated_from_main(issue, pr):
+                continue
+            self.register.hold_for_handback(issue, pr)
+            self.emit(SWEPT_EVENT, {"issue": issue, "pr": pr})
+            held_now.append((issue, pr))
+            self._note(pr, asked=self._ask_rerun(issue, pr), otherwise=WAITING_RERUN)
+        return held_now
+
+    def _kept_open(self, issue: str, pr: str) -> bool:
+        """Whether the PR is red only from tests it never touched, so it is rerun and left open."""
+        if self.unrelated is None:
+            return False
+        try:
+            return self.unrelated.keeps_open(issue, pr)
+        except (RuntimeError, OSError, ValueError) as error:  # an unknown answer takes the usual path
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return False
 
     def _due(self, now: float, stalled: frozenset[str]) -> bool:
         """Whether to look now: first call, the hour is up, a new stall, or a red PR passed the limit."""
