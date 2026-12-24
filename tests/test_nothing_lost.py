@@ -226,7 +226,7 @@ _GUARDED_FILES = frozenset(
         "gateway/github/conflicts.py",
         "gateway/github_dir.py",
         "core/delivery/git_steps.py",
-        "gateway/scenario_board.py",
+        "gateway/scenario/board.py",
     }
 )
 
@@ -285,5 +285,5 @@ def test_the_guard_files_are_really_guarded():
     assert "--force-with-lease" in delivery_text
     assert "replaced/" in delivery_text
     # the scenario reset keeps a devorg/ branch's head under a replaced/ tag first
-    scenario_board = _dir.parent / "scenario_board.py"
+    scenario_board = _dir.parent / "scenario" / "board.py"
     assert "branches.REPLACED_PREFIX" in scenario_board.read_text(encoding="utf-8")

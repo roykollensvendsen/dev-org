@@ -21,8 +21,9 @@ contracts in `protocol.py` and never learns which service answers.
 - `pr_shots/__init__.py`: before and after pictures of the view on a pull request.
 - `pr_shots/text.py`: the words of the comment that shows those pictures.
 - `conflict_hunks.py`: finds conflicting lines by a trial rebase in a scratch clone.
-- `scenario_board.py`: empties and fills a throwaway test project on GitHub.
-- `scenario_watch.py`: follows one issue of such a project to its merge.
+- `scenario/`: the adapters that drive the scenario run's throwaway test project.
+  `scenario/board.py` empties and fills it; `scenario/watch.py` follows an issue to its merge.
+- `scenario_board.py`, `scenario_watch.py`: the old addresses; they only re-export.
 - `ssh_host.py`: runs a script on, or copies a file to, another machine.
 
 ## Files that stand in for one
@@ -40,7 +41,7 @@ contracts in `protocol.py` and never learns which service answers.
 - `protocol.py`: the contract, promised in `contracts/gateway.md`.
 - `service.py`: `GatewayService`, which asks the policy before it acts.
 - `migration.py`: moves issues between boards, with a preview first.
-- `__init__.py`, `board_read/__init__.py`: the folders' public names, if any.
+- `__init__.py`, `board_read/__init__.py`, `scenario/__init__.py`: the folders' public names, if any.
 
 ## Rules for a change
 

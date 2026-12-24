@@ -15,8 +15,8 @@ from dev_org import service as cli
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import BoardIssue, dependency_states, pick, slice_reasons
 from dev_org.gateway import dependency_reads, gh_run
-from dev_org.gateway.scenario_watch import _ISSUE_FIELDS as ISSUE_FIELDS
-from dev_org.gateway.scenario_watch import GhCaseWatch
+from dev_org.gateway.scenario.watch import _ISSUE_FIELDS as ISSUE_FIELDS
+from dev_org.gateway.scenario.watch import GhCaseWatch
 
 BODY_HEAD = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
