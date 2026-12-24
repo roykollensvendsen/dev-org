@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, hub_repo, service
-from dev_org.core import board_front
+from dev_org import cli_shell, hub_repo
 from dev_org.core.log import LogError
 from dev_org.core.report import render
 from dev_org.core.report.iteration_close import (
@@ -26,8 +25,9 @@ from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
+    from dev_org.core.adapter_contracts.board import MilestoneBoard
     from dev_org.core.log import LogRecord
 
 
@@ -36,18 +36,19 @@ def milestone_title(iteration: int) -> str:
     return f"Iteration {iteration}"
 
 
-def iteration(args: argparse.Namespace) -> int:
+def iteration(args: argparse.Namespace, *, open_board: Callable[[str], MilestoneBoard]) -> int:
     """Print the report of one iteration, read from the board and the log.
 
     ``dev-org iteration report <n>`` prints the report text of milestone
     ``Iteration <n>``. It exits 1 when the milestone holds no issue, and 3
-    when the board or the log cannot be read.
+    when the board or the log cannot be read. ``open_board`` opens the board
+    of a repository; the caller chooses the adapter (ADR-DEV-012).
     """
     number = _number(args)
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
     title = milestone_title(number)
     try:
-        issues = _milestone_issues(repo, title)
+        issues = open_board(repo).milestone_issues(title)
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         raise cli_shell.unreachable(
             "the board cannot be read", why=str(error)[:200], next_step="dev-org doctor"
@@ -97,15 +98,6 @@ def _number(args: argparse.Namespace) -> int:
             next_step="dev-org iteration --help",
         )
     return int(raw)
-
-
-def _milestone_issues(repo: str, title: str) -> list[dict[str, object]]:
-    """The milestone's issues, read through the board door from the board the service chose."""
-    board = service.show_board(repo)
-    if board is None:
-        msg = "the GitHub App id or key is missing"
-        raise RuntimeError(msg)
-    return board_front.milestone_issues(board, title)
 
 
 def _read_log() -> list[LogRecord]:
