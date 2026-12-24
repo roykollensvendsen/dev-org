@@ -17,6 +17,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.stall.idle_relief import relieved
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -62,13 +64,22 @@ class IdleWatch:
     _picked: bool = False
     _since: float | None = None
     _named: str | None = None
+    _spell: dict[str, object] | None = None
 
-    def note(self, event_type: str, payload: Mapping[str, object]) -> None:
-        """Remember a skip's reason or a pick from the event the loop just sent."""
+    def note(self, event_type: str, payload: Mapping[str, object]) -> list[Event]:
+        """Remember a skip's reason or a pick, and return a ``flow.relieved`` the event brings.
+
+        A relief that acts on the named spell's item is recorded once (issue #3622).
+        """
         if event_type == "loop.picked":
             self._picked = True
         elif event_type == "loop.skipped" and payload.get("external_id"):
             self._skipped[str(payload["external_id"])] = str(payload.get("reason") or "")
+        record = None if self._spell is None else relieved(event_type, payload, self._spell)
+        if record is None:
+            return []
+        self._spell = None
+        return [("flow.relieved", record)]
 
     def pass_ended(self, now: float, *, free_lanes: int, ready: set[str]) -> list[Event]:
         """Close one pick pass, and return the event it records, if any.
@@ -86,12 +97,13 @@ class IdleWatch:
             return []
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
-        return [("flow.idle", _idle_payload(now - self._since, free_lanes, waiting, groups))]
+        self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
+        return [("flow.idle", self._spell)]
 
     def _end(self, now: float, ended_by: str) -> list[Event]:
         """End the spell; one ``flow.idle_ended`` follows only a spell that was named."""
         since, named = self._since, self._named
-        self._since, self._named = None, None
+        self._since, self._named, self._spell = None, None, None
         if named is None or since is None:
             return []
         payload: dict[str, object] = {"idle_s": round(now - since, 3), "ended_by": ended_by, "blocker": named}
