@@ -1,8 +1,9 @@
-"""The core's front door to machines: places on this one, and rented rooms (issue #3502).
+"""The core's front door to machines: this one, other ones' lanes, and rented rooms (issue #3502).
 
 A command may not import the machines layer, the runtime and the providers
-(epic #3322). It asks for what it needs through the two contracts here,
-``LoopMachine`` and ``RentedRooms``. The core knows only what they offer; the
+(epic #3322). It asks for what it needs through the contracts here:
+``LoopMachine``, ``RentedRooms``, and ``Machine`` with ``Lanes`` for the other
+machines the loop fills (issue #3532). The core knows only what they offer; the
 caller hands in the adapter that fulfils them (ADR-DEV-012), which
 ``dev_org.machines_choice`` picks. The plain values of a rented job live here
 too, in the core's common part, so the providers read them without importing
@@ -137,4 +138,41 @@ class RentedRooms(Protocol):
         ``sandbox`` is the provider's own adapter, which the core only hands
         on. Raises ``SpendRefused`` before any room is made when the cap says no.
         """
+        ...
+
+
+class Machine(Protocol):
+    """One other machine the settings name: how many deliveries it runs at once."""
+
+    @property
+    def lanes(self) -> int:
+        """The deliveries this machine may run at the same time."""
+        ...
+
+
+class Lanes[I](Protocol):
+    """A ``deliver`` for the loop that spreads deliveries over several machines."""
+
+    @property
+    def lanes(self) -> int:
+        """Every lane the loop may run at once: its own and the machines'."""
+        ...
+
+    def __call__(self, chosen: I, /) -> object:
+        """Run one delivery on a free lane."""
+        ...
+
+
+class BuildLanes[M: Machine, I](Protocol):
+    """Makes the lanes over this machine's ``deliver`` and the other machines; the choice picks which."""
+
+    def __call__(
+        self,
+        *,
+        local: Callable[[I], object],
+        local_lanes: int,
+        nodes: Sequence[M],
+        on_event: Callable[[str, dict[str, object]], None],
+    ) -> Lanes[I]:
+        """The lanes, filling this machine's own first."""
         ...
