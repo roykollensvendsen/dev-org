@@ -266,9 +266,14 @@ def _judged_head(snapshot: Mapping[str, object]) -> str:
 
 
 def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
-    """Each ready (not draft) PR with a failed required check, naming that check and its error."""
+    """Each ready (not draft) PR with a failed required check, naming that check and its error.
+
+    PR #3562 was red and in conflict with main on 24 December. Only a rebase could
+    move it, and the merge pass gives that longer than this rule's 30 minutes, so the
+    conflict rule names such a PR instead (issue #3590).
+    """
     broken: list[Broken] = []
-    for snap in [s for s in snapshots if not _is_draft(s)]:
+    for snap in [s for s in snapshots if not _is_draft(s) and not _conflict_named(s)]:
         run = _failed_required(snap)
         if run is not None:
             name, head = str(run.get("name") or run.get("context") or ""), _judged_head(snap)
@@ -307,6 +312,12 @@ def _left_in_conflict(snapshot: Mapping[str, object]) -> Broken | None:
     if not _conflicted(snapshot):
         return None
     return Broken(CONFLICT_LEFT, _pr(snapshot), head=str(snapshot.get("head_sha") or ""))
+
+
+def _conflict_named(snapshot: Mapping[str, object]) -> bool:
+    """Whether the conflict rule names this PR now; a merge state GitHub forgot does not count."""
+    left = _left_in_conflict(snapshot)
+    return left is not None and not left.unread
 
 
 @dataclass(frozen=True)
