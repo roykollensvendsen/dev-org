@@ -687,3 +687,73 @@ def test_without_the_operators_hold_pr_3631_still_stalls() -> None:
     """The replay can fail: the same red PR with no hold is named after its 20 minutes, as recorded."""
     stalls = _replayed_operator_hold([])
     assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3631")]
+
+
+#: The merge passes of issue #3676's evidence: PR #3616 red and ready from 07:45:35 UTC on 24 December.
+_RED_3616_PASSES = [
+    "07:09:04", "07:09:47", "07:12:48", "07:32:48", "07:35:33", "07:39:29",
+    "07:41:49", "07:45:35", "07:46:28", "07:48:29", "07:49:18", "07:56:17",
+]  # fmt: skip
+_RED_3616_SINCE = datetime(2026, 12, 24, 7, 45, 35, tzinfo=UTC)
+#: The moment the flow diagnosis measured, 34 minutes after the PR turned red.
+_RED_3616_FOUND = _RED_3616_SINCE + timedelta(minutes=34)
+
+
+_Events = list[tuple[str, dict[str, object]]]
+
+
+def _replayed_3616(*, green_at: datetime | None = None) -> tuple[list[str], _Events]:
+    """The sweep at each recorded pass and at the finding, PR #3616 red from ``since`` until ``green_at``."""
+    moments = [datetime.fromisoformat(f"2026-12-24T{at}+00:00") for at in _RED_3616_PASSES]
+    now = {"at": moments[0]}
+    drafted: list[str] = []
+    events: _Events = []
+
+    def red() -> list[tuple[str, str]]:
+        still = green_at is None or now["at"] < green_at
+        return [("3325", "3616")] if now["at"] >= _RED_3616_SINCE and still else []
+
+    def clock() -> float:
+        return now["at"].timestamp()
+
+    sweep = RedPrSweep(
+        red,
+        lambda event, payload: events.append((event, payload)),
+        register=WaitingDrafts(),
+        clock=clock,
+        # The stall watch names the PR red from its first red pass, as the loop wires it.
+        stalls=lambda: [{"rule": "red-not-handed-back", "subject": f"PR #{pr}"} for _issue, pr in red()],
+        draft=drafted.append,
+    )
+    for at in [*moments, _RED_3616_FOUND, _RED_3616_FOUND + timedelta(minutes=5)]:
+        now["at"] = at
+        sweep()
+    return drafted, events
+
+
+def test_the_replayed_evidence_drafts_pr_3616_once_past_the_limit() -> None:
+    """AC1/AC2: PR #3616, red and ready past 30 minutes in issue #3676's evidence, is drafted once."""
+    drafted, events = _replayed_3616()
+    assert drafted == ["3616"]
+    assert [p for e, p in events if e == red_pr_sweep.DRAFTED_EVENT] == [{"pr": "3616", "red_s": 34 * 60}]
+
+
+def test_a_pull_request_green_inside_the_limit_is_not_drafted() -> None:
+    """The replay can fail: PR #3616 green again ten minutes after it turned red is left ready."""
+    drafted, _events = _replayed_3616(green_at=_RED_3616_SINCE + timedelta(minutes=10))
+    assert drafted == []
+
+
+def test_the_loops_sweep_drafts_over_its_github() -> None:
+    """AC1: the loop's own sweep turns a pull request into a draft through GitHub (issue #3676)."""
+    marked: list[str] = []
+
+    class _Drafting:
+        def mark_pr_draft(self, pr: str) -> None:
+            marked.append(pr)
+
+    sweep = loop_merge_step.loop_red_sweep(lambda: cast("GitHubAdapter", _Drafting()), lambda _e, _p: None)
+    assert sweep.draft is not None
+    assert sweep.limit_s == 30 * 60
+    sweep.draft("3616")
+    assert marked == ["3616"]
