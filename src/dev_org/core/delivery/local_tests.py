@@ -16,6 +16,7 @@ file, a shared test fixture): a doubt there costs time, never a missed test.
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -51,20 +52,40 @@ def local_tests(paths: Iterable[str], root: pathlib.Path) -> tuple[str, ...]:
 
 def touching_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ...]:
     """The changed test files, and every test file that names a changed module."""
-    changed = {path for path in paths if _is_test(path) and (root / path).is_file()}
+    folders = test_folders(root)
+    changed = {path for path in paths if _is_test(path, folders) and (root / path).is_file()}
     modules = [name for name in map(_module_of, paths) if name]
     if not modules:
         return tuple(sorted(changed))
     naming = {
         test.relative_to(root).as_posix()
-        for test in sorted((root / "tests").rglob("test_*.py"))
+        for folder in folders
+        for test in sorted((root / folder).rglob("test_*.py"))
         if _names_any(test, modules)
     }
     return tuple(sorted(changed | naming))
 
 
-def _is_test(path: str) -> bool:
-    return path.startswith("tests/") and PurePosixPath(path).name.startswith("test_") and path.endswith(".py")
+def test_folders(root: pathlib.Path) -> tuple[str, ...]:
+    """The folders pytest collects from, as the project's settings name them; ``tests`` when unsure.
+
+    The terminal view keeps its tests beside its code, so a delivery that
+    chose from ``tests`` alone never ran a changed view test (PR #3765).
+    """
+    try:
+        settings = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except OSError, tomllib.TOMLDecodeError:
+        return ("tests",)
+    folders = settings.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("testpaths")
+    if not isinstance(folders, list) or not folders:
+        return ("tests",)
+    return tuple(str(folder).rstrip("/") for folder in folders)
+
+
+def _is_test(path: str, folders: Sequence[str]) -> bool:
+    pure = PurePosixPath(path)
+    inside = any(path.startswith(f"{folder}/") for folder in folders)
+    return inside and pure.name.startswith("test_") and pure.suffix == ".py"
 
 
 def _module_of(path: str) -> str:

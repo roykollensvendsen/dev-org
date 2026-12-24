@@ -123,3 +123,32 @@ def test_a_new_view_test_runs_the_guard_on_its_recorded_time() -> None:
     root = Path(__file__).resolve().parents[1]
     changed = ["src/dev_org/quality_reading.py", "src/dev_org/tui/tests/test_complexity_door.py"]
     assert "tests/test_durations_cover_the_suite.py" in local_tests.local_tests(changed, root)
+
+
+def _project_with_view_tests(root: pathlib.Path) -> pathlib.Path:
+    """A checkout whose pytest also collects tests that live beside the code, as the view's do."""
+    _project(root)
+    (root / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\ntestpaths = ["tests", "src/pkg/view/tests"]\n', encoding="utf-8"
+    )
+    view_tests = root / "src" / "pkg" / "view" / "tests"
+    view_tests.mkdir(parents=True)
+    (view_tests / "test_door.py").write_text("from pkg import clock\n", encoding="utf-8")
+    (view_tests / "test_far.py").write_text("from pkg import other\n", encoding="utf-8")
+    (view_tests / "helper.py").write_text("from pkg import clock\n", encoding="utf-8")
+    return root
+
+
+def test_a_changed_view_test_runs_itself(tmp_path: pathlib.Path) -> None:
+    """PR #3765: a new view test ran in CI only, since the delivery chose tests from tests/ alone."""
+    root = _project_with_view_tests(tmp_path)
+    chosen = local_tests.local_tests(["src/pkg/view/tests/test_far.py"], root)
+    assert "src/pkg/view/tests/test_far.py" in chosen
+
+
+def test_a_view_test_that_names_a_changed_module_runs(tmp_path: pathlib.Path) -> None:
+    root = _project_with_view_tests(tmp_path)
+    chosen = local_tests.local_tests(["src/pkg/clock.py"], root)
+    assert "src/pkg/view/tests/test_door.py" in chosen
+    assert "src/pkg/view/tests/test_far.py" not in chosen
+    assert "src/pkg/view/tests/helper.py" not in chosen
