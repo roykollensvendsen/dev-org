@@ -47,16 +47,17 @@ engine adapter instead.
 ### 2. Merge and the CI hand-back
 
 The merge step and the work loop ask GitHub about red runs, reruns, held and
-sent-back pull requests.
+sent-back pull requests. The merge step now takes its GitHub parts from
+`src/dev_org/merge_step_doors.py` (issue #3607).
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.main_logs_on | gateway |
-| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.red_partials_released_on | gateway |
-| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.red_prs_on | gateway |
-| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.red_run_source | gateway |
-| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.rerun_on | gateway |
-| `src/dev_org/commands/merge_step_wiring.py` | 37 | gateway.service.GatewayService | gateway |
+| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.main_logs_on | gateway (done, issue #3607) |
+| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.red_partials_released_on | gateway (done, issue #3607) |
+| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.red_prs_on | gateway (done, issue #3607) |
+| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.red_run_source | gateway (done, issue #3607) |
+| `src/dev_org/commands/merge_step_wiring.py` | 30 | gateway.github_ci_handback.rerun_on | gateway (done, issue #3607) |
+| `src/dev_org/commands/merge_step_wiring.py` | 37 | gateway.service.GatewayService | gateway (done, issue #3607) |
 | `src/dev_org/commands/work.py` | 72 | gateway.github_ci_handback.give_up_on | gateway |
 | `src/dev_org/commands/work.py` | 72 | gateway.github_ci_handback.holding_on | gateway |
 | `src/dev_org/commands/work.py` | 72 | gateway.github_ci_handback.main_logs_on | gateway |
