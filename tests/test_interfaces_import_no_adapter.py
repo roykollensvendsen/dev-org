@@ -26,7 +26,6 @@ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 # reaches the outside world through the core instead.
 COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
     {
-        "already_on_main.py",
         "audit.py",
         "deploy.py",
         "flow.py",
