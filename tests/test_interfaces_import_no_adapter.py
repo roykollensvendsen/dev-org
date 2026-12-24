@@ -9,7 +9,8 @@ talks to one outside thing, and lives in ``agents/``, ``gateway/``,
 The four clean interfaces must stay clean: no non-test file in them imports
 an adapter, also not inside a function or for type checking only. The
 command files that still import one are named below, and that list may only
-shrink.
+shrink. The view's own tests reach the Python adapter through one helper,
+``tui/tests/complexity_door.py``; the ones that do not yet are listed too.
 """
 
 from __future__ import annotations
@@ -110,6 +111,45 @@ def test_the_list_of_commands_importing_an_adapter_only_shrinks() -> None:
     left = sorted(COMMANDS_IMPORTING_AN_ADAPTER - found)
     assert not unlisted, f"New command files import an adapter; reach it through the core instead: {unlisted}"
     assert not left, f"These command files no longer import an adapter; take them off the list: {left}"
+
+
+# Tests of the terminal view that still import an adapter (issue #3694); issue
+# #3693 moves them to ``tui/tests/complexity_door.py``, and the list only shrinks.
+VIEW_TESTS_IMPORTING_AN_ADAPTER = frozenset(
+    {
+        "test_held_line_steps.py",
+        "test_issue_page_steps.py",
+        "test_machines_screen_steps.py",
+        "test_move_dialog_steps.py",
+        "test_overview_keybar_steps.py",
+        "test_real_world_running.py",
+        "test_real_world_steps.py",
+    }
+)
+
+
+def view_tests_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:
+    """The files of the view's test folder, relative to it, that import an adapter."""
+    folder = root / "tui" / "tests"
+    files = sorted(folder.rglob("*.py"))
+    return {path.relative_to(folder).as_posix() for path in files if adapter_imports(path, root)}
+
+
+def test_the_view_s_tests_import_no_adapter_but_the_listed_ones() -> None:
+    found = view_tests_importing_an_adapter()
+    unlisted = sorted(found - VIEW_TESTS_IMPORTING_AN_ADAPTER)
+    left = sorted(VIEW_TESTS_IMPORTING_AN_ADAPTER - found)
+    assert not unlisted, f"View tests import an adapter; use tui/tests/complexity_door.py instead: {unlisted}"
+    assert not left, f"These view tests no longer import an adapter; take them off the list: {left}"
+
+
+def test_the_view_test_rule_catches_a_test_that_imports_an_adapter(tmp_path: pathlib.Path) -> None:
+    root = tmp_path / "dev_org"
+    tests = root / "tui" / "tests"
+    tests.mkdir(parents=True)
+    (tests / "test_bad.py").write_text("from dev_org.agents.quality_python import complexity\n")
+    (tests / "test_good.py").write_text("from dev_org.tui.tests.complexity_door import complexity\n")
+    assert view_tests_importing_an_adapter(root) == {"test_bad.py"}
 
 
 SAMPLE = """\
