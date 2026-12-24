@@ -26,17 +26,22 @@ On 22 December PR #3067 sat red for 20 minutes while every lane was busy: the
 rerun that starts a hand-back was asked for only when a lane came free (issue
 #3078). The caller therefore also names each pull request the watch has just
 seen red, and the sweep asks for that first rerun itself.
+
+PR #3390 went back to its engine at 17.40 UTC on 23 December and no rework
+came; its open PR kept issue #3307 from being picked for 13 hours (issue
+#3625). A PR handed back with no new commit for ``RELIEVE_AFTER_S`` is closed
+by the ``relieve`` callable, with its branch kept, and ``flow.relieved`` says so.
 """
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
 from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
-from dev_org.core.red_runs import partial_release_comment
+from dev_org.core.red_runs import failed_tests, partial_release_comment, relief_comment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -47,6 +52,11 @@ SWEEP_FAILED_EVENT = "ci.red_sweep_failed"
 #: The event the sweep writes for a red pull request whose failures were all main's.
 FROM_MAIN_EVENT = "ci.red_from_main"
 PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
+#: The event of a handed-back PR closed because no rework came (issue #3625).
+RELIEVED_EVENT = "flow.relieved"
+RELIEF_RULE = "handed-back-no-rework"
+#: How long a handed-back PR waits for a new commit before it is closed, in seconds.
+RELIEVE_AFTER_S = 7200.0
 
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
@@ -83,12 +93,18 @@ class RedPrSweep:
     rerun: Callable[[str], object] | None = None
     #: Answers the stalls to look at early, each with its ``rule`` and ``subject`` (issue #2645).
     stalls: Callable[[], Iterable[Mapping[str, object]]] | None = None
+    #: Closes a handed-back PR still on ``head``, given ``(issue, pr, head, waited_s)``,
+    #: answering whether it did; a False means a new commit landed (issue #3625).
+    relieve: Callable[[str, str, str, float], bool] | None = None
+    relieve_after_s: float = RELIEVE_AFTER_S
+    wall: Callable[[], float] = time.time
     _last: float | None = field(default=None, init=False)
     #: The red stalls the last call saw, by rule and subject, so each causes a single early look.
     _seen: frozenset[tuple[str, str]] = field(default=frozenset(), init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
         """Hold each red pull request not held yet; answer the ones held now."""
+        self._relieve_stale()
         now = self.clock()
         stalled = self._newly_stalled()
         if self._last is not None and now - self._last < self.every_s and not stalled:
@@ -113,6 +129,35 @@ class RedPrSweep:
             self._note(str(pr), asked=self._ask_rerun(str(issue), str(pr)), otherwise=WAITING_RERUN)
         self._release_partials()
         return held_now
+
+    def _relieve_stale(self) -> None:
+        """Close each held PR handed back longer than ``relieve_after_s`` ago (issue #3625).
+
+        It reads only the register, so it runs on every call, not once an hour.
+        """
+        if self.relieve is None:
+            return
+        for issue, pr in self.register.handback_held().items():
+            waited = handed_back_for(pr, self.wall(), self.register)
+            if waited is not None and waited >= self.relieve_after_s:
+                self._relieve(self.relieve, (issue, pr), waited)
+
+    def _relieve(
+        self, relieve: Callable[[str, str, str, float], bool], pair: tuple[str, str], waited: float
+    ) -> None:
+        """Close one stale handed-back PR, or forget its wait when a new commit landed."""
+        issue, pr = pair
+        try:
+            closed = relieve(issue, pr, self.register.red_note(_head_key(pr)), waited)
+        except (RuntimeError, OSError) as error:
+            self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+            return
+        self.register.note_red(_handed_at_key(pr), "")
+        if not closed:
+            return
+        self.register.release_handback(pr)
+        payload: dict[str, object] = {"rule": RELIEF_RULE, "pr": pr, "issue": issue}
+        self.emit(RELIEVED_EVENT, payload | {"waited_s": round(waited), "branch_kept": True})
 
     def _note(self, pr: str, *, asked: bool, otherwise: str) -> None:
         """Note what the merge pass says about a red PR; a hand-back stays noted unless a rerun was asked.
@@ -197,17 +242,21 @@ class RedPrSweep:
 
 
 def noting(
-    emit: Callable[[str, dict[str, object]], None], register: WaitingDrafts = WAITING
+    emit: Callable[[str, dict[str, object]], None],
+    register: WaitingDrafts = WAITING,
+    wall: Callable[[], float] = time.time,
 ) -> Callable[[str, dict[str, object]], None]:
-    """The red-CI step's trace, also noting where each red pull request stands for the merge pass."""
+    """The red-CI step's trace, also noting where each red pull request stands for the merge pass.
+
+    The first hand-back on a head also notes when it went back (issue #3625).
+    """
 
     def _emit(event: str, payload: dict[str, object]) -> None:
         pr = str(payload.get("pr") or "")
         if pr and event == RERUN_EVENT:
             register.note_red(pr, WAITING_RERUN)
         elif pr and event == FAILED_AGAIN_EVENT:
-            register.note_red(pr, HANDED_BACK)
-            register.note_red(_head_key(pr), str(payload.get("head_sha") or ""))
+            _note_handed_back(pr, str(payload.get("head_sha") or ""), register, wall())
         emit(event, payload)
 
     return _emit
@@ -216,6 +265,30 @@ def noting(
 def _head_key(pr: str) -> str:
     """The note that keeps the head a pull request was handed back on."""
     return f"{pr}@head"
+
+
+def _handed_at_key(pr: str) -> str:
+    """The note that keeps when a pull request was first handed back on its head (issue #3625)."""
+    return f"{pr}@handed_at"
+
+
+def _note_handed_back(pr: str, head: str, register: WaitingDrafts, now: float) -> None:
+    """Note ``pr`` handed back on ``head``; the time is kept from the first hand-back on that head."""
+    again = register.red_note(_head_key(pr)) == head and register.red_note(_handed_at_key(pr))
+    if not again:
+        register.note_red(_handed_at_key(pr), str(now))
+    register.note_red(pr, HANDED_BACK)
+    register.note_red(_head_key(pr), head)
+
+
+def handed_back_for(pr: str, now: float, register: WaitingDrafts = WAITING) -> float | None:
+    """How long ``pr`` has waited since it was handed back, or None when it waits for no rework."""
+    if register.red_note(pr) != HANDED_BACK:
+        return None
+    try:
+        return now - float(register.red_note(_handed_at_key(pr)))
+    except ValueError:
+        return None
 
 
 def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
@@ -235,6 +308,48 @@ def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
     return noted and bool(head) and kept in {head, ""}
 
 
+class ReliefCloser(Protocol):
+    """What closing a handed-back PR with no rework needs of the board (issue #3625)."""
+
+    def pr_head(self, *, pr: str) -> dict[str, object]:
+        """Whether the PR is open (``state``), and its ``head`` commit."""
+        ...
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        """The failed jobs on the PR's head, with their log tail."""
+        ...
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Change an issue's or pull request's fields, such as its state."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Comment on an issue or pull request."""
+        ...
+
+
+def relief_on(board: Callable[[], ReliefCloser]) -> Callable[[str, str, str, float], bool]:
+    """Close a handed-back PR still open on its handed-back head, keeping its branch (issue #3625).
+
+    The failing tests and their messages go on the PR and on its issue. A PR
+    with a new head, or no longer open, is left alone and answers False.
+    """
+
+    def relieve(issue: str, pr: str, head: str, waited_s: float) -> bool:
+        github = board()
+        now = github.pr_head(pr=pr)
+        if now.get("state") != "open" or (head and now.get("head") != head):
+            return False
+        logs = "\n".join(str(job.get("log") or "") for job in github.failed_check_jobs(pr=pr))
+        comment = relief_comment(pr, waited_s, failed_tests(logs))
+        github.add_issue_comment(pr, comment)
+        github.update_issue(pr, {"state": "closed"})
+        github.add_issue_comment(issue, comment)
+        return True
+
+    return relieve
+
+
 def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
     """The merge pass's reason for leaving a draft that advanced inside the stale bound."""
     return register.red_note(pr) or LEFT_FOR_DELIVERY
@@ -245,11 +360,16 @@ __all__ = [
     "FROM_MAIN_EVENT",
     "HANDED_BACK",
     "PARTIAL_RELEASED_EVENT",
+    "RELIEVED_EVENT",
+    "RELIEVE_AFTER_S",
     "SWEPT_EVENT",
     "WAITING_RERUN",
     "RedPrSweep",
+    "ReliefCloser",
     "handed_back",
+    "handed_back_for",
     "left_reason",
     "noting",
     "partial_release_comment",
+    "relief_on",
 ]

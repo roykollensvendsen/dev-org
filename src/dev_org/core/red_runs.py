@@ -97,3 +97,21 @@ def partial_release_comment(pr: str, checks: Iterable[str]) -> str:
         f"It is closed so its issue can be picked again; PR #{pr} is the earlier attempt, "
         "and its work is kept under a `partial/` tag."
     )
+
+
+def failed_tests(log: str) -> list[str]:
+    """The ``FAILED <test> - <message>`` lines of a pytest log, each once, in order (issue #3625)."""
+    found = [line.strip() for line in log.splitlines() if line.strip().startswith("FAILED ")]
+    return list(dict.fromkeys(line.removeprefix("FAILED ") for line in found))
+
+
+def relief_comment(pr: str, waited_s: float, failures: Iterable[str]) -> str:
+    """The comment a red PR, and its issue, get when its hand-back brought no rework (issue #3625)."""
+    named = (
+        "\n".join(f"- `{failure}`" for failure in failures) or "- a required check (no test named in the log)"
+    )
+    return (
+        f"PR #{pr} was red and handed back to its engine, and no new commit came in "
+        f"{round(waited_s / 3600, 1)} h. It is closed so its issue can be picked again; "
+        f"the branch is kept, so PR #{pr} can be reopened. What failed:\n\n{named}"
+    )
