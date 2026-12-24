@@ -25,14 +25,12 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
-from dev_org.core.board import read_slice
-from dev_org.core.delivery import DeliveryError
-from dev_org.core.slice_parser import parse_body
+from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.slice_check_door import BoardIssue
 
 #: The GitHub repository the board commands read, the same default deliveries use.
 _REPO_DEFAULT = "roykollensvendsen/dev-org"
