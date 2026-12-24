@@ -52,19 +52,19 @@ class Shortcut:
         return self.file, self.target
 
 
-def _module(file: str) -> list[str]:
+def module_parts(file: str) -> list[str]:
     """The dotted name of the package file ``file``, without the ``dev_org`` prefix, as parts."""
     parts = file.removeprefix(PACKAGE).removesuffix(".py").split("/")
     return parts[:-1] if parts[-1] == "__init__" else parts
 
 
-def _package_of(file: str) -> list[str]:
+def package_of(file: str) -> list[str]:
     """The parts of the package a relative import in ``file`` starts from."""
-    here = _module(file)
+    here = module_parts(file)
     return here if file.endswith("/__init__.py") else here[:-1]
 
 
-def _targets(node: ast.Import | ast.ImportFrom, package: list[str]) -> list[str]:
+def targets(node: ast.Import | ast.ImportFrom, package: list[str]) -> list[str]:
     """The ``dev_org`` modules ``node`` imports, without the prefix; a relative import is resolved."""
     if isinstance(node, ast.Import):
         names = [alias.name for alias in node.names]
@@ -94,15 +94,15 @@ def is_interface_source(file: str, profile: quality_profile.Profile) -> bool:
         return False
     if parts[-1].startswith("test_") or parts[-1] == "conftest.py":
         return False
-    return layer_of(profile, ".".join(_module(file))) in INTERFACES
+    return layer_of(profile, ".".join(module_parts(file))) in INTERFACES
 
 
 def file_shortcuts(file: str, text: str, profile: quality_profile.Profile) -> list[Shortcut]:
     """The shortcuts in the interface file ``file``, whose source is ``text``, at any depth."""
-    layer = layer_of(profile, ".".join(_module(file)))
+    layer = layer_of(profile, ".".join(module_parts(file)))
     # One interface importing another goes past no front door, so it is not a shortcut here.
     allowed = (*INTERFACES, *profile.paths.get(layer, ()))
-    package = _package_of(file)
+    package = package_of(file)
     imports = [
         node
         for node in ast.walk(ast.parse(text, filename=file))
@@ -111,7 +111,7 @@ def file_shortcuts(file: str, text: str, profile: quality_profile.Profile) -> li
     return [
         Shortcut(file, node.lineno, "dev_org." + target)
         for node in imports
-        for target in _targets(node, package)
+        for target in targets(node, package)
         if layer_of(profile, target) not in allowed
     ]
 
@@ -144,7 +144,8 @@ def line(shortcut: Shortcut) -> str:
     )
 
 
-def _git(root: Path, *args: str) -> str:
+def git(root: Path, *args: str) -> str:
+    """The output of ``git args`` in ``root``; a failing command raises ``ValueError``."""
     code, out = run_git(root, args)
     if code:
         msg = f"git {' '.join(args)} failed with code {code}"
@@ -164,10 +165,10 @@ def head_sources(root: Path, profile: quality_profile.Profile) -> dict[str, str]
 
 def base_sources(root: Path, base: str, profile: quality_profile.Profile) -> dict[str, str]:
     """The interface files of the merge-base of ``HEAD`` and ``base``, read from git."""
-    commit = _git(root, "merge-base", "HEAD", base).strip()
-    files = _git(root, "ls-tree", "-r", "--name-only", commit, "--", PACKAGE).splitlines()
+    commit = git(root, "merge-base", "HEAD", base).strip()
+    files = git(root, "ls-tree", "-r", "--name-only", commit, "--", PACKAGE).splitlines()
     return {
-        file: _git(root, "show", f"{commit}:{file}") for file in files if is_interface_source(file, profile)
+        file: git(root, "show", f"{commit}:{file}") for file in files if is_interface_source(file, profile)
     }
 
 
