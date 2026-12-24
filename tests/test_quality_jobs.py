@@ -156,6 +156,30 @@ def test_the_report_and_tmux_job_sentences_are_whole() -> None:
     assert tmux.endswith("dev-org's deliveries are shown in (spec/surfaces/tmux.md).")
 
 
+def _unlabelled_packages() -> list[pathlib.Path]:
+    """Every package whose guide has no ``Responsibility:`` label."""
+    out = []
+    for guide in sorted(_SRC.rglob("AGENTS.md")):
+        lines = guide.read_text(encoding="utf-8").splitlines()
+        if (guide.parent / "__init__.py").is_file() and not quality_python_jobs.agents_responsibility(lines):
+            out.append(guide.parent)
+    return out
+
+
+def _docstring_line(package: pathlib.Path) -> str:
+    tree = ast.parse((package / "__init__.py").read_text(encoding="utf-8"))
+    doc = (ast.get_docstring(tree) or "").strip()
+    return doc.splitlines()[0] if doc else ""
+
+
+def test_a_module_without_the_label_takes_its_docstring_line() -> None:
+    packages = _unlabelled_packages()
+    assert _SRC / "core" / "delivery" in packages
+    for package in packages:
+        module = ".".join(package.relative_to(_SRC).parts)
+        assert quality_reading.job_sentence(_SRC, module) == _docstring_line(package), module
+
+
 def test_a_wrapped_line_that_begins_with_the_word_is_not_the_job_sentence(tmp_path: Path) -> None:
     module = tmp_path / "work"
     module.mkdir()
