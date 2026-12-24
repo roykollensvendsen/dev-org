@@ -13,6 +13,9 @@ from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
+from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import measure as quality_measure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -54,4 +57,24 @@ def split_lift_watch(
     )
 
 
-__all__ = ["rework_relief", "split_lift_watch"]
+def _merge_moments(trace: Path) -> list[datetime]:
+    moments = (moment(r.get("occurred_at")) for r in read_flow_records(trace, ("pr.merged",)))
+    return [m for m in moments if m is not None]
+
+
+def _newest_record(history: Path) -> dict[str, object] | None:
+    records = quality_history.read(history)
+    return records[-1] if records else None
+
+
+def stale_quality_watch(
+    trace: Path, emit: Callable[[str, dict[str, object]], None], history: Path | None = None
+) -> StaleQualityWatch:
+    """The flow watch's check that the quality history keeps up with main's merges (issue #3748)."""
+    path = quality_measure.history_file() if history is None else history
+    return StaleQualityWatch(
+        newest=lambda: _newest_record(path), merges=lambda: _merge_moments(trace), emit=emit
+    )
+
+
+__all__ = ["rework_relief", "split_lift_watch", "stale_quality_watch"]
