@@ -27,6 +27,8 @@ VIEWS = (
     "Ratchet & trend",
     "Coupling trend",
 )
+#: The views that draw the history as a chart, so their title names its newest record.
+CHART_VIEWS = ("Ratchet & trend", "Coupling trend")
 TITLE = "Grades for the whole system and, under it, each layer, worst first"
 #: The commit is named by its first characters, as the demo names it.
 COMMIT_CHARS = 8
@@ -87,10 +89,22 @@ def measured(doc: dict[str, Any]) -> str:
     return f"measured {moment:%d.%m %H.%M} at {str(commit)[:COMMIT_CHARS]}"
 
 
+def charted(doc: dict[str, Any]) -> str:
+    """'charted to <day.month hour.minute> at <commit>' of the history's newest record (issue #3748)."""
+    history = doc.get("history") or []
+    if not history:
+        return "no history recorded"
+    return measured(history[-1]).replace("measured", "charted to", 1) or "history undated"
+
+
 def head(doc: dict[str, Any], chosen: str = "Summary", text: str = TITLE, width: int = 0) -> Text:
-    """Both lines: the sub-views kept to ``width``, then the table's title and when it was measured."""
+    """Both lines: the sub-views kept to ``width``, then the table's title and when it was measured.
+
+    A chart draws the history, not the document, so its title names the newest
+    record it draws: a chart that stopped moving shows its old day at a glance.
+    """
     title = Text.assemble("\n ", (text, "bold"))
-    when = measured(doc)
+    when = charted(doc) if chosen in CHART_VIEWS and doc else measured(doc)
     if when:
         title.append(f"   {when}", style="dim")
     return Text.assemble(views(chosen, width), title)
