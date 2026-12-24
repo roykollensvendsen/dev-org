@@ -26,7 +26,7 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
   step's stored state and limits. When it is stuck, a repair session's start is
   written to the trace; no live session is wired yet.
 - `groom_split.py`: the core's split steps, handed to the engine that proposes
-  splits in an idle lane.
+  splits in an idle lane, and the flow watch's hold of a split that keeps failing.
 - `tmux.py`: the `devorg` session's windows and the commands they run, for the
   loop's tick, a delivery's start and `dev-org tmux`.
 

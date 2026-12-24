@@ -13,12 +13,14 @@
 [module]
 name = "dev_org.loop_wiring"
 uses = [
+    "dev_org.core.backlog_groom",
     "dev_org.core.board",
     "dev_org.core.ci_handback",
     "dev_org.core.ci_hold",
     "dev_org.core.ci_rerun_skip",
     "dev_org.core.delivery:delivery-claim@1",
     "dev_org.core.escalation",
+    "dev_org.core.flow",
     "dev_org.core.labels",
     "dev_org.core.merge",
     "dev_org.core.merge_timer",

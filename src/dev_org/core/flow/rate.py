@@ -24,7 +24,7 @@ import dataclasses
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow import lanes as lane_measure
 
@@ -263,7 +263,15 @@ class FlowWatch:
         return figures
 
 
-def watched[Result](step: Callable[[], Result], watch: FlowWatch) -> Callable[[], Result]:
+class Watch(Protocol):
+    """A per-cycle watch: the flow watch, or the hold of a failing split (issue #3638)."""
+
+    def step(self) -> object:
+        """Run one cycle of the watch."""
+        ...
+
+
+def watched[Result](step: Callable[[], Result], watch: Watch) -> Callable[[], Result]:
     """Run ``step`` and then the flow watch, best-effort, as one per-cycle step."""
 
     def run() -> Result:

@@ -16,8 +16,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `lanes.py`: lane use, the best-day baseline, skip reasons, the supply finding.
 - `diagnosis.py`: runs the diagnosis steps over a time window and returns the
   findings, the most minutes lost first. The four files below feed it.
-- `ends.py`: reads one finished attempt out of a trace record; the diagnosis
-  and `core/issue_diagnosis.py` read ends through it, and it judges nothing.
+- `ends.py`: reads one finished attempt out of a trace record, judging nothing.
 - `step_failures.py`: tells a failed dev-org step from an engine that stopped.
 - `model_calls.py`: finds the attempts that a failed model call ended.
 - `merge_findings.py`: turns the merge pass's stalls into findings with their age.
@@ -30,6 +29,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load and lanes per hour, and the
   work in progress Little's law implies.
+- `hold_failing_split.py`: holds an issue whose split keeps failing (issue #3638).
 - `unrecorded.py`: finds pull requests that ended with no record of it, by the
   first merge pass that no longer names them.
 
