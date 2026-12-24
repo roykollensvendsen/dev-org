@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.protocol import EngineError
 from dev_org.agents.scripted_engine import ScriptedEngine
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.engine_error import engine_error_record, failure_kind
 from dev_org.state.models import Attempt, Task
 

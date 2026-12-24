@@ -33,7 +33,7 @@ from dev_org.agents import (
     OpenCodeApcAdapter,
     OpenCodeHttpAdapter,
 )
-from dev_org.agents.protocol import AgentAdapter, Capabilities
+from dev_org.core.adapter_contracts.engine import AgentAdapter, Capabilities
 from dev_org.core.lifecycle import TaskLifecycle
 from dev_org.gateway.service import GatewayService
 from dev_org.policy.engine import CREATE_PR, MERGE, PolicyEngine, Rule

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit, _git
 
-from dev_org.agents.protocol import EngineError, ModelUnknownError
+from dev_org.core.adapter_contracts.engine import EngineError, ModelUnknownError
 from dev_org.core.delivery import DeliveryError, DeliveryRunner
 from dev_org.core.engine_error import engine_error_record, failure_kind, failure_status
 from dev_org.core.log.schema import make_record
