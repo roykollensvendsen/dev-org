@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IdleWatch
 from dev_org.tui import command
@@ -53,6 +55,19 @@ def test_a_reason_that_names_the_owner_decision_shows_without_a_held_pr() -> Non
     records = _spell({"GH-1": reason, "GH-2": reason, "GH-3": reason})
     rows = _idle_rows(records, START + timedelta(minutes=25), [])
     assert rows == [("dev-org", "#3800", "idle: 3 issues wait on it", 25)]
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "waits for #3810, labelled needs:human",
+        "waits for #3811, a proposed decision record ADR-DEV-031",
+    ],
+)
+def test_every_kind_of_owner_blocker_shows_in_needs_you(reason: str) -> None:
+    records = _spell({"GH-1": reason, "GH-2": reason})
+    rows = _idle_rows(records, START + timedelta(minutes=20), [])
+    assert [(row[2], row[3]) for row in rows] == [("idle: 2 issues wait on it", 20)]
 
 
 def test_an_idle_spell_dev_org_can_lift_stays_out_of_needs_you() -> None:
