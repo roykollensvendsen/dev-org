@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import pytest
+from tests.test_architecture_service_adapters import ALLOWED
 
 from dev_org import cli, issued_tokens, service, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
@@ -92,6 +93,10 @@ def test_the_service_imports_no_session_steer() -> None:
     assert "SteerError" not in service.__all__
     assert steer.SessionSteer is SessionSteer
     assert steer.SteerError is SteerError
+
+
+def test_the_adapter_guard_no_longer_allows_the_session_steer() -> None:
+    assert "dev_org.agents.session_steer" not in ALLOWED
 
 
 def _service_attributes(tree: ast.Module) -> set[str]:
