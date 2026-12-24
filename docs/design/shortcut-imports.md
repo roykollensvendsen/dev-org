@@ -98,8 +98,8 @@ The work command builds the engines' settings and the diagnosis engine.
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/work.py` | 21 | agents.engine_settings | agents |
-| `src/dev_org/commands/work.py` | 22 | agents.diagnosis_engine.ClaudeCodeDiagnosis | agents |
+| `src/dev_org/commands/work.py` | 21 | agents.engine_settings | agents (done, issue #3571) |
+| `src/dev_org/commands/work.py` | 22 | agents.diagnosis_engine.ClaudeCodeDiagnosis | agents (done, issue #3571) |
 
 ### 5. Idle refill and grooming
 
@@ -111,8 +111,8 @@ The idle lane's refill and the backlog groomer are built in the commands.
 | `src/dev_org/commands/refill_wiring.py` | 16 | agents.refill_hotspots.Hotspot | agents |
 | `src/dev_org/commands/refill_wiring.py` | 17 | agents.refill_source.RefillSource | agents |
 | `src/dev_org/commands/refill_wiring.py` | 17 | agents.refill_source.RefillStep | agents |
-| `src/dev_org/commands/work.py` | 23 | agents.groom_proposer.GroomProposer | agents |
-| `src/dev_org/commands/work.py` | 23 | agents.groom_proposer.claude_print | agents |
+| `src/dev_org/commands/work.py` | 23 | agents.groom_proposer.GroomProposer | agents (done, issue #3571) |
+| `src/dev_org/commands/work.py` | 23 | agents.groom_proposer.claude_print | agents (done, issue #3571) |
 
 ### 6. Quality measure
 

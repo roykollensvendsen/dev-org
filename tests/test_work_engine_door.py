@@ -10,6 +10,7 @@ from dev_org import engine_facts
 from dev_org.agents import diagnosis_engine, engine_settings, groom_proposer
 
 WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
+NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
 
 #: What the work command takes from the door, with the adapter file that owns it.
 OWNERS = {
@@ -57,3 +58,15 @@ def test_the_engine_door_offers_the_adapters_own_objects() -> None:
     door = ast.parse(Path(engine_facts.__file__).read_text(encoding="utf-8"))
     defined = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
     assert not [node for node in ast.walk(door) if isinstance(node, defined)]
+
+
+def test_the_work_command_engine_rows_are_marked_done() -> None:
+    """AC3: the note's four rows for the engine imports carry this issue's number."""
+    rows = [
+        line
+        for line in NOTE.read_text(encoding="utf-8").splitlines()
+        if line.startswith("| `src/dev_org/commands/work.py` |") and "| agents." in line
+    ]
+    assert len(rows) == 4
+    for row in rows:
+        assert row.endswith("| agents (done, issue #3571) |"), row
