@@ -592,12 +592,17 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
 
     def _cycle_pick_pass(self) -> int:
         """Fill the free lanes once and return how many deliveries started."""
-        self._last_look, self._empty_look = self._clock(), None
+        # The last empty look stays until this one is read, so a groom on the upkeep thread
+        # never finds it blank while the watch looks again (issue #3628).
+        self._last_look = self._clock()
         low = None if self.disk_low is None else self.disk_low()
         if low is not None:  # the work or temporary disk is full: start nothing (issue #1882)
             self._emit("disk.low", dict(low))
+            self._empty_look = None
             return 0
         candidates, chosen = self._select_candidate()
+        if chosen is not None or candidates is None:
+            self._empty_look = None
         if candidates is None:  # the look failed closed; leave it silent
             return 0
         if chosen is None:
