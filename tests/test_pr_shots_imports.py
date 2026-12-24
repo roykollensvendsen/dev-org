@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.gateway import pr_shots, pr_shots_text
+from dev_org.gateway import pr_shots
+from dev_org.gateway.pr_shots import text as pr_shots_text
 
 ROOT = Path(__file__).resolve().parents[1]
 

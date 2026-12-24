@@ -1,7 +1,7 @@
 """The words of the comment that shows a pull request's pictures (issue #3109).
 
 Plain text work: nothing here takes a picture, runs git or asks GitHub.
-``pr_shots`` does that, and posts the text this module writes.
+The folder's ``__init__`` does that, and posts the text this module writes.
 """
 
 from __future__ import annotations
