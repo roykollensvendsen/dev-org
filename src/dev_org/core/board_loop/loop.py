@@ -396,6 +396,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             self._emit("loop.no_eligible", no_eligible_payload(candidates))
             return None
         number, files = self._record_pick(chosen)
+        result: object = None
         try:
             result = self.deliver(chosen)
         except Exception as error:  # noqa: BLE001 - a failed delivery stays on the board for later
@@ -433,6 +434,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             # The delivery is no longer in flight now deliver() has returned,
             # so its declared files stop holding the interference gate.
             self._release_running(number=number, files=files)
+            self._end_rework(chosen, result)
         return chosen
 
     def run_look(self, *, advance: Callable[[], None] | None = None) -> BoardIssue | None:
@@ -658,6 +660,12 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                         by=notice["by"],
                         next=notice["next"],
                     )
+
+    def _end_rework(self, chosen: BoardIssue, result: object) -> None:
+        """Hand an attempt's end to the rework relief, which takes back a red release (issue #3679)."""
+        ended = getattr(self.rework_relief, "ended", None)
+        if ended is not None:
+            ended(chosen.external_id, result, self._emit)
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
         """Send one loop event to the audit sink, then any relief of an idle spell it brings."""
