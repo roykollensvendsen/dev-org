@@ -13,7 +13,7 @@ must offer, never where a setting is kept.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -109,6 +109,27 @@ def delivery_checks(facts: HubFacts) -> tuple[Check, ...]:
 def first_missing(facts: HubFacts) -> Check | None:
     """The first check a delivery needs that is missing, or ``None`` when all hold."""
     return next((check for check in delivery_checks(facts) if check.state == "MISSING"), None)
+
+
+def facts_for_an_attempt(facts: HubFacts, *, needs_model: bool) -> HubFacts:
+    """The facts with what the engine or the project brings itself filled in.
+
+    The delivery reads its check command from the project when the hub
+    names none, so a missing one is doctor's note, not an attempt's refusal;
+    an engine that owns its model (``needs_model`` false) needs none set.
+    """
+    if not needs_model:
+        facts = replace(facts, model=facts.model or "the engine's own", key_name=None, key_reason=None)
+    return replace(facts, checks_command=facts.checks_command or "the project's own")
+
+
+def first_missing_for_the_loop(facts: HubFacts) -> Check | None:
+    """The first check the running loop refuses an attempt on, or ``None``.
+
+    ``dev-org start`` and the loop's attempt ask this one question, so a
+    hub the loop delivers on is a hub ``start`` starts (issue #3547).
+    """
+    return first_missing(facts_for_an_attempt(facts, needs_model=False))
 
 
 def refusal_reason(check: Check) -> str:
