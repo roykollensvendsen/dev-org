@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
+from dev_org.core.released_split import KeptPartial, open_if_whole
 from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, ready_relief_record, waiters_of, waiting_on
 
 if TYPE_CHECKING:
@@ -300,6 +301,8 @@ def serve_groom_needs(
             if _carried(need, propose, apply, emit):
                 return need
             continue
+        if need.kind == "split" and _opened_whole(need, propose, emit):
+            return need
         named: dict[str, object] = {"external_id": need.issue.external_id, "title": need.issue.title}
         wrote = _propose(need, named, propose, emit, failures)
         if wrote is None:
@@ -317,6 +320,12 @@ def serve_groom_needs(
     if skipped:
         emit("backlog.groom_skipped", {"candidates": skipped})
     return None
+
+
+def _opened_whole(need: GroomNeed, propose: Propose, emit: Emit) -> bool:
+    """Whether a kept partial passed its named tests and opened as a PR instead of a split (issue #3927)."""
+    kept = getattr(propose, "kept", None)
+    return isinstance(kept, KeptPartial) and open_if_whole(need.issue, kept, emit)
 
 
 def _propose(

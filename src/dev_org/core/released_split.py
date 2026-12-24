@@ -101,6 +101,57 @@ def saved_tag(comments: Iterable[str]) -> str:
     return found
 
 
+_NAMED_TEST = re.compile(r"\btests/[\w/.-]+\.py(?:::\w+)?")
+
+
+def named_tests(body: str) -> tuple[str, ...]:
+    """The tests an issue's acceptance criteria name, as ``path`` or ``path::name``, in order."""
+    criteria = body.split("## Acceptance criteria", 1)[-1].split("\n## ", 1)[0] if body else ""
+    return tuple(dict.fromkeys(_NAMED_TEST.findall(criteria)))
+
+
+@runtime_checkable
+class KeptPartial(Protocol):
+    """What opening a kept partial needs: its tag, a test run on main, and a pull request (issue #3927)."""
+
+    def saved_tag(self, external_id: str) -> str:
+        """The issue's newest kept partial tag, or ``""``."""
+        ...
+
+    def tests_pass(self, tag: str, tests: Sequence[str]) -> bool:
+        """Whether the tests pass once the tag is applied onto main in a scratch worktree."""
+        ...
+
+    def open_pull_request(self, issue: BoardIssue, tag: str) -> str:
+        """Open the tag's work as a pull request that closes the issue; return its address."""
+        ...
+
+
+def open_if_whole(
+    issue: BoardIssue, kept: KeptPartial, emit: Callable[[str, dict[str, object]], None]
+) -> bool:
+    """Open a kept partial as a pull request when its named tests pass on main (issue #3927).
+
+    On 23 December the kept work of issue #3173 was whole, yet the issue waited
+    for a split. False, and nothing journaled, when there is no tag, no named
+    test, or a test fails; a failing step is journaled and also gives False.
+    """
+    tag = kept.saved_tag(issue.external_id)
+    tests = named_tests(issue.body)
+    if not tag or not tests:
+        return False
+    named: dict[str, object] = {"external_id": issue.external_id, "title": issue.title, "tag": tag}
+    try:
+        if not kept.tests_pass(tag, tests):
+            return False
+        pull_request = kept.open_pull_request(issue, tag)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed salvage falls back to the split
+        emit("split.partial_open_failed", {**named, "error": str(error)})
+        return False
+    emit("split.partial_opened", {**named, "pull_request": pull_request, "tests": list(tests)})
+    return True
+
+
 def with_saved_tag(why: str | None, tag: str) -> str | None:
     """A slice's own ``## Why`` words, ending on the tag that holds the saved work."""
     if not tag:
