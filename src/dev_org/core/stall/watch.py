@@ -638,6 +638,7 @@ def watched_pass(
     open_drafts = green_draft.without_released(shaped, decision, _released(live))
     held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
+    still_open = armed_by_pass(still_open, decision)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
 
@@ -650,6 +651,21 @@ def watched_pass(
     # each new stall becomes a lesson on the board; best-effort, never fails the pass
     stall_lesson.file_lessons(stalls, adapter, sink)
     return answer
+
+
+def armed_by_pass(snapshots: Sequence[Mapping[str, object]], decision: object) -> list[Mapping[str, object]]:
+    """The snapshots with each PR this pass armed shown armed (issue #3901).
+
+    On 24 Dec the pass armed PR #3894 at 20.19 UTC, and the watch, reading the
+    list taken before the pass, named it as green and not armed 14 seconds later.
+    """
+    armed = {str(number) for number in getattr(decision, "armed_prs", ()) or ()}
+    return [{**snap, "auto_merge_armed": True} if _number(snap) in armed else snap for snap in snapshots]
+
+
+def _number(snapshot: Mapping[str, object]) -> str:
+    """The snapshot's PR number as text."""
+    return str(snapshot.get("number") or snapshot.get("pr") or "")
 
 
 def relieved(

@@ -326,6 +326,8 @@ class MergeDecision:
     reason: str
     pr: str | None = None
     needs_review: bool = False  # refused only because a review is missing (issue #2679)
+    #: Every PR this pass armed, in order, not only ``pr`` (issue #3901).
+    armed_prs: tuple[str, ...] = ()
 
     @property
     def armed(self) -> bool:
