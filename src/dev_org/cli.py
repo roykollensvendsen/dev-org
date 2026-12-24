@@ -66,6 +66,7 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import scenario as _scenario
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
+from dev_org.commands import session_wiring as _session_wiring
 from dev_org.commands import sessions as _sessions
 from dev_org.commands import show as _show
 from dev_org.commands import start as _start
@@ -286,6 +287,8 @@ def _reexport_service() -> None:
     for name in dir(_service):
         if not name.startswith("__"):
             globals().setdefault(name, getattr(_service, name))
+    for name in _session_wiring.ADAPTERS:
+        globals().setdefault(name, getattr(_session_wiring, name))
 
 
 _reexport_service()
@@ -595,11 +598,15 @@ class _CliCompatModule(types.ModuleType):
     def __setattr__(self, name: str, value: object) -> None:
         if name in _service.__dict__:
             setattr(_service, name, value)
+        if name in _session_wiring.ADAPTERS:
+            setattr(_session_wiring, name, value)
         super().__setattr__(name, value)
 
     def __delattr__(self, name: str) -> None:
         if name in _service.__dict__:
             delattr(_service, name)
+        if name in _session_wiring.ADAPTERS:
+            delattr(_session_wiring, name)
         super().__delattr__(name)
 
 
