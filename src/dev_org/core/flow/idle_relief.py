@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import slice_reasons
+from dev_org.core.flow.relief import release_rework_record
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.released_split import for_rework
 
@@ -157,13 +158,9 @@ class ReworkRelief:
                 return issue
             self.relieved.add(key)
             minutes = int((now - first).total_seconds() // 60)
-            payload = {
-                "rule": RULE,
-                "pr": prs[key],
-                "issue": key,
-                "lifted": LIFTED,
-                "waited_minutes": minutes,
-            }
+            payload = release_rework_record(
+                rule=RULE, pr=prs[key], issue=key, lifted=LIFTED, waited_minutes=minutes
+            )
             emit("flow.relieved", payload)
         return replace(
             for_rework(issue), has_open_pr=False, has_ready_pr=False, has_branch=False, continues_own_pr=True

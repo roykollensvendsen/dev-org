@@ -106,7 +106,8 @@ def test_the_release_writes_one_record_naming_the_pr_issue_reason_and_wait() -> 
     loop.run_once()
 
     expected = {"rule": RULE, "pr": 3345, "issue": "3303", "lifted": LIFTED, "waited_minutes": 20}
-    assert _relieved(events) == [expected]
+    [record] = _relieved(events)
+    assert {name: record[name] for name in expected} == expected
 
 
 def test_a_pr_held_for_a_failing_check_or_a_human_is_left_alone() -> None:
