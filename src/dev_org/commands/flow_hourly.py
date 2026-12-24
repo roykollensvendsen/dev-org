@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, service
 from dev_org.commands.log import parse_time
-from dev_org.core.flow import hourly as flow_hourly
-from dev_org.core.flow import rate as flow_rate
+from dev_org.core.flow_door import hourly as flow_hourly
+from dev_org.core.flow_door import rate as flow_rate
 
 if TYPE_CHECKING:
     import argparse

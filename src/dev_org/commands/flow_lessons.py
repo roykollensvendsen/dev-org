@@ -17,9 +17,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.commands.diagnose import last_words, read_trace
-from dev_org.core.flow.idle_lesson import IdleLesson
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse, LessonBoard
+from dev_org.core.flow_door import DROPPED, FlowResponse, IdleLesson, LessonBoard
 from dev_org.core.issue_diagnosis import IssueDiagnosis
 from dev_org.loop_wiring import merge_gateway
 from dev_org.state import forms
