@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from dev_org.state import pg_graph, pg_migrations, pg_operations, pg_sessions
 from dev_org.state.models import (
     Attempt,
     CiWaitCondition,
@@ -40,6 +39,7 @@ from dev_org.state.models import (
     Reservation,
     Task,
 )
+from dev_org.state.pg import pg_graph, pg_migrations, pg_operations, pg_sessions
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

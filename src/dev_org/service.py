@@ -101,7 +101,7 @@ from dev_org.sinks.records import log_store
 from dev_org.state import PostgresOperationJournal
 from dev_org.state import trace_file as _trace_file
 from dev_org.state.models import Event
-from dev_org.state.pg_store import PostgresStore
+from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
 
 # The follow view reads the hub's events read-only; the joining part picks the store.

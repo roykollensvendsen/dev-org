@@ -55,6 +55,6 @@ Only `uses` in [module.toml](module.toml); never a command or an engine adapter.
 - `dev_org.issued_tokens`: whether a token proves the actor.
 - `dev_org.profile`: whether this machine holds the hub's credentials.
 - `dev_org.state.models`: the event a steer records.
-- `dev_org.state.pg_store`: the durable store; write only through `SteerEvents`.
+- `dev_org.state.pg.pg_store`: the durable store; write only through `SteerEvents`.
 
 Skill: [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)

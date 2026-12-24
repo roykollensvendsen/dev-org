@@ -15,11 +15,15 @@ from dev_org import service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import history
 from dev_org.follow import watch
-from dev_org.state.pg_store import PostgresStore
+from dev_org.state.pg.pg_store import PostgresStore
 
 SRC = pathlib.Path(__file__).parent.parent / "src" / "dev_org"
 FOLLOW = SRC / "follow"
-CONCRETE = {"dev_org.state.pg_store", "dev_org.state.PostgresStore", "dev_org.state.pg_store.PostgresStore"}
+CONCRETE = {
+    "dev_org.state.pg.pg_store",
+    "dev_org.state.PostgresStore",
+    "dev_org.state.pg.pg_store.PostgresStore",
+}
 
 
 def _imported(path: pathlib.Path) -> set[str]:

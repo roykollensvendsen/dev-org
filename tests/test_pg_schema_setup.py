@@ -8,7 +8,7 @@ from __future__ import annotations
 import inspect
 from typing import Any, Self, cast
 
-from dev_org.state.pg_store import SCHEMA_SETUP_LOCK, PostgresStore
+from dev_org.state.pg.pg_store import SCHEMA_SETUP_LOCK, PostgresStore
 
 #: How each step of the set-up begins, in the order it runs.
 EXPECTED_STEPS = (
