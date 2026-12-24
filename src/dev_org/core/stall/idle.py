@@ -1,0 +1,125 @@
+"""Name an idle spell and the item most waiting issues wait on (issue #3613, epic #3611).
+
+When lanes stand free while ready issues wait, the board loop writes one
+``loop.skipped`` per issue per pass and nothing adds them up. This watch
+does: once a pick pass has left a lane free with ready issues unpicked for
+the limit, it records one ``flow.idle`` with the free lanes, the waiting
+issues and their skip reasons grouped by the item they wait on (an issue
+number, a PR number, or the reason itself), largest group first. A pick, or
+no ready issue left waiting, ends the spell with one ``flow.idle_ended``.
+It only reads what the loop already said and hands its events back to the
+caller to send; it never changes the board.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+#: One event the watch records: its type and payload, sent on by the caller.
+Event = tuple[str, dict[str, object]]
+
+#: How long lanes stand free with ready issues waiting before the spell is named.
+IDLE_LIMIT_S = 15 * 60
+
+_PR = re.compile(r"\bPR #(\d+)")
+_ISSUE = re.compile(r"#(\d+)")
+
+
+def blocker_of(reason: str) -> str:
+    """The item a skip reason waits on: ``PR #N``, ``#N``, or the reason itself."""
+    pr = _PR.search(reason)
+    if pr is not None:
+        return f"PR #{pr.group(1)}"
+    issue = _ISSUE.search(reason)
+    if issue is not None:
+        return f"#{issue.group(1)}"
+    return reason
+
+
+def grouped(waiting: Mapping[str, str]) -> list[dict[str, object]]:
+    """The waiting issues grouped by the item they wait on, largest group first."""
+    groups: dict[str, dict[str, list[str]]] = {}
+    for external_id, reason in waiting.items():
+        group = groups.setdefault(blocker_of(reason), {"issues": [], "reasons": []})
+        group["issues"].append(external_id)
+        if reason not in group["reasons"]:
+            group["reasons"].append(reason)
+    ordered = sorted(groups.items(), key=lambda item: (-len(item[1]["issues"]), item[0]))
+    return [{"item": item, "count": len(g["issues"]), **g} for item, g in ordered]
+
+
+@dataclass
+class IdleWatch:
+    """One idle spell at a time: noted from the loop's events, closed at each pass's end."""
+
+    limit_s: float = IDLE_LIMIT_S
+    _skipped: dict[str, str] = field(default_factory=dict)
+    _picked: bool = False
+    _since: float | None = None
+    _named: str | None = None
+
+    def note(self, event_type: str, payload: Mapping[str, object]) -> None:
+        """Remember a skip's reason or a pick from the event the loop just sent."""
+        if event_type == "loop.picked":
+            self._picked = True
+        elif event_type == "loop.skipped" and payload.get("external_id"):
+            self._skipped[str(payload["external_id"])] = str(payload.get("reason") or "")
+
+    def pass_ended(self, now: float, *, free_lanes: int, ready: set[str]) -> list[Event]:
+        """Close one pick pass, and return the event it records, if any.
+
+        The spell starts, is named once past the limit, or ends, from what the pass saw.
+        """
+        waiting = {key: reason for key, reason in self._skipped.items() if key in ready}
+        picked, self._picked, self._skipped = self._picked, False, {}
+        ended_by = _ended_by(picked=picked, waiting=bool(waiting), free_lanes=free_lanes)
+        if ended_by is not None:
+            return self._end(now, ended_by)
+        if self._since is None:
+            self._since = now
+        if self._named is not None or now - self._since < self.limit_s:
+            return []
+        groups = grouped(waiting)
+        self._named = str(groups[0]["item"])
+        return [("flow.idle", _idle_payload(now - self._since, free_lanes, waiting, groups))]
+
+    def _end(self, now: float, ended_by: str) -> list[Event]:
+        """End the spell; one ``flow.idle_ended`` follows only a spell that was named."""
+        since, named = self._since, self._named
+        self._since, self._named = None, None
+        if named is None or since is None:
+            return []
+        payload: dict[str, object] = {"idle_s": round(now - since, 3), "ended_by": ended_by, "blocker": named}
+        return [("flow.idle_ended", payload)]
+
+
+def _ended_by(*, picked: bool, waiting: bool, free_lanes: int) -> str | None:
+    """Why the pass ends a spell, or None when the lanes still stand idle."""
+    if picked:
+        return "picked"
+    if not waiting:
+        return "nothing_waiting"
+    if free_lanes < 1:
+        return "lanes_full"
+    return None
+
+
+def _idle_payload(
+    idle_s: float, free_lanes: int, waiting: Mapping[str, str], groups: list[dict[str, object]]
+) -> dict[str, object]:
+    """The ``flow.idle`` payload: free lanes, waiting issues, and their groups."""
+    return {
+        "idle_s": round(idle_s, 3),
+        "free_lanes": free_lanes,
+        "waiting": sorted(waiting),
+        "groups": groups,
+        "blocker": groups[0]["item"],
+    }
+
+
+__all__ = ["IDLE_LIMIT_S", "IdleWatch", "blocker_of", "grouped"]

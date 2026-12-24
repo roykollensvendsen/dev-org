@@ -18,6 +18,8 @@ Nor is a green one waiting for a person, such as for its first review, blamed
 on a blocker ahead of it (issue #3397).
 A red pull request in conflict with main is named by the conflict rule alone,
 since only a rebase can move it (issue #3590).
+It also notices lanes standing idle while ready issues wait, and names
+the item most of them wait on (issue #3613).
 It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here
@@ -32,6 +34,9 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   comments on the open one, so the cause gets a test.
 - `merge_side.py`: reads merge-side stalls back out of the merge pass's
   recorded trace, such as a conflict at the head of the queue.
+- `idle.py`: names an idle spell, when lanes stand free while ready issues
+  wait, with the waiting issues grouped by the item they wait on, largest
+  first (issue #3613).
 - `module.toml`: the module's name and the modules its code may import.
 
 ## What it may use
