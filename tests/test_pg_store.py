@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -358,3 +359,36 @@ def test_the_postgresql_files_live_in_their_own_folder_with_no_old_address() -> 
     assert [part for part in PG_PARTS if (state / f"{part}.py").exists()] == []
     assert [part for part in PG_PARTS if importlib.util.find_spec(f"dev_org.state.{part}") is not None] == []
     assert importlib.import_module("dev_org.state.pg.pg_store").PostgresStore is PostgresStore
+
+
+#: An import that still reads one of the store's files from ``state`` itself, not from ``state.pg``.
+_PARTS = "|".join(PG_PARTS)
+OLD_IMPORT = re.compile(
+    rf"dev_org\.state\.({_PARTS})\b"
+    rf"|from dev_org\.state import (\([^)]*|[^\n]*)\b({_PARTS})\b"
+    rf"|from \.({_PARTS}) import"
+)
+
+
+def _old_imports(path: Path) -> list[str]:
+    text = path.read_text(encoding="utf-8")
+    return [f"{path}: {hit.group(0).splitlines()[0]}" for hit in OLD_IMPORT.finditer(text)]
+
+
+def test_no_file_in_src_or_tests_reads_the_store_from_its_old_address() -> None:
+    root = Path(__file__).resolve().parents[1]
+    files = sorted((root / "src").rglob("*.py")) + sorted((root / "tests").rglob("*.py"))
+    files.remove(Path(__file__).resolve())  # this file's own examples of the old forms
+    found = [line for path in files for line in _old_imports(path)]
+    assert found == [], f"imports still at the old address: {found}"
+
+
+def test_the_old_address_pattern_catches_each_old_form() -> None:
+    old = (
+        "from dev_org.state.pg_store import PostgresStore",
+        "from dev_org.state import PostgresStore, pg_migrations",
+        "from dev_org.state import (\n    pg_graph,\n)",
+        "from .pg_sessions import save_session",
+    )
+    assert [text for text in old if not OLD_IMPORT.search(text)] == []
+    assert OLD_IMPORT.search("from dev_org.state.pg import pg_migrations") is None
