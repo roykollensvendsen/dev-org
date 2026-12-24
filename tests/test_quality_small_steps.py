@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.protocol import FileFacts
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.adapter_contracts.language import FileFacts
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality.jobs import import_groups
 from dev_org.core.quality.profile import CLEAN, Profile, from_table

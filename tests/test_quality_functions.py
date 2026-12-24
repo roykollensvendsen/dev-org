@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.agents.protocol import FileFacts, FunctionFacts
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts
 from dev_org.core.quality import functions
 from dev_org.tui.quality import complexity
 

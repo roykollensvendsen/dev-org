@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.protocol import ClassFacts, LanguageAdapter
 from dev_org.agents.quality_rust import RustAdapter
+from dev_org.core.adapter_contracts.language import ClassFacts, LanguageAdapter
 from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:

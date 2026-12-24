@@ -7,9 +7,9 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import FileFacts, FunctionFacts, LanguageAdapter
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
+from dev_org.core.adapter_contracts.language import FileFacts, FunctionFacts, LanguageAdapter
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import profile as quality_profile
 

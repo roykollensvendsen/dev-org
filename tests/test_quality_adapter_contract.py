@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from dev_org.agents import protocol
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_rust import RustAdapter
 from dev_org.commands import quality as quality_cmd
@@ -78,19 +78,20 @@ def test_the_quality_document_is_unchanged_by_the_contract_move(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Issue #3490 AC2: the old address names the same types, so the measured document cannot differ."""
+    old_address = importlib.import_module("dev_org.agents.protocol")
     for name in NAMES:
-        assert getattr(protocol, name) is getattr(language, name)
+        assert getattr(old_address, name) is getattr(language, name)
     package = _tree(tmp_path / "package", PACKAGE)
     root = package / "src" / "dev_org"
     facts = PythonAdapter().read(root, root / "lane.py")
-    assert isinstance(facts, protocol.FileFacts)
-    assert [type(f) for f in facts.functions or ()] == [protocol.FunctionFacts]
-    assert [type(c) for c in facts.classes or ()] == [protocol.ClassFacts]
+    assert isinstance(facts, language.FileFacts)
+    assert [type(f) for f in facts.functions or ()] == [language.FunctionFacts]
+    assert [type(c) for c in facts.classes or ()] == [language.ClassFacts]
     first = _document(capsys, monkeypatch, package)
     assert first["adapter"] == "python"
     assert _document(capsys, monkeypatch, package) == first
     crate = _tree(tmp_path / "crate", CRATE)
-    assert isinstance(RustAdapter().read(crate, crate / "src" / "lane.rs"), protocol.FileFacts)
+    assert isinstance(RustAdapter().read(crate, crate / "src" / "lane.rs"), language.FileFacts)
     rust = _document(capsys, monkeypatch, crate)
     assert rust["adapter"] == "rust"
     assert {row["module"] for row in rust["modules"]} == {"lib", "lane"}
