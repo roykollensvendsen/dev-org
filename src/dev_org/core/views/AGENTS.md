@@ -18,6 +18,8 @@ how to read the log or talk to tmux. That is the caller's job.
   window options a need sets (TMUX-R6, TMUX-R17 to TMUX-R19).
 - `idle_need.py`: the open idle spell as one Needs you line, only when its
   blocker waits on the owner's own decision (issue #3831).
+- `idle_blocker.py`: whether a spell's top blocker is of kind `decision` or
+  carries `needs:human`, and the records a spell is read from (issue #3956).
 - `text.py`: how outside text and clock times are drawn on a pane.
 - `windows.py`: the delivery window with its layout and give-way order, the
   overview, and the status line (TMUX-R5 to TMUX-R19).
