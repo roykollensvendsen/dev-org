@@ -15,7 +15,8 @@ from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view
+from dev_org.commands import session_wiring
 from dev_org.commands.log import parse_time
 from dev_org.core.flow import merge_side
 from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose
@@ -50,13 +51,13 @@ def _entries(path: Path) -> Iterator[Mapping[str, object]]:
 
 def transcript_folder(projects: Path, worktree: Path | str) -> Path | None:
     """The folder Claude Code wrote a worktree's transcripts in, or none when it wrote none (issue #2444)."""
-    folder = projects / service.claude_code_folder(worktree)
+    folder = projects / session_wiring.claude_code_folder(worktree)
     return folder if folder.is_dir() else None
 
 
 def looked_in(projects: Path, issues: set[int], *, work: Path | None = None) -> dict[str, str]:
     """For each issue, the transcript folder found for its worktree, or the pattern searched when none was."""
-    prefix = service.claude_code_folder(work if work is not None else forms.work_dir())
+    prefix = session_wiring.claude_code_folder(work if work is not None else forms.work_dir())
     folders: dict[str, str] = {}
     for issue in sorted(issues):
         found = sorted(projects.glob(f"{glob.escape(prefix)}-*-{issue}-*"))
@@ -71,7 +72,7 @@ def last_words(projects: Path, issues: set[int], *, work: Path | None = None) ->
     its sessions under the folder it derives from that path (issue #1291);
     the newest session counts.
     """
-    prefix = glob.escape(service.claude_code_folder(work if work is not None else forms.work_dir()))
+    prefix = glob.escape(session_wiring.claude_code_folder(work if work is not None else forms.work_dir()))
     words: dict[str, str] = {}
     for issue in sorted(issues):
         found = projects.glob(f"{prefix}-*-{issue}-*/*.jsonl")
@@ -168,7 +169,7 @@ def diagnose_cmd(args: argparse.Namespace) -> int:
         )
     records = read_trace(forms.config_dir() / "follow.jsonl")
     ended = _ended_since(records, since)
-    projects = service.claude_code_projects_path()
+    projects = session_wiring.claude_code_projects_path()
     by_issue = last_words(projects, ended)
     budget = int(getattr(args, "budget", None) or DEFAULT_BUDGET_S)
     result = diagnose(

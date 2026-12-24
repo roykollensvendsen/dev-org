@@ -27,16 +27,6 @@ import psycopg
 from dev_org import cli_errors, gh_auth, settings
 from dev_org.agents import engine_settings
 from dev_org.agents import registry as engine_registry
-from dev_org.agents.session_history import (
-    Entry,
-    SessionHistory,
-    claude_code_folder,
-    claude_code_projects_path,
-    transcript_entries,
-    transcript_supported,
-)
-from dev_org.agents.session_steer import SessionSteer, SteerError
-from dev_org.agents.session_store import opencode_session_store
 from dev_org.attempts import run as _run
 from dev_org.attempts.finish import advance_checking, finish_attempt
 from dev_org.attempts.records import issue_records, load_attempts
@@ -746,7 +736,6 @@ __all__ = [
     "CheckoutStatus",
     "DeliveryError",
     "DeliveryRefusedError",
-    "Entry",
     "EntryRecords",
     "EntryService",
     "GatewayService",
@@ -759,25 +748,17 @@ __all__ = [
     "RawTraceTail",
     "ScopeRefusedError",
     "SessionComms",
-    "SessionHistory",
     "SessionRegistry",
-    "SessionSteer",
-    "SteerError",
     "TmuxSessions",
     "UnknownRoleError",
     "WorkView",
     "board_stamp",
-    "claude_code_folder",
-    "claude_code_projects_path",
     "durable_events",
     "eligible",
     "hub_credentialed",
     "load_trace",
-    "opencode_session_store",
     "psycopg",
     "read_trace_records",
     "start_loop",
     "stop_loop",
-    "transcript_entries",
-    "transcript_supported",
 ]
