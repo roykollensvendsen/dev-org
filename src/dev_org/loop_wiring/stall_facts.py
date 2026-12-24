@@ -31,7 +31,7 @@ from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow.ready_blocker_relief import ReadyMarks
+from dev_org.core.flow.ready_blocker_relief import RULE, ReadyMarks
 from dev_org.core.flow.relief import BlockerRelief
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.pr_risk import label_names
@@ -284,12 +284,37 @@ def blocker_relief(
     return BlockerRelief(marks=ReadyMarks(board=board), issues=issues, emit=emit)
 
 
+#: The failures of a board read or label write that the relief records rather than raises.
+_RELIEF_FAILURES = (OSError, RuntimeError, ValueError, LookupError, TypeError, HTTPException)
+
+
+def idle_relief(
+    issues: Callable[[], Sequence[BoardIssue]], board: Callable[[], LabelBoard]
+) -> Callable[[Mapping[str, object], Callable[[str, dict[str, object]], None]], bool]:
+    """The board loop's step on ``flow.idle``: one set of marks, so its undo knows every label it added.
+
+    A board that cannot be read or labelled records ``flow.relief_failed``; the loop goes on.
+    """
+    marks = ReadyMarks(board=board)
+
+    def relieve(spell: Mapping[str, object], emit: Callable[[str, dict[str, object]], None]) -> bool:
+        try:
+            return BlockerRelief(marks=marks, issues=issues, emit=emit).on_idle(spell)
+        except _RELIEF_FAILURES as error:
+            _LOG.warning("idle relief failed: %s", error)
+            emit("flow.relief_failed", {"rule": RULE, "error": str(error)[:300]})
+            return False
+
+    return relieve
+
+
 __all__ = [
     "WINDOW",
     "Attempt",
     "IssueReader",
     "RunningAttempts",
     "blocker_relief",
+    "idle_relief",
     "running_lanes",
     "with_stall_facts",
 ]

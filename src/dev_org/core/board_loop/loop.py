@@ -84,6 +84,9 @@ if TYPE_CHECKING:
     from dev_org.core.log import LoopLog
     from dev_org.core.review_retry import ReviewRetry
 
+    #: A relief handed a named spell's ``flow.idle`` payload and the loop's event sink.
+    IdleRelief = Callable[[Mapping[str, object], Callable[[str, dict[str, object]], None]], object]
+
 #: How long to wait between iterations when the board is fetched again.
 DEFAULT_INTERVAL_S = 60
 
@@ -297,6 +300,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
     look_dump_path: Path | None = None  # the state-folder file an overdue look's stacks go to (issue #3274)
     lesson_board: Callable[[], object] | None = None  # opens the board for an idle lesson (issue #3645)
+    idle_relief: IdleRelief | None = None  # marks ready a named spell's top blocker (issue #3810)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -594,6 +598,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                 self._clock(), free_lanes=free_lanes, ready=ready
             ):
                 self.on_event(event_type, payload)
+                if event_type == "flow.idle" and self.idle_relief is not None:
+                    self.idle_relief(payload, self._emit)  # its flow.relieved closes the spell
                 if event_type == "flow.idle" and self.lesson_board is not None:
                     file_idle_lesson(payload, self.lesson_board, self.on_event)
 
