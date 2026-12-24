@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.views.issue_state import local_time
@@ -456,13 +456,7 @@ def open_stalls(
     ``flow.stalled`` keeps the first one's time. One pass over the records, so a
     long journal still draws at once.
     """
-    opened = _opened_stalls(records)
-    gone = set(closed)
-    return [
-        {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at)}
-        for (rule, subject), when in opened.items()
-        if subject not in gone
-    ]
+    return open_needs(records, read_at, closed)[0]
 
 
 def open_stall_rows(
@@ -475,15 +469,129 @@ def open_stall_rows(
     ]
 
 
-def _opened_stalls(records: Sequence[Mapping[str, object]]) -> dict[tuple[str, str], object]:
-    """The first open time of each stall that no later record cleared, by rule and subject."""
+def _note_stall(opened: dict[tuple[str, str], object], record: Mapping[str, object]) -> None:
+    """Open or clear the stall one record is about; any other record changes nothing."""
+    key = _stall_key(record)
+    if key is None:
+        return
+    if record.get("event_type") == STALL_CLEARS:
+        opened.pop(key, None)
+    elif key not in opened:
+        opened[key] = record.get("occurred_at")
+
+
+#: The journal events an idle spell is opened, ended, relieved and lessoned by (epic #3611).
+IDLE_OPENS = "flow.idle"
+IDLE_ENDS = "flow.idle_ended"
+IDLE_RELIEVED = "flow.relieved"
+IDLE_LESSONS = frozenset({"flow.lesson_filed", "flow.lesson_commented"})
+
+#: Words in a skip reason that say the item waits on the owner's own decision (issue #3826).
+OWNER_WORDS = ("human decision", "needs:human", "protected", "proposed decision", "decision record")
+
+
+def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
+    """A record's payload, or an empty one when it has none."""
+    payload = record.get("payload")
+    return payload if isinstance(payload, dict) else {}
+
+
+def _top_group(payload: Mapping[str, object]) -> Mapping[str, object]:
+    """The group of the spell's top blocker, else its first group; empty when it has none."""
+    raw = payload.get("groups")
+    groups = [g for g in raw if isinstance(g, dict)] if isinstance(raw, list) else []
+    top = payload.get("top_blocker")
+    wanted = top.get("item") if isinstance(top, dict) else payload.get("blocker")
+    return next((g for g in groups if g.get("item") == wanted), groups[0] if groups else {})
+
+
+def _waits_on_owner(group: Mapping[str, object]) -> bool:
+    """True when a reason of the group says it waits on the owner's own decision."""
+    reasons = group.get("reasons")
+    words = " ".join(str(r) for r in reasons).lower() if isinstance(reasons, list) else ""
+    return any(word in words for word in OWNER_WORDS)
+
+
+def _spell_start(record: Mapping[str, object]) -> object:
+    """When the spell began: the record's time less the idle seconds it names."""
+    idle_s = _payload(record).get("idle_s")
+    try:
+        at = datetime.fromisoformat(str(record.get("occurred_at") or ""))
+    except ValueError:
+        return record.get("occurred_at")
+    seconds = float(idle_s) if isinstance(idle_s, int | float) else 0.0
+    return (at - timedelta(seconds=seconds)).isoformat()
+
+
+def _opened_spell(record: Mapping[str, object], spell: dict[str, object] | None) -> dict[str, object]:
+    """The spell a ``flow.idle`` names; a repeat for the same blocker keeps the first one."""
+    payload = _payload(record)
+    group = _top_group(payload)
+    blocker = str(group.get("item") or payload.get("blocker") or "")
+    if spell is not None and spell["blocker"] == blocker:
+        return spell
+    issues = group.get("issues")
+    count = len(issues) if isinstance(issues, list) else 0
+    return {
+        "blocker": blocker,
+        "count": count,
+        "owner": _waits_on_owner(group),
+        "since": _spell_start(record),
+    }
+
+
+def _acted_on(record: Mapping[str, object], blocker: str) -> bool:
+    """True when a relief or a lesson record acts on the spell's blocker."""
+    payload = _payload(record)
+    spell = payload.get("spell")
+    named = spell.get("blocker") if isinstance(spell, dict) else None
+    items = {str(i).removeprefix("GH-") for i in (named, payload.get("blocker"), payload.get("item")) if i}
+    items |= {f"#{i}" for i in items if str(i).isdigit()}
+    return blocker in items or str(payload.get("subject") or "") == blocker
+
+
+def _note_spell(spell: dict[str, object] | None, record: Mapping[str, object]) -> dict[str, object] | None:
+    """The open spell after one record: opened, ended, or put aside by a rule or a lesson."""
+    kind = record.get("event_type")
+    if kind == IDLE_OPENS:
+        return _opened_spell(record, spell)
+    if spell is None or kind == IDLE_ENDS:
+        return None
+    if kind != IDLE_RELIEVED and kind not in IDLE_LESSONS:
+        return spell
+    return {**spell, "acted": True} if _acted_on(record, str(spell["blocker"])) else spell
+
+
+def _read_trace(
+    records: Iterable[Mapping[str, object]],
+) -> tuple[dict[tuple[str, str], object], dict[str, object] | None]:
+    """The open stalls and the open idle spell, in one pass over the records (issue #3826)."""
     opened: dict[tuple[str, str], object] = {}
+    spell: dict[str, object] | None = None
     for record in records:
-        key = _stall_key(record)
-        if key is None:
-            continue
-        if record.get("event_type") == STALL_CLEARS:
-            opened.pop(key, None)
-        elif key not in opened:
-            opened[key] = record.get("occurred_at")
-    return opened
+        _note_stall(opened, record)
+        spell = _note_spell(spell, record)
+    return opened, spell
+
+
+def open_needs(
+    records: Iterable[Mapping[str, object]], read_at: datetime, closed: Iterable[str] = ()
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """The open stalls, and each open idle spell that waits on the owner, in one pass.
+
+    A spell is the owner's when its top blocker's skip reasons name the owner's
+    decision (``OWNER_WORDS``). A spell a relief rule acted on, or that filed a
+    lesson, is left to dev-org and gives nothing (issue #3826). Each spell holds
+    ``blocker``, ``count`` (the issues waiting on it) and ``age_minutes``.
+    """
+    opened, spell = _read_trace(records)
+    gone = set(closed)
+    stalls = [
+        {"rule": rule, "subject": subject, "age_minutes": _age_minutes(when, read_at)}
+        for (rule, subject), when in opened.items()
+        if subject not in gone
+    ]
+    if spell is None or not spell["owner"] or spell.get("acted"):
+        return stalls, []
+    age = _age_minutes(spell["since"], read_at)
+    return stalls, [{"blocker": spell["blocker"], "count": spell["count"], "age_minutes": age}]
