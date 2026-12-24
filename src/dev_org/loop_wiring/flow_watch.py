@@ -13,6 +13,7 @@ from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.flow.relief import BlockerFacts, Reliefs, facts_from_trace, relieve
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality_measure
@@ -57,6 +58,27 @@ def split_lift_watch(
     )
 
 
+def blocker_relief(
+    facts_of: Callable[[str], BlockerFacts],
+    reliefs: Reliefs,
+    emit: Callable[[str, dict[str, object]], None],
+) -> Callable[[str, dict[str, object]], str | None]:
+    """The step that lifts a ``flow.idle`` spell's named blocker by a reversible rule (issue #3878)."""
+
+    def on_event(event_type: str, payload: dict[str, object]) -> str | None:
+        if event_type != "flow.idle":
+            return None
+        top = payload.get("top_blocker")
+        item = str(top.get("item") or "") if isinstance(top, dict) else ""
+        if not item:
+            return None
+        listed = payload.get("waiting")
+        waiting = [str(w) for w in listed] if isinstance(listed, list) else []
+        return relieve(facts_from_trace(payload, [], facts_of(item)), waiting, reliefs, emit)
+
+    return on_event
+
+
 def _merge_moments(trace: Path) -> list[datetime]:
     moments = (moment(r.get("occurred_at")) for r in read_flow_records(trace, ("pr.merged",)))
     return [m for m in moments if m is not None]
@@ -77,4 +99,4 @@ def stale_quality_watch(
     )
 
 
-__all__ = ["rework_relief", "split_lift_watch", "stale_quality_watch"]
+__all__ = ["blocker_relief", "rework_relief", "split_lift_watch", "stale_quality_watch"]
