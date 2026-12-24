@@ -25,8 +25,15 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Iterable, Sequence
 
-#: The fast tests CI runs on every pull request whatever it changed.
-GUARDS = ("tests/test_architecture.py", "tests/test_manifest.py", "tests/test_english_only.py")
+#: The fast tests CI runs on every pull request whatever it changed. The
+#: durations guard is one: a new terminal view test without a recorded time
+#: turned PR #3747 red in CI only, since no rule above chose it (issue #3634).
+GUARDS = (
+    "tests/test_architecture.py",
+    "tests/test_manifest.py",
+    "tests/test_english_only.py",
+    "tests/test_durations_cover_the_suite.py",
+)
 
 #: Changed files that can affect every test, so the whole suite runs.
 BROAD = ("pyproject.toml", "uv.lock", "tests/conftest.py")

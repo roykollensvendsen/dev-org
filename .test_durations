@@ -7780,5 +7780,6 @@
     "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[cathedral]": 0.02,
     "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[cloud]": 0.031,
     "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[laptop]": 0.021,
-    "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[trajrl]": 0.02
+    "src/dev_org/tui/tests/test_world_steps.py::test_a_place_going_down_changes_the_same_parts[trajrl]": 0.02,
+    "tests/test_local_tests.py::test_a_new_view_test_runs_the_guard_on_its_recorded_time": 0.05
 }
