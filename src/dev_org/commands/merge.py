@@ -8,22 +8,24 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from dev_org import hub_repo, service
 from dev_org.cli_shell import unreachable
-from dev_org.core.merge import (
+from dev_org.core.merge_door import (
     MergeDecision,
     MergeFront,
     MergeStateStore,
+    PrFileTexts,
+    any_protected,
+    hold_for_likeness,
     review_summary,
+    risk_facts,
+    waiting_text,
 )
-from dev_org.core.merge_pass import hold_for_likeness, waiting_text
-from dev_org.core.pr_risk import PrFileTexts, risk_facts
-from dev_org.core.protected_paths import any_protected
 from dev_org.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.merge import MergeState
+    from dev_org.core.merge_door import MergeState
 
 
 class _PullRequestReader(PrFileTexts, Protocol):
