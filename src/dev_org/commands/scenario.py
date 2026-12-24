@@ -6,9 +6,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import scenario_run
+from dev_org.commands import scenario_run, scenario_wiring
 from dev_org.core.scenario import ResetReport, Scenario, ScenarioBoard, ScenarioError, load_scenario, reset
-from dev_org.gateway.scenario_board import GhScenarioBoard
 
 if TYPE_CHECKING:
     import argparse
@@ -16,8 +15,9 @@ if TYPE_CHECKING:
 
 _PREFIX = "dev-org scenario:"
 
-#: Builds the board adapter for a repository; tests put a stand-in here.
-BOARD_FACTORY: Callable[[str], ScenarioBoard] = GhScenarioBoard
+#: Builds the board for a repository; the wiring builds the real one, and
+#: tests put a stand-in here.
+BOARD_FACTORY: Callable[[str], ScenarioBoard] = scenario_wiring.scenario_board
 
 
 def _say(line: str) -> None:
