@@ -341,8 +341,36 @@ def _worst_words(finding: Finding) -> str:
     return f"Its most complex function is `{name}` in {path}, with complexity {complexity}. "
 
 
-def issue_text(finding: Finding) -> tuple[str, str]:
-    """The cleanup issue's title and body, in the slice template's sections."""
+#: The pairs of modules that change together a cleanup issue lists at most (issue #3743).
+COUPLED_SHOWN = 10
+
+
+def coupled_facts(doc: Mapping[str, Any]) -> list[str]:
+    """One line per pair of modules that change together, the ``COUPLED_SHOWN`` strongest first."""
+    return [_coupled_line(pair) for pair in (doc.get("change_coupling") or [])[:COUPLED_SHOWN]]
+
+
+def _coupled_line(pair: Mapping[str, Any]) -> str:
+    a, b = pair["modules"]
+    share = pair["share"]
+    return (
+        f"- {a} and {b}: {pair['commits']} merged commits together, "
+        f"{round(share[a] * 100)}% of {a}'s changes and {round(share[b] * 100)}% of {b}'s."
+    )
+
+
+def _coupled_section(facts: list[str]) -> list[str]:
+    """The Why paragraph naming the modules that change together; nothing when no pair is found."""
+    if not facts:
+        return []
+    return ["Modules that nearly always change together in the last 30 days:", "", *facts, ""]
+
+
+def issue_text(finding: Finding, coupled: list[str] | None = None) -> tuple[str, str]:
+    """The cleanup issue's title and body, in the slice template's sections.
+
+    ``coupled`` are the lines of :func:`coupled_facts`, listed under the Why.
+    """
     title = f"Clean up {finding.measure} in {finding.module}"[:60]
     body = "\n".join(
         [
@@ -352,6 +380,7 @@ def issue_text(finding: Finding) -> tuple[str, str]:
             "",
             _why(finding),
             "",
+            *_coupled_section(coupled or []),
             "## Acceptance criteria",
             "",
             f"- [ ] 1. The {finding.criterion()}.",
@@ -389,7 +418,7 @@ def file_worst(
         return None
     taken = set(open_titles)
     for finding in _to_file(doc, measure, changes, failures):
-        title, body = issue_text(finding)
+        title, body = issue_text(finding, coupled_facts(doc))
         if title in taken:
             continue
         file(title, body)
@@ -502,7 +531,7 @@ def groom(
             break
         if _overlaps(finding, still):
             continue
-        title, body = issue_text(finding)
+        title, body = issue_text(finding, coupled_facts(doc))
         board.file(title, body, prio)
         still.add(finding.key)
         filed.append(finding)
