@@ -8,7 +8,8 @@ This folder runs one delivery on a coding engine, OpenCode or Hermes, over the
 agent client protocol (ACP): the common language between dev-org and an
 engine's session. It starts the engine, sends the brief, watches the work and
 hands back the commit that ends the delivery. The core knows only the
-`AgentAdapter` contract in `agents/protocol.py`, never this folder.
+`AgentAdapter` contract in `core/adapter_contracts/engine.py`, never this
+folder.
 
 ## What is here
 

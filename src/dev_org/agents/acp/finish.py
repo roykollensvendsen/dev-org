@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
