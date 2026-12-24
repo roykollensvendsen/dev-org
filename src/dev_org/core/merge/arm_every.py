@@ -18,6 +18,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from dev_org.core.adapter_contracts.conflict import ConflictHandOff
 from dev_org.core.branches import issue_number_from_branch
 from dev_org.core.merge.conflict_give_up import (
     RETURN_LIMIT,
@@ -30,7 +31,6 @@ from dev_org.core.merge.conflict_release import release_if_blocking
 from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, ask_owner, hand_on_any
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
-from dev_org.gateway.protocol import ConflictHandOff
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

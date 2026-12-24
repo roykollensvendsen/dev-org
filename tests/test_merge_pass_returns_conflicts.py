@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 from tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
+from dev_org.core.adapter_contracts.conflict import ConflictHandOff
 from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
-from dev_org.gateway.protocol import ConflictHandOff
 from dev_org.gateway.service import GatewayService
 
 if TYPE_CHECKING:

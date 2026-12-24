@@ -17,6 +17,10 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 #: names are re-exported here for one release, for readers that have not moved.
 from dev_org.core.adapter_contracts.board import BoardAdapter, MilestoneBoard
 
+#: The conflict hand-off contract; the core defines it too (issue #3691), and
+#: it is re-exported here for one release in the same way.
+from dev_org.core.adapter_contracts.conflict import ConflictHandOff
+
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable, Mapping, Sequence
@@ -70,28 +74,6 @@ class PartialReleaseAdapter(Protocol):
 
     def release_partial_pr(self, *, pr: str, branch: str, head_sha: str, issue: str) -> str:
         """Preserve the PR's head as a tag, close the draft PR, return the tag name."""
-        ...
-
-
-@runtime_checkable
-class ConflictHandOff(Protocol):
-    """Where the merge pass sends a pull request it cannot update (issues #1397, #1468).
-
-    The conflict step may resolve it; otherwise its conflicting hunks go back
-    to the engine that wrote it. A gateway that cannot do a step answers
-    False or no hunks, so the pass records that no step took the PR.
-    """
-
-    def resolve_conflict(self, *, pr: str) -> bool:
-        """Resolve PR ``pr``'s conflict; False when nothing could."""
-        ...
-
-    def conflict_hunks(self, *, pr: str) -> Sequence[object]:
-        """The hunks of PR ``pr`` that conflict with the base branch."""
-        ...
-
-    def return_to_engine(self, *, pr: str, hunks: Sequence[object]) -> bool:
-        """Send PR ``pr`` back to its engine with ``hunks``; False when nothing could."""
         ...
 
 
