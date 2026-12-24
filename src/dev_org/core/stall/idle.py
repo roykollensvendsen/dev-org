@@ -43,6 +43,24 @@ def blocker_of(reason: str) -> str:
     return reason
 
 
+#: The blocker kinds a relief rule acts on: both rules (``idle_relief.RULES``) act on an issue.
+RELIEVED_KINDS = frozenset({"issue"})
+
+
+def blocker_kind(blocker: str) -> str:
+    """The kind of item a spell waits on: ``pr``, ``issue``, or the reason without its numbers."""
+    if _PR.fullmatch(blocker):
+        return "pr"
+    if _ISSUE.fullmatch(blocker):
+        return "issue"
+    return re.sub(r"\s+", " ", re.sub(r"\d+", "N", blocker)).strip().lower()[:80] or "unknown"
+
+
+def unexplained(spell: Mapping[str, object]) -> bool:
+    """True when no relief rule covers the kind of blocker a named spell waits on (issue #3645)."""
+    return blocker_kind(str(spell.get("blocker") or "")) not in RELIEVED_KINDS
+
+
 def grouped(waiting: Mapping[str, str]) -> list[dict[str, object]]:
     """The waiting issues grouped by the item they wait on, largest group first."""
     groups: dict[str, dict[str, list[str]]] = {}
@@ -134,4 +152,12 @@ def _idle_payload(
     }
 
 
-__all__ = ["IDLE_LIMIT_S", "IdleWatch", "blocker_of", "grouped"]
+__all__ = [
+    "IDLE_LIMIT_S",
+    "RELIEVED_KINDS",
+    "IdleWatch",
+    "blocker_kind",
+    "blocker_of",
+    "grouped",
+    "unexplained",
+]
