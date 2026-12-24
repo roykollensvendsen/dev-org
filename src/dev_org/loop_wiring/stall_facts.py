@@ -31,14 +31,18 @@ from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.flow.ready_blocker_relief import ReadyMarks
+from dev_org.core.flow.relief import BlockerRelief
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.pr_risk import label_names
 from dev_org.follow.trace import _DELIVERY_ENDS
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
+    from dev_org.core.board import BoardIssue
+    from dev_org.core.flow.ready_blocker_relief import LabelBoard
     from dev_org.gateway.github import GitHubAdapter
 
 _LOG = logging.getLogger(__name__)
@@ -271,4 +275,21 @@ def _issue_state(board: IssueReader, issue: int) -> str:
     return state
 
 
-__all__ = ["WINDOW", "Attempt", "IssueReader", "RunningAttempts", "running_lanes", "with_stall_facts"]
+def blocker_relief(
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], LabelBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> BlockerRelief:
+    """The flow watch's relief that marks ready the issue an idle spell waits on most (issue #3810)."""
+    return BlockerRelief(marks=ReadyMarks(board=board), issues=issues, emit=emit)
+
+
+__all__ = [
+    "WINDOW",
+    "Attempt",
+    "IssueReader",
+    "RunningAttempts",
+    "blocker_relief",
+    "running_lanes",
+    "with_stall_facts",
+]
