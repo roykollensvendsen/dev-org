@@ -12,20 +12,22 @@ from __future__ import annotations
 import argparse
 import subprocess
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import service
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.attempts import sandbox_job
 from dev_org.commands import sandbox as sandbox_cmd
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.providers.jobs import KEY_PREFIX, JobResult
 from dev_org.providers.sandbox_io import FakeSandbox, SandboxSpec
 from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, SpendGuard
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from dev_org.providers.job_request import JobRequest
 
 RATE = Decimal("0.60")
@@ -125,3 +127,12 @@ def test_a_job_runs_once_through_the_door(
     assert (request.lifetime_s, request.timeout_s, request.results_dir) == (600, 300, None)
     assert request.key.startswith(f"{KEY_PREFIX}{request.commit[:12]}-")
     assert "cost: 0.10 USD (reserved up to 0.40 USD)" in capsys.readouterr().out
+
+
+def test_the_quality_measure_finds_no_shortcut_in_the_sandbox_command() -> None:
+    """``dev-org quality --json`` lists no import of the sandbox command that skips its door."""
+    src = Path(sandbox_cmd.__file__).parents[1]
+    doc = quality.measure(src, adapter=PythonAdapter(), profile=quality_profile.load(src.parents[1]))
+    modules = {m["module"]: m for m in doc["modules"]}
+
+    assert modules["commands.sandbox"]["shortcut_lines"] == []
