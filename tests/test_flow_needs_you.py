@@ -16,6 +16,7 @@ from dev_org.core.flow.blocker import owner_hold
 from dev_org.core.stall.idle import IDLE_LIMIT_S
 from dev_org.core.views.needs import open_owner_spells
 from dev_org.follow.needs import idle_rows
+from dev_org.tui import command
 
 if TYPE_CHECKING:
     import pytest
@@ -133,6 +134,24 @@ def test_dev_org_needs_prints_the_owner_spell_until_the_owner_acts(monkeypatch: 
     run.board[-1] = _blocker()
     run.run(1)
     assert _needs_text(monkeypatch, run) == [needs_command.NOTHING_WAITS]
+
+
+def _screen_rows(run: _Run) -> list[tuple[object, ...]]:
+    """The Needs you rows the terminal view draws over the run's trace."""
+    world = command.world_from({"records": run.records}, run.read_at())
+    return [row for row in world.needs if isinstance(row, tuple) and "idle lanes wait on you" in str(row[2])]
+
+
+def test_the_needs_you_screen_shows_the_owner_spell_until_the_owner_acts() -> None:
+    """The terminal view's Needs you screen draws the spell on issue #3493 and drops it a round after."""
+    run = _Run("needs:human")
+    run.run(5)
+    rows = _screen_rows(run)
+    assert len(rows) == 1
+    assert rows[0][:2] == ("dev-org", "#3493")
+    run.board[-1] = _blocker()
+    run.run(1)
+    assert _screen_rows(run) == []
 
 
 def test_owner_hold_names_only_holds_the_owner_must_lift() -> None:
