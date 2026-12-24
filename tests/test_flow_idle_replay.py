@@ -5,10 +5,12 @@ records a flow watch reads: the pick pass's skips with their reasons, its
 picks, its empty passes, and the groomer's and review retry's records. These
 tests show each excerpt holds the stall it is named for, and replay each one
 through the idle watch (issue #3613). The replay that must name and relieve
-each spell in time is marked as an expected failure until the watch keeps a
-spell open past another lane's pick and a relief records ``flow.relieved``
-(issue #3622): on 24 December only the split excerpt is named at all, by its
-skip reason rather than issue #863, and 27 minutes in.
+each spell in time is marked as an expected failure. The replay passes on the
+``flow.relieved`` records the watch's ``note`` returns (issue #3622), yet on
+24 December only the split excerpt is named at all, by its skip reason rather
+than issue #863, and no excerpt yields a relief: the watch ends a spell at any
+lane's pick, and the days' traces hold no relief event, because no relief
+rule acted then (the rework relief is issue #3620).
 """
 
 from __future__ import annotations
@@ -106,7 +108,7 @@ def _replay(name: str) -> list[tuple[datetime, str, dict[str, object]]]:
     for record in _records(name):
         kind, payload = str(record["event_type"]), dict(record["payload"])  # type: ignore[call-overload]
         at = datetime.fromisoformat(str(record["occurred_at"]))
-        watch.note(kind, payload)
+        out += [(at, e, p) for e, p in watch.note(kind, payload)]
         seen.add(str(payload.get("external_id") or ""))
         if kind in ("loop.no_eligible", "loop.picked"):
             out += [(at, e, p) for e, p in watch.pass_ended(at.timestamp(), free_lanes=1, ready=seen)]
@@ -120,7 +122,7 @@ def _first(events: list[tuple[datetime, str, dict[str, object]]], kind: str, blo
 
 @pytest.mark.xfail(
     strict=True,
-    reason="the watch ends a spell at any lane's pick, and no relief records flow.relieved yet (issue #3622)",
+    reason="a spell ends at any lane's pick, is named by a reason, and no relief acts (issue #3620)",
 )
 @pytest.mark.parametrize("name", sorted(BLOCKERS))
 def test_replay_names_each_spell_and_its_relief_in_time(name: str) -> None:
