@@ -320,11 +320,11 @@ def test_a_named_unavailable_node_is_a_blockage_not_a_silent_local_run(
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(dispatch, "_remote_engine", staticmethod(lambda **_: None))  # no dispatch possible
-    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
+    monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
     monkeypatch.setattr(
-        cli,
-        "_resolve_engine_key",
-        staticmethod(lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test")),
+        settings,
+        "resolve_engine_key",
+        lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test"),
     )
     monkeypatch.setenv("DEVORG_REMOTE_DISPATCH", "on")  # switched on, yet no transport
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="node-targon")
@@ -361,11 +361,11 @@ def test_a_switched_off_remote_node_is_refused_and_not_run_locally(
     monkeypatch.setattr(settings, "read_key", staticmethod(lambda _name: "1234"))
     monkeypatch.setattr(cli, "_durable_operation_journal", staticmethod(lambda: journal))
     monkeypatch.setattr(dispatch, "_remote_engine", staticmethod(remote_engine))
-    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "test/model"))
+    monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
     monkeypatch.setattr(
-        cli,
-        "_resolve_engine_key",
-        staticmethod(lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test")),
+        settings,
+        "resolve_engine_key",
+        lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test"),
     )
     monkeypatch.delenv("DEVORG_REMOTE_DISPATCH", raising=False)
     args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo", node="targon")

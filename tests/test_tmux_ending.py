@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from test_delivery_entry import _entry, _RecordingRunner
 
-from dev_org import cli
+from dev_org import cli, settings
 from dev_org.core import tmux_ending
 from dev_org.core.tmux import TmuxSessions
 from dev_org.state import forms
@@ -112,7 +112,7 @@ def test_the_view_is_removed_at_the_end_under_a_stop_request(
 
     monkeypatch.setattr(tmux_ending, "real_remover", lambda: remove)
     args, _captured, _ = _entry(monkeypatch, tmp_path, runner=_RecordingRunner)
-    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "engy/model"))
+    monkeypatch.setattr(settings, "engine_model", lambda: "engy/model")
 
     assert cli._run_delivery(args, external_id="GH-1250") == 0  # noqa: SLF001 - the entry itself
     assert marker.exists()  # the stop request stands; the delivery does not wait on it
