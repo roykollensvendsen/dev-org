@@ -279,18 +279,23 @@ def serve_groom_needs(
     issues: Sequence[BoardIssue],
     propose: Propose,
     emit: Emit,
-    apply: Apply | None = None,
-    failures: FailedProposals | None = None,
+    *,
+    served: frozenset[str] = frozenset(),
 ) -> GroomNeed | None:
     """Walk the groom needs in order and propose the first one not yet proposed.
 
     The caller has already decided the lane may groom (issue #1836): the walk
-    itself never asks again whether an issue is eligible. With ``failures``,
-    an issue whose proposal failed twice is handed to a person and passed
-    over, so the next pass reaches the issue behind it (issue #3534).
+    itself never asks again whether an issue is eligible. A step that also
+    carries ``apply`` carries a standing proposal out (issue #2147); one that
+    carries ``failures`` hands an issue whose proposal failed twice to a
+    person, so the next pass reaches the issue behind it (issue #3534).
+    ``served`` names the issues this round already groomed, so each further
+    idle lane reaches the next one (issue #3673).
     """
+    apply: Apply | None = getattr(propose, "apply", None)
+    failures: FailedProposals | None = getattr(propose, "failures", None)
     skipped = held_back_candidates(issues)
-    for need in _open_needs(issues, failures):
+    for need in _open_needs(issues, failures, served):
         if need.kind == "ready":  # a blocker that passes: label it, nothing to propose (issue #3606)
             if _carried(need, propose, apply, emit):
                 return need
@@ -347,9 +352,11 @@ def _forget(need: GroomNeed, failures: FailedProposals | None) -> None:
         failures.succeeded(need)
 
 
-def _open_needs(issues: Sequence[BoardIssue], failures: FailedProposals | None) -> list[GroomNeed]:
-    """The groom needs in order, without the issues already handed to a person."""
-    needs = groom_needs(issues)
+def _open_needs(
+    issues: Sequence[BoardIssue], failures: FailedProposals | None, served: frozenset[str]
+) -> list[GroomNeed]:
+    """The groom needs in order, without the issues served or handed to a person."""
+    needs = [need for need in groom_needs(issues) if need.issue.external_id not in served]
     return needs if failures is None else [need for need in needs if not failures.is_held(need)]
 
 
