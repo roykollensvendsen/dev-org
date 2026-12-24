@@ -69,4 +69,5 @@ def test_merge_tests_need_no_whole_store_double() -> None:
 def test_loop_hands_the_merge_service_its_real_state() -> None:
     source = inspect.getsource(merge_pass)
     assert "MergeStateStore()" in source
-    assert "MergeService(gateway=gateway, store=store" in source
+    # The loop's pass builds its service through the merge door (issue #3832).
+    assert "door.service(adapter, store" in source

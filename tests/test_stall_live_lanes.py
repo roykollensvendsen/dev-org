@@ -27,6 +27,7 @@ from dev_org.agents.protocol import attempt_mark
 from dev_org.core import merge_pass as core_merge_pass
 from dev_org.core import processes
 from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.merge import front as merge_front
 from dev_org.core.stall import watch as stall_watch
 from dev_org.loop_wiring import merge_pass, stall_facts
 
@@ -108,11 +109,12 @@ class Loop:
         service = SimpleNamespace(run_once=_nothing, on_event=lambda e, p: self.events.append((e, p)))
         for name, value in {
             "GitHubAdapter": lambda **_: self.board,
-            "MergeService": lambda **_: service,
             "MergeStateStore": lambda: None,
             "loop_merge_snapshots": lambda _adapter: [],
         }.items():
             monkeypatch.setattr(merge_pass, name, value)
+        # The loop's pass builds its service through the merge door (issue #3832).
+        monkeypatch.setattr(merge_front, "MergeService", lambda **_: service)
         monkeypatch.setattr(settings, "CONFIG_DIR", folder)
         monkeypatch.setattr(settings, "PEM_FILE", key)
         monkeypatch.setattr(settings, "read_key", lambda _name: "1")

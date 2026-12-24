@@ -38,9 +38,15 @@ class MergeFront[Adapter]:
         adapter: Adapter,
         store: MergeStateStore,
         on_event: Callable[[str, dict[str, object]], None] | None = None,
+        delivery_running: Callable[[str], bool] | None = None,
     ) -> MergeService:
-        """The merge service over ``adapter``'s gateway and the durable ``store``."""
-        return MergeService(gateway=self.gateway_for(adapter), store=store, on_event=on_event)
+        """The merge service over ``adapter``'s gateway and the durable ``store``.
+
+        The loop's merge pass hands in ``delivery_running`` so a partial still
+        being worked is never released (issue #3832); the command leaves it out.
+        """
+        gateway, running = self.gateway_for(adapter), delivery_running
+        return MergeService(gateway=gateway, store=store, on_event=on_event, delivery_running=running)
 
     def disarm(self, repo: str, store: MergeStateStore) -> list[str]:
         """Disarm every live auto-merge in ``repo``; nothing when GitHub cannot be reached."""
