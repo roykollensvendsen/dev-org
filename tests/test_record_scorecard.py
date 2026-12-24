@@ -6,6 +6,7 @@ import ast
 import pathlib
 
 from dev_org.state import record, record_scorecard
+from dev_org.state.generation_record import scorecard
 
 #: A record's twin with one kept, one worse and one lost row, one in each deciding tier.
 MIXED: dict[str, object] = {
@@ -74,9 +75,12 @@ def _imports_the_record(source: str) -> bool:
 def test_the_scorecard_never_imports_the_record() -> None:
     for name in ("scorecard_lines", "row_verdict_text"):
         assert getattr(record, name) is getattr(record_scorecard, name)
-        assert getattr(record, name).__module__ == "dev_org.state.record_scorecard"
-    source = pathlib.Path(record_scorecard.__file__).read_text(encoding="utf-8")
-    assert not _imports_the_record(source)
+        assert getattr(record, name) is getattr(scorecard, name)
+        assert getattr(record, name).__module__ == "dev_org.state.generation_record.scorecard"
+    for module in (record_scorecard, scorecard):
+        source = pathlib.Path(module.__file__).read_text(encoding="utf-8")
+        assert not _imports_the_record(source)
+        assert not (_imported(source) & {"dev_org.state.generation_record.text", ".text"})
 
 
 def test_each_way_to_import_the_record_is_seen() -> None:

@@ -9,7 +9,7 @@ the one the plain ``dev-org`` runs (GEN-R32).
 
 Each generation keeps one record: ``record.txt`` with a twin ``record.json``
 (GEN-R39). The twin is the source; the text is printed from it by
-:mod:`dev_org.state.record`, so the two cannot differ. The parent writes the
+:mod:`dev_org.state.generation_record.text`, so the two cannot differ. The parent writes the
 record whole; nothing here edits a record after it is written.
 
 The folders follow DEL-R28: ``XDG_STATE_HOME`` moves them when set, so a test
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.state import forms
-from dev_org.state import record as record_core
+from dev_org.state.generation_record import text as record_core
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
