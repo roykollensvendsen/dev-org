@@ -61,10 +61,15 @@ def write_trace(path: Path, records: list[dict[str, object]]) -> None:
     path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
 
 
-def watch_on(tmp_path: Path, board: Board, records: list[dict[str, object]]) -> tuple[HoldFailingSplit, list]:
+Events = list[tuple[str, dict[str, object]]]
+
+
+def watch_on(
+    tmp_path: Path, board: Board, records: list[dict[str, object]]
+) -> tuple[HoldFailingSplit, Events]:
     trace = tmp_path / "follow.jsonl"
     write_trace(trace, records)
-    events: list[tuple[str, dict[str, object]]] = []
+    events: Events = []
     watch = split_hold_watch(
         trace,
         lambda: list(board.issues.values()),
