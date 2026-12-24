@@ -9,14 +9,17 @@ say where the file belongs instead.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from dev_org.agents.groom_rules import grooming_section
 from dev_org.commands.issue_check import issue_check
+from dev_org.core.backlog_refill import Candidate, DraftMend
 from dev_org.core.slice_parser import parse_body
 from dev_org.core.wiring_place import EXISTING_COMMAND_WIRING, WIRING_WORDS, misplaced_wiring
 
 ROOT = Path(__file__).resolve().parents[1]
+_COMMANDS_FILE = "src/dev_org/commands/session_wiring.py"
 
 
 def _body(path: str) -> str:
@@ -75,6 +78,21 @@ def test_an_existing_command_wiring_file_may_still_be_changed():
 def test_the_list_of_existing_command_wiring_files_names_only_real_files():
     on_disk = {path.name for path in (ROOT / "src/dev_org/commands").glob("*wiring*.py")}
     assert on_disk >= EXISTING_COMMAND_WIRING
+
+
+def test_a_drafted_issue_naming_commands_wiring_is_sent_back_and_redrafted():
+    sent_back: list[str] = []
+
+    def redraft(draft: Candidate, fault: str) -> Candidate:
+        sent_back.append(fault)
+        return replace(draft, body=_body("src/dev_org/loop_wiring/session_wiring.py"))
+
+    first = Candidate("GH-1", "Pick the session loop's adapters in one place", _body(_COMMANDS_FILE))
+    filed, unready, fault = DraftMend(redraft=redraft).judge(first, ())
+    assert sent_back == [fault]
+    assert WIRING_WORDS in fault
+    assert unready == []
+    assert "src/dev_org/loop_wiring/session_wiring.py" in filed.body
 
 
 def test_the_groomers_rules_carry_the_same_rule():
