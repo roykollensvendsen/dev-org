@@ -384,13 +384,13 @@ dev_org.agents
   -> dev_org.state.models [module]
 dev_org.agents.acp
   -> dev_org.agents.brief [module]
-  -> dev_org.agents.protocol [module]
   -> dev_org.agents.python_env [module]
   -> dev_org.agents.report_shape [module]
   -> dev_org.agents.retry_count [module]
   -> dev_org.agents.session_steer [module]
   -> dev_org.agents.stop_guard [module]
   -> dev_org.agents.test_scope [module]
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.state [module]
 dev_org.attempts
   -> dev_org.agents [engine@1]

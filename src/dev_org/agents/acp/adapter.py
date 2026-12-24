@@ -32,7 +32,7 @@ from dev_org.agents.acp import directive, environment, finish, process, reminder
 from dev_org.agents.acp.carry_on import prompt_until_done
 from dev_org.agents.acp.client import _Client
 from dev_org.agents.brief import decided_first, for_folder
-from dev_org.agents.protocol import (
+from dev_org.core.adapter_contracts.engine import (
     OWNER_ENV,
     Capabilities,
     EngineError,

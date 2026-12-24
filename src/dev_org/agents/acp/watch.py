@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.agents.acp import finish
-from dev_org.agents.protocol import EngineError, SessionUsage
+from dev_org.core.adapter_contracts.engine import EngineError, SessionUsage
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -32,6 +32,17 @@ def test_only_the_agents_package_reads_the_old_engine_contract_address():
     assert _readers_of_the_old_address() == []
 
 
+def _adapters_reading_the_old_address() -> list[str]:
+    """Every file in the agents package, but the re-export, that imports the old address."""
+    inside = (path for path in AGENTS.rglob("*.py") if path != AGENTS / "protocol.py")
+    return sorted(str(path.relative_to(SRC)) for path in inside if OLD_ADDRESS.search(path.read_text()))
+
+
+def test_no_engine_adapter_reads_the_old_engine_address():
+    """The adapters take the engine names from the core, so the re-export can go (issue #3755)."""
+    assert _adapters_reading_the_old_address() == []
+
+
 def test_the_guard_recognizes_each_form_of_the_old_import():
     """Pin the pattern so a loosening cannot silently let a reader through."""
     for line in (
