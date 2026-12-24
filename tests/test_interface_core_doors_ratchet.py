@@ -1,0 +1,96 @@
+"""The ratchet on interface imports straight into the core, past its doors (issue #3941).
+
+Each interface module's imports from ``dev_org.core.<module>`` (not a
+``_door`` module) are counted at the merge-base with main and on the branch;
+a rise is refused with the file, the line and the door to use instead. The
+bar is always the merge-base, so no record file is shared between branches.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from tests.test_quality_ratchet import SCOPE, SIMPLE, _commit, _git, base_of, check, measure_at, moved_modules
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+
+if TYPE_CHECKING:
+    import pathlib
+
+#: A command that takes the merge door and one core module past its door.
+ON_MAIN = "from dev_org.core import merge_door\nfrom dev_org.core import board\n"
+#: The same command with a second direct core import, on line 4.
+ONE_MORE = ON_MAIN + "\nfrom dev_org.core.merge import run\n"
+#: The same command with the second import only for type checking, on line 6.
+TYPED = ON_MAIN + "import typing\n\nif typing.TYPE_CHECKING:\n    from dev_org.core.merge import run\n"
+
+
+@pytest.fixture
+def repo(tmp_path: pathlib.Path) -> pathlib.Path:
+    """Main holds ``commands.ship`` with one direct core import, and a core with a merge door."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "t")
+    files = {
+        "core/__init__.py": "",
+        "core/board.py": SIMPLE,
+        "core/merge.py": SIMPLE,
+        "core/merge_door.py": SIMPLE,
+        "commands/__init__.py": "",
+        "commands/ship.py": ON_MAIN,
+    }
+    _commit(repo, files, "main holds one direct core import")
+    return repo
+
+
+def _rises(repo: pathlib.Path, tmp_path: pathlib.Path) -> list[tuple[str, str, int, int]]:
+    base = base_of(repo, ("main",))
+    assert base
+    before = measure_at(repo, base, tmp_path / "base")
+    head = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+    return [r for r in quality.worsenings(before, head, moved_modules(repo, base)) if r[1] == "core_imports"]
+
+
+def _refusal(repo: pathlib.Path, tmp_path: pathlib.Path) -> str:
+    with pytest.raises(AssertionError) as refused:
+        check(
+            measure_at(repo, "main", tmp_path / "main"),
+            quality.measure(repo / SCOPE, adapter=PythonAdapter()),
+        )
+    return str(refused.value)
+
+
+def test_a_new_direct_core_import_is_refused_with_its_line(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(repo, "checkout", "-q", "-b", "more")
+    _commit(repo, {"commands/ship.py": ONE_MORE}, "one more direct core import")
+    assert _rises(repo, tmp_path / "cmp") == [("commands.ship", "core_imports", 1, 2)]
+    message = _refusal(repo, tmp_path / "refused")
+    rose = "module commands.ship: core_imports rose from 1 to 2"
+    door = "commands/ship.py:4 imports dev_org.core.merge.run; use dev_org.core.merge_door"
+    assert f"{rose} (fix: {door})" in message
+    assert "core.board" not in message  # main already held that one
+
+
+def test_a_removed_core_import_lowers_the_bar(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "fewer")
+    _commit(repo, {"commands/ship.py": "from dev_org.core import merge_door\n"}, "through the door")
+    assert _rises(repo, tmp_path / "first") == []
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "fewer")
+    _git(repo, "checkout", "-q", "-b", "back")
+    _commit(repo, {"commands/ship.py": ON_MAIN}, "the direct import comes back")
+    assert _rises(repo, tmp_path / "second") == [("commands.ship", "core_imports", 0, 1)]
+    assert "use dev_org.service" in _refusal(repo, tmp_path / "refused")  # the board has no door
+
+
+def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "typed")
+    _commit(repo, {"commands/ship.py": TYPED}, "a direct core import for type checking")
+    assert _rises(repo, tmp_path / "cmp") == [("commands.ship", "core_imports", 1, 2)]
+    assert "commands/ship.py:6 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
