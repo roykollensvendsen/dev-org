@@ -172,6 +172,7 @@ class ClaudeCodeAdapter:
         self.stop_guard: StopGuard | None = None  # set per delivery (issue #1145)
         self.report_place = ReportPlace()  # set per delivery (issue #1210)
         self._model: str | None = None  # the model the last delivery ran on (issue #1445)
+        self.closing_message = ""  # the last delivery's last message, for the PR body (issue #3760)
 
     # -- capability report ----------------------------------------------
 
@@ -368,6 +369,7 @@ class ClaudeCodeAdapter:
         with delivery_tmp(workspace):  # its tests write here, never the shared /tmp (issue #3437)
             transcript = self._delivery_turns(attempt, prompt, workspace)
         cost_usd, self._model = _reported_cost_usd(transcript), reported_model(transcript)
+        self.closing_message = next((m.result for m in reversed(transcript) if m.result), "")
         self._reject_credential_read(transcript)
         self._window().record(cost_usd)
         return self._delivery_head(workspace)
