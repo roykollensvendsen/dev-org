@@ -23,11 +23,11 @@ in place of the real ones (GEN-R44).
   its result, goes on past a refusal, and rents and reserves nothing.
 - `trajrl_machines.py`: the trace rows of a machine rented and returned, the
   machines that run now, and giving back those of a process that died.
+- `sandbox_job.py`: `dev-org sandbox run`'s door: one guarded job, one room.
 - `steps.py`: the seamed look: starts an attempt, plays the engine's due
   steps and writes each to the log. `Seams` is what the caller hands in.
 - `finish.py`: the seamed ending: push, pull request, checks, merge, clean-up.
-- `records.py`: the seamed attempts' stored state, the record of what dev-org
-  created, and the delivery branch's name.
+- `records.py`: the seamed attempts' state, what dev-org made, the branch name.
 - `settle.py`: whether an attempt still runs, and the ending written for one
   that died; the status view calls it, neither path does.
 
