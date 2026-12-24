@@ -7,6 +7,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import quality_refresh
+from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
 from dev_org.state import forms
 
@@ -33,6 +34,18 @@ def _shared_checkout(tmp_path: Path) -> tuple[Path, str]:
     _git(tmp_path, "clone", "-q", "--bare", str(seed), str(tmp_path / "origin.git"))
     _git(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(tmp_path / "shared"))
     return tmp_path / "shared", _git(seed, "rev-parse", "HEAD")
+
+
+def _doc(commit: str) -> dict[str, object]:
+    return {
+        "schema": quality.SCHEMA,
+        "commit": commit,
+        "measured_at": "2026-12-24T10:00:00+00:00",
+        "profile": "dev-org",
+        "layers": [],
+        "system": {},
+        "modules": [],
+    }
 
 
 class _Child:
@@ -69,7 +82,7 @@ def test_the_merge_step_starts_one_measurement_when_main_moves(
     step()
     assert len(started) == 2
     started[1].alive = False
-    quality.keep_document(quality.documents_folder(), {"schema": quality.SCHEMA, "commit": "ddd"})
+    quality.keep_document(quality.documents_folder(), _doc("ddd"))
     main[0] = "ddd"
     step()
     assert len(started) == 2, "a commit already kept is not measured again"
@@ -107,6 +120,28 @@ def test_the_child_keeps_the_document_of_main_newest_commit(
     assert kept["commit"] == sha
     assert quality.latest(forms.quality_checkout_dir()) == kept
     assert quality_refresh.measure_main(workspace), "a second run on a kept commit only reads it back"
+
+
+def test_a_refresh_of_a_new_commit_adds_one_history_line_and_a_repeat_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, sha = _shared_checkout(tmp_path)
+    assert quality_refresh.measure_main(workspace)
+    assert [r["commit"] for r in quality_history.read(quality.history_file())] == [sha]
+    assert quality_refresh.measure_main(workspace)
+    assert len(quality_history.read(quality.history_file())) == 1, "the same commit is recorded once"
+
+
+def test_a_commit_kept_already_is_recorded_without_a_measurement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    workspace, _ = _shared_checkout(tmp_path)
+    quality.keep_document(quality.documents_folder(), _doc("eee"))
+    refresher = quality_refresh.Refresher(workspace, lambda: "eee", lambda _w: _Child())
+    assert not refresher.maybe_start()
+    assert [r["commit"] for r in quality_history.read(quality.history_file())] == ["eee"]
 
 
 def test_only_one_child_measures_at_a_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
