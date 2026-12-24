@@ -52,6 +52,7 @@ from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
 from dev_org.commands import modules as _modules
+from dev_org.commands import move as _move
 from dev_org.commands import needs as _needs
 from dev_org.commands import next as _next
 from dev_org.commands import node as _node
@@ -124,6 +125,7 @@ COMMANDS: tuple[str, ...] = (
     "message",
     "model",
     "modules",
+    "move",
     "who",
     "needs",
     "next",
@@ -190,6 +192,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "message": _message.message,
     "model": _model.model,
     "modules": _modules.modules,
+    "move": _move.move,
     "who": _who.who,
     "needs": _needs.needs,
     "next": _next.next_cmd,
@@ -405,6 +408,11 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         "target",
         {"nargs": "?", "default": ".", "help": "a path, or an issue whose expected files to look up"},
     ),
+    "move": [
+        ("source", {"nargs": "?", "help": "the module the symbol is in, as a path"}),
+        ("name", {"nargs": "?", "help": "the function, class or variable to move"}),
+        ("target", {"nargs": "?", "help": "the module to move it to, as a path"}),
+    ],
     "knowledge": (
         "action",
         {
