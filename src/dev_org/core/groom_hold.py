@@ -48,6 +48,8 @@ class FailedProposals:
     hold: Hold
     counts: dict[str, int] = field(default_factory=dict)
     held: set[str] = field(default_factory=set)
+    #: The errors of each issue's failed proposals, the evidence of its hold (issue #3622).
+    errors: dict[str, list[str]] = field(default_factory=dict)
 
     def is_held(self, need: GroomNeed) -> bool:
         """Whether this issue was already handed to a person."""
@@ -57,6 +59,7 @@ class FailedProposals:
         """Count one failure; at the limit, hold the issue and journal it."""
         external_id = need.issue.external_id
         self.counts[external_id] = self.counts.get(external_id, 0) + 1
+        self.errors.setdefault(external_id, []).append(error)
         if self.counts[external_id] < MAX_FAILURES:
             return
         named: dict[str, object] = {"external_id": external_id, "title": need.issue.title, "kind": need.kind}
@@ -66,8 +69,13 @@ class FailedProposals:
             emit("backlog.groom_hold_failed", {**named, "error": str(hold_error)})
             return
         self.held.add(external_id)
-        emit("backlog.groom_held", {**named, "failures": self.counts[external_id], "error": error})
+        errors = self.errors[external_id][-MAX_FAILURES:]
+        emit(
+            "backlog.groom_held",
+            {**named, "failures": self.counts[external_id], "error": error, "errors": errors},
+        )
 
     def succeeded(self, need: GroomNeed) -> None:
         """Forget the failures of an issue whose proposal went through."""
         self.counts.pop(need.issue.external_id, None)
+        self.errors.pop(need.issue.external_id, None)

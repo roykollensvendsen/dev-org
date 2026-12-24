@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
-from dev_org.core.waiting_blockers import waiting_on
+from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, waiting_on
 
 if TYPE_CHECKING:
     from dev_org.core.groom_hold import FailedProposals
@@ -371,10 +371,17 @@ def apply_standing(need: GroomNeed, propose: Propose, apply: Apply, emit: Emit) 
         emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
         return False
     if done:
-        emit(
-            _APPLIED[need.kind], {**named, "sections": list(need.sections)} if need.kind == "groom" else named
-        )
+        emit(_APPLIED[need.kind], {**named, **_applied_detail(need)})
     return done
+
+
+def _applied_detail(need: GroomNeed) -> dict[str, object]:
+    """What a carried-out need adds to its event: a groom's sections, a made-ready blocker's evidence."""
+    if need.kind == "groom":
+        return {"sections": list(need.sections)}
+    if need.kind == "ready":
+        return dict(MADE_READY_EVIDENCE)
+    return {}
 
 
 #: The event each kind of carried-out need is journaled as.

@@ -77,7 +77,8 @@ def test_three_waiters_get_their_blocker_labelled_ready_and_named() -> None:
 
     idle = [payload for kind, payload in events if kind == "loop.no_eligible"]
     assert idle[0]["blockers"] == [{"external_id": "10", "waiting": 3}]
-    assert ("backlog.blocker_ready", {"external_id": "10", "title": "issue 10"}) in events
+    made_ready = {"external_id": "10", "title": "issue 10", "ready_check": "passed", "failing_reasons": []}
+    assert ("backlog.blocker_ready", made_ready) in events
     assert step.proposed == []
     assert "ready" in next(found for found in board if found.external_id == "10").labels
 
