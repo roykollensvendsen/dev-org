@@ -30,7 +30,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
-- `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
+- `top_blocker.py`: names the one item an idle spell's waiting issues wait on most; `stale_quality.py` names a quality history two hours and a merge behind main (issue #3748).
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
 - `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
