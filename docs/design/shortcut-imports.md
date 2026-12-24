@@ -130,14 +130,17 @@ The quality command picked the language adapters itself. Its door is now
 ### 7. Machine places and nodes
 
 The loop's places on this machine, its disk guard and the lanes on ssh nodes.
+Issue #3502 took the machine imports out of the two commands, issue #3412 gave
+them their door, `src/dev_org/loop_control/machine_room.py`, and issue #3584
+closed the rows and guards that door with tests.
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/flow.py` | 29 | runtime.capacity.machine_places | machines (done, issue #3502) |
-| `src/dev_org/commands/work.py` | 85 | runtime.capacity.InFlight | machines (done, issue #3502) |
-| `src/dev_org/commands/work.py` | 85 | runtime.capacity.machine_places | machines (done, issue #3502) |
-| `src/dev_org/commands/work.py` | 85 | runtime.capacity.with_draining | machines (done, issue #3502) |
-| `src/dev_org/commands/work.py` | 86 | runtime.disk_guard.disk_guard | machines (done, issue #3502) |
+| `src/dev_org/commands/flow.py` | 29 | runtime.capacity.machine_places | machines (done, issues #3502, #3412 and #3584) |
+| `src/dev_org/commands/work.py` | 85 | runtime.capacity.InFlight | machines (done, issues #3502, #3412 and #3584) |
+| `src/dev_org/commands/work.py` | 85 | runtime.capacity.machine_places | machines (done, issues #3502, #3412 and #3584) |
+| `src/dev_org/commands/work.py` | 85 | runtime.capacity.with_draining | machines (done, issues #3502, #3412 and #3584) |
+| `src/dev_org/commands/work.py` | 86 | runtime.disk_guard.disk_guard | machines (done, issues #3502, #3412 and #3584) |
 | `src/dev_org/commands/node_work.py` | 15 | agents.ssh_lanes.NodeLanes | agents (done, issue #3532) |
 | `src/dev_org/commands/node_work.py` | 16 | agents.ssh_node.ssh_nodes | agents (done, issue #3532) |
 
@@ -177,13 +180,17 @@ rows and is one pull request.
 | 4 | Merge and the CI hand-back | `src/dev_org/loop_wiring/merge_gateway.py` (exists; already builds the merge commands' GitHub gateway) | `src/dev_org/commands/merge_step_wiring.py`, then `src/dev_org/commands/work.py` (lines 72 and 80) | 15 |
 | 5 | Board choice and board reads | **new** `dev_org.board_choice` | `src/dev_org/commands/approve.py`, `src/dev_org/commands/evidence_split.py`, `src/dev_org/commands/iteration.py`, `src/dev_org/commands/work.py` (line 71), then `src/dev_org/commands/audit.py`, `src/dev_org/commands/stop_issue.py`, `src/dev_org/commands/status/show_object.py`, then `src/dev_org/commands/ready_check.py`, `src/dev_org/commands/scenario.py`, `src/dev_org/commands/scenario_run.py` | 17 |
 | 6 | Quality measure | `src/dev_org/quality_reading.py` (done, issue #3600) | `src/dev_org/commands/quality.py` | 5 |
-| 7 | Machine places and nodes | **new** `dev_org.place_facts` | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
+| 7 | Machine places and nodes | `src/dev_org/loop_control/machine_room.py` for the places and the disk (done, issue #3412); `src/dev_org/machines_choice.py` for the nodes (done, issue #3532) | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
 | 8 | Rented rooms | `src/dev_org/attempts/sandbox_job.py` (done, issue #3558) | `src/dev_org/commands/sandbox.py` | 8 |
 
 The machines rows of areas 7 and 8 went another way (issue #3502). Their
 criteria asked for a door in the core that imports no adapter, so
 `src/dev_org/core/machines_door.py` holds the contracts and
-`src/dev_org/machines_choice.py` picks the adapters. The two
+`src/dev_org/machines_choice.py` picks the adapters. The flow and work
+commands later moved to `src/dev_org/loop_control/machine_room.py`
+(issue #3412), which also fills in the work folder. This plan first named that
+door `dev_org.place_facts`, and issue #3584 asked for it by that name. It was
+not made, because two doors for one question could drift apart. The two
 `src/dev_org/commands/node_work.py` rows went the same way (issue #3532). The sandbox
 command later got its own door in the attempts folder (issue #3558); it still
 takes the switch, the refusal and the result from the core's contracts.
@@ -201,12 +208,11 @@ Why this order:
   at once, and it is split into three pull requests along the "then" steps
   above: the GitHub board, the folder and local boards, and the board reads
   with the scenario boards.
-- Slices 6 to 8 each serve one command and need a new door, so they wait
-  until the earlier doors have shown the shape.
+- Slices 6 to 8 were planned last, so the earlier doors could show the shape.
+  All three are done.
 
-Slices 6, 7 and 8 create a door with a single command behind it today. The
+Slices 6 and 8 each put a single command behind a door of its own. The
 specification asks for two real users before a new abstraction; here the
 door is not a new abstraction over several adapters but the composition the
 command already does, moved one layer down so the command imports no adapter.
-If a slice finds a second user (the terminal view or the voice for places),
-it names it; if not, it says so in its pull request.
+The door for places in slice 7 has two users, the flow and work commands.
