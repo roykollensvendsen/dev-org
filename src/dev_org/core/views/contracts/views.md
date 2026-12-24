@@ -21,6 +21,9 @@ delivery's tmux window. It is carried by:
   `delivery_ended`, `ViewLoop`, `in_place_frame` and `REDRAW_INTERVAL_S`.
 - `dev_org.core.views.overview`: the overview (`render_overview`,
   `overview_read_line`), moved out of `windows` by issue #1744.
+- `dev_org.core.views.idle_need`: `idle_needs`, `open_spell`,
+  `waits_on_owner` and `OWNER_WORDS`, the open idle spell as a Needs you
+  line when its blocker waits on the owner (issue #3831).
 
 The log page has one address, `dev_org.core.views.log_view`: the file that
 passed its names on from outside the views module is gone (issue #2248).
@@ -33,3 +36,5 @@ Version 1.1 added `dev_org.core.views.overview`, a new place for names that
 were already offered, so it breaks no consumer (issue #1744).
 Version 1.2 records that the log page has only its address inside the views
 module; the names this contract offers are unchanged (issue #2248).
+Version 1.3 adds `dev_org.core.views.idle_need`, new names that break no
+consumer (issue #3831).
