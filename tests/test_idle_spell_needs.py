@@ -8,8 +8,10 @@ told nobody. A spell a rule relieves, or that filed a lesson, stays out.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+from dev_org.commands import needs as needs_command
 from dev_org.core.board import BoardIssue, slice_reasons
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall.idle import IdleWatch
@@ -19,6 +21,8 @@ from dev_org.tui import command
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    import pytest
 
 READ_AT = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
 
@@ -93,6 +97,22 @@ def test_idle_spells_and_stalls_are_read_in_one_pass() -> None:
     assert [s["subject"] for s in stalls] == ["PR #3610"]
     assert [s["blocker"] for s in spells] == ["#3600"]
     assert open_needs.__module__ == "dev_org.core.views.needs"
+
+
+def test_dev_org_needs_prints_an_idle_spell_on_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("dev_org.core.stall.watch.open_stalls", lambda _now: [])
+    monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
+
+    def printed(records: list[dict[str, object]]) -> list[str]:
+        overview = SimpleNamespace(trace_records=records, now=READ_AT, blocks={"needs_you": []})
+        return needs_command.needs_lines(overview, [])  # type: ignore[arg-type]
+
+    assert printed([OWNER_SPELL]) == [
+        "IDLE ON YOU 1",
+        "#3600  lanes idle: 3 issues wait on your decision, 40m",
+    ]
+    ended = _event("flow.idle_ended", {"blocker": "#3600", "ended_by": "picked"}, 1)
+    assert printed([OWNER_SPELL, ended]) == [needs_command.NOTHING_WAITS]
 
 
 def _watched_spell(issues: list[BoardIssue]) -> dict[str, object]:

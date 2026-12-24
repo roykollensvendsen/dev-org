@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view
 from dev_org.commands import status as _status
 from dev_org.core.stall import watch as stall_watch
-from dev_org.core.views.needs import open_stalls
+from dev_org.core.views.needs import open_needs
 from dev_org.follow import needs as _held
 
 if TYPE_CHECKING:
@@ -76,12 +76,29 @@ def stall_lines(stalls: list[dict[str, object]]) -> list[str]:
     return lines
 
 
+def idle_lines(spells: list[dict[str, object]]) -> list[str]:
+    """The IDLE ON YOU block: each idle spell whose blocker waits on the owner (issue #3826)."""
+    if not spells:
+        return []
+    lines = [f"IDLE ON YOU {len(spells)}"]
+    for spell in spells:
+        minutes = spell["age_minutes"]
+        age = _waited(minutes if isinstance(minutes, int) else 0)
+        lines.append(f"{spell['blocker']}  lanes idle: {spell['count']} issues wait on your decision, {age}")
+    return lines
+
+
 def needs_lines(overview: _status.Overview, items: list[dict[str, object]]) -> list[str]:
-    """The text of the view: the NEEDS YOU block, the held pull requests, or that nothing waits."""
-    journal = open_stalls(overview.trace_records, overview.now)
+    """The text of the view: the NEEDS YOU block, held pull requests, stalls, idle spells, or nothing."""
+    journal, spells = open_needs(overview.trace_records, overview.now)
     stalls = _held.merged_stalls(journal, stall_watch.open_stalls(overview.now))
-    lines = [*_status.needs_you_lines(overview), *held_lines(items), *stall_lines(stalls)]
-    if not overview.blocks["needs_you"] and not items and not stalls:
+    lines = [
+        *_status.needs_you_lines(overview),
+        *held_lines(items),
+        *stall_lines(stalls),
+        *idle_lines(spells),
+    ]
+    if not overview.blocks["needs_you"] and not items and not stalls and not spells:
         lines.append(NOTHING_WAITS)
     return lines
 
@@ -116,6 +133,7 @@ __all__ = [
     "NOTHING_WAITS",
     "held_items",
     "held_lines",
+    "idle_lines",
     "needs",
     "needs_document",
     "needs_lines",
