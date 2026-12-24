@@ -30,6 +30,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time and load per hour, and the work in
   progress Little's law implies from them, beside the lanes that ran.
+- `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
 - `unrecorded.py`: finds pull requests that ended with no record of it, by the
   first merge pass that no longer names them.
 
@@ -44,8 +45,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 4. `response.py` files or comments on the lessons, or starts one investigation.
 5. When the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
 
-`merge_side.py`, `events.py`, `hourly.py`, `pace.py` and
-`unrecorded.py` only serve commands and views.
+`merge_side.py`, `events.py`, `hourly.py`, `pace.py`, `unrecorded.py` serve views.
 
 ## What it may use
 
