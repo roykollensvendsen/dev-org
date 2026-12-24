@@ -106,6 +106,8 @@ class IdleWatch:
     _since: float | None = None
     _named: str | None = None
     _spell: dict[str, object] | None = None
+    #: The issue whose split proposal failed last and has not succeeded since (issue #3954).
+    _failing_split: str | None = None
 
     def note(self, event_type: str, payload: Mapping[str, object]) -> list[Event]:
         """Remember a skip's reason or a pick, and return a ``flow.relieved`` the event brings.
@@ -116,6 +118,7 @@ class IdleWatch:
             self._picked = True
         elif event_type == "loop.skipped" and payload.get("external_id"):
             self._skipped[str(payload["external_id"])] = str(payload.get("reason") or "")
+        self._failing_split = failing_split(self._failing_split, event_type, payload)
         if event_type == "flow.relieved" and self._relieves_spell(payload):
             self._spell = None  # already recorded by the rule that acted (issue #3681)
             return []
@@ -149,7 +152,7 @@ class IdleWatch:
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
         self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
-        top = self.top_blocker(groups)
+        top = self.top_blocker(held_by_proposal(groups, self._failing_split))
         self._spell["top_blocker"] = top
         reason = self.no_relief(top)
         if reason is not None:
@@ -164,6 +167,31 @@ class IdleWatch:
             return []
         payload: dict[str, object] = {"idle_s": round(now - since, 3), "ended_by": ended_by, "blocker": named}
         return [("flow.idle_ended", payload)]
+
+
+#: The skip reason of an issue that waits for the groomer to split it (``core/board.py``).
+SPLIT_FIRST = "it must be split first"
+
+#: The groomer's records that end a failing proposal: one that came through.
+_GROOM_DONE = frozenset({"backlog.groom_proposed", "backlog.split_proposed", "backlog.groom_applied"})
+
+
+def failing_split(current: str | None, event_type: str, payload: Mapping[str, object]) -> str | None:
+    """The issue whose split proposal keeps failing, after one more loop event (issue #3954)."""
+    external_id = str(payload.get("external_id") or "")
+    if event_type == "backlog.groom_failed" and external_id:
+        return external_id
+    if event_type in _GROOM_DONE and external_id == current:
+        return None
+    return current
+
+
+def held_by_proposal(groups: list[dict[str, object]], failing: str | None) -> list[dict[str, object]]:
+    """The groups, with those waiting for a split held by the failing proposal, for the picker."""
+    if failing is None:
+        return groups
+    proposal = f"#{failing.removeprefix('GH-').removeprefix('#')}"
+    return [group | {"proposal": proposal} if group["item"] == SPLIT_FIRST else group for group in groups]
 
 
 def _ended_by(*, picked: bool, waiting: bool, free_lanes: int) -> str | None:
@@ -193,9 +221,12 @@ def _idle_payload(
 __all__ = [
     "IDLE_LIMIT_S",
     "RELIEVED_KINDS",
+    "SPLIT_FIRST",
     "IdleWatch",
     "blocker_kind",
     "blocker_of",
+    "failing_split",
     "grouped",
+    "held_by_proposal",
     "unexplained",
 ]

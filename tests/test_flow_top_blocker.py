@@ -37,19 +37,19 @@ def _ready(reasons: dict[str, str]) -> set[str]:
 def test_the_most_waited_on_item_is_named_with_count_and_issues() -> None:
     """The item with the most waiting issues wins, with how many and which."""
     groups = grouped({"1": "waits for #10 to merge", "2": "waits for #10 to merge", "3": "held by PR #9"})
-    assert top_blocker(groups) == {"item": "#10", "count": 2, "issues": ["1", "2"]}
+    assert top_blocker(groups) == {"item": "#10", "kind": "issue", "count": 2, "issues": ["1", "2"]}
 
 
 def test_a_tie_goes_to_the_oldest_item() -> None:
     """Two items with as many waiting issues: the lower number, the older, is named."""
     groups = grouped({"1": "waits for #12 to merge", "2": "its files are held by PR #11"})
-    assert top_blocker(groups) == {"item": "PR #11", "count": 1, "issues": ["2"]}
+    assert top_blocker(groups) == {"item": "PR #11", "kind": "pull request", "count": 1, "issues": ["2"]}
 
 
 def test_a_reason_naming_no_item_is_never_named() -> None:
     """A bigger group whose reason names no item loses to a smaller group that names one."""
     groups = grouped({"1": "no list of files", "2": "no list of files", "3": "waits for #5 to merge"})
-    assert top_blocker(groups) == {"item": "#5", "count": 1, "issues": ["3"]}
+    assert top_blocker(groups) == {"item": "#5", "kind": "issue", "count": 1, "issues": ["3"]}
 
 
 def test_no_waiting_issue_naming_an_item_gives_none() -> None:
@@ -65,7 +65,7 @@ def test_the_flow_idle_record_carries_top_blocker() -> None:
         watch.note("loop.skipped", {"external_id": number, "reason": "waits for #7 to merge"})
     events = watch.pass_ended(0.0, free_lanes=1, ready={"1", "2"})
     assert events[0][0] == "flow.idle"
-    assert events[0][1]["top_blocker"] == {"item": "#7", "count": 2, "issues": ["1", "2"]}
+    assert events[0][1]["top_blocker"] == {"item": "#7", "kind": "issue", "count": 2, "issues": ["1", "2"]}
 
 
 def test_the_flow_idle_record_carries_null_when_no_item_is_named() -> None:
@@ -84,7 +84,12 @@ def test_the_3606_stall_replay_names_3325_with_seven_waiting() -> None:
     for external_id, reason in reasons.items():
         watch.note("loop.skipped", {"external_id": external_id, "reason": reason})
     events = watch.pass_ended(0.0, free_lanes=1, ready=_ready(reasons))
-    assert events[0][1]["top_blocker"] == {"item": "#3325", "count": 7, "issues": list(WAITING_ON_3325)}
+    assert events[0][1]["top_blocker"] == {
+        "item": "#3325",
+        "kind": "issue",
+        "count": 7,
+        "issues": list(WAITING_ON_3325),
+    }
 
 
 def test_the_board_loop_records_top_blocker_on_flow_idle() -> None:
@@ -104,5 +109,5 @@ def test_the_board_loop_records_top_blocker_on_flow_idle() -> None:
     loop.run(max_cycles=5, sleep=lambda s: now.__setitem__(0, now[0] + s), interval_s=IDLE_LIMIT_S / 3)
     idle = [payload for event_type, payload in events if event_type == "flow.idle"]
     assert [record["top_blocker"] for record in idle] == [
-        {"item": "#3325", "count": 3, "issues": list(numbers)}
+        {"item": "#3325", "kind": "issue", "count": 3, "issues": list(numbers)}
     ]
