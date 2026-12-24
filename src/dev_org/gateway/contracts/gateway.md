@@ -10,7 +10,8 @@ The scenario run reads one issue through `dev_org.gateway.scenario_contract`:
 minor version to 1.1; nothing a consumer relied on changed. The core now
 defines both in `dev_org.core.adapter_contracts.scenario` (ADR-DEV-043, issue
 #3325), and `dev_org.gateway.scenario_contract` only re-exports them until its
-last reader has moved. The names and what they promise are unchanged.
+last reader has moved. The new address raised the minor version to 1.5; the
+names and what they promise are unchanged.
 
 The loop's board reads (issue #2338) use three more names: the file-based
 board `dev_org.gateway.local.LocalBoard` with its adapter
