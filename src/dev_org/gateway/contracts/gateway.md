@@ -5,13 +5,14 @@ Provided by `dev_org.gateway` (MOD-R9). Form: a Python protocol.
 What the core may ask of the board and the code host, never how GitHub or
 Redmine answers. It is carried by `dev_org.gateway.protocol`: `Gateway`,
 `BoardAdapter`, `GitPrAdapter`, `PartialReleaseAdapter` and `MergeAdapter`.
-The scenario run reads one issue through `dev_org.gateway.scenario_contract`:
-`CaseObservation` and `CaseWatch` (issue #2159). Adding that module raised the
-minor version to 1.1; nothing a consumer relied on changed. The core now
-defines both in `dev_org.core.adapter_contracts.scenario` (ADR-DEV-043, issue
-#3325), and `dev_org.gateway.scenario_contract` only re-exports them until its
-last reader has moved. The new address raised the minor version to 1.5; the
-names and what they promise are unchanged.
+The scenario run reads one issue through `CaseObservation` and `CaseWatch`
+(issue #2159). Adding them raised the minor version to 1.1; nothing a consumer
+relied on changed. The core now defines both in
+`dev_org.core.adapter_contracts.scenario` (ADR-DEV-043, issue #3325), and the
+gateway's scenario watch fulfils them from there. The new address raised the
+minor version to 1.5; the names and what they promise are unchanged. The old
+gateway address that re-exported them is gone, since no reader used it any
+more (issue #3686).
 
 The loop's board reads (issue #2338) use three more names: the file-based
 board `dev_org.gateway.local.LocalBoard` with its adapter
