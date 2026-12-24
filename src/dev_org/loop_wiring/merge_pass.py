@@ -23,7 +23,7 @@ from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
 from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
-from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
+from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
 from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.pr_risk import label_names, risk_facts
 from dev_org.core.protected_paths import protected_classes_for
@@ -122,21 +122,14 @@ def loop_merge_pass(
     attempt whose issue has closed is ended first (issue #2760).
     """
     attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
+    door = loop_merge_front(gateway_type)
 
     def _pass() -> str:
-        app_id = settings.read_key("GITHUB_APP_ID")
-        if not app_id or not settings.PEM_FILE.exists():
+        adapter = door.adapter(repo)
+        if adapter is None:
             return "merge skipped: the GitHub App id or key is missing"
-        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
-        gateway = gateway_type(
-            board=adapter,
-            git=adapter,
-            merge=adapter,
-            policy=make_merge_policy(),
-            ownership=lambda: True,
-        )
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
-        service = MergeService(gateway=gateway, store=store, on_event=sink, delivery_running=delivery_running)
+        service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         try:
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
@@ -154,6 +147,27 @@ def loop_merge_pass(
         return stall_watch.watched_pass(snapshots, adapter, run_once, record, live)
 
     return _pass
+
+
+def loop_merge_front(gateway_type: Callable[..., MergeGateway]) -> MergeFront[GitHubAdapter]:
+    """The same merge door the merge command uses, with the GitHub adapter chosen here (issue #3832).
+
+    The adapter is looked up on this module when the door opens it, so a test
+    that replaces ``GitHubAdapter`` here still reaches the pass.
+    """
+
+    def open_adapter(repo: str) -> GitHubAdapter | None:
+        app_id = settings.read_key("GITHUB_APP_ID")
+        if not app_id or not settings.PEM_FILE.exists():
+            return None
+        return GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+
+    def gateway_for(adapter: GitHubAdapter) -> MergeGateway:
+        return gateway_type(
+            board=adapter, git=adapter, merge=adapter, policy=make_merge_policy(), ownership=lambda: True
+        )
+
+    return MergeFront(open_adapter=open_adapter, gateway_for=gateway_for)
 
 
 def released_drafts(service: object) -> frozenset[str]:
