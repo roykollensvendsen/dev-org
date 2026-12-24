@@ -41,7 +41,6 @@ from dev_org.reconcilers import (
     WorktreeWithoutDeliveryReconciler,
 )
 from dev_org.sinks import records as _sinks
-from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -49,6 +48,25 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
     from dev_org.core.merge import MergeGateway
     from dev_org.reconcilers import LockRecords
+    from dev_org.state.models import Attempt, Reservation, Task
+
+
+class _NoLockRecords:
+    """The lock records of an unreachable store: none, so nothing is cleared (issue #3847)."""
+
+    def all_tasks(self) -> list[Task]:
+        return []
+
+    def attempts_for_task(self, task_id: str) -> list[Attempt]:
+        del task_id
+        return []
+
+    def get_reservation(self, attempt_id: str) -> Reservation | None:
+        del attempt_id
+        return None
+
+    def discard_reservation(self, attempt_id: str) -> None:
+        del attempt_id
 
 
 def loop_event_sink(
@@ -405,7 +423,7 @@ def compose_reconcilers(repo: str, store: LockRecords | None) -> list[Reconciler
     expired durable locks, and an unreachable one (None) holds none.
     """
     reconcilers: list[Reconciler] = [
-        StoreLockReconciler(store=store or InMemoryStore(), clock=lambda: datetime.now(UTC)),
+        StoreLockReconciler(store=store or _NoLockRecords(), clock=lambda: datetime.now(UTC)),
         BranchWithoutPrReconciler(
             branches=lambda: workspace.delivery_branches(repo),
             has_pr=workspace_wiring.branch_has_pr,
