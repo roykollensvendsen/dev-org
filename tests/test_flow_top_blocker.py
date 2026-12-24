@@ -68,6 +68,17 @@ def test_the_flow_idle_record_carries_top_blocker() -> None:
     assert events[0][1]["top_blocker"] == {"item": "#7", "kind": "issue", "count": 2, "issues": ["1", "2"]}
 
 
+def test_the_idle_watch_breaks_a_tie_for_the_item_waited_on_first() -> None:
+    """Across two passes, the item seen waited on first wins a tie over a lower, older number."""
+    watch = IdleWatch(limit_s=10, top_blocker=top_blocker)
+    watch.note("loop.skipped", {"external_id": "1", "reason": "waits for #20 to merge"})
+    assert watch.pass_ended(0.0, free_lanes=1, ready={"1", "2"}) == []
+    watch.note("loop.skipped", {"external_id": "1", "reason": "waits for #20 to merge"})
+    watch.note("loop.skipped", {"external_id": "2", "reason": "waits for #10 to merge"})
+    events = watch.pass_ended(10.0, free_lanes=1, ready={"1", "2"})
+    assert events[0][1]["top_blocker"] == {"item": "#20", "kind": "issue", "count": 1, "issues": ["1"]}
+
+
 def test_the_flow_idle_record_carries_null_when_no_item_is_named() -> None:
     """A spell whose waiting issues name no item records ``top_blocker`` as null."""
     watch = IdleWatch(limit_s=0, top_blocker=top_blocker)
