@@ -720,13 +720,10 @@ jobs:
       contents: write
       pull-requests: write
       actions: read
-    env:
-      HAS_APP: ${{ secrets.DEV_ORG_APP_ID != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main              # the newest main, not only the commit just checked
-          persist-credentials: false   # the push below carries the app's token
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: junit-*
@@ -734,24 +731,10 @@ jobs:
       - name: Join the groups' test times
         id: join
         run: python scripts/ci_durations.py junit
-      # GitHub starts no checks for a push or pull request made with the
-      # workflow's own token, so auto-merge would wait for ever. The dev-org
-      # app's token, as the loop uses, starts them and also needs no setting
-      # letting Actions open pull requests.
-      - name: Take the dev-org app's token
-        id: app
-        if: steps.join.outputs.needed == 'true' && env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          app-id: ${{ secrets.DEV_ORG_APP_ID }}
-          private-key: ${{ secrets.DEV_ORG_APP_PRIVATE_KEY }}
-      - name: Say that the refresh waits for the app's key
-        if: steps.join.outputs.needed == 'true' && steps.app.outputs.token == ''
-        run: echo "::warning::The test times need a refresh, but the DEV_ORG_APP_ID and DEV_ORG_APP_PRIVATE_KEY secrets are not set."
       - name: Open or update the one refresh pull request
-        if: steps.join.outputs.needed == 'true' && steps.app.outputs.token != ''
+        if: steps.join.outputs.needed == 'true'
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ steps.join.outputs.before }}
           AFTER: ${{ steps.join.outputs.after }}
         run: |
@@ -764,13 +747,11 @@ jobs:
           git commit -m "$title" \
             -m "The committed test times had fallen behind the suite. This joins the times every CI group measured on main." \
             -m "Issue: #3335"
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
+          git push --force origin "$branch"
           {
             echo "## Intent"
             echo
             echo "CI splits the suite into groups from the committed test times. The share of test files without a time was $BEFORE before this change and is $AFTER after it."
-            echo
-            echo "The terminal view's own tests keep the times already recorded, so their time ceiling cannot go red here. The pull request is opened with the dev-org app's token, so the setting that lets Actions open pull requests is not needed."
             echo
             echo "No issue: the durations job of the checks workflow refreshes this file after a green run on main."
           } > body.md
@@ -779,4 +760,4 @@ jobs:
           else
             gh pr create --head "$branch" --base main --title "$title" --body-file body.md
           fi
-          gh pr merge "$branch" --auto --rebase
+          gh pr merge "$branch" --auto --squash
