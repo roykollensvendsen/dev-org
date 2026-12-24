@@ -1,8 +1,9 @@
-"""The milestone read a board adapter offers (BOARD-R26, issue #3550).
+"""The board contract every board adapter fulfils (section 4, issue #3454).
 
-The core defines what the iteration report needs from a board (ADR-DEV-043):
-the issues of one milestone. The GitHub adapter and the local file board fit
-it, and the board contract ``gateway@1`` names this same protocol.
+The core defines what it needs from a board (ADR-DEV-043): ``BoardAdapter``
+reads and writes the issues, and ``MilestoneBoard`` lists one milestone's
+issues (BOARD-R26, issue #3550). The GitHub, Redmine and local file boards
+fit it, and the board contract ``gateway@1`` names these same protocols.
 """
 
 from __future__ import annotations
@@ -19,4 +20,21 @@ class MilestoneBoard(Protocol):
 
         ``state`` is ``open`` or ``closed``; an unknown title gives an empty list.
         """
+        ...
+
+
+@runtime_checkable
+class BoardAdapter(Protocol):
+    """A board's read/write contract (section 4)."""
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        """Return external ID, revision, and changed fields since last fetch."""
+        ...
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        """Return one issue with its dependencies in the common work model."""
+        ...
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Update only the owned fields of an issue."""
         ...
