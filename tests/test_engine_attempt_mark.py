@@ -10,7 +10,7 @@ from dev_org import cli
 from dev_org.agents.acp import AcpAdapter
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.agents.protocol import ATTEMPT_ENV, attempt_mark
+from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV, attempt_mark
 
 if TYPE_CHECKING:
     from pathlib import Path
