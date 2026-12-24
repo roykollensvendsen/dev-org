@@ -705,11 +705,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [checks, checks-final]
-    if: github.event_name == 'push' && needs.checks.result == 'success' && needs.checks-final.result == 'success'
-    # The job pushes one branch and opens a pull request; nothing else writes.
+    # A push to main skips the contract job, and GitHub's unspoken `success()`
+    # then skips every job behind it as well; `!cancelled()` takes its place.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.checks.result == 'success' && needs.checks-final.result == 'success' }}
+    # The main watch reads this run as main's own verdict, so a refresh that
+    # fails shows on the job but never turns a green main red.
+    continue-on-error: true
+    # Every write goes through the app's token below, never the workflow's own.
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
       actions: read
     env:
       HAS_APP: ${{ secrets.DEV_ORG_APP_ID != '' }}
