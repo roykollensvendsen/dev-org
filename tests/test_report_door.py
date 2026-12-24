@@ -1,0 +1,64 @@
+"""The iteration command reaches the report through one door (issue #3938)."""
+
+from __future__ import annotations
+
+import ast
+import pathlib
+
+from dev_org.core import log, report, report_door
+from dev_org.core.adapter_contracts import board
+from dev_org.core.report import iteration_close
+
+SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+COMMAND = SRC / "commands" / "iteration.py"
+DOOR = "dev_org.core.report_door"
+
+# Each name the door offers, and the core module it comes from.
+ORIGINS = {
+    "SLICE_DONE": iteration_close,
+    "SLICE_MOVED_OUT": iteration_close,
+    "IterationSources": iteration_close,
+    "SliceStatus": iteration_close,
+    "build_report": iteration_close,
+    "render": report,
+    "LogError": log,
+    "LogRecord": log,
+    "MilestoneBoard": board,
+}
+
+
+def _nodes() -> list[ast.AST]:
+    return list(ast.walk(ast.parse(COMMAND.read_text(encoding="utf-8"))))
+
+
+def _modules() -> list[str]:
+    """Every absolute module the command imports, also under TYPE_CHECKING."""
+    found = [alias.name for node in _nodes() if isinstance(node, ast.Import) for alias in node.names]
+    froms = [node for node in _nodes() if isinstance(node, ast.ImportFrom)]
+    return found + [node.module for node in froms if node.module]
+
+
+def _taken_from_the_door() -> set[str]:
+    froms = [node for node in _nodes() if isinstance(node, ast.ImportFrom)]
+    return {alias.name for node in froms if node.module == DOOR for alias in node.names}
+
+
+def _moved() -> list[str]:
+    """The names whose object in the door is not the core module's own."""
+    return [
+        name for name, origin in ORIGINS.items() if getattr(report_door, name) is not getattr(origin, name)
+    ]
+
+
+def test_the_iteration_command_imports_only_the_report_door() -> None:
+    """The command reaches no core module past the report door."""
+    core = [name for name in _modules() if name.startswith("dev_org.core")]
+    assert core
+    assert set(core) == {DOOR}
+
+
+def test_the_report_door_passes_the_core_names_through() -> None:
+    """The door offers exactly what the command takes, each the core's own object."""
+    assert set(report_door.__all__) == set(ORIGINS)
+    assert _taken_from_the_door() == set(ORIGINS)
+    assert _moved() == []
