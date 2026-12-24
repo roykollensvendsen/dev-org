@@ -27,6 +27,7 @@ provides = [
     { contract = "engine", version = 1, form = "protocol", names = ["dev_org.core.adapter_contracts.engine"], file = "contracts/engine.md" },
     { contract = "refill-engine", version = 1, form = "python", names = ["dev_org.agents.groom_proposer", "dev_org.agents.refill_source"], file = "contracts/refill-engine.md" },
     { contract = "remote-engine", version = 1, form = "python", names = ["dev_org.agents.remote_engine"], file = "contracts/remote-engine.md" },
+    { contract = "session-steer", version = 1, form = "python", names = ["dev_org.agents.session_steer"], file = "contracts/session-steer.md" },
     { contract = "sandbox-engine", version = 1, form = "python", names = ["dev_org.agents.sandbox_engine", "dev_org.agents.sandbox_room", "dev_org.agents.trajrl_adapter"], file = "contracts/sandbox-engine.md" },
 ]
 

@@ -6,7 +6,7 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 
 Steering means sending a message to a coding engine while it works. This folder
 decides who may, finds the task's engine session, and records who did it.
-`dev_org.commands.steer` asks here first, then sends the message itself.
+`dev_org.commands.steer` asks here first and takes the steering adapter here.
 
 ## What is here
 
@@ -40,15 +40,15 @@ actor, role, session, message id and task, never the message's text:
 
 ## When the record cannot be written
 
-The steer stands, because the engine already has the message. The event is
-dropped without a warning. Never undo or repeat a steer for it. If the log
-cannot be read beforehand, no session is found and nothing is sent.
+The steer stands: the engine has the message. The event is dropped silently;
+never undo or repeat a steer for it. An unreadable log beforehand sends nothing.
 
 ## What it may use
 
-Only `uses` in [module.toml](module.toml); never a command or an engine adapter.
+Only `uses` in [module.toml](module.toml); never a command or another adapter.
 
 - `dev_org.access_levels`: what each role may do.
+- `dev_org.agents:session-steer@1`: the adapter that sends text into a session.
 - `dev_org.cli_errors`: the wording of a refusal.
 - `dev_org.follow.watch`: reads the durable log.
 - `dev_org.identity`: the verified caller and the project comparison.
