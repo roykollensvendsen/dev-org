@@ -8,6 +8,8 @@ printed, and nothing is written.
 
 from __future__ import annotations
 
+import ast
+import inspect
 from typing import TYPE_CHECKING
 
 import pytest
@@ -163,3 +165,10 @@ def test_the_command_reads_its_iteration_from_the_local_board_instead_of_github(
         {"number": 12, "state": "closed", "state_reason": ""},
     ]
     assert out == iteration_module.report_text(4, issues=issues, records=_RECORDS[:6])
+
+
+def test_the_command_imports_no_github_adapter_only_the_board_contract() -> None:
+    tree = ast.parse(inspect.getsource(iteration_module))
+    imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert "dev_org.gateway.github" not in imported
+    assert "dev_org.core.adapter_contracts.board" in imported
