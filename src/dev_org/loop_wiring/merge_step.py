@@ -24,7 +24,7 @@ from dev_org.core.merge import make_merge_policy
 from dev_org.core.merge.conflict_resolve import hand_on_any
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import RedPrSweep, noting
+from dev_org.core.red_pr_sweep import RedPrSweep, noting, relief_on
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github_ci_handback import (
     main_logs_on,
@@ -124,6 +124,8 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         update=branch_update_on(board),
         # The first rerun waits for no free lane (issue #3078).
         rerun=first_rerun_on(board, on_event),
+        # A PR handed back with no new commit for two hours is closed, its branch kept (issue #3625).
+        relieve=relief_on(board),
         # A stall the watch opened for a red PR makes the sweep look at once (issue #2645),
         # and so does a PR it has just seen red, before that is a stall (issue #3078).
         stalls=lambda: [*stall_watch.open_stalls(datetime.now(UTC)), *stall_watch.seen_red()],
