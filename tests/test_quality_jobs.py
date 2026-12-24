@@ -149,6 +149,13 @@ def test_the_delivery_module_job_sentence_is_its_own_first_line() -> None:
     assert sentence == "DeliveryRunner: one live delivery from a real issue to a real PR."
 
 
+def test_the_report_and_tmux_job_sentences_are_whole() -> None:
+    report = quality_reading.job_sentence(_SRC, "core.report")
+    tmux = quality_reading.job_sentence(_SRC, "core.tmux")
+    assert report.endswith("its shape, its numbers, its printed page and its two files.")
+    assert tmux.endswith("dev-org's deliveries are shown in (spec/surfaces/tmux.md).")
+
+
 def test_a_wrapped_line_that_begins_with_the_word_is_not_the_job_sentence(tmp_path: Path) -> None:
     module = tmp_path / "work"
     module.mkdir()
