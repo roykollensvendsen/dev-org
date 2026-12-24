@@ -30,7 +30,7 @@ from dev_org.commands import (
     loop_drain,
     loop_stop_reason,
     merge_step_wiring,
-    node_work,
+    node_work_wiring,
     ready_check,
     refill_wiring,
     repeat_wiring,
@@ -417,7 +417,7 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     # A running delivery's room is added back to the count (issue #1102).
     deliver = (in_flight := InFlight()).wrap(wired.releasing(deliver))
     # After its own lanes the loop fills each reachable ssh node's (issue #1729).
-    deliver, width = node_work.with_nodes(deliver, local_lanes=wired.width(at_once), on_event=on_event)
+    deliver, width = node_work_wiring.with_nodes(deliver, local_lanes=wired.width(at_once), on_event=on_event)
     return _Lanes(wired, in_flight, deliver, width, _loop_places(wired, in_flight, limits))
 
 
