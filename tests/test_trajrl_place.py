@@ -210,7 +210,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> _Rig:
         made.local_engines.append(object())
         return made.local_engines[-1]
 
-    monkeypatch.setattr(service.engine_registry, "opencode_adapter", lambda: local_engine)
+    monkeypatch.setattr("dev_org.agents.registry.opencode_adapter", lambda: local_engine)
     monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / ".config" / "dev-org"))
     monkeypatch.setattr(service, "DeliveryRunner", Runner)

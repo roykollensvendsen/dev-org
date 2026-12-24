@@ -126,10 +126,10 @@ def _keep_records_in(
     monkeypatch.setattr(settings, "KEYS_FILE", keys)
     monkeypatch.setattr(settings, "read_key", lambda _name: "1234")
     monkeypatch.setattr("dev_org.hub_facts.refused_attempt", lambda *_a, **_k: None)
-    monkeypatch.setattr(service, "_engine_model", lambda: "test/model")
+    monkeypatch.setattr(settings, "engine_model", lambda: "test/model")
     monkeypatch.setattr(service, "_durable_operation_journal", OperationJournal)
     monkeypatch.setattr(service, "GitHubAdapter", lambda **_: object())
-    monkeypatch.setattr("dev_org.service.engine_registry.opencode_adapter", lambda: lambda **_: object())
+    monkeypatch.setattr("dev_org.agents.registry.opencode_adapter", lambda: lambda **_: object())
     monkeypatch.setattr(service, "apply_tmux_view", lambda **_: None)
     monkeypatch.setattr(service, "DeliveryRunner", _FinishingRunner)
 
