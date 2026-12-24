@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import cli_errors, gh_auth, settings
+from dev_org import cli_errors, settings
 from dev_org import look_wiring as _look_wiring
 from dev_org.agents.session_history import (
     Entry,
@@ -70,10 +70,6 @@ from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
 from dev_org.follow.watch import durable_events
-from dev_org.gateway import dependency_reads as _dependency_reads
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.service import GatewayService, OperationJournal
 from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
@@ -107,6 +103,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Set as AbstractSet
 
+    from dev_org.board_wiring import OperationJournal as MemoryJournal
     from dev_org.identity import PrincipalContext
     from dev_org.policy.engine import PolicyEngine
 
@@ -122,6 +119,11 @@ _closed_dependency_states = _board_wiring.closed_dependency_states
 _fetch_local_issues = _board_wiring.fetch_local_issues
 _branch_issue_number = _board_wiring.branch_issue_number
 
+#: The board and gateway a delivery's engine run reads off this module (issue
+#: #3920): the board wiring builds both, so the service names no adapter.
+delivery_board = _board_wiring.delivery_board
+delivery_gateway = _board_wiring.delivery_gateway
+
 #: The local check a delivery runs before it opens its pull request. It
 #: installs every optional extra, as continuous integration does, because this
 #: module imports the database driver, which is an extra: without it dev-org
@@ -133,7 +135,6 @@ DELIVERY_VERIFY_COMMAND = "uv run --all-extras dev-org check"
 #: #2209), kept here so a test that replaces one on the service still reaches it.
 _RUN_SEAMS = (
     DeliveryRunner,
-    GatewayService,
     PUSH_FAILED,
     _load_limits,
     apply_tmux_view,
@@ -172,7 +173,7 @@ class EntryService:
         self.store = store
         self.policy = policy
         self.source = source
-        self._insight = QueueInsight(store=store, clock=Clock().now)
+        self._insight = QueueInsight(store=store, clock=_board_wiring.entry_clock())
 
     def queue_delay(self, *, principal: PrincipalContext, task_id: str) -> dict[str, Any]:
         """The reason for a queue delay, within the client's project scope.
@@ -325,15 +326,9 @@ def status_board() -> Callable[[str], list[BoardIssue]]:
     return _fetch_open_issues
 
 
-def _gh_path() -> str:
-    return shutil.which("gh") or "gh"
-
-
 def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
-    """The dependency-state reader ``dev-org ready-check`` hands the board door (issue #3531)."""
-    return lambda repo, numbers: _dependency_reads.closed_dependency_states(
-        _gh_path(), repo, numbers, run=gh_auth.run_gh
-    )
+    """The dependency-state reader ``dev-org ready-check`` hands the board door; the wiring builds it."""
+    return _board_wiring.closed_states_reader()
 
 
 def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
@@ -497,7 +492,7 @@ def _verb(args: argparse.Namespace) -> str:
     return getattr(args, "command", "deliver") or "deliver"
 
 
-def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
+def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
     """The durable operations journal for deliveries, or the in-memory twin.
 
     Ownership and idempotency at the delivery entry are decided by a durable
@@ -509,13 +504,13 @@ def _durable_operation_journal() -> OperationJournal | PostgresOperationJournal:
     — a node/session-running delivery never opens the operator's database.
     """
     if not hub_credentialed():
-        return OperationJournal()
+        return _board_wiring.memory_journal()
     try:
         dsn = require_hub_dsn()
         conn = psycopg.connect(dsn)
         return PostgresOperationJournal(store=PostgresStore(conn))
     except Exception:  # noqa: BLE001 - no durable lease reachable; fall back
-        return OperationJournal()
+        return _board_wiring.memory_journal()
 
 
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
@@ -624,8 +619,6 @@ __all__ = [
     "Entry",
     "EntryRecords",
     "EntryService",
-    "GatewayService",
-    "GitHubAdapter",
     "InMemoryStore",
     "IssueFacts",
     "KnowledgeProposal",

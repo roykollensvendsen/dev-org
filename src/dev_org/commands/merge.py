@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, cast
 
-from dev_org import hub_repo, service
+from dev_org import board_wiring, hub_repo, service
 from dev_org.cli_shell import unreachable
 from dev_org.core.merge import (
     MergeDecision,
@@ -93,7 +93,7 @@ def _front() -> MergeFront[_PullRequestReader]:
     """The merge commands' one door to GitHub; the loop wiring picks the adapter (issue #3510)."""
     # The GitHub adapter reads like the reader above; the door's type parameter is invariant.
     return cast(
-        "MergeFront[_PullRequestReader]", merge_gateway.merge_front(gateway_type=service.GatewayService)
+        "MergeFront[_PullRequestReader]", merge_gateway.merge_front(gateway_type=board_wiring.GatewayService)
     )
 
 
