@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
+from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
 from dev_org.core.red_runs import partial_release_comment
 
@@ -235,6 +236,25 @@ def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
     return noted and bool(head) and kept in {head, ""}
 
 
+def waits_for_operator(snapshot: Mapping[str, object]) -> bool:
+    """Whether the operator holds the red pull request back, so it waits for no hand-back (issue #3647).
+
+    On 24 December PR #3631 changed CI's workflow files, carried ``needs:human``
+    and was red. The merge pass said it waited for the operator, yet the watch
+    called it red and not handed back after 20 minutes. A held PR waits for a person.
+    """
+    labels = snapshot.get("labels")
+    names = labels if isinstance(labels, list) else []
+    labelled = any(_label_name(label) == NEEDS_HUMAN_LABEL for label in names)
+    return labelled or bool(snapshot.get("needs_human") or snapshot.get("ci_hold"))
+
+
+def _label_name(label: object) -> str:
+    """A label's name, lower-cased, whether the board gives it as a string or an object."""
+    name = label.get("name") if isinstance(label, dict) else label
+    return str(name or "").strip().lower()
+
+
 def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
     """The merge pass's reason for leaving a draft that advanced inside the stale bound."""
     return register.red_note(pr) or LEFT_FOR_DELIVERY
@@ -252,4 +272,5 @@ __all__ = [
     "left_reason",
     "noting",
     "partial_release_comment",
+    "waits_for_operator",
 ]
