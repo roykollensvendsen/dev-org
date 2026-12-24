@@ -49,6 +49,7 @@ from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_
 from dev_org.core.dependency_graph import GraphKeeper
 from dev_org.core.flow import rate as flow_rate
 from dev_org.core.groom_hold import FailedProposals
+from dev_org.core.guide_trim import file_guide_trims
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
@@ -592,6 +593,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     # Two failed proposals hand the issue to a person (issue #3534).
     propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
+    # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
+    propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     return propose
 
 
