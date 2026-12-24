@@ -28,6 +28,24 @@ def _imported_modules(path: pathlib.Path) -> list[str]:
     return [node.module or "" for node in imports] + [alias.name for node in plain for alias in node.names]
 
 
+MOVED = (
+    "test_held_line_steps.py",
+    "test_issue_page_steps.py",
+    "test_machines_screen_steps.py",
+    "test_move_dialog_steps.py",
+    "test_overview_keybar_steps.py",
+    "test_real_world_running.py",
+    "test_real_world_steps.py",
+)
+
+
+def test_the_seven_moved_view_tests_measure_through_the_helper() -> None:
+    imports = {name: _imported_modules(DOOR.parent / name) for name in MOVED}
+    helper, adapter = "dev_org.tui.tests.complexity_door", "dev_org.agents.quality_python"
+    assert [name for name, modules in imports.items() if helper not in modules] == []
+    assert [name for name, modules in imports.items() if adapter in modules] == []
+
+
 def test_the_helper_imports_no_agents_module() -> None:
     modules = _imported_modules(DOOR)
     assert "dev_org.quality_reading" in modules
