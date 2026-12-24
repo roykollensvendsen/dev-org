@@ -649,3 +649,41 @@ def test_with_the_note_overwritten_the_stall_of_18_16_comes_back(monkeypatch: py
     stalls = [p for name, p in events if name == "flow.stalled"]
     stalls = [p for p in stalls if p["rule"] == stall_watch.RED_NOT_HANDED_BACK]
     assert [p["subject"] for p in stalls] == ["PR #3494"]
+
+
+_HELD_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_held_for_the_operator.jsonl"
+_HELD_EVENTS: list[dict[str, Any]] = [json.loads(line) for line in _HELD_TRACE.read_text().splitlines()]
+_HELD_STALL = _HELD_EVENTS[-1]
+
+
+def _replayed_operator_hold(labels: list[object]) -> list[dict[str, object]]:
+    """The stall watch at each recorded merge pass and the stall's own time, PR #3631 red throughout."""
+    snapshot = {
+        "number": "3631",
+        "branch": "devorg/3431-a-pull-request-that-adds-a",
+        "checks": "FAILURE",
+        "head_sha": "held-head",
+        "labels": labels,
+    }
+    events: list[dict[str, object]] = []
+    red_since = datetime.fromisoformat(_HELD_STALL["occurred_at"]) - timedelta(seconds=1205)
+    reason = str(_HELD_STALL["payload"]["reason"])
+    for event in [{"occurred_at": red_since.isoformat()}, *_HELD_EVENTS]:
+        now = datetime.fromisoformat(event["occurred_at"])
+        stall_watch.watch_pass([snapshot], reason, lambda _name, payload: events.append(payload), now)
+    return [p for p in events if p.get("rule") == stall_watch.RED_NOT_HANDED_BACK]
+
+
+def test_the_replayed_trace_leaves_pr_3631_to_the_operator() -> None:
+    """AC1: PR #3631 is red but held back with needs:human, so red-not-handed-back never stalls for it."""
+    assert (_HELD_STALL["payload"]["rule"], _HELD_STALL["payload"]["subject"]) == (
+        "red-not-handed-back",
+        "PR #3631",
+    )
+    assert _replayed_operator_hold([{"name": "needs:human"}]) == []
+
+
+def test_without_the_operators_hold_pr_3631_still_stalls() -> None:
+    """The replay can fail: the same red PR with no hold is named after its 20 minutes, as recorded."""
+    stalls = _replayed_operator_hold([])
+    assert [(p["rule"], p["subject"]) for p in stalls] == [("red-not-handed-back", "PR #3631")]

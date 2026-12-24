@@ -365,9 +365,13 @@ def _pr_verdicts(snapshot: Mapping[str, object]) -> list[Broken]:
 
 
 def _sent_to_engine(snapshot: Mapping[str, object]) -> bool:
-    """Whether the PR's red head already went back to its engine, which waits for a lane (issue #3450)."""
+    """Whether the PR's red head already went back to its engine, which waits for a lane (issue #3450).
+
+    A red PR the operator holds back waits for that person instead (issue #3647).
+    """
     number = str(snapshot.get("number") or snapshot.get("pr") or "")
-    return red_pr_sweep.handed_back(number, str(snapshot.get("head_sha") or ""))
+    handed = red_pr_sweep.handed_back(number, str(snapshot.get("head_sha") or ""))
+    return handed or red_pr_sweep.waits_for_operator(snapshot)
 
 
 def _rule_blocked_behind(facts: PassFacts) -> list[Broken]:
