@@ -21,8 +21,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `model_calls.py`: finds the attempts that a failed model call ended.
 - `merge_findings.py`: turns the merge pass's stalls into findings with their age.
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
-- `response.py`: files a lesson issue per kind of finding, comments on the open
-  one, or starts an investigation when the fall is not explained.
+- `response.py`: files or comments on a lesson per finding, or starts an investigation.
 - `idle_lesson.py`: one lesson issue per idle spell no relief rule explained.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
@@ -31,6 +30,7 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issue #3638).
 - `lift_held_split.py`: lifts that hold once the issue's body is rewritten (issue #3688).
+- `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
 - `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
