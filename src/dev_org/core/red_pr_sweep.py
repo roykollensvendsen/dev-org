@@ -26,6 +26,10 @@ On 22 December PR #3067 sat red for 20 minutes while every lane was busy: the
 rerun that starts a hand-back was asked for only when a lane came free (issue
 #3078). The caller therefore also names each pull request the watch has just
 seen red, and the sweep asks for that first rerun itself.
+
+On 24 December PR #3616 stayed red and ready for 34 minutes (issue #3676).
+The sweep now remembers when it first saw each pull request red, looks again
+once that passes the limit, and turns one still red into a draft.
 """
 
 from __future__ import annotations
@@ -48,6 +52,12 @@ SWEEP_FAILED_EVENT = "ci.red_sweep_failed"
 #: The event the sweep writes for a red pull request whose failures were all main's.
 FROM_MAIN_EVENT = "ci.red_from_main"
 PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
+#: The event the sweep writes for a pull request it drafted, red past the limit (issue #3676).
+DRAFTED_EVENT = "ci.red_drafted"
+
+#: How long a pull request may stay red before the sweep drafts it, the flow diagnosis's own
+#: limit in ``core.stall.merge_side``; kept here because the stall package imports this module.
+RED_LIMIT_S = 30 * 60
 
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
@@ -84,7 +94,13 @@ class RedPrSweep:
     rerun: Callable[[str], object] | None = None
     #: Answers the stalls to look at early, each with its ``rule`` and ``subject`` (issue #2645).
     stalls: Callable[[], Iterable[Mapping[str, object]]] | None = None
+    #: Turns a pull request still red past ``limit_s`` into a draft, given its number (issue #3676).
+    draft: Callable[[str], None] | None = None
+    limit_s: float = RED_LIMIT_S
     _last: float | None = field(default=None, init=False)
+    #: When the sweep first saw each pull request red, and which ones it drafted.
+    _red_since: dict[str, float] = field(default_factory=dict, init=False)
+    _drafted: set[str] = field(default_factory=set, init=False)
     #: The red stalls the last call saw, by rule and subject, so each causes a single early look.
     _seen: frozenset[tuple[str, str]] = field(default=frozenset(), init=False)
 
@@ -92,7 +108,7 @@ class RedPrSweep:
         """Hold each red pull request not held yet; answer the ones held now."""
         now = self.clock()
         stalled = self._newly_stalled()
-        if self._last is not None and now - self._last < self.every_s and not stalled:
+        if not self._due(now, stalled):
             return []
         self._last = now
         held_now: list[tuple[str, str]] = []
@@ -112,8 +128,37 @@ class RedPrSweep:
             self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
             held_now.append((str(issue), str(pr)))
             self._note(str(pr), asked=self._ask_rerun(str(issue), str(pr)), otherwise=WAITING_RERUN)
+        self._draft_overdue([str(pr) for _issue, pr in red], now)
         self._release_partials()
         return held_now
+
+    def _due(self, now: float, stalled: frozenset[str]) -> bool:
+        """Whether to look now: first call, the hour is up, a new stall, or a red PR passed the limit."""
+        if self._last is None or now - self._last >= self.every_s or stalled:
+            return True
+        return self.draft is not None and any(
+            now - since >= self.limit_s for pr, since in self._red_since.items() if pr not in self._drafted
+        )
+
+    def _draft_overdue(self, red: list[str], now: float) -> None:
+        """Draft each PR still red past the limit since the sweep first saw it red (issue #3676).
+
+        A PR no longer red is forgotten, so a later red head starts its own clock.
+        """
+        self._red_since = {pr: self._red_since.get(pr, now) for pr in red}
+        self._drafted &= set(red)
+        if self.draft is None:
+            return
+        for pr, since in self._red_since.items():
+            if pr in self._drafted or now - since < self.limit_s:
+                continue
+            try:
+                self.draft(pr)
+            except (RuntimeError, OSError) as error:
+                self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
+                continue
+            self._drafted.add(pr)
+            self.emit(DRAFTED_EVENT, {"pr": pr, "red_s": int(now - since)})
 
     def _note(self, pr: str, *, asked: bool, otherwise: str) -> None:
         """Note what the merge pass says about a red PR; a hand-back stays noted unless a rerun was asked.
@@ -261,6 +306,7 @@ def left_reason(pr: str, register: WaitingDrafts = WAITING) -> str:
 
 
 __all__ = [
+    "DRAFTED_EVENT",
     "FAILED_AGAIN",
     "FROM_MAIN_EVENT",
     "HANDED_BACK",
