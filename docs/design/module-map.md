@@ -649,6 +649,7 @@ dev_org.mcp
 dev_org.policy
   -> dev_org.state.models [module]
 dev_org.providers
+  -> dev_org.core.machines_door [module]
   -> dev_org.state.operation_journal [module]
 dev_org.rest
   -> dev_org.core.comm [module]

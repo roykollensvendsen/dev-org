@@ -17,8 +17,8 @@ instead of passing silently:
    there, so modules stay loosely coupled (ADR-DEV-036, issue #1028), and
    imports from a module that provides contracts only the names that carry
    them (MOD-R9, issue #1462).
-5. The core never imports the rented-machine vendors (providers/) or the
-   container runtime (runtime/), and a provider adapter never imports
+5. The core and the commands never import the rented-machine vendors (providers/)
+   or the container runtime (runtime/), and a provider adapter never imports
    agents/ or gateway/ (issue #346).
 6. Chain, subnet and wallet words stay inside providers/, so vendor
    details cannot leak into the rest of the code (issue #346).
@@ -511,10 +511,9 @@ def test_a_use_of_a_contract_version_nobody_provides_is_reported(tmp_path: pathl
 
 
 #: Which packages each layer may never import (rule 5, issue #346).
-FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
-    "core": ("dev_org.providers", "dev_org.runtime"),
-    "providers": ("dev_org.agents", "dev_org.gateway"),
-}
+ENGINES_AND_BOARDS = ("dev_org.agents", "dev_org.gateway")
+MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
+FORBIDDEN_IMPORTS = {"core": MACHINES, "commands": MACHINES, "providers": ENGINES_AND_BOARDS}
 
 
 #: The core modules the runtime may read: the places values in core-common (issue #3473).
@@ -539,10 +538,10 @@ def forbidden_imports(folder: pathlib.Path, forbidden: tuple[str, ...]) -> list[
     ]
 
 
-def test_the_core_never_imports_providers_or_runtime() -> None:
-    """Choosing a rented machine or a container runtime is the caller's job."""
-    offenders = forbidden_imports(CORE, FORBIDDEN_IMPORTS["core"])
-    assert not offenders, "core/ must not import providers/ or runtime/: " + ", ".join(offenders)
+def test_the_core_and_the_commands_never_import_the_machines_layer() -> None:
+    """Commands ask core/machines_door.py; machines_choice.py picks the adapter (issue #3502)."""
+    offenders = forbidden_imports(CORE, MACHINES) + forbidden_imports(SRC / "commands", MACHINES)
+    assert not offenders, "ask core/machines_door.py instead: " + ", ".join(offenders)
 
 
 def test_the_runtime_reads_its_places_without_importing_the_core() -> None:

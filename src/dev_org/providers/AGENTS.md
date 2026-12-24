@@ -25,7 +25,7 @@ is `src/dev_org/agents/trajrl_adapter.py`, not a file here.
 
 **Real rules and checks that contact no vendor themselves:**
 - `spend.py`: `SpendGuard`, the daily spending cap.
-- `job_request.py`: `JobRequest`, what one job runs, where and how long.
+- `job_request.py`: only passes on `JobRequest` from `core/machines_door.py`.
 - `contracts.py`: the profiles, reports and protocols the backends share.
 - `trajrl/pinned.py`: `admit` refuses a changed vendor program, an expired
   sign-in or a machine with no measured launch policy.
@@ -52,7 +52,7 @@ is `src/dev_org/agents/trajrl_adapter.py`, not a file here.
 
 ## What it may use
 
-Only `uses` in `module.toml`: the operations journal. Never `agents/` or `gateway/`.
+Only `uses` in `module.toml`: the journal and the core's job values. Never `agents/` or `gateway/`.
 
 ## Skills it loads
 
