@@ -15,9 +15,9 @@ from typing import Any
 
 from textual.widgets import DataTable, Static
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import sections
 from dev_org.tui.sections import MachinesScreen
+from dev_org.tui.tests.complexity_door import complexity
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import Hub, Machine, Session, World
 

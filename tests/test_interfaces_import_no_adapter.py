@@ -109,19 +109,9 @@ def test_the_list_of_commands_importing_an_adapter_only_shrinks() -> None:
     assert not left, f"These command files no longer import an adapter; take them off the list: {left}"
 
 
-# Tests of the terminal view that still import an adapter (issue #3694); issue
-# #3693 moves them to ``tui/tests/complexity_door.py``, and the list only shrinks.
-VIEW_TESTS_IMPORTING_AN_ADAPTER = frozenset(
-    {
-        "test_held_line_steps.py",
-        "test_issue_page_steps.py",
-        "test_machines_screen_steps.py",
-        "test_move_dialog_steps.py",
-        "test_overview_keybar_steps.py",
-        "test_real_world_running.py",
-        "test_real_world_steps.py",
-    }
-)
+# Tests of the terminal view that still import an adapter; issue #3693 moved the
+# last ones to ``tui/tests/complexity_door.py``, and the list stays empty.
+VIEW_TESTS_IMPORTING_AN_ADAPTER: frozenset[str] = frozenset()
 
 
 def view_tests_importing_an_adapter(root: pathlib.Path = PACKAGE) -> set[str]:

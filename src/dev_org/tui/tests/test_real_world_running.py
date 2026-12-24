@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import real_world
+from dev_org.tui.tests.complexity_door import complexity
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
