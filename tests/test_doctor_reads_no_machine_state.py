@@ -24,6 +24,7 @@ from dev_org import cli
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands import lessons as lessons_module
 from dev_org.commands.doctor import checks as checks_module
+from dev_org.core import delivery as delivery_package
 
 if TYPE_CHECKING:
     import pathlib
@@ -63,7 +64,7 @@ def test_doctor_reads_no_machine_state(
 
 def _make_machine_untidy(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) -> None:
     """A machine whose disk is over 80 % full, with a marked process in a delivery folder."""
-    monkeypatch.setattr(checks_module.delivery_core, "directory_usage", lambda _path: (100, 5))
+    monkeypatch.setattr(delivery_package, "directory_usage", lambda _path: (100, 5))
     monkeypatch.setattr(checks_module, "_ended_delivery_folders", lambda: [folder])
     stray = SimpleNamespace(pid=4242, owner="", command="uv run dev-org check")
     monkeypatch.setattr(checks_module.proc, "processes_with_cwd", lambda _folder: [stray])

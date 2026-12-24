@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from dev_org import service
 from dev_org.cli_shell import failed
 from dev_org.commands.check_speed import left_out_note, speed_selection
-from dev_org.core.delivery.generators import GENERATORS
+from dev_org.core.delivery_door import GENERATORS
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.state import forms, trace_file
 

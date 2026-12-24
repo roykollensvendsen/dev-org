@@ -17,7 +17,7 @@ import shutil
 import subprocess
 
 from dev_org import checkout_staleness, hub_facts, loop_control, profile, service
-from dev_org.core import delivery as delivery_core
+from dev_org.core import delivery_door as delivery_core
 from dev_org.core import hub_checks, keep, machine_door
 from dev_org.core import processes as proc
 from dev_org.core import tmux as tmux_core
