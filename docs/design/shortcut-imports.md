@@ -116,15 +116,16 @@ The idle lane's refill and the backlog groomer are built in the commands.
 
 ### 6. Quality measure
 
-The quality command picks the language adapters itself.
+The quality command picked the language adapters itself. Its door is now
+`src/dev_org/quality_reading.py` (issue #3600).
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/quality.py` | 25 | agents.quality_python_jobs | agents |
-| `src/dev_org/commands/quality.py` | 25 | agents.quality_rust_coverage | agents |
-| `src/dev_org/commands/quality.py` | 26 | agents.quality_python.PythonAdapter | agents |
-| `src/dev_org/commands/quality.py` | 27 | agents.quality_rust.RustAdapter | agents |
-| `src/dev_org/commands/quality.py` | 27 | agents.quality_rust.source_dir | agents |
+| `src/dev_org/commands/quality.py` | 25 | agents.quality_python_jobs | agents (done, issue #3600) |
+| `src/dev_org/commands/quality.py` | 25 | agents.quality_rust_coverage | agents (done, issue #3600) |
+| `src/dev_org/commands/quality.py` | 26 | agents.quality_python.PythonAdapter | agents (done, issue #3600) |
+| `src/dev_org/commands/quality.py` | 27 | agents.quality_rust.RustAdapter | agents (done, issue #3600) |
+| `src/dev_org/commands/quality.py` | 27 | agents.quality_rust.source_dir | agents (done, issue #3600) |
 
 ### 7. Machine places and nodes
 
@@ -175,7 +176,7 @@ rows and is one pull request.
 | 3 | Idle refill and grooming | `src/dev_org/loop_wiring/` (exists; the refill wiring moves in as a new `dev_org.loop_wiring.refill`) | `src/dev_org/commands/refill_wiring.py`, then `src/dev_org/commands/work.py` (line 23) | 6 |
 | 4 | Merge and the CI hand-back | `src/dev_org/loop_wiring/merge_gateway.py` (exists; already builds the merge commands' GitHub gateway) | `src/dev_org/commands/merge_step_wiring.py`, then `src/dev_org/commands/work.py` (lines 72 and 80) | 15 |
 | 5 | Board choice and board reads | **new** `dev_org.board_choice` | `src/dev_org/commands/approve.py`, `src/dev_org/commands/evidence_split.py`, `src/dev_org/commands/iteration.py`, `src/dev_org/commands/work.py` (line 71), then `src/dev_org/commands/audit.py`, `src/dev_org/commands/stop_issue.py`, `src/dev_org/commands/status/show_object.py`, then `src/dev_org/commands/ready_check.py`, `src/dev_org/commands/scenario.py`, `src/dev_org/commands/scenario_run.py` | 17 |
-| 6 | Quality measure | **new** `dev_org.quality_reading` | `src/dev_org/commands/quality.py` | 5 |
+| 6 | Quality measure | `src/dev_org/quality_reading.py` (done, issue #3600) | `src/dev_org/commands/quality.py` | 5 |
 | 7 | Machine places and nodes | **new** `dev_org.place_facts` | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
 | 8 | Rented rooms | `src/dev_org/attempts/sandbox_job.py` (done, issue #3558) | `src/dev_org/commands/sandbox.py` | 8 |
 
