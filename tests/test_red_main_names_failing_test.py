@@ -129,19 +129,19 @@ def test_a_failed_log_read_keeps_main_held_and_is_tried_again() -> None:
     host.jobs_fail = True
     step, events = _look(host)
     assert events[0][1]["failing_tests"] == ["checks"]
-    assert NOTHING not in host.filed[0]["body"]  # without a test name nothing is known
+    assert NOTHING in host.filed[0]["body"]  # without a test name no merge is pointed to (issue #3640)
     host.jobs_fail = False
     step.look()
     assert events[-1][1]["failing_tests"] == [FAIL]
 
 
 @pytest.mark.parametrize(
-    ("failing", "outcome"), [((FAIL,), Wait), (("checks",), RevertMerge), ((FAIL, "checks"), RevertMerge)]
+    ("failing", "outcome"), [((FAIL,), Wait), (("checks",), Wait), ((FAIL, "checks"), Wait)]
 )
 def test_after_an_hour_only_known_untouched_tests_stop_the_revert(
     failing: tuple[str, ...], outcome: type
 ) -> None:
-    """AC2: the watch keeps to what its issue says, and still reverts when no test is known."""
+    """AC2: the watch keeps to what its issue says, and reverts nothing no test points to (issue #3640)."""
     red = MainRun("r" * 40, T0, green=False, failing_tests=failing)
     merge = Merge(7, "c" * 40, T0, "docs", ("docs/a.md",))
     action = decide([red], [merge], T0 + dt.timedelta(hours=2), issue_open=True)
