@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_board_loop import issue as board_issue
 
-from dev_org.agents import ssh_node
-from dev_org.agents.ssh_lanes import NodeLanes
-from dev_org.agents.ssh_node import SshNode, SshNodeError
+from dev_org.agents.ssh import ssh_node
+from dev_org.agents.ssh.ssh_lanes import NodeLanes
+from dev_org.agents.ssh.ssh_node import SshNode, SshNodeError
 from dev_org.commands import node_work_wiring
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.delivery.messages import delivery_trailers, node_trailers
