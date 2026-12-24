@@ -6,6 +6,9 @@ issues waited for a split, so the pick skipped both for eleven hours (issue
 waited a whole idle spell, the loop sees it without the split, the next free
 lane reworks the open pull request, and the split waits until after it. The
 board itself is not changed, and :meth:`ReworkRelief.undo` takes a release back.
+When a released rework's attempt ends without a ready pull request,
+:meth:`ReworkRelief.ended` undoes it and writes one ``flow.relief_undone``
+(issue #3679), so the split holds the issue again for the rest of the spell.
 An issue held for any other reason, a ``needs:human`` label or a check the
 send-back still waits on, is left alone and writes nothing.
 """
@@ -33,6 +36,8 @@ LIFTED = "it must be split first"
 #: How long a sent-back issue waits on a split before the watch counts it an idle spell.
 IDLE_AFTER = timedelta(minutes=15)
 #: The withheld reason of a send-back released before and still waiting for a push.
+#: The fields every ``flow.relief_undone`` carries: the issue, the rule, its pull request, the attempt's end.
+UNDONE_FIELDS = ("rule", "issue", "pr", "end")
 _AWAITS_PUSH = re.compile(r"PR #(\d+)'s review was already sent back")
 
 
@@ -50,6 +55,26 @@ def sent_back_prs(retry: object) -> dict[str, int]:
         if pr.isdigit():
             found[key] = int(pr)
     return found
+
+
+def _ready_pr(result: object) -> bool:
+    """Whether an attempt's result is a pull request opened ready, not as a draft."""
+    return isinstance(result, dict) and result.get("pr") is not None and not result.get("draft")
+
+
+def attempt_end(result: object) -> str:
+    """The attempt's end in words: its outcome, ``draft`` without one, or ``failed`` without a result."""
+    if not isinstance(result, dict):
+        return "failed"
+    return str(result.get("outcome") or "draft")
+
+
+def check_undone(payload: Mapping[str, object]) -> None:
+    """Refuse a ``flow.relief_undone`` payload without one of its fields."""
+    missing = [name for name in UNDONE_FIELDS if name not in payload]
+    if missing:
+        message = f"flow.relief_undone payload is missing field(s): {', '.join(missing)}"
+        raise ValueError(message)
 
 
 def held_only_by_split(issue: BoardIssue, issues: list[BoardIssue]) -> bool:
@@ -103,11 +128,20 @@ class ReworkRelief:
         self.since.pop(external_id, None)
         self.undone.add(external_id)
 
+    def ended(self, external_id: str, result: object, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Take back a released rework whose attempt ended without a ready pull request (issue #3679)."""
+        if external_id not in self.relieved or _ready_pr(result):
+            return
+        self.undo(external_id)
+        pr = result.get("pr") if isinstance(result, dict) else None
+        emit("flow.relief_undone", {"rule": RULE, "issue": external_id, "pr": pr, "end": attempt_end(result)})
+
     def _forget_all_but(self, waiting: set[str]) -> None:
-        """Drop what the relief remembers of an issue no longer held only by its split."""
+        """Drop what the relief remembers of an issue no longer held only by its split; its spell is over."""
         for key in set(self.since) - waiting:
             self.since.pop(key)
             self.relieved.discard(key)
+        self.undone &= waiting
 
     def _released(
         self, issue: BoardIssue, prs: Mapping[str, int], emit: Callable[[str, dict[str, object]], None]
@@ -136,4 +170,14 @@ class ReworkRelief:
         )
 
 
-__all__ = ["IDLE_AFTER", "LIFTED", "RULE", "ReworkRelief", "held_only_by_split", "sent_back_prs"]
+__all__ = [
+    "IDLE_AFTER",
+    "LIFTED",
+    "RULE",
+    "UNDONE_FIELDS",
+    "ReworkRelief",
+    "attempt_end",
+    "check_undone",
+    "held_only_by_split",
+    "sent_back_prs",
+]
