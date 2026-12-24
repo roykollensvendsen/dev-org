@@ -561,7 +561,8 @@ def _rule_finding(
     """The merge-side finding for one stall rule; skipped-again also names why each PR was passed over."""
     subjects = tuple(sorted(stalled_minutes))
     evidence: dict[str, object] = {"rule": rule, "stalled_minutes": dict(sorted(stalled_minutes.items()))}
-    summary = f"{', '.join(subjects)} stalled on {rule.replace('-', ' ')}"
+    aged = ", ".join(f"{s} ({stalled_minutes[s]} min)" for s in subjects)  # each one's age (issue #3608)
+    summary = f"{aged} stalled on {rule.replace('-', ' ')}"
     if rule == SKIPPED_AGAIN and skipped:
         evidence["reasons"] = {pr: why for pr, (why, _lost) in skipped.items()}
         summary += ": " + "; ".join(f'{pr} "{why}"' for pr, (why, _lost) in skipped.items())
