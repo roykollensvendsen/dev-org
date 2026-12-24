@@ -13,6 +13,7 @@
 [module]
 name = "dev_org.loop_wiring"
 uses = [
+    "dev_org.core.backlog_groom",
     "dev_org.core.board",
     "dev_org.core.ci_handback",
     "dev_org.core.ci_hold",

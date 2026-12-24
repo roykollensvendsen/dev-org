@@ -14,16 +14,21 @@ This seam hands the proposer the core's steps (ADR-DEV-012):
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.backlog_groom import groom_needs
+from dev_org.core.flow.hold_failing_split import HOLD_EVENTS, HOLD_LABEL, HoldFailingSplit
+from dev_org.core.flow.rate import read_flow_records
 from dev_org.core.released_split import with_saved_tag
 from dev_org.core.split.fit import fit_engine_split
 from dev_org.core.split.proposal import SplitError, newest_proposal
 from dev_org.core.split.render import render_proposal_comment
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
+    from pathlib import Path
 
+    from dev_org.core.board import BoardIssue
     from dev_org.core.split.proposal import SplitProposal
 
 FIRST_PARAGRAPH = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."
@@ -64,3 +69,40 @@ def render_split(proposal: SplitProposal, *, tag: str = "") -> str:
 
 #: The steps every caller that builds a groom proposer hands it.
 SPLIT_STEPS = CoreSplitSteps()
+
+
+class HoldBoard(Protocol):
+    """The board surface holding an issue needs: one label and one comment (issue #3638)."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+
+def split_hold_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], HoldBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> HoldFailingSplit:
+    """The flow watch's hold of a failing split, on the trace, the board and the issues it reads.
+
+    The issues waiting for the groomer are the ones ``groom_needs`` would offer
+    an idle lane; the hold is ``needs:human`` with the comment.
+    """
+
+    def waiting() -> list[str]:
+        return [need.issue.external_id for need in groom_needs(issues())]
+
+    def hold(external_id: str, comment: str) -> None:
+        opened = board()
+        opened.add_issue_comment(external_id, comment)
+        opened.add_issue_label(external_id, HOLD_LABEL)
+
+    return HoldFailingSplit(
+        read=lambda: read_flow_records(trace, HOLD_EVENTS), waiting=waiting, hold=hold, emit=emit
+    )
