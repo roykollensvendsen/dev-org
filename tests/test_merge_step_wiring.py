@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import pathlib
 from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from dev_org import loop_control, quality_refresh
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import merge_step_wiring, workspace_round
 from dev_org.core import hub_checks, ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.quality import measure
+from dev_org.core.quality import profile as quality_profile
 from dev_org.core.ready_on_ci import WaitingDraft
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.loop_wiring import merge_pass
+from dev_org.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,7 +58,7 @@ def ran(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """The parts that ran, each one a stand-in; the code that orders them is the real one."""
     names: list[str] = []
     sweep, adopt, look, merge, clean, _ = _IN_ORDER
-    monkeypatch.setattr(merge_step_wiring, "loop_red_sweep", lambda _board, _emit: _noting(names, sweep))
+    monkeypatch.setattr(loop_merge_step, "loop_red_sweep", lambda _board, _emit: _noting(names, sweep))
     monkeypatch.setattr(stranded_drafts, "adopt_orphans", _noting(names, adopt))
     monkeypatch.setattr(ready_on_ci_round.WAITING, "all", lambda: ["a waiting draft"])
     monkeypatch.setattr(ready_on_ci_round, "look_round", _noting(names, look))
@@ -200,3 +206,31 @@ def test_a_loop_started_while_stopped_picks_nothing_until_start(monkeypatch: pyt
     assert [kind for kind, _ in events] == ["loop.held_stopped"]
     _start(monkeypatch)
     assert fetch() == [issue]
+
+
+def test_the_merge_step_wiring_imports_no_gateway() -> None:
+    """The command's file leaves every GitHub part to the loop wiring (issue #3529)."""
+    tree = ast.parse(pathlib.Path(merge_step_wiring.__file__).read_text())
+    imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    assert imported
+    assert not [name for name in imported if name.startswith("dev_org.gateway")]
+    assert merge_step_wiring.branch_update_on is loop_merge_step.branch_update_on
+
+
+def test_the_quality_measure_counts_no_shortcut_in_the_merge_step_wiring(tmp_path: Path) -> None:
+    """The measure finds no shortcut line in the file, and still finds one in a file that keeps it."""
+    source = pathlib.Path(merge_step_wiring.__file__)
+    root = tmp_path / "dev_org"
+    (root / "commands").mkdir(parents=True)
+    (root / "gateway").mkdir()
+    for name in ("__init__.py", "commands/__init__.py", "gateway/__init__.py", "gateway/service.py"):
+        (root / name).write_text("")
+    (root / "commands" / source.name).write_text(source.read_text())
+    (root / "commands" / "old_wiring.py").write_text("from dev_org.gateway.service import GatewayService\n")
+    profile = quality_profile.load(source.parents[3])
+    modules = {
+        m["module"]: m
+        for m in measure.measure(root, None, adapter=PythonAdapter(), profile=profile)["modules"]
+    }
+    assert modules["commands.merge_step_wiring"]["shortcut_lines"] == []
+    assert modules["commands.old_wiring"]["shortcut_lines"]

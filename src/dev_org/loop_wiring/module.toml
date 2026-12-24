@@ -5,7 +5,8 @@
 # (issue #2095), and the facts the stall watch reads (issue #2677, which needs the
 # label names from dev_org.core.labels), with the running attempts it is handed from
 # the loop's trace (issue #2682) and dev_org.core.processes to end an attempt whose
-# issue has closed (issue #2760); the escalation rules stay in core/escalation.py.
+# issue has closed (issue #2760), and the merge step with its timer (issue #3529);
+# the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
 
@@ -13,24 +14,34 @@
 name = "dev_org.loop_wiring"
 uses = [
     "dev_org.core.board",
+    "dev_org.core.ci_handback",
     "dev_org.core.ci_hold",
+    "dev_org.core.ci_rerun_skip",
+    "dev_org.core.delivery:delivery-claim@1",
     "dev_org.core.escalation",
     "dev_org.core.labels",
     "dev_org.core.merge",
+    "dev_org.core.merge_timer",
     "dev_org.core.pr_risk",
     "dev_org.core.processes",
     "dev_org.core.protected_paths",
+    "dev_org.core.quality",
+    "dev_org.core.ready_on_ci_round",
     "dev_org.core.reconcile",
+    "dev_org.core.red_pr_sweep",
     "dev_org.core.released_split",
     "dev_org.core.review_facts",
     "dev_org.core.spec_label",
     "dev_org.core.split",
     "dev_org.core.stale_review",
     "dev_org.core.stall",
+    "dev_org.core.stranded_drafts",
     "dev_org.core.tmux",
+    "dev_org.core.waiting_conflicts",
     "dev_org.core.workspace",
     "dev_org.follow.trace",
     "dev_org.gateway.github",
+    "dev_org.gateway:merge-step@1",
     "dev_org.hub_repo",
     "dev_org.loop_control",
     "dev_org.reconcilers",
