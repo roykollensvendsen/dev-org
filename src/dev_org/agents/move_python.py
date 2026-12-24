@@ -12,6 +12,7 @@ import importlib
 import re
 from typing import TYPE_CHECKING
 
+from dev_org.agents import move_python_typing
 from dev_org.core.adapter_contracts.move import MISSING, MOVED, NO_MOVER, MoveResult
 
 if TYPE_CHECKING:
@@ -45,7 +46,9 @@ class PythonMover:
             move_module = importlib.import_module("rope.refactor.move")
         except ImportError:
             return MoveResult(NO_MOVER, reason="rope is not installed: install dev-org with the move extra")
-        (root / target).touch(exist_ok=True)
+        target_file = root / target
+        target_file.touch(exist_ok=True)
+        held = move_python_typing.bound_names(target_file.read_text(encoding="utf-8"))
         project = project_module.Project(str(root), ropefolder=None)
         try:
             mover = move_module.create_move(project, project.get_resource(source), offset)
@@ -54,4 +57,7 @@ class PythonMover:
             project.do(changes)
         finally:
             project.close()
+        moved = target_file.read_text(encoding="utf-8")
+        kept = move_python_typing.restore(moved, move_python_typing.type_only_imports(text), held)
+        target_file.write_text(kept, encoding="utf-8")
         return MoveResult(MOVED, changed)
