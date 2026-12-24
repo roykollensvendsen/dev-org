@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.gateway.pr_shots_text import BRANCH, Comparison, comment_body, missing_body
+from dev_org.gateway.pr_shots.text import BRANCH, Comparison, comment_body, missing_body
 
 #: A pull request that changes a file under this folder gets pictures.
 VIEW_FOLDER = "src/dev_org/tui/"

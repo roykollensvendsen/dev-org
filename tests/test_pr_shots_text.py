@@ -5,7 +5,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.gateway import pr_shots, pr_shots_text
+from dev_org.gateway import pr_shots
+from dev_org.gateway.pr_shots import text as pr_shots_text
 
 HEAD = "0123456789abcdef" + "0" * 24
 WORDING = {"raw_url", "comment_body", "missing_body", "missing_piece"}
