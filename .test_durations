@@ -1,4 +1,8 @@
 {
+    "src/dev_org/tui/tests/test_complexity_door.py::test_the_helper_counts_as_dev_org_quality_counts": 0.0010405969806015491,
+    "src/dev_org/tui/tests/test_complexity_door.py::test_the_helper_gives_the_python_adapter": 0.0008647548966109753,
+    "src/dev_org/tui/tests/test_complexity_door.py::test_the_helper_imports_no_agents_module": 0.0011298186145722866,
+    "src/dev_org/tui/tests/test_complexity_door.py::test_the_seven_moved_view_tests_measure_through_the_helper": 0.06173988711088896,
     "src/dev_org/tui/tests/test_cursor_keeps_colours.py::test_a_red_cell_stays_red_under_the_row_cursor": 0.319446322042495,
     "src/dev_org/tui/tests/test_cursor_keeps_colours.py::test_the_cursor_row_still_has_its_own_background": 0.44696852657943964,
     "src/dev_org/tui/tests/test_cursor_keeps_colours.py::test_the_now_and_board_tables_of_the_view_keep_cell_colours": 1.3487166231498122,
