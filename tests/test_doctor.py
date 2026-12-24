@@ -6,6 +6,7 @@ and prints nothing; the report renders the rows it is given.
 
 from __future__ import annotations
 
+import argparse
 import ast
 import pathlib
 import subprocess
@@ -14,13 +15,17 @@ from datetime import UTC, datetime
 import pytest
 
 import dev_org
-from dev_org import checkout_staleness, service
+from dev_org import checkout_staleness, cli_view, service
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import doctor as doctor_cmd
+from dev_org.commands import lessons
 from dev_org.commands.doctor import checks, report
 from dev_org.commands.doctor.checks import _check_engine, _check_log
 from dev_org.core import machine_door
 from dev_org.core import tmux as tmux_sessions
 from dev_org.core.quality import history as quality_history
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 
 #: The checks the doctor package makes itself, by the name it gives each.
 OWN_CHECKS = (
@@ -112,6 +117,15 @@ def test_no_file_of_the_doctor_imports_an_adapter_layer() -> None:
         assert reached == [], path.name
 
 
+def test_doctor_has_no_shortcut() -> None:
+    """The ``shortcut_lines`` of ``dev-org quality --json`` are empty for the doctor (issue #3791)."""
+    root = pathlib.Path(str(dev_org.__file__)).parent
+    doc = quality.measure(root, adapter=PythonAdapter(), profile=quality_profile.load(root.parents[1]))
+    doctor = [m for m in doc["modules"] if m["module"].startswith("commands.doctor")]
+    assert doctor, "the quality measure no longer sees the doctor"
+    assert [line for m in doctor for line in m["shortcut_lines"]] == []
+
+
 def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_path: pathlib.Path) -> None:
     """The ``whole_store`` list of ``dev-org quality --json``, over the doctor's files (issue #3467)."""
     root = pathlib.Path(str(dev_org.__file__)).parent
@@ -171,3 +185,62 @@ def test_the_doctor_prints_the_same_engine_report_through_a_stub_machine(
     assert stub == local
     found = "1.4.0" if version else "opencode is not installed"
     assert any(line.split()[:1] == ["engine"] and found in line for line in stub)
+
+
+def _fake_machine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A machine where every check but the engine is fixed, and the engine is looked up for real."""
+
+    def rows() -> list[checks.Row]:
+        fixed = [checks.Row(name=name, state="ok", found="fine") for name in checks.CHECK_NAMES]
+        return [_check_engine() if row.name == "engine" else row for row in fixed]
+
+    monkeypatch.setattr(cli_view, "clock", lambda _now: "09:00")
+    monkeypatch.setattr(cli_view, "zone_name", lambda _now: "UTC")
+    monkeypatch.setattr(doctor_cmd, "_now", lambda: datetime(2026, 12, 24, 9, 0, tzinfo=UTC))
+    monkeypatch.setattr(doctor_cmd, "_rows", rows)
+    for note in ("_check_scratch_disk", "_kept_note", "_leftover_process_note"):
+        monkeypatch.setattr(doctor_cmd, note, lambda: None)
+    monkeypatch.setattr(lessons, "doctor_note", lambda *_a: None)
+    monkeypatch.setattr(doctor_cmd, "generation_report", lambda: (["generation 7 in place"], 0))
+    monkeypatch.setattr(doctor_cmd, "_loop_running", lambda: False)
+
+
+#: What ``dev-org doctor`` printed on the faked machine before the doctor stopped taking shortcuts.
+DOCTOR_REPORT = """\
+1 of 14 missing: engine, 1 note
+roykollensvendsen/dev-org, checked 09:00 UTC
+
+  program     ok       fine
+  folders     ok       fine
+  git         ok       fine
+  identity    ok       fine
+  github      ok       fine
+  main        ok       fine
+  clone       ok       fine
+  model       ok       fine
+  checks      ok       fine
+  log         ok       fine
+  tmux        ok       fine
+  loop        ok       fine
+  leftovers   ok       fine
+  isolation   note     the engine runs as your user, with no container.
+                       This is an accepted risk for this generation.
+  engine      MISSING  opencode is not installed
+                       install the opencode engine
+
+generation 7 in place
+
+start the loop with:
+  dev-org start
+"""
+
+
+@pytest.mark.usefixtures("offline")
+def test_doctor_report_is_unchanged(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The whole doctor report on a faked machine matches what it printed before (issue #3791)."""
+    _fake_machine(monkeypatch)
+    code = doctor_cmd.doctor(argparse.Namespace())
+    assert capsys.readouterr().out == DOCTOR_REPORT
+    assert code == 1
