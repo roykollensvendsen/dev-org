@@ -284,7 +284,7 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     class DummyAdapter:
         """The minimal delivery gateway surface the entry touches."""
 
-    monkeypatch.setattr(service, "GitHubAdapter", staticmethod(lambda **_: DummyAdapter()))
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", staticmethod(lambda **_: DummyAdapter()))
     monkeypatch.setattr(service, "_durable_operation_journal", staticmethod(OperationJournal))
 
     def make_engine(**kwargs: object) -> object:  # noqa: ARG001 - the engine is not exercised
