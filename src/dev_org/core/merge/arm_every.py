@@ -168,7 +168,8 @@ class ArmEvery:
         in_flight_reason = walk.waiting.reason if walk.waiting is not None else ""
         message = _pass_message(in_flight_reason, walk.armed, walk.passed_over, walk.refused)
         self.state.last_action = message
-        return replace(first_decision, action="arm", reason=message, pr=first.number)
+        armed = tuple(pr.number for pr, _ in walk.armed)
+        return replace(first_decision, action="arm", reason=message, pr=first.number, armed_prs=armed)
 
     def _none_armed(
         self,
