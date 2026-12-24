@@ -19,8 +19,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import gh_auth, service
 from dev_org.follow.trace import read_trace
-from dev_org.gateway.scenario_board import GhScenarioBoard
-from dev_org.gateway.scenario_watch import GhCaseWatch
+from dev_org.gateway.scenario.board import GhScenarioBoard
+from dev_org.gateway.scenario.watch import GhCaseWatch
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

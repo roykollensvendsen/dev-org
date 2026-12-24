@@ -11,7 +11,7 @@ from dev_org.core.adapter_contracts import scenario
 _TESTS = Path(__file__).resolve().parent
 _SRC = _TESTS.parent / "src" / "dev_org"
 _OLD = "dev_org.gateway.scenario_contract"
-_WATCH = _SRC / "gateway" / "scenario_watch.py"
+_WATCH = _SRC / "gateway" / "scenario" / "watch.py"
 _RUN = _SRC / "core" / "scenario_run.py"
 
 
