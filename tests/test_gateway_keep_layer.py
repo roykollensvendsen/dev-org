@@ -16,7 +16,7 @@ import pytest
 from dev_org.core import branches, keep
 
 _SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
-_GATEWAY_FILES = ("gateway/github_dir.py", "gateway/scenario_board.py")
+_GATEWAY_FILES = ("gateway/github_dir.py", "gateway/scenario/board.py")
 
 
 def _imported_modules(path: Path) -> set[str]:
