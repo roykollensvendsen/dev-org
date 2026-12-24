@@ -7,16 +7,19 @@ so ``commands/work.py`` hands the loop a finished step.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.flow.relief import RELIEF_EVENTS, TopBlockerRelief
+from dev_org.core.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from dev_org.core.board import BoardIssue
 
@@ -54,4 +57,32 @@ def split_lift_watch(
     )
 
 
-__all__ = ["rework_relief", "split_lift_watch"]
+class ReadyBoard(Protocol):
+    """The board surface marking a blocker ready needs: adding one label (issue #3775)."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+
+def top_blocker_relief(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], ReadyBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> TopBlockerRelief:
+    """The flow watch's relief that marks an idle spell's free top blocker ready, on the trace and board."""
+
+    def mark(external_id: str) -> None:
+        board().add_issue_label(external_id, READY_LABEL)
+
+    return TopBlockerRelief(
+        read=lambda: read_flow_records(trace, RELIEF_EVENTS),
+        issues=issues,
+        statuses=lambda: read_statuses(Path.cwd() / "decisions"),
+        mark=mark,
+        emit=emit,
+    )
+
+
+__all__ = ["rework_relief", "split_lift_watch", "top_blocker_relief"]
