@@ -9,6 +9,7 @@ using the same variable joins the two.
 from __future__ import annotations
 
 import ast
+import re
 from typing import TYPE_CHECKING
 
 from dev_org.core.adapter_contracts.language import Unit
@@ -72,16 +73,49 @@ def file_units(root: Path, paths: list[Path]) -> dict[str, list[Unit]]:
     return {str(p.relative_to(root)): units(ast.parse(p.read_text(encoding="utf-8"))) for p in paths}
 
 
+#: A line that opens the job sentence: the label ``Responsibility:`` itself, not a
+#: wrapped line that merely begins with the word (issue #3723).
+_LABEL = re.compile(r"responsibility\s*:", re.IGNORECASE)
+
+#: Where the first sentence ends: a full stop followed by a space or the end.
+_SENTENCE_END = re.compile(r"\.(\s|$)")
+
+
+def _paragraph(lines: list[str]) -> str:
+    """The lines up to the first blank line or heading, joined into one line."""
+    out = []
+    for line in lines:
+        if not line.strip() or line.startswith("#"):
+            break
+        out.append(line.strip())
+    return " ".join(out)
+
+
+def _first_sentence(text: str) -> str:
+    end = _SENTENCE_END.search(text)
+    return text[: end.start() + 1] if end else text
+
+
+def agents_responsibility(lines: list[str]) -> str:
+    """The first sentence after the ``Responsibility:`` label, read across wrapped lines."""
+    for i, line in enumerate(lines):
+        text = line.lstrip("#*- ")
+        label = _LABEL.match(text)
+        if label:
+            rest = [text[label.end() :], *lines[i + 1 :]]
+            return _first_sentence(_paragraph(rest))
+    return ""
+
+
 def job_sentence(root: Path, module: str) -> str:
-    """The module's job sentence: its AGENTS.md "Responsibility" line, else its docstring's first line."""
+    """The module's job sentence: its AGENTS.md "Responsibility:" sentence, else its docstring's first."""
     place = root.joinpath(*module.split("."))
     if place.is_dir():
         agents = place / "AGENTS.md"
         lines = agents.read_text(encoding="utf-8").splitlines() if agents.is_file() else []
-        for line in lines:
-            text = line.lstrip("#*- ")
-            if text.lower().startswith("responsibility"):
-                return text.split(":", 1)[-1].strip()
+        sentence = agents_responsibility(lines)
+        if sentence:
+            return sentence
         file = place / "__init__.py"
     else:
         file = place.with_suffix(".py")
