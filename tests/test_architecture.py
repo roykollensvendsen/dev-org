@@ -734,7 +734,6 @@ def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> Non
 
 #: Core modules nothing running reaches yet, each with the open issue whose closing takes it off the list.
 UNWIRED_CORE: dict[str, str] = {
-    "dev_org.core.scenario_compare": "a command that prints it is a later slice of epic: issue #1345",
     **{
         f"dev_org.core.{name}": "wired in or removed: issue #2036"
         for name in [
