@@ -30,6 +30,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
 - `same_test_hold.py`: holds an issue whose last three attempts or red CI runs failed one test (issues #3794, #4030).
+- `hold_and_move_on.py`: holds a top blocker whose split keeps failing for a set time (issue #3955).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `owner_blocker.py`: says when an idle spell's top blocker waits on the owner alone (issue #3990).
 - `stale_quality.py`: names a quality history two hours and a merge behind main (issue #3748).
