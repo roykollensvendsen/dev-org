@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Final
 
 from claude_agent_sdk.types import PermissionResultDeny
 
-from dev_org.agents.protocol import REPORT_PATH
+from dev_org.core.adapter_contracts.engine import REPORT_PATH
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

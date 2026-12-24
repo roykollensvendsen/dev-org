@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Final
 
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     import pathlib

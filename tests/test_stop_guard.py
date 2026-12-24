@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import pathlib
@@ -687,3 +688,27 @@ def test_a_second_early_stop_saying_the_branch_holds_it_ends_with_a_commit_not_a
         ["git", "log", "--format=%s"], cwd=tmp_path, capture_output=True, text=True, check=True
     )
     assert "test: Pin the narrowed contracts" in log.stdout  # a commit to deliver, not a draft
+
+
+#: The engine guards and helpers that read the engine contract from the core (issue #3492).
+ENGINE_GUARDS = (
+    "credential_guard.py",
+    "stop_guard.py",
+    "sandbox_engine.py",
+    "sandbox_quarantine.py",
+    "scripted_engine.py",
+    "report_place.py",
+)
+
+
+def _import_sources(path: pathlib.Path) -> set[str]:
+    """The modules ``path`` names in its ``from ... import`` lines."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+
+
+def test_the_engine_guards_read_the_engine_contract_from_the_core() -> None:
+    agents = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "agents"
+    sources = {name: _import_sources(agents / name) for name in ENGINE_GUARDS}
+    assert not [name for name, found in sources.items() if "dev_org.agents.protocol" in found]
+    assert all("dev_org.core.adapter_contracts.engine" in found for found in sources.values())

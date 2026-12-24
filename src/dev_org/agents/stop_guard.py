@@ -40,7 +40,7 @@ import re
 import time
 from typing import TYPE_CHECKING, Final, cast
 
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

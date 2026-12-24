@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.agents.protocol import Capabilities, EngineError
+from dev_org.core.adapter_contracts.engine import Capabilities, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
