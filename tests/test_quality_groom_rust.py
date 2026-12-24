@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from dev_org.agents.quality_rust import RustAdapter
-from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.commands.refill_wiring import hotspots_of
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, triage_holds
 from dev_org.core.board import BoardIssue
 from dev_org.core.quality import groom, measure, profile
+from dev_org.core.refill_hotspots import Hotspot
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rust_hotspot_document.json"
 PYTHON_TERMS = ("radon", "python", ".py", "pytest", "src/dev_org", "skills/")

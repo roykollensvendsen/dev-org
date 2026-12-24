@@ -1,8 +1,8 @@
-"""Cleanups the idle refill drafts from the quality hotspot list (issue #2343).
+"""Cleanups the idle refill drafts from the quality hotspot list (issues #2343, #3610).
 
 When the open epics yield too few free slices, lanes stood idle while the
 hotspot list named the next cleanup. The caller reads that list and passes
-it in as plain :class:`Hotspot` values, so this adapter never imports the
+it in as plain :class:`Hotspot` values, so this policy never imports the
 core's quality package (the agents may read only the core's common part).
 """
 

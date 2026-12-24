@@ -372,6 +372,7 @@ dev_org.agents
   -> dev_org.core.board [module]
   -> dev_org.core.cargo_results [module]
   -> dev_org.core.labels [module]
+  -> dev_org.core.refill_hotspots [module]
   -> dev_org.core.released_split [module]
   -> dev_org.core.slice_parser [module]
   -> dev_org.providers.contracts [module]

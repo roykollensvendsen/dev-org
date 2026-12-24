@@ -122,6 +122,8 @@ _CLEAN_MEMBERS = {
         # Backlog rules that read only core-common, so the agents' adapters
         # may follow them without importing upward (issue #1976).
         "backlog_refill",
+        # The refill's hotspot cleanups, moved out of the agents (issue #3610).
+        "refill_hotspots",
         "decision_hold",
         "backlog_groom",
         # The blockers ready issues wait on, read by the groom and the loop (issue #3606).

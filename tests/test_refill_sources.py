@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import json
 
-from dev_org.agents.refill_hotspots import Hotspot
 from dev_org.agents.refill_source import RefillSource, RefillStep
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate
 from dev_org.core.board import BoardIssue
+from dev_org.core.refill_hotspots import Hotspot
 
 HELD_EPIC = BoardIssue("3322", "Held epic", labels=frozenset({"type:epic"}), body="Built on ADR-DEV-043.\n")
 HOT = Hotspot("agents", (("src/dev_org/agents/session_history.py", "render", 16),))

@@ -108,7 +108,7 @@ The idle lane's refill and the backlog groomer are built in the commands.
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
 | `src/dev_org/commands/refill_wiring.py` | 15 | agents.groom_proposer | agents |
-| `src/dev_org/commands/refill_wiring.py` | 16 | agents.refill_hotspots.Hotspot | agents |
+| `src/dev_org/commands/refill_wiring.py` | 16 | agents.refill_hotspots.Hotspot | agents (done, issue #3610) |
 | `src/dev_org/commands/refill_wiring.py` | 17 | agents.refill_source.RefillSource | agents |
 | `src/dev_org/commands/refill_wiring.py` | 17 | agents.refill_source.RefillStep | agents |
 | `src/dev_org/commands/work.py` | 23 | agents.groom_proposer.GroomProposer | agents (done, issue #3571) |
