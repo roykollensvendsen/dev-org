@@ -679,7 +679,6 @@ dev_org.loop_wiring
   -> dev_org.reconcilers [module]
   -> dev_org.settings [module]
   -> dev_org.sinks [module]
-  -> dev_org.state.store [module]
   -> dev_org.workspace_wiring [module]
 dev_org.mcp
   -> dev_org.access_levels [module]
