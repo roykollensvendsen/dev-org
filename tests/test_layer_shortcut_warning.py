@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -72,6 +74,31 @@ def test_a_branch_that_adds_no_shortcut_prints_nothing(
 ) -> None:
     repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org import service as again\n")
     assert _warned(repo, capsys) == []
+
+
+def _pr_body_step() -> str:
+    """The ``run`` line of the pull request body job's step that runs the layer warning."""
+    workflow = (SCRIPTS.parent / ".github" / "workflows" / "checks.yml").read_text()
+    job = re.search(r"^  pr-body:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow, re.MULTILINE | re.DOTALL)
+    assert job, "no pr-body job in checks.yml"
+    step = re.search(
+        r"continue-on-error: true\n(?:.*\n)*?\s+run: (.*check_layer_shortcuts\.py.*)", job.group(1)
+    )
+    assert step, "the pr-body job does not run the layer warning, or lets it fail the job"
+    return step.group(1)
+
+
+def test_the_pull_request_body_job_turns_a_rise_into_a_warning_annotation(tmp_path: Path) -> None:
+    repo = _branch(tmp_path, ON_MAIN + "from dev_org.gateway.github import client\n")
+    _git(repo, "update-ref", "refs/remotes/origin/main", "main")
+    (repo / "scripts").symlink_to(SCRIPTS)
+    env = {**os.environ, "BASE_REF": "main", "PYTHONPATH": str(SCRIPTS.parent / "src")}
+    ran = subprocess.run(
+        ["bash", "-e", "-c", _pr_body_step()], cwd=repo, env=env, capture_output=True, text=True, check=False
+    )
+    assert ran.returncode == 0
+    annotation = "::warning title=New layer shortcut::commands -> gateway: 0 -> 1 shortcut(s); new: "
+    assert ran.stdout.splitlines() == [f"{annotation}{COMMAND.as_posix()}:3"]
 
 
 def test_the_core_reaching_into_an_adapter_counts_as_its_own_pair() -> None:

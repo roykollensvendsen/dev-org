@@ -119,6 +119,14 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           PYTHONPATH: src
         run: python scripts/check_shortcuts.py --base "origin/$BASE_REF"
+      # Each layer pair whose shortcut count rose becomes a warning annotation
+      # on the pull request, and never fails the job (issue #3431).
+      - name: Each layer pair that gains a shortcut is named
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PYTHONPATH: src
+        run: python scripts/check_layer_shortcuts.py --base "origin/$BASE_REF" | sed 's/^/::warning title=New layer shortcut::/'
 
   # Conventional Commits, over the commits this pull request adds.
   commits:
