@@ -25,8 +25,6 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 import psycopg
 
 from dev_org import cli_errors, gh_auth, settings
-from dev_org.agents import engine_settings
-from dev_org.agents import registry as engine_registry
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
@@ -71,7 +69,7 @@ from dev_org.core.log import (
     DeliveryWork,
     measure_delivery_work,
 )
-from dev_org.core.message_channel import MessageChannel, MessageEvents, MessageSink
+from dev_org.core.message_channel import MessageChannel, MessageEvents
 from dev_org.core.queue_insight import DelayRecords, QueueInsight
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
@@ -102,9 +100,7 @@ from dev_org.profile import (
     require_hub_dsn,
     resolve_profile,
 )
-from dev_org.settings import engine_model as _engine_model
 from dev_org.settings import load_limits as _load_limits
-from dev_org.settings import resolve_engine_key as _resolve_engine_key
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.sinks.records import log_store
@@ -465,24 +461,6 @@ def _last_check_time(trace: pathlib.Path) -> int | None:
     except OSError:
         return None
     return last_check_time_from(tail.splitlines())
-
-
-def _delivery_sink() -> MessageSink | None:
-    """The delivery sink for channel messages (best-effort).
-
-    The engine adapter's ``deliver_message`` carries a message to a running
-    session (OpenCode via steer); the caller (the CLI) chooses the engine,
-    per ADR-DEV-012. The adapter needs no session id at construction: the
-    channel passes the recipient's session id as ``recipient``.
-    """
-    try:
-        return engine_registry.opencode_adapter()(
-            model=_engine_model(),
-            engine_env=engine_settings.engine_env(_resolve_engine_key(_engine_model())),
-            scratch_root=_scratch_dir(),
-        )
-    except Exception:  # noqa: BLE001 - a missing sink never fails the channel
-        return None
 
 
 def _gate_privileged(command: str) -> None:
