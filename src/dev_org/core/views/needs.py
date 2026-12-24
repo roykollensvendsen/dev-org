@@ -487,3 +487,40 @@ def _opened_stalls(records: Sequence[Mapping[str, object]]) -> dict[tuple[str, s
         elif key not in opened:
             opened[key] = record.get("occurred_at")
     return opened
+
+
+#: The events after which an idle spell's top blocker no longer waits on the owner (issue #3727).
+OWNER_SPELL_CLEARS = frozenset({"flow.idle_ended", "flow.relieved", "flow.owner_acted"})
+
+
+def _owner_spell(record: Mapping[str, object], read_at: datetime) -> dict[str, object] | None:
+    """A ``flow.idle`` record's spell when its top blocker waits on the owner, or None."""
+    payload = record.get("payload")
+    top = payload.get("top_blocker") if isinstance(payload, dict) else None
+    if not isinstance(top, dict) or not top.get("owner"):
+        return None
+    idle_s = payload.get("idle_s") if isinstance(payload, dict) else 0
+    named_minutes = int(idle_s) // 60 if isinstance(idle_s, int | float) else 0
+    return {
+        "blocker": str(top.get("item") or ""),
+        "owner": str(top["owner"]),
+        "waiting": top.get("count") if isinstance(top.get("count"), int) else 0,
+        "idle_minutes": named_minutes + _age_minutes(record.get("occurred_at"), read_at),
+    }
+
+
+def open_owner_spells(records: Sequence[Mapping[str, object]], read_at: datetime) -> list[dict[str, object]]:
+    """The open idle spell whose top blocker waits on the owner; none once it ended or the owner acted.
+
+    Each spell is ``blocker``, ``owner`` (why the owner holds it), ``waiting``
+    (how many issues wait on it) and ``idle_minutes``. A relief, the spell's
+    end, or a ``flow.owner_acted`` takes it off, in one pass over the records.
+    """
+    spell: dict[str, object] | None = None
+    for record in records:
+        kind = record.get("event_type")
+        if kind == "flow.idle":
+            spell = _owner_spell(record, read_at)
+        elif kind in OWNER_SPELL_CLEARS:
+            spell = None
+    return [spell] if spell is not None else []

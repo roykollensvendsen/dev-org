@@ -105,6 +105,7 @@ def world_from(
     )
     world.needs = [
         *needs.held_rows(held or [], now=moment, project="dev-org"),
+        *needs.idle_rows(records, moment, project="dev-org"),
         *needs.stall_rows(
             needs.merged_stalls(needs.trace_stalls(records, moment), stalls or []), project="dev-org"
         ),
