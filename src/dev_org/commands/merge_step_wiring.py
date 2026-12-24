@@ -27,22 +27,22 @@ from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
 from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github_ci_handback import (
+from dev_org.loop_control import StoppedHold
+from dev_org.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.merge_step_doors import (
+    GatewayService,
     main_logs_on,
     red_partials_released_on,
     red_prs_on,
     red_run_source,
     rerun_on,
 )
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_control import StoppedHold
-from dev_org.loop_wiring import merge_pass as loop_merge_pass
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.merge_step_doors import GitHubAdapter
 
     #: The loop's event sink: an event type and its payload.
     Sink = Callable[[str, dict[str, object]], None]

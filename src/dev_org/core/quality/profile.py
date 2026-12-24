@@ -60,6 +60,8 @@ _CLEAN_MEMBERS = {
     "engine_facts": "service",
     # Picks the runtime and the providers behind the core's machines door (issue #3502).
     "machines_choice": "service",
+    # Names the GitHub parts the loop's merge step is built from (issue #3607).
+    "merge_step_doors": "service",
     # Picks the SSH adapter the deploy command reaches another machine by (issue #3596).
     "host_choice": "service",
     # Runs the loop's own gh calls as the GitHub App, handing the gateway its key.
