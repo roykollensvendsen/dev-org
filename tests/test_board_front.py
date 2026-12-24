@@ -6,9 +6,12 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import board_wiring, settings
 from dev_org.commands.status import show_object
 from dev_org.core import board_front
+from dev_org.gateway.github import GitHubAdapter
+from dev_org.gateway.github_dir import GitHubDirAdapter
+from dev_org.gateway.local import LocalBoardAdapter
 
 if TYPE_CHECKING:
     import pytest
@@ -113,9 +116,38 @@ def _shown(row: dict[str, object], *, issue: int, rows: list[dict[str, object]])
 
 
 def test_show_reads_a_local_board_through_the_front(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(service, "show_board", lambda _repo: _Board({"5": {"number": 5}}))
-    monkeypatch.setattr(service, "show_pull_requests", lambda: None)
+    monkeypatch.setattr(board_wiring, "show_board", lambda _repo: _Board({"5": {"number": 5}}))
+    monkeypatch.setattr(board_wiring, "show_pull_requests", lambda: None)
     monkeypatch.setattr(show_object, "show_object", _shown)
     shown = show_object.issue_object("local:/board", "5")
     assert shown == {"row": {"number": 5}, "issue": 5, "rows": [{"number": 5}]}
     assert show_object.issue_object("local:/board", "6") is None
+
+
+def test_the_board_wiring_chooses_the_same_adapter_as_before(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = board_wiring.show_board(f"local:{tmp_path / 'board'}")
+    assert isinstance(local, LocalBoardAdapter)
+    pem = tmp_path / "app.pem"
+    pem.write_text("unused")
+    monkeypatch.setattr(settings, "PEM_FILE", pem)
+    monkeypatch.setattr(settings, "read_key", lambda _name: "42")
+    github = board_wiring.show_board("owner/repo")
+    assert isinstance(github, GitHubAdapter)
+    monkeypatch.setattr(settings, "read_key", lambda _name: "")
+    assert board_wiring.show_board("owner/repo") is None
+    monkeypatch.setenv("DEVORG_GITHUB_DIR", str(tmp_path / "github"))
+    assert isinstance(board_wiring.show_pull_requests(), GitHubDirAdapter)
+    monkeypatch.delenv("DEVORG_GITHUB_DIR")
+    assert board_wiring.show_pull_requests() is None
+
+
+def test_the_service_builds_no_board_adapter_for_show() -> None:
+    tree = ast.parse((SRC / "service.py").read_text())
+    imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    assert "dev_org.gateway.local" not in imported
+    defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert not defined & {"show_board", "show_pull_requests"}
+    # The folder-backed GitHub adapter stays only for the seamed look, never for show.
+    assert "DEVORG_GITHUB_DIR" not in (SRC / "service.py").read_text()

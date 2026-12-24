@@ -8,7 +8,7 @@ turns it into text or a view document.
 
 from __future__ import annotations
 
-from dev_org import cli_shell, service
+from dev_org import board_wiring, cli_shell
 from dev_org.core import board_front
 from dev_org.core.show import show_object
 
@@ -52,12 +52,12 @@ def _pull_request_member(issue: int) -> dict[str, object] | None:
     The GitHub seam (``DEVORG_GITHUB_DIR``) is the source of the GitHub-read
     fields; every value it cannot read is ``null``/``unknown``.
     """
-    return board_front.pull_request_member(service.show_pull_requests(), issue)
+    return board_front.pull_request_member(board_wiring.show_pull_requests(), issue)
 
 
 def _board_row(repo: str, number: str) -> dict[str, object] | None:
     """The issue as the board holds it, or None when it does not exist."""
-    board = service.show_board(repo)
+    board = board_wiring.show_board(repo)
     if board is None:
         raise cli_shell.unreachable(
             "the GitHub board cannot be read",
@@ -74,5 +74,5 @@ def _board_row(repo: str, number: str) -> dict[str, object] | None:
 
 def _board_rows(repo: str) -> list[dict[str, object]]:
     """Every issue a local board holds, for an epic's children; none from GitHub."""
-    board = service.show_board(repo) if repo.startswith("local:") else None
+    board = board_wiring.show_board(repo) if repo.startswith("local:") else None
     return board_front.board_rows(board) if board is not None else []

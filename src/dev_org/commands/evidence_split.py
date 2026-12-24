@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service, settings
+from dev_org import board_wiring, service, settings
 from dev_org.core import board_front, split_evidence
 from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import split_for_time
@@ -37,7 +37,7 @@ def loop_flag_unfinished(repo: str) -> Callable[[], str]:
     """
 
     def _pass() -> str:
-        chosen = service.show_board(repo)
+        chosen = board_wiring.show_board(repo)
         if chosen is None:
             return "evidence split skipped: the GitHub App id or key is missing"
         adapter = board_front.comment_board(chosen)

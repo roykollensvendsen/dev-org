@@ -1,6 +1,6 @@
 """The iteration, evidence-split and approve commands reach the board through the core (issue #3539).
 
-Each command asks the service for its board and the core's board door for
+Each command asks the board wiring for its board and the core's board door for
 what it reads, so none of them imports an adapter. The tests run each
 command over the local file board, with every GitHub credential read made
 to fail, so a command that still built the GitHub adapter would show.
@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, service, settings
+from dev_org import board_wiring, cli, service, settings
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import approve as approve_command
@@ -40,6 +40,20 @@ def _imports(path: pathlib.Path) -> list[str]:
         elif isinstance(node, ast.Import):
             names.extend(alias.name for alias in node.names)
     return names
+
+
+#: The four commands that read a board, each of which takes it from the board wiring.
+BOARD_READERS = ("approve.py", "evidence_split.py", "iteration_wiring.py", "status/show_object.py")
+
+
+@pytest.mark.parametrize("name", BOARD_READERS)
+def test_commands_get_their_board_from_the_board_wiring(name: str) -> None:
+    source = (SRC / "commands" / name).read_text()
+    assert "dev_org" in _imports(SRC / "commands" / name)
+    assert "board_wiring.show_" in source
+    assert "service.show_" not in source
+    for gone in ("show_board", "show_pull_requests", "_local_board"):
+        assert not hasattr(service, gone)
 
 
 @pytest.fixture
@@ -67,7 +81,8 @@ def test_the_board_commands_import_nothing_from_the_gateway(name: str) -> None:
 
 def test_the_quality_measure_counts_no_shortcut_in_the_board_commands(tmp_path: Path) -> None:
     root = tmp_path / "dev_org"
-    for name in ("__init__.py", "service.py", "commands/__init__.py", *(f"commands/{n}" for n in COMMANDS)):
+    copied = ("__init__.py", "service.py", "board_wiring.py", "commands/__init__.py")
+    for name in (*copied, *(f"commands/{n}" for n in COMMANDS)):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text((SRC / name).read_text())
     for stub in ("gateway/__init__.py", "gateway/github/__init__.py", "gateway/local.py"):
@@ -88,7 +103,7 @@ def test_the_iteration_report_reads_a_local_board_milestone(
 
 
 def test_the_board_door_reads_a_milestone_from_the_rows_it_holds(local_repo: str) -> None:
-    board = service.show_board(local_repo)
+    board = board_wiring.show_board(local_repo)
     assert board is not None
     assert [row["number"] for row in board_front.milestone_issues(board, "Iteration 2")] == ["7"]
 
