@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import pathlib
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -12,6 +14,7 @@ from dev_org.commands import merge_step_wiring, workspace_round
 from dev_org.core import hub_checks, ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_timer import MergeTimer
+from dev_org.core.quality import shortcuts
 from dev_org.core.ready_on_ci import WaitingDraft
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.loop_wiring import merge_pass
@@ -200,3 +203,11 @@ def test_a_loop_started_while_stopped_picks_nothing_until_start(monkeypatch: pyt
     assert [kind for kind, _ in events] == ["loop.held_stopped"]
     _start(monkeypatch)
     assert fetch() == [issue]
+
+
+def test_the_merge_step_reaches_github_only_through_its_door() -> None:
+    # issue #3607: the GitHub parts come from merge_step_doors, never from an adapter layer.
+    tree = ast.parse(pathlib.Path(str(merge_step_wiring.__file__)).read_text(encoding="utf-8"))
+    modules = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    assert "dev_org.merge_step_doors" in modules
+    assert not [name for name in modules if name.split(".")[1:2] and name.split(".")[1] in shortcuts.ADAPTERS]
