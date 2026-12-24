@@ -10,6 +10,7 @@ These tests replay that sequence through the delivery entry and the split step.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from tests.test_limits import _attempt_events
@@ -41,6 +42,23 @@ def test_the_loop_notices_issue_3810_keeps_running_to_its_time() -> None:
     assert limits.keeps_running_to_time([1397, 1684], judged)
     assert limits.time_verdict(default, [1397], judged_s=judged) == "more"
     assert limits.time_verdict(default, [1397, 1684], judged_s=judged) == "split"
+
+
+def test_the_flow_diagnosis_finds_issue_3810_ran_out_of_time_in_its_trace(tmp_path: pathlib.Path) -> None:
+    """Over the lesson's window, the diagnosis reads both late attempts from the trace and names them."""
+    lines = [*_attempt_events(3810, *_FIRST, pr=False), *_attempt_events(3810, *_SECOND, pr=False)]
+    records = read_trace(_write(tmp_path, lines))
+    since = datetime.fromisoformat("2026-12-24T16:11:51+00:00")
+    until = datetime.fromisoformat("2026-12-24T17:20:35+00:00")
+    found = flow_diagnosis.diagnose(records, since=since, until=until).findings
+    late = [finding for finding in found if finding.kind == "ran-out-of-time"]
+    assert len(late) == 1
+    assert late[0].issues == (3810,)
+    assert late[0].evidence == {
+        "count": 2,
+        "budget_s": 1320,
+        "durations_s": {_FIRST[0]: 1397, _SECOND[0]: 1684},
+    }
 
 
 def test_the_delivery_entry_gives_issue_3810_more_time_after_its_first_run(
