@@ -137,6 +137,24 @@ def test_the_conflict_step_repairs_a_test_times_only_clash_and_hands_it_on(
     assert _git(origin, "merge-base", "work", "main") == _git(origin, "rev-parse", "main")
 
 
+def test_the_conflict_step_repairs_on_a_host_whose_git_has_no_identity(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The repair clone commits as dev-org, so a host with no git name or email still repairs."""
+    repo = _diverged(tmp_path)
+    adapter = _origin_adapter(tmp_path, repo, monkeypatch)
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"):
+        monkeypatch.delenv(name, raising=False)
+    assert adapter.resolve_conflict(pr="7") is True
+    pushed = json.loads(_git(tmp_path / "origin.git", "show", f"work:{DURATIONS}"))
+    assert pushed["t::branch_only"] == 4.0
+
+
 def test_the_conflict_step_leaves_a_clash_in_hand_written_code_for_the_engine(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
