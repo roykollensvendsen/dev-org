@@ -149,18 +149,34 @@ def test_four_groups_junit_times_cover_every_test_they_ran(tmp_path: Path) -> No
     assert (before, after) == (0.9, 0.8)
 
 
-def test_the_views_tests_keep_their_recorded_times(tmp_path: Path) -> None:
-    """CI's times never reach the view's tests, whose time ceiling would go red."""
-    root = _made_up_suite(tmp_path, measured=0)
+def _view_module(root: Path) -> None:
+    """Declare ``src/view/tests`` as the terminal view's tests in a made-up suite."""
     module = root / "src" / "dev_org" / "tui" / "module.toml"
     module.parent.mkdir(parents=True)
     module.write_text('[module]\ntests = ["src/view/tests"]\n', encoding="utf-8")
+
+
+def test_the_views_tests_keep_their_recorded_times(tmp_path: Path) -> None:
+    """CI's times never replace a view test's recorded time, whose ceiling would go red."""
+    root = _made_up_suite(tmp_path, measured=11)
+    _view_module(root)
     junit = tmp_path / "junit.xml"
     junit.write_text(_junit(_GROUP_CASES, 9.0), encoding="utf-8")
     _ci_durations.refresh(root, [junit])
     written = json.loads((root / ".test_durations").read_text(encoding="utf-8"))
-    assert "src/view/tests/test_m0.py::test_a" not in written
+    assert written["src/view/tests/test_m0.py::test_a"] == 0.1
     assert written["tests/test_m0.py::test_a"] == 9.0
+
+
+def test_a_view_test_without_a_time_gets_the_one_ci_measured(tmp_path: Path) -> None:
+    """Issue #3634: held back entirely, a new view test would never get a time."""
+    root = _made_up_suite(tmp_path, measured=0)
+    _view_module(root)
+    junit = tmp_path / "junit.xml"
+    junit.write_text(_junit(_GROUP_CASES, 9.0), encoding="utf-8")
+    _ci_durations.refresh(root, [junit])
+    written = json.loads((root / ".test_durations").read_text(encoding="utf-8"))
+    assert written["src/view/tests/test_m0.py::test_a"] == 9.0
 
 
 def test_a_case_whose_file_is_gone_is_left_out(tmp_path: Path) -> None:

@@ -86,7 +86,8 @@ def view_test_prefixes(root: Path) -> tuple[str, ...]:
 
     ``tests/test_tui_suite_time.py`` fails when the recorded times of these
     tests rise, and CI's times can be slower than the ones recorded by hand,
-    so the refresh leaves their entries as they are (issue #3342).
+    so the refresh leaves their entries as they are (issue #3342). A view test
+    with no entry yet still gets CI's time, or it would never get one (issue #3634).
     """
     module = root / VIEW_MODULE
     if not module.is_file():
@@ -101,7 +102,8 @@ def refresh(root: Path, junit_files: list[Path]) -> tuple[float, float]:
     old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     held = view_test_prefixes(root)
     joined = joined_durations(junit_files, root)
-    new = {**old, **{name: time for name, time in joined.items() if not name.startswith(held)}}
+    taken = {name: time for name, time in joined.items() if name not in old or not name.startswith(held)}
+    new = {**old, **taken}
     with path.open("w", encoding="utf-8") as out:
         json.dump(new, out, sort_keys=True, indent=4)
     return unmeasured_share(root, old), unmeasured_share(root, new)
@@ -139,6 +141,7 @@ This records the times main's own run just measured.
 
 The share of test files without a measured time goes from {before:.1%} to {after:.1%}. \
 The terminal view's own tests keep the times already recorded, because a ceiling on their sum could turn red.
+A view test with no time yet gets the one just measured.
 
 ## How it was checked
 
