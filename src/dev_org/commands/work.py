@@ -41,22 +41,9 @@ from dev_org.commands.groom_apply import holder, standing_applier
 from dev_org.core import (
     loop_handover,
     ready_on_ci_round,
-    ready_pr_guard,
     restart_handoff,
-    same_failure,
 )
 from dev_org.core.board import pick
-from dev_org.core.ci_handback import (
-    RERUN_HEADS,
-    CiHandback,
-    dropping_closed_drafts,
-    holding_red_drafts,
-    main_failures_from,
-    releasing,
-    review_or_ci,
-)
-from dev_org.core.ci_rerun_skip import local_failures_on
-from dev_org.core.ci_unreachable import UnreachableReruns
 from dev_org.core.delivery import DeliveryError, default_workspace
 from dev_org.core.delivery.pytest_sweep import sweep_old_pytest_runs, sweep_old_trace_copies
 from dev_org.core.dependency_graph import GraphKeeper
@@ -64,22 +51,10 @@ from dev_org.core.flow import rate as flow_rate
 from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.limits import LimitsError, lanes_line
 from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep
-from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import noting
-from dev_org.core.repeated_red import RepeatedRed
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.gateway.github_ci_handback import (
-    give_up_on,
-    holding_on,
-    main_logs_on,
-    open_prs_on,
-    red_run_source,
-    rerun_on,
-)
-from dev_org.gateway.github_sent_back import asking_on, sent_back_source, unasking_on
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
+from dev_org.loop_wiring import handback as loop_handback
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
@@ -424,15 +399,7 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
     # A kept draft gone red stays in front of the CI hand-back (issue #1485).
     return MainWatchStep(main_watch_gateway(repo), on_event).guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
-        holding_red_drafts(
-            fetch,
-            dropping_closed_drafts(
-                ready_on_ci_round.WAITING.handback_held,
-                open_prs_on(lambda: _groom_board(repo)),
-                ready_on_ci_round.WAITING.release_handback,
-                on_event,
-            ),
-        )
+        loop_handback.red_draft_hold(fetch, lambda: _groom_board(repo), on_event)
     )
 
 
@@ -577,39 +544,16 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     step = refill_wiring.idle_refill_step(loop, board, lambda: service._fetch_open_issues(repo))
     loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.in_background(step))
 
-    # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
-    red_ci = CiHandback(
-        source=red_run_source(board),
-        give_up=releasing(give_up_on(board), ready_on_ci_round.WAITING.release_handback),
-        rerun=rerun_on(board),
-        # The merge step may already have asked for this head's one rerun (issue #3078).
-        rerun_heads=RERUN_HEADS,
-        main_failures=main_failures_from(main_logs_on(board)),
+    # The red-CI hand-back and the sent-back step, wired in the loop wiring (issue #3651).
+    loop.review_retry = loop_handback.review_retry(
+        board,
+        loop.on_event,
         # A PR red only from main is brought up to date once main is fixed (issue #3346).
-        refresh=lambda red: merge_step_wiring.branch_update_on(board)("", red.pr),
-        emit=noting(loop.on_event),
-        released=same_failure.MEMORY.record,
-        # A run that never reached GitHub is rerun up to three times, then asked about (issue #1677).
-        unreachable=UnreachableReruns(),
-        stuck=asking_on(board),
-        # Two attempts failing the same test the same way put the issue in Needs you (issue #3526).
-        repeats=RepeatedRed(hold=asking_on(board)),
-        # Tests the delivery already saw fail locally go back without a rerun (issue #2283).
-        local_failures=local_failures_on(lambda: read_trace(service.CONFIG_DIR / "follow.jsonl")),
+        lambda red: merge_step_wiring.branch_update_on(board)("", red.pr),
+        service.CONFIG_DIR / "follow.jsonl",
     )
     # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
-    loop.fetch = same_failure.remembering(
-        loop.fetch, same_failure.MEMORY, holding_on(board), noting(loop.on_event)
-    )
-    # A PR unreadable on three looks in a row puts its issue in Needs you (issue #1593).
-    loop.review_retry = ReviewRetry(
-        source=review_or_ci(sent_back_source(board), red_ci),
-        hold=asking_on(board),
-        # The label it set comes off once the PR reads again or closes (issue #1822).
-        release=unasking_on(board),
-        # A ready PR's conflict at one head is tried once per process (issue #1770).
-        conflicts_tried=ready_pr_guard.CONFLICTS_TRIED,
-    )
+    loop.fetch = loop_handback.remembering_failures(loop.fetch, board, loop.on_event)
     loop.rework_relief = rework_relief()  # a split pending never holds a rework (issue #3620)
     # An issue whose branch adds nothing to main stops being picked (issue #1801).
     loop.already_on_main = already_on_main(merge_gateway.board_adapter(repo))

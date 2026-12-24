@@ -18,8 +18,8 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `merge_step.py`: the loop's whole merge step and its two-minute timer: the
   red-PR sweep, the drafts' hand-on and the merge pass, around the work after
   each merge that `commands/merge_step_wiring.py` hands in.
-- `merge_gateway.py`: the GitHub adapter and the gateway that `dev-org merge`
-  and the flow lessons use, built here so the service chooses no adapter.
+- `merge_gateway.py`: the GitHub adapter and gateway for `dev-org merge` and lessons.
+- `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
 - `stall_facts.py`: what the stall watch needs and GitHub's list lacks: checks,
   conflicts and holds, and the running attempts read from the trace.
 - `escalation.py`: whether dev-org is stuck, read from its own log, and that
