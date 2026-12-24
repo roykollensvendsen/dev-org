@@ -58,7 +58,12 @@ def _round(board: Board) -> tuple[GroomNeed | None, Events, object]:
     issues = [*(issue(n, "ready", depends="3325") for n in WAITERS), issue("3325")]
     events: Events = []
     apply = standing_applier(lambda: board)  # type: ignore[arg-type, return-value]
-    done = serve_groom_needs(issues, _never_propose, lambda k, p: events.append((k, p)), apply)
+
+    def propose(need: GroomNeed) -> bool:
+        return _never_propose(need)
+
+    propose.apply = apply  # type: ignore[attr-defined]  # the step carries its applier (issue #3673)
+    done = serve_groom_needs(issues, propose, lambda k, p: events.append((k, p)))
     return done, events, apply
 
 
