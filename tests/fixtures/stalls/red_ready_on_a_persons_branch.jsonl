@@ -1,0 +1,1 @@
+{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge", "occurred_at": "2026-12-24T22:15:56.865185+00:00", "payload": {"rule": "red-ready-pr", "subject": "PR #3926", "age_seconds": 1856, "reason": "PR #3934 is merging; one PR at a time; PR #3887 changes CI's workflow files and waits for the operator", "check": "checks (3.14)", "error": ""}}

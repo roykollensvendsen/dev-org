@@ -313,14 +313,24 @@ def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     PR #3631 changed CI's workflow files and was red on 24 December, held for the
     operator with ``needs:human``. Only the operator could move it, yet the rule named
     it after 30 minutes, so a PR held on purpose is never named here (issue #3653).
+
+    PR #3926 was red on 24 December on a branch dev-org did not open. The merge pass
+    never merges, drafts or hands back such a PR, so only its author can move it, and
+    it is not named here either (issue #3936).
     """
     broken: list[Broken] = []
-    for snap in [s for s in snapshots if not _is_draft(s) and not _conflict_named(s) and not _held(s)]:
+    for snap in [s for s in snapshots if _judged_red_ready(s)]:
         run = _failed_required(snap)
         if run is not None:
             name, head = str(run.get("name") or run.get("context") or ""), _judged_head(snap)
             broken.append(Broken(RED_READY_PR, _pr(snap), check=name, error=_run_error(run), head=head))
     return broken
+
+
+def _judged_red_ready(snapshot: Mapping[str, object]) -> bool:
+    """Whether the red-ready rule judges the PR: ready, not in conflict, held by nobody, and dev-org's own."""
+    waits = (_is_draft(snapshot), _conflict_named(snapshot), _held(snapshot), _persons_own(snapshot))
+    return not any(waits)
 
 
 def _unfinished(snapshot: Mapping[str, object]) -> Broken | None:
