@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.expert_room import named_experts
 
 if TYPE_CHECKING:
-    from dev_org.gateway.protocol import GhRunner
+    from dev_org.core.adapter_contracts.gateway import GhRunner
 
 
 def expert_lines(gh: str, repo: str, body: str, *, run: GhRunner) -> dict[str, int]:

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     # Each read takes ``run``, the caller's way to run ``gh`` with a token
     # (the token helper's ``run_gh`` in the service), so the gateway never
     # imports the token helper that itself imports the gateway (issue #1659).
-    from dev_org.gateway.protocol import GhRunner
+    from dev_org.core.adapter_contracts.gateway import GhRunner
 
 
 def gh() -> str:

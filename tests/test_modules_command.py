@@ -37,7 +37,7 @@ def test_the_plain_graph_names_each_module_its_contracts_and_labelled_uses(
     assert "dev_org.tui" in lines
     assert "  provides engine@1 (protocol): dev_org.core.adapter_contracts.engine" in lines
     gateway = (
-        "  provides gateway@1 (protocol): dev_org.gateway.protocol,"
+        "  provides gateway@1 (protocol): dev_org.core.adapter_contracts.gateway,"
         " dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter,"
         " dev_org.gateway.dependency_reads.closed_dependency_states"
     )
