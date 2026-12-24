@@ -41,8 +41,8 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
 - `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
 - `move_python.py`, `move_python_typing.py`: moves a Python function or class with rope, for `dev-org move`; keeps its type-only imports type-only.
-- `quality_rust_functions.py`: each Rust function's length, branches and arguments, read from its text.
-- `quality_rust.py`, `quality_rust_imports.py`, `quality_rust_coverage.py`: the same facts about a Rust crate: its functions, types and `use` imports; a file's crate imports as dotted module names; its test coverage from the `cargo llvm-cov` report.
+- `quality_rust.py`, `quality_rust_functions.py`, `quality_rust_imports.py`, `quality_rust_coverage.py`: old addresses that re-export the Rust adapter from `quality/`.
+- `quality/`: the language adapters of `dev-org quality`. `rust.py` reads a Rust crate's functions, types and `use` imports; `rust_functions.py` each function's length, branches and arguments; `rust_imports.py` a file's crate imports as dotted module names; `rust_coverage.py` its test coverage from the `cargo llvm-cov` report.
 
 ## The order a delivery passes through them
 

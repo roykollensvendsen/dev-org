@@ -27,8 +27,8 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "dev_org"
 READERS = (
     "agents/quality_python.py",
     "agents/quality_python_jobs.py",
-    "agents/quality_rust.py",
-    "agents/quality_rust_functions.py",
+    "agents/quality/rust.py",
+    "agents/quality/rust_functions.py",
     "commands/quality.py",
 )
 NAMES = ("ClassFacts", "FileFacts", "FunctionFacts", "LanguageAdapter", "Unit")
