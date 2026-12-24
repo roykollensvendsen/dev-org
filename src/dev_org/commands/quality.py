@@ -23,16 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, quality_backfill, quality_reading
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import delivery_effect as quality_effect
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import jobs as quality_jobs
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.quality import project_store
-from dev_org.core.quality import stability as quality_stability
-from dev_org.core.quality import sublevels as quality_sublevels
+from dev_org.core import quality_door as quality
 from dev_org.core.runner import _git as runner_git
 
 if TYPE_CHECKING:
@@ -62,12 +53,14 @@ def documents_path() -> Path:
 
 def _history_of(checkout: Path) -> Path:
     """The history file of ``checkout``: a Rust project's own, else dev-org's (issue #3213)."""
-    return project_store.history_file(checkout) if quality_reading.is_rust(checkout) else history_path()
+    return quality.project_history_file(checkout) if quality_reading.is_rust(checkout) else history_path()
 
 
 def documents_of(checkout: Path) -> Path:
     """The folder of ``checkout``'s kept documents: a Rust project's own, else dev-org's."""
-    return project_store.documents_folder(checkout) if quality_reading.is_rust(checkout) else documents_path()
+    return (
+        quality.project_documents_folder(checkout) if quality_reading.is_rust(checkout) else documents_path()
+    )
 
 
 def _git_dir(checkout: Path) -> Path:
@@ -114,7 +107,7 @@ def _coverage(checkout: Path) -> dict[str, Any] | None:
 def main_commits(checkout: Path) -> list[set[str]]:
     """The files under src/dev_org each first-parent commit on main changed in the last 30 days."""
     ref = "main" if _ref(_git_dir(checkout), "refs/heads/main") else "HEAD"
-    since = f"--since={quality_jobs.CHANGE_DAYS}.days"
+    since = f"--since={quality.CHANGE_DAYS}.days"
     try:
         out = runner_git(checkout, "log", "--first-parent", since, "--name-only", "--format=format:@@", ref)
     except OSError, subprocess.CalledProcessError:
@@ -128,7 +121,7 @@ def _sources(names: list[str]) -> set[str]:
     return {f.removeprefix(prefix) for f in names if f.startswith(prefix) and f.endswith(".py")}
 
 
-def module_changes(commits: list[set[str]], profile: quality_profile.Profile) -> dict[str, int]:
+def module_changes(commits: list[set[str]], profile: quality.Profile) -> dict[str, int]:
     """Per module, the commits on main in the last 30 days that changed one of its files."""
     counts: Counter[str] = Counter()
     for files in commits:
@@ -142,12 +135,12 @@ def _attach_changes(doc: dict[str, Any], changes: dict[str, int]) -> None:
 
 
 def _job_inputs(
-    checkout: Path, root: Path, profile: quality_profile.Profile, adapter: LanguageAdapter
-) -> quality_jobs.JobInputs:
+    checkout: Path, root: Path, profile: quality.Profile, adapter: LanguageAdapter
+) -> quality.JobInputs:
     paths = adapter.files(root)
     facts = [adapter.read(root, p) for p in paths]
     modules = {quality.module_of(p.relative_to(root), profile) for p in paths}
-    return quality_jobs.JobInputs(
+    return quality.JobInputs(
         facts=facts,
         units=quality_reading.job_units(root, paths),
         commits=main_commits(checkout),
@@ -177,10 +170,10 @@ def _measured_root(checkout: Path, adapter: LanguageAdapter) -> Path:
 
 def rust_document(checkout: Path, adapter: LanguageAdapter) -> dict[str, Any]:
     """The quality document of a Rust project, its coverage from the ``cargo llvm-cov`` report."""
-    profile = quality_profile.load(checkout)
+    profile = quality.load_profile(checkout)
     cov = quality_reading.rust_coverage(checkout)
     doc = quality.measure(_measured_root(checkout, adapter), cov, adapter=adapter, profile=profile)
-    quality_stability.mark_painful(doc)
+    quality.mark_painful(doc)
     return doc
 
 
@@ -198,29 +191,29 @@ def document(checkout: Path) -> dict[str, Any]:
     if quality_reading.is_rust_adapter(adapter):
         return _stamped(checkout, rust_document(checkout, adapter))
     root = _measured_root(checkout, adapter)
-    profile = quality_profile.load(checkout)
+    profile = quality.load_profile(checkout)
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile)
     inputs = _job_inputs(checkout, root, profile, adapter)
-    quality_jobs.attach(doc, quality_jobs.module_jobs(inputs, profile), profile)
-    doc["big_functions"] = quality_history.big_functions(inputs.facts, profile)
-    doc["system"][quality_history.WHOLE_STORE] = quality_history.whole_store(inputs.facts)
+    quality.attach_jobs(doc, quality.module_jobs(inputs, profile), profile)
+    doc["big_functions"] = quality.big_functions(inputs.facts, profile)
+    doc["system"][quality.WHOLE_STORE] = quality.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
-    doc["change_coupling"] = quality_history.change_coupling(inputs.commits, profile)
-    quality_stability.mark_painful(doc)
+    doc["change_coupling"] = quality.change_coupling(inputs.commits, profile)
+    quality.mark_painful(doc)
     return _stamped(checkout, doc)
 
 
 def history_record(doc: dict[str, Any], earlier: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The line the history keeps for one measurement: layers, system, changed modules, big functions."""
-    return quality_history.record(doc, earlier or [])
+    return quality.history_record(doc, earlier or [])
 
 
 def _print_history(module: str | None) -> None:
-    records = quality_history.read(_history_of(Path.cwd()))
+    records = quality.read_history(_history_of(Path.cwd()))
     if not module:
         cli_shell.result(json.dumps(records, indent=2))
         return
-    for line in quality_history.module_trend(records, module):
+    for line in quality.module_trend(records, module):
         cli_shell.result(line)
 
 
@@ -274,7 +267,7 @@ def _record(doc: dict[str, Any]) -> None:
 def record_in_history(checkout: Path, doc: dict[str, Any]) -> bool:
     """Append ``doc``'s record to ``checkout``'s history unless its commit is there; True when written."""
     history = _history_of(checkout)
-    return quality_history.append(history, history_record(doc, quality_history.read(history)))
+    return quality.append_history(history, history_record(doc, quality.read_history(history)))
 
 
 def _backfill(days: str | None) -> int:
@@ -314,13 +307,13 @@ def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
     """
     doc = kept_or_measured(checkout)
     if any("changes" not in row for row in doc.get("modules", [])):
-        _attach_changes(doc, module_changes(main_commits(checkout), quality_profile.load(checkout)))
+        _attach_changes(doc, module_changes(main_commits(checkout), quality.load_profile(checkout)))
     if "change_coupling" not in doc:
-        profile = quality_profile.load(checkout)
-        doc["change_coupling"] = quality_history.change_coupling(main_commits(checkout), profile)
-    quality_stability.mark_painful(doc)
-    doc["deliveries"] = quality_deliveries.recent()
-    doc["delivery_effect"] = quality_effect.recent()
+        profile = quality.load_profile(checkout)
+        doc["change_coupling"] = quality.change_coupling(main_commits(checkout), profile)
+    quality.mark_painful(doc)
+    doc["deliveries"] = quality.recent_deliveries()
+    doc["delivery_effect"] = quality.recent_delivery_effect()
     return doc
 
 
@@ -346,7 +339,7 @@ def hotspot_rows(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """The Hotspots ranking, worst first, with each module's grades and findings beside it."""
     rows = {str(m["module"]): m for m in doc.get("modules", [])}
     changes = {name: int(row.get("changes") or 0) for name, row in rows.items()}
-    ranked = quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
+    ranked = quality.hotspots(doc, changes, doc.get("deliveries") or {})
     return [
         {
             **h,
@@ -394,15 +387,15 @@ def sublevel_lines(found: dict[str, Any]) -> list[str]:
 def _print_sublevels(args: argparse.Namespace) -> None:
     checkout = Path.cwd()
     adapter = quality_reading.adapter_for(checkout)
-    root, profile = _measured_root(checkout, adapter), quality_profile.load(checkout)
-    layers = quality_sublevels.layers_of(root, adapter=adapter, profile=profile)
+    root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
+    layers = quality.layers_of(root, adapter=adapter, profile=profile)
     if args.sublevels not in layers:
         raise cli_shell.usage(
             f"found no layer named {args.sublevels!r}",
             why=f"the layers of this checkout are {', '.join(layers)}",
             next_step="run dev-org quality --sublevels core",
         )
-    found = quality_sublevels.show(root, args.sublevels, adapter=adapter, profile=profile)
+    found = quality.sublevels(root, args.sublevels, adapter=adapter, profile=profile)
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(found, indent=2))
         return

@@ -13,9 +13,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.commands.quality import documents_of
+from dev_org.core import quality_door as quality
 from dev_org.core.board import lane_files
-from dev_org.core.quality import groom as quality_groom
-from dev_org.core.quality import measure as quality
 from dev_org.core.refill_hotspots import Hotspot
 
 if TYPE_CHECKING:
@@ -84,15 +83,14 @@ def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
         return []
     rows = {str(row["module"]): row for row in doc.get("modules", [])}
     changes = {name: int(row.get("changes") or 0) for name, row in rows.items()}
-    ranked = quality_groom.hotspots(doc, changes, doc.get("deliveries") or {})
-    root = quality_groom.source_root(doc)
-    check = quality_groom.check_command(doc)
+    ranked = quality.hotspots(doc, changes, doc.get("deliveries") or {})
+    root = quality.source_root(doc)
+    check = quality.check_command(doc)
     return [
-        Hotspot(str(h["module"]), quality_groom.complex_functions(rows[h["module"]], root), check)
-        for h in ranked
+        Hotspot(str(h["module"]), quality.complex_functions(rows[h["module"]], root), check) for h in ranked
     ]
 
 
 def kept_hotspots() -> list[Hotspot]:
     """The hotspots of the newest kept quality document, which the refill step is handed."""
-    return hotspots_of(quality.latest(Path.cwd(), documents_of(Path.cwd())))
+    return hotspots_of(quality.latest_document(Path.cwd(), documents_of(Path.cwd())))

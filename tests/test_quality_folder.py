@@ -7,11 +7,13 @@ import re
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
-OLD_PATH = re.compile(r"dev_org\.core\.quality_\w+|from dev_org\.core import quality\b")
+#: The one quality file kept at the top of the core on purpose: the commands' door (issue #3916).
+DOOR = "quality_door"
+OLD_PATH = re.compile(r"dev_org\.core\.quality_(?!door\b)\w+|from dev_org\.core import quality\b")
 
 
 def test_no_quality_file_is_left_at_the_top_of_the_core() -> None:
-    assert sorted(path.name for path in (SRC / "core").glob("quality*.py")) == []
+    assert sorted(path.name for path in (SRC / "core").glob("quality*.py")) == [f"{DOOR}.py"]
 
 
 def test_no_module_imports_a_quality_file_from_its_old_place() -> None:
