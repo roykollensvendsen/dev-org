@@ -397,15 +397,6 @@ jobs:
           name: coverage-${{ matrix.group }}
           path: .coverage
           include-hidden-files: true
-      - name: Keep this group's test times for the durations refresh
-        # The `durations` job below joins every group's times into the
-        # committed `.test_durations` after a green run on main (issue #3335).
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name == 'push'
-        with:
-          name: junit-${{ matrix.group }}
-          path: .devorg/junit.xml
-          include-hidden-files: true
 
   # The rules that guard every module run on every pull request and every push,
   # whichever files changed and whichever group the split hands them to. PR #1369
@@ -700,64 +691,3 @@ jobs:
       - name: Show which modules lost coverage since main
         if: needs.changes.outputs.code == 'true' && github.event_name == 'pull_request'
         run: uv run python scripts/coverage_change.py main-coverage/module-coverage.json module-coverage.json
-
-  # The measured test times in `.test_durations` fall behind as deliveries add
-  # test files, until the share without a time crosses the limit the suite
-  # checks and main turns red (issue #3335). After a green run on main this job
-  # joins the times every group already wrote into one refreshed file. Only
-  # when more than a tenth of the test files has no time does it open, or
-  # update, one pull request, rebuilt each time from the newest main on a
-  # fixed branch so it never conflicts with itself, and asks it to merge on
-  # its own once its checks pass. The share before and after goes in the run
-  # summary and the pull request body.
-  durations:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: [checks, checks-final]
-    if: github.event_name == 'push' && needs.checks.result == 'success' && needs.checks-final.result == 'success'
-    # The job pushes one branch and opens a pull request; nothing else writes.
-    permissions:
-      contents: write
-      pull-requests: write
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main              # the newest main, not only the commit just checked
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: junit-*
-          path: junit
-      - name: Join the groups' test times
-        id: join
-        run: python scripts/ci_durations.py junit
-      - name: Open or update the one refresh pull request
-        if: steps.join.outputs.needed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ steps.join.outputs.before }}
-          AFTER: ${{ steps.join.outputs.after }}
-        run: |
-          branch=test-durations-refresh
-          title="test: Keep CI's test groups even with the times main just measured"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -C "$branch"
-          git add .test_durations
-          git commit -m "$title" \
-            -m "The committed test times had fallen behind the suite. This joins the times every CI group measured on main." \
-            -m "Issue: #3335"
-          git push --force origin "$branch"
-          {
-            echo "## Intent"
-            echo
-            echo "CI splits the suite into groups from the committed test times. The share of test files without a time was $BEFORE before this change and is $AFTER after it."
-            echo
-            echo "No issue: the durations job of the checks workflow refreshes this file after a green run on main."
-          } > body.md
-          if gh pr view "$branch" --json state -q .state | grep -q OPEN; then
-            gh pr edit "$branch" --body-file body.md
-          else
-            gh pr create --head "$branch" --base main --title "$title" --body-file body.md
-          fi
-          gh pr merge "$branch" --auto --squash

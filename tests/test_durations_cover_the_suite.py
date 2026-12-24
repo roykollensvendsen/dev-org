@@ -12,7 +12,6 @@ never fail here, only a file that has fallen far behind.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import tomllib
 from pathlib import Path
@@ -89,74 +88,3 @@ def test_the_limit_is_shown_on_a_made_up_file_on_each_side(tmp_path: Path) -> No
 def test_the_message_names_the_command_the_guide_gives() -> None:
     guide = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert REFRESH_COMMAND in guide.splitlines()
-
-
-_spec = importlib.util.spec_from_file_location(  # scripts/ is not a package
-    "ci_durations", ROOT / "scripts" / "ci_durations.py"
-)
-assert _spec is not None
-assert _spec.loader is not None
-_ci_durations = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_ci_durations)
-
-_GROUP_CASES = [
-    ("tests.test_m0", "test_a"),
-    ("tests.test_m1", "test_b[x.y-1]"),
-    ("tests.test_m2.TestKind", "test_c"),
-    ("src.view.tests.test_m0", "test_a"),
-]
-
-
-def _junit(cases: list[tuple[str, str]], seconds: float) -> str:
-    """A JUnit file as pytest writes it, with every case taking ``seconds``."""
-    rows = "".join(f'<testcase classname="{c}" name="{n}" time="{seconds}"/>' for c, n in cases)
-    return f'<?xml version="1.0"?><testsuites><testsuite name="pytest">{rows}</testsuite></testsuites>'
-
-
-def test_four_groups_junit_times_cover_every_test_they_ran(tmp_path: Path) -> None:
-    """Each of four groups' cases gets its time, written as pytest --store-durations does."""
-    root = _made_up_suite(tmp_path, measured=2)
-    groups = tmp_path / "junit"
-    for number, case in enumerate(_GROUP_CASES, start=1):
-        group = groups / f"junit-{number}"
-        group.mkdir(parents=True)
-        (group / "junit.xml").write_text(_junit([case], 0.5 * number), encoding="utf-8")
-    before, after = _ci_durations.refresh(root, sorted(groups.rglob("*.xml")))
-    written = json.loads((root / ".test_durations").read_text(encoding="utf-8"))
-    expected = {
-        "tests/test_m0.py::test_a": 0.5,
-        "tests/test_m1.py::test_b[x.y-1]": 1.0,
-        "tests/test_m2.py::TestKind::test_c": 1.5,
-        "src/view/tests/test_m0.py::test_a": 2.0,
-    }
-    assert {name: written[name] for name in expected} == expected
-    assert (root / ".test_durations").read_text(encoding="utf-8") == json.dumps(
-        written, sort_keys=True, indent=4
-    )
-    assert (before, after) == (0.9, 0.8)
-
-
-def test_a_case_whose_file_is_gone_is_left_out(tmp_path: Path) -> None:
-    assert _ci_durations.node_id("tests.test_gone", "test_a", tmp_path) is None
-
-
-def test_a_green_main_run_refreshes_the_times_through_one_pull_request() -> None:
-    """The workflow joins the groups' files after main is green, over the 10% share."""
-    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
-    job = workflow.split("\n  durations:\n", 1)[1].split("\n\n  # ", 1)[0]
-    assert "github.event_name == 'push'" in job
-    assert "needs.checks.result == 'success'" in job
-    assert "python scripts/ci_durations.py" in job
-    assert "steps.join.outputs.needed == 'true'" in job
-    assert "git push --force" in job
-    assert _ci_durations.REFRESH_SHARE == 0.10
-    assert "junit-${{ matrix.group }}" in workflow
-
-
-def test_the_refresh_merges_on_its_own_and_names_both_shares() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
-    job = workflow.split("\n  durations:\n", 1)[1].split("\n\n  # ", 1)[0]
-    assert "gh pr merge" in job
-    assert "--auto" in job
-    assert "steps.join.outputs.before" in job
-    assert "steps.join.outputs.after" in job
