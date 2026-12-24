@@ -655,9 +655,11 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                     )
 
     def _emit(self, event_type: str, payload: dict[str, object]) -> None:
-        """Send one loop event to the audit sink, and let the idle watch note it."""
-        self._idle.note(event_type, payload)
+        """Send one loop event to the audit sink, then any relief of an idle spell it brings."""
+        relieved = self._idle.note(event_type, payload)
         self.on_event(event_type, payload)
+        for relief_type, relief in relieved:
+            self.on_event(relief_type, relief)
 
 
 def _no_event(event_type: str, payload: dict[str, object]) -> None:
