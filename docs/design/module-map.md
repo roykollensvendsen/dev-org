@@ -394,6 +394,8 @@ dev_org.attempts
   -> dev_org.agents [engine@1]
   -> dev_org.agents [remote-engine@1]
   -> dev_org.agents [sandbox-engine@1]
+  -> dev_org.providers.job_request [module]
+  -> dev_org.providers.jobs [module]
   -> dev_org.providers.sandbox_io [module]
   -> dev_org.providers.spend [module]
   -> dev_org.providers.trajrl [module]
