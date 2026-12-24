@@ -26,6 +26,26 @@ def test_the_work_command_holds_no_shortcut_into_an_adapter_layer() -> None:
     assert not [name for name in names if name.startswith("dev_org.gateway")]
 
 
+def _core_imports(path: str) -> list[str]:
+    tree = ast.parse(pathlib.Path(path).read_text(encoding="utf-8"))
+    targets = [
+        f"{node.module}.{alias.name}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    ]
+    plain = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+    return [name for name in targets + plain if name.startswith("dev_org.core.")]
+
+
+def test_the_work_command_imports_only_doors() -> None:
+    """Every core name the work command takes comes through a door (issue #3939)."""
+    imports = _core_imports(str(work.__file__))
+    shortcuts_left = [name for name in imports if not name.split(".")[2].endswith("_door")]
+    assert imports
+    assert not shortcuts_left, "take these through a core door: " + ", ".join(shortcuts_left)
+
+
 def test_the_work_command_takes_its_hand_back_steps_from_the_loop_wiring() -> None:
     loop = BoardLoop(fetch=list, deliver=lambda _issue: "", on_event=lambda _t, _p: None)
     work.wire_steps(loop, "owner/repo")
