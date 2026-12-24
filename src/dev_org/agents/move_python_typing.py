@@ -71,6 +71,11 @@ def _guarded_lines(lines: list[str], tree: ast.Module, wanted: list[str]) -> lis
     if block is not None:
         end = block.end_lineno or block.lineno
         return lines[:end] + indented + lines[end:]
+    return _new_guard(lines, tree, indented)
+
+
+def _new_guard(lines: list[str], tree: ast.Module, indented: list[str]) -> list[str]:
+    """``lines`` with a new ``if TYPE_CHECKING:`` block of ``indented`` after the last import."""
     imports = _imports(tree.body)
     head = [] if "TYPE_CHECKING" in {_bound(a) for node in imports for a in node.names} else [_TYPING]
     at = (imports[-1].end_lineno or 0) if imports else 0
