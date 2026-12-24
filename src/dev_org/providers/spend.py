@@ -34,14 +34,11 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
 
+from dev_org.core.machines_door import GO_SWITCH, SpendRefused
 from dev_org.state.operation_journal import PostgresOperationJournal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-
-#: The switch that allows a paid run. Like ``DEVORG_REMOTE_DISPATCH``, only
-#: the exact value ``on`` switches it on; anything else is off.
-GO_SWITCH = "DEVORG_PAID_RUNS"
 
 #: The most all paid runs together may reserve in one UTC day, in dollars.
 CAP_SETTING = "DEVORG_SPEND_CAP_USD_PER_DAY"
@@ -50,15 +47,6 @@ CAP_SETTING = "DEVORG_SPEND_CAP_USD_PER_DAY"
 SPEND_OPERATION = "spend"
 
 _SECONDS_PER_HOUR = 3600
-
-
-class SpendRefused(Exception):  # noqa: N818 - named for what it says
-    """A paid run may not start; ``reason`` says why in plain words."""
-
-    def __init__(self, reason: str) -> None:
-        """Keep the reason as the message."""
-        super().__init__(reason)
-        self.reason = reason
 
 
 @dataclass(frozen=True)

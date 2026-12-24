@@ -11,23 +11,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.machines_door import (
-    GO_SWITCH,
-    JobRequest,
-    JobResult,
-    SpendGuard,
-    SpendRefused,
-    new_key,
-    resolve_commit,
-    run_job,
-)
+from dev_org.core.machines_door import GO_SWITCH, JobRequest, SpendRefused
+from dev_org.machines_choice import rented_rooms
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
     from decimal import Decimal
 
-    from dev_org.machines_door import SandboxIO
+    from dev_org.core.machines_door import JobResult
 
 #: The first job a room runs: the test suite, with a report to bring home.
 #: The room's network is closed, so the image must already hold the
@@ -47,12 +39,12 @@ _NOT_LOCAL = "no room was made and nothing runs locally instead."
 class SandboxBackend:
     """A rented-room provider this command can drive, and what a room there costs.
 
-    ``open`` returns the provider's ``SandboxIO`` adapter. ``rate_usd_per_hour``
-    is what one room of ``size`` costs; ``None`` when not known, which the
-    spending guard refuses.
+    ``open`` returns the provider's own room adapter, which this command only
+    hands on. ``rate_usd_per_hour`` is what one room of ``size`` costs;
+    ``None`` when not known, which the spending guard refuses.
     """
 
-    open: Callable[[], SandboxIO]
+    open: Callable[[], object]
     rate_usd_per_hour: Decimal | None
     image: str
     size: str
@@ -90,9 +82,9 @@ def sandbox(args: argparse.Namespace) -> int:
     try:
         job = _read_job(args)
         # The same journal factory `deliver` uses: PostgreSQL on a hub with
-        # credentials, else the in-memory twin, which SpendGuard refuses.
+        # credentials, else the in-memory twin, which the spend guard refuses.
         journal = service._durable_operation_journal()
-        outcome = _run(job, provider=provider, backend=backend, guard=SpendGuard(journal))
+        outcome = _run(job, provider=provider, backend=backend, journal=journal)
     except Exception as error:  # noqa: BLE001 - a broken run is reported plainly, not as a traceback
         print(_failure(error))  # noqa: T201
         return 1
@@ -120,7 +112,7 @@ def _read_job(args: argparse.Namespace) -> _Job:
     repo = _working_tree()
     return _Job(
         repo=repo,
-        commit=resolve_commit(repo, args.commit or "HEAD"),
+        commit=rented_rooms().resolve_commit(repo, args.commit or "HEAD"),
         argv=shlex.split(args.job_command or DEFAULT_COMMAND),
         results=_names(args.result or DEFAULT_RESULTS),
         results_dir=Path(args.out) if args.out else None,
@@ -134,8 +126,9 @@ def _names(listed: str) -> list[str]:
     return [name.strip() for name in listed.split(",") if name.strip()]
 
 
-def _run(job: _Job, *, provider: str, backend: SandboxBackend, guard: SpendGuard) -> JobResult:
-    """Run ``job`` in one new room at ``provider``, once ``guard`` lets it spend."""
+def _run(job: _Job, *, provider: str, backend: SandboxBackend, journal: object) -> JobResult:
+    """Run ``job`` in one new room at ``provider``, once the cap kept in ``journal`` lets it spend."""
+    rooms = rented_rooms()
     request = JobRequest(
         backend=provider,
         rate_usd_per_hour=backend.rate_usd_per_hour,
@@ -144,13 +137,13 @@ def _run(job: _Job, *, provider: str, backend: SandboxBackend, guard: SpendGuard
         argv=job.argv,
         results=job.results,
         results_dir=job.results_dir,
-        key=new_key(job.commit, uuid.uuid4().hex[:8]),
+        key=rooms.new_key(job.commit, uuid.uuid4().hex[:8]),
         image=backend.image,
         size=backend.size,
         lifetime_s=job.lifetime_s,
         timeout_s=job.timeout_s,
     )
-    return run_job(request, sandbox=backend.open(), guard=guard)
+    return rooms.run_job(request, sandbox=backend.open(), journal=journal)
 
 
 def _failure(error: Exception) -> str:
