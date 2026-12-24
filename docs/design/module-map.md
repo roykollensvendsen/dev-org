@@ -652,6 +652,7 @@ dev_org.loop_wiring
   -> dev_org.core.delivery [delivery-claim@1]
   -> dev_org.core.escalation [module]
   -> dev_org.core.flow [module]
+  -> dev_org.core.groom_hold [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.merge [module]
   -> dev_org.core.merge_timer [module]
