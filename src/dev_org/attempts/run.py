@@ -21,6 +21,8 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_time, gh_auth, hub_facts, settings
+from dev_org.agents import engine_settings
+from dev_org.agents import registry as engine_registry
 from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
@@ -123,7 +125,7 @@ def _gate_model(run: _Run) -> None:
     name it.
     """
     seams = run.seams
-    run.model = getattr(run.args, "model", None) or seams._engine_model()
+    run.model = getattr(run.args, "model", None) or settings.engine_model()
     try:
         dispatch._validate_dispatch(run.node_id or "local", run.model)
     except DeliveryError as error:
@@ -137,7 +139,7 @@ def _gate_model(run: _Run) -> None:
             external_id=run.external_id,
         )
         raise _Stop(seams._refuse_delivery(("error", "why", "next"), refusal))
-    engine_key = seams._resolve_engine_key(run.model)
+    engine_key = settings.resolve_engine_key(run.model)
     if engine_key is None or engine_key.value is None:
         raise _Stop(seams._refuse_delivery(("error", "why", "next"), _key_refusal(run, engine_key)))
 
@@ -146,10 +148,10 @@ def _choose_engine(run: _Run) -> None:
     """Choose the engine, then gate its model; an unknown engine or node is refused (t-GH-284, issue #208)."""
     seams = run.seams
     run.node_id = getattr(run.args, "node", None)
-    run.engine_choice = seams.engine_settings.engine_setting(run.args)
-    run.engine_spec = seams.engine_registry.lookup(run.engine_choice)
+    run.engine_choice = engine_settings.engine_setting(run.args)
+    run.engine_spec = engine_registry.lookup(run.engine_choice)
     if run.engine_spec is None:
-        names = ", ".join(seams.engine_registry.names())
+        names = ", ".join(engine_registry.names())
         raise _fail(
             seams, run.args, run.external_id, f"unknown engine {run.engine_choice!r}; expected one of {names}"
         )
@@ -204,7 +206,7 @@ def place_checks(
     named = getattr(args, "place", None)
     if not named or named == "local":
         return []
-    model = getattr(args, "model", None) or seams._engine_model() or ""
+    model = getattr(args, "model", None) or settings.engine_model() or ""
 
     def place() -> str:
         conflict = _place_conflict(named, getattr(args, "node", None))
@@ -213,7 +215,7 @@ def place_checks(
         return str(named)
 
     def engine_key() -> str:
-        key = seams._resolve_engine_key(model)
+        key = settings.resolve_engine_key(model)
         if key is None or key.value is None:
             reason = getattr(key, "reason", None) or f"no usable key for {model!r} in {settings.KEYS_FILE}"
             raise trajrl_place.PlaceRefused(reason)
@@ -226,7 +228,7 @@ def place_checks(
     journal = seams._durable_operation_journal()
     asked = trajrl_checks.Asked(
         table=settings.settings_table(trajrl_place.NAME),
-        engine=seams.engine_settings.engine_setting(args),
+        engine=engine_settings.engine_setting(args),
         model=model,
         journal=journal,
         engine_s=engine_s,
@@ -296,17 +298,17 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     seams = run.seams
     own_login = run.engine_spec.own_login
     engine = run.engine_spec.build(
-        seams.engine_registry.EngineBuild(
+        engine_registry.EngineBuild(
             trace_path=seams.CONFIG_DIR / "follow.jsonl",
             model=run.model,
             event_sink=durable_sink,
             engine_env={}
             if own_login
-            else seams.engine_settings.engine_env(seams._resolve_engine_key(run.model)),
+            else engine_settings.engine_env(settings.resolve_engine_key(run.model)),
             scratch_root=seams.attempt_tmp_path(run.external_id),
             budget_per_window=run.claude_budget,
             spend_ledger=_claude_spend_ledger() if own_login else None,
-            default_adapter=seams.engine_registry.opencode_adapter(),
+            default_adapter=engine_registry.opencode_adapter(),
         )
     )
     if not run.node_id or run.node_id == "local":
