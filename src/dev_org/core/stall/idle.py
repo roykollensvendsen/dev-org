@@ -14,6 +14,7 @@ caller to send; it never changes the board.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -24,6 +25,15 @@ if TYPE_CHECKING:
 
 #: One event the watch records: its type and payload, sent on by the caller.
 Event = tuple[str, dict[str, object]]
+
+#: Picks the one item from a spell's groups, as ``core/flow/top_blocker.py`` does; the caller passes it in.
+TopBlocker = Callable[[list[dict[str, object]]], "dict[str, object] | None"]
+
+
+def _no_top_blocker(_groups: list[dict[str, object]]) -> dict[str, object] | None:
+    """The picker of a watch built without one: no item is named."""
+    return None
+
 
 #: How long lanes stand free with ready issues waiting before the spell is named.
 IDLE_LIMIT_S = 15 * 60
@@ -78,6 +88,8 @@ class IdleWatch:
     """One idle spell at a time: noted from the loop's events, closed at each pass's end."""
 
     limit_s: float = IDLE_LIMIT_S
+    #: Names the item most waiting issues wait on, recorded as ``top_blocker`` (issue #3695).
+    top_blocker: TopBlocker = _no_top_blocker
     _skipped: dict[str, str] = field(default_factory=dict)
     _picked: bool = False
     _since: float | None = None
@@ -126,6 +138,7 @@ class IdleWatch:
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
         self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
+        self._spell["top_blocker"] = self.top_blocker(groups)
         return [("flow.idle", self._spell)]
 
     def _end(self, now: float, ended_by: str) -> list[Event]:

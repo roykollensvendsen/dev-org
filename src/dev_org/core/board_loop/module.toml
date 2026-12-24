@@ -2,7 +2,8 @@
 # issue, runs the lanes and counts failures. tests/test_architecture.py
 # refuses an import from this folder's code into any dev_org module not
 # listed under uses; the module's own parts are always allowed. It takes
-# the idle watch from dev_org.core.stall (issue #3613).
+# the idle watch from dev_org.core.stall (issue #3613), and hands it the
+# picker of the most waited-on item from dev_org.core.flow.top_blocker (issue #3695).
 
 [module]
 name = "dev_org.core.board_loop"
@@ -12,6 +13,7 @@ uses = [
     "dev_org.core.board",
     "dev_org.core.board_states",
     "dev_org.core.delivery_error",
+    "dev_org.core.flow.top_blocker",
     "dev_org.core.idle_groom_round",
     "dev_org.core.limits",
     "dev_org.core.log",
