@@ -43,6 +43,26 @@ def test_no_engine_adapter_reads_the_old_engine_address():
     assert _adapters_reading_the_old_address() == []
 
 
+#: The tests of the scripted, sandbox and remote engines, and of engine errors and marks (issue #3784).
+MOVED_ENGINE_TESTS = (
+    "test_engine_attempt_mark.py",
+    "test_engine_error.py",
+    "test_engine_independence.py",
+    "test_scripted_engine.py",
+    "test_scripted_engine_error.py",
+    "test_scripted_solutions.py",
+    "test_sandbox_engine.py",
+    "test_attempts_remote_engine.py",
+)
+
+
+def test_the_engine_tests_read_the_contract_from_the_core() -> None:
+    """These tests take the engine names from the core, so the re-export can go (issue #3784)."""
+    tests = pathlib.Path(__file__).parent
+    readers = [name for name in MOVED_ENGINE_TESTS if OLD_ADDRESS.search((tests / name).read_text())]
+    assert readers == []
+
+
 def test_the_guard_recognizes_each_form_of_the_old_import():
     """Pin the pattern so a loosening cannot silently let a reader through."""
     for line in (
