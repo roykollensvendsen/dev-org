@@ -13,6 +13,7 @@ from textual.widgets import DataTable
 
 from dev_org.tui import screens
 from dev_org.tui.quality import layers as quality_layers
+from dev_org.tui.quality import sublevels as quality_sublevels
 from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_tui_quality_modules import DOC as KEPT
@@ -223,7 +224,7 @@ SUBLEVELS: dict[str, Any] = {
 
 
 def test_the_sublevels_rows_name_each_level_and_its_most_used_modules() -> None:
-    rows = dict(quality_layers.sub_rows(SUBLEVELS))
+    rows = dict(quality_sublevels.rows(SUBLEVELS))
     assert list(rows) == ["core", "core/0", "core/1", "core/2", "service", "service/0"]
     assert _plain(rows["core"]) == ["core", "9", "3 levels, 8 imports inside, 1 cycles"]
     assert str(rows["core"][2].style) == "dim"
@@ -234,14 +235,14 @@ def test_the_sublevels_rows_name_each_level_and_its_most_used_modules() -> None:
         "log (3), left (1), right (1), a (0), b (0), c (0)  +1",
     ]
     assert _plain(rows["service/0"]) == ["  service 0", "1", "hub (0)"]
-    assert quality_layers.sub_title(SUBLEVELS) == quality_layers.SUB_TITLE
-    assert "widest is level 0 with 7" in quality_layers.sub_note(SUBLEVELS).plain
+    assert quality_sublevels.title(SUBLEVELS) == quality_sublevels.TITLE
+    assert "widest is level 0 with 7" in quality_sublevels.note(SUBLEVELS).plain
 
 
 def test_without_kept_sublevels_the_view_says_how_to_measure_them() -> None:
-    assert quality_layers.sub_rows(KEPT) == []
-    assert quality_layers.sub_title(KEPT) == quality_layers.SUB_EMPTY
-    assert quality_layers.sub_note(KEPT).plain == ""
+    assert quality_sublevels.rows(KEPT) == []
+    assert quality_sublevels.title(KEPT) == quality_sublevels.EMPTY
+    assert quality_sublevels.note(KEPT).plain == ""
 
 
 def test_the_sublevels_view_shows_every_sub_level_of_the_kept_document_in_the_tab() -> None:
@@ -254,17 +255,17 @@ def test_the_sublevels_view_shows_every_sub_level_of_the_kept_document_in_the_ta
         async with view.run_test(size=(160, 45)) as pilot:
             await _open_layers(pilot, view)
             tab = view.screen.query_one(QualityTab)
-            await pilot.press(*["right"] * QualityTab.BUILT.index(quality_layers.SUB_VIEW))
+            await pilot.press(*["right"] * QualityTab.BUILT.index(quality_sublevels.VIEW))
             await pilot.pause()
-            assert tab.view == quality_layers.SUB_VIEW
-            assert quality_layers.SUB_TITLE in str(view.screen.query_one("#quality_head").render())
+            assert tab.view == quality_sublevels.VIEW
+            assert quality_sublevels.TITLE in str(view.screen.query_one("#quality_head").render())
             table = view.screen.query_one("#quality_t", DataTable)
             assert tab.keys == ["core", "core/0", "core/1", "core/2", "service", "service/0"]
             assert [str(c) for c in table.get_row("core/1")] == ["  core 1", "1", "merge (1)"]
             await pilot.press("question_mark")
             await pilot.pause()
             assert isinstance(view.screen, Explain)
-            assert view.screen.view == quality_layers.SUB_VIEW
+            assert view.screen.view == quality_sublevels.VIEW
             await pilot.press("escape")
 
     asyncio.run(run())
