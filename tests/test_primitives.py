@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 
-from dev_org import cli, settings
+from dev_org import cli, engine_facts, settings
 from dev_org.attempts import dispatch
 from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.gateway.service import OperationJournal
@@ -131,7 +131,7 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
             return {"external_id": external_id, "pr": 1, "branch": "devorg-t-GH-208-fix"}
 
     monkeypatch.setattr(cli, "GitHubAdapter", _Gateway)
-    monkeypatch.setattr(cli.engine_registry, "opencode_adapter", lambda: _Adapter)
+    monkeypatch.setattr(engine_facts, "opencode_adapter", lambda: _Adapter)
     monkeypatch.setattr(cli, "DeliveryRunner", _Runner)
     monkeypatch.setattr(
         cli,
@@ -149,13 +149,13 @@ def _stub_delivery(monkeypatch, tmp_path) -> dict:
     )
     # A deterministic resolver standing in for the project settings' model, so
     # the test can tell the passed model from the settings model.
-    monkeypatch.setattr(cli, "_engine_model", staticmethod(lambda: "config-default-model"))
+    monkeypatch.setattr(settings, "engine_model", lambda: "config-default-model")
     # A deterministic engine key so the entry's readiness check passes for any
     # model (t-GH-436); the entry only needs it to be present to proceed.
     monkeypatch.setattr(
-        cli,
-        "_resolve_engine_key",
-        staticmethod(lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test")),
+        settings,
+        "resolve_engine_key",
+        lambda _model: settings.EngineKey(name="TEST_API_KEY", value="sk-test"),
     )
     return captured
 
