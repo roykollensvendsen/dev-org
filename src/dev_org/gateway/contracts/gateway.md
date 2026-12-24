@@ -8,6 +8,8 @@ Redmine answers. The core defines it (ADR-DEV-043, issues #3776 and #3785):
 `dev_org.core.adapter_contracts.gateway`, and `BoardAdapter` in
 `dev_org.core.adapter_contracts.board`. The gateway's own files read them
 from there. `dev_org.gateway.protocol` only re-exports them for one release.
+Naming the core's address here raised the minor version to 1.9; the names
+and what they promise are unchanged.
 The scenario run reads one issue through `CaseObservation` and `CaseWatch`
 (issue #2159). Adding them raised the minor version to 1.1; nothing a consumer
 relied on changed. The core now defines both in
