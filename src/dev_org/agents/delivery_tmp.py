@@ -23,6 +23,9 @@ TMP_PARTS = (".devorg", "tmp")
 #: The variables Python, pytest and the shell read for the temporary folder.
 TMP_VARIABLES = ("TMPDIR", "TMP", "TEMP")
 
+#: The folder Git never searches above for a repository, when it starts below it.
+GIT_CEILING = "GIT_CEILING_DIRECTORIES"
+
 
 def delivery_tmp_path(workspace: str | pathlib.Path) -> pathlib.Path:
     """The temporary folder of the delivery working in ``workspace``."""
@@ -30,10 +33,15 @@ def delivery_tmp_path(workspace: str | pathlib.Path) -> pathlib.Path:
 
 
 def with_delivery_tmp(env: dict[str, str], workspace: str | pathlib.Path) -> dict[str, str]:
-    """``env`` with every temporary-folder variable on the delivery's own folder, made if missing."""
+    """``env`` with every temporary-folder variable on the delivery's own folder, made if missing.
+
+    The folder lies inside the delivery's checkout, so Git stops looking for a
+    repository there: a test in a folder that is no repository must not find
+    the delivery's own above it, as it never did in ``/tmp``.
+    """
     folder = delivery_tmp_path(workspace)
     folder.mkdir(parents=True, exist_ok=True)
-    return {**env, **dict.fromkeys(TMP_VARIABLES, str(folder))}
+    return {**env, **dict.fromkeys(TMP_VARIABLES, str(folder)), GIT_CEILING: str(folder)}
 
 
 @contextlib.contextmanager
