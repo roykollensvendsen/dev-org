@@ -13,9 +13,9 @@ from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
+from dev_org.core.adapter_contracts.scenario import CaseObservation
 from dev_org.core.quality import measure
 from dev_org.core.quality import profile as quality_profile
-from dev_org.gateway.scenario_contract import CaseObservation
 
 if TYPE_CHECKING:
     from collections.abc import Callable
