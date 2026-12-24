@@ -19,7 +19,8 @@ from dev_org import service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_errors import CliError, Exit
 from dev_org.commands import merge as merge_command
-from dev_org.core import merge_pass
+from dev_org.core import merge as core_merge
+from dev_org.core import merge_door, merge_pass, pr_risk, protected_paths
 from dev_org.core.merge import MergeFront
 from dev_org.core.quality import measure as quality
 from dev_org.gateway.service import GatewayService
@@ -43,9 +44,34 @@ def _imported(path: str) -> list[str]:
 def test_the_merge_command_imports_nothing_from_the_gateway_and_uses_the_merge_door() -> None:
     names = _imported(str(merge_command.__file__))
     assert not [name for name in names if name.startswith("dev_org.gateway")]
-    assert "dev_org.core.merge" in names
+    assert "dev_org.core.merge_door" in names
     source = pathlib.Path(str(merge_command.__file__)).read_text(encoding="utf-8")
     assert "-> MergeFront[" in source
+
+
+def test_the_merge_command_imports_only_its_door() -> None:
+    """Every core name the command uses comes in through the merge door (issue #3940)."""
+    names = _imported(str(merge_command.__file__))
+    core = {name for name in names if name == "dev_org.core" or name.startswith("dev_org.core.")}
+    assert core == {"dev_org.core.merge_door"}
+
+
+def test_the_merge_door_hands_on_the_core_modules_own_objects() -> None:
+    """The door adds nothing and wraps nothing, so the command behaves as before."""
+    expected = {
+        "MergeDecision": core_merge.MergeDecision,
+        "MergeFront": core_merge.MergeFront,
+        "MergeState": core_merge.MergeState,
+        "MergeStateStore": core_merge.MergeStateStore,
+        "review_summary": core_merge.review_summary,
+        "hold_for_likeness": merge_pass.hold_for_likeness,
+        "waiting_text": merge_pass.waiting_text,
+        "PrFileTexts": pr_risk.PrFileTexts,
+        "risk_facts": pr_risk.risk_facts,
+        "any_protected": protected_paths.any_protected,
+    }
+    assert sorted(merge_door.__all__) == sorted(expected)
+    assert [name for name, value in expected.items() if getattr(merge_door, name) is not value] == []
 
 
 @pytest.fixture(scope="module")
