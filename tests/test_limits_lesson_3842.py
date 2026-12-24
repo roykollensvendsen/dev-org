@@ -15,12 +15,14 @@ from typing import TYPE_CHECKING
 
 from tests.test_limits import _attempt_events
 from tests.test_limits_lesson_3426 import _write, budgets
+from tests.test_split_evidence_steps import _Board
 
 from dev_org import service
 from dev_org.attempts import run
 from dev_org.commands import evidence_split
 from dev_org.commands.diagnose import read_trace
-from dev_org.core import limits
+from dev_org.core import limits, split_evidence
+from dev_org.core.board import BoardIssue
 from dev_org.core.flow import diagnosis as flow_diagnosis
 
 if TYPE_CHECKING:
@@ -83,3 +85,27 @@ def test_the_loop_split_step_asks_to_split_issue_3810_after_more_time_failed(tmp
     trace = _write(tmp_path, [*first, *_attempt_events(3810, *_SECOND, pr=False)])
     assert flow_diagnosis.issue_durations(read_trace(trace), 3810) == [1397, 1684]
     assert evidence_split.time_split_issues(default, ids, trace) == ("3810",)
+
+
+class _LateBoard(_Board):
+    """The evidence tests' board, with the field update the comment board offers."""
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        self.writes.append((f"update {external_id}", str(sorted(fields))))
+
+
+def test_the_loop_split_step_labels_issue_3810_for_a_split_on_the_board(tmp_path: pathlib.Path) -> None:
+    """The two late runs reach the board: issue #3810 gets needs:split and loses its ready label."""
+    trace = _write(
+        tmp_path, [*_attempt_events(3810, *_FIRST, pr=False), *_attempt_events(3810, *_SECOND, pr=False)]
+    )
+    issue = BoardIssue(
+        external_id="3810", title="Late", labels=frozenset({"type:delivery", "ready"}), body=""
+    )
+    board = _LateBoard(issue)
+    late = evidence_split.time_split_issues(limits.parse_limits(""), ["3810"], trace)
+    endings = evidence_split.with_time_outs(evidence_split.delivery_ending_evidence(trace), late)
+    flags = split_evidence.flag_split_on_evidence(board, [issue], endings=endings)
+    assert [flag.external_id for flag in flags] == ["3810"]
+    assert ("label 3810", "needs:split") in board.writes
+    assert ("unlabel 3810", "ready") in board.writes
