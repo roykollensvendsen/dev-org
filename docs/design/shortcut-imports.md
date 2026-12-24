@@ -42,7 +42,7 @@ engine adapter instead.
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/cli_shell.py` | 25 | agents.protocol.ATTEMPT_ENV | agents |
+| `src/dev_org/cli_shell.py` | 25 | agents.protocol.ATTEMPT_ENV | agents (done, issue #3593) |
 
 ### 2. Merge and the CI hand-back
 
