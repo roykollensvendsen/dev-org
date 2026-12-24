@@ -13,6 +13,7 @@ import re
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, service, settings
+from dev_org.core.adapter_contracts import gateway as gateway_contract
 
 if TYPE_CHECKING:
     import pytest
@@ -76,6 +77,16 @@ def test_no_test_patches_a_gateway_class_on_the_service() -> None:
         if _SERVICE_PATCH.search(path.read_text("utf-8"))
     ]
     assert offenders == [], "patch board_wiring, not service, in: " + ", ".join(offenders)
+
+
+def test_what_the_wiring_hands_the_service_fits_the_core_gateway_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real board the service passes on fits the core's pull request protocols, not only a test double."""
+    monkeypatch.setattr(settings, "read_key", lambda _name: "42")
+    board = service.delivery_board("owner/repo")
+    for contract in (gateway_contract.GitPrAdapter, gateway_contract.MergeAdapter):
+        assert isinstance(board, contract), f"the delivery board does not fit {contract.__name__}"
 
 
 def test_the_fallback_journal_and_clock_come_from_the_wiring() -> None:
