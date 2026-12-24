@@ -15,6 +15,7 @@ import re
 import pytest
 
 from dev_org.state import record, record_scorecard
+from dev_org.state.generation_record import text as record_text
 
 SPEC = pathlib.Path(__file__).parent.parent / "spec" / "generations.md"
 
@@ -118,7 +119,7 @@ def test_the_verdict_words_are_the_pages_words(twin):
 
 #: The head's tier line, read by name so the tests below pin the record's
 #: private words without switching a lint rule off.
-_tier_text = vars(record)["_tier_text"]
+_tier_text = vars(record_text)["_tier_text"]
 
 
 def _row(

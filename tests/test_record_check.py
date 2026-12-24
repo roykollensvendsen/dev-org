@@ -6,6 +6,7 @@ import ast
 import pathlib
 
 from dev_org.state import record, record_check
+from dev_org.state.generation_record import check
 
 #: What the checking file defines and the printing file still offers.
 SHARED = ("SCHEMA", "VERDICTS", "RecordError", "validate", "as_dict", "as_list", "as_int")
@@ -25,9 +26,10 @@ def _imported(source: str) -> set[str]:
 
 
 def test_the_record_checks_live_in_their_own_file() -> None:
-    assert record_check.validate.__module__ == "dev_org.state.record_check"
-    assert record_check.RecordError.__module__ == "dev_org.state.record_check"
+    assert record_check.validate.__module__ == "dev_org.state.generation_record.check"
+    assert record_check.RecordError.__module__ == "dev_org.state.generation_record.check"
     different = [name for name in SHARED if getattr(record, name) is not getattr(record_check, name)]
     assert different == []
-    imported = _imported(pathlib.Path(record_check.__file__).read_text(encoding="utf-8"))
+    assert [name for name in SHARED if getattr(check, name) is not getattr(record_check, name)] == []
+    imported = _imported(pathlib.Path(check.__file__).read_text(encoding="utf-8"))
     assert [name for name in imported if name.startswith((".", "dev_org"))] == []

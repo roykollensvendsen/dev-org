@@ -12,11 +12,10 @@ may build on it, so a changed name or field here can reach all of them.
 
 - `__init__.py`: the names other modules may import straight from the folder.
 - `models.py`: the shape of each record, such as `Task`, `Attempt` and `Event`.
-- `store.py`: `InMemoryStore`, lost when the process ends, and what a store must
-  offer. Take the smallest contract that holds what you read: `TaskStore` (issues),
-  `AttemptStore` (attempts), `ReservationStore` (reservations), `EventStore` (events),
-  `SessionStore` (sessions), `WaitConditionStore` (CI waits) or `KnowledgeStore`
-  (knowledge records). `Store` is those seven; `GraphStore` and `JournalStore` are not.
+- `store.py`: `InMemoryStore`, lost when the process ends, and what a store must offer. Take
+  the smallest contract that holds what you read: `TaskStore` (issues), `AttemptStore` (attempts),
+  `ReservationStore` (reservations), `EventStore` (events), `SessionStore` (sessions),
+  `WaitConditionStore` (CI waits) or `KnowledgeStore` (knowledge records). `Store` is those seven.
 - `pg_store.py`: `PostgresStore`, the lasting store, and its first tables.
 - `pg_graph.py`: the table of which issue waits on which.
 - `pg_operations.py`: the rows of kept operations: save, claim, reserve, release.
@@ -29,29 +28,30 @@ may build on it, so a changed name or field here can reach all of them.
 - `forms.py`: every folder, file and branch name dev-org keeps, defined once.
 - `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
 - `generations.py`: the installed generations' folders and their record files.
-- `record.py`: prints a generation's record as text; it opens no file.
-- `record_scorecard.py`: the record's table that compares it with its parent.
-- `record_check.py`: refuses a generation's record whose shape is wrong.
+- `generation_record/__init__.py`: the record of one generation, apart from the store.
+- `generation_record/text.py`: prints a generation's record as text; it opens no file.
+- `generation_record/scorecard.py`: the record's table that compares it with its parent.
+- `generation_record/check.py`: refuses a generation's record whose shape is wrong.
+- `record.py`: the old address of `generation_record/text.py`; it only re-exports its names.
+- `record_scorecard.py`: the old address of `generation_record/scorecard.py`; it only re-exports.
+- `record_check.py`: the old address of `generation_record/check.py`; it only re-exports.
 
 ## How a record is written and read back
 
 1. The caller builds a model from `models.py`, which checks the fields.
 2. `save_task` and the other `save_` methods replace the row with the same ID.
    `append_event` only adds: the database refuses to delete an event.
-3. `PostgresStore` saves the model as JSON and commits at once. Inside
-   `atomic()` all writes land together or not at all.
+3. `PostgresStore` saves the model as JSON and commits at once; inside `atomic()` all land or none.
 4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
 
-Opening a `PostgresStore` creates missing tables, unless it is `read_only`. A
-later change to a table is a new entry in `MIGRATIONS`; only a call to `migrate`
-applies it. Add a new table to `STORE_TABLES` too.
+Opening a `PostgresStore` creates missing tables, unless it is `read_only`. A later change to a
+table is a new entry in `MIGRATIONS`; only `migrate` applies it. Add a new table to `STORE_TABLES` too.
 
 ## What it may use
 
-No other dev-org module: `uses` in `module.toml` is empty, and
-`tests/test_architecture.py` refuses such an import. Let the caller pass in what
-is needed. A new store method goes in its record's contract and both stores;
-`tests/test_store_contract.py` runs the same checks on each.
+No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py`
+refuses such an import. Let the caller pass in what is needed. A new store method goes in its
+record's contract and both stores; `tests/test_store_contract.py` runs the same checks on each.
 
 ## Skills it loads
 
