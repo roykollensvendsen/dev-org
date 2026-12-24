@@ -310,9 +310,7 @@ def interface(repo: pathlib.Path) -> pathlib.Path:
     return repo
 
 
-def test_a_new_shortcut_is_refused_naming_module_counts_and_import(
-    interface: pathlib.Path, tmp_path: pathlib.Path
-) -> None:
+def test_a_new_shortcut_is_refused_with_its_line(interface: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(interface, "checkout", "-q", "-b", "shortcut")
     _commit(interface, {"commands/ship.py": TWO_SHORTCUTS}, "one more shortcut")
     assert _compare(interface, tmp_path / "cmp") == [("commands.ship", "shortcuts", 1, 2)]
@@ -322,12 +320,11 @@ def test_a_new_shortcut_is_refused_naming_module_counts_and_import(
     assert "gateway.hub" not in message  # main already held that one
 
 
-def test_a_removed_shortcut_passes_and_its_lower_count_is_the_next_bar(
-    interface: pathlib.Path, tmp_path: pathlib.Path
-) -> None:
+def test_a_removed_shortcut_passes(interface: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(interface, "checkout", "-q", "-b", "fewer")
     _commit(interface, {"commands/ship.py": SIMPLE}, "the shortcut is gone")
-    assert _compare(interface, tmp_path / "first") == []
+    _commit(interface, {"commands/dock.py": ONE_SHORTCUT}, "a new command brings its own shortcut")
+    assert _compare(interface, tmp_path / "first") == []  # the new module sets its own bar
     _git(interface, "checkout", "-q", "main")
     _git(interface, "merge", "-q", "--ff-only", "fewer")
     _git(interface, "checkout", "-q", "-b", "back")
