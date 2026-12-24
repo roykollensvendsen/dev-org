@@ -2,7 +2,7 @@
 
 ``dev-org iteration report <n>`` reads its milestone through the board
 contract only (``gateway@1``, ADR-DEV-012). Opening the board lives here: the
-service chooses and builds it (issue #3539), the GitHub adapter from the
+board wiring chooses and builds it (issue #3685), the GitHub adapter from the
 GitHub App's id and key, or the file board for ``local:<dir>``, so the
 command never imports an adapter of its own.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import board_wiring
 from dev_org.commands import iteration as command
 
 if TYPE_CHECKING:
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 
 
 def github_board(repo: str) -> MilestoneBoard:
-    """The board of ``repo`` the service chose: GitHub as the App, or a ``local:`` file board."""
-    board = service.show_board(repo)
+    """The board of ``repo`` the board wiring chose: GitHub as the App, or a ``local:`` file board."""
+    board = board_wiring.show_board(repo)
     if board is None:
         msg = "the GitHub App id or key is missing"
         raise RuntimeError(msg)
@@ -30,5 +30,5 @@ def github_board(repo: str) -> MilestoneBoard:
 
 
 def iteration(args: argparse.Namespace) -> int:
-    """Run the iteration command against the board the service chose."""
+    """Run the iteration command against the board the board wiring chose."""
     return command.iteration(args, open_board=github_board)

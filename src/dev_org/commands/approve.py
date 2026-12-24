@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import hub_repo, service
+from dev_org import board_wiring, hub_repo, service
 from dev_org.cli_shell import failed, issue_arg, unreachable, wrong_state
 from dev_org.core import board_front
 from dev_org.core.split import ApproveResult, SplitBoard, SplitError, carry_out_split
@@ -27,12 +27,12 @@ if TYPE_CHECKING:
 def _board_for(repo: str) -> SplitBoard | None:
     """The board split writes go through, or None when it cannot take them.
 
-    The service chooses the adapter (ADR-DEV-012) and the core's board door
+    The board wiring chooses the adapter (ADR-DEV-012) and the core's board door
     keeps it only when it offers the split surface. A ``local:`` board
     cannot create issues with labels and milestones, so it is refused by
     name rather than half-done, as is a repository without App credentials.
     """
-    board = service.show_board(repo)
+    board = board_wiring.show_board(repo)
     return board_front.split_board(board) if board is not None else None
 
 

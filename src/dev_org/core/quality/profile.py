@@ -82,6 +82,8 @@ _CLEAN_MEMBERS = {
     "workspace_wiring": "service",
     # Builds the scenario commands' board and case watch (issue #3609).
     "scenario_wiring": "service",
+    # Builds the board and pull request adapters the reading commands use (issue #3685).
+    "board_wiring": "service",
     "commands": "commands",
     "cli": "commands",
     "cli_shell": "commands",
