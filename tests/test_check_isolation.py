@@ -9,6 +9,7 @@ delivery is in flight. This proves that isolation.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from dev_org.cli_shell import CliError
 from dev_org.commands.check import _JUNIT_XML
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_TESTS = _REPO_ROOT / "tests"
 
 #: The proof the #642 guards still hold inside a worker process (t-GH-837):
 #: a nested pytest run with `-n` stands each assertion in a real xdist worker,
@@ -80,36 +82,26 @@ def test_audit_hook_refuses_an_operator_write_in_a_worker(
 def _run_worker_proof(tmp_path: pathlib.Path) -> subprocess.CompletedProcess[str]:
     """Run the guard proof in a child pytest that uses real xdist workers.
 
-    The proof must be collected under ``tests/`` so the conftest's autouse
-    fixtures and audit hook apply to it, the very things this proves (a file
-    elsewhere on disk would load no conftest and prove nothing). It is written
-    there only for the duration of the child run and removed again, so a clean
-    checkout stays clean.
+    The proof lives in this test's own temporary folder, never in the shared
+    ``tests/`` folder that other workers list (issue #3803). The suite's
+    conftest is loaded into the child as a plugin (``-p conftest``), so its
+    autouse fixtures and audit hook apply to the proof, the very things it proves.
     """
-    del tmp_path
-    child = _REPO_ROOT / "tests" / "_guard_worker_proof_tmp.py"
+    child = _proof_file(tmp_path)
+    env = plain_env()
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(_TESTS), env.get("PYTHONPATH", "")]))
+    command = [sys.executable, "-m", "pytest", "-q", "-n", "2", "-p", "conftest"]
+    command += ["-p", "no:cacheprovider", "-c", str(_REPO_ROOT / "pyproject.toml")]
+    command += ["--basetemp", str(tmp_path / "child-temp"), str(child)]
+    return subprocess.run(command, cwd=_REPO_ROOT, env=env, capture_output=True, text=True, check=False)
+
+
+def _proof_file(tmp_path: pathlib.Path) -> pathlib.Path:
+    """Write the guard proof under ``tmp_path``, where no other test lists files."""
+    child = tmp_path / "proof" / "test_guard_worker_proof.py"
+    child.parent.mkdir()
     child.write_text(_WORKER_PROOF, encoding="utf-8")
-    try:
-        return subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-q",
-                "-n",
-                "2",
-                "-p",
-                "no:cacheprovider",
-                str(child),
-            ],
-            cwd=_REPO_ROOT,
-            env=plain_env(),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    finally:
-        child.unlink(missing_ok=True)
+    return child
 
 
 def test_the_operator_guards_hold_inside_a_worker_process(tmp_path: pathlib.Path) -> None:
