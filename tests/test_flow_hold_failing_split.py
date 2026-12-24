@@ -13,6 +13,7 @@ from dev_org.core.flow.hold_failing_split import (
     HoldFailingSplit,
     body_digest,
     failing_splits,
+    labels_digest,
 )
 from dev_org.core.stall.idle_relief import check_relieved
 from dev_org.loop_wiring.groom_split import split_hold_watch
@@ -102,14 +103,17 @@ def test_a_split_failing_in_a_row_while_others_wait_is_held_with_its_evidence(
     [(kind, relief)] = events
     assert kind == "flow.relieved"
     check_relieved(relief)
-    assert relief["rule"] == "split_held"
+    assert relief["rule"] == "split-keeps-failing"
     assert relief["item"] == "863"
     assert relief["frees"] == ["900"]
+    last = (start + timedelta(minutes=FAILURES_IN_A_ROW - 1)).isoformat()
     assert relief["evidence"] == {
         "kind": "split",
         "failures": FAILURES_IN_A_ROW,
         "error": ERROR,
+        "last_failure": {"error": ERROR, "at": last},
         "body": body_digest(BODY),
+        "labels": labels_digest(split_issue("863", prio="prio:1").labels),
     }
 
 
