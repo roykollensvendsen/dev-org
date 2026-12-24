@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ast
+import pathlib
 from typing import TYPE_CHECKING
 
+from dev_org import quality_reading
 from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import jobs as quality_jobs
@@ -137,3 +139,35 @@ def test_the_system_and_each_layer_get_a_responsibility_grade_from_extra_jobs() 
     assert doc["system"]["grades"] == {"size": "A", "responsibility": "D"}
     assert doc["system"]["extra_jobs"] == 7
     assert [layer["grades"]["responsibility"] for layer in doc["layers"]] == ["D", "A"]
+
+
+_SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+
+
+def test_the_delivery_module_job_sentence_is_its_own_first_line() -> None:
+    sentence = quality_reading.job_sentence(_SRC, "core.delivery")
+    assert sentence == "DeliveryRunner: one live delivery from a real issue to a real PR."
+
+
+def test_a_wrapped_line_that_begins_with_the_word_is_not_the_job_sentence(tmp_path: Path) -> None:
+    module = tmp_path / "work"
+    module.mkdir()
+    (module / "AGENTS.md").write_text(
+        "# Work\n\n## What it is for\n\nThe module map moves one\n"
+        "responsibility at a time out of `__init__.py` into a small file of its own.\n",
+        encoding="utf-8",
+    )
+    (module / "__init__.py").write_text('"""Work: carries one job from start to end."""\n', encoding="utf-8")
+    assert quality_python_jobs.job_sentence(tmp_path, "work") == "Work: carries one job from start to end."
+
+
+def test_a_responsibility_sentence_is_read_across_its_wrapped_lines() -> None:
+    lines = [
+        "# Report",
+        "",
+        "Responsibility: the report an iteration ends with (GEN-R6,",
+        "GEN-R42) - its shape, in spec/report.md. It is core policy.",
+        "More text.",
+    ]
+    sentence = quality_python_jobs.agents_responsibility(lines)
+    assert sentence == "the report an iteration ends with (GEN-R6, GEN-R42) - its shape, in spec/report.md."
