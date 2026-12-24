@@ -27,7 +27,6 @@ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
     {
         "audit.py",
-        "merge_step_wiring.py",
         "refill_wiring.py",
         "scenario_wiring.py",
         "stop_issue_wiring.py",
