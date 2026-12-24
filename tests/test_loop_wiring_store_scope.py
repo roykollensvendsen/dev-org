@@ -47,6 +47,15 @@ def test_the_measure_counts_no_loop_wiring_file() -> None:
     assert refused == []
 
 
+def test_the_measure_refuses_a_new_whole_store_in_the_folder(tmp_path: pathlib.Path) -> None:
+    folder = tmp_path / "dev_org" / "loop_wiring"
+    folder.mkdir(parents=True)
+    source = '"""Wide."""\n\nfrom dev_org.state.store import Store\n'
+    (folder / "wide.py").write_text(source, encoding="utf-8")
+    (refusal,) = new_holders(tmp_path / "dev_org", allowed=())
+    assert refusal.startswith("loop_wiring/wide.py:3 takes the whole Store")
+
+
 def test_a_new_whole_store_in_the_folder_is_found(tmp_path: pathlib.Path) -> None:
     (tmp_path / "narrow.py").write_text("from dev_org.state.store import TaskStore\n", encoding="utf-8")
     (tmp_path / "wide.py").write_text(
