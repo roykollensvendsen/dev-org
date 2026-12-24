@@ -1,19 +1,37 @@
-"""The one door the lane and place commands ask about engines (issue #3386).
+"""The one door the lane, place and work commands ask about engines (issue #3386).
 
 A command may not import an engine adapter's files (epic #3322). This door
 offers only what those commands use: the lane counts, the daily spend limit,
 today's spend with the day and trace events it is counted from, and the
-lookup of one engine. The agents and the trace reader in follow own every
-answer; nothing is worked out here.
+lookup of one engine. The work command also takes its configured engine, the
+ledger of engine attempts with its daily cap, the diagnosis engine and the
+groomer's proposer from here (issue #3571). The agents and the trace reader
+in follow own every answer; nothing is worked out here.
 """
 
 from __future__ import annotations
 
-from dev_org.agents.engine_settings import lane_counts, opencode_usd_per_day, place_lane_counts
+from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
+from dev_org.agents.engine_settings import (
+    claude_code_attempts_per_day,
+    configured_engine,
+    engine_attempts_ledger,
+    lane_counts,
+    opencode_usd_per_day,
+    place_lane_counts,
+    record_engine_attempt,
+)
+from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.agents.registry import lookup
 from dev_org.follow.engine_spend import opencode_spend, oslo_day, read_events
 
 __all__ = [
+    "ClaudeCodeDiagnosis",
+    "GroomProposer",
+    "claude_code_attempts_per_day",
+    "claude_print",
+    "configured_engine",
+    "engine_attempts_ledger",
     "lane_counts",
     "lookup",
     "opencode_spend",
@@ -21,4 +39,5 @@ __all__ = [
     "oslo_day",
     "place_lane_counts",
     "read_events",
+    "record_engine_attempt",
 ]

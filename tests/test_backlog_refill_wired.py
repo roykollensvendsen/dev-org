@@ -13,7 +13,7 @@ import json
 import threading
 from typing import TYPE_CHECKING, Any
 
-from dev_org import service
+from dev_org import engine_facts, service
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
 from dev_org.commands import refill_wiring, work
@@ -222,7 +222,7 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_groom_board", lambda _repo: Board())
     monkeypatch.setattr(groom_proposer, "claude_print", ask)
-    monkeypatch.setattr(work, "claude_print", lambda _p: "")
+    monkeypatch.setattr(engine_facts, "claude_print", lambda _p: "")
     monkeypatch.setattr(work, "_run_loop", one_cycle)
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
     monkeypatch.setattr("dev_org.agents.refill_source.on_main", lambda _p: False)

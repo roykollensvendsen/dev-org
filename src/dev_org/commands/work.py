@@ -14,13 +14,11 @@ from dev_org import (
     checkout_staleness,
     cli_shell,
     engine_choice,
+    engine_facts,
     loop_control,
     service,
     settings,
 )
-from dev_org.agents import engine_settings
-from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
-from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.commands import (
     diagnosis_wiring,
     dry_run,
@@ -157,9 +155,9 @@ def choose_lane_engine(
     choice = engine_choice.loop_engine_choice(
         issue=str(issue.external_id),
         labels=issue.labels,
-        configured=engine_settings.configured_engine(args, settings.project_settings()),
-        ledger=engine_settings.engine_attempts_ledger(),
-        cap=engine_settings.claude_code_attempts_per_day(settings.claude_code_settings()),
+        configured=engine_facts.configured_engine(args, settings.project_settings()),
+        ledger=engine_facts.engine_attempts_ledger(),
+        cap=engine_facts.claude_code_attempts_per_day(settings.claude_code_settings()),
         today=today or _today(),
     )
     on_event(
@@ -199,8 +197,8 @@ def deliver_on_chosen_engine(
     )
     code = service._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
     outcome = holder[0] if holder else code
-    engine_settings.record_engine_attempt(
-        engine_settings.engine_attempts_ledger(),
+    engine_facts.record_engine_attempt(
+        engine_facts.engine_attempts_ledger(),
         issue=str(issue.external_id),
         engine=str(lane_args.engine),
         outcome=engine_choice.attempt_ending(outcome),
@@ -373,7 +371,7 @@ def _loop_events(args: argparse.Namespace) -> tuple[Sink, repeat_wiring.LoopGuar
         diagnosis_wiring.diagnosis_for(
             (journal := loop_merge_pass.loop_event_sink()),
             # A worktree the session adds and leaves is removed and journaled (issue #2123).
-            ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
+            engine_facts.ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
             # A filed issue the loop would never pick is journaled with the reasons (issue #2133).
             readiness=lambda number: ready_check.issue_reasons(args.repo, number),
         ),
@@ -624,11 +622,13 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     stopping the loop. Choosing the engine and the board is this seam's job
     (ADR-DEV-012); the core only knows the callable.
     """
-    proposer: list[GroomProposer] = []
+    proposer: list[engine_facts.GroomProposer] = []
 
     def propose(need: GroomNeed) -> bool:
         if not proposer:
-            proposer.append(GroomProposer(_groom_board(repo), claude_print, split=SPLIT_STEPS))
+            proposer.append(
+                engine_facts.GroomProposer(_groom_board(repo), engine_facts.claude_print, split=SPLIT_STEPS)
+            )
         return proposer[0](need)
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
