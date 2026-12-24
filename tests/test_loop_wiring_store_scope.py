@@ -16,6 +16,7 @@ from tests.test_architecture_store import new_holders
 from tests.test_architecture_store_contracts import SRC
 
 from dev_org.loop_wiring import merge_pass
+from dev_org.reconcilers import LockRecords, NoLockRecords
 
 if TYPE_CHECKING:
     import pathlib
@@ -52,6 +53,16 @@ def test_a_new_whole_store_in_the_folder_is_found(tmp_path: pathlib.Path) -> Non
         '"""Wide."""\n\nfrom dev_org.state.store import InMemoryStore\n', encoding="utf-8"
     )
     assert whole_store_names(tmp_path) == ["wide.py:3"]
+
+
+def test_the_empty_lock_records_offer_the_whole_lock_contract() -> None:
+    records: LockRecords = NoLockRecords()
+    contract = {name for name in vars(LockRecords) if not name.startswith("_")}
+    assert contract <= set(vars(NoLockRecords))
+    assert records.all_tasks() == []
+    assert records.attempts_for_task("t-1") == []
+    assert records.get_reservation("a-1") is None
+    records.discard_reservation("a-1")
 
 
 def test_an_unreachable_store_clears_no_lock() -> None:
