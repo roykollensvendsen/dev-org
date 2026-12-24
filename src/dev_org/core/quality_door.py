@@ -67,6 +67,7 @@ __all__ = [
     "recent_delivery_effect",
     "source_root",
     "sublevels",
+    "tab_sublevels",
     "upward_imports_created",
     "whole_store",
 ]
@@ -218,6 +219,11 @@ def sublevels(
 ) -> dict[str, Any]:
     """The sub-levels of ``layer`` from the bottom up, and its imports that point up."""
     return _sublevels.show(root, layer, adapter=adapter, profile=profile)
+
+
+def tab_sublevels(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[dict[str, Any]]:
+    """The sub-levels of core, commands and service, as the Quality tab shows them (issue #3097)."""
+    return _sublevels.for_the_tab(root, adapter=adapter, profile=profile)
 
 
 # Deliveries and jobs.
