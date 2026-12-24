@@ -11,8 +11,8 @@ import inspect
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import stats_charts, stats_checks_chart
+from dev_org.tui.tests.complexity_door import complexity
 
 if TYPE_CHECKING:
     from collections.abc import Callable

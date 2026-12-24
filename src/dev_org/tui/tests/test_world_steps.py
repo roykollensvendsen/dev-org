@@ -17,8 +17,8 @@ from dataclasses import is_dataclass
 import pytest
 from rich.text import Text
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import world as world_module
+from dev_org.tui.tests.complexity_door import complexity
 from dev_org.tui.world import World
 
 #: Every part of a new world with the seed the recorded screens use, by its fingerprint.
