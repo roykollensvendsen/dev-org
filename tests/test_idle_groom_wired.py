@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from dev_org import service
+from dev_org import engine_facts, service
 from dev_org.agents.groom_proposer import GroomProposer, split_comment
 from dev_org.commands import work
 from dev_org.core import loop_handover
@@ -104,7 +104,7 @@ def test_dev_org_work_loop_sets_an_idle_lane_that_writes_a_split_proposal(monkey
     monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
-    monkeypatch.setattr(work, "claude_print", engine)
+    monkeypatch.setattr(engine_facts, "claude_print", engine)
     monkeypatch.setattr(work, "_run_loop", one_cycle)
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
 

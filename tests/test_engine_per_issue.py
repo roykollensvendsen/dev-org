@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import engine_choice, service, settings
+from dev_org import engine_choice, engine_facts, service, settings
 from dev_org.agents import engine_settings
 from dev_org.commands import work
 
@@ -47,7 +47,7 @@ def rig(
     engines = StandInEngines()
     events: list[tuple[str, dict]] = []
     monkeypatch.setattr(service, "_run_delivery", engines)
-    monkeypatch.setattr(engine_settings, "engine_attempts_ledger", lambda: tmp_path / "engine-attempts.jsonl")
+    monkeypatch.setattr(engine_facts, "engine_attempts_ledger", lambda: tmp_path / "engine-attempts.jsonl")
     monkeypatch.setattr(settings, "project_settings", lambda: {"engine": "opencode"})
     monkeypatch.setattr(settings, "claude_code_settings", lambda: {"attempts_per_day": 2})
     return engines, events
