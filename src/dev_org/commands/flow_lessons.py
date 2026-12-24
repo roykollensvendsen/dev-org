@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org.commands import session_wiring
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.flow.rate import DROPPED
@@ -26,6 +26,8 @@ from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from dev_org import service
 
 
 def start_investigation(brief: str, *, cwd: Path | None = None) -> None:
@@ -124,7 +126,9 @@ def diagnosing_deliver[T](
                         read=lambda: read_trace(trace),
                         board=_adapter(repo),
                         emit=emit,
-                        last_words=lambda issues: last_words(service.claude_code_projects_path(), issues),
+                        last_words=lambda issues: last_words(
+                            session_wiring.claude_code_projects_path(), issues
+                        ),
                     )
                 )
             watch[0].after_delivery(int(number))
@@ -148,5 +152,5 @@ def _response(repo: str, trace: Path) -> FlowResponse:
         read=lambda: read_trace(trace),
         board=_adapter(repo),
         investigate=start_investigation,
-        last_words=lambda issues: last_words(service.claude_code_projects_path(), issues),
+        last_words=lambda issues: last_words(session_wiring.claude_code_projects_path(), issues),
     )
