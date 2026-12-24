@@ -31,9 +31,9 @@ def _adapter(tmp_path: Path) -> LocalBoardAdapter:
 def test_the_local_board_lists_only_the_milestones_issues_open_and_closed(tmp_path: Path) -> None:
     issues = _adapter(tmp_path).milestone_issues("Iteration 4")
     assert issues == [
-        {"number": 11, "state": "closed", "state_reason": ""},
-        {"number": 12, "state": "closed", "state_reason": "not_planned"},
-        {"number": 13, "state": "open", "state_reason": ""},
+        {"number": "11", "state": "closed", "state_reason": ""},
+        {"number": "12", "state": "closed", "state_reason": "not_planned"},
+        {"number": "13", "state": "open", "state_reason": ""},
     ]
 
 
