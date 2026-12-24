@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Any
 from rich.text import Text
 from textual.app import App, ComposeResult
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import widgets
+from dev_org.tui.tests.complexity_door import complexity
 from dev_org.tui.widgets import Table, fill, refills
 
 if TYPE_CHECKING:

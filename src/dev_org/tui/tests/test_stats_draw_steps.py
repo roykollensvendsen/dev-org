@@ -16,10 +16,10 @@ from textual.app import App
 from textual.widgets import Static
 from textual_plotext import PlotextPlot
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import stats, stats_box
 from dev_org.tui.stats import StatsTab
 from dev_org.tui.stats_charts import DRAWERS
+from dev_org.tui.tests.complexity_door import complexity
 
 if TYPE_CHECKING:
     from collections.abc import Callable

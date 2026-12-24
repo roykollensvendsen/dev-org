@@ -15,9 +15,9 @@ from typing import Any
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
-from dev_org.agents.quality_python import complexity
 from dev_org.tui import sections
 from dev_org.tui.sections import FollowScreen, MachinesScreen, PlacesScreen
+from dev_org.tui.tests.complexity_door import complexity
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import BLUE, GREEN, RED, Hub, Machine, Session, World, ref
 

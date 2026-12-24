@@ -16,7 +16,6 @@ from textual.app import App, ComposeResult
 from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
-from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import deliveries as quality_deliveries
 from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as core_quality
@@ -27,6 +26,7 @@ from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import Explain, QualityTab
 from dev_org.tui.quality.table import QualityTable
+from dev_org.tui.tests.complexity_door import python_adapter
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_key_speed import LIMIT
 from dev_org.tui.top import DevOrgTop
@@ -40,7 +40,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 @functools.cache
 def _measured() -> str:
-    return json.dumps(core_quality.measure(PACKAGE / "tui", adapter=PythonAdapter()))
+    return json.dumps(core_quality.measure(PACKAGE / "tui", adapter=python_adapter()))
 
 
 def _doc() -> dict[str, Any]:
@@ -135,7 +135,7 @@ def test_the_quality_tab_summary_draws_system_and_layers() -> None:
 @pytest.mark.speed
 def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second() -> None:
     # A larger real document: the commands, some 70 modules, every layer folded out.
-    doc = core_quality.measure(PACKAGE / "commands", adapter=PythonAdapter())
+    doc = core_quality.measure(PACKAGE / "commands", adapter=python_adapter())
     # From the last layer up, Enter folds each layer out and Up reaches the one above it.
     keys = (
         ["tab"] * 5

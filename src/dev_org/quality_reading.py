@@ -15,10 +15,12 @@ from typing import TYPE_CHECKING, Any
 from dev_org.agents import quality_python_jobs, quality_rust_coverage
 from dev_org.agents.move_python import PythonMover
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_python import complexity as python_complexity
 from dev_org.agents.quality_rust import RustAdapter, source_dir
 from dev_org.core.cargo_results import is_crate_checkout
 
 if TYPE_CHECKING:
+    import ast
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import LanguageAdapter, Unit
@@ -75,3 +77,13 @@ def job_units(root: Path, paths: list[Path]) -> dict[str, list[Unit]]:
 def job_sentence(root: Path, module: str) -> str:
     """The sentence that states the job of one Python module under ``root``."""
     return quality_python_jobs.job_sentence(root, module)
+
+
+def python_adapter() -> PythonAdapter:
+    """The Python language adapter, for a caller that measures Python code only (issue #3694)."""
+    return PythonAdapter()
+
+
+def complexity(func: ast.AST) -> int:
+    """The complexity of one Python function, counted as ``dev-org quality`` counts it (issue #3694)."""
+    return python_complexity(func)
