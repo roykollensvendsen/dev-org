@@ -576,7 +576,7 @@ dev_org.follow
   -> dev_org.state.models [module]
   -> dev_org.state.store [module]
 dev_org.gateway
-  provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
+  provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
   provides folder-seams@1 (settings): dev_org.gateway.board_dir.BOARD_DIR_ENV, dev_org.gateway.engine_script.SCRIPT_ENV, dev_org.gateway.github_dir.GITHUB_DIR_ENV
   provides merge-step@1 (functions): dev_org.gateway.github_ci_handback, dev_org.gateway.github_sent_back, dev_org.gateway.service.GatewayService
   -> dev_org.core.adapter_contracts [module]

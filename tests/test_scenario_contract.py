@@ -7,9 +7,10 @@ from pathlib import Path
 
 from dev_org.core import scenario_run
 from dev_org.core.adapter_contracts import scenario
-from dev_org.gateway import scenario_contract
 
-_SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+_TESTS = Path(__file__).resolve().parent
+_SRC = _TESTS.parent / "src" / "dev_org"
+_OLD = "dev_org.gateway.scenario_contract"
 _WATCH = _SRC / "gateway" / "scenario_watch.py"
 _RUN = _SRC / "core" / "scenario_run.py"
 
@@ -35,8 +36,19 @@ def test_the_scenario_run_reads_its_contract_from_the_core_not_the_gateway() -> 
     assert gateway == []
 
 
-def test_the_old_address_and_the_run_offer_the_core_s_names() -> None:
-    for module in (scenario_run, scenario_contract):
-        assert module.CaseObservation is scenario.CaseObservation
-        assert module.CaseWatch is scenario.CaseWatch
-        assert module.PENDING == scenario.PENDING
+def test_the_run_offers_the_core_s_names() -> None:
+    assert scenario_run.CaseObservation is scenario.CaseObservation
+    assert scenario_run.CaseWatch is scenario.CaseWatch
+    assert scenario_run.PENDING == scenario.PENDING
+
+
+def _reads_the_old_address(path: Path) -> bool:
+    return _OLD in _imported_modules(path)
+
+
+def test_the_scenario_contract_is_read_from_the_core() -> None:
+    """Issue #3686: the old gateway address is gone, and nothing imports it."""
+    assert not (_SRC / "gateway" / "scenario_contract.py").exists()
+    files = [*_SRC.rglob("*.py"), *_TESTS.glob("*.py")]
+    readers = sorted(path.name for path in files if _reads_the_old_address(path))
+    assert readers == []
