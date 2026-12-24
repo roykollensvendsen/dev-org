@@ -31,8 +31,6 @@ ALLOWED: tuple[str, ...] = (
     "dev_org.agents.session_steer",
     "dev_org.agents.session_store",
     "dev_org.gateway.board_dir",
-    "dev_org.gateway.board_read.expert_reads",
-    "dev_org.gateway.board_read.reads",
     "dev_org.gateway.clock",
     "dev_org.gateway.dependency_reads",
     "dev_org.gateway.engine_script",
@@ -145,3 +143,9 @@ def test_every_allowed_adapter_module_is_still_imported_by_the_real_service() ->
     stale = stale_entries(SRC, ALLOWED)
     assert not stale, "the service no longer imports these; drop them from ALLOWED: " + ", ".join(stale)
     assert list(ALLOWED) == sorted(ALLOWED)
+
+
+def test_the_service_imports_no_board_read_adapter() -> None:
+    """The board wiring, not the service, builds the board reads (issue #3850)."""
+    found = sorted(adapter_imports(SRC))
+    assert [module for module in found if module.startswith("dev_org.gateway.board_read")] == []

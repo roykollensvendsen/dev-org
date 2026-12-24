@@ -9,15 +9,52 @@ front, so neither those commands nor the service choose an adapter
 
 from __future__ import annotations
 
+import functools
 import os
+import shutil
+from typing import TYPE_CHECKING
 
-from dev_org import settings
+from dev_org import gh_auth, settings
+from dev_org.gateway.board_read import expert_reads as _expert_reads
 from dev_org.gateway.board_read import reads as _board_reads
 from dev_org.gateway.github import GitHubAdapter
 from dev_org.gateway.github_dir import GitHubDirAdapter
 from dev_org.gateway.local import LocalBoardAdapter
 
-__all__ = ["show_board", "show_pull_requests"]
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+__all__ = [
+    "branch_issue_number",
+    "closed_dependency_states",
+    "ensure_loop_labels",
+    "expert_lines_reader",
+    "fetch_local_issues",
+    "fetch_open_issues",
+    "gh",
+    "open_prs",
+    "show_board",
+    "show_pull_requests",
+]
+
+#: The loop's board reads (issue #1867), each handed the app-token ``gh``
+#: runner the gateway may not import (issue #3850). The work and start
+#: commands read the board through these, and the service keeps its old names
+#: only as aliases of them, so it imports no board-read adapter itself.
+gh = _board_reads.gh
+ensure_loop_labels = functools.partial(_board_reads.ensure_loop_labels, run=gh_auth.run_gh)
+fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_auth.run_gh)
+open_prs = functools.partial(_board_reads.open_prs, run=gh_auth.run_gh)
+closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_auth.run_gh)
+fetch_local_issues = _board_reads.fetch_local_issues
+branch_issue_number = _board_reads.branch_issue_number
+
+
+def expert_lines_reader() -> Callable[[str, str], dict[str, int]]:
+    """The expert line reader ``dev-org ready-check`` hands the board door (issue #3531)."""
+    return lambda repo, body: _expert_reads.expert_lines(
+        shutil.which("gh") or "gh", repo, body, run=gh_auth.run_gh
+    )
 
 
 def show_board(repo: str) -> LocalBoardAdapter | GitHubAdapter | None:
