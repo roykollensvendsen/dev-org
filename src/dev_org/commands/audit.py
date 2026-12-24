@@ -35,7 +35,6 @@ from dev_org.core import audit as audit_core
 from dev_org.core import workspace
 from dev_org.core.work_view import WorkView as _WorkView
 from dev_org.follow import trace as follow_trace
-from dev_org.gateway.board_dir import BoardDirAdapter
 
 if TYPE_CHECKING:
     import argparse
@@ -284,7 +283,7 @@ class _LocalAuditSource:
         return []
 
     def closed_issue_numbers(self) -> set[str]:
-        board = BoardDirAdapter(self.directory)
+        board = workspace_wiring.board_folder(self.directory)
         open_numbers = {str(issue.external_id) for issue in self.open_issues()}
         try:
             changes = board.fetch_changes()

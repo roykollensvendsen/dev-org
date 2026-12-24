@@ -26,9 +26,7 @@ CLEAN_INTERFACES = ("tui", "voice", "rest", "mcp")
 # reaches the outside world through the core instead.
 COMMANDS_IMPORTING_AN_ADAPTER = frozenset(
     {
-        "audit.py",
         "refill_wiring.py",
-        "stop_issue_wiring.py",
         "work.py",
     }
 )
