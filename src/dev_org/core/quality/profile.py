@@ -133,6 +133,8 @@ _CLEAN_MEMBERS = {
         # loop's red-CI and sent-back rules (issue #1975).
         "red_runs",
         "sent_back",
+        # The comments a rework reads, which the GitHub adapter builds (issue #3699).
+        "rework_comments",
         # The places values and the [limits] parser the runtime reads (issue #3473).
         "places",
         # The machines contracts and job values the providers read (issue #3502).

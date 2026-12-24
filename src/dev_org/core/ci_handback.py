@@ -148,6 +148,9 @@ class CiHandback:
     refresh: Callable[[RedRun], None] | None = None
     #: Holds an issue whose attempts fail the same test the same way twice in a row (issue #3526).
     repeats: RepeatedRed | None = None
+    #: What people wrote on the PR and its issue since the last attempt, as brief text (issue #3699).
+    #: It is told the red run and the issue's external id, as ``GH-12``.
+    comments: Callable[[RedRun, str], str] | None = None
     turns: dict[str, int] = field(default_factory=dict)
     gave_up: set[str] = field(default_factory=set)
     _handled: set[tuple[str, str, str, str]] = field(default_factory=set)
@@ -305,7 +308,8 @@ class CiHandback:
             self.turns[red.pr] = done + 1
             turn = f"turn {done + 1} of {MAX_TURNS}"
             lead = f"PR #{red.pr} failed the check {red.check} in CI ({turn}). Its log ends:"
-            sent = _sent(red, CI_EVENT, lead)
+            written = self.comments(red, issue) if self.comments is not None else ""
+            sent = _sent(red, CI_EVENT, lead, written)
             self._handed[(red.pr, red.head_sha, red.run_id, red.attempt)] = sent
             return sent
         self.gave_up.add(red.pr)
@@ -495,11 +499,12 @@ def _brief(log: str) -> str:
     return f"{named}```\n{tail}\n```"
 
 
-def _sent(red: RedRun, event: str, lead: str) -> SentBack:
+def _sent(red: RedRun, event: str, lead: str, written: str = "") -> SentBack:
+    body = _brief(red.log)
     review = Review(
         state="CI_FAILED",
         submitted_at="",
-        body=_brief(red.log),
+        body=f"{body}\n\n{written}" if written else body,
         author=red.check,
         review_id=f"ci-{red.head_sha}-{red.run_id}",
     )
