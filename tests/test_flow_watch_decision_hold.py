@@ -104,7 +104,7 @@ def test_loop_records_owner_decision_on_flow_idle(tmp_path: Path, monkeypatch: p
     _decisions(tmp_path / "decisions", "Proposed")
     monkeypatch.chdir(tmp_path)
     spell = _spell(_State(_board()).idle)
-    assert spell["top_blocker"] == {"item": "#3493", "count": 3, "issues": list(WAITERS)}
+    assert spell["top_blocker"] == {"item": "#3493", "kind": "issue", "count": 3, "issues": list(WAITERS)}
     assert spell["no_relief"] == "owner-decision: ADR-DEV-043"
 
 

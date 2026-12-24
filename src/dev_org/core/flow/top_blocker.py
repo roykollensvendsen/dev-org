@@ -1,11 +1,13 @@
-"""Name the one item that blocks the most waiting issues (issue #3695, epic #3611).
+"""Name the one item that blocks the most waiting issues (issues #3695 and #3954, epic #3611).
 
 A ``flow.idle`` record groups the skip reasons of its waiting issues by the
 item they wait on. Relief acts on one item at a time, so the watch first
-picks the item that the most waiting issues wait on: an issue (``#N``) or a
-pull request (``PR #N``). A group whose reason names no item is never picked.
-A tie goes to the oldest item, the lowest number, since issues and pull
-requests share one sequence. This reads only the groups; it imports nothing.
+picks the item that the most waiting issues wait on: an issue (``#N``), a
+pull request (``PR #N``), or the split proposal of an issue that keeps
+failing, which the idle watch hands in as a group's ``proposal``. A group
+whose reason names no item is never picked. A tie goes to the oldest wait,
+the item with the lowest number, since issues and pull requests share one
+sequence. This reads only the groups; it imports nothing.
 """
 
 from __future__ import annotations
@@ -31,15 +33,27 @@ def _issues(group: Mapping[str, object]) -> list[str]:
     return [str(issue) for issue in issues] if isinstance(issues, list) else []
 
 
+def _named(group: Mapping[str, object]) -> tuple[str, str]:
+    """The item a group waits on and its kind: a failing proposal first, then its own item."""
+    proposal = str(group.get("proposal") or "")
+    if _number(proposal) is not None:
+        return proposal, "proposal"
+    item = str(group.get("item") or "")
+    return item, "pull request" if item.startswith("PR ") else "issue"
+
+
 def top_blocker(groups: Iterable[Mapping[str, object]]) -> dict[str, object] | None:
-    """The item most waiting issues wait on, with how many and which, or None when none names one."""
-    numbered = [(_number(str(group.get("item") or "")), group) for group in groups]
-    named = [(number, group) for number, group in numbered if number is not None]
-    if not named:
+    """The item most waiting issues wait on, with its kind, how many and which, or None."""
+    held: dict[str, tuple[str, list[str]]] = {}
+    for group in groups:
+        item, kind = _named(group)
+        if _number(item) is not None:
+            held.setdefault(item, (kind, []))[1].extend(_issues(group))
+    if not held:
         return None
-    _, best = min(named, key=lambda pair: (-len(_issues(pair[1])), pair[0]))
-    issues = _issues(best)
-    return {"item": str(best["item"]), "count": len(issues), "issues": issues}
+    item = min(held, key=lambda name: (-len(held[name][1]), _number(name)))
+    kind, issues = held[item]
+    return {"item": item, "kind": kind, "count": len(issues), "issues": issues}
 
 
 __all__ = ["top_blocker"]
