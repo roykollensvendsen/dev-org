@@ -82,7 +82,7 @@ from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS
-from dev_org.machines_door import InFlight, disk_guard, machine_places, with_draining
+from dev_org.machines_choice import loop_machine
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
@@ -91,6 +91,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.limits import Limits, Places
+    from dev_org.core.machines_door import InFlight
     from dev_org.core.merge_timer import MergeTimer
 
     type Sink = Callable[[str, dict[str, object]], None]
@@ -274,8 +275,8 @@ def _loop_places(
     A draining loop's deliveries use the hub too, so their room is added back (issue #2550).
     """
     draining = partial(restart_handoff.held, ended=loop_drain.trace_ended)
-    on_hub = with_draining(wired.on_hub(in_flight.count), draining)
-    return wired.places(machine_places(forms.work_dir(), limits, on_hub), draining)
+    hub = loop_machine().places(forms.work_dir(), limits, wired.on_hub(in_flight.count), draining)
+    return wired.places(hub, draining)
 
 
 def work(args: argparse.Namespace) -> int:
@@ -412,7 +413,7 @@ def _wire_lanes(args: argparse.Namespace, limits: Limits, at_once: int, on_event
     # An issue whose attempts fail three times in a row gets its own diagnosis (issue #1152).
     deliver = flow_lessons.diagnosing_deliver(deliver_once, on_event, args.repo, trace)
     # A running delivery's room is added back to the count (issue #1102).
-    deliver = (in_flight := InFlight()).wrap(wired.releasing(deliver))
+    deliver = (in_flight := loop_machine().in_flight()).wrap(wired.releasing(deliver))
     # After its own lanes the loop fills each reachable ssh node's (issue #1729).
     deliver, width = node_work_wiring.with_nodes(deliver, local_lanes=wired.width(at_once), on_event=on_event)
     return _Lanes(wired, in_flight, deliver, width, _loop_places(wired, in_flight, limits))
@@ -549,7 +550,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(repo)
     # A full home or temporary disk starts no delivery and writes disk.low (issue #1882).
-    loop.disk_low = disk_guard(forms.work_dir())
+    loop.disk_low = loop_machine().disk_low(forms.work_dir())
     # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
     loop.look_dump_path = forms.state_dir() / "loop-look-overdue.txt"
 

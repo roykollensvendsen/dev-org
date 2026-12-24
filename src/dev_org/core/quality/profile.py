@@ -58,8 +58,8 @@ _CLEAN_MEMBERS = {
     "engine_choice": "service",
     # The one door the lane and place commands ask about engines (issue #3386).
     "engine_facts": "service",
-    # The one door the commands ask about machines (issue #3502).
-    "machines_door": "service",
+    # Picks the runtime and the providers behind the core's machines door (issue #3502).
+    "machines_choice": "service",
     # Runs the loop's own gh calls as the GitHub App, handing the gateway its key.
     "gh_auth": "service",
     # Reads a hub's facts from its settings for the core's hub checks.
@@ -125,6 +125,8 @@ _CLEAN_MEMBERS = {
         "sent_back",
         # The places values and the [limits] parser the runtime reads (issue #3473).
         "places",
+        # The machines contracts and job values the providers read (issue #3502).
+        "machines_door",
     )
 }
 _CLEAN_RANKS = {

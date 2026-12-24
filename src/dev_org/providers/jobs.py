@@ -44,10 +44,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.core.machines_door import JobResult
 from dev_org.providers.sandbox_io import SandboxSpec
 
 if TYPE_CHECKING:
-    from dev_org.providers.job_request import JobRequest
+    from dev_org.core.machines_door import JobRequest
     from dev_org.providers.sandbox_io import ExecResult, SandboxIO
     from dev_org.providers.spend import Reservation, SpendGuard
 
@@ -67,31 +68,6 @@ _BUNDLE_BRANCH = "job"
 
 #: How long the clone inside the room may take.
 _CLONE_TIMEOUT_S = 600
-
-
-@dataclass(frozen=True)
-class JobResult:
-    """How one job in a rented room ended, and what it brought home.
-
-    ``stage`` is ``clone`` when the bundle could not be unpacked in the room
-    (the command never ran) and ``run`` otherwise. ``results`` maps each
-    result file that came back to the SHA-256 of what arrived; a file the
-    room did not produce is listed in ``missing``. ``results_dir`` is where
-    they were written, or ``None`` when nothing was fetched into a directory
-    the run would have made itself. ``cost_usd`` is ``None`` when the
-    provider cannot say, which is never zero.
-    """
-
-    resource_id: str
-    stage: str
-    exit_code: int
-    timed_out: bool
-    output_tail: str
-    results: dict[str, str]
-    missing: tuple[str, ...]
-    results_dir: Path | None
-    reserved_usd: Decimal
-    cost_usd: Decimal | None
 
 
 def new_key(commit: str, nonce: str) -> str:
