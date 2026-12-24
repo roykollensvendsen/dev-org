@@ -1,23 +1,23 @@
-"""``dev-org scenario run --history --compare`` prints what changed between two kept runs (issue #3580)."""
+"""``dev-org scenario run --compare`` prints what changed between two kept runs (issues #3578 and #3580)."""
 
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
+from dev_org.commands import scenario_run
 from dev_org.core.scenario_history import append_run
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.scenario import ScenarioBoard
-
 COMPARE = ("scenario", "run", "--history", "--compare")
+COMPARE_ALONE = ("scenario", "run", "--compare")
 
 
 @pytest.fixture(autouse=True)
@@ -97,12 +97,54 @@ def test_compare_prints_one_json_object(capsys: pytest.CaptureFixture[str]) -> N
     }
 
 
-def test_compare_alone_starts_no_run(
+def test_compare_prints_one_line_per_case(capsys: pytest.CaptureFixture[str]) -> None:
+    """``--compare`` needs no ``--history``: it names both runs, then each case (issue #3578)."""
+    _keep("10:00", _case("easy", "merged", 12.0, 40.0, 5.0), _case("cut-off", "merged", 1.0, None, 3.0))
+    _keep("11:00", _case("easy", "merged", 10.5, 55.0, 5.0), _case("cut-off", "timed-out", 2.0, 9.0, None))
+    assert _main(*COMPARE_ALONE) == 0
+    easy = "pick to pull request -1.5s, pull request to green +15s, green to merge +0s"
+    cut_off = "pick to pull request +1s, pull request to green not measured, green to merge not measured"
+    assert capsys.readouterr().out.splitlines() == [
+        "dev-org scenario: synthetic from 10:00 at c10:00 to 11:00 at c11:00",
+        f"  easy: merged -> merged; {easy}",
+        f"  cut-off: merged -> timed-out; {cut_off}",
+    ]
+
+
+def test_compare_prints_the_same_as_json(capsys: pytest.CaptureFixture[str]) -> None:
+    """``--compare --json`` holds the runs, outcomes and changes the text shows (issue #3578)."""
+    _keep_two_runs()
+    assert _main(*COMPARE_ALONE, "--json") == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed["earlier"]["started"], printed["earlier"]["commit"]) == ("1", "c1")
+    assert (printed["newest"]["started"], printed["newest"]["commit"]) == ("3", "c3")
+    assert printed["changes"] == [
+        {
+            "key": "easy",
+            "old_outcome": "merged",
+            "new_outcome": "timed-out",
+            "seconds": {"pick_to_pr": -1.5, "pr_to_green": 15.0, "green_to_merge": None},
+        }
+    ]
+    assert (printed["added"], printed["removed"]) == (["fresh"], ["gone"])
+
+
+def test_compare_without_an_earlier_run_says_so_and_starts_nothing(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(repo: str) -> ScenarioBoard:
-        raise AssertionError(repo)
+    """Even with a project and a file named, ``--compare`` resets nothing and starts no loop (issue #3578)."""
+
+    def refuse(*args: object) -> NoReturn:
+        raise AssertionError(args)
 
     monkeypatch.setattr(scenario_cmd, "BOARD_FACTORY", refuse)
-    assert _main("scenario", "run", "--compare", "--repo", "me/test", "--file", "absent.toml") == 0
-    assert "no scenario run has been kept yet" in capsys.readouterr().out
+    monkeypatch.setattr(scenario_run, "LOOP_FACTORY", refuse)
+    monkeypatch.setattr(scenario_run, "WATCH_FACTORY", refuse)
+    file = "example/scenario/scenario.toml"
+    asked = (*COMPARE_ALONE, "--repo", "me/test", "--file", file)
+    assert _main(*asked) == 0
+    assert capsys.readouterr().out == "dev-org scenario: no scenario run has been kept yet\n"
+    _keep("1")
+    assert _main(*asked) == 0
+    reason = "there is no earlier run of scenario synthetic to compare with"
+    assert capsys.readouterr().out == f"dev-org scenario: {reason}\n"
