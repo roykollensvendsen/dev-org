@@ -22,6 +22,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
+from dev_org.core.quality.profile import CLEAN
 from dev_org.core.quality.stability import PAIN_DISTANCE
 
 #: The marker every cleanup issue carries, so one finding is filed once.
@@ -440,7 +441,8 @@ class Board:
     open_issues: Iterable[OpenCleanup]
     file: Filer
     close: Closer
-    limit: int = 2
+    #: The project's ``cleanup_limit``; the caller passes ``profile.load(checkout).cleanup_limit``.
+    limit: int = CLEAN.cleanup_limit
 
 
 def _close_gone(doc: Mapping[str, Any], board: Board) -> tuple[set[str], list[int]]:
