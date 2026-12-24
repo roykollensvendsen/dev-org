@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
-from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, waiting_on
+from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, ready_relief_record, waiters_of, waiting_on
 
 if TYPE_CHECKING:
     from dev_org.core.groom_hold import FailedProposals
@@ -68,6 +68,8 @@ class GroomNeed:
     findings: tuple[str, ...] = ()
     #: True when a standing split proposal would be refused, so a new one is written (issue #2147).
     renew: bool = False
+    #: The ``ready`` issues a ``ready`` blocker frees once labelled (issue #3681).
+    waiting: tuple[str, ...] = ()
 
 
 def readiness_findings(issue: BoardIssue) -> list[str]:
@@ -199,7 +201,7 @@ def _blocker_need(blocker: BoardIssue, board: Sequence[BoardIssue]) -> GroomNeed
     labelled = replace(blocker, labels=blocker.labels | {READY_LABEL})
     reasons = slice_reasons(labelled, board)
     if not reasons:
-        return GroomNeed(blocker, "ready")
+        return GroomNeed(blocker, "ready", waiting=waiters_of(board, blocker.external_id))
     if SPLIT_REASON in reasons:
         return GroomNeed(blocker, "split")
     sections = _groom_sections(labelled, board, reasons)
@@ -371,8 +373,15 @@ def apply_standing(need: GroomNeed, propose: Propose, apply: Apply, emit: Emit) 
         emit("backlog.groom_failed", {**named, "kind": need.kind, "error": str(error)})
         return False
     if done:
-        emit(_APPLIED[need.kind], {**named, **_applied_detail(need)})
+        _record_applied(need, named, emit)
     return done
+
+
+def _record_applied(need: GroomNeed, named: dict[str, object], emit: Emit) -> None:
+    """Journal a carried-out need; a made-ready blocker is a relief, recorded first (issue #3681)."""
+    if need.kind == "ready":  # first, so an open idle spell closes on this record
+        emit("flow.relieved", ready_relief_record(need.issue.external_id, need.waiting))
+    emit(_APPLIED[need.kind], {**named, **_applied_detail(need)})
 
 
 def _applied_detail(need: GroomNeed) -> dict[str, object]:

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import HUMAN_LABEL, SplitProposalRefusedError, groomed_issue
+from dev_org.core.flow.ready_blocker_relief import LabelBoard, ReadyMarks
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.split import SplitBoard, SplitError, carry_out_split
 
@@ -38,7 +39,7 @@ class GroomBoard(Protocol):
         ...
 
 
-class StandingBoard(GroomBoard, SplitBoard, Protocol):
+class StandingBoard(GroomBoard, SplitBoard, LabelBoard, Protocol):
     """The board surface carrying out either kind of standing proposal needs (issue #3574)."""
 
 
@@ -88,14 +89,19 @@ def holder(board: Callable[[], HoldBoard]) -> Callable[[GroomNeed, str], None]:
 
 
 def standing_applier(board: Callable[[], StandingBoard]) -> Callable[[GroomNeed], bool]:
-    """The ``apply`` callable the idle groom step carries, opening the board lazily."""
+    """The ``apply`` callable the idle groom step carries, opening the board lazily.
+
+    Its ``undo`` takes back a ``ready`` label it added to a blocker, and only that (issue #3681).
+    """
+    marks = ReadyMarks(board)
 
     def apply(need: GroomNeed) -> bool:
         if need.kind == "split":
             return carry_out_standing_split(board(), need)
         if need.kind == "ready":  # a blocker the core found passing the ready check (issue #3606)
-            board().add_issue_label(need.issue.external_id, READY_LABEL)
+            marks.mark(need.issue.external_id, already_ready=READY_LABEL in need.issue.labels)
             return True
         return apply_standing_section(board(), need, (need.issue,))
 
+    apply.undo = marks.undo  # type: ignore[attr-defined]
     return apply

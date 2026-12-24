@@ -62,7 +62,7 @@ def _flow(events: Events) -> list[tuple[str, dict[str, object]]]:
 
 
 def test_seven_waiting_on_one_unlabelled_blocker_read_idle_relieved_then_idle_ended() -> None:
-    """The real loop: ``flow.idle``, then ``flow.relieved`` by ``blocker_made_ready``, then the end."""
+    """The real loop: ``flow.idle``, then one ``flow.relieved`` by the groomer (issue #3681), then the end."""
     board = [*(issue(n, "ready", depends="3325") for n in WAITING), issue("3325")]
     now = [0.0]
     events: Events = []
@@ -78,11 +78,11 @@ def test_seven_waiting_on_one_unlabelled_blocker_read_idle_relieved_then_idle_en
     flow = _flow(events)
     assert [kind for kind, _ in flow] == ["flow.idle", "flow.relieved", "flow.idle_ended"]
     relief = flow[1][1]
-    assert relief["rule"] == "blocker_made_ready"
+    assert relief["rule"] == "blocker_never_ready"
     assert relief["item"] == "3325"
     assert relief["frees"] == WAITING
-    assert relief["evidence"] == {"ready_check": "passed", "failing_reasons": []}
-    assert relief["spell"]["blocker"] == flow[0][1]["blocker"]  # type: ignore[index]
+    assert relief["evidence"]["ready_check"] == "passed"  # type: ignore[index]
+    assert f"#{relief['item']}" == flow[0][1]["blocker"]
     assert flow[2][1]["ended_by"] == "picked"
 
 

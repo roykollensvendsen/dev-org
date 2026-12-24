@@ -46,10 +46,38 @@ def waiting_on(issues: Iterable[BoardIssue]) -> dict[str, int]:
     return counts
 
 
+def waiters_of(issues: Iterable[BoardIssue], blocker: str) -> tuple[str, ...]:
+    """The ``ready`` issues whose open dependencies name the blocker, in board order (issue #3681)."""
+    key = _key(blocker)
+    return tuple(
+        issue.external_id
+        for issue in issues
+        if any(_key(number) == key for number in _open_dependencies(issue))
+    )
+
+
 #: What the groom lane read before it labelled a blocker ``ready``: the ready
 #: check passed with no failing reason. ``backlog.blocker_ready`` carries it,
 #: and ``flow.relieved`` quotes it as its evidence (issue #3622).
 MADE_READY_EVIDENCE: dict[str, object] = {"ready_check": "passed", "failing_reasons": []}
+
+
+#: The rule ``flow.relieved`` names when the groomer labels a blocker ``ready`` (issue #3681).
+READY_RELIEF_RULE = "blocker_never_ready"
+
+#: How a person takes that relief back, quoted in its evidence.
+READY_UNDO_HINT = f"remove the `{READY_LABEL}` label the groomer added"
+
+
+def ready_relief_record(blocker: str, waiters: Sequence[str]) -> dict[str, object]:
+    """The ``flow.relieved`` payload for one blocker the groomer labelled ``ready``."""
+    return {
+        "spell": {"blocker": blocker, "waiting": len(waiters)},
+        "rule": READY_RELIEF_RULE,
+        "item": blocker,
+        "frees": list(waiters),
+        "evidence": {**MADE_READY_EVIDENCE, "label": READY_LABEL, "undo": READY_UNDO_HINT},
+    }
 
 
 def no_eligible_payload(candidates: Sequence[BoardIssue]) -> dict[str, object]:
