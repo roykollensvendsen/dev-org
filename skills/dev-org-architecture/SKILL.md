@@ -106,27 +106,8 @@ What the measurement can reveal:
 - **A cluster of modules that mostly use each other** becomes one module.
 - **A module doing two jobs** (`jobs.extra_jobs`, or two groups of users) is
   [split by responsibility](../dev-org-responsibility-split/SKILL.md).
-- **A module in the wrong level** (most imports point up) moves. Mend a
-  [single upward import](../dev-org-fix-upward-import/SKILL.md) in place.
-
-## Moving a function or class: try `dev-org move` first
-
-When a step moves a function, class or module-level variable to another
-module, run the move tool before editing by hand:
-
-```
-uv run dev-org move src/dev_org/old_place.py helper src/dev_org/new_place.py
-```
-
-It moves the definition and rewrites every import of it, then prints the
-files it changed. Python moves through rope, a refactoring library in the
-optional `move` extra (`uv sync --extra move`). When it says `missing` (the
-name is not defined at the top of SOURCE) or `no_mover` (the language has
-none yet, such as Rust, or rope is not installed), nothing changed: move the
-code by hand as before. After a move, run `ruff format` and `ruff check` on
-the changed files, because rope's import style differs from this repository's.
-Edit by hand only what the tool cannot do, such as a docstring that names the
-old place.
+- **A module in the wrong level** (most imports point up) moves: to move code, try `dev-org move SOURCE NAME TARGET` first, which rewrites every import (rope, the `move` extra), then `ruff format`.
+  Edit by hand only what the tool cannot do. Mend a [single upward import](../dev-org-fix-upward-import/SKILL.md) in place.
 
 ## The commonest failure and its fix
 

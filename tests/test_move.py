@@ -93,5 +93,5 @@ def test_definition_offset_finds_functions_classes_and_variables() -> None:
 def test_the_architecture_skill_sends_engines_to_dev_org_move_first() -> None:
     skill = Path(__file__).parents[1] / "skills" / "dev-org-architecture" / "SKILL.md"
     text = skill.read_text(encoding="utf-8")
-    assert "try `dev-org move` first" in text
+    assert "try `dev-org move SOURCE NAME TARGET` first" in text
     assert "Edit by hand only what the tool cannot do" in text
