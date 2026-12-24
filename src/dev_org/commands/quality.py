@@ -262,13 +262,20 @@ def quality_command(args: argparse.Namespace) -> int:
 def _record(doc: dict[str, Any]) -> None:
     """Keep this measurement in the history and its whole document beside it, each once per commit."""
     history, documents = _history_of(Path.cwd()), documents_of(Path.cwd())
-    record = history_record(doc, quality_history.read(history))
-    written = quality_history.append(history, record)
+    written = record_in_history(Path.cwd(), doc)
     state = "recorded" if written else "already recorded"
     cli_shell.result(f"{state}: {doc['commit'][:8]} in {history}")
     kept = quality.keep_document(documents, doc)
     state = "kept" if kept else "already kept"
     cli_shell.result(f"{state}: {doc['commit'][:8]} document in {documents}")
+
+
+def record_in_history(checkout: Path, doc: dict[str, Any]) -> bool:
+    """Append ``doc``'s record to ``checkout``'s history unless its commit is there; True when written."""
+    if not doc.get("commit"):
+        return False
+    history = _history_of(checkout)
+    return quality_history.append(history, history_record(doc, quality_history.read(history)))
 
 
 def _backfill(days: str | None) -> int:
