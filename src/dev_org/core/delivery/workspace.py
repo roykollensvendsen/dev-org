@@ -289,6 +289,27 @@ def attempt_tmp(attempt: str, root: pathlib.Path | None = None) -> Iterator[path
         shutil.rmtree(folder, ignore_errors=True)
 
 
+@contextlib.contextmanager
+def held_attempt_tmp(folder: pathlib.Path | None) -> Iterator[None]:
+    """Keep the sweep off ``folder`` while this process works in it (issue #3756).
+
+    A loop that restarted mid-delivery swept the attempt's folder while its
+    checks ran in it, because nothing marked it as in use, and the checks lost
+    their ``TMPDIR``. A folder this process already holds is left as it is.
+    """
+    if folder is None or str(folder) in _LIVE_TMP:
+        yield
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        (folder / _TMP_OWNER).write_text(str(os.getpid()), encoding="utf-8")
+    _LIVE_TMP.add(str(folder))
+    try:
+        yield
+    finally:
+        _LIVE_TMP.discard(str(folder))
+
+
 def with_attempt_tmp[**P, R](run: Callable[P, R]) -> Callable[P, R]:
     """Run a delivery entry inside its attempt's ``tmp/<external_id>`` folder."""
 
