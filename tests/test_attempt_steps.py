@@ -12,7 +12,7 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import look_wiring, service
 from dev_org.attempts import run, steps
 from dev_org.attempts.steps import _STEP_WRITERS, _priority, start_once_seamed
 from dev_org.commands import deliver_guard, stop_issue
@@ -32,8 +32,8 @@ MOVED = ("start_once_seamed", "_start_attempt", "_advance_attempt", "_advance_en
 def test_the_seamed_steps_live_in_the_attempts_module() -> None:
     for name in MOVED:
         assert getattr(steps, name).__module__ == "dev_org.attempts.steps"
-    # The service only calls the look; the steps under it are not its own.
-    assert vars(service)["start_once_seamed"] is start_once_seamed
+    # The look wiring only calls the look (issue #3823); the steps under it are not the service's.
+    assert vars(look_wiring)["start_once_seamed"] is start_once_seamed
     assert not any(hasattr(service, name) for name in MOVED[1:])
 
 
