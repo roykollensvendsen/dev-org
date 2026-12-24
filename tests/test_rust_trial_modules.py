@@ -72,6 +72,20 @@ def test_every_use_crate_line_of_the_crate_is_a_declared_use(
     assert used == declared
 
 
+def test_the_note_maps_mod_folders_and_use_crate_lines_to_module_rules() -> None:
+    """The note says one ``mod`` folder per module, ``use crate::`` as the import, and each file's lines."""
+    text = reset.NOTE.read_text(encoding="utf-8")
+    section = text.partition("## Modules and layers")[2]
+    assert "**One module is one `mod` folder.**" in section
+    assert "**An import is a `use crate::` line.**" in section
+    files = reset.parse_module_files(text)
+    assert sorted(files) == ["src/args/module.toml", "src/count/module.toml", "src/module.toml"]
+    for path, body in files.items():
+        folder = pathlib.PurePosixPath(path).parent.relative_to("src").parts
+        assert f'name = "{".".join(("tally", *folder))}"' in body
+        assert "uses = [" in body
+
+
 def test_dev_orgs_own_checkout_still_lists_its_own_modules(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
