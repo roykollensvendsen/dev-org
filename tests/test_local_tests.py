@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -115,3 +116,10 @@ def test_the_trace_keeps_each_check_steps_time_and_the_machine_load(tmp_path: pa
     payload = cast("dict[str, Any]", record["payload"])
     (step,) = payload["steps"]
     assert set(step) == {"command", "elapsed_s", "load_1m", "load_5m", "load_15m"}
+
+
+def test_a_new_view_test_runs_the_guard_on_its_recorded_time() -> None:
+    """PR #3747 went red in CI only: the delivery never ran the guard on view test times."""
+    root = Path(__file__).resolve().parents[1]
+    changed = ["src/dev_org/quality_reading.py", "src/dev_org/tui/tests/test_complexity_door.py"]
+    assert "tests/test_durations_cover_the_suite.py" in local_tests.local_tests(changed, root)
