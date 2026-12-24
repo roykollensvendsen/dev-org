@@ -24,9 +24,8 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 
 ## The stop marker
 
-- **Where**: the file `loop-stop` in the state folder that every installed
-  version shares, so one version can stop another's loop. Its path is
-  `STOP_MARKER`, and a test replaces it there.
+- **Where**: `loop-stop` in the state folder every installed version shares, so
+  one can stop another's loop. Tests replace its path, `STOP_MARKER`.
 - **Written by** `dev-org stop` and `dev-org interrupt`: one JSON line that
   names who asked. An empty or unreadable marker still stops the loop.
 - **Read by** the running loop between cycles, so a running delivery finishes.
@@ -37,9 +36,8 @@ deliveries. The loop itself is `dev-org work --loop`; nothing here launches it.
 - **Where**: `loop-state.json` in the same folder: `running` or `stopped`, and
   since when. A missing or unreadable file means `running`.
 - **Written by** `start_loop` and `stop_loop`; asking twice changes nothing.
-- **Read by** those two, and by `StoppedHold`, which the loop's merge step
-  and board read pass through: while it says `stopped` nothing merges and
-  nothing is picked, also in a loop the night watch started again.
+- **Read by** those two and `StoppedHold`, which merging and board reads pass
+  through: `stopped` holds both, also in a loop the night watch started again.
   What stops a running loop between cycles is the marker.
 
 ## Rules for a change
