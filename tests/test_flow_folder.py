@@ -79,7 +79,8 @@ PRINTED_BEFORE_THE_MOVE = [
 def test_the_flow_files_live_in_their_own_folder() -> None:
     parts = {path.name for path in (CORE / "flow").glob("*.py")}
     assert parts >= {"__init__.py", "events.py", "rate.py", "hourly.py", "diagnosis.py", "response.py"}
-    assert sorted(path.name for path in CORE.glob("flow*.py")) == []
+    # Only the commands' door to the folder stands beside it (issue #3917).
+    assert sorted(path.name for path in CORE.glob("flow*.py")) == ["flow_door.py"]
     assert not (CORE / "flow.py").exists()
 
 
