@@ -624,6 +624,7 @@ dev_org.loop_control
   -> dev_org.state.generations [module]
   -> dev_org.workspace_wiring [module]
 dev_org.loop_wiring
+  -> dev_org.core.backlog_groom [module]
   -> dev_org.core.board [module]
   -> dev_org.core.ci_handback [module]
   -> dev_org.core.ci_hold [module]
