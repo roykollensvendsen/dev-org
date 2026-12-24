@@ -1,0 +1,96 @@
+"""The quality adapters read the language contract from the core (issue #3490, epic #3322).
+
+The language contract lives in ``dev_org.core.adapter_contracts.language``
+(ADR-DEV-043). The Python and Rust quality adapters, and the quality command
+that picks between them, import it from there rather than through the old
+address ``dev_org.agents.protocol``. The move changes no grade.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from dev_org.agents import protocol
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_rust import RustAdapter
+from dev_org.commands import quality as quality_cmd
+from dev_org.core.adapter_contracts import language
+from dev_org.core.quality import deliveries as quality_deliveries
+
+SRC = Path(__file__).resolve().parent.parent / "src" / "dev_org"
+READERS = (
+    "agents/quality_python.py",
+    "agents/quality_python_jobs.py",
+    "agents/quality_rust.py",
+    "agents/quality_rust_functions.py",
+    "commands/quality.py",
+)
+NAMES = ("ClassFacts", "FileFacts", "FunctionFacts", "LanguageAdapter", "Unit")
+CRATE = {
+    "Cargo.toml": '[package]\nname = "trial"\nversion = "0.1.0"\n',
+    "src/lib.rs": "mod lane;\nfn run(a: u8) -> u8 {\n    if a > 1 { a } else { 0 }\n}\n",
+    "src/lane.rs": "pub struct Lane;\nfn open() -> u8 {\n    1\n}\n",
+}
+PACKAGE = {
+    "pyproject.toml": '[project]\nname = "trial"\n',
+    "src/dev_org/__init__.py": "",
+    "src/dev_org/lane.py": "class Lane:\n    pass\n\n\n"
+    "def open(a):\n    if a:\n        return 1\n    return 0\n",
+}
+
+
+def _imported_from(rel: str) -> set[str]:
+    tree = ast.parse((SRC / rel).read_text(encoding="utf-8"))
+    return {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+
+
+def _tree(root: Path, files: dict[str, str]) -> Path:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+def _document(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, root: Path
+) -> dict[str, Any]:
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+    monkeypatch.chdir(root)
+    assert quality_cmd.quality_command(argparse.Namespace(json=True)) == 0
+    return dict(json.loads(capsys.readouterr().out))
+
+
+@pytest.mark.parametrize("rel", READERS)
+def test_the_quality_adapters_read_the_language_contract_from_the_core(rel: str) -> None:
+    """Issue #3490 AC1: each reader names the core address and never the old one."""
+    modules = _imported_from(rel)
+    assert "dev_org.agents.protocol" not in modules
+    assert "dev_org.core.adapter_contracts.language" in modules
+
+
+def test_the_quality_document_is_unchanged_by_the_contract_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #3490 AC2: the old address names the same types, so the measured document cannot differ."""
+    for name in NAMES:
+        assert getattr(protocol, name) is getattr(language, name)
+    package = _tree(tmp_path / "package", PACKAGE)
+    root = package / "src" / "dev_org"
+    facts = PythonAdapter().read(root, root / "lane.py")
+    assert isinstance(facts, protocol.FileFacts)
+    assert [type(f) for f in facts.functions or ()] == [protocol.FunctionFacts]
+    assert [type(c) for c in facts.classes or ()] == [protocol.ClassFacts]
+    first = _document(capsys, monkeypatch, package)
+    assert first["adapter"] == "python"
+    assert _document(capsys, monkeypatch, package) == first
+    crate = _tree(tmp_path / "crate", CRATE)
+    assert isinstance(RustAdapter().read(crate, crate / "src" / "lane.rs"), protocol.FileFacts)
+    rust = _document(capsys, monkeypatch, crate)
+    assert rust["adapter"] == "rust"
+    assert {row["module"] for row in rust["modules"]} == {"lib", "lane"}
