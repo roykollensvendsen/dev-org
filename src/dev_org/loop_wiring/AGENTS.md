@@ -21,13 +21,13 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
 - `stall_facts.py`: what the stall watch needs and GitHub's list lacks: checks,
   conflicts and holds, and the running attempts read from the trace.
-- `escalation.py`: whether dev-org is stuck, read from its own log, and that
-  step's stored state and limits. When it is stuck, a repair session's start is
-  written to the trace; no live session is wired yet.
+- `escalation.py`: whether dev-org is stuck, read from its own log, with its stored
+  state and limits; when stuck it writes a repair session's start to the trace (none is live yet).
 - `flow_watch.py`: the flow watch's rework relief, and its lift of a rewritten issue's split hold.
 - `groom_split.py`: the core's split steps, handed to the engine that proposes
   splits in an idle lane, and the flow watch's hold of a split that keeps failing.
 - `refill_step.py`: the idle lane's refill step on the engine and the GitHub board.
+- `session_wiring.py`: the engine session's history, entries and steer, for the commands.
 - `tmux.py`: the `devorg` session's windows and the commands they run, for the
   loop's tick, a delivery's start and `dev-org tmux`.
 

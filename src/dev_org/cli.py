@@ -66,7 +66,6 @@ from dev_org.commands import sandbox as _sandbox
 from dev_org.commands import scenario as _scenario
 from dev_org.commands import send as _send
 from dev_org.commands import session as _session
-from dev_org.commands import session_wiring as _session_wiring
 from dev_org.commands import sessions as _sessions
 from dev_org.commands import show as _show
 from dev_org.commands import start as _start
@@ -84,6 +83,7 @@ from dev_org.commands import who as _who
 from dev_org.commands import work as _work
 from dev_org.commands import workload as _workload
 from dev_org.completion import COMMAND_HELP, COMMAND_OPTIONS, Option
+from dev_org.loop_wiring import session_wiring as _session_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable
