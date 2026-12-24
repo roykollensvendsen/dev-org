@@ -77,15 +77,15 @@ def running_issues(lanes: Sequence[Mapping[str, object]]) -> frozenset[str]:
 
 
 def _left_for_delivery(snapshot: Mapping[str, object], running: frozenset[str]) -> bool:
-    """Whether a partial draft's delivery still runs, so the merge pass leaves it (issue #3258).
+    """Whether a draft's delivery still runs, so the draft is left to it (issues #3258, #3960).
 
     On 23 Dec PR #3252 was named as unchanged by the pass that left it for its
     running delivery inside the stale bound; the release backstop owns it then.
+    On 24 Dec PR #3931, a draft without ``partial``, was named while its
+    delivery was still continuing it: it pushed at 23.16 and un-drafted at 23.23 UTC.
     """
-    raw = snapshot.get("labels")
-    labels = {str(label).lower() for label in raw} if isinstance(raw, list | tuple) else set()
     issue = issue_number_from_branch(str(snapshot.get("branch") or ""))
-    return "partial" in labels and (issue in running or bool(snapshot.get(DELIVERY_HELD)))
+    return issue in running or bool(snapshot.get(DELIVERY_HELD))
 
 
 #: The snapshot fact that the claim folder holds a live delivery for the PR's issue (issue #3314).
@@ -121,7 +121,7 @@ def unchanged_green_drafts(
 ) -> list[str]:
     """Each green draft whose last commit is older than :data:`UNCHANGED_LIMIT`, as ``PR #N``.
 
-    A partial draft whose issue is in ``running`` is left for its delivery and not named.
+    A draft whose issue is in ``running``, or whose delivery is held, is left for it and not named.
     """
     found: list[str] = []
     for snap in snapshots:
