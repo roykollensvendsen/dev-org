@@ -702,3 +702,49 @@ def test_trace_3516_pr_3494_stays_released_until_a_lane_takes_it(tmp_path: Path)
         ("flow.stalled", "PR #3494"),
         ("flow.unstalled", "PR #3494"),
     ]
+
+
+# Issue #3556: PR #3345 (issue #3303) was red from 21.33 UTC on 23 December while the loop was
+# down. Its rerun failed again and it went back to its engine at 00.17 UTC, yet red-ready-pr
+# named it at 00.26 with the old age, before any lane could take the hand-back.
+_LATE_TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_ready_handed_back_late.jsonl"
+
+
+def _late_events() -> dict[str, dict[str, Any]]:
+    """The trace's hand-back and stall, by event type."""
+    events = map(json.loads, _LATE_TRACE.read_text(encoding="utf-8").splitlines())
+    return {event["event_type"]: event for event in events}
+
+
+def test_trace_3556_a_hand_back_starts_pr_3345s_red_wait_afresh(tmp_path: Path) -> None:
+    """Replay: PR #3345 goes back to its engine, so the watch waits anew and names it only later."""
+    trace = _late_events()
+    stall, failed = trace["flow.stalled"], trace["ci.failed_again"]["payload"]
+    assert (stall["payload"]["rule"], stall["payload"]["subject"]) == ("red-ready-pr", "PR #3345")
+    stalled_at = datetime.fromisoformat(stall["occurred_at"])
+    handed_at = datetime.fromisoformat(trace["ci.failed_again"]["occurred_at"])
+    red = RedRun(pr="3345", check=TRACE_CHECK, run_id=failed["run_id"], head_sha=failed["head_sha"])
+    step = CiHandback(
+        source=lambda _issue: replace(red, attempt=failed["attempt"]),
+        give_up=lambda _red: None,
+        rerun=lambda _red: None,
+        emit=red_pr_sweep.noting(lambda _event, _payload: None),
+    )
+    snaps = [{**_trace_snapshot("3345"), "head_sha": failed["head_sha"]}]
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def look(now: datetime) -> None:
+        broken = stall_watch.red_ready_prs(snaps)
+        stall_watch.tend(broken, now, "pass", lambda e, p: events.append((e, p)), tmp_path / "s")
+
+    red_since = stalled_at - timedelta(seconds=stall["payload"]["age_seconds"])
+    look(red_since)
+    look(red_since + timedelta(minutes=20))  # the loop goes down at 21.30 UTC; nothing looks for hours
+    sent = step(BoardIssue(external_id="GH-3303", title="", has_open_pr=True))  # 00.17 UTC
+    assert sent is not None
+    assert (sent.pr, sent.event) == ("3345", CI_EVENT)
+    look(handed_at)
+    look(stalled_at)  # 00.26 UTC: nine minutes after the hand-back, no stall
+    assert [e for e, _p in events if e == "flow.stalled"] == []
+    look(handed_at + stall_watch.RED_READY_PR_LIMIT)  # no lane took it for 30 minutes: now it is one
+    assert [(e, p["subject"]) for e, p in events if e == "flow.stalled"] == [("flow.stalled", "PR #3345")]
