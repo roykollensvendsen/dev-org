@@ -7,7 +7,8 @@
 # the loop's trace (issue #2682) and dev_org.core.processes to end an attempt whose
 # issue has closed (issue #2760), the merge step with its timer (issue #3529), and
 # the red-CI hand-back and sent-back steps on the GitHub adapter (issue #3651),
-# and the idle lane's refill step on the engine and the GitHub board (issue #3720);
+# and the idle lane's refill step on the engine and the GitHub board (issue #3720),
+# and the engine session adapters the session, steer and transcript commands use (issue #3692);
 # the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
@@ -16,6 +17,7 @@
 name = "dev_org.loop_wiring"
 uses = [
     "dev_org.agents:refill-engine@1",
+    "dev_org.agents:session-engine@1",
     "dev_org.core.backlog_groom",
     "dev_org.core.backlog_refill",
     "dev_org.core.board_loop",

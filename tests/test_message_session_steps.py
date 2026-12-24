@@ -10,9 +10,10 @@ import pytest
 from dev_org import cli, issued_tokens, service, steer
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_shell import CliError, Exit
-from dev_org.commands import message, session, session_wiring
+from dev_org.commands import message, session
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.quality import measure as quality
+from dev_org.loop_wiring import session_wiring
 from dev_org.state.models import Task
 from dev_org.state.store import InMemoryStore
 

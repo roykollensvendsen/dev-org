@@ -17,8 +17,8 @@ from dev_org import cli, cli_errors, issued_tokens, service, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.agents.quality_python import complexity
 from dev_org.agents.session_steer import SteerError
-from dev_org.commands import session_wiring
 from dev_org.commands import steer as steer_command
+from dev_org.loop_wiring import session_wiring
 from dev_org.state.models import Event
 
 TASK = "t-GH-2880"

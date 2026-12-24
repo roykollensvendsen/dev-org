@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from dev_org import service
 from dev_org import steer as _steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
-from dev_org.commands import session_wiring
+from dev_org.loop_wiring import session_wiring
 
 if TYPE_CHECKING:
     import argparse

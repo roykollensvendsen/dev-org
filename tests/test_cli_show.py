@@ -30,11 +30,11 @@ from dev_org.agents.session_history import transcript_entries
 from dev_org.commands import doctor as doctor_module
 from dev_org.commands import lessons as lessons_module
 from dev_org.commands import transcript as transcript_module
-from dev_org.commands.session_wiring import Entry
 from dev_org.commands.status import show_gather, show_render
 from dev_org.core.board import BoardIssue
 from dev_org.follow import steps as follow_steps
 from dev_org.follow import watch as follow_watch
+from dev_org.loop_wiring.session_wiring import Entry
 from dev_org.redaction import redact_strict
 from dev_org.state.models import Attempt as dev_org_models_Attempt
 from dev_org.state.models import Event as dev_org_models_Event
