@@ -99,8 +99,10 @@ def test_the_record_names_the_modules_their_layer_and_how_long_an_old_address_li
     """Issue #3388, criterion 2: three modules, core-common, and a re-export until the last reader."""
     context = _section(RECORD, "## Context")
     named = set(re.findall(r"`dev_org\.([a-z_.]+)`", context))
-    assert named == {"agents.protocol", "gateway.protocol", "gateway.scenario_contract"}
-    assert {name.replace(".", "/") + ".py" for name in named} == {row[1] for row in _moves()}
+    files = {name.replace(".", "/") + ".py" for name in named}
+    assert files == {row[1] for row in _moves()}
+    old_paths = {name for name in named if (SRC / (name.replace(".", "/") + ".py")).is_file()}
+    assert old_paths == {"agents.protocol", "gateway.protocol"}, "an old address outlived its last reader"
 
     decision = " ".join(_section(RECORD, "## Decision").split())
     assert "places that folder in `core-common`" in decision
