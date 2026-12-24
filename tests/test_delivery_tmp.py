@@ -15,6 +15,7 @@ import sys
 from typing import TYPE_CHECKING, Self
 
 import pytest
+from _nested_run import plain_env
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
 
 from dev_org.agents.claude_code import ClaudeCodeAdapter
@@ -38,8 +39,8 @@ def _child_pytest(env: dict[str, str], where: pathlib.Path, seen: pathlib.Path) 
     """Run one pytest in ``where`` under ``env`` laid over this process's, as the SDK does."""
     (where / "test_child.py").write_text(_CHILD_TEST, encoding="utf-8")
     (where / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
-    inherited = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "COV_CORE_"))}
-    child = {**inherited, **env, "SEEN_FILE": str(seen), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    own = {"SEEN_FILE": str(seen), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    child = plain_env({**os.environ, **env, **own})
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_child.py"],
         cwd=where,
