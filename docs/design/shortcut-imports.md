@@ -132,11 +132,11 @@ The loop's places on this machine, its disk guard and the lanes on ssh nodes.
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/flow.py` | 29 | runtime.capacity.machine_places | machines |
-| `src/dev_org/commands/work.py` | 85 | runtime.capacity.InFlight | machines |
-| `src/dev_org/commands/work.py` | 85 | runtime.capacity.machine_places | machines |
-| `src/dev_org/commands/work.py` | 85 | runtime.capacity.with_draining | machines |
-| `src/dev_org/commands/work.py` | 86 | runtime.disk_guard.disk_guard | machines |
+| `src/dev_org/commands/flow.py` | 29 | runtime.capacity.machine_places | machines (done, issue #3502) |
+| `src/dev_org/commands/work.py` | 85 | runtime.capacity.InFlight | machines (done, issue #3502) |
+| `src/dev_org/commands/work.py` | 85 | runtime.capacity.machine_places | machines (done, issue #3502) |
+| `src/dev_org/commands/work.py` | 85 | runtime.capacity.with_draining | machines (done, issue #3502) |
+| `src/dev_org/commands/work.py` | 86 | runtime.disk_guard.disk_guard | machines (done, issue #3502) |
 | `src/dev_org/commands/node_work.py` | 15 | agents.ssh_lanes.NodeLanes | agents |
 | `src/dev_org/commands/node_work.py` | 16 | agents.ssh_node.ssh_nodes | agents |
 
@@ -146,14 +146,14 @@ The sandbox command runs one job in a rented machine and checks the spend.
 
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
-| `src/dev_org/commands/sandbox.py` | 14 | providers.job_request.JobRequest | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.JobResult | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.new_key | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.resolve_commit | machines |
-| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.run_job | machines |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.GO_SWITCH | machines |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendGuard | machines |
-| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendRefused | machines |
+| `src/dev_org/commands/sandbox.py` | 14 | providers.job_request.JobRequest | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.JobResult | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.new_key | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.resolve_commit | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 15 | providers.jobs.run_job | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.GO_SWITCH | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendGuard | machines (done, issue #3502) |
+| `src/dev_org/commands/sandbox.py` | 16 | providers.spend.SpendRefused | machines (done, issue #3502) |
 
 Totals: 1 + 15 + 17 + 2 + 6 + 5 + 7 + 8 = 61.
 
@@ -177,6 +177,12 @@ rows and is one pull request.
 | 6 | Quality measure | **new** `dev_org.quality_reading` | `src/dev_org/commands/quality.py` | 5 |
 | 7 | Machine places and nodes | **new** `dev_org.place_facts` | `src/dev_org/commands/flow.py`, `src/dev_org/commands/work.py` (lines 85 and 86), `src/dev_org/commands/node_work.py` | 7 |
 | 8 | Rented rooms | **new** `dev_org.sandbox_jobs` | `src/dev_org/commands/sandbox.py` | 8 |
+
+The machines rows of areas 7 and 8 went another way (issue #3502). Their
+criteria asked for a door in the core that imports no adapter, so
+`src/dev_org/core/machines_door.py` holds the contracts and
+`src/dev_org/machines_choice.py` picks the adapters. The two
+`src/dev_org/commands/node_work.py` rows are still open.
 
 Why this order:
 
