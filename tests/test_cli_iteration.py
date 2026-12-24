@@ -12,10 +12,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, settings
 from dev_org.commands import iteration as iteration_module
+from dev_org.commands import iteration_wiring
 from dev_org.completion import bash_script, zsh_script
 from dev_org.core.log import LogRecord
+from dev_org.gateway.github import GitHubAdapter
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,11 +51,15 @@ def stand_ins(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Replace the board and the log; record which milestone was asked for."""
     asked: list[str] = []
 
-    def board(repo: str, title: str) -> list[dict[str, object]]:
-        asked.append(f"{repo}: {title}")
-        return list(_ISSUES) if title == "Iteration 4" else []
+    class Board:
+        def __init__(self, repo: str) -> None:
+            self.repo = repo
 
-    monkeypatch.setattr(iteration_module, "_milestone_issues", board)
+        def milestone_issues(self, title: str) -> list[dict[str, object]]:
+            asked.append(f"{self.repo}: {title}")
+            return list(_ISSUES) if title == "Iteration 4" else []
+
+    monkeypatch.setattr(iteration_wiring, "github_board", Board)
     monkeypatch.setattr(iteration_module, "_read_log", lambda: list(_RECORDS))
     return asked
 
@@ -116,3 +122,23 @@ def test_the_command_has_a_written_help_entry_and_completes_in_both_shells(
     assert " iteration " in bash_script()
     assert "iteration) opts=" in bash_script()
     assert "'iteration:" in zsh_script()
+
+
+def test_the_wiring_builds_the_github_board_from_the_apps_id_and_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wiring is the one place that builds the GitHub adapter the command reads (issue #3550)."""
+    key = tmp_path / "app.pem"
+    key.write_text("not read until the first call")
+    monkeypatch.setattr(settings, "PEM_FILE", key)
+    monkeypatch.setattr(settings, "read_key", lambda name: "42" if name == "GITHUB_APP_ID" else None)
+    board = iteration_wiring.github_board("owner/project")
+    assert isinstance(board, GitHubAdapter)
+    assert board.repo == "owner/project"
+
+
+def test_the_wiring_refuses_a_missing_app_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "PEM_FILE", tmp_path / "missing.pem")
+    monkeypatch.setattr(settings, "read_key", lambda _name: "42")
+    with pytest.raises(RuntimeError, match="id or key is missing"):
+        iteration_wiring.github_board("owner/project")

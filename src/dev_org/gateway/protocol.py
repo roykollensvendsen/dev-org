@@ -13,6 +13,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+#: A board that lists one milestone's issues; the core defines it (issue #3550).
+from dev_org.core.adapter_contracts.board import MilestoneBoard
+
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable, Mapping, Sequence
@@ -46,18 +49,6 @@ class BoardAdapter(Protocol):
 
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Update only the owned fields of an issue."""
-        ...
-
-
-@runtime_checkable
-class MilestoneBoard(Protocol):
-    """A board that lists the issues of one milestone (BOARD-R26, issue #3550)."""
-
-    def milestone_issues(self, title: str) -> list[dict[str, object]]:
-        """Each issue of the milestone ``title`` as ``number``, ``state`` and ``state_reason``.
-
-        ``state`` is ``open`` or ``closed``; an unknown title gives an empty list.
-        """
         ...
 
 
@@ -174,3 +165,14 @@ class MergeAdapter(Protocol):
     def main_head_sha(self) -> str:
         """The current head of the base branch."""
         ...
+
+
+__all__ = [
+    "BoardAdapter",
+    "ConflictHandOff",
+    "Gateway",
+    "GitPrAdapter",
+    "MergeAdapter",
+    "MilestoneBoard",
+    "PartialReleaseAdapter",
+]

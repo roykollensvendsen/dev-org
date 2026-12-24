@@ -565,6 +565,7 @@ dev_org.follow
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.gateway.protocol, dev_org.gateway.scenario_contract, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
   provides folder-seams@1 (settings): dev_org.gateway.board_dir.BOARD_DIR_ENV, dev_org.gateway.engine_script.SCRIPT_ENV, dev_org.gateway.github_dir.GITHUB_DIR_ENV
+  -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.board [module]
   -> dev_org.core.board_states [module]
   -> dev_org.core.branches [module]

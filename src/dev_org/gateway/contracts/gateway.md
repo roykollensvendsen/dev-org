@@ -24,7 +24,10 @@ relied on changed.
 
 `MilestoneBoard` in `dev_org.gateway.protocol` lists the issues of one
 milestone, each as `number`, `state` and `state_reason`; the iteration report
-reads its slices through it (issue #3550). The GitHub adapter and
+reads its slices through it (issue #3550). The core defines it in
+`dev_org.core.adapter_contracts.board` (ADR-DEV-043), and the gateway names
+that same protocol, so a command can type its board without importing the
+gateway. The GitHub adapter and
 `LocalBoardAdapter` both answer it. Adding it raised the minor version to 1.4;
 nothing a consumer relied on changed.
 
