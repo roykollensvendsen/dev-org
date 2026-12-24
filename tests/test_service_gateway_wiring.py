@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import re
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, service, settings
@@ -58,6 +59,23 @@ def test_the_delivery_board_is_built_by_the_wiring(monkeypatch: pytest.MonkeyPat
     assert service.delivery_board("owner/repo") == "board"
     assert made == [{"app_id": 42, "private_key_path": settings.PEM_FILE, "repo": "owner/repo"}]
     assert service.delivery_gateway is board_wiring.GatewayService
+
+
+#: A test that swaps a gateway class on the service, which no longer carries one.
+_SERVICE_PATCH = re.compile(
+    r"setattr\(\s*service\s*,\s*\"(GitHubAdapter|GatewayService|OperationJournal|Clock)\""
+)
+
+
+def test_no_test_patches_a_gateway_class_on_the_service() -> None:
+    """Tests that swapped the service's GitHub adapter now swap the board wiring's (issue #3920)."""
+    tests = pathlib.Path(__file__).parent
+    offenders = [
+        path.name
+        for path in sorted(tests.glob("test_*.py"))
+        if _SERVICE_PATCH.search(path.read_text("utf-8"))
+    ]
+    assert offenders == [], "patch board_wiring, not service, in: " + ", ".join(offenders)
 
 
 def test_the_fallback_journal_and_clock_come_from_the_wiring() -> None:
