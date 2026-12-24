@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents import quality_python_jobs, quality_rust_coverage
-from dev_org.agents.move_python import PythonMover
+from dev_org.agents.move.python import PythonMover
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_python import complexity as python_complexity
 from dev_org.agents.quality_rust import RustAdapter, source_dir
