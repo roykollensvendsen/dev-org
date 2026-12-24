@@ -18,7 +18,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, workspace_wiring
 from dev_org.commands import stop_issue, stop_issue_wiring
 from dev_org.core.board_states import BoardWriteError
 from dev_org.gateway.board_dir import BoardDirError
@@ -153,11 +153,12 @@ def _imported_modules(path: pathlib.Path) -> set[str]:
 
 
 def test_the_stop_command_imports_nothing_from_the_gateway() -> None:
-    """The command's own module names no gateway module; only its wiring does."""
+    """The command and its wiring name no gateway module; the composition root does (issue #3530)."""
     command = _imported_modules(pathlib.Path(stop_issue.__file__))
     wiring = _imported_modules(pathlib.Path(stop_issue_wiring.__file__))
-    assert not [name for name in command if name.startswith("dev_org.gateway")]
-    assert "dev_org.gateway.board_dir" in wiring
+    root = _imported_modules(pathlib.Path(workspace_wiring.__file__))
+    assert not [name for name in command | wiring if name.startswith("dev_org.gateway")]
+    assert "dev_org.gateway.board_dir" in root
 
 
 class _RefusingBoard:
