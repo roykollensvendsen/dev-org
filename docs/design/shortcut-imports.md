@@ -186,6 +186,9 @@ criteria asked for a door in the core that imports no adapter, so
 `src/dev_org/commands/node_work.py` rows went the same way (issue #3532). The sandbox
 command later got its own door in the attempts folder (issue #3558); it still
 takes the switch, the refusal and the result from the core's contracts.
+The deploy command's other machine has a contract and a choice of its own
+(issue #3596): `src/dev_org/core/adapter_contracts/host.py` and
+`src/dev_org/host_choice.py`.
 
 Why this order:
 

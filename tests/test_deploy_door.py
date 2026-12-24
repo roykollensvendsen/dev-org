@@ -1,4 +1,4 @@
-"""``dev-org deploy`` reaches the other machine through the machines door (issue #3573)."""
+"""``dev-org deploy`` reaches the other machine through one door (issue #3573, issue #3596)."""
 
 from __future__ import annotations
 

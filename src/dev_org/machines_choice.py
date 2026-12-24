@@ -3,14 +3,13 @@
 The core's door (``dev_org.core.machines_door``) names what a command may ask
 of a machine. This module is the composition that picks who answers: the
 runtime for this machine's places and disks, the providers for a rented room,
-the ssh nodes for the loop's other machines (issue #3532), and the gateway for
-another machine reached over SSH (issue #3573). Those own every answer; nothing
-is worked out here.
+and the ssh nodes for the loop's other machines (issue #3532). Those own every
+answer; nothing is worked out here. The machine ``dev-org deploy`` sets up is
+picked in ``dev_org.host_choice``.
 """
 
 from __future__ import annotations
 
-import importlib
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -32,11 +31,9 @@ if TYPE_CHECKING:
         JobRequest,
         JobResult,
         LoopMachine,
-        RemoteMachine,
         RentedRooms,
     )
     from dev_org.core.places import Limits, Places
-    from dev_org.gateway.ssh_host import SshHost
 
 
 class _ThisMachine:
@@ -92,11 +89,3 @@ def other_machines(table: Mapping[str, Any]) -> Sequence[SshNode]:
 def lanes_running(command: str) -> BuildLanes[SshNode, Any]:
     """What builds the lanes that run ``command`` on the other machines, over ssh."""
     return partial(NodeLanes, command=command)
-
-
-def remote_machine(host: str) -> RemoteMachine:
-    """The machine that ``ssh <host>`` reaches."""
-    # Loaded on the first call, not with this module: every command loads this
-    # module at start, and only ``dev-org deploy`` reaches another machine.
-    adapter: type[SshHost] = importlib.import_module("dev_org.gateway.ssh_host").SshHost
-    return adapter(host)

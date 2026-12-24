@@ -1,4 +1,4 @@
-"""The whole ``dev-org deploy`` command, through the machines door to ``ssh`` itself (issue #3573).
+"""The whole ``dev-org deploy`` command, through its one door to ``ssh`` itself (issue #3573).
 
 Only the ``ssh`` and ``scp`` programs are stand-ins, found first on ``PATH``.
 """
