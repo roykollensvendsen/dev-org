@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-#: A board that lists one milestone's issues; the core defines it (issue #3550).
-from dev_org.core.adapter_contracts.board import MilestoneBoard
+#: The board contract; the core defines it (issues #3550 and #3454). These
+#: names are re-exported here for one release, for readers that have not moved.
+from dev_org.core.adapter_contracts.board import BoardAdapter, MilestoneBoard
 
 if TYPE_CHECKING:
     import subprocess
@@ -32,23 +33,6 @@ class Gateway(Protocol):
 
     def submit(self, *, actor: str, operation: str, payload: dict[str, object]) -> str:
         """Submit one external call and return its stable operation key."""
-        ...
-
-
-@runtime_checkable
-class BoardAdapter(Protocol):
-    """A board's read/write contract (section 4)."""
-
-    def fetch_changes(self) -> list[dict[str, object]]:
-        """Return external ID, revision, and changed fields since last fetch."""
-        ...
-
-    def read_issue(self, external_id: str) -> dict[str, object]:
-        """Return one issue with its dependencies in the common work model."""
-        ...
-
-    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
-        """Update only the owned fields of an issue."""
         ...
 
 

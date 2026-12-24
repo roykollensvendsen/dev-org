@@ -19,9 +19,27 @@ from __future__ import annotations
 
 import tempfile
 
-from dev_org.gateway.github import export_work_v1
+from dev_org.core.adapter_contracts import board as core_board
+from dev_org.gateway import protocol as old_protocol
+from dev_org.gateway.github import GitHubAdapter, export_work_v1
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.gateway.migration import BoardMigration
+from dev_org.gateway.redmine import RedmineAdapter
+
+
+def test_every_board_adapter_fulfils_the_core_board_contract(tmp_path):
+    """The GitHub, Redmine and local boards all fit the board contract the core defines (issue #3454)."""
+    local = LocalBoardAdapter(board=LocalBoard(tmp_path))
+    assert isinstance(local, core_board.BoardAdapter)
+    assert isinstance(RedmineAdapter(), core_board.BoardAdapter)
+    assert issubclass(GitHubAdapter, core_board.BoardAdapter)
+
+
+def test_the_old_board_contract_path_re_exports_the_core_one():
+    """The gateway's old address gives the very same contract objects, for one release."""
+    assert old_protocol.BoardAdapter is core_board.BoardAdapter
+    assert old_protocol.MilestoneBoard is core_board.MilestoneBoard
+    assert {"BoardAdapter", "MilestoneBoard"} <= set(old_protocol.__all__)
 
 
 class InMemoryGithub:
