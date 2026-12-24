@@ -327,9 +327,11 @@ def _propose(
         wrote = propose(need)
     except SplitProposalRefusedError as refused:  # approve would refuse it: nothing is posted
         emit("split.proposal_refused", {**named, "reasons": list(refused.reasons)})
+        _count_refused(need, refused.reasons, emit, failures)
         return None
     except GroomRefusedError as refused:  # the engine broke the grooming rules: nothing is posted
         emit("backlog.groom_refused", {**named, "kind": need.kind, "reasons": list(refused.reasons)})
+        _count_refused(need, refused.reasons, emit, failures)
         return None
     except (RuntimeError, OSError, ValueError) as error:  # a failed proposal must not stop the loop
         _failed(need, named, str(error), emit, failures)
@@ -345,6 +347,14 @@ def _failed(
     emit("backlog.groom_failed", {**named, "kind": need.kind, "error": error})
     if failures is not None:
         failures.failed(need, error, emit)
+
+
+def _count_refused(
+    need: GroomNeed, reasons: Sequence[str], emit: Emit, failures: FailedProposals | None
+) -> None:
+    """Count a refused proposal like a failed one, so a refused issue cannot hold the lane (issue #3534)."""
+    if failures is not None:
+        failures.failed(need, "; ".join(reasons), emit)
 
 
 def _forget(need: GroomNeed, failures: FailedProposals | None) -> None:
