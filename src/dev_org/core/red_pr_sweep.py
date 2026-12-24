@@ -38,6 +38,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.branches import is_own_branch
 from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
@@ -294,6 +295,17 @@ def waits_for_operator(snapshot: Mapping[str, object]) -> bool:
     return labelled or bool(snapshot.get("needs_human") or snapshot.get("ci_hold"))
 
 
+def waits_for_author(snapshot: Mapping[str, object]) -> bool:
+    """Whether the red pull request is on a branch dev-org did not open, so no engine owns it (issue #3933).
+
+    On 24 December PR #3926 was a person's own and red. The merge pass passed
+    it over as never merged, yet the watch called it red and not handed back
+    after 21 minutes. Its red CI waits for its author. One naming no branch is judged.
+    """
+    branch = str(snapshot.get("branch") or "")
+    return bool(branch) and not is_own_branch(branch)
+
+
 def _label_name(label: object) -> str:
     """A label's name, lower-cased, whether the board gives it as a string or an object."""
     name = label.get("name") if isinstance(label, dict) else label
@@ -318,5 +330,6 @@ __all__ = [
     "left_reason",
     "noting",
     "partial_release_comment",
+    "waits_for_author",
     "waits_for_operator",
 ]
