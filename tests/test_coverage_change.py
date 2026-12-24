@@ -45,9 +45,9 @@ def _script(name: str) -> ModuleType:
 
 
 def _step(name: str) -> str:
-    """One named step of the checks workflow, up to the next step or comment above it."""
+    """One named step of the checks workflow, up to the next step, comment or job."""
     match = re.search(
-        rf"^      - name: {re.escape(name)}\n(.*?)(?=^      [-#]|\Z)", WORKFLOW, re.MULTILINE | re.DOTALL
+        rf"^      - name: {re.escape(name)}\n(.*?)(?=^ {{0,6}}\S|\Z)", WORKFLOW, re.MULTILINE | re.DOTALL
     )
     assert match, f"no step named {name!r} in checks.yml"
     return match.group(1)
