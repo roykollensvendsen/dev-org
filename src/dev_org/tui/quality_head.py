@@ -41,15 +41,12 @@ CUT = "…"
 
 
 def _line(chosen: str) -> tuple[Text, int]:
-    """All the views one blank apart, the chosen one blue with its blanks; and where the chosen one ends."""
-    line, end = Text(" ", style="dim", no_wrap=True, overflow="crop"), 0
+    """All the views with a blank on each side, as the demo's tabs, and where the chosen one ends."""
+    line, end = Text(no_wrap=True, overflow="crop"), 0
     for name in VIEWS:
+        line.append(f" {name} ", style=CHOSEN if name == chosen else "dim")
         if name == chosen:
-            line.right_crop(1)
-            line.append(f" {name} ", style=CHOSEN)
             end = line.cell_len
-        else:
-            line.append(f"{name} ", style="dim")
     return line, end
 
 
@@ -66,7 +63,7 @@ def _scrolled(line: Text, end: int, width: int) -> Text:
 
 
 def views(chosen: str = "Summary", width: int = 0) -> Text:
-    """The sub-views on one line, one blank apart, the chosen one marked blue (issue #3181).
+    """The sub-views on one line, spaced as in the demo, the chosen one marked blue (issue #3181).
 
     When ``width`` is narrower than the whole line, the line is scrolled just
     far enough to keep the chosen view in sight, never wrapped, and a cut edge

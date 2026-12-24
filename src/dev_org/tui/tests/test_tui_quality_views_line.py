@@ -1,7 +1,7 @@
 """The line of Quality views stays one line at every width (issue #3181).
 
-At the width of the saved pictures every view's name is there in full, one
-blank apart so that the Quality draft demo's eleven views fit; on a narrower
+At the width of the saved pictures every view's name is there in full, spaced
+as the Quality draft demo draws them, with room for its eleventh view; on a narrower
 terminal the line scrolls to keep the chosen view in sight instead of
 wrapping, and a cut edge shows a mark so a hidden view is never silent.
 """
@@ -13,10 +13,11 @@ from typing import Any
 
 from textual.app import App, ComposeResult
 from textual.geometry import Region
+from textual.widgets import Tab, TabbedContent, Tabs
 
 from dev_org.tui import quality_head
 from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests.test_quality_matches_demo import SIZE
+from dev_org.tui.tests.test_quality_matches_demo import DRAFT, SIZE, _load_demo
 
 NARROW = (60, 30)
 #: The view the draft demo adds next (issue #3097); the line must have room for it too.
@@ -48,18 +49,35 @@ def _drawn(size: tuple[int, int], step: int) -> list[str]:
     return asyncio.run(go())
 
 
+def _draft_line() -> str:
+    """The line of views as the approved draft demo draws it at the picture width."""
+
+    async def go() -> str:
+        app = _load_demo("quality_draft_views_line", DRAFT).Draft()
+        async with app.run_test(size=SIZE) as pilot:
+            app.query_one(TabbedContent).active = "quality"
+            await pilot.pause()
+            line = ""
+            for tab in app.query_one("#bar", Tabs).query(Tab):
+                line = line.ljust(tab.content_region.x) + tab.label_text
+            return line
+
+    return asyncio.run(go())
+
+
 def test_at_the_picture_width_every_view_is_on_one_line() -> None:
     drawn = _drawn(SIZE, 0)
     names = [name for name in quality_head.VIEWS if name in drawn[0]]
     assert names == list(quality_head.VIEWS)
-    assert drawn[0].strip() == " ".join(quality_head.VIEWS)
     assert quality_head.CUT not in drawn[0]
     assert drawn[1].strip().startswith(quality_head.TITLE)
 
 
-def test_the_picture_width_has_room_for_the_next_view() -> None:
-    line = quality_head.views().plain
-    assert len(line) + len(NEXT) + 1 <= SIZE[0]
+def test_the_views_are_spaced_as_the_draft_demo_draws_them() -> None:
+    draft = _draft_line()
+    assert f" {NEXT} " in draft
+    assert len(draft) < SIZE[0]  # the demo's eleventh view fits the same width
+    assert _drawn(SIZE, 0)[0].rstrip() == draft.replace(f" {NEXT} ", "")
 
 
 def test_on_a_narrow_terminal_the_line_scrolls_to_the_chosen_view() -> None:
@@ -71,7 +89,7 @@ def test_on_a_narrow_terminal_the_line_scrolls_to_the_chosen_view() -> None:
     # The next line is the title, not the rest of the views.
     assert not any(name in drawn[1] for name in quality_head.VIEWS)
     first = _drawn(NARROW, 0)
-    assert first[0].startswith(" Summary Hotspots")
+    assert first[0].startswith(" Summary  Hotspots")
     assert first[0].rstrip().endswith(quality_head.CUT)
 
 
