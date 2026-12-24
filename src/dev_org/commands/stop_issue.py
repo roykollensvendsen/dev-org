@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import cli_shell, service
 from dev_org.attempts.records import _duration_s, _save_attempts, _seam_state_dir, load_attempts
 from dev_org.core.board import wait_reasons
+from dev_org.core.board_states import BoardWriteError
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
-from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter, BoardDirError
-from dev_org.gateway.clock import Clock
 
 if TYPE_CHECKING:
     import argparse
@@ -25,7 +25,31 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 
-def stop_issue(args: argparse.Namespace, *, number: int) -> int:
+class CardBoard(Protocol):
+    """The board a stop moves the issue's card on; a failed write raises ``BoardWriteError``."""
+
+    def write_card(self, number: int, column: str, now: str) -> None:
+        """Move an issue's card to a column, with the line it shows."""
+        ...
+
+
+class StopClock(Protocol):
+    """The clock a stop reads its moment from."""
+
+    def now(self) -> datetime:
+        """The current moment."""
+        ...
+
+
+@dataclass(frozen=True)
+class StopSeams:
+    """The outside world of one stop, chosen by the wiring: no board when none is set."""
+
+    board: CardBoard | None
+    clock: StopClock
+
+
+def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> int:
     """``dev-org stop <issue>``: end that issue's running attempt now (CLI-R37).
 
     The work so far stays on its branch and in its working copy. The issue
@@ -46,7 +70,9 @@ def stop_issue(args: argparse.Namespace, *, number: int) -> int:
             why="an attempt that is running is what dev-org stop <issue> ends",
             next_step=f"dev-org show {number}",
         )
-    return end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=state_dir)
+    return end_attempt_stopped(
+        number=number, entry=entry, attempts=attempts, state_dir=state_dir, seams=seams
+    )
 
 
 def deliver_restart_stopped(number: int) -> None:
@@ -72,15 +98,13 @@ def _say(line: str) -> None:
     sys.stdout.write(line + "\n")
 
 
-def _move_card(number: int, clock: Clock, now: datetime) -> None:
-    """Move the issue's card to "Needs you" when a board folder is set."""
-    board_dir = os.environ.get(BOARD_DIR_ENV, "").strip()
-    if not board_dir:
+def _move_card(number: int, board: CardBoard | None, now: datetime) -> None:
+    """Move the issue's card to "Needs you" when the wiring gave a board."""
+    if board is None:
         return
-    board = BoardDirAdapter(board_dir, clock)
     try:
         board.write_card(number, "Needs you", f"? stopped by you at {now:%H:%M}")
-    except BoardDirError as error:  # the card move is above the run-state; report, don't fail the end
+    except BoardWriteError as error:  # the card move is above the run-state; report, don't fail the end
         _say(f"dev-org stop: #{number} stopped, but the board could not be written: {error}")
 
 
@@ -112,13 +136,13 @@ def end_attempt_stopped(
     entry: dict[str, Any],
     attempts: dict[str, dict[str, Any]],
     state_dir: pathlib.Path,
+    seams: StopSeams,
 ) -> int:
     """End one running attempt as stopped: keep the work, move the card, log it."""
-    clock = Clock()
-    now = clock.now()
+    now = seams.clock.now()
     log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
-    log = FileLogStore(log_place, clock=clock.now)
-    _move_card(number, clock, now)
+    log = FileLogStore(log_place, clock=seams.clock.now)
+    _move_card(number, seams.board, now)
     try:
         log.append(_stopped_record(number, entry, now))
     except (LogError, OSError, ValueError, TypeError) as error:  # the stop stands without its log line
