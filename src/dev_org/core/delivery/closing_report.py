@@ -43,13 +43,45 @@ def capped(text: str) -> str:
     return text[:CLOSING_CAP].rstrip() + "\n[cut: the message was longer]"
 
 
+#: A line that starts a block of its own: a list item, a heading, a table row or a fence.
+_OWN_LINE = re.compile(r"^\s*([-*+]\s|\d+[.)]\s|#|\||```)")
+#: A block nothing joins: a heading, a table row or a fence ends where its line ends.
+_CLOSED = re.compile(r"^(#|\||```)")
+
+
+def _blocks(text: str) -> list[list[str]]:
+    """The message as paragraphs, each a list of one-line blocks.
+
+    A wrapped line joins the block above it, so a sentence never ends a line
+    halfway (the pr-body check refuses that, since GitHub shows it as a break).
+    """
+    paragraphs: list[list[str]] = [[]]
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            if paragraphs[-1]:
+                paragraphs.append([])
+            continue
+        if paragraphs[-1] and not _OWN_LINE.match(raw) and not _CLOSED.match(paragraphs[-1][-1]):
+            paragraphs[-1][-1] += " " + line
+        else:
+            paragraphs[-1].append(line)
+    return [paragraph for paragraph in paragraphs if paragraph]
+
+
 def closing_part(text: str) -> list[str]:
-    """The body's lines for the closing report, quoted so no line of it reads as a heading."""
+    """The body's lines for the closing report, quoted so no line of it reads as a heading.
+
+    Each block (a sentence run or a list item) is its own one-line quote, with
+    a plain blank line after it: a bare ``>`` line, a wrapped line, or a line
+    run straight into the next quoted line would fail the pr-body check and
+    turn a complete delivery into a draft.
+    """
     closing = capped(text)
     if not closing:
         return []
-    quoted = [f"> {line}".rstrip() for line in closing.splitlines()]
-    return [HEADING, MARK, "", *quoted, ""]
+    quoted = [part for paragraph in _blocks(closing) for line in paragraph for part in (f"> {line}", "")]
+    return [HEADING, MARK, "", *quoted]
 
 
 def asks_body_to_state(criterion: str) -> bool:
