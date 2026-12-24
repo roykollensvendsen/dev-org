@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import service
 from dev_org.cli_shell import issue_arg, result
-from dev_org.commands import dry_run, stop_issue
+from dev_org.commands import deliver_guard, dry_run, stop_issue
 
 if TYPE_CHECKING:
     import argparse
@@ -42,7 +42,7 @@ def deliver(args: argparse.Namespace) -> int:
         return dry_run.deliver(issue, args)
     # CLI-R27 / DEL-R33: the board checks come before any lease, engine
     # session or writing, so a real refusal is the whole answer in a moment.
-    stop_issue.guard_deliverable(issue, repo=args.repo)
+    deliver_guard.guard_deliverable(issue, repo=args.repo)
     stop_issue.deliver_restart_stopped(issue)
     try:
         if getattr(args, "wait", False):
