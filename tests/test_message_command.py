@@ -10,7 +10,8 @@ import pytest
 
 from dev_org import cli, service
 from dev_org.agents.quality_python import complexity
-from dev_org.commands import message
+from dev_org.commands import answer as answer_command
+from dev_org.commands import message, message_wiring
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -46,7 +47,7 @@ def channel(monkeypatch: pytest.MonkeyPatch) -> Channel:
     double = Channel()
     double.store.save_task(Task(id=TASK, organization_id="o-1", project_id="p-1", title="A task"))
     monkeypatch.setattr(service, "_durable_store", lambda: double.store)
-    monkeypatch.setattr(service, "_delivery_sink", lambda: double)
+    monkeypatch.setattr(message_wiring, "delivery_sink", lambda: double)
     return double
 
 
@@ -69,6 +70,18 @@ def test_a_question_is_recorded_delivered_and_reported(
     assert event.payload["text"] == TEXT
     assert channel.delivered == [("builder", TEXT)]
     assert capsys.readouterr() == (f"dev-org message: task.question for {TASK} ({event.id}).\n", "")
+
+
+def test_message_commands_get_their_sink_from_the_wiring(channel: Channel) -> None:
+    """The message and answer commands ask the wiring for the sink; the service keeps none."""
+    sent = ["--to", "builder", "--kind", "question", "--text", TEXT]
+
+    assert cli.main(["message", "--task", TASK, *sent]) == 0
+
+    assert channel.delivered == [("builder", TEXT)]
+    assert not hasattr(service, "_delivery_sink")
+    for command in (message, answer_command):
+        assert "message_wiring.delivery_sink()" in Path(str(command.__file__)).read_text(encoding="utf-8")
 
 
 def test_an_answer_is_tied_to_its_question(channel: Channel, capsys: pytest.CaptureFixture[str]) -> None:
