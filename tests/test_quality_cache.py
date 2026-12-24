@@ -56,8 +56,9 @@ def test_a_measured_commit_is_read_back_not_measured_again(
     monkeypatch.setattr(command, "document", no_measure)
     assert command.quality_command(args) == 0
     assert json.loads(capsys.readouterr().out) == first
-    # The printed document adds the trace's delivery counts, as the tab does (issue #2214).
-    kept = {key: value for key, value in first.items() if key != "deliveries"}
+    # The printed document adds the trace's delivery counts, as the tab does (issue #2214),
+    # and the system's delivery effect (issue #3742); neither is kept with the measurement.
+    kept = {key: value for key, value in first.items() if key not in {"deliveries", "delivery_effect"}}
     assert quality.latest(repo) == kept
 
 
