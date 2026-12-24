@@ -49,3 +49,10 @@ def test_the_contract_pages_name_the_core_as_home() -> None:
     home = f"{CORE_ADDRESS}.gateway"
     missing = [page.name for page in pages if home not in page.read_text(encoding="utf-8")]
     assert missing == []
+
+
+def test_the_gateway_page_places_no_name_at_the_old_address() -> None:
+    """Criterion 2: no name on the gateway page is said to live in the old address."""
+    page = (GATEWAY_DIR / "contracts" / "gateway.md").read_text(encoding="utf-8")
+    flat = " ".join(page.split())
+    assert f"` in `{OLD_ADDRESS}`" not in flat
