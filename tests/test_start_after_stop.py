@@ -83,7 +83,7 @@ def test_a_refused_start_leaves_the_loop_stopped_and_names_the_way_to_start_anyw
     assert _stored_state(state_file) == "stopped"
     out = capsys.readouterr().out
     assert out.count("\n") == 1
-    assert out.startswith("dev-org start: the loop stays stopped: the hub lacks git: git is not installed")
-    assert out.rstrip().endswith(f"to start it anyway: {loop_control.START_ANYWAY}")
+    assert out.startswith("dev-org start: the hub lacks git: git is not installed")
+    assert out.rstrip().endswith(f"; the loop stays stopped; to start it anyway: {loop_control.START_ANYWAY}")
     assert cli.main(loop_control.START_ANYWAY.split()[1:]) == 0
     assert _stored_state(state_file) == "running"
