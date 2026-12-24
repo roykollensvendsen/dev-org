@@ -1,0 +1,69 @@
+"""The loop wiring takes only the record contracts it uses (issue #3890)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from dev_org import loop_wiring
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import work
+from dev_org.core.quality.history import whole_store
+from dev_org.loop_wiring import merge_pass
+from dev_org.reconcilers import StoreLockReconciler
+from dev_org.state.models import Attempt, Reservation, Task
+from dev_org.state.store import InMemoryStore
+
+if TYPE_CHECKING:
+    from dev_org.core.adapter_contracts.language import FileFacts
+
+PACKAGE = Path(loop_wiring.__file__).parent.parent
+
+
+def loop_wiring_facts(root: Path) -> list[FileFacts]:
+    """The quality measure's facts of every loop wiring file under ``root``."""
+    adapter = PythonAdapter()
+    folder = root / "loop_wiring"
+    return [adapter.read(root, path) for path in adapter.files(folder)]
+
+
+def test_no_loop_wiring_module_takes_the_whole_store() -> None:
+    facts = loop_wiring_facts(PACKAGE)
+
+    measured = {fact.path for fact in facts}
+    assert {"loop_wiring/merge_pass.py", "loop_wiring/escalation.py", "loop_wiring/tmux.py"} <= measured
+    assert whole_store(facts) == []
+
+
+def test_the_guard_sees_a_store_taken_for_types_only(tmp_path: Path) -> None:
+    root = tmp_path / "dev_org"
+    (root / "loop_wiring").mkdir(parents=True)
+    (root / "loop_wiring" / "late.py").write_text(
+        "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.state import Store\n",
+        encoding="utf-8",
+    )
+
+    assert whole_store(loop_wiring_facts(root)) == ["loop_wiring/late.py"]
+
+
+def test_the_composition_root_hands_its_one_store_to_the_lock_clean_up() -> None:
+    now, fence = datetime.now(UTC), "f"
+    store = InMemoryStore()
+    store.tasks["t-1"] = Task(id="t-1", organization_id="o-1", project_id="p-1", title="Fix it")
+    store.attempts["a-1"] = Attempt(id="a-1", task_id="t-1")
+    store.reservations["a-1"] = Reservation(
+        id="lock-a-1",
+        attempt_id="a-1",
+        worker_id="w",
+        ownership_number=1,
+        fencing_token=fence,
+        lease_expires_at=now - timedelta(minutes=1),
+    )
+
+    repair = merge_pass.compose_reconcilers(".", store)[0]
+
+    assert isinstance(repair, StoreLockReconciler)
+    assert [leftover.id for leftover in repair.list_leftover()] == ["lock-a-1"]
+    source = Path(work.__file__).read_text(encoding="utf-8")
+    assert "reconcile_hook(args.repo, service._durable_store(read_only=True))" in source
