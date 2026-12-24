@@ -62,7 +62,6 @@ uses = [
     "dev_org.reconcilers",
     "dev_org.settings",
     "dev_org.sinks",
-    "dev_org.state.store",
     "dev_org.workspace_wiring",
 ]
 
