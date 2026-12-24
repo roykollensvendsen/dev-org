@@ -32,8 +32,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import machines_choice, service
+from dev_org import service
 from dev_org.agents.quality_python import complexity, noqa_count
+from dev_org.attempts import sandbox_job
 from dev_org.commands import sandbox as sandbox_cmd
 from dev_org.providers import jobs as jobs_module
 from dev_org.providers.job_request import JobRequest
@@ -655,7 +656,7 @@ def test_a_run_that_broke_prints_its_error_and_notes_and_exits_1(
 
     for name, value in GO.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(machines_choice, "run_job", breaks)
+    monkeypatch.setattr(sandbox_job, "run_job", breaks)
 
     code = sandbox_cmd.sandbox(_args())
 
@@ -686,7 +687,7 @@ def test_the_defaults_used_when_no_option_is_given(
         raise SandboxError(msg)
 
     monkeypatch.setenv(GO_SWITCH, "on")
-    monkeypatch.setattr(machines_choice, "run_job", records)
+    monkeypatch.setattr(sandbox_job, "run_job", records)
 
     assert sandbox_cmd.sandbox(_args(job_command=None, result=None)) == 1
 
