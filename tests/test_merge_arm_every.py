@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core import merge_pass as likeness_pass
 from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.review_ask import mark_awaited
@@ -239,3 +240,89 @@ def test_the_replayed_passes_merge_the_green_pr_and_read_the_red_one_as_red() ->
     assert ("merge-ready-passed-over", ("PR #8",)) not in by_kind
     red = by_kind[("merge-red-past-limit", ("PR #8",))]
     assert red.evidence["reason"] == "required check(s) failed: tests"
+
+
+#: The pass of 24 Dec 20.19 UTC: the PRs it armed, in order, and the one it named (issue #3901).
+ARMED_AT_2019 = ["3899", "3898", "3897", "3896", "3894"]
+NAMED_AT = datetime(2026, 12, 24, 20, 19, 14, 424878, tzinfo=UTC)
+GREEN_SINCE = NAMED_AT - timedelta(seconds=1168)
+LOW_RISK = MergeDecision(
+    action="arm", reason="risk low, required reviews satisfied, no blocking review finding"
+)
+
+
+class _TracePass(_Pass):
+    """The 20.19 pass: every green, low-risk PR clears the gates and is armed."""
+
+    def run_trace_pass(self) -> MergeDecision:
+        decisions = [(PullRequest(number=number), LOW_RISK) for number in ARMED_AT_2019]
+        return self._arm_every(decisions, (None, set(), False), "abc123")
+
+    def _merge_status(self, pr: PullRequest) -> MergeStatus:
+        del pr
+        return MergeStatus(state="clean")
+
+    def _rebase(self, pr: PullRequest) -> bool:
+        del pr
+        return True
+
+
+def _own_folders(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the watch's and the likeness hold's memories in the test's own folder."""
+    monkeypatch.setattr(watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr(likeness_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+
+
+def _replay_trace(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[list[str], list[object]]:
+    """Two watched passes: one that armed nothing when PR #3894 turned green, then the 20.19 pass."""
+    _own_folders(tmp_path, monkeypatch)
+    snapshots = [
+        {"number": n, "head_sha": f"h{n}", "branch": f"devorg/{n}-x", "checks": "SUCCESS"}
+        for n in ARMED_AT_2019
+    ]
+    arming = _TracePass()
+    named: list[object] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        if event == "flow.stalled":
+            named.append(payload["subject"])
+
+    def released(_snaps: object) -> MergeDecision:
+        return MergeDecision(action="release", reason="released stale partial PR #3883", pr="3883")
+
+    def armed(_snaps: object) -> MergeDecision:
+        return arming.run_trace_pass()
+
+    watch.watched_pass(snapshots, object(), released, record, watch.LiveFacts(now=GREEN_SINCE))
+    watch.watched_pass(snapshots, object(), armed, record, watch.LiveFacts(now=NAMED_AT))
+    return arming.armed, named
+
+
+def test_the_replayed_trace_no_longer_names_a_pr_its_own_pass_just_armed(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #3901: the 20.19 pass armed PR #3894, and the watch named it green and not armed."""
+    armed, named = _replay_trace(tmp_path, monkeypatch)
+    assert armed == ARMED_AT_2019
+    assert "PR #3894" not in named
+    assert named == []
+
+
+def test_a_green_pr_no_pass_arms_is_still_named(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The rule keeps its bite: a green PR left unarmed past its limit is still named."""
+    _own_folders(tmp_path, monkeypatch)
+    snapshot = {"number": "3894", "head_sha": "h", "branch": "devorg/3826-x", "checks": "SUCCESS"}
+    named: list[object] = []
+
+    def record(event: str, payload: dict[str, object]) -> None:
+        if event == "flow.stalled":
+            named.append(payload["subject"])
+
+    def nothing(_snaps: object) -> MergeDecision:
+        return MergeDecision(action="wait", reason="no mergeable PR")
+
+    for instant in (GREEN_SINCE, NAMED_AT):
+        watch.watched_pass([snapshot], object(), nothing, record, watch.LiveFacts(now=instant))
+    assert named == ["PR #3894"]
