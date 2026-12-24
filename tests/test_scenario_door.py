@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     import pytest
 
 DOOR = rules.CORE / "scenario_door.py"
-COMMANDS = ("scenario.py", "scenario_run.py", "scenario_wiring.py")
+COMMANDS = ("scenario.py", "scenario_run.py")
 #: Every scenario module of the core that the door hides, also one added later.
 BEHIND_THE_DOOR = tuple(
     f"dev_org.core.{path.stem}" for path in sorted(rules.CORE.glob("scenario*")) if path != DOOR
