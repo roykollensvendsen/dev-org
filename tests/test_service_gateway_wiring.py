@@ -1,0 +1,66 @@
+"""The entry service takes its GitHub adapter from the board wiring (issue #3920, epic #3322).
+
+Choosing which adapter runs is the caller's job (ADR-DEV-012): the board
+wiring builds the delivery's board, gateway, fallback journal and clock, and
+the service only hands them on.
+"""
+
+from __future__ import annotations
+
+import ast
+import pathlib
+from typing import TYPE_CHECKING
+
+from dev_org import board_wiring, service, settings
+
+if TYPE_CHECKING:
+    import pytest
+
+SERVICE = pathlib.Path(service.__file__)
+
+
+def gateway_import_lines(source: str, name: str) -> list[str]:
+    """Every import in ``source`` of the gateway layer, as ``name:line: module``."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        modules = [alias.name for alias in node.names] if isinstance(node, ast.Import) else []
+        if isinstance(node, ast.ImportFrom) and node.module:
+            modules = [f"{node.module}.{alias.name}" for alias in node.names]
+        found.extend(f"{name}:{node.lineno}: {module}" for module in modules if _is_gateway(module))
+    return found
+
+
+def _is_gateway(module: str) -> bool:
+    return module.split(".")[:2] == ["dev_org", "gateway"]
+
+
+def test_the_service_imports_no_gateway_module() -> None:
+    """The service names no gateway module, and no gateway class is left on it."""
+    assert gateway_import_lines(SERVICE.read_text(encoding="utf-8"), SERVICE.name) == []
+    for name in ("GitHubAdapter", "GatewayService", "OperationJournal", "Clock", "_dependency_reads"):
+        assert not hasattr(service, name), f"service still carries {name}"
+
+
+def test_the_import_finder_names_the_line_of_a_gateway_import() -> None:
+    """A gateway import is reported with its line, so the failure points at it."""
+    source = "import os\nfrom dev_org.gateway.github import GitHubAdapter\nfrom dev_org import gateway\n"
+    assert gateway_import_lines(source, "service.py") == [
+        "service.py:2: dev_org.gateway.github.GitHubAdapter",
+        "service.py:3: dev_org.gateway",
+    ]
+
+
+def test_the_delivery_board_is_built_by_the_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The delivery run's board seam on the service is the wiring's, which reads its adapter at call time."""
+    made: list[dict[str, object]] = []
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **keys: made.append(keys) or "board")
+    monkeypatch.setattr(settings, "read_key", lambda _name: "42")
+    assert service.delivery_board("owner/repo") == "board"
+    assert made == [{"app_id": 42, "private_key_path": settings.PEM_FILE, "repo": "owner/repo"}]
+    assert service.delivery_gateway is board_wiring.GatewayService
+
+
+def test_the_fallback_journal_and_clock_come_from_the_wiring() -> None:
+    """The wiring builds the in-memory journal and the one clock the service uses."""
+    assert isinstance(board_wiring.memory_journal(), board_wiring.OperationJournal)
+    assert callable(board_wiring.entry_clock())
