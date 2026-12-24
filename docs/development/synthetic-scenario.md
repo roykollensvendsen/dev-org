@@ -173,6 +173,8 @@ be read is skipped with a warning that names its line number.
   through the `gh` command.
 - `dev_org.commands.scenario` is the command that joins the two.
 - `dev_org.core.scenario_history` writes and reads the kept runs.
+- `dev_org.core.scenario_compare` tells what changed between the two newest
+  kept runs of one scenario; no command prints it yet.
 - `tests/test_scenario_reset.py` runs the reset against an in-memory
   stand-in board, and `tests/test_scenario_solutions.py` proves that a
   refused reset writes nothing.
