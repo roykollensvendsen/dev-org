@@ -19,7 +19,7 @@ from _nested_run import plain_env
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage
 
 from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.delivery_tmp import TMP_VARIABLES, delivery_tmp_path
+from dev_org.agents.delivery_tmp import TMP_VARIABLES, delivery_tmp_path, with_delivery_tmp
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -141,3 +141,28 @@ def test_a_failed_delivery_also_removes_its_own_temporary_folder(tmp_path: pathl
         adapter.deliver_issue(_task(), Attempt(id="a-1", task_id="t-GH-1"), "Fix it.", "60s", str(workspace))
 
     assert not delivery_tmp_path(workspace).exists()
+
+
+def _repository_seen_from(folder: pathlib.Path, env: dict[str, str]) -> str:
+    """The repository Git finds from ``folder``; empty when it finds none."""
+    done = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=folder,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.strip()
+
+
+def test_a_temporary_folder_is_not_taken_for_the_deliverys_repository(tmp_path: pathlib.Path) -> None:
+    workspace = _workspace(tmp_path)
+    env = with_delivery_tmp({}, workspace)
+    plain = delivery_tmp_path(workspace) / "pytest-of-roy" / "pytest-0"
+    plain.mkdir(parents=True)
+
+    assert _repository_seen_from(plain, env) == ""
+    # The engine's own Git commands still find the delivery's checkout.
+    assert _repository_seen_from(workspace, env) == str(workspace.resolve())
+    assert _repository_seen_from(workspace / ".devorg", env) == str(workspace.resolve())
