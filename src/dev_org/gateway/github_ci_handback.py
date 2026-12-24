@@ -16,6 +16,7 @@ from dev_org.core.board import READY_LABEL
 from dev_org.core.branches import is_delivery_branch
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.red_runs import RedRun, give_up_comment, partial_release_comment, red_run
+from dev_org.core.rework_comments import Comment, comments_brief
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -88,6 +89,30 @@ def main_logs_on(gateway: Callable[[], MainLogs]) -> Callable[[], list[str]]:
         return reader().main_failed_logs()
 
     return main_logs
+
+
+class ReworkComments(Protocol):
+    """The comment reads a rework's brief needs (issue #3699)."""
+
+    def rework_comments(self, *, pr: str, issue: str) -> list[Comment]:
+        """Every comment and review on the pull request and its issue."""
+        ...
+
+    def commit_time(self, sha: str) -> str:
+        """When a commit was made, as ISO 8601 time."""
+        ...
+
+
+def comments_on(gateway: Callable[[], ReworkComments]) -> Callable[[RedRun, str], str]:
+    """What people wrote on a red PR and its issue since its head was pushed, as brief text."""
+    reader = _opener(gateway)
+
+    def comments(red: RedRun, issue: str) -> str:
+        github = reader()
+        written = github.rework_comments(pr=red.pr, issue=issue.removeprefix("GH-"))
+        return comments_brief(written, github.commit_time(red.head_sha))
+
+    return comments
 
 
 def _opener[G](gateway: Callable[[], G]) -> Callable[[], G]:

@@ -19,6 +19,7 @@ from dev_org.gateway.github.ci import GitHubCiMixin
 from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
 from dev_org.gateway.github.conflicts import GitHubConflictsMixin
 from dev_org.gateway.github.pulls import GitHubPullsMixin
+from dev_org.gateway.github.rework_comments import GitHubReworkCommentsMixin
 from dev_org.gateway.github_sent_back import ConflictReturnMixin
 from dev_org.gateway.migration import WORK_V1
 
@@ -105,6 +106,7 @@ class GitHubAdapter(
     GitHubConflictsMixin,
     GitHubAlreadyOnMainMixin,
     GitHubPullsMixin,
+    GitHubReworkCommentsMixin,
     GitHubClient,
 ):
     """Talk to GitHub as the dev-org-app installation."""

@@ -25,6 +25,8 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   generated files on it, and closing one whose code main removed.
 - `already_on_main.py`: GitHub's side of stopping an issue whose work is
   already on main.
+- `rework_comments.py`: the comments and reviews a rework reads on its pull
+  request and issue, and when the head commit was made.
 - `module.toml` and `contracts/github-adapter.md`: what the folder provides.
 
 - `ci.py`: a pull request's failed CI jobs and their rerun, with the helpers

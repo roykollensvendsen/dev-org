@@ -18,6 +18,7 @@ uses = [
     "dev_org.core.labels",
     "dev_org.core.main_runs",
     "dev_org.core.red_runs",
+    "dev_org.core.rework_comments",
     "dev_org.core.sent_back",
     "dev_org.core.slice_parser",
     "dev_org.policy.engine",
