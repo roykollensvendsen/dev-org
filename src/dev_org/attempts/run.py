@@ -20,9 +20,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_time, gh_auth, hub_facts, settings
-from dev_org.agents import engine_settings
-from dev_org.agents import registry as engine_registry
+from dev_org import attempt_time, engine_facts, gh_auth, hub_facts, settings
 from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
@@ -148,10 +146,10 @@ def _choose_engine(run: _Run) -> None:
     """Choose the engine, then gate its model; an unknown engine or node is refused (t-GH-284, issue #208)."""
     seams = run.seams
     run.node_id = getattr(run.args, "node", None)
-    run.engine_choice = engine_settings.engine_setting(run.args)
-    run.engine_spec = engine_registry.lookup(run.engine_choice)
+    run.engine_choice = engine_facts.engine_setting(run.args)
+    run.engine_spec = engine_facts.lookup(run.engine_choice)
     if run.engine_spec is None:
-        names = ", ".join(engine_registry.names())
+        names = ", ".join(engine_facts.names())
         raise _fail(
             seams, run.args, run.external_id, f"unknown engine {run.engine_choice!r}; expected one of {names}"
         )
@@ -228,7 +226,7 @@ def place_checks(
     journal = seams._durable_operation_journal()
     asked = trajrl_checks.Asked(
         table=settings.settings_table(trajrl_place.NAME),
-        engine=engine_settings.engine_setting(args),
+        engine=engine_facts.engine_setting(args),
         model=model,
         journal=journal,
         engine_s=engine_s,
@@ -298,17 +296,15 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     seams = run.seams
     own_login = run.engine_spec.own_login
     engine = run.engine_spec.build(
-        engine_registry.EngineBuild(
+        engine_facts.EngineBuild(
             trace_path=seams.CONFIG_DIR / "follow.jsonl",
             model=run.model,
             event_sink=durable_sink,
-            engine_env={}
-            if own_login
-            else engine_settings.engine_env(settings.resolve_engine_key(run.model)),
+            engine_env={} if own_login else engine_facts.engine_env(settings.resolve_engine_key(run.model)),
             scratch_root=seams.attempt_tmp_path(run.external_id),
             budget_per_window=run.claude_budget,
             spend_ledger=_claude_spend_ledger() if own_login else None,
-            default_adapter=engine_registry.opencode_adapter(),
+            default_adapter=engine_facts.opencode_adapter(),
         )
     )
     if not run.node_id or run.node_id == "local":
