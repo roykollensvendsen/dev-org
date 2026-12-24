@@ -38,6 +38,7 @@ import pathlib
 import re
 
 from tests import test_architecture_store as whole_store_list
+from tests.test_architecture_service_adapters import ALLOWED as SHRINKING
 
 from dev_org.agents import CodexAdapter
 from dev_org.agents.quality_python import PythonAdapter
@@ -567,6 +568,15 @@ def test_the_core_and_the_commands_never_import_the_machines_layer() -> None:
     assert not offenders, "ask core/machines_door.py instead: " + ", ".join(offenders)
 
 
+def test_the_core_and_service_import_no_adapter_layer() -> None:
+    """core/ imports no adapter layer, the service none past its shrinking list (issue #3802)."""
+    layers = (*ENGINES_AND_BOARDS, "dev_org.machines")
+    service = sorted(_dev_org_targets(SRC / "service.py"))
+    late = [t for t in service if _is_forbidden(t, layers) and not any(_within(t, m) for m in SHRINKING)]
+    offenders = forbidden_imports(CORE, layers) + [f"service.py: imports {t}" for t in late]
+    assert not offenders, "the core knows no adapter; let a caller pass it in: " + ", ".join(offenders)
+
+
 def test_the_runtime_reads_its_places_without_importing_the_core() -> None:
     """The runtime reads only the core's places values (issue #2239, issue #3473)."""
     offenders = forbidden_imports(SRC / "runtime", ("dev_org.core",))
@@ -613,18 +623,8 @@ def test_the_import_rules_catch_a_sample_of_each_mistake(tmp_path: pathlib.Path)
 
 #: Chain, subnet and wallet words that belong only in providers/ (rule 6).
 #: A bare "chain" is left out: the code says "dependency chain" in plain use.
-CHAIN_WORDS = (
-    "subnet",
-    "wallet",
-    "hotkey",
-    "coldkey",
-    "netuid",
-    "subtensor",
-    "metagraph",
-    "extrinsic",
-    "blockchain",
-    "on-chain",
-)
+CHAIN_WORDS: tuple[str, ...] = ("subnet", "wallet", "hotkey", "coldkey", "netuid", "subtensor", "metagraph")
+CHAIN_WORDS += ("extrinsic", "blockchain", "on-chain")
 #: One of the words, plural too, alone or as part of a snake_case name.
 CHAIN_WORD = re.compile(
     r"(?<![a-z])((?:" + "|".join(map(re.escape, CHAIN_WORDS)) + r")s?)(?![a-z])", re.IGNORECASE
