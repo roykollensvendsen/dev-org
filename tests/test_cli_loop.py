@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, loop_control, service
+from dev_org import board_wiring, cli, loop_control
 from dev_org.attempts import records
 from dev_org.cli_shell import CliError, Code
 from dev_org.commands import deliver_guard, stop_issue, stop_issue_wiring
@@ -231,7 +231,7 @@ def test_deliver_refuses_a_not_clear_issue(
     def fake_fetch(_repo: str) -> list[BoardIssue]:
         return [not_ready]
 
-    monkeypatch.setattr(service, "_fetch_open_issues", fake_fetch)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", fake_fetch)
     assert cli.main(["deliver", "--issue", "17"]) == 1
     out = capsys.readouterr().err
     assert "refused" in out
@@ -252,7 +252,7 @@ def test_deliver_refuses_a_number_not_on_the_board(
     def fake_fetch(_repo: str) -> list[BoardIssue]:
         return []
 
-    monkeypatch.setattr(service, "_fetch_open_issues", fake_fetch)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", fake_fetch)
     assert cli.main(["deliver", "--issue", "99"]) == 1
     err = capsys.readouterr().err
     assert "#99 is not on the board" in err
@@ -270,7 +270,7 @@ def test_deliver_dry_run_reads_the_board_like_a_real_start(
     def fake_fetch(_repo: str) -> list[BoardIssue]:
         return []
 
-    monkeypatch.setattr(service, "_fetch_open_issues", fake_fetch)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", fake_fetch)
     assert cli.main(["deliver", "--issue", "77", "--dry-run"]) == 1
     captured = capsys.readouterr()
     assert "#77 is not on the board" in captured.err
@@ -286,6 +286,6 @@ def test_deliver_guard_passes_for_a_clear_issue(
     def fake_fetch(_repo: str) -> list[BoardIssue]:
         return [_clear_issue()]
 
-    monkeypatch.setattr(service, "_fetch_open_issues", fake_fetch)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", fake_fetch)
     # A clear issue does not raise; the guard returns.
     deliver_guard.guard_deliverable(17, repo="example/shop")

@@ -616,6 +616,7 @@ dev_org.gateway.github
 dev_org.knowledge
   -> dev_org.state.models [module]
 dev_org.loop_control
+  -> dev_org.board_wiring [module]
   -> dev_org.cli_errors [module]
   -> dev_org.core.board [module]
   -> dev_org.core.board_loop [module]

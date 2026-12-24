@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service, settings
+from dev_org import board_wiring, service, settings
 from dev_org.agents.quality_python import complexity
 from dev_org.cli_errors import CliError, Exit
 from dev_org.commands import merge_step_wiring, work
@@ -47,7 +47,7 @@ def _settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str) -> Non
     file.write_text(text, encoding="utf-8")
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", file)
     monkeypatch.setattr(work, "disk_has_room", lambda: True)
-    monkeypatch.setattr(service, "_ensure_loop_labels", lambda _repo: None)
+    monkeypatch.setattr(board_wiring, "ensure_loop_labels", lambda _repo: None)
 
 
 def _never_look(_repo: str) -> list[service.BoardIssue]:
@@ -82,7 +82,7 @@ def test_an_argument_wins_then_the_settings_and_unreadable_ones_start_nothing(
         started.append((args.interval, loop.max_concurrent))
         return 0
 
-    monkeypatch.setattr(service, "_fetch_open_issues", _never_look)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", _never_look)
     monkeypatch.setattr(merge_step_wiring, "step_and_timer", lambda *_: (None, None))
     monkeypatch.setattr(loop_handover, "claim", lambda: None)
     monkeypatch.setattr(work, "_run_loop", note_the_start)
@@ -96,7 +96,7 @@ def test_unreadable_settings_are_named_and_no_loop_is_built(
 ) -> None:
     """AC1: exit code 1 and the reason, with the board never read and no loop built."""
     _settings(monkeypatch, tmp_path, UNREADABLE)
-    monkeypatch.setattr(service, "_fetch_open_issues", _never_look)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", _never_look)
     monkeypatch.setattr(service, "BoardLoop", lambda **_: pytest.fail("the command built a loop"))
 
     assert work.work(_args(interval=0, max_concurrent=1)) == 1
@@ -113,7 +113,7 @@ def test_an_unreadable_board_is_journaled_and_ends_as_unreachable(
         message = "GitHub did not answer"
         raise DeliveryError(message)
 
-    monkeypatch.setattr(service, "_fetch_open_issues", no_answer)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", no_answer)
 
     with pytest.raises(CliError) as ended:
         work.work(_args(loop=False))

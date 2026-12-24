@@ -4,7 +4,7 @@ A scenario is a module under ``tests/backlog/`` that documents the failure
 class it injects in its docstring (acceptance criterion 1), builds a
 constructed backlog out of plain issue files on a ``LocalBoard``, and runs
 the whole loop through the file-based board adapter
-(``service._fetch_open_issues("local:<dir>")``). The runner collects the
+(``board_wiring.fetch_open_issues("local:<dir>")``). The runner collects the
 loop's full event trail -- ``loop.picked``, ``loop.skipped`` with reasons and
 ``loop.delivered`` -- and hands it to the scenario, which asserts what the
 loop must have done with the injected fault.
@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import board_wiring
 from dev_org.core.board_loop import BoardLoop
 from dev_org.gateway.local import LocalBoard
 
@@ -178,7 +178,7 @@ def run_loop(
 ) -> Trail:
     """Run one pass of the loop over the constructed board and return its trail.
 
-    The loop fetches through ``service._fetch_open_issues("local:<dir>")`` --
+    The loop fetches through ``board_wiring.fetch_open_issues("local:<dir>")`` --
     the real file-based board adapter -- and records every choice and result
     on the trail. Delivery is a double: it reports a made-up PR and does not
     touch an engine, so the scenario asserts the loop's board-facing workflow
@@ -219,9 +219,9 @@ def run_loop(
 
     sink = _recording_sink(trace_path)
     loop = BoardLoop(
-        # The documented end-to-end seam (local:<dir>): private seam used only
-        # here, exactly as the selection's own end-to-end test uses it.
-        fetch=lambda: service._fetch_open_issues(f"local:{board_dir}"),  # noqa: SLF001
+        # The documented end-to-end seam (local:<dir>), read through the board
+        # wiring the work and start commands use (issue #3850).
+        fetch=lambda: board_wiring.fetch_open_issues(f"local:{board_dir}"),
         deliver=deliver,
         on_event=lambda event_type, payload: (on_event(event_type, payload), sink(event_type, payload)),
         check_checkout=check_checkout if check_checkout is not None else refuse_none,

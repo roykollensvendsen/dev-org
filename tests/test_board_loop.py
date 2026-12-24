@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.loop_lanes import then, wait_for_lanes
 
-from dev_org import checkout_staleness, cli, hub_facts, loop_control, service
+from dev_org import board_wiring, checkout_staleness, cli, hub_facts, loop_control, service
 from dev_org.commands import ready_check as ready_check_module
 from dev_org.core.board import (
     BoardIssue,
@@ -531,7 +531,7 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
         delivered.append("delivered")
         return 0
 
-    monkeypatch.setattr(cli, "_fetch_open_issues", fake_fetch)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", fake_fetch)
     monkeypatch.setattr(cli, "_run_delivery", fake_deliver)
     # The refuse-at-start guard must not probe the operator's live checkout in
     # a test (DEL-R38): an up-to-date checkout runs normally (t-GH-441).
@@ -562,7 +562,7 @@ def test_work_with_loop_flag_delivers_across_cycles(monkeypatch) -> None:
 def test_work_without_loop_flag_delivers_exactly_once(monkeypatch) -> None:
     """dev-org work without --loop keeps the historical one-pass behaviour."""
     issued = [issue("1", labels=("type:delivery",), body="## Expected files\n- src/x.py\n")]
-    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: list(issued))
     calls: list[str] = []
 
     def fake_deliver(*args: object, **kwargs: object) -> int:
@@ -595,7 +595,7 @@ def test_work_dry_run_shows_the_chosen_issue_without_delivering(monkeypatch, cap
             "## Expected files\n\n- src/x.py\n\n## Depends on\n\n- nothing\n",
         )
     ]
-    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(issued))
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: list(issued))
     calls: list[str] = []
 
     def fake_deliver(*args: object, **kwargs: object) -> int:
@@ -636,7 +636,7 @@ def test_work_dry_run_refuses_a_body_the_loop_would_refuse(monkeypatch, capsys) 
             body="## Expected files\n- src/x.py\n",
         )
     ]
-    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: list(broken))
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: list(broken))
     args = argparse.Namespace(repo="owner/repo", loop=False, interval=60.0, max_cycles=None, dry_run=True)
 
     code = service._work_dry_run(args.repo)  # noqa: SLF001 - the dry-run helper under test
@@ -2148,7 +2148,7 @@ def test_work_with_loop_flag_refuses_a_behind_checkout(monkeypatch, capsys) -> N
         "checkout_staleness",
         lambda: CheckoutStatus(head="abc1234", needed="def5678", behind=True),
     )
-    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: [])
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [])
 
     args = argparse.Namespace(
         repo="owner/repo",
@@ -2512,7 +2512,9 @@ def test_work_loop_says_so_when_the_marker_stopped_it(monkeypatch, capsys) -> No
     which reads the marker: a marker stop always looked like no stop, and
     the loop exited 0 without a line (the capture log's bare ``EXIT=0``).
     """
-    monkeypatch.setattr(cli, "_fetch_open_issues", lambda *_a, **_k: [issue("1", labels=("type:delivery",))])
+    monkeypatch.setattr(
+        board_wiring, "fetch_open_issues", lambda *_a, **_k: [issue("1", labels=("type:delivery",))]
+    )
     monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)
 
     def deliver_while_a_stop_is_asked(*_args: object, **_kwargs: object) -> int:

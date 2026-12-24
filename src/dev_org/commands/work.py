@@ -11,6 +11,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from dev_org import (
+    board_wiring,
     checkout_staleness,
     cli_shell,
     engine_choice,
@@ -278,7 +279,7 @@ def work(args: argparse.Namespace) -> int:
         return _dry_run(args.repo)
     # The loop knows exactly the labels of BOARD-R9 and creates a missing one
     # with its description before the first look (never an area: label).
-    service._ensure_loop_labels(args.repo)
+    board_wiring.ensure_loop_labels(args.repo)
 
     loop_limits = _ready_limits()
     if loop_limits is None:
@@ -326,7 +327,7 @@ def _read_board(repo: str) -> list[service.BoardIssue]:
     leaves the cause in the view, not only on the loop's stdout.
     """
     try:
-        return service._fetch_open_issues(repo)
+        return board_wiring.fetch_open_issues(repo)
     except DeliveryError as error:
         refusal = service.DeliveryRefusedError(
             error="the board cannot be read",
@@ -464,7 +465,7 @@ def _build_loop(
         merge_pass=merge_step,
         blockage_check=_blockage_check(args.repo, on_event, lanes.at_once, fetch),
         propose_splits=evidence_split.both_split_steps(
-            loop_merge_pass.loop_propose_splits(args.repo, service._fetch_open_issues),
+            loop_merge_pass.loop_propose_splits(args.repo, board_wiring.fetch_open_issues),
             evidence_split.loop_flag_unfinished(args.repo),
         ),
         escalate=loop_escalation.loop_escalate(args.repo, loop_merge_pass.loop_merge_snapshots),
@@ -515,7 +516,7 @@ def _dry_run(repo: str) -> int:
     trace = service.CONFIG_DIR / "follow.jsonl"
     lines = list(repeat_wiring.dry_run_lines(trace))
     try:
-        issues = service._fetch_open_issues(repo)
+        issues = board_wiring.fetch_open_issues(repo)
     except DeliveryError:
         issues = []  # the dry run above already said the board cannot be read
     lines += retry_wiring.dry_run_lines(issues, trace, lambda ref: _groom_board(repo).pr_merged(pr=ref))
@@ -545,7 +546,7 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     # It drafts beside the loop, so a pick never waits for it (issue #2542).
     # It reads the whole board before it files, so no draft repeats an open issue (issue #3001).
     reads = (refill_wiring.module_map_text, refill_wiring.kept_hotspots)
-    step = loop_refill.idle_refill_step(loop, board, lambda: service._fetch_open_issues(repo), reads)
+    step = loop_refill.idle_refill_step(loop, board, lambda: board_wiring.fetch_open_issues(repo), reads)
     loop.select_fn = refill_wiring.refilling(loop.select_fn, refill_wiring.in_background(step))
 
     # The red-CI hand-back and the sent-back step, wired in the loop wiring (issue #3651).
