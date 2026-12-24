@@ -5,7 +5,8 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 ## What it is for
 
 One job: talk to GitHub as the dev-org-app installation. It implements the
-board, pull request and merge contracts of `dev_org.gateway.protocol` against
+board, pull request and merge contracts the core defines in
+`dev_org.core.adapter_contracts.gateway` and `dev_org.core.adapter_contracts.board` against
 GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
 (ADR-DEV-012); the command line and `dev_org.service` choose it.
 
