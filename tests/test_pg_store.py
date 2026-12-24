@@ -14,7 +14,10 @@ there, and this file is the real-database evidence.
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import _pg
 import psycopg
@@ -342,3 +345,16 @@ def test_migrate_brings_version_n_to_n_plus_one(store: PostgresStore) -> None:
     assert row is not None
     assert row[0] is not None
     assert pg_migrations.migrate(store.conn) == []  # nothing left to apply
+
+
+# -- where the store's files live (issue #3880) ---------------------------
+
+PG_PARTS = ("pg_store", "pg_graph", "pg_migrations", "pg_operations", "pg_sessions")
+
+
+def test_the_postgresql_files_live_in_their_own_folder_with_no_old_address() -> None:
+    state = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "state"
+    assert [part for part in PG_PARTS if not (state / "pg" / f"{part}.py").is_file()] == []
+    assert [part for part in PG_PARTS if (state / f"{part}.py").exists()] == []
+    assert [part for part in PG_PARTS if importlib.util.find_spec(f"dev_org.state.{part}") is not None] == []
+    assert importlib.import_module("dev_org.state.pg.pg_store").PostgresStore is PostgresStore
