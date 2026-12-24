@@ -232,6 +232,26 @@ def test_sublevels_and_upward_imports_of_a_sample_tree(
     assert found["unplaced"] == ["core.left", "core.right"]
 
 
+def test_the_kept_document_carries_the_sublevels_the_tab_shows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(_layered_checkout(tmp_path))
+    monkeypatch.setattr(command, "main_commits", lambda _checkout: [])
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    printed = json.loads(_sublevels(capsys, as_json=True))["sublevels"]
+    assert command.quality_command(argparse.Namespace(json=True)) == 0
+    (core,) = json.loads(capsys.readouterr().out)["sublevels"]  # no commands or service module here
+    assert [sorted(level["modules"]) for level in core["levels"]] == printed
+    assert (core["layer"], core["modules"], core["edges"], core["cycles"]) == (
+        "core",
+        6,
+        7,
+        [["core.left", "core.right"]],
+    )
+    # merge is imported by log and board_loop, so it is the most used module of its sub-level.
+    assert core["levels"][1] == {"level": 1, "modules": ["core.merge"], "users": {"core.merge": 2}}
+
+
 def test_sublevels_of_an_unknown_layer_name_the_real_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

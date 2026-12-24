@@ -10,21 +10,27 @@ module the map does not place is named, never guessed at.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import upward
-from dev_org.core.quality.measure import derived_levels, module_of, target_module
+from dev_org.core.quality.measure import cycles, derived_levels, module_of, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
 
 SCHEMA = "dev-org.quality-sublevels.v1"
+#: The layers whose sub-levels the Quality tab shows, as the approved draft of 22 December does.
+SHOWN = ("core", "commands", "service")
 
 _Files = list[tuple[str, "FileFacts"]]
+_Named = list[tuple[str, "Path"]]
+if TYPE_CHECKING:
+    _Reader = Callable[[Path], FileFacts]
 
 
 def layers_of(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[str]:
@@ -48,16 +54,59 @@ def show(root: Path, layer: str, *, adapter: LanguageAdapter, profile: Profile =
     }
 
 
-def _from_imports(files: _Files, known: set[str], inside: set[str], profile: Profile) -> list[list[str]]:
-    """The modules at each sub-level their imports give, the bottom one first."""
+def _inner_graph(files: _Files, known: set[str], inside: set[str], profile: Profile) -> dict[str, set[str]]:
+    """Each module of the layer, and the other modules of the same layer it imports."""
     graph: dict[str, set[str]] = defaultdict(set)
     for module, facts in files:
         targets = {target_module(name, known, profile) for name in facts.imports or ()}
         graph[module] |= {t for t in targets if t in inside and t != module}
+    return graph
+
+
+def _levels(inside: set[str], graph: dict[str, set[str]]) -> list[list[str]]:
     found: dict[int, list[str]] = defaultdict(list)
     for module, level in sorted(derived_levels(inside, graph).items()):
         found[level].append(module)
     return [found[level] for level in sorted(found)]
+
+
+def _from_imports(files: _Files, known: set[str], inside: set[str], profile: Profile) -> list[list[str]]:
+    """The modules at each sub-level their imports give, the bottom one first."""
+    return _levels(inside, _inner_graph(files, known, inside, profile))
+
+
+def _layer_files(
+    named: _Named, layer: str, read: _Reader, profile: Profile
+) -> tuple[_Files, set[str], set[str]]:
+    """The layer's files read, every module of the tree, and the layer's own modules."""
+    known = {module for module, _ in named}
+    inside = {module for module in known if profile.layer_of(module) == layer}
+    return [(module, read(path)) for module, path in named if module in inside], known, inside
+
+
+def _summary(named: _Named, layer: str, read: _Reader, profile: Profile) -> dict[str, Any]:
+    """One layer as the Quality tab shows it: each sub-level's modules, the most used first."""
+    files, known, inside = _layer_files(named, layer, read, profile)
+    graph = _inner_graph(files, known, inside, profile)
+    users = Counter(t for targets in graph.values() for t in targets)
+    levels = [sorted(group, key=lambda m: (-users[m], m)) for group in _levels(inside, graph)]
+    return {
+        "layer": layer,
+        "modules": len(inside),
+        "edges": sum(len(targets) for targets in graph.values()),
+        "cycles": cycles(graph),
+        "levels": [
+            {"level": n, "modules": group, "users": {m: users[m] for m in group}}
+            for n, group in enumerate(levels)
+        ],
+    }
+
+
+def for_the_tab(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[dict[str, Any]]:
+    """The sub-levels of each layer in ``SHOWN`` that holds a module, for the Quality tab (issue #3097)."""
+    named = [(module_of(p.relative_to(root), profile), p) for p in adapter.files(root)]
+    found = [_summary(named, layer, lambda path: adapter.read(root, path), profile) for layer in SHOWN]
+    return [layer for layer in found if layer["modules"]]
 
 
 def _against_the_map(
