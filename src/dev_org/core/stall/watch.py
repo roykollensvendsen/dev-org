@@ -250,13 +250,28 @@ def _failed_required(snapshot: Mapping[str, object]) -> Mapping[str, object] | N
     return None
 
 
+#: What a red head is judged as once it went back to its engine: a new wait (issue #3556).
+HANDED_MARK = "@handed-back"
+
+
+def _judged_head(snapshot: Mapping[str, object]) -> str:
+    """The red head the rule judges, marked once it went back to its engine (issue #3556).
+
+    PR #3345 was red from 21.33 UTC on 23 December while the loop was down. It
+    went back to its engine at 00.17, and the watch named it at 00.26 with the
+    old age, before any lane could take it. The hand-back starts the wait afresh.
+    """
+    head = str(snapshot.get("head_sha") or "")
+    return f"{head}{HANDED_MARK}" if head and _sent_to_engine(snapshot) else head
+
+
 def red_ready_prs(snapshots: Sequence[Mapping[str, object]]) -> list[Broken]:
     """Each ready (not draft) PR with a failed required check, naming that check and its error."""
     broken: list[Broken] = []
     for snap in [s for s in snapshots if not _is_draft(s)]:
         run = _failed_required(snap)
         if run is not None:
-            name, head = str(run.get("name") or run.get("context") or ""), str(snap.get("head_sha") or "")
+            name, head = str(run.get("name") or run.get("context") or ""), _judged_head(snap)
             broken.append(Broken(RED_READY_PR, _pr(snap), check=name, error=_run_error(run), head=head))
     return broken
 
