@@ -13,14 +13,14 @@ it (epic #1146). It never changes a check or a pull request to raise the rate.
 - `__init__.py`: re-exports the names of `events.py`, and nothing else.
 - `rate.py`: merges per hour and the share of drafts, over two hours and over a
   day; the watch that reports a fall and a recovery; the status line.
+- `lanes.py`: lane use, the best-day baseline, skip reasons, the supply finding.
 - `diagnosis.py`: runs the diagnosis steps over a time window and returns the
   findings, the most minutes lost first. The four files below feed it.
 - `ends.py`: reads one finished attempt out of a trace record; the diagnosis
   and `core/issue_diagnosis.py` read ends through it, and it judges nothing.
 - `step_failures.py`: tells a failed dev-org step from an engine that stopped.
 - `model_calls.py`: finds the attempts that a failed model call ended.
-- `merge_findings.py`: turns the merge pass's stalls into findings, with their
-  age and the records that show them.
+- `merge_findings.py`: turns the merge pass's stalls into findings with their age.
 - `merge_side.py`: reads a finished diagnosis back as one row per stalled pull
   request, for `dev-org diagnose`. It finds nothing itself.
 - `response.py`: files a lesson issue per kind of finding, comments on the open
