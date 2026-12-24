@@ -380,6 +380,51 @@ def test_any_other_refusal_to_arm_merges_nothing(monkeypatch):
     assert len(commands) == 1
 
 
+_BASE_MOVED = "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
+
+
+def _base_moving(adapter, times: int) -> list[list[str]]:
+    """Make gh's arm fail ``times`` times because main moved, then succeed."""
+    commands: list[list[str]] = []
+
+    def runner(args, env):
+        del env
+        commands.append(list(args)[1:])
+        return (1, "", _BASE_MOVED) if len(commands) <= times else (0, "", "")
+
+    adapter._gh_runner = runner  # noqa: SLF001 - the test seam the adapter exposes
+    return commands
+
+
+def test_arming_while_main_moves_asks_again(monkeypatch):
+    """Main moving under gh's merge is a race, so the arm is asked for once more.
+
+    gh merges a PR it reads as clean at once; when another PR lands on main in
+    that same second GitHub answers "Base branch was modified" (PR #3664), and
+    the PR is now behind main, so a second ask arms auto-merge instead.
+    """
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    commands = _base_moving(adapter, times=1)
+
+    adapter.arm_auto_merge(pr="3664", actor="promotion-service", context={})
+
+    arm = ["pr", "merge", "--auto", "--rebase", "3664", "--repo", adapter.repo]
+    assert commands == [arm, arm]
+
+
+def test_main_that_keeps_moving_is_raised_after_the_second_ask(monkeypatch):
+    """The arm is asked for twice at most; a second refusal is raised as before."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    commands = _base_moving(adapter, times=5)
+
+    with pytest.raises(RuntimeError, match="Base branch was modified"):
+        adapter.arm_auto_merge(pr="3664", actor="promotion-service", context={})
+
+    assert len(commands) == 2
+
+
 def test_delete_remote_branch_calls_the_refs_endpoint(monkeypatch):
     """The merged branch's head is kept first, then deleted through gh's DELETE.
 

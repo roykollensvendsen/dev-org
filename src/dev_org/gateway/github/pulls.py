@@ -35,6 +35,8 @@ _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base bran
 
 #: GitHub's words when it will not arm auto-merge because nothing is left to wait for, lower case.
 _ALREADY_CLEAN = "is in clean status"
+# Another PR landed on main while gh merged this one at once (PR #3664).
+_BASE_MOVED = "base branch was modified"
 
 
 class GitHubPullsMixin(GitHubClient):
@@ -244,10 +246,20 @@ class GitHubPullsMixin(GitHubClient):
         that state out when gh reads it, and then refuse to arm because the PR
         turned clean (issue #2881); the merge gh would have made is asked for
         here instead. The branch protection still holds for it.
+
+        When another PR lands on main in the same moment, GitHub refuses gh's
+        merge with "Base branch was modified" (PR #3664). The PR is then behind
+        main, so the arm is asked for once more and GitHub arms it instead.
         """
         del actor, context  # the gateway service already enforced them
+        arm = ["pr", "merge", "--auto", "--rebase", pr, "--repo", self.repo]
         try:
-            self._run_gh(["pr", "merge", "--auto", "--rebase", pr, "--repo", self.repo])
+            try:
+                self._run_gh(arm)
+            except RuntimeError as error:
+                if _BASE_MOVED not in str(error).lower():
+                    raise
+                self._run_gh(arm)
         except RuntimeError as error:
             if _ALREADY_CLEAN not in str(error).lower():
                 raise
