@@ -6,8 +6,8 @@ its own folders and config under ``~/dev-org-hub/<name>``, copies the GitHub
 App key, and starts ``dev-org work --loop`` as a user service, so the loop
 starts again by itself after the machine restarts. On a host that already
 has the hub it runs ``dev-org upgrade`` there instead, and leaves the config
-and the trace as they are. How the host is reached lives in
-:mod:`dev_org.gateway.ssh_host`.
+and the trace as they are. The host itself comes from the core's machines
+door (:mod:`dev_org.core.machines_door`); how it is reached is not known here.
 """
 
 from __future__ import annotations
@@ -19,11 +19,13 @@ import shlex
 import sys
 from typing import TYPE_CHECKING
 
+from dev_org.machines_choice import remote_machine
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.gateway.ssh_host import Ran, SshHost
+    from dev_org.core.machines_door import RemoteMachine, RemoteRan
 
 #: The key file's name in a hub's config folder, as dev_org.settings names it.
 KEY_FILE_NAME = "dev-org-app.pem"
@@ -117,12 +119,12 @@ def service_script(repo: str, name: str) -> str:
     )
 
 
-def has_hub(host: SshHost, name: str) -> bool:
+def has_hub(host: RemoteMachine, name: str) -> bool:
     """True when the host already has this hub's dev-org checkout."""
     return host.script(f"test -d {_hub(name)}/dev-org/.git\n").code == 0
 
 
-def _steps(steps: list[tuple[str, Callable[[], Ran]]], done: str) -> int:
+def _steps(steps: list[tuple[str, Callable[[], RemoteRan]]], done: str) -> int:
     """Run each step in order; stop at the first that fails and say which and why."""
     for step, run in steps:
         ran = run()
@@ -142,7 +144,7 @@ def _refusal(key: pathlib.Path, app_id: str | None) -> str | None:
     return None
 
 
-def run_deploy(host: SshHost, repo: str, *, source: str, key: pathlib.Path, app_id: str | None) -> int:
+def run_deploy(host: RemoteMachine, repo: str, *, source: str, key: pathlib.Path, app_id: str | None) -> int:
     """Set up the hub for ``repo`` on ``host``, or upgrade it in place when it is there."""
     name = hub_name(repo)
     start = ("starting the service", lambda: host.script(service_script(repo, name)))
@@ -180,8 +182,7 @@ def deploy(args: argparse.Namespace) -> int:
     # Loaded here, not with the module: the settings take a quarter second to
     # load, and every dev-org command would pay for it (dev-org top's start).
     settings = importlib.import_module("dev_org.settings")
-    ssh_host = importlib.import_module("dev_org.gateway.ssh_host")
     key = pathlib.Path(args.key) if getattr(args, "key", None) else pathlib.Path(settings.PEM_FILE)
     app_id = getattr(args, "app_id", None) or os.environ.get("GITHUB_APP_ID")
     source = getattr(args, "source", None) or DEFAULT_SOURCE
-    return run_deploy(ssh_host.SshHost(host), repo, source=source, key=key, app_id=app_id)
+    return run_deploy(remote_machine(host), repo, source=source, key=key, app_id=app_id)
