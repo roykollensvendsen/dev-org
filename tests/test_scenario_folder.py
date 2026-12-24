@@ -5,6 +5,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from dev_org import scenario_wiring
 from dev_org.gateway import scenario_board, scenario_watch
 from dev_org.gateway.scenario import board, watch
@@ -40,6 +42,13 @@ def test_the_old_addresses_only_re_export_the_moved_names() -> None:
     assert scenario_watch.GhCaseWatch is watch.GhCaseWatch
     assert not _class_names(GATEWAY / "scenario_board.py")
     assert not _class_names(GATEWAY / "scenario_watch.py")
+
+
+def test_a_patch_through_the_old_address_reaches_the_moved_board(monkeypatch) -> None:
+    """The reset tests patch ``shutil.which`` through the old name; the moved board must see it."""
+    monkeypatch.setattr(scenario_board.shutil, "which", lambda _name: None)
+    with pytest.raises(RuntimeError, match="gh is not installed"):
+        board.GhScenarioBoard("owner/test-project")
 
 
 def test_the_gateway_guide_names_the_scenario_folder() -> None:
