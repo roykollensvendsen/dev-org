@@ -70,6 +70,8 @@ _CLEAN_MEMBERS = {
     "hub_log": "service",
     # Rebuilds the quality history from main's past commits, for the quality command.
     "quality_backfill": "service",
+    # Picks the language reader the quality command measures a checkout with (issue #3600).
+    "quality_reading": "service",
     # Measures main again after each merge, in the background of the work command.
     "quality_refresh": "commands",
     # Turns loop, delivery and merge events into journal records.
