@@ -57,7 +57,7 @@ from dev_org.core.delivery_door import (
     sweep_old_trace_copies,
 )
 from dev_org.core.flow_door import rate as flow_rate
-from dev_org.core.groom_door import FailedProposals, file_guide_trims
+from dev_org.core.groom_door import file_guide_trims
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -72,7 +72,12 @@ from dev_org.loop_wiring.flow_watch import (
     split_lift_watch,
     stale_quality_watch,
 )
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
+from dev_org.loop_wiring.groom_split import (
+    SPLIT_STEPS,
+    TimedHoldProposals,
+    hold_and_move_on_watch,
+    split_hold_watch,
+)
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -429,6 +434,8 @@ def _blockage_check(
     trace = service.CONFIG_DIR / "follow.jsonl"
     check = loop_merge_pass.loop_blockage_check(repo)
     if fetch is not None:
+        # The top blocker whose split keeps failing is held for a time first (issue #3955).
+        check = flow_rate.watched(check, hold_and_move_on_watch(trace, fetch, on_event))
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         # An idle spell's blocker that is a clean slice is labelled ready (issue #3889).
@@ -606,8 +613,10 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
         return proposer[0](need)
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
-    # Two failed proposals hand the issue to a person (issue #3534).
-    propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
+    # Two failed proposals hand the issue to a person (issue #3534); a timed hold is skipped (issue #3955).
+    propose.failures = TimedHoldProposals(  # type: ignore[attr-defined]
+        holder(lambda: _groom_board(repo)), trace=service.CONFIG_DIR / "follow.jsonl"
+    )
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
