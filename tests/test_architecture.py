@@ -38,6 +38,7 @@ import pathlib
 import re
 
 from tests import test_architecture_store as whole_store_list
+from tests.test_service_gateway_wiring import gateway_import_lines
 
 from dev_org.agents import CodexAdapter
 from dev_org.agents.quality_python import PythonAdapter
@@ -132,20 +133,16 @@ def test_the_core_imports_no_gateway_module() -> None:
     """
     offenders: list[str] = []
     for path in sorted(CORE.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        offenders.extend(f"{path.relative_to(CORE)}: {name}" for name in _gateway_imports(tree))
+        offenders.extend(gateway_import_lines(path.read_text(encoding="utf-8"), str(path.relative_to(CORE))))
     assert not offenders, "core/ imports the gateway layer: " + ", ".join(offenders)
 
 
-def _gateway_imports(tree: ast.AST) -> list[str]:
-    """Every module an import in ``tree`` names that is the gateway layer or a part of it."""
-    named: list[str] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            named.extend(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            named.append(node.module)
-    return [name for name in named if name.split(".")[:2] == ["dev_org", "gateway"]]
+def test_the_service_imports_no_gateway_module_and_a_new_import_is_named_by_line() -> None:
+    """The service takes its adapters from the board wiring (issue #3920); a gateway import fails here."""
+    offenders = gateway_import_lines((SRC / "service.py").read_text(encoding="utf-8"), "service.py")
+    assert not offenders, "service.py imports the gateway; use board_wiring: " + ", ".join(offenders)
+    planted = "import os\nfrom dev_org.gateway.clock import Clock\n"
+    assert gateway_import_lines(planted, "service.py") == ["service.py:2: dev_org.gateway.clock.Clock"]
 
 
 def test_core_modules_do_not_touch_the_engine_s_own_store():
