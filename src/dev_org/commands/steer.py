@@ -39,8 +39,8 @@ def _permitted_scope(args: argparse.Namespace, record: dict[str, object], task_i
 def _send(session_id: str, text: str, task_id: str) -> str:
     """Send the text to the engine session and return its receipt; raise when it is unreachable."""
     try:
-        return service.SessionSteer().steer(session_id=session_id, text=text)
-    except service.SteerError as error:
+        return _steer.SessionSteer().steer(session_id=session_id, text=text)
+    except _steer.SteerError as error:
         raise unreachable(
             "the engine could not be reached",
             why=str(error),

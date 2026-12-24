@@ -366,6 +366,7 @@ dev_org.agents
   provides engine@1 (protocol): dev_org.core.adapter_contracts.engine
   provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
   provides remote-engine@1 (python): dev_org.agents.remote_engine
+  provides session-steer@1 (python): dev_org.agents.session_steer
   provides sandbox-engine@1 (python): dev_org.agents.sandbox_engine, dev_org.agents.sandbox_room, dev_org.agents.trajrl_adapter
   -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.backlog_groom [module]
@@ -714,6 +715,7 @@ dev_org.sinks
 dev_org.state
 dev_org.steer
   -> dev_org.access_levels [module]
+  -> dev_org.agents [session-steer@1]
   -> dev_org.cli_errors [module]
   -> dev_org.follow.watch [module]
   -> dev_org.identity [module]

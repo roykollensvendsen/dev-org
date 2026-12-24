@@ -15,6 +15,7 @@ import psycopg
 
 from dev_org import cli_errors, issued_tokens
 from dev_org.access_levels import AccessLevel, role_access_level
+from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.follow.watch import durable_events
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.profile import hub_credentialed, require_hub_dsn
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
     import argparse
 
 __all__ = [
+    "SessionSteer",
+    "SteerError",
     "_append_steer_event",
     "_can_steer",
     "_in_task_scope",

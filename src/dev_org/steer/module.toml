@@ -9,6 +9,7 @@
 name = "dev_org.steer"
 uses = [
     "dev_org.access_levels",
+    "dev_org.agents:session-steer@1",
     "dev_org.cli_errors",
     "dev_org.follow.watch",
     "dev_org.identity",
@@ -35,6 +36,7 @@ tests = [
     "tests/test_steer_module_tests.py",
     "tests/test_steer_record_contracts.py",
     "tests/test_steer_session_record.py",
+    "tests/test_steer_wiring.py",
 ]
 
 # Who looks after the steering module: read by dev-org who and the delivery brief.
