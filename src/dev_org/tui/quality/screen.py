@@ -25,6 +25,7 @@ from textual.widgets import DataTable, Static
 
 from dev_org.core.cargo_results import is_crate_checkout
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import delivery_effect as quality_effect
 from dev_org.core.quality import groom as quality_groom
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality
@@ -35,6 +36,7 @@ from dev_org.tui.quality import complexity as quality_complexity
 from dev_org.tui.quality import coupling as quality_coupling
 from dev_org.tui.quality import coupling_trend as quality_coupling_trend
 from dev_org.tui.quality import coverage as quality_coverage
+from dev_org.tui.quality import effect as quality_effect_lines
 from dev_org.tui.quality import hotspots as quality_hotspots
 from dev_org.tui.quality import jobs as quality_jobs
 from dev_org.tui.quality import layers as quality_layers
@@ -286,6 +288,7 @@ class QualityTab(Vertical, can_focus=True):
         own = bool(doc) and self.reader is read_quality and dev_orgs_own(doc)
         if own:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
+            doc["delivery_effect"] = await asyncio.to_thread(quality_effect.recent)
         if own or (bool(doc) and self.reader is read_quality and _crate_history()):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
@@ -449,10 +452,12 @@ class QualityTab(Vertical, can_focus=True):
         """The line under the view: the ratchet's state, or the system's bottleneck."""
         if self.view == quality_trend.VIEW and self.doc:
             return quality_trend.ratchet(self.doc)
-        return (
+        line = (
             quality_rows.bottleneck(self.doc)
             or "No quality document kept yet: run dev-org quality --record in its checkout."
         )
+        effect = quality_effect_lines.lines(self.doc) if self.view == "Summary" else Text()
+        return Text.assemble(Text.from_markup(line), "\n", effect) if effect else line
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:
