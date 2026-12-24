@@ -46,6 +46,12 @@ def waiting_on(issues: Iterable[BoardIssue]) -> dict[str, int]:
     return counts
 
 
+#: What the groom lane read before it labelled a blocker ``ready``: the ready
+#: check passed with no failing reason. ``backlog.blocker_ready`` carries it,
+#: and ``flow.relieved`` quotes it as its evidence (issue #3622).
+MADE_READY_EVIDENCE: dict[str, object] = {"ready_check": "passed", "failing_reasons": []}
+
+
 def no_eligible_payload(candidates: Sequence[BoardIssue]) -> dict[str, object]:
     """The ``loop.no_eligible`` event: the open issues, and each blocker with its waiting count."""
     blockers = [
