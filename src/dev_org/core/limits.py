@@ -78,6 +78,10 @@ RAN_TO_TIME_SHARE = 0.9
 RAN_TO_TIME_TIMES = 2
 #: How much more time the next attempt gets once the pattern is seen.
 MORE_TIME_FACTOR = 2
+#: An attempt that ended this close to its whole time was stopped by the engine,
+#: which ends a few seconds early (issue #3565: issue #3550 ran 1316 s of 1320 s).
+#: Kept narrow: issue #2181's 1311 s of 1320 s was a near miss the loop let run again.
+STOPPED_AT_TIME_S = 5
 
 
 def keeps_running_to_time(
@@ -89,10 +93,11 @@ def keeps_running_to_time(
     attempt is chance; ``times`` in a row says the issue needs more time or a split.
     An attempt that ran past its whole time was stopped by the engine, so the
     last one doing so is enough on its own (issue #1570: issue #1542, 1475 s of 1320 s).
+    So is one that ended within ``STOPPED_AT_TIME_S`` of it (issue #3565).
     """
     if budget_s <= 0 or times <= 0 or not durations_s:
         return False
-    if durations_s[-1] >= budget_s:
+    if durations_s[-1] >= max(budget_s - STOPPED_AT_TIME_S, budget_s * RAN_TO_TIME_SHARE):
         return True
     if len(durations_s) < times:
         return False
