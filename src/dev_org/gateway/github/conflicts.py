@@ -166,11 +166,8 @@ class GitHubConflictsMixin(GitHubPullsMixin):
         repair over rather than force-resolving hand-written code.
         """
         del pr  # the branch names the PR; the repair pushes to that branch
-        remote = self._authed_remote()
         with tempfile.TemporaryDirectory(prefix="dev-org-regenerate-") as folder:
-            self._run_git("clone", "--no-checkout", remote, folder)
-            self._run_git_in(folder, "fetch", "origin", branch)
-            self._run_git_in(folder, "checkout", "-b", branch, f"origin/{branch}")
+            self._clone_branch(folder, branch)
             # A conflict that is only in generated files is repaired by
             # rebasing onto main, taking main's version of each generated file
             # wherever a step stops, and letting the script regenerate it: the
@@ -208,9 +205,7 @@ class GitHubConflictsMixin(GitHubPullsMixin):
     def _rebase_and_push(self, branch: str) -> None:
         """Rebase ``branch`` onto main in a temporary clone, repairing what needs no judgement, and push."""
         with tempfile.TemporaryDirectory(prefix="dev-org-resolve-") as folder:
-            self._run_git("clone", "--no-checkout", self._authed_remote(), folder)
-            self._run_git_in(folder, "fetch", "origin", branch)
-            self._run_git_in(folder, "checkout", "-b", branch, f"origin/{branch}")
+            self._clone_branch(folder, branch)
             taken = rebase_taking_main(folder, self._generated_files(), merged=KEYWISE_MERGED_FILES)
             for command in dict.fromkeys(GENERATED_FILES[path] for path in sorted(taken)):
                 self._run_shell_in(folder, command)
@@ -218,5 +213,18 @@ class GitHubConflictsMixin(GitHubPullsMixin):
                 self._run_git_in(folder, "add", "-A")
                 self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
             self._run_git_in(folder, "push", "--force-with-lease", "origin", branch)
+
+    def _clone_branch(self, folder: str, branch: str) -> None:
+        """Clone the repository into ``folder`` with ``branch`` checked out, committing as dev-org.
+
+        The rebase writes commits, so the clone carries dev-org's own identity
+        rather than whatever the host's git settings hold; a host with none
+        made every repair fail (issue #3639).
+        """
+        self._run_git("clone", "--no-checkout", self._authed_remote(), folder)
+        self._run_git_in(folder, "config", "user.name", "dev-org")
+        self._run_git_in(folder, "config", "user.email", "dev-org@localhost")
+        self._run_git_in(folder, "fetch", "origin", branch)
+        self._run_git_in(folder, "checkout", "-b", branch, f"origin/{branch}")
 
     # -- helpers ------------------------------------------------------------
