@@ -8,6 +8,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import (
@@ -69,6 +70,7 @@ from dev_org.loop_wiring.flow_watch import (
     stale_quality_watch,
 )
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
+from dev_org.loop_wiring.kept_partial import GitKeptPartial
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
@@ -606,6 +608,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
+    # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
+    propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     return propose
 
 
