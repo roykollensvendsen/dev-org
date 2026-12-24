@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.flow.lanes import SUPPLY_KIND, with_supply
 from dev_org.core.flow.rate import DROPPED, RECENT, _moment
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
@@ -41,6 +42,7 @@ TITLE_MAX = 60
 #: A short, fixed title per finding kind; the summary carries counts and test
 #: names that make a title run long (issue #1500).
 LESSON_TITLES: dict[str, str] = {
+    SUPPLY_KIND: "Lesson: lanes stand idle for want of work",
     "same-test-fails": "Lesson: one test fails many deliveries",
     "engine-stops-early": "Lesson: the engine stops early, unfinished",
     "model-calls-fail": "Lesson: failed model calls end deliveries",
@@ -365,7 +367,6 @@ class FlowResponse:
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> Response | None:
         """Act on a ``flow.rate_dropped`` event at ``at``; any other event is ignored."""
-        del payload
         if kind != DROPPED:
             return None
         records = list(self._read())
@@ -373,6 +374,8 @@ class FlowResponse:
         window = [r for r in records if (m := _moment(dict(r))) is not None and since <= m <= at]
         issues = {int(n) for r in window if (n := re.sub(r"\D", "", str(r.get("task_id") or "")))}
         diagnosis = diagnose(records, since=since, until=at, last_words=self._last_words(issues))
+        # Idle lanes are a supply-side cause the attempts cannot show (issue #3629).
+        diagnosis = with_supply(diagnosis, payload)
         return self._respond(diagnosis, window, fall=at.isoformat())
 
     def _respond(self, diagnosis: Diagnosis, window: list[Mapping[str, object]], fall: str) -> Response:

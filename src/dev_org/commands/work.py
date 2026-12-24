@@ -437,10 +437,11 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
     )
 
 
-def _blockage_check(repo: str, on_event: Sink) -> Callable[[], bool]:
+def _blockage_check(repo: str, on_event: Sink, lanes: int = 0) -> Callable[[], bool]:
     """The blockage check, with the flow watch beside it each cycle.
 
-    The watch reports a falling merge rate on the trace (t-GH-1147).
+    The watch reports a falling merge rate on the trace (t-GH-1147), and
+    lanes standing idle against the ``lanes`` configured (issue #3629).
     """
     trace = service.CONFIG_DIR / "follow.jsonl"
     return flow_rate.watched(
@@ -449,6 +450,7 @@ def _blockage_check(repo: str, on_event: Sink) -> Callable[[], bool]:
             read=lambda: flow_rate.read_flow_records(trace),
             # A fall files its own lesson issues (issue #1149).
             emit=flow_lessons.responding_sink(on_event, repo, trace),
+            lanes=lanes,
         ),
     )
 
@@ -483,7 +485,7 @@ def _build_loop(
         measure_delivery=service._delivery_work_measure(args.repo),
         tmux_tick=loop_tmux._tmux_tick,
         merge_pass=merge_step,
-        blockage_check=_blockage_check(args.repo, on_event),
+        blockage_check=_blockage_check(args.repo, on_event, lanes.at_once),
         propose_splits=evidence_split.both_split_steps(
             loop_merge_pass.loop_propose_splits(args.repo, service._fetch_open_issues),
             evidence_split.loop_flag_unfinished(args.repo),
