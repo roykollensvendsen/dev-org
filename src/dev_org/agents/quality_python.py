@@ -1,7 +1,7 @@
 """The Python language adapter of the quality measure (ADR-DEV-040, issue #1686).
 
 It reads each Python file with ``ast`` into the neutral facts of
-:mod:`dev_org.agents.protocol`: the file's lines, every function with its
+:mod:`dev_org.core.adapter_contracts.language`: the file's lines, every function with its
 length, body length, cyclomatic complexity counted the way radon counts it,
 arguments and flag arguments, every class and whether it is abstract, and the
 imports that stay inside the measured package. Type-only imports are left out.
@@ -13,7 +13,7 @@ import ast
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import ClassFacts, FileFacts, FunctionFacts
+from dev_org.core.adapter_contracts.language import ClassFacts, FileFacts, FunctionFacts
 
 if TYPE_CHECKING:
     from pathlib import Path
