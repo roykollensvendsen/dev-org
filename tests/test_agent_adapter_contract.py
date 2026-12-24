@@ -17,6 +17,7 @@ are marked ``real_engine`` and run only with ``--real-engines`` or
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import os
@@ -74,6 +75,37 @@ def test_each_adapter_reports_capabilities(adapter):
 @pytest.mark.parametrize("adapter", ADAPTERS)
 def test_every_engine_adapter_fulfils_the_core_engine_contract(adapter):
     assert isinstance(adapter, AgentAdapter)
+
+
+#: The model engines that read the engine contract at the core's address (issue #3491).
+MODEL_ENGINES = (
+    "claude_code.py",
+    "claude_code_window.py",
+    "claude_stderr.py",
+    "codex_adapter.py",
+    "http_adapter.py",
+    "remote_engine.py",
+)
+AGENTS_DIR = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "agents"
+
+
+def _imported_modules(path: Path) -> set[str]:
+    """Every module ``path`` imports, ``from a import b`` read as ``a.b`` too."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return found
+
+
+@pytest.mark.parametrize("name", MODEL_ENGINES)
+def test_the_model_engines_read_the_engine_contract_from_the_core(name: str) -> None:
+    modules = _imported_modules(AGENTS_DIR / name)
+    assert "dev_org.agents.protocol" not in modules
+    assert "dev_org.core.adapter_contracts.engine" in modules
 
 
 def test_the_acp_adapter_s_brief_asks_for_a_newcomer_readable_intent() -> None:

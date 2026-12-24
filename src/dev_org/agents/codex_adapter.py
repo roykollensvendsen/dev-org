@@ -21,7 +21,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.agents.protocol import Capabilities
+from dev_org.core.adapter_contracts.engine import Capabilities
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
