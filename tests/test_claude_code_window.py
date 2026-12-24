@@ -15,7 +15,7 @@ import pytest
 
 from dev_org.agents import claude_code
 from dev_org.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 

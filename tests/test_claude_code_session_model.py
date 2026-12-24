@@ -20,7 +20,7 @@ from tests.test_pr_body_criteria_numbers import _Writer
 
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.claude_model import reported_model
-from dev_org.agents.protocol import EngineError, SessionUsage
+from dev_org.core.adapter_contracts.engine import EngineError, SessionUsage
 from dev_org.core.delivery import DeliveryError
 from dev_org.core.delivery.session_model import read_session_usage, session_model
 

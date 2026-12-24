@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.agents.protocol import EngineError
+from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
