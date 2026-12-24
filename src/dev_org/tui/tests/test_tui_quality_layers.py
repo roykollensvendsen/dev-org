@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -269,3 +270,39 @@ def test_the_sublevels_view_shows_every_sub_level_of_the_kept_document_in_the_ta
             await pilot.press("escape")
 
     asyncio.run(run())
+
+
+#: The sub-levels the approved draft drew, measured on main's own code (22 Dec 2026): 24 rows.
+DRAFT_DOC = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo" / "quality-draft.json"
+
+
+@pytest.mark.speed
+def test_the_sublevels_view_answers_each_key_within_100_ms() -> None:
+    """Issue #3304, TUI-17: opening the view, moving its rows, '?' and leaving, each in 0.1 s."""
+    drawn = json.loads(DRAFT_DOC.read_text())
+    doc = {"sublevels": drawn["sublevels"], "system": drawn["system"]}
+    to_view = ["right"] * QualityTab.BUILT.index(quality_sublevels.VIEW)
+    keys = [*to_view, "down", "down", "end", "home", "up", "question_mark", "escape", "left", "right"]
+
+    async def run() -> list[float]:
+        took: list[float] = []
+
+        async def reader() -> dict[str, Any]:
+            return doc
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(160, 45)) as pilot:
+            view.speed = 0
+            await _open_layers(pilot, view)
+            for key in keys:
+                cpu = time.process_time()
+                await pilot.press(key)
+                await pilot.pause()
+                took.append(time.process_time() - cpu)
+            assert view.screen.query_one(QualityTab).view == quality_sublevels.VIEW
+        return took
+
+    best = best_of_rounds(run, LIMIT)
+    slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT}
+    assert not slow, f"keys over {LIMIT} s: {slow}"
