@@ -167,6 +167,15 @@ def test_a_green_main_run_refreshes_the_times_through_one_pull_request() -> None
     assert "junit-${{ matrix.group }}" in workflow
 
 
+def test_the_refresh_job_runs_after_a_skipped_job_and_never_reddens_main() -> None:
+    """A push skips the contract job, which would silently skip every job behind it."""
+    workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
+    job = workflow.split("\n  durations:\n", 1)[1].split("\n\n  # ", 1)[0]
+    assert "if: ${{ !cancelled() && github.event_name == 'push'" in job
+    assert "\n    continue-on-error: true\n" in job
+    assert ": write" not in job
+
+
 def test_the_refresh_merges_on_its_own_and_names_both_shares() -> None:
     workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
     job = workflow.split("\n  durations:\n", 1)[1].split("\n\n  # ", 1)[0]
