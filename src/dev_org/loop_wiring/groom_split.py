@@ -106,10 +106,14 @@ def split_hold_watch(
     def body_of(external_id: str) -> str:
         return next((issue.body for issue in issues() if issue.external_id == external_id), "")
 
+    def labels_of(external_id: str) -> frozenset[str] | None:
+        return next((issue.labels for issue in issues() if issue.external_id == external_id), None)
+
     return HoldFailingSplit(
         read=lambda: read_flow_records(trace, HOLD_EVENTS),
         waiting=waiting,
         hold=hold,
         emit=emit,
         body_of=body_of,
+        labels_of=labels_of,
     )

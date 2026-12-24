@@ -6,12 +6,13 @@ times while four issues waited (issue #3534). This watch reads the count
 from the trace instead. Once one issue's split has failed
 :data:`FAILURES_IN_A_ROW` times in a row and other issues wait for the
 groomer, it calls the caller's ``hold`` with a comment quoting the count and
-the last error, and records ``flow.relieved`` with rule ``split_held``.
+the last error, and records ``flow.relieved`` with rule
+``split-keeps-failing`` and the last failure (issue #3726).
 
 The hold is a label, never a closed issue, so a person releases it by
-removing the label. The record keeps a digest of the issue's body, so
-``lift_held_split.py`` can lift the hold once the body is rewritten
-(issue #3688). A ``flow.relieved`` or ``backlog.groom_held`` for the issue,
+removing the label. The record keeps a digest of the issue's body and labels, so
+``lift_held_split.py`` can lift the hold once either changes
+(issues #3688 and #3726). A ``flow.relieved`` or ``backlog.groom_held`` for the issue,
 or a split that went through, starts its count again. Writing the
 label and the comment is the caller's job (ADR-DEV-012).
 """
@@ -34,7 +35,10 @@ FAILURES_IN_A_ROW = 3
 HOLD_LABEL = NEEDS_HUMAN_LABEL
 
 #: The rule ``flow.relieved`` names for this relief.
-RULE = "split_held"
+RULE = "split-keeps-failing"
+
+#: The rule name older traces wrote for the same hold, before issue #3726.
+OLD_RULE = "split_held"
 
 _FAILED = "backlog.groom_failed"
 #: Events that end an issue's run of failures: it went through, or it was held.
@@ -51,6 +55,8 @@ class FailingSplit:
     external_id: str
     failures: int
     error: str
+    #: When the newest failure was written, as the trace gave it.
+    at: str = ""
 
 
 def _number(item: str) -> str:
@@ -63,17 +69,24 @@ def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
     return payload if isinstance(payload, dict) else record
 
 
-def _note(runs: dict[str, FailingSplit], kind: str, payload: Mapping[str, object]) -> None:
+def _note(runs: dict[str, FailingSplit], record: Mapping[str, object]) -> None:
     """Count one record into the runs of failures per issue."""
+    kind, payload = str(record.get("event_type") or ""), _payload(record)
     item = _number(str(payload.get("external_id") or payload.get("item") or ""))
     if not item:
         return
     if kind in _RESETS:
         runs.pop(item, None)
     elif kind == _FAILED and payload.get("kind") == "split":
-        before = runs.get(item)
-        count = before.failures + 1 if before else 1
-        runs[item] = FailingSplit(item, count, str(payload.get("error") or ""))
+        runs[item] = _one_more(runs.get(item), item, record, payload)
+
+
+def _one_more(
+    before: FailingSplit | None, item: str, record: Mapping[str, object], payload: Mapping[str, object]
+) -> FailingSplit:
+    """The run of failures for ``item`` with this failed record counted in."""
+    count = before.failures + 1 if before else 1
+    return FailingSplit(item, count, str(payload.get("error") or ""), str(record.get("occurred_at") or ""))
 
 
 def failing_splits(
@@ -82,7 +95,7 @@ def failing_splits(
     """Each issue whose newest split proposals failed at least ``limit`` times in a row."""
     runs: dict[str, FailingSplit] = {}
     for record in records:
-        _note(runs, str(record.get("event_type") or ""), _payload(record))
+        _note(runs, record)
     return [run for run in runs.values() if run.failures >= limit]
 
 
@@ -102,15 +115,35 @@ def body_digest(body: str) -> str:
     return hashlib.sha256(body.strip().encode("utf-8")).hexdigest()[:16]
 
 
+def labels_digest(labels: Iterable[str]) -> str:
+    """A short digest of an issue's labels, the hold's own label left out."""
+    kept = sorted(set(labels) - {HOLD_LABEL})
+    return hashlib.sha256("\n".join(kept).encode("utf-8")).hexdigest()[:16]
+
+
 def _no_body(_external_id: str) -> str:
     return ""
 
 
-def relieved_record(run: FailingSplit, waiting: Sequence[str], body: str = "") -> dict[str, object]:
-    """The ``flow.relieved`` payload for one held issue, with a digest of its ``body`` when known."""
-    evidence: dict[str, object] = {"kind": "split", "failures": run.failures, "error": run.error}
+def _no_labels(_external_id: str) -> frozenset[str] | None:
+    return None
+
+
+def relieved_record(
+    run: FailingSplit, waiting: Sequence[str], body: str = "", labels: Iterable[str] | None = None
+) -> dict[str, object]:
+    """The ``flow.relieved`` payload for one held issue, with digests of its body and labels when known."""
+    last = {"error": run.error, "at": run.at}
+    evidence: dict[str, object] = {
+        "kind": "split",
+        "failures": run.failures,
+        "error": run.error,
+        "last_failure": last,
+    }
     if body:
         evidence["body"] = body_digest(body)
+    if labels is not None:
+        evidence["labels"] = labels_digest(labels)
     return {
         "spell": {"blocker": run.external_id, "waiting": len(waiting)},
         "rule": RULE,
@@ -131,6 +164,8 @@ class HoldFailingSplit:
     limit: int = FAILURES_IN_A_ROW
     #: The issue's current body, so the record can tell a later rewrite (issue #3688).
     body_of: Callable[[str], str] = _no_body
+    #: The issue's current labels, so the record can tell a later relabel (issue #3726).
+    labels_of: Callable[[str], frozenset[str] | None] = _no_labels
 
     def step(self) -> list[str]:
         """Hold what is due this pass, and return the issues held."""
@@ -150,7 +185,8 @@ class HoldFailingSplit:
         except (RuntimeError, OSError, ValueError) as error:  # a failed hold must not stop the loop
             self.emit("backlog.groom_hold_failed", {"external_id": run.external_id, "error": str(error)})
             return False
-        self.emit("flow.relieved", relieved_record(run, others, self.body_of(run.external_id)))
+        item = run.external_id
+        self.emit("flow.relieved", relieved_record(run, others, self.body_of(item), self.labels_of(item)))
         return True
 
 
@@ -158,9 +194,11 @@ __all__ = [
     "FAILURES_IN_A_ROW",
     "HOLD_EVENTS",
     "HOLD_LABEL",
+    "OLD_RULE",
     "RULE",
     "FailingSplit",
     "HoldFailingSplit",
     "body_digest",
     "failing_splits",
+    "labels_digest",
 ]
