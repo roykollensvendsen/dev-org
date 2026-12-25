@@ -594,6 +594,38 @@ def test_a_week_without_deliveries_shows_a_dash_and_never_zero() -> None:
     assert effect.lines({}) is None  # a document without the block draws no lines
 
 
+def test_the_tab_reads_the_delivery_effect_from_dev_orgs_own_trace(monkeypatch: Any) -> None:
+    """The real loader, not a test document, puts the delivery effect on the tab."""
+
+    async def kept() -> dict[str, Any]:
+        return _doc()  # a kept document without the block, as dev-org quality keeps it
+
+    async def no_work(_self: Any, _doc: dict[str, Any]) -> None:
+        return None
+
+    monkeypatch.setattr(quality_tab, "read_quality", kept)
+    monkeypatch.setattr(quality_tab, "dev_orgs_own", lambda _doc: True)
+    monkeypatch.setattr(quality_tab, "read_history", list)
+    monkeypatch.setattr(QualityTab, "_load_work", no_work)
+    monkeypatch.setattr(quality_deliveries, "recent", dict)
+    monkeypatch.setattr(quality_delivery_effect, "recent", lambda: _effect_doc()["delivery_effect"])
+
+    async def go() -> str:
+        view: Any = DevOrgTop(World())
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for _ in range(5):
+                await pilot.press("tab")
+            await _until_read(pilot)
+            return str(view.screen.query_one("#quality_effect").render())
+
+    shown = asyncio.run(go())
+    assert "2 from 4" in shown
+    assert "↓ better" in shown
+
+
 @pytest.mark.speed
 def test_switching_to_the_quality_tab_with_the_delivery_effect_stays_inside_a_fifth_of_a_second() -> None:
     doc = _doc()
