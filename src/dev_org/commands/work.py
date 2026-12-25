@@ -26,6 +26,7 @@ from dev_org import (
 )
 from dev_org.commands import (
     backlog,
+    coupling_wiring,
     diagnosis_wiring,
     dry_run,
     durable_store,
@@ -620,6 +621,9 @@ def wire_steps(loop: service.BoardLoop, repo: str) -> None:
     """Set the loop's optional steps; each one the core only knows by contract (ADR-DEV-012)."""
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
     loop.idle_groom = idle_groom_step(repo)
+    # Too few ready issues for the lanes drafts one for the costliest import (issue #4205).
+    coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
+    loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
     # A full home or temporary disk starts no delivery and writes disk.low (issue #1882).
     loop.disk_low = low_disk_check()
     # A look overdue writes every thread's stack to this file, beside the trace (issue #3274).
