@@ -23,9 +23,11 @@ uses = [
     "dev_org.core.sent_back",
     "dev_org.core.slice_parser",
     "dev_org.policy.engine",
+    "dev_org.state.forms",
     "dev_org.state.models",
     "dev_org.state.operation_journal",
     "dev_org.state.store",
+    "dev_org.state.trace_file",
 ]
 provides = [
     { contract = "gateway", version = 1, minor = 9, form = "protocol", names = ["dev_org.core.adapter_contracts.gateway", "dev_org.gateway.local.LocalBoard", "dev_org.gateway.local.LocalBoardAdapter", "dev_org.gateway.dependency_reads.closed_dependency_states"], file = "contracts/gateway.md" },

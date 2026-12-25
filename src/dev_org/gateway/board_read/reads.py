@@ -18,6 +18,13 @@ from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
 from dev_org.gateway.board_read.expert_reads import expert_lines
+from dev_org.gateway.board_read.kept_copy import (
+    journal_read_from_copy,
+    read_copy,
+)
+from dev_org.gateway.board_read.kept_copy import (
+    keep as keep_copy,
+)
 from dev_org.gateway.dependency_reads import closed_dependency_states as read_closed_dependency_states
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
 
@@ -88,9 +95,30 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     board or GitHub token, which is what the synthetic-board acceptance case
     A87 demands. A PR for the same branch counts as already in flight, so
     the loop does not start a second delivery for it.
+
+    A good GitHub read is kept in the state folder (epic #4283). When the
+    read fails, a fresh kept copy is read instead and the loop picks from
+    it, journaling ``board.read_from_copy`` with the copy's age; a copy
+    older than the named limit, or no copy at all, raises as it does today,
+    so the loop waits rather than choosing stale work.
     """
     if repo.startswith("local:"):
         return fetch_local_issues(repo.removeprefix("local:"))
+    try:
+        issues = _fetch_github_issues(repo, run=run)
+    except DeliveryError:
+        copy = read_copy()
+        if copy is None:
+            raise
+        issues, age = copy
+        journal_read_from_copy(age_s=age)
+        return issues
+    keep_copy(issues)
+    return issues
+
+
+def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
+    """One live read of the open issues from the authenticated GitHub board."""
     gh_path = gh()
     # --limit 500: gh defaults to the 30 newest open issues, so with more
     # than 30 open issues the oldest (the highest-priority, created first)
