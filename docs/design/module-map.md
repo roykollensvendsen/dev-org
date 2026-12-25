@@ -462,6 +462,7 @@ dev_org.core.board_loop
   -> dev_org.core.flow.ready_top_blocker [module]
   -> dev_org.core.flow.top_blocker [module]
   -> dev_org.core.idle_groom_round [module]
+  -> dev_org.core.inbox [module]
   -> dev_org.core.limits [module]
   -> dev_org.core.log [module]
   -> dev_org.core.loop_cycle [module]
