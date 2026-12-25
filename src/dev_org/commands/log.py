@@ -28,8 +28,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell
 from dev_org.commands import log_follow
 from dev_org.commands.log_follow import FollowSettings, Window
-from dev_org.core.log import FileLogStore, LogError, LogRecord
-from dev_org.core.views import log_view
+from dev_org.core.log_door import FileLogStore, LogError, LogRecord, log_view
 from dev_org.sinks.records import log_store
 
 if TYPE_CHECKING:

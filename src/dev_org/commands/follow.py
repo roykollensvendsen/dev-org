@@ -30,8 +30,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view
 from dev_org.commands import log as _log
 from dev_org.commands.help import old_name_warning
-from dev_org.core.log import LogError
-from dev_org.core.views import log_view
+from dev_org.core.log_door import LogError, log_view
 from dev_org.follow import trace_tail
 from dev_org.sinks.records import log_store
 from dev_org.state import forms
@@ -41,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.log_door import LogRecord
 
 #: The states a follow can wait for: the two end events, and every state
 #: word of the vocabulary (BOARD-R18) that the log page can tell.
