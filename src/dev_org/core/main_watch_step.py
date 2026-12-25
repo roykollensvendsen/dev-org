@@ -21,6 +21,8 @@ from dev_org.core.main_failures import FailureReader
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from dev_org.core.main_mend import MainMend
+
 
 class MainWatchGateway(Protocol):
     """What the watch needs from the board host, and nothing of how."""
@@ -87,9 +89,11 @@ class MainWatchStep:
         gateway: MainWatchGateway,
         on_event: Callable[[str, dict[str, object]], None],
         now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
+        mend: MainMend | None = None,
     ) -> None:
-        """Hold the gateway, the event sink and the clock."""
+        """Hold the gateway, the event sink, the clock and the fix-forward mend (issue #4176)."""
         self.gateway = gateway
+        self.mend = mend
         self.on_event = on_event
         self.now = now
         self._failures = FailureReader(gateway.main_run_logs)
@@ -117,12 +121,7 @@ class MainWatchStep:
             return self._still_held()
         was_red, self.red = self.red, bool(red)
         if not red:
-            closed = self._close_issue(last_green)
-            reverts = self._close_reverts(last_green)
-            if was_red or closed or reverts:
-                extra = {"reverts_closed": reverts} if reverts else {}
-                self.on_event("main.green", {"held": False, "closed": closed, **extra})
-            return False
+            return self._green(last_green, was_red=was_red)
         # Only a red main needs the merges, a read of half a minute a look waits for (issue #2542).
         merges = list(self.gateway.main_merges())
         action = main_watch.decide(
@@ -152,7 +151,20 @@ class MainWatchStep:
             payload["revert"] = self.gateway.open_revert_pr(merge=action.merge, reason=action.reason)
         payload["issue"] = self.watch_issue
         self.on_event("main.red", payload)
+        if self.mend is not None:
+            self.mend.look(red, self.on_event)
         return True
+
+    def _green(self, last_green: main_watch.MainRun | None, *, was_red: bool) -> bool:
+        """Close what a green main makes needless, free the mend, and say main is not red."""
+        closed = self._close_issue(last_green)
+        reverts = self._close_reverts(last_green)
+        if was_red or closed or reverts:
+            extra = {"reverts_closed": reverts} if reverts else {}
+            self.on_event("main.green", {"held": False, "closed": closed, **extra})
+        if self.mend is not None:
+            self.mend.green()
+        return False
 
     def _unproven(self, last_green: main_watch.MainRun | None, red: Sequence[main_watch.MainRun]) -> bool:
         """Whether a held main shows no verdict at all, so nothing proves it green."""
@@ -215,6 +227,10 @@ class MainWatchStep:
             payload["revert"] = self.gateway.open_revert_pr(merge=culprit, reason=reason)
         self.on_event("main.red_unpicked", payload)
 
+    def _let_through(self, issue_id: object) -> bool:
+        """Whether the red-main hold lets an issue through: the watch's own, or the running mend."""
+        return issue_id == self.watch_issue or (self.mend is not None and self.mend.exempt(issue_id))
+
     def guard[T](self, fetch: Callable[[], list[T]]) -> Callable[[], list[T]]:
         """Wrap the loop's board read: while main is red, only the watch's issue is offered."""
 
@@ -232,7 +248,7 @@ class MainWatchStep:
                 return issues
             if not red:
                 return issues
-            held = [i for i in issues if getattr(i, "external_id", None) == self.watch_issue]
+            held = [i for i in issues if self._let_through(getattr(i, "external_id", None))]
             self._unpicked(held)
             return held
 
