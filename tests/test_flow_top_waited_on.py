@@ -35,7 +35,13 @@ def test_a_tie_between_an_issue_and_a_pull_request_goes_to_the_longest_wait() ->
     """Equal counts: the older item, the lower number in the shared sequence, wins."""
     groups = grouped({"1": "waits for #40 to merge", "2": "held by PR #30", "3": "waits for #40 to merge"})
     groups += grouped({"4": "held by PR #30"})
-    assert top_blocker(groups) == {"item": "PR #30", "kind": "pull request", "count": 2, "issues": ["2", "4"]}
+    assert top_blocker(groups) == {
+        "item": "PR #30",
+        "kind": "pull request",
+        "count": 2,
+        "issues": ["2", "4"],
+        "tied": ["#40"],
+    }
 
 
 def test_the_flow_idle_record_names_the_item_and_null_without_one() -> None:

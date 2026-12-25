@@ -33,7 +33,13 @@ def test_the_picker_ranks_breaks_ties_by_oldest_and_names_none_without_a_wait() 
     groups = grouped({"1": "waits for #9 to merge", "2": "waits for #9 to merge", "3": "held by PR #5"})
     assert top_blocker(groups) == {"item": "#9", "kind": "issue", "count": 2, "issues": ["1", "2"]}
     tied = grouped({"1": "waits for #9 to merge", "2": "held by PR #5"})
-    assert top_blocker(tied) == {"item": "PR #5", "kind": "pull request", "count": 1, "issues": ["2"]}
+    assert top_blocker(tied) == {
+        "item": "PR #5",
+        "kind": "pull request",
+        "count": 1,
+        "issues": ["2"],
+        "tied": ["#9"],
+    }
     assert top_blocker([]) is None
 
 

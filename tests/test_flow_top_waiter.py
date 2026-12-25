@@ -31,7 +31,13 @@ def test_the_item_holding_most_issues_is_named_first() -> None:
     )
     assert top_blocker(groups) == {"item": "#50", "kind": "issue", "count": 2, "issues": ["1", "2"]}
     tie = grouped({"1": "waits for #60 to merge", "2": "its files are held by PR #20"})
-    assert top_blocker(tie) == {"item": "PR #20", "kind": "pull request", "count": 1, "issues": ["2"]}
+    assert top_blocker(tie) == {
+        "item": "PR #20",
+        "kind": "pull request",
+        "count": 1,
+        "issues": ["2"],
+        "tied": ["#60"],
+    }
 
 
 def test_the_3606_stall_names_3325_from_its_trace() -> None:

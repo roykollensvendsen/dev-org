@@ -43,7 +43,13 @@ def test_the_most_waited_on_item_is_named_with_count_and_issues() -> None:
 def test_a_tie_goes_to_the_oldest_item() -> None:
     """Two items with as many waiting issues: the lower number, the older, is named."""
     groups = grouped({"1": "waits for #12 to merge", "2": "its files are held by PR #11"})
-    assert top_blocker(groups) == {"item": "PR #11", "kind": "pull request", "count": 1, "issues": ["2"]}
+    assert top_blocker(groups) == {
+        "item": "PR #11",
+        "kind": "pull request",
+        "count": 1,
+        "issues": ["2"],
+        "tied": ["#12"],
+    }
 
 
 def test_a_reason_naming_no_item_is_never_named() -> None:
