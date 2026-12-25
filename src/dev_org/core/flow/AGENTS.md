@@ -20,6 +20,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
 - `response.py`: files or comments on a lesson per finding, or starts an investigation.
 - `idle_lesson.py`: one lesson issue per idle spell no relief rule explained.
+- `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load, lanes per hour, implied work in progress.
