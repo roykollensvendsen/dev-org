@@ -296,7 +296,8 @@ def test_attempts_failed_comment_matches_board_e14():
     )
     assert result.posted
     assert board.comments[13] == [STOPPED_E14]
-    assert "needs:human" in board.labels(13)
+    assert "stopped" in board.labels(13)
+    assert "needs:human" not in board.labels(13)
     _fits(STOPPED_E14)
 
 
