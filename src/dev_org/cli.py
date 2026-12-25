@@ -70,6 +70,7 @@ from dev_org.commands import send as _send
 from dev_org.commands import session as _session
 from dev_org.commands import sessions as _sessions
 from dev_org.commands import show as _show
+from dev_org.commands import spec_check as _spec_check
 from dev_org.commands import start as _start
 from dev_org.commands import stats as _stats
 from dev_org.commands import status as _status
@@ -148,6 +149,7 @@ COMMANDS: tuple[str, ...] = (
     "sessions",
     "send",
     "show",
+    "spec-check",
     "start",
     "status",
     "steer",
@@ -218,6 +220,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "sessions": _sessions.sessions_cmd,
     "send": _send.send,
     "show": _show.show,
+    "spec-check": _spec_check.spec_check,
     "start": _start.start,
     "status": _status.status,
     "steer": _steer.steer,
