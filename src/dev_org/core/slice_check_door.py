@@ -3,8 +3,9 @@
 ``dev-org ready-check`` and ``dev-org issue-check`` read an issue and say
 whether it follows the slice grammar and is ready to deliver. They import
 this module, and ``status_door`` for the board reads, and no other module of
-the core, so a change inside the board, the parser or the split rules stays
-behind the door as long as the names below keep their meaning. The error
+the core, so a change inside the board, the parser, the split rules or the
+size estimate stays behind the door as long as the names below keep their
+meaning. The error
 both commands catch, ``DeliveryError``, comes through here too.
 """
 
@@ -16,6 +17,7 @@ from dev_org.core.delivery import DeliveryError
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.slice_parser import parse_body, parse_issue
 from dev_org.core.split import waiting_for_split_reason
+from dev_org.core.split.size import advice as size_advice
 
 __all__ = [
     "NEEDS_SPLIT_LABEL",
@@ -27,6 +29,7 @@ __all__ = [
     "parse_issue",
     "priority_of",
     "read_slice",
+    "size_advice",
     "slice_reasons",
     "waiting_for_split_reason",
 ]
