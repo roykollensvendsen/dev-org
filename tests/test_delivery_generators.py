@@ -148,6 +148,19 @@ def test_a_delivery_that_changes_no_import_gets_no_diagram_commit(tmp_path, monk
     assert not git("status", "--porcelain").strip()
 
 
+#: A script whose ``--check`` is a plain flag rewrites its page when run without it.
+_REWRITE_MODE = 'add_argument("--check", action="store_true"'
+
+
+def test_every_script_with_a_rewrite_mode_is_a_generator():
+    with_rewrite = {
+        str(path.relative_to(ROOT)) for path in ROOT.glob("scripts/*.py") if _REWRITE_MODE in path.read_text()
+    }
+    listed = {generator.script for generator in GENERATORS}
+    assert DIAGRAM_SCRIPT in with_rewrite
+    assert with_rewrite <= listed, f"add these to GENERATORS: {sorted(with_rewrite - listed)}"
+
+
 def test_the_layer_diagram_is_a_generator_and_runs_its_check():
     scripts = {generator.script: generator for generator in GENERATORS}
     assert DIAGRAM_SCRIPT in scripts
