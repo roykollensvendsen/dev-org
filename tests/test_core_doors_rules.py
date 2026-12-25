@@ -1,0 +1,38 @@
+"""The rules that decide which interface imports go past a core door (issue #3941).
+
+These hold the small rules on their own, apart from git and the measure: what
+counts as past a door, which door is named, and how a branch's imports are
+matched against main's.
+"""
+
+from __future__ import annotations
+
+from dev_org.core.adapter_contracts.language import FileFacts
+from dev_org.core.quality import core_doors
+
+LAYERS = {"commands.ship": "commands", "core.flow": "core"}
+KNOWN = {"core.merge_door", "core.merge", "core.quality.measure"}
+
+
+def _facts(*names: str) -> FileFacts:
+    lines = tuple(range(1, len(names) + 1))
+    return FileFacts(path="x.py", lines=9, functions=(), classes=(), imports=names, import_lines=lines)
+
+
+def test_a_core_module_importing_the_core_is_not_counted() -> None:
+    assert core_doors.found_in(_facts("core.merge.run"), "core.flow", LAYERS, KNOWN) == []
+
+
+def test_a_door_import_is_not_past_the_door() -> None:
+    assert core_doors.found_in(_facts("core.merge_door.run"), "commands.ship", LAYERS, KNOWN) == []
+
+
+def test_a_nested_core_module_is_sent_to_its_top_door_or_the_service() -> None:
+    assert core_doors.door_for("core.merge.run", KNOWN) == "dev_org.core.merge_door"
+    assert core_doors.door_for("core.quality.measure.measure", KNOWN) == core_doors.SERVICE
+
+
+def test_a_second_copy_of_an_import_main_holds_once_is_new() -> None:
+    base = [{"file": "x.py", "line": 1, "name": "core.merge.run", "door": "d"}]
+    head = [*base, {"file": "x.py", "line": 7, "name": "core.merge.run", "door": "d"}]
+    assert core_doors.new_imports(base, head) == ["x.py:7 imports dev_org.core.merge.run; use d"]
