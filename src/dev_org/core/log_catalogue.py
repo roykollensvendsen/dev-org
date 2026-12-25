@@ -403,6 +403,17 @@ EVENT_CATALOGUE: dict[str, dict[str, object]] = json.loads(
       "next"
     ],
     "conditional_payload": {}
+  },
+  "inbox.decided": {
+    "words": [
+      "accepted",
+      "turned down"
+    ],
+    "required_payload": [
+      "decision",
+      "decided_by"
+    ],
+    "conditional_payload": {}
   }
 }"""
 )
