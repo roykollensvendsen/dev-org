@@ -109,3 +109,16 @@ def not_built(command: str) -> CliError:
         exit_code=Exit.NOT_BUILT,
         code=Code.NOT_BUILT,
     )
+
+
+def log_unreadable() -> CliError:
+    """The one answer when the durable log cannot be read (CLI-R18, exit 3).
+
+    Every command that needs the log says the same three lines, so "could not
+    be read" never looks like "there is nothing" (CLI-R8).
+    """
+    return unreachable(
+        "the log cannot be read",
+        why="the durable log store is unreachable",
+        next_step="dev-org doctor",
+    )
