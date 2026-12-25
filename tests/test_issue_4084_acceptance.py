@@ -199,6 +199,29 @@ def test_the_installed_flow_command_reads_the_folder_the_operator_names(tmp_path
     assert sum(row["merged"] for row in json.loads(done.stdout)["hourly"]["buckets"]) == 1
 
 
+def test_the_installed_pace_view_reads_the_folder_the_operator_names(tmp_path: pathlib.Path) -> None:
+    """The real ``dev-org flow --pace`` counts the merge in the folder ``DEVORG_CONFIG_DIR`` names.
+
+    The pace view dropped its import of the service, so this runs the installed
+    command in a fresh process to show the view still finds the operator's trace.
+    """
+    merged = {
+        "event_type": "pr.merged",
+        "occurred_at": (datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
+        "payload": {"pr": 41},
+    }
+    (tmp_path / "follow.jsonl").write_text(json.dumps(merged) + "\n", encoding="utf-8")
+    dev_org = str(pathlib.Path(sys.executable).parent / "dev-org")
+    command = [dev_org, "flow", "--pace", "--since", "3h", "--json"]
+    env = {
+        "PATH": str(pathlib.Path(sys.executable).parent),
+        "HOME": str(tmp_path),
+        "DEVORG_CONFIG_DIR": str(tmp_path),
+    }
+    done = subprocess.run(command, capture_output=True, text=True, check=True, timeout=120, env=env)
+    assert sum(row["prs_merged"] for row in json.loads(done.stdout)["pace"]["hours"]) == 1
+
+
 def test_service_keeps_the_settings_folder_as_an_alias() -> None:
     """The service's folder is still the settings folder, so reading either is the same.
 
