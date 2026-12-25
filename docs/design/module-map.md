@@ -362,12 +362,16 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules --help
-usage: dev-org modules [-h] [--json]
+usage: dev-org modules [-h] [--json] [folder]
 
 The module graph: each module, the contracts it provides, and each use labelled with its contract.
 
 ``--json`` prints the same graph as one ``dev-org.modules.v1`` document.
 Run in a Rust project, it reads that crate's modules instead of dev-org's own.
+With a folder, it lists that folder's files instead, as a delivery's brief does.
+
+positional arguments:
+  folder      a folder whose files to list, each with its first sentence
 
 options:
   -h, --help  show this help message and exit
