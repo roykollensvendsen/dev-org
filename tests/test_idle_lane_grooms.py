@@ -106,7 +106,7 @@ def test_an_issue_labelled_needs_human_is_never_groomed():
     assert groom_needs([human_split, human_no_why]) == []
 
 
-def test_no_grooming_while_any_issue_is_eligible():
+def test_an_eligible_issue_starts_first_and_only_the_lanes_left_idle_groom() -> None:
     clear = board_issue("1")
     needs_split = board_issue("2", labels=("needs:split", "prio:1"))
     proposer = Proposer()
@@ -114,7 +114,8 @@ def test_no_grooming_while_any_issue_is_eligible():
     started, _ = run_one_cycle([clear, needs_split], proposer)
 
     assert started == ["1"]
-    assert proposer.needs == []
+    # The lanes the pick left idle groom the rest (issue #4065).
+    assert [n.issue.external_id for n in proposer.needs] == ["2"]
     assert groom_idle_lane([clear, needs_split], proposer, lambda *_a: None, lane_free=True) is None
 
 

@@ -64,7 +64,7 @@ from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.stopping import StopRequests
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
-from dev_org.core.limits import Places, lane_refusal, lanes_for
+from dev_org.core.limits import Places, grooms_after_pick, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import (
     CycleBackoff,
     fill_free_lanes,
@@ -622,13 +622,16 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         if refusal is not None:
             self._emit(*refusal)
             return 0
-        return fill_free_lanes(
+        started = fill_free_lanes(
             chosen,
             free_lanes=lanes_for(places, self.max_concurrent) - len(self._threads),
             has_free_lane=self._can_fill_lane,
             start=self._start_picked,
             next_pick=lambda: self._next_pick(candidates),
         )
+        if grooms_after_pick(places, self.max_concurrent, running=len(self._threads)):
+            self._empty_look = candidates  # lanes the pick left idle groom too (issue #4065)
+        return started
 
     def _notice_edits(self, issues: list[BoardIssue]) -> None:
         """Write one ``issue.edited`` line for a change since an attempt started.
