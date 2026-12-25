@@ -11,6 +11,7 @@
 name = "dev_org.gateway.board_read"
 uses = [
     "dev_org.core.board",
+    "dev_org.core.board_holds",
     "dev_org.core.delivery_error",
     "dev_org.core.expert_room",
     "dev_org.core.labels",

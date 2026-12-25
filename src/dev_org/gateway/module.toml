@@ -11,6 +11,7 @@ name = "dev_org.gateway"
 uses = [
     "dev_org.core.adapter_contracts",
     "dev_org.core.board",
+    "dev_org.core.board_holds",
     "dev_org.core.board_states",
     "dev_org.core.branches",
     "dev_org.core.delivery_error",
