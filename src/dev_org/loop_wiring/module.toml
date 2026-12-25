@@ -8,7 +8,8 @@
 # issue has closed (issue #2760), the merge step with its timer (issue #3529), and
 # the red-CI hand-back and sent-back steps on the GitHub adapter (issue #3651),
 # and the idle lane's refill step on the engine and the GitHub board (issue #3720),
-# and a kept partial tried on main with git and the test runner (issue #3927);
+# and a kept partial tried on main with git and the test runner (issue #3927),
+# and a red main's fix-forward mend filed on the board (issue #4176);
 # the escalation rules stay in core/escalation.py.
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed, and dev_org.service is never one of them.
@@ -31,6 +32,8 @@ uses = [
     "dev_org.core.escalation",
     "dev_org.core.flow",
     "dev_org.core.labels",
+    "dev_org.core.main_mend",
+    "dev_org.core.main_watch",
     "dev_org.core.merge",
     "dev_org.core.merge_timer",
     "dev_org.core.pr_risk",
