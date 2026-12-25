@@ -26,7 +26,9 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
+from dev_org.commands import diagnose as diagnose_command
 from dev_org.commands import session as session_command
+from dev_org.core.quality.profile import Profile
 from dev_org.redaction import redact
 
 if TYPE_CHECKING:
@@ -127,6 +129,23 @@ def test_the_session_command_prints_through_the_wiring(monkeypatch: pytest.Monke
     session_command.print_transcript("ses-x")
 
     assert lines == session_history_wiring.SessionHistory(store=FakeStore(messages=[])).render("ses-x")
+
+
+def test_the_diagnose_command_finds_folders_through_the_wiring(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """Patching the wiring's folder rule changes where ``dev-org diagnose`` looks (issue #4035)."""
+    (tmp_path / "patched-folder").mkdir()
+    monkeypatch.setattr(session_history_wiring, "claude_code_folder", lambda _worktree: "patched-folder")
+
+    assert diagnose_command.transcript_folder(tmp_path, "/any/worktree") == tmp_path / "patched-folder"
+
+
+def test_the_session_wiring_sits_in_the_service_layer() -> None:
+    """The quality profile counts the wiring as service, so the commands take no shortcut (issue #4035)."""
+    layers = Profile()
+
+    assert layers.layer_of("session_history_wiring") == layers.layer_of("look_wiring") == "service"
 
 
 def test_the_guide_gives_the_reading_and_the_showing_one_line_each() -> None:
