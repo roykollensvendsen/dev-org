@@ -45,6 +45,7 @@ __all__ = [
     "parse_duration",
     "parse_limits",
     "split_for_time",
+    "test_workers_for",
     "time_verdict",
 ]
 
@@ -193,3 +194,13 @@ def lanes_line(places: Places | None, running_at_once: int, *, held: int = 0) ->
     else:
         line = f"{lanes} lane(s), set by {places.short} ({places.free} free)"
     return f"{line}; {held} held by the draining loop" if held else line
+
+
+def test_workers_for(cores: int, lanes: int) -> int:
+    """The test processes one delivery's check may run: the cores shared by the lanes (issue #4113).
+
+    On 25 December four deliveries ran their tests at once on half of 12
+    cores each, and the load stood at 26. Each lane now takes its own share
+    of the cores, never below one process.
+    """
+    return max(1, cores // max(1, lanes))
