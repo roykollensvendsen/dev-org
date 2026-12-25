@@ -64,8 +64,6 @@ names stay importable from here.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from dev_org.core.comments import CommentBoard, PostResult, post_split_note
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import parse_slice
@@ -102,6 +100,9 @@ from dev_org.core.split.proposal import (
     validate_proposal,
 )
 from dev_org.core.split.render import (
+    AnsweredFields,
+    SliceBodyFields,
+    TimeoutNoteFields,
     render_answered_comment,
     render_ask_split_note,
     render_proposal_comment,
@@ -110,29 +111,12 @@ from dev_org.core.split.render import (
     render_timeout_split_note,
 )
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from datetime import datetime
-
-    from dev_org.core.verdicts import CriterionVerdict
-
 # The labels a split takes off (BOARD-R12, BOARD-R30) stand in
 # dev_org.core.labels and are imported above; the names stay importable
 # from here as before.
 
 
-def post_timeout_split_note(  # noqa: PLR0913 - the reaction's own facts; keyword-only callers
-    board: CommentBoard,
-    *,
-    issue: int,
-    verdicts: Sequence[CriterionVerdict],
-    proposal: SplitProposal | None = None,
-    pr: int | None = None,
-    priority: int | None = None,
-    attempt: int | None = None,
-    when: datetime | None = None,
-    checks_note: str | None = None,
-) -> PostResult:
+def post_timeout_split_note(board: CommentBoard, note: TimeoutNoteFields) -> PostResult:
     """React to a time-out: validate the answer, write BOARD-E8, label the issue.
 
     The delivery surface owns the time-out and the draft pull request
@@ -144,20 +128,10 @@ def post_timeout_split_note(  # noqa: PLR0913 - the reaction's own facts; keywor
     moment the selector starts no further attempt on the issue until
     ``dev-org approve`` carries the proposal out (BOARD-R28).
     """
-    if proposal is not None:
-        form = parse_slice(str(board.read_issue(str(issue)).get("body") or ""))
-        validate_proposal(proposal, issue=issue, total_criteria=len(form.criteria))
-    body = render_timeout_split_note(
-        issue=issue,
-        verdicts=verdicts,
-        proposal=proposal,
-        pr=pr,
-        priority=priority,
-        attempt=attempt,
-        when=when,
-        checks_note=checks_note,
-    )
-    return post_split_note(board, issue, body=body)
+    if note.proposal is not None:
+        form = parse_slice(str(board.read_issue(str(note.issue)).get("body") or ""))
+        validate_proposal(note.proposal, issue=note.issue, total_criteria=len(form.criteria))
+    return post_split_note(board, note.issue, body=render_timeout_split_note(note))
 
 
 def waiting_for_split_reason(external_id: str) -> str:
@@ -182,14 +156,17 @@ __all__ = [
     "READY_LABEL",
     "RENAMED_MARKER",
     "SPLIT_MARKER",
+    "AnsweredFields",
     "ApproveResult",
     "LargeSlice",
     "PartGroup",
+    "SliceBodyFields",
     "SplitBoard",
     "SplitError",
     "SplitFlag",
     "SplitPart",
     "SplitProposal",
+    "TimeoutNoteFields",
     "build_surface_proposal",
     "carry_out_split",
     "flag_split_needs",

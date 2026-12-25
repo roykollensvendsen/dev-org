@@ -27,7 +27,12 @@ from dev_org.core.split.proposal import (
     newest_proposal,
     validate_proposal,
 )
-from dev_org.core.split.render import render_answered_comment, render_slice_body
+from dev_org.core.split.render import (
+    AnsweredFields,
+    SliceBodyFields,
+    render_answered_comment,
+    render_slice_body,
+)
 from dev_org.core.split.rewrite import rewrite_after_split
 
 if TYPE_CHECKING:
@@ -288,15 +293,17 @@ def create_parts(board: SplitBoard, given: CreateInput) -> dict[int, int]:
         if part.part in created:
             continue
         body = render_slice_body(
-            issue=found.parent.issue,
-            total_criteria=given.checked.total,
-            epic=found.parent.form.epic,
-            part=part,
-            criteria_texts=given.checked.texts,
-            depends_on=_resolved_depends(part, created, titles, board),
-            expected_files=given.files_by_part[part.part],
-            when=given.now,
-            decisions=decisions,
+            SliceBodyFields(
+                issue=found.parent.issue,
+                total_criteria=given.checked.total,
+                epic=found.parent.form.epic,
+                part=part,
+                criteria_texts=given.checked.texts,
+                depends_on=_resolved_depends(part, created, titles, board),
+                expected_files=given.files_by_part[part.part],
+                when=given.now,
+                decisions=decisions,
+            )
         )
         number = int(
             board.create_issue(
@@ -341,7 +348,9 @@ def record_answer(
     issue = found.parent.issue
     kept = found.kept_part if found.proposal.kind == "split" else None
     comment = render_answered_comment(
-        issue=issue, proposal=found.proposal, created=dict(created), kept_part=kept, pr=pr, when=now
+        AnsweredFields(
+            issue=issue, proposal=found.proposal, created=dict(created), kept_part=kept, pr=pr, when=now
+        )
     )
     board.add_issue_comment(str(issue), comment)
 

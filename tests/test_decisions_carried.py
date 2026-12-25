@@ -25,7 +25,7 @@ from dev_org.core.decisions_carried import (
 )
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.split.proposal import SplitPart
-from dev_org.core.split.render import render_slice_body
+from dev_org.core.split.render import SliceBodyFields, render_slice_body
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -107,15 +107,17 @@ def test_the_split_copies_the_epics_decisions_unchanged() -> None:
     issue_body = "Part of epic #780\n\n## Why\n\nThe view.\n"
     decisions = carried_decisions(issue_body, {"body": EPIC_780})
     body = render_slice_body(
-        issue=900,
-        total_criteria=2,
-        epic=780,
-        part=SplitPart(part=1, criteria=(1,), title="The view shows the board"),
-        criteria_texts={1: "1. The view shows the board."},
-        depends_on=(),
-        expected_files=("src/dev_org/tui/app.py",),
-        when=datetime(2026, 12, 15, tzinfo=UTC),
-        decisions=decisions,
+        SliceBodyFields(
+            issue=900,
+            total_criteria=2,
+            epic=780,
+            part=SplitPart(part=1, criteria=(1,), title="The view shows the board"),
+            criteria_texts={1: "1. The view shows the board."},
+            depends_on=(),
+            expected_files=("src/dev_org/tui/app.py",),
+            when=datetime(2026, 12, 15, tzinfo=UTC),
+            decisions=decisions,
+        )
     )
 
     assert decision_lines(body) == (ON_TEXTUAL, LOOKS_LIKE_DEMO)
@@ -165,14 +167,16 @@ def test_the_pr_body_check_refuses_a_pr_that_does_not_keep_the_decisions(tmp_pat
 def test_a_split_without_decisions_writes_no_section() -> None:
     assert carried_decisions("## Why\n\nPlain.\n", None) == ()
     body = render_slice_body(
-        issue=900,
-        total_criteria=1,
-        epic=None,
-        part=SplitPart(part=1, criteria=(1,), title="t"),
-        criteria_texts={1: "1. One."},
-        depends_on=(),
-        expected_files=("a.py",),
-        when=datetime(2026, 12, 15, tzinfo=UTC),
+        SliceBodyFields(
+            issue=900,
+            total_criteria=1,
+            epic=None,
+            part=SplitPart(part=1, criteria=(1,), title="t"),
+            criteria_texts={1: "1. One."},
+            depends_on=(),
+            expected_files=("a.py",),
+            when=datetime(2026, 12, 15, tzinfo=UTC),
+        )
     )
     assert "## Decisions" not in body
 

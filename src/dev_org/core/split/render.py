@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import textwrap
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.core import decisions_carried
@@ -55,18 +56,22 @@ def _when(when: datetime) -> str:
     return f"{_day(when)} at {when.strftime('%H:%M')} {zone}"
 
 
-def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only callers
-    *,
-    issue: int,
-    total_criteria: int,
-    epic: int | None,
-    part: SplitPart,
-    criteria_texts: Mapping[int, str],
-    depends_on: tuple[tuple[int, str | None], ...],
-    expected_files: tuple[str, ...],
-    when: datetime,
-    decisions: tuple[str, ...] = (),
-) -> str:
+@dataclass(frozen=True)
+class SliceBodyFields:
+    """The facts one new slice's body is written from (BOARD-E9)."""
+
+    issue: int
+    total_criteria: int
+    epic: int | None
+    part: SplitPart
+    criteria_texts: Mapping[int, str]
+    depends_on: tuple[tuple[int, str | None], ...]
+    expected_files: tuple[str, ...]
+    when: datetime
+    decisions: tuple[str, ...] = ()
+
+
+def render_slice_body(fields: SliceBodyFields) -> str:
     """One new slice's body in the template shape of BOARD-E9.
 
     ``decisions`` are the epic's ``## Decisions`` lines, copied unchanged
@@ -77,7 +82,9 @@ def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only 
     words for this part when it gave any. The hidden marker is the last
     line, which a second run looks for before creating the part again.
     """
+    issue, part = fields.issue, fields.part
     lines: list[str] = []
+    epic = fields.epic
     if epic is not None:
         lines.append(f"Part of epic #{epic}")
         lines.append("")
@@ -85,23 +92,24 @@ def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only 
         lines.append(f"Short name: {part.short_name}")
         lines.append("")
     lines.extend(["## Why", ""])
-    lines.append(f"Split from #{issue} on {_day(when)}, with the operator's approval.")
+    lines.append(f"Split from #{issue} on {_day(fields.when)}, with the operator's approval.")
     if part.why:
         lines.extend(part.why.splitlines())
     else:
         noun = "criterion" if len(part.criteria) == 1 else "criteria"
         lines.append(
-            f"This slice takes {len(part.criteria)} of #{issue}'s {total_criteria} "
+            f"This slice takes {len(part.criteria)} of #{issue}'s {fields.total_criteria} "
             f"acceptance {noun}, word for word."
         )
     lines.extend(["", "## Acceptance criteria", ""])
-    lines.extend(f"- [ ] {criteria_texts[number]}" for number in part.criteria)
-    lines.extend(["", *decisions_carried.section(decisions), "## Expected files", ""])
-    lines.extend(f"- {path}" for path in expected_files)
+    lines.extend(f"- [ ] {fields.criteria_texts[number]}" for number in part.criteria)
+    lines.extend(["", *decisions_carried.section(fields.decisions), "## Expected files", ""])
+    lines.extend(f"- {path}" for path in fields.expected_files)
     lines.extend(["", "## Depends on", ""])
-    if depends_on:
+    if fields.depends_on:
         lines.extend(
-            f"- #{number} {title}".rstrip() if title else f"- #{number}" for number, title in depends_on
+            f"- #{number} {title}".rstrip() if title else f"- #{number}"
+            for number, title in fields.depends_on
         )
     else:
         lines.append("- nothing")
@@ -109,16 +117,22 @@ def render_slice_body(  # noqa: PLR0913 - the slice body's fields; keyword-only 
     return "\n".join(lines) + "\n"
 
 
-def render_answered_comment(  # noqa: PLR0913 - the answered-comment fields; keyword-only callers
-    *,
-    issue: int,
-    proposal: SplitProposal,
-    created: Mapping[int, int],
-    kept_part: int | None,
-    pr: int | None,
-    when: datetime,
-) -> str:
+@dataclass(frozen=True)
+class AnsweredFields:
+    """The facts the ``answered`` comment of a carried-out split is written from."""
+
+    issue: int
+    proposal: SplitProposal
+    created: Mapping[int, int]
+    kept_part: int | None
+    pr: int | None
+    when: datetime
+
+
+def render_answered_comment(fields: AnsweredFields) -> str:
     """The ``answered`` comment a carried-out split writes (BOARD-E10)."""
+    issue, proposal, created = fields.issue, fields.proposal, fields.created
+    kept_part, pr, when = fields.kept_part, fields.pr, fields.when
     if proposal.kind == "finish":
         sentences = [f"**Answered.** The operator approved finishing #{issue} on {_when(when)}."]
     else:
@@ -314,17 +328,21 @@ def _proposal_lines(
     return lines
 
 
-def render_timeout_split_note(  # noqa: PLR0913 - the note's own facts; keyword-only callers
-    *,
-    issue: int,
-    verdicts: Sequence[CriterionVerdict],
-    proposal: SplitProposal | None = None,
-    pr: int | None = None,
-    priority: int | None = None,
-    attempt: int | None = None,
-    when: datetime | None = None,
-    checks_note: str | None = None,
-) -> str:
+@dataclass(frozen=True)
+class TimeoutNoteFields:
+    """The facts the ``split`` note of a timed-out delivery is written from."""
+
+    issue: int
+    verdicts: Sequence[CriterionVerdict]
+    proposal: SplitProposal | None = None
+    pr: int | None = None
+    priority: int | None = None
+    attempt: int | None = None
+    when: datetime | None = None
+    checks_note: str | None = None
+
+
+def render_timeout_split_note(fields: TimeoutNoteFields) -> str:
     """The ``split`` note of BOARD-E8 for a delivery that ran out of time.
 
     The first paragraph says how far the attempt came, in the engine's
@@ -338,15 +356,16 @@ def render_timeout_split_note(  # noqa: PLR0913 - the note's own facts; keyword-
     BOARD-E16 object rides in a ``json`` fence before the hidden line,
     which is how ``dev-org approve`` reads the newest proposal back.
     """
+    issue, verdicts, proposal, pr = fields.issue, fields.verdicts, fields.proposal, fields.pr
     lines = [
-        *_timeout_opening_lines(issue, verdicts=verdicts, proposal=proposal, checks_note=checks_note),
+        *_timeout_opening_lines(issue, verdicts=verdicts, proposal=proposal, checks_note=fields.checks_note),
         "",
-        *_timeout_attempt_lines(issue, pr=pr, attempt=attempt, when=when),
+        *_timeout_attempt_lines(issue, pr=pr, attempt=fields.attempt, when=fields.when),
     ]
     if verdicts:
         lines.extend(["", *_verdict_lines(verdicts)])
     lines.append("")
-    lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=priority))
+    lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=fields.priority))
     lines.extend(_closing_lines(proposal, issue=issue))
     return "\n".join(lines) + "\n"
 
