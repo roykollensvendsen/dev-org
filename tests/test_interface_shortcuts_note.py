@@ -134,15 +134,32 @@ def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> 
 
 def test_each_acceptance_criterion_is_pinned_on_this_checkout() -> None:
     """All three issue #4258 criteria hold on this checkout at once."""
-    shortcuts, _found = _measured()
-    total = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
-    assert total is not None  # criterion 3
-    assert int(total.group(1)) == shortcuts
+    _pin_criterion_one()
+    _pin_criterion_two()
+    _pin_criterion_three()
+
+
+def _pin_criterion_one() -> None:
+    """Each listed shortcut names the module that owns it, or why it stays."""
     owned = _rows("The 61 shortcuts of 23 December, by area")
     assert all(
         row[5].startswith(("`", "stays")) and (row[5].startswith("stays") or _is_module(row[5].strip("`")))
         for row in owned
-    ), "every listed shortcut lacks a real owner"  # criterion 1
-    assert sum(1 for row in _rows("Fan-out before and after, by area") if row[8] == "worth doing") >= 1
-    for row in _rows("Fan-out before and after, by area"):
-        assert all(cell.isdigit() for cell in row[4:7]), row[0]  # criterion 2
+    ), "every listed shortcut lacks a real owner"
+
+
+def _pin_criterion_two() -> None:
+    """Every area gives a fan-out before and after and a worth-doing verdict."""
+    rows = _rows("Fan-out before and after, by area")
+    assert rows
+    for row in rows:
+        assert all(cell.isdigit() for cell in row[4:7]), row[0]
+    assert sum(1 for row in rows if row[8] == "worth doing") >= 1
+
+
+def _pin_criterion_three() -> None:
+    """The note's total is what the measure finds on the checkout."""
+    shortcuts, _found = _measured()
+    total = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
+    assert total is not None, "the note does not state the checkout's total"
+    assert int(total.group(1)) == shortcuts
