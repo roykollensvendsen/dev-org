@@ -215,6 +215,14 @@ def issue_of_body(body: str, touched: Iterable[str] = ()) -> Issue:
     return Issue(criteria, tuple(expected), tuple(touched))
 
 
+def advice(body: str, deliveries: Sequence[Delivery], reach: Mapping[str, int]) -> list[str]:
+    """The issue check's size lines for one body: the estimate and any warnings."""
+    facts = issue_of_body(body)
+    guess = estimate(facts, deliveries)
+    lines = [f"  size: estimated {guess[0]:.0f} minutes from {guess[1]} past issues"] if guess else []
+    return lines + [f"  size warning: {reason}" for reason in size_warnings(facts, deliveries, reach)]
+
+
 @dataclass(frozen=True)
 class Ending:
     """One ``delivery.ended`` record read from the trace."""
@@ -262,6 +270,7 @@ __all__ = [
     "Ending",
     "Figure",
     "Issue",
+    "advice",
     "endings_of",
     "estimate",
     "issue_of_body",
