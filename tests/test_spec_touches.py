@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import cli
+from dev_org import cli, service
 from dev_org.backlog import lookup
 from dev_org.core import spec_touches
 
@@ -185,3 +185,40 @@ def test_spec_check_with_no_backup_exits_1(board: Path, capsys: pytest.CaptureFi
 def test_spec_check_with_no_requirement_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["spec-check"]) == 2
     assert "no requirement given" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------
+# The acceptance criteria, each pinned through the running command (issue #4440)
+# --------------------------------------------------------------------------
+
+
+def test_criterion_1_names_each_covering_epic_and_open_issue(
+    board: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_trace(service.CONFIG_DIR, [{"event_type": "loop.picked", "task_id": "t-GH-13"}])
+    assert cli.main(["spec-check", "--touches", "R3"]) == 0
+    out = capsys.readouterr().out
+    assert "  epics:" in out and "#10 A borrower takes and returns a tool" in out
+    assert "  issues:" in out and "#12 (not begun) Mark one tool as taken" in out
+
+
+def test_criterion_2_each_issue_names_how_far_it_stands(
+    board: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_trace(service.CONFIG_DIR, [{"event_type": "loop.picked", "task_id": "t-GH-13"}])
+    assert cli.main(["spec-check", "--touches", "R3", "--touches", "R4"]) == 0
+    out = capsys.readouterr().out
+    assert "#12 (not begun)" in out
+    assert "#13 (being worked on)" in out
+    assert "#14 (delivered)" in out
+
+
+def test_criterion_3_uncovered_is_named_and_the_board_is_unchanged(
+    board: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    backup_file = board / "state" / lookup.BACKUP_DIRNAME / "backlog-2026-12-25.json"
+    before = backup_file.read_bytes()
+    assert cli.main(["spec-check", "--touches", "R9"]) == 0
+    out = capsys.readouterr().out
+    assert "uncovered: no epic covers this requirement" in out
+    assert backup_file.read_bytes() == before  # the look-up changes nothing on the board
