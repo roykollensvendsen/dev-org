@@ -14,8 +14,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import engine_facts
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import places as places_cmd
 from dev_org.core import places_door
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
 from dev_org.machines_choice import rented_machines
 
 if TYPE_CHECKING:
@@ -25,6 +28,21 @@ if TYPE_CHECKING:
 REMOVED_ADAPTERS = ("dev_org.attempts.trajrl_machines", "dev_org.attempts.trajrl_place")
 #: The machines layer under every name it has had.
 MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
+#: The repository root, for the quality profile the commands are measured under.
+ROOT = Path(__file__).resolve().parent.parent
+#: The source tree, as ``dev-org quality --json`` measures it.
+SRC = ROOT / "src" / "dev_org"
+
+
+def _places_shortcuts() -> list[dict[str, object]]:
+    """The places command's shortcut lines, as the quality document counts them."""
+    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
+    for module in doc["modules"]:
+        if module["module"] == "commands.places":
+            return module.get("shortcut_lines") or []
+    msg = "the quality document has no commands.places module"
+    raise AssertionError(msg)
+
 
 #: A delivery on the rented place, whose machine's row names its issue.
 RENTED_ROW: dict[str, object] = {
@@ -67,6 +85,12 @@ def test_c2_the_two_shortcut_imports_are_gone() -> None:
     # the adapters used to answer are answered, just not imported.
     assert places_cmd.RENTED.name == rented_machines().name == "trajrl"
     assert list(places_cmd.RENTED.open_machines([RENTED_ROW], "trajrl")) == ["dev-org-1"]
+
+
+def test_c2_the_quality_count_of_the_places_shortcuts_is_zero() -> None:
+    """AC2: the quality document counts no shortcut from the places command now."""
+    lines = _places_shortcuts()
+    assert lines == [], f"the quality document still counts a places shortcut: {lines}"
 
 
 def test_c3_the_places_lines_are_the_same_through_the_door(
