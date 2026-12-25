@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.ssh_lanes import NodeLanes
-from dev_org.agents.ssh_node import SshNode
+from dev_org.agents.ssh.ssh_lanes import NodeLanes
+from dev_org.agents.ssh.ssh_node import SshNode
 from dev_org.commands import node_work, node_work_wiring
 
 if TYPE_CHECKING:
