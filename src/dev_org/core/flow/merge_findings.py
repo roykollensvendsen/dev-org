@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.stall.merge_side import MergeStall, merge_stalls
+from dev_org.core.flow.merge_stalls import MergeStall, merge_stalls
 
 if TYPE_CHECKING:
     from datetime import datetime

@@ -15,11 +15,12 @@ import pytest
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core import merge_pass as likeness_pass
+from dev_org.core.flow import merge_stalls
 from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.review_ask import mark_awaited
 from dev_org.core.quality import measure as quality
-from dev_org.core.stall import merge_side, watch
+from dev_org.core.stall import watch
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -218,7 +219,7 @@ EVIDENCE = [
 LESSON_UNTIL = datetime(2026, 12, 23, 11, 20, 17, tzinfo=UTC)
 
 
-def _replayed() -> tuple[list[str], list[merge_side.MergeStall]]:
+def _replayed() -> tuple[list[str], list[merge_stalls.MergeStall]]:
     """Run one real pass per evidence record; what was armed, and the stalls read from the messages."""
     armed: list[str] = []
     records = []
@@ -226,7 +227,7 @@ def _replayed() -> tuple[list[str], list[merge_side.MergeStall]]:
         arming, decision = _run()
         armed += arming.armed
         records.append({"event_type": "loop.merge", "occurred_at": at, "payload": {"pass": decision.reason}})
-    stalls = merge_side.merge_stalls(
+    stalls = merge_stalls.merge_stalls(
         records, until=LESSON_UNTIL, moment=lambda r: datetime.fromisoformat(str(r["occurred_at"]))
     )
     return armed, stalls

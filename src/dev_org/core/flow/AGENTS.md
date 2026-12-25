@@ -4,8 +4,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder measures how fast work merges, notices a fall, finds its cause in what dev-org
-recorded, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
+It measures how fast work merges, finds why it fell, and files a lesson (epic #1146); it never alters a PR.
 
 ## What is here
 
@@ -16,6 +15,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `ends.py`: reads one finished attempt out of a trace record, judging nothing.
 - `step_failures.py`: tells a failed dev-org step from an engine that stopped.
 - `model_calls.py`: finds the attempts that a failed model call ended.
+- `merge_stalls.py`: reads merge-side stalls, such as a conflict at the queue's head, from the merge pass's records.
 - `merge_findings.py`: turns the merge pass's stalls into findings with their age.
 - `merge_side_findings.py`: sorts findings into merge, supply and engine side (issue #4131).
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
