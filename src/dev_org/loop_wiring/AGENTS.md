@@ -23,7 +23,7 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `escalation.py`: whether dev-org is stuck, read from its own log, and that
   step's stored state and limits. When it is stuck, a repair session's start is
   written to the trace; no live session is wired yet.
-- `flow_watch.py`: the flow watch's rework relief, split-hold lift and stale quality history check.
+- `flow_watch.py`: the flow watch's rework relief, split-hold lift, the same-test hold, and the stale quality history check.
 - `flow_lesson.py`: the flow watch's lesson decision, filed on the board.
 - `groom_split.py`: the core's split steps, handed to the engine that proposes
   splits in an idle lane, and the flow watch's hold of a split that keeps failing.

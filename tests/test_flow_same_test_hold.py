@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -16,6 +18,10 @@ from dev_org.core.flow.same_test_hold import (
     same_test_holds,
 )
 from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.loop_wiring.flow_watch import same_test_watch
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 TEST = "tests/test_architecture.py::test_the_list_of_commands_importing_an_adapter_only_shrinks"
 
@@ -171,3 +177,40 @@ def test_a_failed_hold_emits_the_failure_and_holds_nothing() -> None:
 
     assert relief.step() == []
     assert emitted[0][0] == "backlog.groom_hold_failed"
+
+
+def _write_trace(path: Path, records: list[dict[str, object]]) -> None:
+    path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+
+
+class Board:
+    """A board double that records the label and comment written."""
+
+    def __init__(self) -> None:
+        self.labels: list[str] = []
+        self.comments: list[str] = []
+
+    def add_issue_label(self, _external_id: str, label: str) -> None:
+        self.labels.append(label)
+
+    def add_issue_comment(self, _external_id: str, body: str) -> None:
+        self.comments.append(body)
+
+
+def test_the_flow_watch_wiring_reads_the_trace_and_holds(tmp_path: Path) -> None:
+    """AC5: the wired watch reads a real trace file and holds one issue's test."""
+    trace = tmp_path / "follow.jsonl"
+    _write_trace(trace, fails("3377"))
+    board = Board()
+    events: list[tuple[str, dict[str, object]]] = []
+
+    watch = same_test_watch(trace, lambda: board, lambda kind, payload: events.append((kind, payload)))
+
+    assert watch.step() == ["3377"]
+    assert board.labels == [HOLD_LABEL]
+    assert TEST in board.comments[0]
+    [(kind, relief)] = events
+    assert kind == "flow.relieved"
+    check_relieved(relief)
+    assert relief["rule"] == RULE
+    assert relief["item"] == "3377"

@@ -69,6 +69,7 @@ from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
     ready_blocker_watch,
     rework_relief,
+    same_test_watch,
     split_lift_watch,
     stale_quality_watch,
 )
@@ -424,6 +425,7 @@ def _blockage_check(
     The watch reports a falling merge rate on the trace (t-GH-1147), and
     lanes standing idle against the ``lanes`` configured (issue #3629).
     Given the board's ``fetch``, it also holds a split that keeps failing (issue #3638),
+    holds an issue whose attempts keep failing one test (issue #4030),
     and lifts that hold once the issue is rewritten (issue #3688).
     """
     trace = service.CONFIG_DIR / "follow.jsonl"
@@ -431,6 +433,8 @@ def _blockage_check(
     if fetch is not None:
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
+        # An issue whose attempts keep failing one test is held (issue #4030).
+        check = flow_rate.watched(check, same_test_watch(trace, lambda: _groom_board(repo), on_event))
         # An idle spell's blocker that is a clean slice is labelled ready (issue #3889).
         check = flow_rate.watched(
             check, ready_blocker_watch(trace, fetch, lambda: _groom_board(repo), on_event)
