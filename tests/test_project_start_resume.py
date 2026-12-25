@@ -35,7 +35,8 @@ def state(tmp_path, monkeypatch) -> Path:
 
 
 @pytest.mark.usefixtures("state")
-def test_a_start_answer_is_kept_with_its_question_and_step():
+def test_a_start_answer_is_kept():
+    """Criterion 1: an answer is stored with its question and the step it belongs to."""
     project_start.new_start("shed", OUTLINE)
     project_start.save_answer("shed", OUTLINE[0][1], "A tiller worth 600 euros went missing")
 
@@ -49,6 +50,7 @@ def test_a_start_answer_is_kept_with_its_question_and_step():
 
 @pytest.mark.usefixtures("state")
 def test_a_resumed_start_asks_only_the_next_question():
+    """Criterion 2: a resumed start asks the next unanswered question, never an answered one."""
     project_start.new_start("shed", OUTLINE)
     project_start.save_answer("shed", OUTLINE[0][1], "A tiller worth 600 euros went missing")
 
@@ -77,6 +79,7 @@ def test_an_unknown_start_reads_as_empty():
 
 
 def test_the_folder_comes_from_forms_state_dir(state):
+    """Criterion 3: the start's folder comes from forms.state_dir() (GEN-R37)."""
     project_start.new_start("shed", OUTLINE[:1])
     project_start.save_answer("shed", OUTLINE[0][1], "yes")
 
