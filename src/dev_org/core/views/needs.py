@@ -424,6 +424,8 @@ def _held_by(records: Sequence[LogRecord], issue: int) -> int | None:
 #: The journal events that open and clear a stall (epic #1605, issue #2469).
 STALL_OPENS = "flow.stalled"
 STALL_CLEARS = "flow.unstalled"
+#: The merge pass passed over a stalled blocker, which takes the stalls behind it off the owner.
+STALL_RELIEVED = "flow.relieved"
 
 
 def _stall_key(record: Mapping[str, object]) -> tuple[str, str] | None:
@@ -481,14 +483,45 @@ def _note_stall(opened: dict[tuple[str, str], object], record: Mapping[str, obje
         opened[key] = record.get("occurred_at")
 
 
+def _blocked_by(record: Mapping[str, object]) -> str:
+    """The blocker a stall or relief record names, as text; empty when it names none."""
+    payload = record.get("payload")
+    if not isinstance(payload, dict):
+        return ""
+    return str(payload.get("blocked_by") or payload.get("blocker") or "")
+
+
+def _note_relief(
+    opened: dict[tuple[str, str], object], blockers: dict[tuple[str, str], str], record: Mapping[str, object]
+) -> None:
+    """Remember a stall's blocker; a ``flow.relieved`` clears each stall behind it (issue #4384).
+
+    Once the merge pass relieves a blocker, dev-org itself has acted on the stalls
+    behind it, so they no longer wait on the owner.
+    """
+    blocker = _blocked_by(record)
+    key = _stall_key(record)
+    if key is not None and key not in opened:
+        blockers.pop(key, None)
+    elif key is not None and blocker:
+        blockers.setdefault(key, blocker)
+    if record.get("event_type") != STALL_RELIEVED or not blocker:
+        return
+    for gone in [k for k, b in blockers.items() if b == blocker]:
+        opened.pop(gone, None)
+        blockers.pop(gone)
+
+
 def _read_trace(
     records: Iterable[Mapping[str, object]],
 ) -> tuple[dict[tuple[str, str], object], dict[str, object] | None]:
     """The open stalls and the open idle spell, in one pass over the records (issue #3826)."""
     opened: dict[tuple[str, str], object] = {}
+    blockers: dict[tuple[str, str], str] = {}
     spell: dict[str, object] | None = None
     for record in records:
         _note_stall(opened, record)
+        _note_relief(opened, blockers, record)
         spell = note_spell(spell, record)
     return opened, spell
 
