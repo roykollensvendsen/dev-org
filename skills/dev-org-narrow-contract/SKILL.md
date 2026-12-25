@@ -71,9 +71,10 @@ hands the object on to. Rules for the groups:
 
 - Each file from the table in section 1 is in exactly one group, so two lanes
   never edit the same file. Give each step its own new test file as well.
-- At most 8 expected files. Include `module.toml` and
-  `docs/design/module-map.md` when a module's `uses` line will change. The
-  map is generated, so let steps that change it run one after another.
+- At most 8 expected files. Include `module.toml` when a module's `uses`
+  line will change, but never `docs/design/module-map.md`: its printed list
+  is redrawn on main by the upkeep (issue #4315), so steps need not wait
+  for each other over it.
 - **Look for a duplicate before filing.** Read every open issue and pull
   request, and compare expected files, not titles. If one open issue already
   names the step's source files, do not file it. If the board cannot be read,
