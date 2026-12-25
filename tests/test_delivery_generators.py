@@ -1,4 +1,9 @@
-"""A delivery rewrites the generated blocks before its checks (issue #2164)."""
+"""A delivery rewrites the generated blocks before its checks (issue #2164).
+
+The module list and the layer diagram are drawn on main instead, and a
+delivery leaves them alone (issue #4315). The rewrite itself is still proved
+here by handing it those two scripts by name.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import quality_reading
 from dev_org.commands import check
-from dev_org.core.delivery.generators import GENERATED_SUBJECT, GENERATORS, rewrite_generated
+from dev_org.core.delivery.generators import DRAWN_ON_MAIN, GENERATED_SUBJECT, GENERATORS, rewrite_generated
 from dev_org.core.quality import diagram
 
 if TYPE_CHECKING:
@@ -45,19 +50,39 @@ def _project(tmp_path: pathlib.Path) -> pathlib.Path:
     return repo
 
 
-def test_a_changed_module_toml_ends_with_the_module_list_rewritten(tmp_path, monkeypatch):
+def _new_use(tmp_path: pathlib.Path) -> tuple[pathlib.Path, Callable[..., str]]:
+    """A project copy whose delivery module gains a use, committed with the module list left stale."""
     repo = _project(tmp_path)
-    monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
     toml = repo / "src/dev_org/core/delivery/module.toml"
     toml.write_text(
         toml.read_text().replace('"dev_org.state",\n]', '"dev_org.state",\n    "dev_org.gateway",\n]')
     )
     git = _git_in(repo)
     git("commit", "-qam", "feat: use the gateway")
+    return repo, git
+
+
+def test_a_delivery_that_adds_a_use_leaves_both_printed_pages_alone(tmp_path, monkeypatch):
+    """Criterion 1 of issue #4315: the delivery's rewrite step and its checks skip the drawn pages."""
+    repo, git = _new_use(tmp_path)
+    monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
+    head = git("rev-parse", "HEAD")
+
+    assert rewrite_generated(repo, git) == []
+    assert git("rev-parse", "HEAD") == head
+    drawn = {generator.script for generator in DRAWN_ON_MAIN}
+    assert drawn == {SCRIPT, DIAGRAM_SCRIPT}
+    assert not drawn & {generator.script for generator in GENERATORS}
+    assert not [gate for gate in check.GENERATOR_GATES if SCRIPT in gate or DIAGRAM_SCRIPT in gate]
+
+
+def test_a_changed_module_toml_ends_with_the_module_list_rewritten(tmp_path, monkeypatch):
+    repo, git = _new_use(tmp_path)
+    monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
     gate = [sys.executable, SCRIPT, "--check"]
     assert subprocess.run(gate, cwd=repo, capture_output=True, check=False).returncode
 
-    written = rewrite_generated(repo, git)
+    written = rewrite_generated(repo, git, DRAWN_ON_MAIN)
 
     assert written == ["docs/design/module-map.md"]
     assert git("log", "-1", "--format=%s").strip() == GENERATED_SUBJECT
@@ -71,7 +96,7 @@ def test_nothing_is_committed_when_the_blocks_are_current(tmp_path, monkeypatch)
     git = _git_in(repo)
     head = git("rev-parse", "HEAD")
 
-    assert rewrite_generated(repo, git) == []
+    assert rewrite_generated(repo, git, DRAWN_ON_MAIN) == []
     assert git("rev-parse", "HEAD") == head
 
 
@@ -81,12 +106,11 @@ def test_a_project_without_the_generator_is_left_alone(tmp_path):
     git = _git_in(repo)
     git("init", "-q")
 
-    assert rewrite_generated(repo, git) == []
+    assert rewrite_generated(repo, git, DRAWN_ON_MAIN) == []
 
 
 def test_dev_org_check_runs_every_generators_check():
     assert tuple(generator.check for generator in GENERATORS) == check.GENERATOR_GATES
-    assert f"uv run python {SCRIPT} --check" in check.GENERATOR_GATES
 
 
 def _diagram_project(tmp_path: pathlib.Path) -> tuple[pathlib.Path, Callable[..., str]]:
@@ -115,7 +139,7 @@ def _diagram_project(tmp_path: pathlib.Path) -> tuple[pathlib.Path, Callable[...
     return repo, git
 
 
-def test_a_delivery_that_changes_imports_commits_a_redrawn_diagram(tmp_path, monkeypatch):
+def test_the_diagram_rewrite_commits_a_redrawn_diagram(tmp_path, monkeypatch):
     repo, git = _diagram_project(tmp_path)
     monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
     (repo / "src" / "dev_org" / "use.py").write_text("from dev_org import base as use\n")
@@ -124,7 +148,8 @@ def test_a_delivery_that_changes_imports_commits_a_redrawn_diagram(tmp_path, mon
     gate = [sys.executable, DIAGRAM_SCRIPT, "--check"]
     assert subprocess.run(gate, cwd=repo, capture_output=True, check=False).returncode
 
-    written = rewrite_generated(repo, git)
+    assert rewrite_generated(repo, git) == [], "a delivery leaves the diagram to main (issue #4315)"
+    written = rewrite_generated(repo, git, DRAWN_ON_MAIN)
 
     assert "docs/architecture/layers-and-imports.md" in written
     assert git("log", "-1", "--format=%s").strip() == GENERATED_SUBJECT
@@ -140,7 +165,7 @@ def test_a_delivery_that_changes_no_import_gets_no_diagram_commit(tmp_path, monk
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "refactor: edit the value")
     changed = git("rev-parse", "HEAD")
 
-    written = rewrite_generated(repo, git)
+    written = rewrite_generated(repo, git, DRAWN_ON_MAIN)
 
     assert written == []
     assert git("rev-parse", "HEAD") == changed
@@ -157,21 +182,21 @@ def test_every_script_with_a_check_flag_is_a_generator():
     with_rewrite = {
         str(path.relative_to(ROOT)) for path in ROOT.glob("scripts/*.py") if _REWRITE_MODE in path.read_text()
     }
-    listed = {generator.script for generator in GENERATORS}
+    listed = {generator.script for generator in (*GENERATORS, *DRAWN_ON_MAIN)}
     assert DIAGRAM_SCRIPT in with_rewrite
     assert with_rewrite <= listed, f"add these to GENERATORS: {sorted(with_rewrite - listed)}"
 
 
-def test_the_layer_diagram_is_a_generator_and_runs_its_check():
-    scripts = {generator.script: generator for generator in GENERATORS}
+def test_the_layer_diagram_is_drawn_on_main_and_not_checked_in_a_delivery():
+    scripts = {generator.script: generator for generator in DRAWN_ON_MAIN}
     assert DIAGRAM_SCRIPT in scripts
     assert scripts[DIAGRAM_SCRIPT].check == f"uv run python {DIAGRAM_SCRIPT} --check"
-    assert scripts[DIAGRAM_SCRIPT].check in check.GENERATOR_GATES
+    assert scripts[DIAGRAM_SCRIPT].check not in check.GENERATOR_GATES
 
 
 def test_every_script_naming_its_rewrite_command_is_a_generator():
-    """A script that names its own rewrite is run by a delivery, or its page goes stale (issue #4220)."""
-    listed = {generator.script for generator in GENERATORS}
+    """A script that names its own rewrite is run by a delivery or by main, or its page goes stale (issue #4220)."""
+    listed = {generator.script for generator in (*GENERATORS, *DRAWN_ON_MAIN)}
     rewriters = {
         f"scripts/{path.name}"
         for path in (ROOT / "scripts").glob("*.py")
