@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service
+from dev_org import settings
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
 from dev_org.core.flow import hourly as flow_hourly
@@ -38,7 +38,7 @@ def _run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, marks: list[str], *, a
         for h in range(5)
     ]
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     args = Namespace(json=as_json, hourly=True, since="5h", bucket="1h", mark=marks, stages=False)
     assert flow_command.flow(args) == 0
 
