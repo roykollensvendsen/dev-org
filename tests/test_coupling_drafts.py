@@ -6,9 +6,11 @@ top two as issue #4203 and issue #4204, while two of six lanes stood idle.
 
 from __future__ import annotations
 
+import argparse
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import coupling_wiring, work
+from dev_org import board_wiring
+from dev_org.commands import coupling_wiring, issue_check, work
 from dev_org.commands import quality as quality_command
 from dev_org.core import coupling_drafts as drafts
 from dev_org.core.backlog_groom import issue_text_faults
@@ -96,6 +98,21 @@ def test_a_short_board_gets_one_draft_for_the_top_edge_that_passes_the_issue_che
             {"issue": "100", "from": "core.stall", "to": "core.ci_hold", "gain": 0.97},
         )
     ]
+
+
+def test_both_kinds_of_draft_pass_the_issue_check_command_once_filed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _source(tmp_path, [MOVE, SPLIT])
+    for _kind in ("move", "split"):
+        drafts.draft_coupling([], 1, source, lambda _k, _p: None, DAY)
+    board = [
+        BoardIssue(external_id=str(n), title=title, labels=frozenset(labels), body=body)
+        for n, (title, body, labels) in enumerate(_filed(source), 100)
+    ]
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda _repo: board)
+    verdicts = [issue_check.issue_check(argparse.Namespace(issue=issue.external_id)) for issue in board]
+    assert verdicts == [0, 0], capsys.readouterr().out
 
 
 def test_a_whole_module_crossing_the_edge_drafts_a_split_note(tmp_path: Path) -> None:
