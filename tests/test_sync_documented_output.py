@@ -119,7 +119,7 @@ def test_dev_org_check_fails_on_a_stale_page_and_names_the_rewrite(
         said = f"out of date: run `{sync_script.REWRITE}`\n" if stale else ""
         return subprocess.CompletedProcess(gate, int(stale), said, "")
 
-    monkeypatch.setattr(check.service, "_install_hooks", lambda: None)
+    monkeypatch.setattr(check.board_wiring, "install_hooks", lambda: None)
     monkeypatch.setattr(check.subprocess, "run", fake_run)
     with pytest.raises(CliError):
         check.check(argparse.Namespace())

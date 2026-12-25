@@ -23,7 +23,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import board_wiring, cli_shell
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
 from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice
 
@@ -73,7 +73,7 @@ def _require_one_mode() -> None:
 def _check_issue(number: str, repo: str, *, as_json: bool) -> int:
     """Report one issue on the board, or name it when it does not exist."""
     try:
-        issues = service._fetch_open_issues(repo)
+        issues = board_wiring.fetch_open_issues(repo)
     except DeliveryError as error:
         raise unreachable(
             "the board cannot be read",
@@ -140,7 +140,7 @@ def _read_body_file(path: str) -> str:
 def _check_all(repo: str, *, as_json: bool) -> int:
     """Sweep every open issue and list the grammar-broken ones machine-readably."""
     try:
-        issues = service._fetch_open_issues(repo)
+        issues = board_wiring.fetch_open_issues(repo)
     except DeliveryError as error:
         raise unreachable(
             "the board cannot be read",

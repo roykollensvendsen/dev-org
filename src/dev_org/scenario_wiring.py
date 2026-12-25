@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, service
+from dev_org import gh_auth, settings
 from dev_org.follow.trace import read_trace
 from dev_org.gateway.scenario.board import GhScenarioBoard
 from dev_org.gateway.scenario.watch import GhCaseWatch
@@ -76,4 +76,4 @@ def scenario_board(repo: str) -> ScenarioBoard:
 
 def case_watch(repo: str) -> CaseWatch:
     """The watch for ``repo``: ``gh`` reading as the GitHub App (issue #1679), and the hub's trace."""
-    return RigCaseWatch(GhCaseWatch(repo, gh_auth.run_gh), Path(service.CONFIG_DIR) / "follow.jsonl")
+    return RigCaseWatch(GhCaseWatch(repo, gh_auth.run_gh), Path(settings.CONFIG_DIR) / "follow.jsonl")

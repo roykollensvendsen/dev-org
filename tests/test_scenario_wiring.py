@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from tests.test_interfaces_import_no_adapter import adapter_imports
 
-from dev_org import scenario_wiring, service
+from dev_org import scenario_wiring, settings
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
@@ -137,7 +137,7 @@ def test_one_case_runs_through_the_wiring_with_stand_ins_for_both_adapters(
 
     monkeypatch.setattr(scenario_wiring, "GhScenarioBoard", board)
     monkeypatch.setattr(scenario_wiring, "GhCaseWatch", StandInWatch)
-    monkeypatch.setattr(service, "CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(settings, "CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("DEVORG_ENGINE_SCRIPT", "script.toml")
     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(run_cmd, "LOOP_FACTORY", IdleLoop)

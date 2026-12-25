@@ -11,7 +11,7 @@ import argparse
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dev_org import service
+from dev_org import board_wiring, settings
 from dev_org.commands import check, check_speed
 
 if TYPE_CHECKING:
@@ -30,8 +30,8 @@ def _run_check(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
         return subprocess.CompletedProcess(gate, 0, out, "")
 
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
-    monkeypatch.setattr(service, "_install_hooks", lambda: None)
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(board_wiring, "install_hooks", lambda: None)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert check.check(argparse.Namespace()) == 0
     return [gate for gate in gates if "uv run pytest" in gate]
