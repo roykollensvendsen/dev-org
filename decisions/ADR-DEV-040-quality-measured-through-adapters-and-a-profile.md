@@ -68,8 +68,19 @@ Quality is measured in three parts, and the views read only the middle one.
      books' ideal of 20 lines and 3 arguments. The ideal is shown as the
      target, in yellow.
    - Coupling counts imports up the layers, modules in an import cycle,
-     modules in the zone of pain, and imports into a clearly less stable
-     module (an instability gap of 0.25 or more).
+     painful modules, and imports into a clearly less stable module (an
+     instability gap of 0.25 or more).
+   - A painful module is in the zone of pain and also changes: five or
+     more commits on main in the counted days (issue #3652, 25 December
+     2026). Robert Martin, Clean Architecture ch. 14, defines the zone of
+     pain as "highly stable and concrete", and says such a module "cannot
+     be extended", so "it is difficult to change". He adds that a module
+     there that does not change, such as a string library, is harmless:
+     "it is only the volatile components that cause pain". So a module in
+     the zone that never changes adds nothing to the grade. The views still
+     list the whole zone, so a module can be watched before it starts to
+     change. Without a change history, as for a Rust project today, every
+     module in the zone counts, as before.
    - Responsibility counts extra jobs. Size is the share of lines in files
      over 800 lines. Coverage is lines and branches run by the tests.
    - Each grade runs from A to E, with cuts of 0, 2, 5 and 10 for counts and
