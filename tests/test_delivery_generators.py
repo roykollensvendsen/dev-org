@@ -8,6 +8,7 @@ here by handing it those two scripts by name.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import pathlib
 import shutil
 import subprocess
@@ -35,13 +36,34 @@ def _git_in(repo: pathlib.Path) -> Callable[..., str]:
     return git
 
 
-def _project(tmp_path: pathlib.Path) -> pathlib.Path:
-    """A small copy of this project: the script, the note and every module.toml."""
+def _module_map_sync(page: pathlib.Path, source: pathlib.Path) -> None:
+    """Bring ``page``'s module list up to date with ``source``'s module.toml files (issue #4447)."""
+    spec = importlib.util.spec_from_file_location("_sync_documented_output", ROOT / SCRIPT)
+    if spec is None or spec.loader is None:
+        raise FileNotFoundError(ROOT / SCRIPT)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    script.sync(page=page, source=source)
+
+
+def _project(tmp_path: pathlib.Path, source: pathlib.Path = ROOT) -> pathlib.Path:
+    """A small copy of this project: the script, the note and every module.toml.
+
+    The module list is drawn from the copy's own module.toml files, never from
+    the live checkout's page, so a page on main that lags an in-flight use
+    cannot turn the copy red (issue #4447).
+    """
     repo = tmp_path / "repo"
-    for path in [ROOT / SCRIPT, ROOT / "docs/design/module-map.md", *ROOT.glob("src/dev_org/**/module.toml")]:
-        target = repo / path.relative_to(ROOT)
+    files = [
+        source / SCRIPT,
+        source / "docs/design/module-map.md",
+        *source.glob("src/dev_org/**/module.toml"),
+    ]
+    for path in files:
+        target = repo / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(path, target)
+    _module_map_sync(repo / "docs/design/module-map.md", repo / "src" / "dev_org")
     git = _git_in(repo)
     git("init", "-q")
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "add", ".")
@@ -93,6 +115,23 @@ def test_a_changed_module_toml_ends_with_the_module_list_rewritten(tmp_path, mon
 
 def test_nothing_is_committed_when_the_blocks_are_current(tmp_path, monkeypatch):
     repo = _project(tmp_path)
+    monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
+    git = _git_in(repo)
+    head = git("rev-parse", "HEAD")
+
+    assert rewrite_generated(repo, git, DRAWN_ON_MAIN) == []
+    assert git("rev-parse", "HEAD") == head
+
+
+def test_a_copy_stays_current_when_its_source_page_lags_a_new_use(tmp_path, monkeypatch) -> None:
+    """A copy drawn from its own module.toml is not turned red by a stale page in its source (issue #4447).
+
+    The source is a checkout whose module list lags a new use, as main does
+    between a delivery and its upkeep redraw. The copy must still commit
+    nothing under the drawn-on-main generators.
+    """
+    live, _ = _new_use(tmp_path / "live")
+    repo = _project(tmp_path / "work", source=live)
     monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
     git = _git_in(repo)
     head = git("rev-parse", "HEAD")
