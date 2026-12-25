@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from dev_org.core.limits import Places
     from dev_org.core.loop_cycle import SplitCadence
 
+#: How old the last merge pass may grow before the upkeep runs one between its steps (issue #3977).
+MERGE_GAP_S = 180.0
+
 
 class TransitSteps:
     """The board loop's best-effort cycle steps, mixed into :class:`BoardLoop`.
@@ -52,6 +55,7 @@ class TransitSteps:
     _split_cadence: SplitCadence
     _split_step: BoundedStep
     _clock: Callable[[], float]
+    _last_merge: float | None
     split_bound_s: float = SPLIT_BOUND_S  # how long the split proposal may run (issue #3174)
 
     if TYPE_CHECKING:
@@ -88,6 +92,7 @@ class TransitSteps:
         """
         if self.merge_pass is None:
             return
+        self._last_merge = self._clock()
         try:
             result = self.merge_pass()
         except Exception as error:  # noqa: BLE001 - a failed merge pass must not stop the loop
@@ -176,6 +181,21 @@ class TransitSteps:
                 step()
             else:
                 self._timed_upkeep_step(name, step)
+                self._merge_between_steps(after=name)
+
+    def _merge_between_steps(self, after: str) -> None:
+        """Run an extra merge pass when the last one began three minutes ago or more (issue #3977).
+
+        The slow upkeep steps used to leave twelve to eighteen minutes
+        between merge passes while green pull requests waited. The extra
+        pass is journalled as ``loop.merge`` like the round's own one. A
+        run that has not merged yet waits for the round's own pass.
+        """
+        if self.merge_pass is None or after == "merge_pass" or self._last_merge is None:
+            return
+        if self._clock() - self._last_merge < MERGE_GAP_S:
+            return
+        self._timed_upkeep_step("merge_pass", self._run_merge_pass)
 
     def _timed_upkeep_step(self, name: str, step: Callable[[], object]) -> None:
         """Run one upkeep step between a start and an end event, so a gap names its cause (issue #3142)."""
