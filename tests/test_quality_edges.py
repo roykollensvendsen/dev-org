@@ -70,6 +70,7 @@ def test_each_edge_names_what_crosses_it_and_the_files_that_import_it() -> None:
     assert len(rows) == 2
     assert rows[0]["names"] == ["helper", "other"]
     assert rows[0]["files"] == ["c.py"]
+    assert rows[0]["to_files"] == ["d.py"]
     assert edges.edge_line(rows[0]) == "22.45  c -> d  helper, other"
 
 
@@ -101,6 +102,13 @@ def test_the_quality_command_prints_the_costliest_edges_of_a_checkout(
     lines = capsys.readouterr().out.splitlines()
     assert [line.split()[1:4] for line in lines] == [["c", "->", "d"], ["d", "->", "e"], ["b", "->", "c"]]
     assert lines[0].endswith("helper, other")
+
+
+def test_a_name_inside_a_folder_module_is_named_inside_the_file_that_holds_it() -> None:
+    paths = ["core/quality/__init__.py", "core/quality/propagation.py"]
+    assert edges.holder("core.quality.propagation.cost", paths) == "core/quality/propagation.py"
+    assert edges.holder("core.quality.CLEAN", paths) == "core/quality/__init__.py"
+    assert edges.holder("core.other.x", paths) is None
 
 
 def test_a_cycle_is_ranked_too() -> None:
