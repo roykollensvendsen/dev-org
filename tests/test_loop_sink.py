@@ -12,7 +12,8 @@ import json
 import pathlib
 from typing import get_protocol_members
 
-from dev_org import cli, settings
+from dev_org import cli, quality_reading, settings
+from dev_org.core import quality_door as quality
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
 from dev_org.sinks import records as sink_records
@@ -51,6 +52,15 @@ def test_no_file_of_the_sinks_names_the_whole_store() -> None:
             if isinstance(node, ast.ImportFrom):
                 assert "Store" not in [alias.name for alias in node.names], path.name
             assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
+
+
+def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
+    """``dev-org quality`` reads the sinks as the system does and lists none of them (issue #4198)."""
+    root = pathlib.Path(str(sink_records.__file__)).parents[1]
+    adapter = quality_reading.adapter_for(root.parents[1])
+    sinks = [path for path in adapter.files(root) if path.parent.name == "sinks"]
+    assert sinks, "the reader found no file of the sinks"
+    assert quality.whole_store([adapter.read(root, path) for path in sinks]) == []
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
