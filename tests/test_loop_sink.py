@@ -43,6 +43,26 @@ def test_the_durable_sink_needs_only_the_issue_attempt_and_event_stores() -> Non
     }
 
 
+def test_the_durable_sink_stores_the_event_the_trace_record_makes() -> None:
+    """Through the small contracts the stored event is the one a full store gets, field for field."""
+    kept, full = InMemoryStore(), InMemoryStore()
+    sink = sink_records.event_store_sink(_only_record_contracts(kept))  # type: ignore[arg-type]
+    record: dict[str, object] = {
+        "event_type": "attempt.preserved",
+        "task_id": "t-GH-8",
+        "attempt_id": "a-8",
+        "source": "runner",
+        "occurred_at": "2026-12-25T10:00:00+00:00",
+        "payload": {"branch": "t-GH-8"},
+    }
+
+    sink(record)
+    sink_records.event_store_sink(full)(record)
+
+    assert kept.all_events() == full.all_events()
+    assert [event.payload for event in kept.all_events()] == [{"branch": "t-GH-8"}]
+
+
 def test_no_file_of_the_sinks_names_the_whole_store() -> None:
     """The sinks take no ``Store``, by import, annotation or attribute (issue #4198)."""
     files = sorted(pathlib.Path(str(sink_records.__file__)).parent.glob("*.py"))
