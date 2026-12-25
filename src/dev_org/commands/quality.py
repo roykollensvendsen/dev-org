@@ -395,11 +395,16 @@ def _print_hotspots(args: argparse.Namespace) -> None:
         cli_shell.result(hotspot_line(i, row))
 
 
-def _print_edges(args: argparse.Namespace) -> None:
-    checkout = Path.cwd()
+def costly_edges_here(top: int, checkout: Path | None = None) -> list[dict[str, Any]]:
+    """The ``top`` costliest import edges of ``checkout``, the current folder when not given."""
+    checkout = checkout or Path.cwd()
     adapter = quality_reading.adapter_for(checkout)
     root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
-    rows = quality.costly_edges(root, int(args.edges), adapter=adapter, profile=profile)
+    return quality.costly_edges(root, top, adapter=adapter, profile=profile)
+
+
+def _print_edges(args: argparse.Namespace) -> None:
+    rows = costly_edges_here(int(args.edges))
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(rows, indent=2))
         return

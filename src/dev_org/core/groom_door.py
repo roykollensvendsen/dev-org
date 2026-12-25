@@ -10,7 +10,8 @@ watch, so this door takes it from the flow door (issue #3917).
 
 The work command's idle groom step also takes two names here (issue #3939):
 the hold on proposals that keep failing, and the filing of guide trims.
-It also closes the newer issues that repeat an older one (issue #4083).
+It also closes the newer issues that repeat an older one (issue #4083),
+and drafts coupling issues from the costliest imports (issue #4205).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from dev_org.core.backlog_groom import (
     groomed_issue,
 )
 from dev_org.core.board import BoardIssue
+from dev_org.core.coupling_drafts import CouplingDrafter
 from dev_org.core.flow_door import LabelBoard, ReadyMarks
 from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.guide_trim import file_guide_trims
@@ -33,6 +35,7 @@ __all__ = [
     "HUMAN_LABEL",
     "READY_LABEL",
     "BoardIssue",
+    "CouplingDrafter",
     "FailedProposals",
     "GroomNeed",
     "LabelBoard",
