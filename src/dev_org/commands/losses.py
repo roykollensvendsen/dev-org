@@ -41,7 +41,7 @@ def summed(trace: Path, now: datetime | None = None) -> flow_losses.Losses:
 
 
 def losses(args: argparse.Namespace) -> int:
-    """Print the sum, or its JSON with ``--json``."""
+    """What stopped work over the last 14 days, by cause; ``--json`` prints the sum as JSON."""
     found = summed(service.CONFIG_DIR / _TRACE, getattr(args, "now", None))
     if getattr(args, "json", False):
         sys.stdout.write(json.dumps(found.as_dict(), ensure_ascii=False) + "\n")
