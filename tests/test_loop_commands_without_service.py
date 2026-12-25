@@ -1,0 +1,74 @@
+"""The loop and engine commands work without importing the whole service (issue #4107).
+
+Seven loop and engine commands, and the sessions command, imported the
+service only for names that live elsewhere. Each now takes them from their
+owner; the attempt parts sit in the look wiring, and the one-look start
+gets the live service from one small wiring module.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import pathlib
+from typing import TYPE_CHECKING
+
+from tests.test_seams import cet, issue_records, seam
+
+from dev_org import look_wiring, service
+from dev_org.commands import loop_once
+from dev_org.commands import start as start_command
+from dev_org.gateway.clock import CLOCK_ENV
+
+if TYPE_CHECKING:
+    import types
+
+    import pytest
+
+__all__ = ["seam"]
+
+_COMMANDS = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
+_FREED = ("model", "node", "stop", "start", "restart", "update", "scenario_run", "sessions")
+
+
+def _imported_names(path: pathlib.Path) -> set[str]:
+    """Every module and imported name a source file's import lines name."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom):
+            names.add(node.module or "")
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+    return names
+
+
+def test_the_freed_commands_no_longer_import_the_service() -> None:
+    """AC1: none of the freed commands names the service on an import line."""
+    still = [name for name in _FREED if "dev_org.service" in _imported_names(_COMMANDS / f"{name}.py")]
+    assert still == []
+
+
+def test_the_service_loses_seven_importers_net() -> None:
+    """AC2: eight commands drop the service and only the one-look wiring adds it: seven fewer."""
+    files = [*_FREED, "loop_once"]
+    importing = [name for name in files if "dev_org.service" in _imported_names(_COMMANDS / f"{name}.py")]
+    assert importing == ["loop_once"]
+    assert len(_FREED) - len(importing) == 7
+
+
+def test_the_attempt_parts_live_in_the_look_wiring() -> None:
+    """AC1: the look wiring builds the attempt parts; the service only re-exports them."""
+    assert look_wiring.ATTEMPT_PARTS.look is look_wiring.seamed_look
+    assert service.ATTEMPT_PARTS is look_wiring.ATTEMPT_PARTS
+    assert loop_once.once_seams() == (service, look_wiring.ATTEMPT_PARTS)
+
+
+def test_start_once_through_the_command_still_looks(
+    seam: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC1: ``dev-org start --once`` without the service import still picks and starts #11."""
+    monkeypatch.setenv(CLOCK_ENV, cet(9, 0, 5))
+    args = argparse.Namespace(once=True, dry_run=False, workspace=str(seam.repo))
+    assert start_command.start(args) == 0
+    assert [r["event_type"] for r in issue_records(seam)] == ["delivery.picked", "delivery.started"]
