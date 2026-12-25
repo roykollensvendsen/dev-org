@@ -29,6 +29,7 @@ from dev_org.core.merge.conflict_give_up import (
 )
 from dev_org.core.merge.conflict_release import release_if_blocking
 from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, ask_owner, hand_on_any
+from dev_org.core.merge.likeness_overdue import forget_likeness_waits, note_likeness_wait
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
 
@@ -113,6 +114,8 @@ class ArmEvery:
             shadow = self._take(pr, decision, walk)
             if shadow is not None:
                 return shadow
+        waiting_now = {pr.number for pr, _ in decisions if pr.likeness_wait}
+        forget_likeness_waits(self.state.likeness_waits, waiting_now, self._record)
         if not walk.armed:
             return self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
         return self._armed_answer(walk)
@@ -130,6 +133,8 @@ class ArmEvery:
             walk.gated_out(pr, decision)
             if decision.needs_review:
                 self._ask_review(pr, decision)
+            if pr.likeness_wait:
+                self._tend_likeness(pr, walk)
             return None
         status = self._merge_status(pr)
         if status is not None and status.stuck:
@@ -141,6 +146,17 @@ class ArmEvery:
             self._arm_one(pr, decision)
             walk.armed.append((pr, decision))
         return None
+
+    def _tend_likeness(self, pr: PullRequest, walk: _Walk) -> None:
+        """Hand back the conflict of a PR held for the likeness check, and time its wait (issue #3798).
+
+        The hold still stops the merge; it no longer hides a conflict. PR #3771
+        sat in conflict for 35 minutes because the pass skipped it.
+        """
+        note_likeness_wait(self.state.likeness_waits, pr, self._now(), self._record)
+        status = self._merge_status(pr)
+        if status is not None and "conflict" in status.stuck:
+            self._stuck(pr, status.stuck, walk.main_sha, walk.refused)  # already named as gated out
 
     def _ask_review(self, pr: PullRequest, decision: MergeDecision) -> None:
         """Tell the owner that ``pr`` waits for a review, unless it could not merge anyway (issue #2679)."""
