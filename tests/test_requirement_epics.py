@@ -6,6 +6,15 @@ stand-in board name two of them, and the check lists the third.
 
 from __future__ import annotations
 
+import ast
+import inspect
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org import cli, settings
+from dev_org.commands import project as command
+from dev_org.core import requirement_epics as check
 from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.requirement_epics import (
     epic_bodies,
@@ -13,6 +22,11 @@ from dev_org.core.requirement_epics import (
     uncovered,
     uncovered_requirements,
 )
+from dev_org.gateway.local import LocalBoard
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from types import ModuleType
 
 SPEC = """# ABC specification
 
@@ -82,3 +96,58 @@ def test_a_listing_without_labels_reads_the_issue_through_the_contract() -> None
     )
     assert epic_bodies(board) == ["ABC-R1"]
     assert board.read == ["7"]
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str, LocalBoard]:
+    """A made-up specification and a local board whose one epic names ABC-R1 and ABC-R3."""
+    spec = tmp_path / "spec.md"
+    spec.write_text(SPEC)
+    board = LocalBoard(tmp_path / "board")
+    board.save_issue(
+        "1", {"external_id": "1", "state": "open", "labels": ["type:epic"], "body": "ABC-R1 and ABC-R3"}
+    )
+
+    def no_github(name: str) -> str:
+        msg = f"the local board must not read {name}"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(settings, "read_key", no_github)
+    return str(spec), f"local:{tmp_path / 'board'}", board
+
+
+def test_the_command_exits_one_and_lists_the_uncovered_ids(
+    project: tuple[str, str, LocalBoard], capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec, repo, _board = project
+    code = cli.main(["project", "requirements", "--spec", spec, "--repo", repo])
+    assert code == 1
+    assert capsys.readouterr().out.splitlines() == ["ABC-R2"]
+
+
+def test_the_command_exits_zero_when_every_requirement_is_covered(
+    project: tuple[str, str, LocalBoard], capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec, repo, board = project
+    board.save_issue("2", {"external_id": "2", "state": "open", "labels": ["type:epic"], "body": "ABC-R2"})
+    code = cli.main(["project", "requirements", "--spec", spec, "--repo", repo])
+    assert code == 0
+    assert "every requirement belongs to an epic" in capsys.readouterr().out
+
+
+def _imported_modules(module: ModuleType) -> set[str]:
+    """Every module a source file names in an import statement."""
+    tree = ast.parse(inspect.getsource(module))
+    names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    return names | {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+
+
+def test_the_check_and_its_command_reach_the_epics_through_the_contract_only() -> None:
+    imported = _imported_modules(check) | _imported_modules(command)
+    assert "dev_org.core.adapter_contracts.board" in imported
+    assert not [name for name in imported if name.startswith("dev_org.gateway")]
+
+
+def test_the_command_without_a_specification_is_typed_wrongly(project: tuple[str, str, LocalBoard]) -> None:
+    _spec, repo, _board = project
+    assert cli.main(["project", "requirements", "--repo", repo]) == 2
