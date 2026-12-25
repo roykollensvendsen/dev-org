@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 1ebc3318d on 2026-12-25.
+Made from commit dbd440b39 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 42 of 224 package edges (159 module pairs break a rule).
+Rule-breaking edges: 43 of 224 package edges (161 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -124,24 +124,24 @@ flowchart BT
   n_api_rest -->|3| n_support_identity
   n_api_rest -->|1| n_support_issued_tokens
   n_commands_cli -->|1| n_commands_cli_shell
-  n_commands_cli -->|64| n_commands_commands
+  n_commands_cli -->|65| n_commands_commands
   n_commands_cli -->|3| n_commands_completion
   n_commands_cli -->|1| n_service_service
   n_commands_cli -->|1| n_support__version
-  n_commands_cli_shell -->|1| n_commands_cli_view
+  n_commands_cli_shell -.->|1| n_commands_cli_view
   n_commands_cli_shell -->|1| n_core_common_core
   n_commands_cli_shell -->|1| n_service_cli_errors
   n_commands_cli_view -->|14| n_support_text_fit
   n_commands_commands -.->|2| n_api_rest
-  n_commands_commands -->|79| n_commands_cli_shell
+  n_commands_commands -->|80| n_commands_cli_shell
   n_commands_commands -->|20| n_commands_cli_view
   n_commands_commands -->|1| n_commands_completion
   n_commands_commands -.->|1| n_commands_quality_refresh
-  n_commands_commands -.->|204| n_core_core
+  n_commands_commands -.->|205| n_core_core
   n_commands_commands -->|11| n_core_common_core
   n_commands_commands -->|1| n_policy_policy
   n_commands_commands -.->|18| n_service_attempts
-  n_commands_commands -->|13| n_service_board_wiring
+  n_commands_commands -->|14| n_service_board_wiring
   n_commands_commands -->|4| n_service_checkout_staleness
   n_commands_commands -->|16| n_service_cli_errors
   n_commands_commands -->|1| n_service_delivery_work_wiring
@@ -170,7 +170,7 @@ flowchart BT
   n_commands_commands -->|29| n_state_state
   n_commands_commands -->|2| n_support_git_run
   n_commands_commands -->|1| n_support_hub_init
-  n_commands_commands -->|10| n_support_hub_repo
+  n_commands_commands -->|11| n_support_hub_repo
   n_commands_commands -->|2| n_support_identity
   n_commands_commands -->|1| n_support_issued_tokens
   n_commands_commands -->|2| n_support_knowledge
@@ -335,5 +335,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,21,25,26,29,41,44,46,49,65,68,70,86,90,99,109,110,111,120,130,131,133,134,138,141,161,170,172,178,185,186,189,190,202,204,213,214,215,216,217 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,17,21,25,26,29,41,44,46,49,65,68,70,86,90,99,109,110,111,120,130,131,133,134,138,141,161,170,172,178,185,186,189,190,202,204,213,214,215,216,217 stroke:#d33,stroke-width:2px
 ```
