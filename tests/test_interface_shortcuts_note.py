@@ -103,9 +103,10 @@ def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> 
 
 def test_each_acceptance_criterion_is_pinned_on_this_checkout() -> None:
     """All three issue #4258 criteria hold on this checkout at once."""
-    shortcuts, found = _measured()
+    shortcuts, _found = _measured()
     total = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
-    assert total is not None and int(total.group(1)) == shortcuts  # criterion 3
+    assert total is not None  # criterion 3
+    assert int(total.group(1)) == shortcuts
     owned = _rows("The 61 shortcuts of 23 December, by area")
     assert all(
         row[5].startswith(("`", "stays")) and (row[5].startswith("stays") or _is_module(row[5].strip("`")))
