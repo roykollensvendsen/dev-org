@@ -2,7 +2,7 @@
 
 On 21 December the split proposal for issue #863 failed again and again,
 while four issues waited for the groomer to split them. The excerpt in
-``tests/fixtures/flow/stall_3534.jsonl`` keeps only what the flow watch reads:
+``tests/fixtures/flow_replay/stall_3534.jsonl`` keeps only what the flow watch reads:
 one pick pass a minute (each waiting issue's skip and the pass's end) and the
 three failed proposals recorded that night. The replay runs it on a fake
 clock, each record at the time it was written, through the idle watch and
@@ -29,7 +29,7 @@ from dev_org.core.stall.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
-FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3534.jsonl"
+FIXTURE = Path(__file__).parent / "fixtures" / "flow_replay" / "stall_3534.jsonl"
 #: The failures of issue #863 recorded on 21 December, kept apart for the split hold's own tests.
 RECORDED = Path(__file__).parent / "data" / "split_failures" / "3534_863_fails_21dec.jsonl"
 BLOCKER = "863"
