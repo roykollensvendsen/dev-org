@@ -7,6 +7,8 @@ from dev_org.core.backlog_groom import (
     GroomNeed,
     SplitProposalRefusedError,
     apply_standing,
+    check_issue_text,
+    coupling_draft,
     groomed_issue,
 )
 from dev_org.core.board import BoardIssue
@@ -118,3 +120,25 @@ def test_a_round_closes_at_most_three_and_again_nothing_more() -> None:
     _repeat_round(board, _recorder()[1])
     _repeat_round(board, _recorder()[1])
     assert [number for number, _ in board.closed] == ["3643", "3644", "3645"]
+
+
+def _edge(gain: float, importer: str = "core.stall") -> dict[str, object]:
+    return {"gain": gain, "importer": importer, "imported": "core.ci_hold", "names": ["label_names"]}
+
+
+def test_a_coupling_draft_names_the_top_edge_no_open_issue_names() -> None:
+    edges = [_edge(0.9), _edge(0.5, "follow")]
+    draft = coupling_draft(
+        edges, "Remove the import core.stall -> core.ci_hold", idle_lanes=2, drafted_today=0
+    )
+    assert draft is not None
+    title, body = draft
+    assert "follow -> core.ci_hold" in title
+    assert "0.5 points" in body
+    check_issue_text(title, body)
+
+
+def test_coupling_drafts_stop_at_two_a_day_and_under_a_fifth_of_a_point() -> None:
+    assert coupling_draft([_edge(0.9)], "", idle_lanes=1, drafted_today=2) is None
+    assert coupling_draft([_edge(0.19)], "", idle_lanes=1, drafted_today=0) is None
+    assert coupling_draft([_edge(0.9)], "", idle_lanes=0, drafted_today=0) is None
