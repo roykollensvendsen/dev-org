@@ -30,6 +30,11 @@ seen red, and the sweep asks for that first rerun itself.
 On 24 December PR #3616 stayed red and ready for 34 minutes (issue #3676).
 The sweep now remembers when it first saw each pull request red, looks again
 once that passes the limit, and turns one still red into a draft.
+
+On 25 December PR #4276 stayed red and ready for 55 minutes (issue #4390):
+twelve merges restarted the loop, each under 11 minutes apart, and every
+restart forgot when the PR turned red. That moment is now kept in the
+register, on the wall clock, so it survives a restart.
 """
 
 from __future__ import annotations
@@ -59,6 +64,8 @@ DRAFTED_EVENT = "ci.red_drafted"
 #: How long a pull request may stay red before the sweep drafts it, the flow diagnosis's own
 #: limit in ``core.flow.merge_stalls``; kept here because the stall package imports this module.
 RED_LIMIT_S = 30 * 60
+#: The word the kept first red moment carries once the sweep drafted the pull request.
+DRAFTED_MARK = "drafted"
 
 #: How often the sweep looks, in seconds, after its first look on start.
 EVERY_S = 3600.0
@@ -84,7 +91,8 @@ class RedPrSweep:
     emit: Callable[[str, dict[str, object]], None]
     register: WaitingDrafts = WAITING
     every_s: float = EVERY_S
-    clock: Callable[[], float] = time.monotonic
+    #: The wall clock, since the first red moment it reads is kept across restarts (issue #4390).
+    clock: Callable[[], float] = time.time
     #: Closes each red ``partial`` PR whose issue is ready, answering ``(issue, pr)`` (issue #1504).
     release: Callable[[], Iterable[tuple[str, str]]] | None = None
     #: Answers whether every failure of a red PR is also main's, given ``(issue, pr)`` (issue #1816);
@@ -155,7 +163,9 @@ class RedPrSweep:
 
         A PR no longer red is forgotten, so a later red head starts its own clock.
         """
-        self._red_since = {pr: self._red_since.get(pr, now) for pr in red}
+        for pr in set(self._red_since) - set(red):
+            self.register.note_red(_since_key(pr), "")
+        self._red_since = {pr: self._since(pr, now) for pr in red}
         self._drafted &= set(red)
         if self.draft is None:
             return
@@ -168,7 +178,29 @@ class RedPrSweep:
                 self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
                 continue
             self._drafted.add(pr)
+            self.register.note_red(_since_key(pr), f"{since} {DRAFTED_MARK}")
             self.emit(DRAFTED_EVENT, {"pr": pr, "red_s": int(now - since)})
+
+    def _since(self, pr: str, now: float) -> float:
+        """When ``pr`` was first seen red: this loop's memory first, then the register's."""
+        if pr in self._red_since:
+            return self._red_since[pr]
+        return self._kept_since(pr, now)
+
+    def _kept_since(self, pr: str, now: float) -> float:
+        """When ``pr`` was first seen red, as the register keeps it across a restart (issue #4390).
+
+        One not kept yet starts its clock now; one already drafted is not drafted again.
+        """
+        kept = self.register.red_note(_since_key(pr)).split()
+        try:
+            since = float(kept[0])
+        except IndexError, ValueError:
+            self.register.note_red(_since_key(pr), str(now))
+            return now
+        if DRAFTED_MARK in kept[1:]:
+            self._drafted.add(pr)
+        return since
 
     def _note(self, pr: str, *, asked: bool, otherwise: str) -> None:
         """Note what the merge pass says about a red PR; a hand-back stays noted unless a rerun was asked.
@@ -287,6 +319,11 @@ def noting(
         emit(event, payload)
 
     return _emit
+
+
+def _since_key(pr: str) -> str:
+    """The note that keeps when the sweep first saw a pull request red (issue #4390)."""
+    return f"{pr}@red_since"
 
 
 def _head_key(pr: str) -> str:
