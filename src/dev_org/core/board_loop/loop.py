@@ -64,7 +64,7 @@ from dev_org.core.board_loop.stopping import StopRequests
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
 from dev_org.core.checkout_status import CheckoutStatus
-from dev_org.core.limits import Places, grooms_after_pick, lanes_for
+from dev_org.core.limits import Places, grooms_after_pick
 from dev_org.core.loop_cycle import (
     CycleBackoff,
     fill_free_lanes,
@@ -606,7 +606,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             return 0
         started = fill_free_lanes(
             chosen,
-            free_lanes=lanes_for(places, self.max_concurrent) - len(self._threads),
+            free_lanes=self._free_lanes(places),  # one lane for a mend the load guard let pass (issue #4417)
             has_free_lane=self._can_fill_lane,
             start=self._start_picked,
             next_pick=lambda: self._next_pick(candidates),
