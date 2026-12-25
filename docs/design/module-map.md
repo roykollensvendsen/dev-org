@@ -853,15 +853,16 @@ Its options:
 ```console
 $ dev-org quality --help
 usage: dev-org quality [-h] [--json] [--hotspots] [--sublevels SUBLEVELS]
-                       [--record] [--history] [--module MODULE] [--backfill]
-                       [--days DAYS]
+                       [--edges EDGES] [--record] [--history]
+                       [--module MODULE] [--backfill] [--days DAYS]
 
 Code quality of this checkout: each module, each layer and the system, graded A to E.
 
 ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
 ranking, worst first; ``--sublevels LAYER`` prints the inner order of one
-layer, from the bottom up; ``--record`` appends this commit's record to the
-history once; ``--history`` prints the history.
+layer, from the bottom up; ``--edges N`` prints the N costliest import
+edges; ``--record`` appends this commit's record to the history once;
+``--history`` prints the history.
 
 options:
   -h, --help            show this help message and exit
@@ -870,6 +871,8 @@ options:
   --sublevels SUBLEVELS
                         print the sub-levels inside this layer, from the
                         bottom up
+  --edges EDGES         print this many import edges whose removal lowers
+                        coupling most
   --record              append this commit's record to the history, once
   --history             print the quality history as JSON
   --module MODULE       with --history: one line per kept record for this

@@ -149,7 +149,7 @@ def test_at_most_two_drafts_a_day(tmp_path: Path) -> None:
     assert len(_filed(source)) == 3
 
 
-def test_an_edge_under_a_fifth_of_a_point_is_never_drafted(tmp_path: Path) -> None:
+def test_an_edge_worth_less_than_a_fifth_of_a_point_is_never_drafted(tmp_path: Path) -> None:
     source, events = _source(tmp_path, [SMALL]), []
     assert drafts.draft_coupling([], 1, source, lambda k, p: events.append((k, p)), DAY) is None
     assert _filed(source) == []
