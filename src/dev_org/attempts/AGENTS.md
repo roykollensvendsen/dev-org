@@ -17,10 +17,10 @@ in place of the real ones (GEN-R44).
   (`run_delivery`), and the same run followed on screen (`--wait`).
 - `dispatch.py`: which node the engine runs on, this machine or a rented one
   over ssh, and the lease that keeps an issue to one delivery at a time.
+- `lease_takeover.py`: takes over a lease a dead delivery left behind.
 - `trajrl_place.py`: the rented TrajRL machine of `--place trajrl`, held
   against the owner's daily spending cap and the account's balance.
-- `trajrl_checks.py`: the same checks made for a dry run: it lists each with
-  its result, goes on past a refusal, and rents and reserves nothing.
+- `trajrl_checks.py`: a dry run's checks, each listed; rents and reserves nothing.
 - `trajrl_machines.py`: the trace rows of a machine rented and returned, the
   machines that run now, and giving back those of a process that died.
 - `sandbox_job.py`: `dev-org sandbox run`'s door: one guarded job, one room.
