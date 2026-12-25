@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 1c45a1ce0 on 2026-12-25.
+Made from commit 6721e6c52 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -151,7 +151,7 @@ flowchart BT
   n_commands_commands -->|1| n_service_hub_log
   n_commands_commands -->|3| n_service_look_wiring
   n_commands_commands -->|19| n_service_loop_control
-  n_commands_commands -.->|21| n_service_loop_wiring
+  n_commands_commands -.->|23| n_service_loop_wiring
   n_commands_commands -->|2| n_service_machines_choice
   n_commands_commands -.->|1| n_service_quality_backfill
   n_commands_commands -->|3| n_service_quality_reading
@@ -176,7 +176,7 @@ flowchart BT
   n_commands_quality_refresh -->|3| n_commands_commands
   n_commands_quality_refresh -.->|3| n_core_core
   n_commands_quality_refresh -->|1| n_state_state
-  n_core_core -.->|290| n_core_common_core
+  n_core_core -.->|295| n_core_common_core
   n_core_core -->|7| n_policy_policy
   n_core_core -->|44| n_state_state
   n_core_core -->|4| n_support_identity
@@ -247,8 +247,8 @@ flowchart BT
   n_service_loop_control -.->|1| n_service_workspace_wiring
   n_service_loop_control -->|4| n_state_state
   n_service_loop_wiring -->|3| n_agents_agents
-  n_service_loop_wiring -->|90| n_core_core
-  n_service_loop_wiring -->|12| n_core_common_core
+  n_service_loop_wiring -->|95| n_core_core
+  n_service_loop_wiring -->|14| n_core_common_core
   n_service_loop_wiring -->|18| n_gateway_gateway
   n_service_loop_wiring -->|2| n_service_follow
   n_service_loop_wiring -->|2| n_service_loop_control
@@ -256,7 +256,7 @@ flowchart BT
   n_service_loop_wiring -->|4| n_service_settings
   n_service_loop_wiring -->|4| n_service_sinks
   n_service_loop_wiring -->|1| n_service_workspace_wiring
-  n_service_loop_wiring -->|1| n_support_git_run
+  n_service_loop_wiring -->|2| n_support_git_run
   n_service_loop_wiring -->|1| n_support_hub_repo
   n_service_machines_choice -->|2| n_agents_agents
   n_service_machines_choice -->|5| n_machines_providers
