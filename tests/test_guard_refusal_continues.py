@@ -10,8 +10,11 @@ a second refusal in the same delivery still ends it.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import subprocess
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import TYPE_CHECKING, Self
 
 import pytest
@@ -22,6 +25,10 @@ from dev_org.agents.brief import EDITING_RULE, MECHANICAL_FAULTS_RULE
 from dev_org.agents.claude_code import ClaudeCodeAdapter
 from dev_org.agents.credential_guard import REFUSAL_REASON, RefusalCounter
 from dev_org.agents.protocol import EngineError
+from dev_org.agents.sandbox.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.core.flow.diagnosis import diagnose
+from dev_org.providers.sandbox_io import SandboxSpec
+from dev_org.providers.trajrl import PinnedProgram
 from dev_org.state.models import Attempt, Task
 
 if TYPE_CHECKING:
@@ -213,6 +220,57 @@ def test_the_brief_tells_the_engine_to_edit_with_its_tool() -> None:
     assert EDITING_RULE in ClaudeCodeAdapter().delivery_directive()
     assert "file-editing tool" in EDITING_RULE
     assert "must not be retried" in EDITING_RULE
+
+
+#: A ``trajrl`` that lists no machine and fails every other command, as on 25 December.
+_FAILING_TRAJRL = (
+    "#!/usr/bin/env python3\n"
+    "import sys\n"
+    "if sys.argv[1] == 'status':\n"
+    "    print('[]')\n"
+    "    sys.exit(0)\n"
+    'sys.exit("error: the TD\'s quote does not verify: unable to receive tcbInfo")\n'
+)
+
+
+def _failing_trajrl(tmp_path: pathlib.Path) -> TrajrlAdapter:
+    """An adapter over a pinned ``trajrl`` whose machine never starts."""
+    program = tmp_path / "trajrl-failing"
+    program.write_text(_FAILING_TRAJRL, encoding="utf-8")
+    program.chmod(0o755)
+    pinned = PinnedProgram(
+        path=program,
+        version="0.6.1",
+        sha256=hashlib.sha256(program.read_bytes()).hexdigest(),
+        sign_in_expires_at=datetime.now(UTC) + timedelta(days=30),
+        launch_policies=("rev17-generic-small",),
+    )
+    return TrajrlAdapter(TrajrlRun(program=pinned))
+
+
+def test_a_machine_that_will_not_start_is_no_guard_refusal(tmp_path: pathlib.Path) -> None:
+    """A sandbox that fails its check says "failed", so no guard lesson is filed (issue #4511)."""
+    spec = SandboxSpec(
+        image="trajrl-small", size="small", network="deny_all", lifetime_s=60, cap_usd=Decimal(1)
+    )
+    with pytest.raises(RuntimeError) as failure:
+        _failing_trajrl(tmp_path).create(spec=spec, idempotency_key="job-4511")
+    reason = f"the delivery ended without a completed PR: {failure.value}"
+    assert "refused" not in reason
+    assert "quote does not verify" in reason
+    start = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
+    records = [
+        {
+            "event_type": kind,
+            "task_id": "t-GH-3858",
+            "attempt_id": "a-1",
+            "occurred_at": at.isoformat(),
+            "payload": {"issue": "GH-3858", "step": "started", "reason": reason, "pr_opened": False},
+        }
+        for kind, at in (("session.started", start), ("delivery.ended", start + timedelta(minutes=5)))
+    ]
+    found = diagnose(records, since=start - timedelta(hours=1), until=start + timedelta(hours=1))
+    assert "guard-ended-delivery" not in {finding.kind for finding in found.findings}
 
 
 async def _decide(
