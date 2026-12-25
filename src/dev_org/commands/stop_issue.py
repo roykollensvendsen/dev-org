@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import cli_shell
-from dev_org.attempts.records import _duration_s, _save_attempts, _seam_state_dir, load_attempts
+from dev_org.attempt_records import duration_s, load_attempts, save_attempts, state_dir
 from dev_org.core.board_states import BoardWriteError
 from dev_org.core.log import FileLogStore, LogError, LogRecord, make_record
 
@@ -61,8 +61,8 @@ def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> in
     ended, and 1 with ``wrong_state`` when the issue has no running attempt.
     """
     del args
-    state_dir = _seam_state_dir()
-    attempts = load_attempts(state_dir)
+    place = state_dir()
+    attempts = load_attempts(place)
     key = str(number)
     entry = attempts.get(key)
     if entry is None or str(entry.get("phase") or "") in ("done", "stopped"):
@@ -72,9 +72,7 @@ def stop_issue(args: argparse.Namespace, *, number: int, seams: StopSeams) -> in
             why="an attempt that is running is what dev-org stop <issue> ends",
             next_step=f"dev-org show {number}",
         )
-    return end_attempt_stopped(
-        number=number, entry=entry, attempts=attempts, state_dir=state_dir, seams=seams
-    )
+    return end_attempt_stopped(number=number, entry=entry, attempts=attempts, state_dir=place, seams=seams)
 
 
 def deliver_restart_stopped(number: int) -> None:
@@ -86,14 +84,14 @@ def deliver_restart_stopped(number: int) -> None:
     without a stopped attempt is left as it is, so a real hub delivery on
     the hot path is never delayed by the check.
     """
-    state_dir = _seam_state_dir()
-    attempts = load_attempts(state_dir)
+    place = state_dir()
+    attempts = load_attempts(place)
     key = str(number)
     entry = attempts.get(key)
     if entry is None or str(entry.get("phase") or "") != "stopped":
         return
     del attempts[key]
-    _save_attempts(state_dir, attempts)
+    save_attempts(place, attempts)
 
 
 def _say(line: str) -> None:
@@ -118,7 +116,7 @@ def _stopped_record(number: int, entry: dict[str, Any], now: datetime) -> LogRec
         {
             "outcome": "stopped",
             "reason": "stopped_by_operator",
-            "duration_s": _duration_s(str(entry.get("started_at") or ""), now),
+            "duration_s": duration_s(str(entry.get("started_at") or ""), now),
             "kept": {"commits": int(entry.get("commits") or 0), "uncommitted_files": 0},
             "next": None,
             "used": {"engine_s": None, "tokens": None, "money": None},
@@ -150,7 +148,7 @@ def end_attempt_stopped(
     except (LogError, OSError, ValueError, TypeError) as error:  # the stop stands without its log line
         cli_shell.warning(f"dev-org stop: the log could not record the stop: {error}")
     entry["phase"] = "stopped"
-    _save_attempts(state_dir, attempts)
+    save_attempts(state_dir, attempts)
     _say(f"dev-org stop: #{number} stopped; the work stays on its branch")
     _say(f"  needs you: stopped by you at {now:%H:%M}")
     _say(f"  next: dev-org deliver {number}")
