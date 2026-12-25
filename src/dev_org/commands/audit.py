@@ -29,10 +29,11 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, gh_auth, service, workspace_wiring
+from dev_org import board_wiring, cli_shell, gh_auth, settings, workspace_wiring
 from dev_org.cli_shell import unreachable
 from dev_org.core import audit_door as audit_core
 from dev_org.follow import trace as follow_trace
+from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import argparse
@@ -146,8 +147,8 @@ def _trace_rows() -> list[audit_core.TraceRow]:
     time. An unreadable or absent trace yields no rows, never a fabricated
     answer.
     """
-    store = service.InMemoryStore()
-    follow_trace.load_trace(service.CONFIG_DIR / "follow.jsonl", store)
+    store = InMemoryStore()
+    follow_trace.load_trace(settings.CONFIG_DIR / "follow.jsonl", store)
     rows = audit_core.WorkView(store=store, now=datetime.now(UTC)).snapshot()
     result: list[audit_core.TraceRow] = []
     for record in rows:
@@ -185,7 +186,7 @@ class _GhAuditSource:
         self.repo = repo
 
     def open_issues(self) -> list[BoardIssue]:
-        return service._fetch_open_issues(self.repo)
+        return board_wiring.fetch_open_issues(self.repo)
 
     def open_holds(self) -> list[audit_core.OpenHold]:
         try:
@@ -197,7 +198,7 @@ class _GhAuditSource:
         seen_branches: set[str] = set()
         for pr in prs:
             branch = str(pr.get("branch") or "")
-            issue = service._branch_issue_number(branch)
+            issue = board_wiring.branch_issue_number(branch)
             if not issue:
                 continue
             seen_branches.add(branch)
@@ -207,7 +208,7 @@ class _GhAuditSource:
         for branch in branches:
             if branch in seen_branches or workspace_wiring.branch_has_pr(branch):
                 continue
-            issue = service._branch_issue_number(branch)
+            issue = board_wiring.branch_issue_number(branch)
             if issue:
                 holds.append(audit_core.OpenHold(pr="", branch=branch, issue=issue))
         return holds
@@ -274,7 +275,7 @@ class _LocalAuditSource:
         self.directory = directory
 
     def open_issues(self) -> list[BoardIssue]:
-        return service._fetch_local_issues(self.directory)
+        return board_wiring.fetch_local_issues(self.directory)
 
     def open_holds(self) -> list[audit_core.OpenHold]:
         # A local board has no pull requests or remote branches to hold files.

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import gh_auth, service
+from dev_org import gh_auth, settings
 from dev_org.cli import build_parser
 from dev_org.commands import scenario as scenario_cmd
 from dev_org.commands import scenario_run as run_cmd
@@ -87,7 +87,7 @@ def report(
     """Run a one-case scenario against a recorded issue: exit code, JSON row, text report."""
     ticks = iter(range(1000))
     monkeypatch.setenv("DEVORG_ENGINE_SCRIPT", "script.toml")
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(scenario_cmd, "BOARD_FACTORY", lambda _repo: OneIssueBoard())
     monkeypatch.setattr(run_cmd, "LOOP_FACTORY", IdleLoop)
     monkeypatch.setattr(run_cmd, "CLOCK", lambda: next(ticks))

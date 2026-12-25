@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service
+from dev_org import board_wiring, settings
 from dev_org.agents.quality_python import complexity
 from dev_org.cli_shell import CliError
 from dev_org.commands import check
@@ -40,8 +40,8 @@ def _stand_in(
         ran.append(gate)
         return subprocess.CompletedProcess(gate, answer(gate), "", "")
 
-    monkeypatch.setattr(service, "_install_hooks", lambda: None)
-    monkeypatch.setattr(service, "CONFIG_DIR", config)
+    monkeypatch.setattr(board_wiring, "install_hooks", lambda: None)
+    monkeypatch.setattr(settings, "CONFIG_DIR", config)
     monkeypatch.setattr(subprocess, "run", fake_run)
     return ran
 
