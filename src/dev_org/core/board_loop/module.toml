@@ -12,6 +12,7 @@ uses = [
     "dev_org.core.attempt_count",
     "dev_org.core.board",
     "dev_org.core.board_states",
+    "dev_org.core.branches",
     "dev_org.core.checkout_status",
     "dev_org.core.decision_hold",
     "dev_org.core.delivery_error",
