@@ -62,10 +62,10 @@ def test_measure_reports_unfinished_share_and_minutes_per_trait() -> None:
 def test_issue_check_warns_on_estimate_and_worst_trait() -> None:
     history = _history()
     reach = {"dev_org.core.big": 30}
-    lines = issue_size.size_advice(_body(3, ["src/dev_org/core/big/c.py"]), history, reach)
+    lines = size.advice(_body(3, ["src/dev_org/core/big/c.py"]), history, reach)
     assert lines[0] == "  size: estimated 30 minutes from 4 past issues"
     assert any("over 20" in line for line in lines)
     assert any("ended unfinished, against 0% of 4 without" in line for line in lines)
-    assert issue_size.size_advice(_body(1, ["src/dev_org/tui/x.py"]), history, reach) == [
+    assert size.advice(_body(1, ["src/dev_org/tui/x.py"]), history, reach) == [
         "  size: estimated 10 minutes from 4 past issues"
     ]
