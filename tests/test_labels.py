@@ -15,13 +15,17 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dev_org import cli
 from dev_org.core import pr_risk
 from dev_org.core.labels import LABELS, ensure, label_names, missing, priority_label, type_labels
-from dev_org.core.quality.measure import measure
+from dev_org.core.quality.measure import import_edges, measure, module_of
 from dev_org.core.quality.profile import load
 from dev_org.quality_reading import python_adapter
+
+if TYPE_CHECKING:
+    from dev_org.core.adapter_contracts.language import FileFacts
 
 ROOT = Path(__file__).parent.parent
 SPEC_PAGE = ROOT / "spec" / "surfaces" / "board-and-issues.md"
@@ -157,3 +161,31 @@ def test_a_change_to_the_merge_pass_no_longer_reaches_the_hold_on_red_ci():
     row = next(row for row in doc["modules"] if row["module"] == "core.ci_hold")
 
     assert row["reach"] <= 4
+
+
+def _modules_reached_from(start: str) -> set[str]:
+    """Every module ``start`` depends on through imports, read the way the quality measure reads them."""
+    profile = load(ROOT)
+    adapter = python_adapter()
+    src = ROOT / "src" / "dev_org"
+    read: dict[str, list[FileFacts]] = {}
+    for path in adapter.files(src):
+        read.setdefault(module_of(path.relative_to(src), profile), []).append(adapter.read(src, path))
+    edges = import_edges(read, profile)
+    seen: set[str] = set()
+    stack = [start]
+    while stack:
+        current = stack.pop()
+        for importer, imported in edges:
+            if importer == current and imported not in seen:
+                seen.add(imported)
+                stack.append(imported)
+    return seen
+
+
+def test_the_stall_watch_no_longer_depends_on_the_merge_risk():
+    """The stall watch uses the hold on red CI, and so no longer pulls in the merge risk (issue #4204)."""
+    reached = _modules_reached_from("core.stall")
+
+    assert "core.ci_hold" in reached
+    assert "core.pr_risk" not in reached
