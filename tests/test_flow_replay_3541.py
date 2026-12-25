@@ -67,9 +67,7 @@ def _first_idle() -> datetime:
 def _first_skip(key: str) -> datetime:
     """When the excerpt first showed the pick skipping the issue ``key``."""
     matches = (
-        r
-        for r in _records()
-        if r["event_type"] == "loop.skipped" and _payload(r)["external_id"] == key
+        r for r in _records() if r["event_type"] == "loop.skipped" and _payload(r)["external_id"] == key
     )
     return min(_at(r) for r in matches)
 
