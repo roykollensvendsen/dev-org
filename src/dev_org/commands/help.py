@@ -76,6 +76,12 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
         "exit": "0 the body follows (or none breaks with --all); 1 a body breaks it; 3 board unreadable",
         "see_also": ("dev-org ready-check", "dev-org show"),
     },
+    "issue-size": {
+        "purpose": "which issue traits made deliveries end unfinished in the last 14 days",
+        "examples": ("dev-org issue-size", "dev-org issue-size --json"),
+        "exit": "0 printed",
+        "see_also": ("dev-org issue-check",),
+    },
     "show": {
         "purpose": "one issue: state, attempts, pull request, checks",
         "examples": ("dev-org show 13",),
