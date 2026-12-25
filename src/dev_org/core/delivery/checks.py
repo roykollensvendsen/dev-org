@@ -22,8 +22,8 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.cargo_results import forget_cargo_output, keep_cargo_output
-from dev_org.core.checks_handback import NARROWED
-from dev_org.core.ci_handback import stop_after_merge
+from dev_org.core.checks_handback import NARROWED, failing_tests
+from dev_org.core.ci_handback import failed_tests_in, stop_after_merge
 from dev_org.core.delivery import check_tests, late_checks, local_tests
 from dev_org.core.delivery.check_env import checks_environment
 from dev_org.core.delivery.check_load import machine_load, step_times
@@ -33,6 +33,7 @@ from dev_org.core.delivery_error import MissingToolError
 from dev_org.core.junit_results import with_failed_cases
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
 from dev_org.core.processes import check_mark
+from dev_org.core.red_runs import MAIN_RED, known_red
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -368,12 +369,36 @@ class ChecksMixin:
         finally:
             if tmpdir is not None:
                 shutil.rmtree(tmpdir, ignore_errors=True)
-        return with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
-            {"branch": branch, "results": results, "ran_any": bool(results)}
-            | {"budget_s": self.verify_budget_s, "tests": list(tests)}
-            | ({NARROWED: list(only_tests)} if only_tests else {}),
-            self._active_dir(),
+        return self._with_main_red(
+            with_failed_cases(  # the JUnit file names what a count-only summary hides (issue #1175)
+                {"branch": branch, "results": results, "ran_any": bool(results)}
+                | {"budget_s": self.verify_budget_s, "tests": list(tests)}
+                | ({NARROWED: list(only_tests)} if only_tests else {}),
+                self._active_dir(),
+            )
         )
+
+    def _with_main_red(self, verification: dict[str, object]) -> dict[str, object]:
+        """The checks' result, marked when every failing test fails on main too (issue #4491).
+
+        Such a delivery is neither handed back nor counted as failed for
+        main's tests; any other failing test leaves the result unmarked.
+        """
+        failing = failing_tests(verification)
+        if not failing:
+            return verification
+        tests = known_red(failing, self._main_failures())
+        return verification | {MAIN_RED: list(tests)} if tests else verification
+
+    def _main_failures(self) -> list[str]:
+        """The tests main's latest run failed, read over the board's adapter; empty when unknown."""
+        read = getattr(getattr(self.gateway, "board", None), "main_failed_logs", None)
+        if read is None:
+            return []
+        try:
+            return failed_tests_in(read())
+        except RuntimeError, OSError, ValueError:  # an unread main is no word that main is red
+            return []
 
     def _stop_when_done(self, external_id: str, result: Mapping[str, object]) -> None:
         """End the delivery at a failed check whose issue is already done (issue #3004).
