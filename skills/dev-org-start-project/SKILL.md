@@ -24,7 +24,7 @@ money, privacy or scope alone. The reasons are in `docs/design/project-start.md`
 ## 1. Understand
 
 Ask **one question in each message**. Before you send, count the question
-marks; if there are two, cut one. Use the owner's own words, and no
+marks and the asks joined by "and"; if there are two, cut one. Use their words, no
 suggestions yet: a suggestion here becomes your idea and not theirs. Start
 with the first topic, then follow the answer: take up a thing, a number or a
 feeling they named before you change topic. Ask what one of each central thing
@@ -34,7 +34,7 @@ set them side by side in the owner's words and ask which holds; never choose.
 - [ ] The last time the problem really happened, from start to end
 - [ ] How it is done today, and what is wrong with that
 - [ ] Who uses it, how many, and who else is affected
-- [ ] The place: device, network, power, other systems
+- [ ] The place: device, network, power, other systems, and how many at most
 - [ ] What is different when it works
 - [ ] What would make it a waste
 - [ ] The deadline: the date it is needed, and why that date

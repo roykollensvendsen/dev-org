@@ -299,7 +299,80 @@ kinder than life.
     refill was not tried at all.
 
 The skill was changed for points 1 to 9, and tried again on a second project;
-that trial is the next section. The example above shows the plan after the faults were mended.
+that trial is the next section.
+
+## The second trial: the Tuesday dinner
+
+The mended skill was tried on 25 December 2026 (issue #4311). A session of a
+smaller model, not the interviewer's, made up a project and wrote 17 facts on
+a sheet before the interview. The interviewer, following the skill, never saw
+the sheet until the owner was told the trial was over. The project: Marit runs
+a weekly dinner in a church hall for lonely or poor neighbours, and the paper
+list no longer holds.
+
+It took 12 questions and one early draft in a single sitting. The owner said
+they needed to stop at question 12. The interviewer stopped there and saved
+the notes, the open topics and the next question.
+
+**What came out.** Of 17 facts, 14 came out in full, two in part, and one not
+at all.
+
+- The deadline came out at once when asked: 3 February, because a grant needs
+  a report, and without it the kitchen is lost. So did the money (0 kroner
+  now, at most 300 a month) and who takes over: nobody, which the owner had not
+  thought about. All three were missed or half asked in the first trial.
+- The central thing came out before the draft: one guest is a household, a
+  carer is not counted, and children are not counted at all.
+- The early draft brought five corrections in one answer. They covered the
+  closing time for signing up and that the cook counts plates, not households.
+  The report holds three monthly numbers only, and phone numbers make the
+  owner uneasy. The change of mind on the sheet came here.
+- A clash was set side by side: "children don't count when we plan the food"
+  against "the cook plans per plate". It was no clash, but it brought out a
+  rule nobody had named: a guest may take a second plate home for a neighbour.
+- The owner corrected an earlier answer by herself: not everyone signs up
+  alone, since half have no smartphone.
+- The last question, "what have I not asked about?", brought three facts: the
+  six cooks, two of whom cannot use apps, the law question, and what success
+  looks like.
+
+**What was missed.**
+
+- **The hall's oven takes about 40 plates at most.** No question asked about
+  limits of the place, and the owner never named it. The topic list now asks
+  "how many at most" under the place.
+- **Shopping and the cooks' rota** were part of the idea on the sheet. They came
+  up only at the end, and were never asked about.
+- **The change of mind went another way** than on the sheet. The owner was to
+  ask for full names, and change her mind on hearing it read back. The draft
+  guessed first names already, so she went straight to a nickname and a number.
+  The read-back that should catch a change of mind was not tested.
+
+**What went badly.**
+
+1. **Two asks under one question mark.** Question 2 was "who are the people
+   who sign up, and how do they sign up today?". Question 6 joined a date and
+   its reason the same way. Counting question marks did not catch either. The
+   skill now counts asks joined by "and" too. The topic for the deadline
+   itself invites a double question.
+2. **The topics were not worked in order.** Three topics were never asked:
+   what is different when it works, what would make it a waste, and what
+   people do when they forget or cheat. The final question rescued two of
+   them. The topics left over were named when the sitting stopped.
+3. **The legal question has still no good answer.** The owner raised it
+   herself and could not answer it. The skill's default was to keep no phone
+   numbers, which she accepted.
+4. **Stopping and carrying on was only half tested.** The notes were written
+   with the phase, the ticked topics and the next question, but no new session
+   carried on from them.
+5. **Only phases 1 and 2 were tried.** No specification was written, no fresh
+   reader looked for holes, and no first issue was built. The time for the
+   delivery did not allow it.
+6. **The trial was still kind.** The interviewer wrote the list of the kinds of
+   trap to hide, so it knew there would be a clash and a change of mind.
+
+The skill was changed for points 1 and the missed limit of the place. The
+other points need a longer trial, on a real project. The example above shows the plan after the faults were mended.
 
 ## What to build first
 
