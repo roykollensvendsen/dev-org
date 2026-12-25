@@ -107,6 +107,8 @@ _CLEAN_MEMBERS = {
         "board",
         # The board's file rules, moved out of the board (issue #2143).
         "board_files",
+        # The issues the open pull requests hold, moved out of the board (issue #4075).
+        "board_holds",
         "board_states",
         "lifecycle",
         "slice_parser",

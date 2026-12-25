@@ -17,7 +17,6 @@ does not use priority labels still works.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -30,12 +29,17 @@ from dev_org.core.board_files import (
     lane_files,
     overlap_partners,
 )
+from dev_org.core.board_holds import (
+    closed_by_body,
+    issues_held_by_open_prs,
+    issues_held_by_ready_prs,
+    pr_claims,
+)
 from dev_org.core.dependency_graph import DependencyGraph
 from dev_org.core.expert_room import full_expert_reasons
 from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
-    PARTIAL_LABEL,
     READY_LABEL,
     TYPE_EPIC_LABEL,
     priority_label,
@@ -55,7 +59,9 @@ if TYPE_CHECKING:
 # loop to pick. The name stands in dev_org.core.labels; the alias stays
 # here because callers already import it from the selector. The file rules
 # (expected files, lane files, overlap) live in dev_org.core.board_files and
-# are re-exported here for the same reason (issue #2143).
+# the hold rules (which pull requests hold which issues) live in
+# dev_org.core.board_holds; both are re-exported here for the same reason
+# (issue #2143, issue #4075).
 
 
 @dataclass(frozen=True)
@@ -125,82 +131,6 @@ def dependency_states(
         str(number): "open" if str(number) in open_numbers else closed.get(str(number), UNREADABLE)
         for number in parse_issue(body).depends_on
     }
-
-
-#: GitHub's closing keywords followed by a bare ``#N`` in the same
-#: repository: "Closes #12", "fixes: #12", "Resolved #12". A bare mention
-#: ("see #12", "Part of #12") does not match, so it never holds an issue.
-_CLOSING_REFERENCE = re.compile(
-    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)\b",
-    re.IGNORECASE,
-)
-
-
-def closed_by_body(body: str) -> frozenset[str]:
-    """The issue numbers a pull request body says it closes.
-
-    Reads the closing keywords GitHub itself honours, each followed by a
-    ``#N`` in the same repository. An issue merely mentioned is not counted.
-    """
-    return frozenset(_CLOSING_REFERENCE.findall(str(body or "")))
-
-
-def issues_held_by_open_prs(
-    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
-    *,
-    branch_issue: collections.abc.Callable[[str], str],
-) -> frozenset[str]:
-    """Every issue number some open pull request holds, whatever its branch.
-
-    An open pull request holds the issue its delivery branch names (read by
-    ``branch_issue``, which returns "" for a branch that names none) and every
-    issue its body says it closes. On
-    15 December the loop looked only for its own branch, missed a rescue that
-    closed the issue from another branch, and delivered it twice (issue #1011).
-    """
-    held: set[str] = set()
-    for pr in prs:
-        number = branch_issue(str(pr.get("headRefName") or ""))
-        if number and not _kept_for_retry(pr):
-            held.add(number)
-        held |= closed_by_body(str(pr.get("body") or ""))
-    return frozenset(held)
-
-
-def issues_held_by_ready_prs(
-    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
-    *,
-    branch_issue: collections.abc.Callable[[str], str],
-) -> frozenset[str]:
-    """Every issue an open, non-draft pull request holds by branch or body (issue #1116)."""
-    ready = [pr for pr in prs if not pr.get("isDraft")]
-    return issues_held_by_open_prs(ready, branch_issue=branch_issue)
-
-
-def pr_claims(
-    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
-    *,
-    branch_issue: collections.abc.Callable[[str], str],
-) -> tuple[frozenset[str], frozenset[str]]:
-    """The issues held by any open pull request, and those held by a ready one."""
-    listed = list(prs)
-    return (
-        issues_held_by_open_prs(listed, branch_issue=branch_issue),
-        issues_held_by_ready_prs(listed, branch_issue=branch_issue),
-    )
-
-
-def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
-    """Whether an open draft waits for its issue's retry rather than holding it.
-
-    A draft whose checks failed carries ``partial`` alone (no split or human
-    wait) and stays open so the next attempt continues it (issue #942): its
-    own issue stays pickable.
-    """
-    raw = pr.get("labels")
-    items = raw if isinstance(raw, list) else []
-    names = {str(item.get("name")) if isinstance(item, dict) else str(item) for item in items}
-    return bool(pr.get("isDraft")) and names == {PARTIAL_LABEL}
 
 
 def open_dependencies(issue: BoardIssue) -> frozenset[str]:

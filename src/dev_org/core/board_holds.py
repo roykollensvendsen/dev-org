@@ -1,0 +1,99 @@
+"""Which issues the open pull requests hold, and their ready drafts.
+
+Working out from the open pull requests which issues they hold (by the issue
+their branch names, and by the closing keywords their body carries) keeps one
+job apart from the board's selection (issue #4075): the board read and the
+retry rules both ask this, and the board keeps its size under the limit.
+``dev_org.core.board`` re-exports the four public names, so its callers do not
+change.
+
+The rules read a pull request as a plain mapping and take ``branch_issue`` as
+an argument, so this module imports neither the board nor the gateway and the
+modules form no import cycle.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING
+
+from dev_org.core.labels import PARTIAL_LABEL
+
+if TYPE_CHECKING:
+    import collections.abc
+
+
+#: GitHub's closing keywords followed by a bare ``#N`` in the same
+#: repository: "Closes #12", "fixes: #12", "Resolved #12". A bare mention
+#: ("see #12", "Part of #12") does not match, so it never holds an issue.
+_CLOSING_REFERENCE = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)\b",
+    re.IGNORECASE,
+)
+
+
+def closed_by_body(body: str) -> frozenset[str]:
+    """The issue numbers a pull request body says it closes.
+
+    Reads the closing keywords GitHub itself honours, each followed by a
+    ``#N`` in the same repository. An issue merely mentioned is not counted.
+    """
+    return frozenset(_CLOSING_REFERENCE.findall(str(body or "")))
+
+
+def issues_held_by_open_prs(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> frozenset[str]:
+    """Every issue number some open pull request holds, whatever its branch.
+
+    An open pull request holds the issue its delivery branch names (read by
+    ``branch_issue``, which returns "" for a branch that names none) and every
+    issue its body says it closes. On
+    15 December the loop looked only for its own branch, missed a rescue that
+    closed the issue from another branch, and delivered it twice (issue #1011).
+    """
+    held: set[str] = set()
+    for pr in prs:
+        number = branch_issue(str(pr.get("headRefName") or ""))
+        if number and not _kept_for_retry(pr):
+            held.add(number)
+        held |= closed_by_body(str(pr.get("body") or ""))
+    return frozenset(held)
+
+
+def issues_held_by_ready_prs(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> frozenset[str]:
+    """Every issue an open, non-draft pull request holds by branch or body (issue #1116)."""
+    ready = [pr for pr in prs if not pr.get("isDraft")]
+    return issues_held_by_open_prs(ready, branch_issue=branch_issue)
+
+
+def pr_claims(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> tuple[frozenset[str], frozenset[str]]:
+    """The issues held by any open pull request, and those held by a ready one."""
+    listed = list(prs)
+    return (
+        issues_held_by_open_prs(listed, branch_issue=branch_issue),
+        issues_held_by_ready_prs(listed, branch_issue=branch_issue),
+    )
+
+
+def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
+    """Whether an open draft waits for its issue's retry rather than holding it.
+
+    A draft whose checks failed carries ``partial`` alone (no split or human
+    wait) and stays open so the next attempt continues it (issue #942): its
+    own issue stays pickable.
+    """
+    raw = pr.get("labels")
+    items = raw if isinstance(raw, list) else []
+    names = {str(item.get("name")) if isinstance(item, dict) else str(item) for item in items}
+    return bool(pr.get("isDraft")) and names == {PARTIAL_LABEL}
