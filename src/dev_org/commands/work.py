@@ -67,6 +67,7 @@ from dev_org.loop_wiring import main_mend as loop_main_mend
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
+from dev_org.loop_wiring import stall_facts as loop_stall_facts
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
     ready_blocker_watch,
@@ -482,7 +483,7 @@ def _build_loop(
         # An issue whose draft waits on CI is not picked again (issue #1322).
         # An issue whose last failure waits for its diagnosis is not picked either (issue #2029).
         select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
-        on_event=flow_lessons.idle_lesson_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
+        on_event=loop_stall_facts.unexplained_idle_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
         reconcile=loop_merge_pass.reconcile_hook(args.repo, durable_store.open_store(read_only=True)),
         check_checkout=checkout_staleness.checkout_staleness,
