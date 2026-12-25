@@ -1,11 +1,13 @@
 """The generated blocks a delivery rewrites before its checks (issue #2164).
 
-Some pages carry a block printed by a script, and a check refuses the page
-when the block is out of date. Each such script has a rewrite mode. This
-file names them once: ``dev-org check`` runs each one's check, and a
-delivery runs each one's rewrite before its local checks and commits what
-changed as a commit of its own, so a moved module never fails on a stale
-print (issue #2129).
+Some pages carry a block printed by a script. A block a delivery must keep
+current is listed in ``GENERATORS``: ``dev-org check`` runs each one's check,
+and a delivery runs each one's rewrite before its local checks.
+
+The module list and the layer diagram are no longer among them (issue #4315).
+Every delivery that redrew them shared a file with every other, so they are
+listed in ``DRAWN_ON_MAIN`` instead: the loop's upkeep redraws them from main
+in one pull request, and a delivery never touches them.
 """
 
 from __future__ import annotations
@@ -49,11 +51,13 @@ class Generator:
         return f"{self.rewrite} --check"
 
 
-#: Every generator whose check has a rewrite mode. A new generated block is
-#: added here only; ``dev-org check`` and the delivery both read this list.
-#: The layer diagram stays after the module list, which is the first gate, so
-#: an ordering expectation in the documented-commands test keeps its place.
-GENERATORS: tuple[Generator, ...] = (
+#: The generators a delivery runs, and whose check ``dev-org check`` runs. A
+#: page printed from the code goes in ``DRAWN_ON_MAIN`` instead (issue #4315).
+GENERATORS: tuple[Generator, ...] = ()
+
+#: The pages printed from the code that only main's upkeep redraws
+#: (``scripts/layer_diagram.py --upkeep``), never a delivery (issue #4315).
+DRAWN_ON_MAIN: tuple[Generator, ...] = (
     Generator("scripts/sync_documented_output.py"),
     Generator("scripts/layer_diagram.py"),
 )
