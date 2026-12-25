@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -124,3 +124,25 @@ def test_criterion_three_a_circle_is_refused_and_names_each_task() -> None:
     with pytest.raises(BacklogCircleError, match="a -> b -> a") as refused:
         BacklogGraph.of([_task("a", "b"), _task("b", "a")])
     assert refused.value.circle == ("a", "b", "a")
+
+
+class _OnlyTheTaskList:
+    """A store that offers nothing but the list of every task."""
+
+    def all_backlog_tasks(self) -> list[BacklogTask]:
+        return [_task("t-2", "t-1"), _task("t-1")]
+
+
+def test_criterion_one_needs_nothing_but_the_task_list_from_the_store() -> None:
+    """Criterion 1: reading asks the store for its tasks and nothing more."""
+    graph = BacklogGraph.read(cast("BacklogStore", _OnlyTheTaskList()))
+    assert graph.order() == ("t-1", "t-2")
+    assert graph.waits_for("t-2") == ("t-1",)
+
+
+def test_criterion_three_a_circle_names_only_its_own_tasks_even_through_history() -> None:
+    """Criterion 3: a task that waits on the circle is left out, and history in it is still refused."""
+    tasks = [_task("t-0", "t-1"), _task("t-1", "t-2"), _task("t-2", "t-1", status="delivered"), _task("t-9")]
+    with pytest.raises(BacklogCircleError) as refused:
+        BacklogGraph.of(tasks)
+    assert refused.value.circle == ("t-1", "t-2", "t-1")
