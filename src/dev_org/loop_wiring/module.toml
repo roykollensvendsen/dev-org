@@ -19,6 +19,7 @@
 name = "dev_org.loop_wiring"
 uses = [
     "dev_org.agents:refill-engine@1",
+    "dev_org.backlog",
     "dev_org.core.backlog_groom",
     "dev_org.core.backlog_refill",
     "dev_org.core.board_loop",

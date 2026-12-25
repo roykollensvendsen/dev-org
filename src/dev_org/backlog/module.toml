@@ -9,7 +9,7 @@ name = "dev_org.backlog"
 uses = [
     "dev_org.state.forms",
 ]
-tests = ["tests/test_backlog_lookup.py"]
+tests = ["tests/test_backlog_lookup.py", "tests/test_backlog_tracker_push.py"]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.
 [maintainers]

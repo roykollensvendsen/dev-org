@@ -12,9 +12,8 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 ## What is here
 
 - `__init__.py`: the package's one-line description; it exports nothing.
-- `merge_pass.py`: the loop's event sink, the merge pass with the pull request
-  snapshots it reads, the blockage check, the step that flags issues too large
-  for one delivery, and the start-up clean-up.
+- `merge_pass.py`: the event sink, the merge pass with the pull requests it reads, the
+  blockage check, the step that flags issues too large, and the start-up clean-up.
 - `merge_step.py`: the loop's merge step and its two-minute timer: the red-PR
   sweep, the drafts' hand-on and the merge pass, around the work after each merge.
 - `merge_gateway.py`: the GitHub adapter and gateway for merges and lessons.
@@ -29,6 +28,7 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `main_mend.py`: the red main's fix-forward mend, started as a ready board issue.
 - `stopped_step.py`: the idle groomer's reader and writer for stopped issues.
 - `refill_step.py`: the idle lane's refill step on the engine and the GitHub board.
+- `task_push.py`: the GitHub adapter as the tracker for task changes, and the merge pass's retry of the ones GitHub does not show yet.
 - `tmux.py`: the `devorg` windows and their commands: tick, delivery start, `dev-org tmux`.
 
 ## The order they are used in one pass

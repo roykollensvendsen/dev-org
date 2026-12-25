@@ -660,6 +660,7 @@ dev_org.loop_control
   -> dev_org.workspace_wiring [module]
 dev_org.loop_wiring
   -> dev_org.agents [refill-engine@1]
+  -> dev_org.backlog [module]
   -> dev_org.core.backlog_groom [module]
   -> dev_org.core.backlog_refill [module]
   -> dev_org.core.board_loop [module]

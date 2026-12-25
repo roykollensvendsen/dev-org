@@ -32,7 +32,7 @@ from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
 from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github import GitHubAdapter
-from dev_org.loop_wiring import stall_facts
+from dev_org.loop_wiring import stall_facts, task_push
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -130,6 +130,7 @@ def loop_merge_pass(
         if adapter is None:
             return "merge skipped: the GitHub App id or key is missing"
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
+        push_task_changes(adapter, sink)  # a task change GitHub missed is tried again (issue #4397)
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         try:
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
@@ -256,6 +257,11 @@ def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
             }
         )
     return [ci_hold.hold(snapshot, adapter) for snapshot in spec_label.mark(snapshots, adapter)]
+
+
+def push_task_changes(adapter: GitHubAdapter, record: Callable[[str, dict[str, object]], None]) -> str:
+    """Try every task change the store holds and GitHub does not show yet (issue #4397)."""
+    return task_push.look(task_push.GitHubTracker(adapter), record)
 
 
 def merge_event_sink() -> Callable[[str, dict[str, object]], None]:
