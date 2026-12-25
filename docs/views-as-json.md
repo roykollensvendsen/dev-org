@@ -122,3 +122,23 @@ options:
 Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 4 not allowed, 5 not built yet.
 ```
+
+`dev-org losses` adds up what stopped work over the last 14 days, by cause:
+the stops, the hours the work stood still, the change since the 14 days
+before, and example messages. It reads the trace, so its numbers change by
+the hour, and the page shows its help instead. `--json` prints the same sum
+that the loop records once a day as `flow.losses`.
+
+```console
+$ dev-org losses --help
+usage: dev-org losses [-h] [--json]
+
+What stopped work over the last 14 days, by cause; ``--json`` prints the sum as JSON.
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the sum flow.losses records, as JSON
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
+```
