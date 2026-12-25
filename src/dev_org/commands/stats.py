@@ -12,7 +12,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, settings
 from dev_org.commands import stats_github
 from dev_org.settings import load_limits
 from dev_org.tui import stats_series
@@ -179,7 +179,7 @@ def read_stats_document(window: str, *, now: datetime | None = None) -> dict[str
     """The stats document of one window, read from the trace and GitHub, as ``--json`` prints it."""
     moment = now or datetime.now(UTC)
     since = window_start(moment, WINDOWS[window]) - LEAD_IN
-    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace = settings.CONFIG_DIR / "follow.jsonl"
     # The span before the window is read too, for the box's comparison (issue #2146).
     earliest = since - timedelta(hours=max(24, WINDOWS[window]))
     prs, runs = read_github(earliest, moment)
