@@ -22,10 +22,14 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
+
 import pytest
+import sync_help_copies as help_copies
 
 from dev_org.cli import COMMANDS
 
@@ -312,7 +316,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
                     f"{page} says this prints:\n{expected}\nit prints:\n{got}"
                 )
                 return
-            assert got == expected.strip(), f"{page} says this prints:\n{expected}\nit prints:\n{got}"
+            compare(page, command, expected, got)
         return
     r = _run(command)
     got = (r.stdout + r.stderr).strip()
@@ -440,11 +444,25 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             f"`audit` must name each consistency class or the lost board:\n{got}"
         )
         return
-    assert got == expected.strip(), _mismatch(page, command, expected, got)
+    compare(page, command, expected, got)
 
 
 #: The one command that rewrites a block the page copies from real output (issue #2129).
 REWRITES = {"dev-org modules": "uv run python scripts/sync_documented_output.py"}
+
+
+def compare(page: str, command: str, expected: str, got: str) -> None:
+    """Fail when the page's copy differs, except a help copy that main's upkeep rewrites (issue #4424).
+
+    Two pull requests that each change a command and its help copy are green
+    alone and red together, so the copy is not the delivery's to keep: the
+    test is skipped, naming the rewrite, and main redraws it.
+    """
+    if got == expected.strip():
+        return
+    if help_copies.is_help(command) and help_copies.rewritten_by_upkeep(page):
+        pytest.skip(f"the help copy of `{command}` in {page} lags its command; main rewrites it")
+    raise AssertionError(_mismatch(page, command, expected, got))
 
 
 def _mismatch(page: str, command: str, expected: str, got: str) -> str:
@@ -599,3 +617,22 @@ def test_follow_shows_the_log_page_and_never_the_durable_banner() -> None:
         assert "durable log (PostgreSQL)" not in out
         # The log page answers the empty store with its own empty line.
         assert "no events yet" in out or "no events for" in out
+
+
+_COPY = "usage: dev-org graph [-h]"
+_PRINTED = "usage: dev-org graph [-h] [--json]"
+
+
+def test_a_help_copy_that_lags_its_command_skips_and_does_not_fail_the_delivery() -> None:
+    """Criterion 2 of issue #4424: a stale help copy is main's to rewrite, so it never fails a delivery."""
+    with pytest.raises(pytest.skip.Exception, match="main rewrites it"):
+        compare("docs/views-as-json.md", "dev-org graph --help", _COPY, _PRINTED)
+    compare("docs/views-as-json.md", "dev-org graph --help", _PRINTED, _PRINTED)
+
+
+def test_any_other_copy_that_differs_still_fails() -> None:
+    """Only a help copy main rewrites is spared: other output, and the owner's pages, still fail."""
+    with pytest.raises(AssertionError, match="it prints"):
+        compare("docs/views-as-json.md", "dev-org graph", _COPY, _PRINTED)
+    with pytest.raises(AssertionError, match="it prints"):
+        compare("spec/surfaces/command-line.md", "dev-org say --help", _COPY, _PRINTED)
