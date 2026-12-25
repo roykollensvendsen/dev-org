@@ -30,6 +30,7 @@ from dev_org.core.board_files import (
     overlap_partners,
 )
 from dev_org.core.board_holds import (
+    INBOX_REASON,
     closed_by_body,
     issues_held_by_open_prs,
     issues_held_by_ready_prs,
@@ -90,6 +91,8 @@ class BoardIssue:
     #: Whether the body or labels changed after the attempt started
     #: (BOARD-R42). The attempt keeps the text it started with.
     edited_by_other: bool = False
+    #: Whether a stranger wrote it and the owner has not accepted it (issue #4453).
+    in_inbox: bool = False
     #: Expert file a criterion names -> its line count on main (issue #2525).
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
     #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
@@ -237,6 +240,11 @@ def _needs_human(issue: BoardIssue) -> str | None:
     return next((why for label, why in _HOLD_REASONS.items() if label in issue.labels), None)
 
 
+def _in_inbox(issue: BoardIssue) -> str | None:
+    """A stranger's issue is not a task until the owner accepts it (issue #4453)."""
+    return INBOX_REASON if issue.in_inbox else None
+
+
 def _needs_split(issue: BoardIssue) -> str | None:
     """A delivery that ran out of time waits for its split (BOARD-R9, BOARD-R28)."""
     return "it must be split before more work runs" if NEEDS_SPLIT_LABEL in issue.labels else None
@@ -285,7 +293,7 @@ def _overlap_reason(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssu
 
 _POLICY_LABELS = frozenset({"area:policy", "area:mandate", "policy", "mandate"})
 #: The gates that apply to every issue, reported before the readiness gates.
-_CATEGORICAL_GATES = (_changes_policy, _needs_human, _needs_split, _is_epic)
+_CATEGORICAL_GATES = (_in_inbox, _changes_policy, _needs_human, _needs_split, _is_epic)
 #: The trust gates that qualify ``ready``, then the work already under way.
 _TRUST_AND_WORK_GATES = (_ready_by_other, _edited_by_other, _has_open_pr, _has_branch)
 
@@ -497,6 +505,7 @@ def slice_reasons(
         return ["it is an epic, not a delivery"]
     parsed = read_slice(issue, issues)
     return [
+        *_failing((_in_inbox,), issue),
         *(fault.words for fault in parsed.faults),
         *_failing(_SLICE_LABEL_AND_EDIT_GATES, issue),
         *_dependency_reasons(parsed.depends_on, issue.dependencies),
