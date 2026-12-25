@@ -9,6 +9,7 @@ record without tokens or prices adds nothing, and the day is the Oslo day.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING
@@ -79,6 +80,66 @@ def read_events(path: pathlib.Path) -> list[dict[str, object]]:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
+    return _parse(lines)
+
+
+@dataclass
+class SpendTally:
+    """Today's OpenCode spend, read from only the trace lines added since the last look (issue #3996).
+
+    It keeps each attempt's cost for the day and which attempts ran on OpenCode,
+    so a later read folds in just the new whole lines. A new Oslo day or a
+    shorter file starts the count over from the top; ``full_reads`` counts those.
+    """
+
+    path: pathlib.Path
+    full_reads: int = 0
+    _day: str | None = None
+    _offset: int = 0
+    _opencode: set[object] = field(default_factory=set)
+    _cost: dict[object, Decimal] = field(default_factory=dict)
+
+    def spent(self, day: str) -> float:
+        """The dollars OpenCode deliveries spent on ``day`` (Oslo); 0 for an unreadable trace."""
+        try:
+            size = self.path.stat().st_size
+        except OSError:
+            return 0.0
+        if day != self._day or size < self._offset:
+            self._restart(day)
+        for event in self._new_events():
+            self._fold(event)
+        total = sum((cost for key, cost in self._cost.items() if key in self._opencode), Decimal(0))
+        return float(round(total, 4))
+
+    def _restart(self, day: str) -> None:
+        self._day, self._offset, self.full_reads = day, 0, self.full_reads + 1
+        self._opencode.clear()
+        self._cost.clear()
+
+    def _new_events(self) -> list[dict[str, object]]:
+        try:
+            with self.path.open("rb") as handle:
+                handle.seek(self._offset)
+                chunk = handle.read()
+        except OSError:
+            return []
+        whole = chunk[: chunk.rfind(b"\n") + 1]  # a half-written last line waits for the next read
+        self._offset += len(whole)
+        return _parse(whole.decode("utf-8", errors="replace").splitlines())
+
+    def _fold(self, event: Mapping[str, object]) -> None:
+        kind = event.get("event_type")
+        if kind == "session.started" and event.get("source") == "opencode":
+            self._opencode.add(event.get("attempt_id"))
+            return
+        payload = event.get("payload")
+        if kind == "session.usage" and isinstance(payload, dict) and _event_day(event) == self._day:
+            key = event.get("attempt_id")
+            self._cost[key] = self._cost.get(key, Decimal(0)) + usage_cost(payload)
+
+
+def _parse(lines: Iterable[str]) -> list[dict[str, object]]:
     events: list[dict[str, object]] = []
     for line in lines:
         try:
@@ -90,4 +151,4 @@ def read_events(path: pathlib.Path) -> list[dict[str, object]]:
     return events
 
 
-__all__ = ["OSLO", "opencode_spend", "oslo_day", "read_events", "usage_cost"]
+__all__ = ["OSLO", "SpendTally", "opencode_spend", "oslo_day", "read_events", "usage_cost"]
