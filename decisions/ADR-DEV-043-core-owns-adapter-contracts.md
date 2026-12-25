@@ -1,8 +1,10 @@
 # ADR-DEV-043: The core owns the contracts its adapters fulfil
 
 How it is enforced: `tests/test_core_owned_contracts.py` refuses a core import
-of an adapter layer that this record does not list. The import rule itself is
-changed in `tests/test_architecture.py` by the first move (issue #3325).
+of an adapter layer that this record does not list. With every move landed,
+`tests/test_architecture_adapter_imports.py` refuses any import of an adapter
+layer from the core or `service.py`, protocol modules included, and names the
+contract in `dev_org.core.adapter_contracts` to use instead (issue #4134).
 
 ## Status
 
@@ -91,8 +93,8 @@ the program, as described below.
 4. The step updates the module's `module.toml`, its contract page and the
    module map. The contract keeps its name and version, as nothing it promises
    has changed.
-5. `tests/test_architecture.py` loses the old module from the list the core
-   may import.
+5. The architecture test lost its list of modules the core may import once
+   the last move landed; it now refuses every adapter import (issue #4134).
 
 Point 3 is not a matter of taste. The moves were tried in a throwaway copy on
 2026-12-23. With the engine contract moved and the core's imports left behind,

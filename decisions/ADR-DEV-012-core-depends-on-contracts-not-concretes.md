@@ -1,7 +1,7 @@
 # ADR-DEV-012: The core depends on contracts, never on concrete adapters
 
 How it is enforced:
-`tests/test_architecture.py::test_core_imports_only_adapter_protocols_never_concretes`
+`tests/test_architecture_adapter_imports.py::test_the_core_and_the_service_import_no_adapter_layer`
 and `tests/test_architecture.py::test_the_module_graph_has_no_import_cycles`.
 
 ## Status
