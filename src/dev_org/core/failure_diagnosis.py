@@ -42,6 +42,9 @@ UNMERGEABLE = "diagnosis.pr_unmergeable"
 #: The trace event that records a filed issue the loop's ready check refuses (issue #2133).
 NOT_READY = "diagnosis.issue_not_ready"
 
+#: The trace event that records a diagnosis that left the fix to a delivery already under way (issue #4237).
+DEFERRED = "diagnosis.deferred"
+
 #: The branch a diagnosis pushes its fix to, so the merge pass takes it (issue #2084).
 BRANCH = "devorg/diagnosis-<issue>-<short cause>"
 
@@ -73,7 +76,7 @@ class DiagnosisEngine(Protocol):
 
 @dataclasses.dataclass(frozen=True)
 class Diagnosed:
-    """How one diagnosis ended: a fix (``pr``), an issue, or no result."""
+    """How one diagnosis ended: a fix (``pr``), an issue, a ``comment`` on a delivered issue, or none."""
 
     step: str
     subject: str
@@ -87,6 +90,35 @@ class Diagnosed:
 def passing(outcome: str) -> bool:
     """Whether an outcome is a known passing cause that needs no diagnosis."""
     return bool(PASSING.search(outcome))
+
+
+def issue_of(record: Mapping[str, object]) -> str:
+    """The bare number of the issue a failure record names; empty when it names none."""
+    raw = record.get("payload")
+    payload: Mapping[str, object] = raw if isinstance(raw, dict) else {}
+    issue = str(payload.get("issue") or "").removeprefix("GH-").removeprefix("#")
+    return issue if issue.isdigit() else ""
+
+
+def deferred_prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]], issue: str, holder: str) -> str:
+    """The instructions when issue ``issue`` already has a delivery: find the cause, comment it, open no PR.
+
+    On 25.12 a diagnosis and a delivery each added the same test for issue #4220;
+    each pull request was green alone and together they turned main red (issue #4237).
+    """
+    head = prompt(attempt, trace).split("\nThen end in exactly one way:")[0]
+    return "\n".join(
+        [
+            head,
+            f"Issue #{issue} is already being delivered by {holder}.",
+            "Do not open a pull request, do not push a branch, and do not file an issue.",
+            f"Instead comment the cause and its evidence on issue #{issue}, with `gh issue comment {issue}`,",
+            "so the delivery under way can take it.",
+            "",
+            "Finish with one line, and nothing after it:",
+            f'DIAGNOSIS: {{"result": "comment", "ref": "{issue}", "cause": "<one sentence>"}}',
+        ]
+    )
 
 
 def prompt(attempt: Attempt, trace: Sequence[Mapping[str, object]]) -> str:
@@ -160,7 +192,7 @@ def read_result(text: str) -> tuple[str, str, str]:
     if not isinstance(data, dict):
         return "none", "", ""
     result = str(data.get("result", "")).lower()
-    if result not in {"pr", "issue"}:
+    if result not in {"pr", "issue", "comment"}:
         result = "none"
     return result, str(data.get("ref", "")), str(data.get("cause", ""))
 
@@ -178,16 +210,20 @@ class FailureDiagnosis:
         on_event: Callable[[str, dict[str, object]], None],
         daily_limit: int = DAILY_LIMIT,
         readiness: Callable[[str], Sequence[str]] | None = None,
+        delivering: Callable[[str], str] | None = None,
     ) -> None:
         """Hold the engine the caller chose, the event sink and the daily limit.
 
         ``readiness`` gives the reasons an issue is not ready for the loop, by
         its number; the caller chooses how the board is read (ADR-DEV-012).
+        ``delivering`` names the open delivery pull request or live claim that
+        already holds an issue, by its number, and is empty when none does.
         """
         self.engine = engine
         self.on_event = on_event
         self.daily_limit = daily_limit
         self.readiness = readiness
+        self.delivering = delivering
         self._seen: set[tuple[str, str, str, str]] = set()
         self._per_day: dict[str, int] = {}
 
@@ -219,7 +255,7 @@ class FailureDiagnosis:
             return None
         self._seen.add(key)
         self._per_day[day] = self._per_day.get(day, 0) + 1
-        text = self.engine.diagnose(prompt(attempt, [*trace[-CONTEXT:], record]))
+        text = self.engine.diagnose(self._prompt(attempt, record, [*trace[-CONTEXT:], record]))
         result, ref, cause = read_result(text)
         diagnosed = Diagnosed(*key, result=result, ref=ref, cause=cause)
         self.on_event(DIAGNOSED, dataclasses.asdict(diagnosed))
@@ -230,6 +266,17 @@ class FailureDiagnosis:
         if result == "issue":
             self._check_ready(ref, attempt.step)
         return diagnosed
+
+    def _prompt(
+        self, attempt: Attempt, record: Mapping[str, object], trace: Sequence[Mapping[str, object]]
+    ) -> str:
+        """The session's prompt; one that opens no PR when the issue already has a delivery (issue #4237)."""
+        issue = issue_of(record)
+        holder = self.delivering(issue) if self.delivering is not None and issue else ""
+        if not holder:
+            return prompt(attempt, trace)
+        self.on_event(DEFERRED, {"issue": issue, "deferred_to": holder, "step": attempt.step})
+        return deferred_prompt(attempt, trace, issue, holder)
 
     def _check_ready(self, issue: str, step: str) -> None:
         """Journal a filed issue the loop would never pick, with the reasons (issue #2133)."""
@@ -252,7 +299,7 @@ class FailureDiagnosis:
         def sink(name: str, payload: dict[str, object]) -> None:
             forward(name, payload)
             record = {"event_type": name, "occurred_at": today(), "payload": payload}
-            if name not in {DIAGNOSED, CAPPED, UNMERGEABLE, NOT_READY}:
+            if name not in {DIAGNOSED, CAPPED, UNMERGEABLE, NOT_READY, DEFERRED}:
                 self.consider(record, trace)
             trace.append(record)
             del trace[:-CONTEXT]

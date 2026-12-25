@@ -17,8 +17,9 @@ import queue
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core import attempt_claim
 from dev_org.core.failure_diagnosis import FailureDiagnosis
 
 if TYPE_CHECKING:
@@ -75,16 +76,47 @@ class InOrder:
             self._jobs.get()()
 
 
+class DeliveryBoard(Protocol):
+    """What the deferral needs from the board host: an issue's open delivery pull request."""
+
+    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
+        """The open PR on a ``devorg/<n>-`` branch of the issue, or None."""
+        ...
+
+
+def delivery_holder(board: Callable[[], DeliveryBoard], claims: Path) -> Callable[[str], str]:
+    """Name what already delivers an issue: its live claim or its open delivery PR (issue #4237).
+
+    ``board`` opens the board host only when a claim does not already answer.
+    A board that cannot be read names nothing, so the diagnosis still runs.
+    """
+
+    def holder(issue: str) -> str:
+        claim = attempt_claim.live_holder(claims, f"GH-{issue}")
+        if claim is not None:
+            return f"the live claim of attempt {claim.attempt_id}"
+        try:
+            pr = board().open_pr_for_issue(f"GH-{issue}")
+        except OSError, RuntimeError, ValueError:
+            # An unreadable board must not cost the failure its diagnosis.
+            return ""
+        return f"PR #{pr.get('number')}" if pr else ""
+
+    return holder
+
+
 def diagnosis_for(
     on_event: Sink,
     engine: DiagnosisEngine,
     readiness: Callable[[str], Sequence[str]] | None = None,
+    delivering: Callable[[str], str] | None = None,
 ) -> FailureDiagnosis:
     """The policy with the engine the caller chose, journaling to the loop's sink.
 
     ``readiness`` gives the reasons an issue the session filed is not ready (issue #2133).
+    ``delivering`` names a delivery already under way on an issue, so the diagnosis opens no PR (issue #4237).
     """
-    return FailureDiagnosis(engine, on_event, readiness=readiness)
+    return FailureDiagnosis(engine, on_event, readiness=readiness, delivering=delivering)
 
 
 def diagnosing_sink(
