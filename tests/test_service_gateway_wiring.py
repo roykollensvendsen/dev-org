@@ -80,6 +80,40 @@ def test_no_test_patches_a_gateway_class_on_the_service() -> None:
     assert offenders == [], "patch board_wiring, not service, in: " + ", ".join(offenders)
 
 
+_GATEWAY_NAMES = frozenset(
+    {"GitHubAdapter", "GatewayService", "OperationJournal", "Clock", "_dependency_reads"}
+)
+
+
+def service_gateway_reads(source: str, name: str) -> list[str]:
+    """Every ``service.<gateway class>`` read in ``source``, as ``name:line: attribute``."""
+    return [
+        f"{name}:{node.lineno}: service.{node.attr}"
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Attribute)
+        and node.attr in _GATEWAY_NAMES
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "service"
+    ]
+
+
+def test_the_reader_names_a_gateway_class_read_off_the_service() -> None:
+    """A command that reads ``service.GatewayService`` is named with its line."""
+    source = "from dev_org import service\nx = service.GatewayService\ny = service.run\n"
+    assert service_gateway_reads(source, "merge.py") == ["merge.py:2: service.GatewayService"]
+
+
+def test_no_command_reads_a_gateway_class_off_the_service() -> None:
+    """The merge, flow-lessons and delivery commands take their adapters from the board wiring."""
+    src = SERVICE.parent
+    offenders = [
+        line
+        for path in sorted(src.rglob("*.py"))
+        for line in service_gateway_reads(path.read_text("utf-8"), path.relative_to(src).as_posix())
+    ]
+    assert offenders == [], "read these from board_wiring: " + ", ".join(offenders)
+
+
 def test_what_the_wiring_hands_the_service_fits_the_core_gateway_contract(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
