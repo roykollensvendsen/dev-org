@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from dev_org import cli, cli_errors, quality_reading
-from dev_org.agents.move_python import PythonMover, definition_offset
+from dev_org.agents.move.python import PythonMover, definition_offset
 from dev_org.agents.quality_rust import RustAdapter
 from dev_org.core.adapter_contracts.move import MISSING, NO_MOVER
 

@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents import move_python_typing
-from dev_org.agents.move_python import PythonMover
+from dev_org.agents.move.python import PythonMover
+from dev_org.agents.move.python_typing import restore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,7 +57,7 @@ def test_restore_adds_to_an_existing_guard_and_leaves_held_names() -> None:
         "if TYPE_CHECKING:\n    from json import JSONDecoder\n\n\nX = 1\n"
     )
     type_only = {"Path": "from pathlib import Path", "sep": "from os import sep"}
-    out = move_python_typing.restore(text, type_only, held={"sep"})
+    out = restore(text, type_only, held={"sep"})
     assert "from pkg.a import other\n" in out
     assert "    from json import JSONDecoder\n    from pathlib import Path\n" in out
     assert "from os import sep\n" in out
@@ -66,4 +66,4 @@ def test_restore_adds_to_an_existing_guard_and_leaves_held_names() -> None:
 
 def test_restore_leaves_a_file_without_type_only_names_alone() -> None:
     text = "import os\n"
-    assert move_python_typing.restore(text, {"Path": "from pathlib import Path"}, set()) == text
+    assert restore(text, {"Path": "from pathlib import Path"}, set()) == text

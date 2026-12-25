@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.move_python import PythonMover
+from dev_org.agents.move.python import PythonMover
 from dev_org.core.adapter_contracts.move import NO_MOVER
 
 if TYPE_CHECKING:
