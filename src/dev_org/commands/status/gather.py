@@ -19,15 +19,13 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from dev_org import cli_view, hub_repo, loop_control, service
 from dev_org.attempts import settle
-from dev_org.core import board as board_core
-from dev_org.core import loop_handover, status_door
-from dev_org.core.flow import rate as flow_rate
+from dev_org.core import status_door
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.status_door import BoardIssue
     from dev_org.state.models import Attempt, Event, Task
 
 _PACKAGE = "dev_org.commands.status"
@@ -374,7 +372,7 @@ _BY_STATUS: dict[str, Callable[[BoardIssue, Attempt, StatusRecords | None, datet
 
 def _gate_state(issue: BoardIssue) -> str:
     """``ready`` when the issue is clear to deliver, else ``waiting``."""
-    return "ready" if board_core.eligible(issue) is None else "waiting"
+    return "ready" if status_door.eligible(issue) is None else "waiting"
 
 
 def _place_completed(issue: BoardIssue, attempt: Attempt, now: datetime) -> tuple[str, str]:
@@ -509,7 +507,7 @@ def _order_blocks(blocks: dict[str, list[Entry]]) -> tuple[list[Entry], list[Ent
     blocks["checking"].sort(key=started_first)
     ready = [entry for entry in blocks["next"] if entry[2] == "ready"]
     waiting = [entry for entry in blocks["next"] if entry[2] != "ready"]
-    ready.sort(key=lambda entry: (board_core.priority_of(entry[0]), int(entry[0].external_id)))
+    ready.sort(key=lambda entry: (status_door.priority_of(entry[0]), int(entry[0].external_id)))
     blocks["needs_you"].sort(key=wait_key)
     blocks["today"].sort(key=lambda entry: int(entry[0].external_id))
     blocks["next"] = ready + waiting
@@ -574,15 +572,15 @@ class Overview:
 
     def loop_lines(self) -> list[str]:
         """One line per loop process this machine runs, read when drawn."""
-        return loop_handover.status_lines()
+        return status_door.loop_lines()
 
     def flow_lines(self) -> list[str]:
         """The FLOW row, read from the trace when drawn."""
-        return flow_rate.status_lines(_trace(), self.now)
+        return status_door.flow_lines(_trace(), self.now)
 
     def flow_document(self) -> dict[str, object]:
         """The FLOW figures of the document, read from the trace when drawn."""
-        return flow_rate.status_document(_trace(), self.now)
+        return status_door.flow_document(_trace(), self.now)
 
     def today_counts(self) -> tuple[int, int, int]:
         """How many deliveries merged, failed and ended partial today, each once.
