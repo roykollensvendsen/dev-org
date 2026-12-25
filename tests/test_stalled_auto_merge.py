@@ -149,7 +149,7 @@ def test_an_armed_pr_still_running_checks_is_left_to_wait() -> None:
         clock.at = START + timedelta(minutes=minutes)
         decision = _pass(service, github)
         assert decision.action == ("arm" if minutes == 0 else "wait")
-        assert "one PR at a time" in decision.reason
+        assert "PR #1214 is armed and waits for its checks" in decision.reason
         assert service.state.armed_pr == "1214"
 
     assert github.merged == []
@@ -171,6 +171,21 @@ def test_the_clock_starts_only_when_the_pr_turns_clean() -> None:
     assert _pass(service, github).action == "wait"
     clock.at = START + timedelta(minutes=15)
     assert _pass(service, github).action == "merge"
+
+
+def test_the_wait_message_names_the_pr_and_what_it_waits_for() -> None:
+    """Issue #4124: the wait names the PR and its checks or GitHub, never a serial queue."""
+    github = FakeGitHub([_pr("1214", armed=True)], {"1214": "blocked"})
+    clock = Clock()
+    service = _service(github, clock, [])
+
+    checks = _pass(service, github).reason
+    github.states["1214"] = "clean"
+    merging = _pass(service, github).reason
+
+    assert "PR #1214 is armed and waits for its checks" in checks
+    assert "PR #1214 is clean and waits for GitHub to merge it" in merging
+    assert "one PR at a time" not in checks + merging
 
 
 def test_the_next_pr_is_taken_once_the_stalled_one_is_merged() -> None:

@@ -1,16 +1,16 @@
 """Merge an armed PR directly when GitHub's auto-merge stalls (issue #1217).
 
-The merge pass arms GitHub auto-merge for one PR at a time and waits while
-that PR runs its checks. On 16.12 PR #1214 stood clean with every check
-passed, yet GitHub never merged it, and the green PRs behind it waited for
-ten minutes until a person merged it by hand. A clean, green PR has nothing
-left to wait for, so the hold on the queue is bounded here: once the armed
-PR has been clean for :data:`STALL_AFTER`, the pass merges it directly and
-writes ``merge.direct_after_stall``.
+Since issue #1376 the merge pass arms GitHub auto-merge for every PR that
+clears the gates in one pass, and GitHub merges each when its checks pass.
+On 16.12 PR #1214 stood clean with every check passed, yet GitHub never
+merged it until a person merged it by hand. A clean, green PR has nothing
+left to wait for, so the wait is bounded here: once an armed PR has been
+clean for :data:`STALL_AFTER`, the pass merges it directly and writes
+``merge.direct_after_stall``.
 
 This module knows only GitHub's merge state as a word and the gateway's
-optional ``merge_pr`` operation; the merge service owns the queue and its
-state, and asks a :class:`StallWatch` while it waits on an armed PR.
+optional ``merge_pr`` operation; the merge service owns the armed PRs and
+their state, and asks a :class:`StallWatch` about the PR it tracks.
 """
 
 from __future__ import annotations
@@ -65,16 +65,17 @@ class StallWatch:
         """Answer the pass for an armed PR that is neither stuck nor behind.
 
         Returns ``("merge", ...)`` when this call merged the PR directly,
-        and ``("wait", ...)`` while it is still running checks or merging.
+        and ``("wait", ...)`` while it waits for its checks or for GitHub
+        to merge it; the reason names the PR and which of the two it is.
         """
         if merge_state != CLEAN:
             self.clean_since.pop(pr, None)
-            return "wait", f"PR #{pr} is merging; one PR at a time"
+            return "wait", f"PR #{pr} is armed and waits for its checks"
         since = _parse(self.clean_since.get(pr)) or self.now
         self.clean_since[pr] = since.isoformat()
         waited = self.now - since
         if waited < STALL_AFTER:
-            return "wait", f"PR #{pr} is merging; one PR at a time"
+            return "wait", f"PR #{pr} is clean and waits for GitHub to merge it"
         merger = getattr(gateway, "merge_pr", None)
         if not callable(merger):
             return "wait", f"PR #{pr} is clean but still open; this gateway cannot merge it directly"
