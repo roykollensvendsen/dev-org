@@ -303,6 +303,27 @@ def test_each_december_stall_is_relieved_without_a_person(spec: _Spec, tmp_path:
     assert {kind for _, kind, payload in replay.events} <= WATCH_EVENTS
 
 
+#: The split hold hands issue #863 to a person, but its four waiting issues still wait, so the alarm returns.
+_HOLD_KEEPS_WAITING = pytest.mark.xfail(
+    strict=True,
+    reason="the split hold relieves issue #863 before the alarm, and the alarm still fires after it",
+)
+
+
+def _ending_specs() -> list[object]:
+    return [pytest.param(s, marks=_HOLD_KEEPS_WAITING) if s.issue == "3534" else s for s in _specs()]
+
+
+@pytest.mark.parametrize("spec", _ending_specs(), ids=lambda spec: spec.issue)
+def test_each_december_stall_ends_in_its_relief(spec: _Spec, tmp_path: Path) -> None:
+    """Acceptance 3: the relief follows the alarm, and no new alarm is raised after it."""
+    replay = _replay(spec, tmp_path)
+    kinds = [kind for _, kind, _ in replay.events]
+    relief = kinds.index("flow.relieved")
+    assert "flow.idle" in kinds[:relief]
+    assert "flow.idle" not in kinds[relief + 1 :]
+
+
 def _keys(value: object) -> set[str]:
     """Every field name in a fixture, except the sent-back map whose keys are issue numbers."""
     if isinstance(value, list):
