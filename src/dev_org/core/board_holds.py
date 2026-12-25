@@ -15,7 +15,7 @@ modules form no import cycle.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.labels import ACCEPTED_LABEL, PARTIAL_LABEL
 
@@ -42,6 +42,18 @@ def waits_in_inbox(author: str, labels: collections.abc.Iterable[str], *, owner:
     if not author or author == owner or author in DEVORG_LOGINS:
         return False
     return ACCEPTED_LABEL not in set(labels)
+
+
+class _InboxMark(Protocol):
+    """Any board issue: only its inbox mark is read."""
+
+    @property
+    def in_inbox(self) -> bool: ...
+
+
+def in_inbox(issue: _InboxMark) -> str | None:
+    """The selection's gate: a stranger's issue waits until the owner accepts it."""
+    return INBOX_REASON if issue.in_inbox else None
 
 
 #: GitHub's closing keywords followed by a bare ``#N`` in the same
