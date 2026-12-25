@@ -409,7 +409,7 @@ def test_the_draft_of_issue_3707_released_while_the_next_pass_read_github_is_not
     reason = stall_watch.watched_pass(
         snapshots, gateway, watching.run_once, lambda event, facts: records.append((event, facts)), live
     )
-    assert "one PR at a time" in reason  # the pass gave the trace's reason
+    assert "PR #3704 is armed and waits for its checks" in reason  # the pass waited on the armed PR
     assert gateway.released == []  # released once already, never again
     assert [facts for event, facts in records if event == "flow.stalled"] == []
 
