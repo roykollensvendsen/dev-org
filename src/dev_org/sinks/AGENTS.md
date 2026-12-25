@@ -14,6 +14,8 @@ An event lost here is work that no screen shows.
 - `records.py`: opens the log store (`log_store`), translates an event for it
   (`log_record_for`), and builds the writers: `delivery_event_sink` for all
   three places, `log_store_writer` and `durable_event_sink` for one each.
+  `event_store_sink` writes to any store offering only the issue, attempt and
+  event contracts (`EventRecordStore`).
 - `record_builders.py`: one small builder per event name, in the table
   `RECORD_BUILDERS`; each makes the log page's record of that event.
 - `loop_journal.py`: the records of a refused delivery, a delivery that ended
