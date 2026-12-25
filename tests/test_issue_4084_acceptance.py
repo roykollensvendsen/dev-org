@@ -159,3 +159,15 @@ def test_the_views_that_only_needed_the_folder_drop_the_service() -> None:
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     (service,) = [m for m in doc["modules"] if m["module"] == "service"]
     assert service["fan_in"] <= FAN_IN_BEFORE - len(FOLDER_ONLY_VIEWS)
+
+
+def test_service_keeps_the_settings_folder_as_an_alias() -> None:
+    """The service's folder is still the settings folder, so reading either is the same.
+
+    The whole refactor of issue #4084 lets the views read ``settings.CONFIG_DIR``
+    instead of the service's copy; that is safe only while the service's copy is
+    still an alias of the settings folder. Pinning the alias keeps the switch
+    equivalent to what the views read before (Acceptance 2) and gives a future
+    change that splits the two folders a failing test with the reason in its name.
+    """
+    assert service.CONFIG_DIR == settings.CONFIG_DIR
