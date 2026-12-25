@@ -71,9 +71,9 @@ def groom_free_lanes(
     """Groom one issue per free lane, not one a round (issue #3673).
 
     The first lane journals why it did not groom, as before; each further
-    lane takes the next need the round has not served yet.
+    lane takes the next need the round has not served yet. Lanes no need
+    took may then draft a coupling issue (issue #4205).
     """
-    _draft_coupling(candidates, propose, emit, lanes)
     first = groom_after_empty_look(candidates, propose, emit, lane_free=True)
     served = [] if first is None else [first]
     while propose is not None and served and len(served) < lanes:
@@ -82,6 +82,8 @@ def groom_free_lanes(
         if need is None:
             break
         served.append(need)
+    if len(served) < lanes:
+        _draft_coupling(candidates, propose, emit, lanes - len(served))
     return served
 
 

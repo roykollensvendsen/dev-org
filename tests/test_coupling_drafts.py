@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from dev_org.commands.issue_check import issue_check
-from dev_org.core import coupling_drafts
+from dev_org.core import coupling_drafts, idle_groom_round
 from dev_org.core.backlog_groom import issue_text_faults
 from dev_org.core.board import BoardIssue
 from dev_org.core.coupling_drafts import CouplingDrafter, DraftLedger
@@ -18,6 +18,8 @@ from dev_org.core.quality.edges import EdgeGain
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+
+    import pytest
 
 _TOP = EdgeGain(0.97, "core.board", "core.quality", ("grade",))
 _NEXT = EdgeGain(0.59, "commands.work", "core.flow_door", ("rate",))
@@ -100,3 +102,18 @@ def test_the_idle_groom_round_calls_the_coupling_step(tmp_path: Path) -> None:
     propose.coupling = _drafter(tmp_path, [_TOP], board)  # type: ignore[attr-defined]
     groom_free_lanes([], propose, _quiet, lanes=2)
     assert len(board.filed) == 1
+
+
+def test_a_lane_a_groom_need_took_drafts_no_coupling_issue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    board = _Board()
+
+    def propose(need: object) -> bool:
+        del need
+        return True
+
+    propose.coupling = _drafter(tmp_path, [_TOP], board)  # type: ignore[attr-defined]
+    monkeypatch.setattr(idle_groom_round, "groom_after_empty_look", lambda *_a, **_k: object())
+    assert len(groom_free_lanes([], propose, _quiet, lanes=1)) == 1
+    assert board.filed == []
