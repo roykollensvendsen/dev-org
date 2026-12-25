@@ -94,6 +94,31 @@ def _lane_count(value: int) -> bool:
     return not isinstance(value, bool) and value > 0
 
 
+#: The limits a ``[lane_rules.<engine>]`` table may set (issue #4472).
+LANE_LIMIT_KEYS = ("highest_priority", "max_expected_files")
+
+
+def lane_limits(rules: Mapping[str, object]) -> dict[str, dict[str, int]]:
+    """The ``[lane_rules]`` table's limits per engine: the most important priority, the most files.
+
+    A limit that is not a whole number of at least zero is left out, so
+    that engine keeps no such limit rather than a guessed one.
+    """
+    found = {engine: _limits(table) for engine, table in rules.items() if isinstance(table, dict)}
+    return {engine: limits for engine, limits in found.items() if limits}
+
+
+def _limits(table: Mapping[str, object]) -> dict[str, int]:
+    found = {key: _whole(table.get(key)) for key in LANE_LIMIT_KEYS}
+    return {key: value for key, value in found.items() if value is not None}
+
+
+def _whole(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
 def opencode_usd_per_day(opencode: Mapping[str, object]) -> float | None:
     """The ``[opencode]`` table's ``usd_per_day`` cap, or None when it names none (issue #2545)."""
     value = opencode.get("usd_per_day")

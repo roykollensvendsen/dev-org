@@ -3,13 +3,14 @@
 A command may not import an engine adapter's files (epic #3322). This door
 offers only what those commands use: the lane counts, the daily spend limit,
 today's spend with the day and trace events it is counted from, and the
-lookup of one engine. The work command also takes its configured engine, the
-ledger of engine attempts with its daily cap, the diagnosis engine and the
-groomer's proposer from here (issue #3571). The attempt runner takes the
-engine setting, the engine names, the build request with its default
-OpenCode adapter, and the engine's key environment from here, since the
-service no longer hands them in (issue #3732). The agents and the trace
-reader in follow own every answer; nothing is worked out here.
+lookup of one engine, and each engine's lane limits (issue #4472). The work
+command also takes its configured engine, the ledger of engine attempts with
+its daily cap, the diagnosis engine and the groomer's proposer from here
+(issue #3571). The attempt runner takes the engine setting, the engine
+names, the build request with its default OpenCode adapter, and the
+engine's key environment from here, since the service no longer hands them
+in (issue #3732). The agents and the trace reader in follow own every
+answer; nothing is worked out here.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from dev_org.agents.engine_settings import (
     engine_env,
     engine_setting,
     lane_counts,
+    lane_limits,
     opencode_usd_per_day,
     place_lane_counts,
     record_engine_attempt,
@@ -42,6 +44,7 @@ __all__ = [
     "engine_env",
     "engine_setting",
     "lane_counts",
+    "lane_limits",
     "lookup",
     "names",
     "opencode_adapter",

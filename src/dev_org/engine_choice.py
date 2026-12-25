@@ -96,6 +96,18 @@ def _read_engine_attempts(path: pathlib.Path) -> list[dict[str, object]]:
     return entries
 
 
+def unfinished_engines(ledger: pathlib.Path) -> dict[str, frozenset[str]]:
+    """Per issue, the engines whose own attempt at it ended unfinished (issue #4472).
+
+    A shared fault is not the engine's own, so it never counts here.
+    """
+    found: dict[str, set[str]] = {}
+    for entry in _read_engine_attempts(ledger):
+        if str(entry.get("outcome")) in _UNFINISHED_ENDINGS:
+            found.setdefault(str(entry.get("issue")), set()).add(str(entry.get("engine")))
+    return {issue: frozenset(engines) for issue, engines in found.items()}
+
+
 def attempt_ending(result: object) -> str:
     """The ledger's word for how a delivery ended, from what the runner returned.
 
