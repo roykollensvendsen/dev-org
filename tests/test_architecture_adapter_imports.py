@@ -13,6 +13,10 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
+
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 CORE = SRC / "core"
 CONTRACTS = "dev_org.core.adapter_contracts"
@@ -76,6 +80,17 @@ def test_the_core_and_the_service_import_no_adapter_layer() -> None:
     """Criterion 2: on this checkout no such import is left, protocol modules included."""
     offences = core_adapter_imports(CORE, SRC / "service.py")
     assert offences == [], "import the contract from core/adapter_contracts: " + ", ".join(offences)
+
+
+def test_the_quality_report_shows_no_core_import_of_an_adapter_layer() -> None:
+    """Criterion 2: the measure behind ``dev-org quality --json`` finds no core edge into an adapter layer."""
+    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(SRC.parents[1]))
+    adapters = {"agents", "gateway", "machines"}
+    core = [m for m in doc["modules"] if m["layer"] == "core"]
+    upward = [e for m in core for e in m["upward_lines"] if e["to_layer"] in adapters]
+    edges = [e for e in doc["layer_edges"] if e["from"] == "core" and e["to"] in adapters]
+    assert upward == [], upward
+    assert edges == [], edges
 
 
 def test_a_planted_core_import_of_the_engine_protocol_is_refused_by_name(tmp_path: pathlib.Path) -> None:
