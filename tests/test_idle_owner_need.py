@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from textual.widgets import DataTable
 
+from dev_org.follow.needs import idle_rows
 from dev_org.tui import command
 from dev_org.tui.top import DevOrgTop
 
@@ -55,6 +56,14 @@ def test_a_spell_a_rule_can_lift_or_that_was_relieved_shows_no_line() -> None:
     relieved = [*_owner_spell(), _excerpt()[4]]
     assert _idle_lines(liftable) == []
     assert _idle_lines(relieved) == []
+
+
+def test_the_follow_screen_and_the_terminal_view_agree_on_every_excerpt() -> None:
+    # Two readers decide whether a spell is the owner's; on the recorded trace they must agree.
+    cases = [_owner_spell(), [_excerpt()[3]], [*_owner_spell(), _excerpt()[4]]]
+    for records in cases:
+        follow = idle_rows(records, READ_AT, held=[], project="dev-org")
+        assert follow == _idle_lines(records)
 
 
 #: The keys pressed on the idle line: open it, close it, and the same again.
