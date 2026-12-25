@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from dev_org.commands.needs import idle_lines
 from dev_org.core.decision_hold import OWNER_DECISION
-from dev_org.core.flow.owner_blocker import owner_blocker
+from dev_org.core.flow.owner_blocker import PROTECTED_PR, owner_blocker
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IdleWatch
 from dev_org.core.views.needs import open_needs
@@ -34,10 +34,10 @@ def _pass(watch: IdleWatch, reasons: dict[str, str], at: datetime, lanes: int = 
     return [_record(event, payload, at) for event, payload in events]
 
 
-def _spell(no_relief: str | None) -> tuple[IdleWatch, list[dict[str, object]]]:
+def _spell(no_relief: str | None, held: dict[str, str] = HELD) -> tuple[IdleWatch, list[dict[str, object]]]:
     """The watch and the records it writes over two passes 20 minutes apart."""
     watch = IdleWatch(top_blocker=top_blocker, no_relief=lambda _top: no_relief, owner_blocker=owner_blocker)
-    records = _pass(watch, HELD, START) + _pass(watch, HELD, START + timedelta(minutes=20))
+    records = _pass(watch, held, START) + _pass(watch, held, START + timedelta(minutes=20))
     assert [record["event_type"] for record in records] == ["flow.idle"]
     return watch, records
 
@@ -66,3 +66,23 @@ def test_an_ended_spell_leaves_needs_you_on_the_next_refresh() -> None:
     records += _pass(watch, HELD, START + timedelta(minutes=40), lanes=0)
     assert [record["event_type"] for record in records] == ["flow.idle", "flow.idle_ended"]
     assert open_needs(records, START + timedelta(minutes=41))[1] == []
+
+
+def _waiting_on_pr(reason: str) -> dict[str, str]:
+    """Two waiting issues whose skip reasons both name pull request #3700."""
+    return {"GH-1": reason, "GH-2": reason}
+
+
+def test_a_spell_held_by_a_protected_pull_request_shows_in_needs_you() -> None:
+    held = _waiting_on_pr("waits on PR #3700, protected: it waits for the owner's hand")
+    _, records = _spell(None, held)
+    assert records[0]["payload"]["owner_blocker"] == PROTECTED_PR  # type: ignore[index]
+    _, spells = open_needs(records, START + timedelta(minutes=30))
+    assert spells == [{"blocker": "PR #3700", "count": 2, "age_minutes": 30}]
+    assert idle_lines(spells)[1] == "PR #3700  lanes idle: 2 issues wait on your decision, 30m"
+
+
+def test_a_spell_held_by_an_ordinary_pull_request_stays_out_of_needs_you() -> None:
+    _, records = _spell(None, _waiting_on_pr("waits on PR #3700, which is still checking"))
+    assert "owner_blocker" not in records[0]["payload"]  # type: ignore[operator]
+    assert open_needs(records, START + timedelta(minutes=30))[1] == []
