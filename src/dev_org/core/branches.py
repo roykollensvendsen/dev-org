@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING
 
 from dev_org.core.delivery_error import DeliveryError
@@ -70,6 +71,75 @@ def _json_map(text: str, side: str) -> dict[str, object]:
         msg = f"{side}'s side is not a JSON object"
         raise TypeError(msg)
     return loaded
+
+
+#: The one hand-written file whose neighbouring edits the conflict step resolves
+#: (t-GH-868, issue #4249): a folder guide. Two deliveries that change files
+#: listed next to each other in a guide each edit one line, and git counts those
+#: neighbouring edits as one conflict even when they touch different base lines.
+#: A guide's conflict is resolved by writing both sides' changes when they cover
+#: separate base lines; an overlapping base line still aborts. The rule that the
+#: conflict step never resolves hand-written files names this one exception.
+GUIDE_FILE_NAME = "AGENTS.md"
+
+
+def is_folder_guide(path: str) -> bool:
+    """Whether ``path`` is a folder guide (``**/AGENTS.md``) the conflict step resolves by line.
+
+    This is the one hand-written file whose neighbouring edits are resolved
+    (issue #4249); the conflict step names it as its only exception (t-GH-868).
+    """
+    return path == GUIDE_FILE_NAME or path.endswith("/" + GUIDE_FILE_NAME)
+
+
+def merge_guide_edits(main_text: str, branch_text: str, base_text: str) -> str | None:
+    """Merge two sides' edits to a folder guide that touch separate base lines.
+
+    Returns the text carrying both sides' changes when every base line one side
+    changed was left alone by the other (neighbouring edits are allowed);
+    ``None`` when a base line changed on both sides, so the conflict needs
+    judgement and the rebase must abort (t-GH-868). The newline the base ends
+    with is kept.
+    """
+    base = base_text.splitlines()
+    main_removed, main_ops = _guide_ops(base, main_text.splitlines())
+    branch_removed, branch_ops = _guide_ops(base, branch_text.splitlines())
+    if main_removed & branch_removed:
+        return None
+    merged = _apply_guide_ops(base, main_ops + branch_ops)
+    return "\n".join(merged) + ("\n" if base_text.endswith("\n") else "")
+
+
+def _guide_ops(base: list[str], side: list[str]) -> tuple[set[int], list[tuple[int, int, list[str]]]]:
+    """The base lines ``side`` changed and its edits, as (anchor, end, replacement) ops.
+
+    An op says ``side`` replaced base lines ``anchor..end`` (or inserted at
+    ``anchor`` when equal) with ``replacement``. ``SequenceMatcher`` lines up
+    the unchanged lines of each side, so an edit that moved nothing else keeps
+    its own base lines.
+    """
+    removed: set[int] = set()
+    ops: list[tuple[int, int, list[str]]] = []
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, base, side).get_opcodes():
+        if tag == "equal":
+            continue
+        removed.update(range(i1, i2))
+        ops.append((i1, i2, side[j1:j2]))
+    return removed, ops
+
+
+def _apply_guide_ops(base: list[str], ops: list[tuple[int, int, list[str]]]) -> list[str]:
+    """Write ``base`` with every edit applied, in base order, skipping replaced base lines."""
+    result: list[str] = []
+    cursor = 0
+    for anchor, end, replacement in sorted(ops, key=lambda op: (op[0], op[1])):
+        while cursor < anchor:
+            result.append(base[cursor])
+            cursor += 1
+        cursor = max(cursor, end)
+        result.extend(replacement)
+    result.extend(base[cursor:])
+    return result
 
 
 def is_delivery_branch(name: str) -> bool:
@@ -248,9 +318,11 @@ __all__ = [
     "branch_for_pick",
     "delivery_branch",
     "is_delivery_branch",
+    "is_folder_guide",
     "is_own_branch",
     "issue_number_from_branch",
     "issue_slug",
     "keep_tag",
+    "merge_guide_edits",
     "merge_json_maps",
 ]
