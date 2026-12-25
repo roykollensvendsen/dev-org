@@ -165,6 +165,19 @@ def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib
     assert "commands/ship.py:6 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
 
 
+def test_a_removed_type_checking_import_lowers_the_bar(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    """A type-only import that leaves main lowers the bar just as a runtime one does."""
+    _commit(repo, {"commands/ship.py": TYPED}, "main also holds a type-only core import")
+    _git(repo, "checkout", "-q", "-b", "untyped")
+    _commit(repo, {"commands/ship.py": ON_MAIN}, "the type-only import goes")
+    assert _rises(repo, tmp_path / "first") == []
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "merge", "-q", "--ff-only", "untyped")
+    _git(repo, "checkout", "-q", "-b", "typed-again")
+    _commit(repo, {"commands/ship.py": TYPED}, "the type-only import comes back")
+    assert _rises(repo, tmp_path / "second") == [("commands.ship", "core_imports", 1, 2)]
+
+
 def test_a_type_only_import_under_a_bare_guard_is_refused_with_its_door(
     repo: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
