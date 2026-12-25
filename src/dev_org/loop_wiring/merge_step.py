@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import settings
-from dev_org.core import ready_on_ci_round, stall_memory, stranded_drafts, waiting_conflicts
+from dev_org.core import merge_pass_clock, ready_on_ci_round, stall_memory, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import RERUN_HEADS, CiHandback, main_failures_from
 from dev_org.core.ci_rerun_skip import local_failures_on
@@ -81,8 +81,9 @@ def merge_step(
     )
     # Drafts waiting on CI turn ready on green before the merge step (issue #1264).
     # A red delivery PR is held for the CI hand-back on start and hourly (issue #1493).
+    # Each step kind's seconds go into the pass's merge.pass_timed record (issue #4404).
     return ready_on_ci_round.with_ready_on_ci(
-        after_merge(merge_pass, repo, on_event),
+        after_merge(merge_pass_clock.timed("arm", merge_pass), repo, on_event),
         lambda: pr_gateway(repo),
         on_event,
         # A red partial PR is closed so its ready issue is picked again (issue #1504).
@@ -90,13 +91,13 @@ def merge_step(
         # A waiting draft in conflict gets no CI, so it is handed on before the look (issue #2920).
         sweep=waiting_conflicts.handing_on(
             stranded_drafts.adopting(
-                loop_red_sweep(lambda: board(repo), on_event),
+                merge_pass_clock.timed("hand_back", loop_red_sweep(lambda: board(repo), on_event)),
                 lambda: pr_gateway(repo),
                 on_event,
             ),
             lambda: pr_gateway(repo),
             on_event,
-            conflict_step_on(lambda: board(repo), on_event),
+            merge_pass_clock.timed("conflict_repair", conflict_step_on(lambda: board(repo), on_event)),
         ),
     )
 
@@ -123,7 +124,7 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         from_main=red_from_main_on(board),
         update=branch_update_on(board),
         # The first rerun waits for no free lane (issue #3078).
-        rerun=first_rerun_on(board, on_event),
+        rerun=merge_pass_clock.timed("ci_rerun", first_rerun_on(board, on_event)),
         # A stall the watch opened for a red PR makes the sweep look at once (issue #2645),
         # and so does a PR it has just seen red, before that is a stall (issue #3078).
         stalls=lambda: [*stall_memory.open_stalls(datetime.now(UTC)), *stall_memory.seen_red()],

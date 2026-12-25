@@ -97,7 +97,10 @@ def test_the_parts_run_in_order_and_only_a_continuous_loop_gets_a_timer(ran: lis
     assert isinstance(timer, MergeTimer)
     assert timer.run_if_due()
     assert ran == _IN_ORDER
-    assert events == [("loop.merge", {"pass": "merged #1"})]
+    assert events[0] == ("loop.merge", {"pass": "merged #1"})
+    kind, timed = events[1]
+    assert kind == "merge.pass_timed"
+    assert set(cast("dict[str, float]", timed["steps"])) == {"hand_back", "arm"}  # the wired kinds report
 
 
 class _ConflictingDraft(ConflictReturnMixin):
