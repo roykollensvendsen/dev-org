@@ -729,6 +729,10 @@ UNWIRED_CORE: dict[str, str] = {
             "workspace_prune",
         ]
     },
+    **{
+        name: "the loop reads the stored backlog graph in a later step of epic #4283 (issue #4295)"
+        for name in ["dev_org.core.backlog_graph", "dev_org.core.backlog_graph.graph"]
+    },
 }
 
 
