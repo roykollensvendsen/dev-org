@@ -212,8 +212,13 @@ class RedPrSweep:
         at 23:38, but the stall was already seen, so nothing looked again, and
         the watch named it after 23 minutes (issue #3975). A rerun the sweep
         asked brings it back, so the PR is noted as failed again.
+
+        On 25 December the sweep reran PR #4212 at 12:47 UTC and the rerun failed
+        at 12:48, but the loop restarted at 12:52 and forgot the rerun it asked;
+        the watch named it at 13:09 (issue #4244). The register's note survives.
         """
-        if pr not in stalled and self._asked.pop(pr, None) is None:
+        asked = self._asked.pop(pr, None) is not None or self.register.red_note(pr) == WAITING_RERUN
+        if pr not in stalled and not asked:
             return
         self._note(pr, asked=self._ask_rerun(issue, pr), otherwise=FAILED_AGAIN)
 
