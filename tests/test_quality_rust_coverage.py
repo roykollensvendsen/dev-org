@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import quality_reading
-from dev_org.agents import quality_rust_coverage
+from dev_org.agents.quality_rust import coverage
 from dev_org.commands import quality as quality_cmd
 
 if TYPE_CHECKING:
@@ -38,7 +38,7 @@ def _crate(tmp_path: Path, *, report: bool) -> Path:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
     if report:
-        shutil.copy(FIXTURE, root / quality_rust_coverage.REPORT_FILE)
+        shutil.copy(FIXTURE, root / coverage.REPORT_FILE)
     return root
 
 
@@ -74,7 +74,7 @@ def test_no_rust_coverage_report_leaves_coverage_empty(tmp_path: Path) -> None:
 
 def test_the_fixed_report_reads_into_the_counts_made_by_hand(tmp_path: Path) -> None:
     root = _crate(tmp_path, report=True)
-    facts = quality_rust_coverage.read(root)
+    facts = coverage.read(root)
     assert facts is not None
     base = root.resolve()
     assert facts[str(base / "src/lib.rs")]["summary"] == {
@@ -93,7 +93,7 @@ def test_absolute_names_under_the_checkout_are_found(tmp_path: Path) -> None:
     report = json.loads(FIXTURE.read_text(encoding="utf-8"))
     for entry in report["data"][0]["files"][:3]:
         entry["filename"] = str(root / entry["filename"])
-    (root / quality_rust_coverage.REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+    (root / coverage.REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
     modules = _modules(quality_cmd.document(root))
     assert {name: row["coverage"] for name, row in modules.items()} == BY_HAND
 

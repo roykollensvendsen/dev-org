@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.agents.quality_rust_imports import module_path, rust_imports
+from dev_org.agents.quality_rust.imports import module_path, rust_imports
 
 
 def _imports(text: str, module: tuple[str, ...] = ()) -> tuple[str, ...]:
