@@ -76,6 +76,18 @@ def test_every_listed_shortcut_names_its_owner_or_why_it_stays() -> None:
     assert not unowned, unowned
 
 
+def _is_module(dotted: str) -> bool:
+    base = ROOT / "src" / "dev_org" / Path(*dotted.split("."))
+    return base.with_suffix(".py").is_file() or (base / "__init__.py").is_file()
+
+
+def test_every_named_owner_is_a_module_on_the_checkout() -> None:
+    rows = _rows("The 61 shortcuts of 23 December, by area")
+    owners = {row[5].strip("`") for row in rows if row[5].startswith("`")}
+    missing = sorted(owner for owner in owners if not _is_module(owner))
+    assert not missing, missing
+
+
 def test_every_area_gives_its_fan_out_before_after_and_now() -> None:
     rows = _rows("Fan-out before and after, by area")
     assert rows, "the note has no fan-out table"
