@@ -19,8 +19,7 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
   sweep, the drafts' hand-on and the merge pass, around the work after each merge.
 - `merge_gateway.py`: the GitHub adapter and gateway for merges and lessons.
 - `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
-- `stall_facts.py`: the stall watch's checks, conflicts, holds and running attempts, and the
-  unexplained-idle lesson's event sink.
+- `stall_facts.py`: the stall watch's checks, conflicts, holds, running attempts and idle-lesson sink.
 - `escalation.py`: whether dev-org is stuck, read from its own log, with its state and
   limits; a stuck dev-org's repair start is written to the trace, no live session yet.
 - `flow_watch.py`: the flow watch's rework relief, split-hold lift, same-test hold and stale quality check.
