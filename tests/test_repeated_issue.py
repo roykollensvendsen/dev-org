@@ -49,6 +49,15 @@ def test_the_same_title_under_another_epic_is_no_repeat() -> None:
     assert repeats([NEEDS_YOU[0], other]) == []
 
 
+def test_three_issues_with_one_repeated_title_form_one_chain() -> None:
+    # The middle title repeats both others, which do not repeat each other; it is newest, so two groups merge.
+    oldest = BoardIssue("101", "Groom closes repeated issue quickly", body="Part of epic #9.")
+    other_end = BoardIssue("102", "Groom closes repeated ticket daily", body="Part of epic #9.")
+    middle = BoardIssue("103", "Groom closes repeated issue daily", body="Part of epic #9.")
+    assert not same_title(oldest.title, other_end.title)
+    assert repeats([middle, other_end, oldest]) == [Repeat("102", "101"), Repeat("103", "101")]
+
+
 def test_two_different_reliefs_of_the_flow_watch_are_no_repeat() -> None:
     assert not same_title(*RELIEFS)
 
