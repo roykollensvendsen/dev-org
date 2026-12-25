@@ -472,6 +472,21 @@ def test_issue_3920s_repick_after_a_release_given_while_a_session_held_it_is_ref
     assert _picks_of_3920([{}]) == ["3920"]
 
 
+def test_issue_4315_with_ready_pr_4332_and_no_hand_back_is_never_picked() -> None:
+    """Issue #4391: with PR #4332 ready and nothing handed back, no look picks issue #4315."""
+    picked: list[str] = []
+    board = dataclasses.replace(issue("4315"), has_open_pr=True, has_ready_pr=True)
+    loop = BoardLoop(
+        fetch=lambda: [board],
+        deliver=lambda chosen: picked.append(chosen.external_id),
+        on_event=lambda *_: None,
+    )
+    loop.review_retry = ReviewRetry(source=lambda _issue: None)
+    for _ in range(3):
+        loop.run_once()
+    assert picked == []
+
+
 def test_a_delivery_that_ends_ready_uses_up_a_release_given_while_it_ran() -> None:
     """The loop's own delivery of issue #3920 ends ready; a release from mid-run frees nothing after."""
     picked: list[str] = []
