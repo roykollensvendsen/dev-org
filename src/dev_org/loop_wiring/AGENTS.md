@@ -28,7 +28,9 @@ Then, each pass of the loop:
    one. With `dev-org work --loop` this step has its own two-minute timer.
 5. `loop_propose_splits` flags issues that are too large, at most every 30 minutes.
 6. `loop_escalate` in `escalation.py` asks whether dev-org is stuck.
-7. The idle lane's groom step may propose a split, through `groom_split.py`.
+7. `loop_tracker_push` in `merge_pass.py` pushes each stored change to the
+   tracker, retrying one that failed on an earlier look (epic #4283).
+8. The idle lane's groom step may propose a split, through `groom_split.py`.
 
 ## What it may use
 

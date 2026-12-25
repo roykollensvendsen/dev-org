@@ -498,6 +498,7 @@ def _build_loop(
             evidence_split.loop_flag_unfinished(args.repo),
         ),
         escalate=loop_escalation.loop_escalate(args.repo, loop_merge_pass.loop_merge_snapshots),
+        tracker_push=loop_merge_pass.loop_tracker_push(args.repo, graph_store, on_event),
         writing_code=_loop_writing_code,
         # A delivery the trace shows ended holds no lane, even if still listed (issue #2523).
         held_issues=lambda: restart_handoff.held(ended=loop_drain.trace_ended),

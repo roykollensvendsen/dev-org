@@ -40,6 +40,7 @@ ARGUMENTS = {
     "propose_splits": None,
     "probe_engine": None,
     "escalate": None,
+    "tracker_push": None,
     "clock": None,
     "writing_code": None,
     "on_draining": None,

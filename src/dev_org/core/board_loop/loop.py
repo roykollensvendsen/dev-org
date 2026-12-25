@@ -252,6 +252,15 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     raising step is journaled and the cycle carries on. It is optional
     so an embedder without the escalation step keeps the old surface.
 
+    ``tracker_push`` is the loop's own tracker-push step (ADR-DEV-046,
+    epic #4283): a plain callable the caller wires to the backlog's
+    sender, so a change recorded in the store is pushed to the tracker
+    and a push that failed is retried on the next look until the tracker
+    shows the stored state. Like the merge pass it is anonymous to the
+    core (ADR-DEV-012) and best-effort; a raising step is journaled and
+    the cycle carries on. It is optional so an embedder without the own
+    backlog keeps the old surface.
+
     ``clock`` is the loop's own monotonic clock (t-GH-754), injectable so
     the 30-minute engine wait can be advanced in a test without real
     sleeping. It defaults to :func:`time.monotonic`.
@@ -302,6 +311,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         propose_splits: Callable[[], object] | None = None,
         probe_engine: Callable[[str], bool] | None = None,
         escalate: Callable[[], object] | None = None,
+        tracker_push: Callable[[], object] | None = None,
         clock: Callable[[], float] | None = None,
         writing_code: Callable[[BoardIssue], bool] | None = None,
         on_draining: Callable[[list[BoardIssue], list[str]], None] | None = None,
@@ -327,6 +337,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self.propose_splits = propose_splits
         self.probe_engine = probe_engine
         self.escalate = escalate
+        self.tracker_push = tracker_push
         self.writing_code, self.on_draining = writing_code, on_draining
         self.held_lanes, self.engine_lanes = held_lanes, engine_lanes
         self._clock = clock if clock is not None else time.monotonic

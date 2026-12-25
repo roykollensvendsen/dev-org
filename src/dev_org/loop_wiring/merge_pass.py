@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
+from dev_org.backlog import tracker_push as _tracker_push
 from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.labels import label_names
@@ -50,6 +52,8 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
     from dev_org.core.merge import MergeGateway
     from dev_org.reconcilers import LockRecords
+    from dev_org.state.models import BacklogTask
+    from dev_org.state.store import BacklogStore
 
 
 def loop_event_sink(
@@ -447,3 +451,105 @@ def compose_reconcilers(repo: str, store: LockRecords | None) -> list[Reconciler
         ),
     ]
     return reconcilers
+
+
+#: The heading that starts the dependency list GitHub keeps inside an issue's body.
+DEPENDS_HEADING = "## Depends on"
+#: The body's ``## Depends on`` section, as a regex over the whole body (mirrors ``backlog_refill``).
+_DEPENDS_SECTION = re.compile(r"^## Depends on[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+#: One ``- #N`` dependency item, anywhere in a body.
+_DEPENDS_ITEM = re.compile(r"^-\s+#(\d+)", re.MULTILINE)
+
+
+class GitHubTrackerPusher:
+    """The tracker pusher for GitHub: reads and writes one issue's owned fields (epic #4283).
+
+    ``snapshot`` reads what GitHub currently shows for a store task, and
+    ``push`` writes the stored task's status, labels and dependencies to the
+    issue the task's ``tracker_numbers`` names. Dependencies live inside the
+    issue's body under ``## Depends on``, the form GitHub uses; reading and
+    writing keeps the rest of the body untouched so a task keeps its text.
+    """
+
+    def __init__(self, adapter: GitHubAdapter) -> None:
+        """Keep the GitHub adapter this pusher reads and writes through."""
+        self.adapter = adapter
+
+    def snapshot(self, task: BacklogTask) -> dict[str, object] | None:
+        """What GitHub now shows for the stored task, or None when it has no copy.
+
+        A task whose ``tracker_numbers`` name no GitHub issue has no copy yet,
+        so a sender treats it as differing and creates the copy on the next push.
+        """
+        number = task.tracker_numbers.get("github")
+        if number is None:
+            return None
+        issue = self.adapter.read_issue(str(number))
+        raw_labels = issue.get("labels") or []
+        labels = [str(label) for label in raw_labels] if isinstance(raw_labels, list) else []
+        return {
+            "status": str(issue.get("state") or ""),
+            "labels": labels,
+            "dependencies": _deps_in(str(issue.get("body") or "")),
+        }
+
+    def push(self, task: BacklogTask) -> None:
+        """Write the stored task's status, labels and dependencies to its GitHub issue."""
+        number = task.tracker_numbers.get("github")
+        if number is None:
+            msg = f"task {task.id} has no GitHub issue to push to"
+            raise RuntimeError(msg)
+        number_text = str(number)
+        current = self.adapter.read_issue(number_text)
+        body = _body_with_deps(str(current.get("body") or ""), task.dependencies)
+        self.adapter.update_issue(number_text, {"state": task.status, "labels": task.labels, "body": body})
+
+
+def loop_tracker_push(
+    repo: str,
+    backlog_store: BacklogStore | None,
+    on_event: Callable[[str, dict[str, object]], None] | None = None,
+) -> Callable[[], int]:
+    """The loop's own tracker-push step, wired over the GitHub adapter (epic #4283).
+
+    Each look the loop pushes every stored task whose GitHub copy differs from
+    the store, so a push that failed earlier is retried and a change is never
+    lost (ADR-DEV-046 step 4). The store is handed in by the caller, like the
+    loop's other sources (ADR-DEV-012); an unreachable store (None) makes the
+    step skip and say so, never stop the loop. Without a GitHub credential the
+    step pushes nothing. Returns how many tasks were pushed this look.
+    """
+
+    def _push() -> int:
+        if backlog_store is None:
+            if on_event is not None:
+                on_event("tracker_push.skipped", {"reason": "no store"})
+            return 0
+        app_id = settings.read_key("GITHUB_APP_ID")
+        if not app_id or not settings.PEM_FILE.exists():
+            if on_event is not None:
+                on_event("tracker_push.skipped", {"reason": "missing credential"})
+            return 0
+        adapter = GitHubAdapter(app_id=int(app_id), private_key_path=settings.PEM_FILE, repo=repo)
+        return len(
+            _tracker_push.push_pending(backlog_store, GitHubTrackerPusher(adapter), on_event=on_event)
+        )
+
+    return _push
+
+
+def _deps_in(body: str) -> list[str]:
+    """The dependency numbers one issue body names, in order, as text."""
+    section = _DEPENDS_SECTION.search(body)
+    if section is None:
+        return []
+    return [str(m) for m in _DEPENDS_ITEM.findall(section.group(0))]
+
+
+def _body_with_deps(body: str, dependencies: Sequence[str]) -> str:
+    """The body with its ``## Depends on`` section rewritten to ``dependencies``."""
+    listed = "\n".join(f"- #{re.sub(r'\\D', '', d)}" for d in dependencies if d.strip()) or "- nothing"
+    section = f"{DEPENDS_HEADING}\n\n{listed}\n"
+    if _DEPENDS_SECTION.search(body):
+        return _DEPENDS_SECTION.sub(lambda _m: section, body, count=1)
+    return f"{body.rstrip()}\n\n{section}"

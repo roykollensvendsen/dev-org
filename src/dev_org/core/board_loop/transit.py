@@ -42,6 +42,7 @@ class TransitSteps:
     blockage_check: Callable[[], bool] | None
     propose_splits: Callable[[], object] | None
     escalate: Callable[[], object] | None
+    tracker_push: Callable[[], object] | None
     idle_groom: Propose | None
     review_retry: ReviewRetry | None
     _empty_look: list[BoardIssue] | None
@@ -160,6 +161,27 @@ class TransitSteps:
         else:
             self._emit("loop.escalation", {"outcome": str(result)})
 
+    def _run_tracker_push(self) -> None:
+        """Run the caller's tracker-push step once per cycle, best-effort.
+
+        ADR-DEV-046 (epic #4283): a change recorded in the store is pushed to
+        the tracker here, and a push that failed is retried on the next look
+        until the tracker shows the stored state. The step is a plain callable
+        the caller wires to the backlog's sender, so it is anonymous to the
+        core (ADR-DEV-012) and a raising step is journaled and the cycle
+        carries on: a tracker push is never a reason the loop cannot pick or
+        deliver.
+        """
+        if self.tracker_push is None:
+            return
+        try:
+            result = self.tracker_push()
+        except Exception as error:  # noqa: BLE001 - a failed push must not stop the loop
+            self._emit("loop.tracker_push_failed", {"error": str(error)})
+        else:
+            pushed = result if isinstance(result, int) else 0
+            self._emit("loop.tracker_push", {"pushed": pushed})
+
     def _run_upkeep(self) -> None:
         """Run the slow upkeep steps of a round, after its pick (t-GH-2467).
 
@@ -176,6 +198,7 @@ class TransitSteps:
             ("merge_pass", self.merge_pass, self._run_merge_pass),
             ("propose_splits", self.propose_splits, self._run_propose_splits),
             ("escalate", self.escalate, self._run_escalate),
+            ("tracker_push", self.tracker_push, self._run_tracker_push),
             ("idle_groom", self.idle_groom, self._run_idle_groom),
         )
         for name, wired, step in steps:
