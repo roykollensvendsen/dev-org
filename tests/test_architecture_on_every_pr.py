@@ -28,6 +28,7 @@ def _job(text: str, name: str) -> str:
 def test_every_pr_runs_the_architecture_and_manifest_tests_unfiltered() -> None:
     job = _job(WORKFLOW.read_text(), "architecture")
     assert "tests/test_architecture.py" in job
+    assert "tests/test_architecture_adapter_imports.py" in job
     assert "tests/test_manifest.py" in job
     # No condition on what changed and no share of a group split.
     assert not re.search(r"^    if:", job, re.MULTILINE), "the job must run whatever files a PR touches"

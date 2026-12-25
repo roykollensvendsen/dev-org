@@ -433,6 +433,7 @@ jobs:
         run: |
           uv run pytest -q -p no:cacheprovider -p no:randomly \
             tests/test_architecture.py \
+            tests/test_architecture_adapter_imports.py \
             tests/test_manifest.py
 
   # A change to a module that provides a contract runs every consumer's
