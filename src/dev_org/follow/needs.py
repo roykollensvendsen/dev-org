@@ -65,7 +65,7 @@ def idle_rows(
     return [
         (
             project,
-            str(need["item"]),
+            str(need["blocker"]),
             f"idle: {need['count']} issues wait on it",
             int(str(need["age_minutes"])),
         )

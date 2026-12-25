@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.views.idle_spell import note_spell
+from dev_org.core.views.idle_owner import note_spell
 from dev_org.core.views.issue_state import local_time
 from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
 from dev_org.core.views.text import clean_text
