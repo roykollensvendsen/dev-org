@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit d63d69449 on 2026-12-25.
+Made from commit 3687f91e4 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 43 of 222 package edges (160 module pairs break a rule).
+Rule-breaking edges: 42 of 222 package edges (159 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -221,7 +221,7 @@ flowchart BT
   n_service_engine_choice -.->|1| n_agents_agents
   n_service_engine_facts -.->|16| n_agents_agents
   n_service_engine_facts -.->|4| n_service_follow
-  n_service_follow -.->|11| n_core_core
+  n_service_follow -->|11| n_core_core
   n_service_follow -->|3| n_core_common_core
   n_service_follow -->|2| n_service_gh_auth
   n_service_follow -->|1| n_service_settings
@@ -332,5 +332,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,85,89,98,108,109,110,111,119,129,130,132,133,137,140,160,169,171,177,184,185,188,189,201,203,211,212,213,214,215 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,85,89,98,108,109,110,119,129,130,132,133,137,140,160,169,171,177,184,185,188,189,201,203,211,212,213,214,215 stroke:#d33,stroke-width:2px
 ```
