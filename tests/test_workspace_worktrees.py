@@ -130,8 +130,9 @@ def test_the_shared_workspace_is_checked_out_onto_the_branch(repo: pathlib.Path)
 
 
 def test_the_delivery_identity_is_set_in_the_tree(repo: pathlib.Path) -> None:
-    worktrees.apply_delivery_identity(_Runner(repo).git, ("dev-org", "dev-org@example.invalid"))
-    assert _git(repo, "config", "user.email").strip() == "dev-org@example.invalid"
+    worktrees.apply_delivery_identity(_Runner(repo).git)
+    assert _git(repo, "config", "user.name").strip() == "dev-org"
+    assert _git(repo, "config", "user.email").strip() == "dev-org@users.noreply.github.com"
 
 
 def test_the_preparing_steps_run_in_order_and_skip_a_fresh_start() -> None:
