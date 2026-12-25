@@ -115,6 +115,14 @@ def test_a_plain_import_statement_is_refused_too(repo: pathlib.Path, tmp_path: p
     assert "commands/ship.py:3 imports dev_org.core.merge; use dev_org.core.merge_door" in message
 
 
+def test_a_relative_core_import_is_refused_too(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "relative")
+    _commit(repo, {"commands/ship.py": ON_MAIN + "from ..core.merge import run\n"}, "a relative core import")
+    assert _rises(repo, tmp_path / "cmp") == [("commands.ship", "core_imports", 1, 2)]
+    message = _refusal(repo, tmp_path / "refused")
+    assert "commands/ship.py:3 imports dev_org.core.merge.run; use dev_org.core.merge_door" in message
+
+
 @pytest.mark.parametrize("folder", ["tui", "voice", "rest", "mcp"])
 def test_every_interface_folder_is_held_to_the_doors(
     repo: pathlib.Path, tmp_path: pathlib.Path, folder: str
