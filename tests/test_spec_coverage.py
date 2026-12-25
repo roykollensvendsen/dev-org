@@ -9,10 +9,13 @@ specification does not hold apart as an unknown reference.
 
 from __future__ import annotations
 
+import ast
 import pathlib
-import re
 
 from dev_org.core.spec_coverage import SpecCoverage, check_spec_coverage
+
+#: The repository's root, where the source and the specification live.
+ROOT = pathlib.Path(__file__).parent.parent
 
 #: A short specification whose every requirement is named by some epic.
 SPEC = """## Rules
@@ -51,12 +54,31 @@ def test_an_epic_naming_a_missing_requirement_is_reported() -> None:
     assert result.unknown == ("GEN-R99",)
 
 
+def _imported_modules(source: str) -> set[str]:
+    """Every module a source file imports, read from its syntax tree."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            found.add(node.module or "")
+    return found
+
+
 def test_spec_coverage_imports_no_adapter() -> None:
     # The check is a pure function over the texts it is given: its own source
     # imports nothing from the board, git, gateway or engine layers, so a later
-    # command may call it without a running integration.
-    path = pathlib.Path(__file__).parent.parent.joinpath("src/dev_org/core/spec_coverage.py")
-    source = path.read_text()
-    imports = re.findall(r"^\s*(?:from|import) (\S+)", source, re.MULTILINE)
+    # command may call it without a running integration. The syntax tree also
+    # catches an import inside a function, which a line pattern can miss.
+    source = (ROOT / "src/dev_org/core/spec_coverage.py").read_text()
     forbidden = ("dev_org.gateway", "dev_org.agents", "dev_org.core.board")
-    assert all(not module.startswith(forbidden) for module in imports)
+    assert not [module for module in _imported_modules(source) if module.startswith(forbidden)]
+
+
+def test_the_own_specification_yields_requirements_for_epics_to_name() -> None:
+    # On this repository's own rules page the check finds the bold rule ids, and
+    # with no epic given every one of them comes back as uncovered.
+    page = (ROOT / "spec/surfaces/commits-and-pull-requests.md").read_text()
+    result = check_spec_coverage(page, [])
+    assert "GIT-R13" in result.uncovered
+    assert check_spec_coverage(page, [" ".join(result.uncovered)]).uncovered == ()
