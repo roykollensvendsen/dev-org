@@ -37,7 +37,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
 - `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
 - `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
-- `quality_python.py`, `quality_python_jobs.py`: facts about Python code: size and imports; its jobs.
+- `quality_python/`: the same facts about a Python package, in one folder. `__init__.py` reads each file with ast into the language contract's facts: its lines, functions, classes and imports; `jobs.py` each module's job units and job sentence.
 - `move/`: the movers of `dev-org move`, one per language. `python.py` moves a Python function or class with rope; `python_typing.py` keeps its type-only imports type-only.
 - `quality_rust/`: the same facts about a Rust crate, in one folder. `__init__.py` reads its functions, types and `use` imports; `functions.py` each function's length, branches and arguments from its text; `imports.py` a file's crate imports as dotted module names; `coverage.py` its test coverage from the `cargo llvm-cov` report.
 

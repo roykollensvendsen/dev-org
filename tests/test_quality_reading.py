@@ -18,7 +18,6 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 AGENTS = "dev_org.agents"
 QUALITY_ADAPTERS = {
     "dev_org.agents.quality_python",
-    "dev_org.agents.quality_python_jobs",
     "dev_org.agents.quality_rust",
 }
 

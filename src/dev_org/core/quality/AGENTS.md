@@ -40,7 +40,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 
 ## Steps for adding a measure
 
-1. A new fact about source code is a field of `FileFacts` in `core/adapter_contracts/language.py`, `None` when not counted. `agents/quality_python.py` fills it in.
+1. A new fact about source code is a field of `FileFacts` in `core/adapter_contracts/language.py`, `None` when not counted. `agents/quality_python/` fills it in.
 2. Work the measure out in a file of its own (`measure.py` is near the 800-line limit); what was not measured is `None`, never 0.
 3. Add it to the rows: `_document` for modules, `_layers` and `_system` for the rest.
 4. To grade it, add its cuts to `_CLEAN_CUTS` in `profile.py` and its letter to `_grades`; for cleanup issues, to `_FIELDS`, `_SKILLS` and `_WORDS` in `groom.py`.
