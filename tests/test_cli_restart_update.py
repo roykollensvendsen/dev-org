@@ -16,6 +16,7 @@ promises:
 from __future__ import annotations
 
 import inspect
+import shutil
 import subprocess
 import time
 from types import SimpleNamespace
@@ -98,11 +99,11 @@ def test_update_records_and_upgrades_only_with_apply(
 ) -> None:
     """Stopped: plain ``update`` only reports; ``--apply`` runs and verifies."""
     monkeypatch.setattr(loop_start, "live_session_count", lambda _load: 0)
-    monkeypatch.setattr(service.shutil, "which", lambda _n: "/usr/bin/opencode")
+    monkeypatch.setattr(shutil, "which", lambda _n: "/usr/bin/opencode")
     monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.3")
 
     # Without --apply the command never builds an upgrade command line.
-    monkeypatch.setattr(service.subprocess, "run", _fail_if_called)
+    monkeypatch.setattr(subprocess, "run", _fail_if_called)
     assert loop_start.update_engine(SimpleNamespace(version=None, apply=False), PARTS) == 0
     dry = str(capsys.readouterr().out)
     assert "would upgrade to latest" in dry
@@ -112,7 +113,7 @@ def test_update_records_and_upgrades_only_with_apply(
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(_restart, "_opencode_version", lambda _e: "2.4.4")
-    monkeypatch.setattr(service.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     assert loop_start.update_engine(SimpleNamespace(version="2.4.4", apply=True), PARTS) == 0
     out = str(capsys.readouterr().out)
     assert "upgrading opencode to 2.4.4" in out
