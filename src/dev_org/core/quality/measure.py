@@ -336,16 +336,22 @@ def measure(
         tally.read(facts)
         _read_coverage(path, tally, coverage)
         read[mod].append(facts)
+    graph = _Graph(import_edges(read, profile))
     known = set(tallies)
-    graph = _Graph()
-    for mod, items in read.items():
-        for facts in items:
-            for name in facts.imports or ():
-                target = target_module(name, known, profile)
-                if target and target != mod:
-                    graph.edges[(mod, target)] += 1
     doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile, read)
     return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
+
+
+def import_edges(read: dict[str, list[FileFacts]], profile: Profile = CLEAN) -> dict[tuple[str, str], int]:
+    """The import graph between the modules of ``read``: imports per (importer, imported) pair."""
+    known = set(read)
+    edges: dict[tuple[str, str], int] = defaultdict(int)
+    for mod, items in read.items():
+        for name in (n for facts in items for n in facts.imports or ()):
+            target = target_module(name, known, profile)
+            if target and target != mod:
+                edges[(mod, target)] += 1
+    return edges
 
 
 def _document(
