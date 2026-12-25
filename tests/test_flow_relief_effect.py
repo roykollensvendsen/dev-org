@@ -64,6 +64,7 @@ def test_a_relief_that_leaves_the_same_blocker_is_marked_ineffective() -> None:
 def test_an_ineffective_relief_files_one_lesson_or_comments() -> None:
     board = _Board()
     lesson = IdleLesson(board=board)
+    lesson.on_event("flow.idle", _idle(), T0 - ROUND)
     lesson.on_event("flow.relieved", _relieved(), T0)
     number = lesson.on_event("flow.idle", _idle(), T0 + ROUND)
     assert number == "901"
@@ -76,26 +77,40 @@ def test_an_ineffective_relief_files_one_lesson_or_comments() -> None:
 
     open_lesson = _Board([{"number": "901", "body": str(created["body"])}])
     again = IdleLesson(board=open_lesson)
+    again.on_event("flow.idle", _idle("#870"), T0 - ROUND)
     again.on_event("flow.relieved", _relieved("870"), T0)
     assert again.on_event("flow.idle", _idle("#870"), T0 + ROUND) == "901"
     assert open_lesson.created == []
     assert [number for number, _ in open_lesson.comments] == ["901"]
 
 
+def _relieved_in_spell() -> ReliefEffect:
+    """A tracker that saw the spell named, then a relief act on its top blocker."""
+    effect = ReliefEffect()
+    effect.on_event("flow.idle", _idle(), T0 - ROUND)
+    effect.on_event("flow.relieved", _relieved(), T0)
+    return effect
+
+
 def test_a_relief_that_lifts_the_spell_records_nothing_extra() -> None:
-    other_top = ReliefEffect()
-    other_top.on_event("flow.relieved", _relieved(), T0)
+    other_top = _relieved_in_spell()
     assert other_top.on_event("flow.idle", _idle("#999"), T0 + ROUND) is None
 
-    picked = ReliefEffect()
-    picked.on_event("flow.relieved", _relieved(), T0)
+    picked = _relieved_in_spell()
     picked.on_event("loop.picked", {"external_id": "GH-1"}, T0 + ROUND / 2)
     assert picked.on_event("flow.idle", _idle(), T0 + ROUND) is None
 
-    busy = ReliefEffect()
-    busy.on_event("flow.relieved", _relieved(), T0)
+    busy = _relieved_in_spell()
     assert busy.on_event("flow.idle", _idle(free=0), T0 + ROUND) is None
     assert busy.allows(RULE, "863")
+
+
+def test_a_relief_before_the_spell_is_named_is_not_judged() -> None:
+    """A relief that came before the round naming the spell has no earlier round to compare."""
+    early = ReliefEffect()
+    early.on_event("flow.relieved", _relieved(), T0)
+    assert early.on_event("flow.idle", _idle(), T0 + ROUND / 15) is None
+    assert early.allows(RULE, "863")
 
 
 def test_the_work_sink_records_the_ineffective_relief_and_its_lesson() -> None:
