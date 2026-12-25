@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.ssh_lanes import NodeLanes
 from dev_org.agents.ssh_node import ssh_nodes
+from dev_org.attempts import trajrl_machines, trajrl_place
 from dev_org.providers.jobs import new_key, resolve_commit, run_job
 from dev_org.providers.sandbox_io import SandboxIO
 from dev_org.providers.spend import SpendGuard
@@ -22,7 +23,7 @@ from dev_org.runtime.capacity import InFlight, machine_places, with_draining
 from dev_org.runtime.disk_guard import disk_guard
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence, Sized
+    from collections.abc import Callable, Iterable, Mapping, Sequence, Sized
     from pathlib import Path
 
     from dev_org.agents.ssh_node import SshNode
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
         RentedRooms,
     )
     from dev_org.core.places import Limits, Places
+    from dev_org.core.places_door import RentedMachines
 
 
 class _ThisMachine:
@@ -69,6 +71,24 @@ class _ProviderRooms:
             msg = f"{type(sandbox).__name__} is not a rented-room adapter"
             raise TypeError(msg)
         return run_job(request, sandbox=sandbox, guard=SpendGuard(journal))
+
+
+class _RentedMachines:
+    """The core's ``RentedMachines``, answered by the rented-place adapter."""
+
+    @property
+    def name(self) -> str:
+        return trajrl_place.NAME
+
+    def open_machines(
+        self, events: Iterable[Mapping[str, object]], place: str
+    ) -> dict[str, dict[str, object]]:
+        return trajrl_machines.open_machines(events, place)
+
+
+def rented_machines() -> RentedMachines:
+    """The rented machines the places command reads, behind the core's door (issue #4274)."""
+    return _RentedMachines()
 
 
 def loop_machine() -> LoopMachine:
