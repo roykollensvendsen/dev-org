@@ -67,6 +67,50 @@ def test_the_status_and_health_gatherers_import_no_gateway_module() -> None:
         assert _reaches_an_adapter(SRC / "commands" / "status" / name) == [], name
 
 
+def _core_reads_past_the_door(path: pathlib.Path) -> list[str]:
+    """Every part of the core the file imports other than the status door."""
+    reached: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        reached.extend(_modules_named(node))
+    return [
+        name for name in reached if name.startswith("dev_org.core.") and name != "dev_org.core.status_door"
+    ]
+
+
+def _modules_named(node: ast.AST) -> list[str]:
+    """The modules one import names; ``from dev_org.core import x`` names ``dev_org.core.x``."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if not isinstance(node, ast.ImportFrom) or not node.module:
+        return []
+    if node.module == "dev_org.core":
+        return [f"dev_org.core.{alias.name}" for alias in node.names]
+    return [node.module]
+
+
+def test_the_status_and_health_gatherers_read_the_core_only_through_the_door() -> None:
+    """Neither gatherer imports a core module other than the status door (issue #4038)."""
+    for name in ("gather.py", "health_gather.py"):
+        assert _core_reads_past_the_door(SRC / "commands" / "status" / name) == [], name
+
+
+def test_the_door_check_names_a_core_module_imported_past_it(tmp_path: pathlib.Path) -> None:
+    """The check catches each import form that reaches past the door."""
+    source = tmp_path / "gatherer.py"
+    source.write_text(
+        "from dev_org.core import board, status_door\n"
+        "import dev_org.core.work_view\n"
+        "from dev_org.core.flow import rate\n"
+        "from dev_org.core.status_door import BoardIssue\n",
+        encoding="utf-8",
+    )
+    assert sorted(_core_reads_past_the_door(source)) == [
+        "dev_org.core.board",
+        "dev_org.core.flow",
+        "dev_org.core.work_view",
+    ]
+
+
 def test_the_door_hands_dependency_numbers_and_bodies_to_the_chosen_readers() -> None:
     """The ready check's two reads pass through the door unchanged (issue #3531)."""
     asked: list[object] = []
