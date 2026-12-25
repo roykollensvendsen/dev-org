@@ -202,7 +202,13 @@ class IssueSelection:
         """The issues with each sent-back PR that only a pending split holds released (issue #3620)."""
         if self.rework_relief is None:
             return issues
-        return self.rework_relief(issues, self.review_retry, self._emit)
+        running = {
+            issue.external_id
+            for issue in issues
+            if issue.external_id in self._started or issue_number(issue) in self._running_issues
+        }
+        # A rework already under way is left alone (issue #4002).
+        return self.rework_relief(issues, self.review_retry, self._emit, running=running)
 
     def _count_round(self, issues: list[BoardIssue]) -> dict[str, int]:
         """Start a new round, note each issue's first round, and return every issue's age.
