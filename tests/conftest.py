@@ -116,9 +116,14 @@ _TREE_AT_START: list[frozenset[str] | None] = [None]
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """Fail the suite when it left a file in the source tree (t-GH-1122).
 
-    Checked once, on the controller, after every worker has ended.
+    Checked once, on the controller, after every worker has ended. A
+    collect-only run is not checked: it runs no test, so a file that appeared
+    meanwhile belongs to another run, such as the suite that started this
+    collection (issue #4363).
     """
     if getattr(session.config, "option", None) is None or hasattr(session.config, "workerinput"):
+        return
+    if session.config.option.collectonly:
         return
     files = _tree_guard.left_behind(_TREE_AT_START[0], session.config.rootpath)
     if not files:
