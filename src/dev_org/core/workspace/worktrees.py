@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from dev_org.core import draft_retry, keep
 from dev_org.core import fetch_retry as fr
 from dev_org.core.delivery_error import DeliveryError
+from dev_org.core.delivery_identity import delivery_identity
 from dev_org.core.workspace_prepare import clear_leftover
 from dev_org.state import forms
 
@@ -237,13 +238,14 @@ def refuse_held_branch(holder: pathlib.Path, branch: str, *, why: str) -> None:
     raise DeliveryError(message, reason="branch_held_live")
 
 
-def apply_delivery_identity(git: Git, identity: tuple[str, str]) -> None:
+def apply_delivery_identity(git: Git) -> None:
     """Configure the active tree's repository-local git identity (GIT-R9).
 
     Every commit made in the tree is then authored by dev-org, and the
-    operator's global git identity is never touched.
+    operator's global git identity is never touched. The identity pair is
+    the one :func:`delivery_identity` returns, so the caller never passes it.
     """
-    name, email = identity
+    name, email = delivery_identity()
     for args in (("config", "user.name", name), ("config", "user.email", email)):
         git(*args)
 
