@@ -6,11 +6,15 @@ stand-in board name two of them, and the check lists the third.
 
 from __future__ import annotations
 
+import ast
+import inspect
 from typing import TYPE_CHECKING
 
 import pytest
 
 from dev_org import cli, settings
+from dev_org.commands import project as command
+from dev_org.core import requirement_epics as check
 from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.requirement_epics import (
     epic_bodies,
@@ -22,6 +26,7 @@ from dev_org.gateway.local import LocalBoard
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from types import ModuleType
 
 SPEC = """# ABC specification
 
@@ -128,6 +133,19 @@ def test_the_command_exits_zero_when_every_requirement_is_covered(
     code = cli.main(["project", "requirements", "--spec", spec, "--repo", repo])
     assert code == 0
     assert "every requirement belongs to an epic" in capsys.readouterr().out
+
+
+def _imported_modules(module: ModuleType) -> set[str]:
+    """Every module a source file names in an import statement."""
+    tree = ast.parse(inspect.getsource(module))
+    names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    return names | {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+
+
+def test_the_check_and_its_command_reach_the_epics_through_the_contract_only() -> None:
+    imported = _imported_modules(check) | _imported_modules(command)
+    assert "dev_org.core.adapter_contracts.board" in imported
+    assert not [name for name in imported if name.startswith("dev_org.gateway")]
 
 
 def test_the_command_without_a_specification_is_typed_wrongly(project: tuple[str, str, LocalBoard]) -> None:
