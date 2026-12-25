@@ -174,6 +174,31 @@ def test_the_quality_command_reports_the_services_lower_fan_in() -> None:
     assert service_row["fan_in"] <= FAN_IN_BEFORE - len(FOLDER_ONLY_VIEWS)
 
 
+def test_the_installed_flow_command_reads_the_folder_the_operator_names(tmp_path: pathlib.Path) -> None:
+    """The real ``dev-org flow`` counts the merge in the folder ``DEVORG_CONFIG_DIR`` names."""
+    merged = {
+        "event_type": "pr.merged",
+        "occurred_at": (datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
+        "payload": {},
+    }
+    (tmp_path / "follow.jsonl").write_text(json.dumps(merged) + "\n", encoding="utf-8")
+    command = [
+        str(pathlib.Path(sys.executable).parent / "dev-org"),
+        "flow",
+        "--hourly",
+        "--since",
+        "3h",
+        "--json",
+    ]
+    env = {
+        "PATH": str(pathlib.Path(sys.executable).parent),
+        "HOME": str(tmp_path),
+        "DEVORG_CONFIG_DIR": str(tmp_path),
+    }
+    done = subprocess.run(command, capture_output=True, text=True, check=True, timeout=120, env=env)
+    assert sum(row["merged"] for row in json.loads(done.stdout)["hourly"]["buckets"]) == 1
+
+
 def test_service_keeps_the_settings_folder_as_an_alias() -> None:
     """The service's folder is still the settings folder, so reading either is the same.
 
