@@ -10,6 +10,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
+from tests.test_architecture_store import new_holders
+
 from dev_org.attempts import settle
 from dev_org.commands.doctor import checks
 from dev_org.commands.status import gather, health_gather
@@ -53,3 +55,27 @@ def test_the_overview_asks_only_for_its_reads_and_the_settling_writes() -> None:
     assert set(gather.StatusRecords.__mro__) & {Store} == set()
     assert settle.SettlingRecords in gather.StatusRecords.__mro__
     assert _operations(gather.StatusRecords) == _READS
+
+
+#: The gather files of status, health and show that issue #4398 names.
+_GATHER_FILES = ("gather.py", "health_gather.py", "show_gather.py")
+#: A type-only import of the whole contract, which the quality measure counts too.
+_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+
+
+def test_the_quality_measure_refuses_a_whole_store_in_each_gather_file(tmp_path: pathlib.Path) -> None:
+    """The three gather files pass the measure CI uses, and each fails it with a type-only ``Store``."""
+    folder = pathlib.Path(str(gather.__file__)).parent
+    copied = tmp_path / "dev_org" / "commands" / "status"
+    copied.mkdir(parents=True)
+    for name in _GATHER_FILES:
+        (copied / name).write_text((folder / name).read_text(encoding="utf-8"), encoding="utf-8")
+    assert new_holders(tmp_path / "dev_org", allowed=()) == []
+
+    for name in _GATHER_FILES:
+        path = copied / name
+        path.write_text(path.read_text(encoding="utf-8") + _TYPED_WHOLE_STORE, encoding="utf-8")
+    refused = new_holders(tmp_path / "dev_org", allowed=())
+    assert [line.split(":")[0] for line in refused] == sorted(
+        f"commands/status/{name}" for name in _GATHER_FILES
+    )
