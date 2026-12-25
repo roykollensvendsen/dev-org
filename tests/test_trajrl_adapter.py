@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.trajrl_adapter import Credit, TrajrlAdapter, TrajrlRun, _said
+from dev_org.agents.sandbox.trajrl_adapter import Credit, TrajrlAdapter, TrajrlRun, _said
 from dev_org.providers.sandbox_io import SandboxSpec, UnsupportedOperation
 from dev_org.providers.trajrl import PinnedProgram, ProgramRefused
 
