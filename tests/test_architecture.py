@@ -6,9 +6,8 @@ instead of passing silently:
 1. Concrete adapters live in gateway/ or agents/, never in core/ (the A2A
    adapter that started this guard was written into core/extensions.py as
    a delivery convenience).
-2. The core and the service import no adapter layer, protocols included;
-   the core owns the contracts in core/adapter_contracts/ (ADR-DEV-043).
-   That rule lives in tests/test_architecture_adapter_imports.py.
+2. The core and the service import no adapter layer, protocols included, but
+   core/adapter_contracts/ (ADR-DEV-043; tests/test_architecture_adapter_imports.py).
 3. The module graph has no import cycles: each module depends only on
    layers below it (state <- policy/agents/gateway <- core), so a change
    in one module cannot ripple backward.
@@ -473,11 +472,11 @@ def test_a_use_of_a_contract_version_nobody_provides_is_reported(tmp_path: pathl
     ]
 
 
-#: Which packages each layer may never import (rule 5, issue #346).
+#: Which packages each layer may never import (rule 5, issue #346); for the core, protocols too (ADR-DEV-043).
 ENGINES_AND_BOARDS = ("dev_org.agents", "dev_org.gateway")
 MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
-FORBIDDEN_IMPORTS = {"core": MACHINES, "commands": MACHINES, "providers": ENGINES_AND_BOARDS}
-
+FORBIDDEN_IMPORTS = {"core": ENGINES_AND_BOARDS + MACHINES, "commands": MACHINES}
+FORBIDDEN_IMPORTS["providers"] = ENGINES_AND_BOARDS
 
 #: The core modules the runtime may read: the places values in core-common (issue #3473).
 ALLOWED_VALUE_MODULES: tuple[str, ...] = ("dev_org.core.places",)
@@ -532,13 +531,14 @@ def test_provider_adapters_never_import_agents_or_gateway() -> None:
 def test_the_import_rules_catch_a_sample_of_each_mistake(tmp_path: pathlib.Path) -> None:
     core = tmp_path / "core"
     (core / "delivery").mkdir(parents=True)
-    (core / "fine.py").write_text("from dev_org.agents import protocol\n")
+    (core / "engine.py").write_text("from dev_org.agents import protocol\n")
     (core / "delivery" / "bad.py").write_text(
         "from dev_org.providers import jobs\ndef f():\n    import dev_org.runtime.podman\n"
     )
     assert forbidden_imports(core, FORBIDDEN_IMPORTS["core"]) == [
         "delivery/bad.py: imports dev_org.providers.jobs",
         "delivery/bad.py: imports dev_org.runtime.podman",
+        "engine.py: imports dev_org.agents.protocol",
     ]
     providers = tmp_path / "providers"
     providers.mkdir()
