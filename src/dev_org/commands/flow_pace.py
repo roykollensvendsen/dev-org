@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, hub_repo, service
+from dev_org import cli_shell, cli_view, hub_repo, settings
 from dev_org.commands import flow_hourly
 from dev_org.core.flow_door import hourly, pace
 from dev_org.core.flow_door import rate as flow_rate
@@ -80,7 +80,7 @@ def show(args: argparse.Namespace) -> int:
             why="the span would be empty: it runs from --since until now",
             next_step="dev-org flow --help",
         )
-    records = flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl", pace.EVENTS)
+    records = flow_rate.read_flow_records(settings.CONFIG_DIR / "follow.jsonl", pace.EVENTS)
     rows, total = pace.measure(records, since=since, now=now)
     if bool(getattr(args, "json", False)):
         cli_shell.json_result(
