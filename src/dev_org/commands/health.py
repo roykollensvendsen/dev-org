@@ -41,7 +41,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service
+from dev_org import cli_shell, cli_view, service, settings
 from dev_org.commands.status.health_gather import (
     REPO,
     ChainStatus,
@@ -102,7 +102,7 @@ def health(args: argparse.Namespace) -> int:
     merge = _merge_pass_heartbeat(now=now)
     # The newest refused delivery (t-GH-615) and last night's failed and
     # retried model calls per model (t-GH-835), read from the same trace.
-    records = service.read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    records = service.read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
     refusal = last_refusal(records, now=now)
     report = render(
         sessions=sessions,
