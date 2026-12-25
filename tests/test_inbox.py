@@ -18,6 +18,7 @@ from dev_org.core import inbox
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.log import FileLogStore
+from dev_org.core.log.schema import word_for
 from dev_org.core.maintainers import Maintainers, project_maintainers
 
 if TYPE_CHECKING:
@@ -123,6 +124,12 @@ def test_an_inbox_decision_is_journalled(tmp_path: pathlib.Path) -> None:
     assert record.payload["decision"] == inbox.ACCEPTED
     assert record.payload["decided_by"] == "the owner"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", record.occurred_at)
+
+
+def test_a_decision_reads_as_its_word_for_people() -> None:
+    """The journal's word for a decision names accepted or turned down (AC3)."""
+    assert word_for("inbox.decided", {"decision": inbox.ACCEPTED}) == "accepted"
+    assert word_for("inbox.decided", {"decision": inbox.TURNED_DOWN}) == "turned down"
 
 
 def test_an_outside_issue_waits_until_the_owner_decides() -> None:
