@@ -1,0 +1,67 @@
+﻿2026-12-25T09:49:39.3566240Z ##[group]Run uv run dev-org check
+2026-12-25T09:49:39.3566515Z ^[[36;1muv run dev-org check^[[0m
+2026-12-25T09:49:39.3588109Z shell: /usr/bin/bash -e {0}
+2026-12-25T09:49:39.3588337Z env:
+2026-12-25T09:49:39.3588569Z   UV_PYTHON_INSTALL_DIR: /home/runner/work/_temp/uv-python-dir
+2026-12-25T09:49:39.3588856Z   UV_PYTHON: 3.14
+2026-12-25T09:49:39.3589076Z   UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+2026-12-25T09:49:39.3589466Z   DEVORG_PG_CONTAINER: 50d455e9e36b48348dd489813b42722b_mirrorgcriolibrarypostgres16_56f1b9
+2026-12-25T09:49:39.3589955Z   PYTEST_ADDOPTS: -p no:cacheprovider --strict-markers -n auto -p randomly --cov --cov-report=
+2026-12-25T09:49:39.3590298Z   DEVORG_TEST_SPLITS: 4
+2026-12-25T09:49:39.3590488Z   DEVORG_TEST_GROUP: 1
+2026-12-25T09:49:39.3590672Z   DEVORG_TEST_SEED: 51765566659
+2026-12-25T09:49:39.3591161Z   DEVORG_TEST_PG_DSN: host=localhost port=5432 dbname=devorg user=postgres ***
+2026-12-25T09:49:39.3591470Z ##[endgroup]
+2026-12-25T09:49:41.3486749Z test workers: 2 (4 cores shared by 2 lane(s))
+2026-12-25T09:51:53.0132937Z error: the checks failed
+2026-12-25T09:51:53.0133681Z   why:  the gate `mkdir -p .devorg && uv run pytest -q -n 2 --splits 4 --group 1 --randomly-seed=51765566659  --junitxml=.devorg/junit.xml` exited 1
+2026-12-25T09:51:53.0134512Z   next: read the gate's output above
+2026-12-25T09:51:53.0135080Z gate failed: mkdir -p .devorg && uv run pytest -q -n 2 --splits 4 --group 1 --randomly-seed=51765566659  --junitxml=.devorg/junit.xml
+2026-12-25T09:51:53.0136211Z FAILED tests/test_architecture_diagram.py::test_the_committed_layer_diagram_matches_the_code_and_is_linked - AssertionError: the layer diagram is out of date: run `uv run python scripts/layer_diagram.py`
+2026-12-25T09:51:53.0136970Z ........................................................................ [ 34%]
+2026-12-25T09:51:53.0137861Z ........................................................................ [ 38%]
+2026-12-25T09:51:53.0138258Z ........................................................................ [ 41%]
+2026-12-25T09:51:53.0138725Z ........................................................................ [ 45%]
+2026-12-25T09:51:53.0139104Z ........................................................................ [ 48%]
+2026-12-25T09:51:53.0139533Z ........................................................................ [ 52%]
+2026-12-25T09:51:53.0140218Z .................................F...................................... [ 55%]
+2026-12-25T09:51:53.0141003Z ........................................................................ [ 59%]
+2026-12-25T09:51:53.0141420Z ........................................................................ [ 62%]
+2026-12-25T09:51:53.0141778Z ........................................................................ [ 65%]
+2026-12-25T09:51:53.0142283Z ........................................................................ [ 69%]
+2026-12-25T09:51:53.0142632Z ........................................................................ [ 72%]
+2026-12-25T09:51:53.0143040Z ........................................................................ [ 76%]
+2026-12-25T09:51:53.0143726Z ........................................................................ [ 79%]
+2026-12-25T09:51:53.0144092Z ........................................................................ [ 83%]
+2026-12-25T09:51:53.0144504Z ........................................................................ [ 86%]
+2026-12-25T09:51:53.0144841Z ........................................................................ [ 90%]
+2026-12-25T09:51:53.0145845Z ........................................................................ [ 93%]
+2026-12-25T09:51:53.0146470Z ........................................................................ [ 97%]
+2026-12-25T09:51:53.0146954Z .........................................................                [100%]
+2026-12-25T09:51:53.0147722Z =================================== FAILURES ===================================
+2026-12-25T09:51:53.0151945Z _______ test_the_committed_layer_diagram_matches_the_code_and_is_linked ________
+2026-12-25T09:51:53.0154443Z [gw1] linux -- Python 3.14.4 /home/runner/work/dev-org/dev-org/.venv/bin/python
+2026-12-25T09:51:53.0155776Z 
+2026-12-25T09:51:53.0156685Z     def test_the_committed_layer_diagram_matches_the_code_and_is_linked() -> None:
+2026-12-25T09:51:53.0158087Z         script = _script()
+2026-12-25T09:51:53.0159004Z         assert "(layers-and-imports.md)" in SYSTEM_DIAGRAMS.read_text()
+2026-12-25T09:51:53.0160812Z >       assert script.current(), f"the layer diagram is out of date: run `{script.REWRITE}`"
+2026-12-25T09:51:53.0162710Z E       AssertionError: the layer diagram is out of date: run `uv run python scripts/layer_diagram.py`
+2026-12-25T09:51:53.0164058Z E       assert False
+2026-12-25T09:51:53.0165193Z E        +  where False = <function current at 0x7fb63351a4b0>()
+2026-12-25T09:51:53.0167189Z E        +    where <function current at 0x7fb63351a4b0> = <module 'layer_diagram' from '/home/runner/work/dev-org/dev-org/scripts/layer_diagram.py'>.current
+2026-12-25T09:51:53.0169339Z 
+2026-12-25T09:51:53.0169880Z tests/test_architecture_diagram.py:64: AssertionError
+2026-12-25T09:51:53.0171277Z =========================== short test summary info ============================
+2026-12-25T09:51:53.0172242Z assert False
+2026-12-25T09:51:53.0173263Z  +  where False = <function current at 0x7fb63351a4b0>()
+2026-12-25T09:51:53.0175331Z  +    where <function current at 0x7fb63351a4b0> = <module 'layer_diagram' from '/home/runner/work/dev-org/dev-org/scripts/layer_diagram.py'>.current
+2026-12-25T09:51:53.0177084Z 1 failed, 2072 passed in 118.86s (0:01:58)
+2026-12-25T09:51:53.1909171Z ##[error]Process completed with exit code 1.
+﻿2026-12-25T09:53:17.5820672Z ##[group]Run echo "::error::the sorting of the changed files, a test group, the group planner, a module's tests or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge"
+2026-12-25T09:53:17.5822706Z ^[[36;1mecho "::error::the sorting of the changed files, a test group, the group planner, a module's tests or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge"^[[0m
+2026-12-25T09:53:17.5824055Z ^[[36;1mexit 1^[[0m
+2026-12-25T09:53:17.5859700Z shell: /usr/bin/bash -e {0}
+2026-12-25T09:53:17.5860446Z ##[endgroup]
+2026-12-25T09:53:17.6043135Z ##[error]the sorting of the changed files, a test group, the group planner, a module's tests or a contract test failed or was cancelled; this aggregate gate is red so the change cannot merge
+2026-12-25T09:53:17.6052540Z ##[error]Process completed with exit code 1.
