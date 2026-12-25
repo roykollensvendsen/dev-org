@@ -166,3 +166,15 @@ def test_the_layer_diagram_is_a_generator_and_runs_its_check():
     assert DIAGRAM_SCRIPT in scripts
     assert scripts[DIAGRAM_SCRIPT].check == f"uv run python {DIAGRAM_SCRIPT} --check"
     assert scripts[DIAGRAM_SCRIPT].check in check.GENERATOR_GATES
+
+
+def test_every_script_with_a_rewrite_mode_is_a_generator():
+    """A script that names its own rewrite is run by a delivery, or its page goes stale (issue #4220)."""
+    listed = {generator.script for generator in GENERATORS}
+    rewriters = {
+        f"scripts/{path.name}"
+        for path in (ROOT / "scripts").glob("*.py")
+        if f'REWRITE = "uv run python scripts/{path.name}"' in path.read_text()
+    }
+    assert "scripts/layer_diagram.py" in rewriters
+    assert rewriters <= listed
