@@ -270,6 +270,55 @@ def _pct(value: object) -> str:
     return NOT_MEASURED if value is None else f"{float(str(value)):.0f}%"
 
 
+#: The two weeks the delivery effect reads, in the order the Summary shows them.
+DELIVERY_WEEKS = (("this week", "last_7_days"), ("last week", "7_days_before"))
+#: The three measures of the delivery effect: the document's key, the short label, and how to read a value.
+DELIVERY_MEASURES = (
+    ("modules_per_merged_delivery", "modules/delivery", "number"),
+    ("first_ci_red_share", "first CI red", "share"),
+    ("attempts_per_merged_issue", "attempts/issue", "number"),
+)
+
+
+def _effect_value(value: float | None, kind: str) -> str:
+    """One delivery-effect number or share, or a dash when the week has no deliveries."""
+    if value is None:
+        return DASH
+    return f"{round(float(value) * 100)}%" if kind == "share" else f"{float(value):.1f}"
+
+
+def delivery_effect(doc: dict[str, Any]) -> list[Text]:
+    """The whole system's delivery effect, one line per week, or [] when none was kept.
+
+    Each line gives the three measures for its week, each with the number of
+    deliveries it is read from; a week without deliveries reads as a dash,
+    never as 0. Where the Summary's bottom line names the bottleneck, the view
+    adds these lines underneath, so the owner sees whether decoupling paid off.
+    """
+    effect = doc.get("delivery_effect")
+    if not isinstance(effect, dict):
+        return []
+    out: list[Text] = []
+    for header, week_key in DELIVERY_WEEKS:
+        week = effect.get(week_key)
+        if not isinstance(week, dict):
+            continue
+        cell = Text()
+        for i, (json_key, label, kind) in enumerate(DELIVERY_MEASURES):
+            record = week.get(json_key)
+            selected = record.get("value") if isinstance(record, dict) else None
+            count = record.get("deliveries", 0) if isinstance(record, dict) else 0
+            if i:
+                cell.append("   ")
+            if i == 0:
+                cell.append(f"{header}: ", style="bold")
+            shown = _effect_value(selected, kind)
+            cell.append(shown, style="bold dim" if shown == DASH else None)
+            cell.append(f" {label} ({count})", style="dim")
+        out.append(cell)
+    return out
+
+
 def _painful_words(s: dict[str, Any]) -> str:
     """The painful modules, counted and named; empty for a document kept before they were marked."""
     names = s.get("painful")
@@ -342,12 +391,21 @@ def explain(doc: dict[str, Any]) -> Group:
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
     where = Text.from_markup(bottleneck(doc) or " Not measured yet.")
+    effect = Text.from_markup(
+        "What decoupling did for deliveries, this week and last, each read from the "
+        "merged deliveries of its week: modules a delivery touched, the share whose "
+        "first CI was red, and the attempts it took."
+        if isinstance(doc.get("delivery_effect"), dict)
+        else "No delivery effect read yet: it is read from dev-org's trace, not from the grades."
+    )
     return Group(
         labelled("The columns, left to right", COLUMN_HELP),
         Text(""),
         grades,
         Text(""),
         labelled("Words", WORDS),
+        Text(""),
+        effect,
         Text(""),
         where,
     )
