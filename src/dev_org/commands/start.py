@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org.commands import loop_once
 from dev_org.loop_control import start as loop_start
+from dev_org.loop_control import start_loop
 
 if TYPE_CHECKING:
     import argparse
@@ -28,5 +29,5 @@ def start(args: argparse.Namespace) -> int:
     default, and the look is one pass of the loop ``work`` runs.
     """
     if getattr(args, "once", False):
-        return loop_start.start_once(args, service, service.ATTEMPT_PARTS)
-    return service.start_loop(args)
+        return loop_start.start_once(args, *loop_once.once_seams())
+    return start_loop(args)

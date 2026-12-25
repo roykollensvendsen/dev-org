@@ -11,8 +11,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import scenario_wiring, service
+from dev_org import scenario_wiring
 from dev_org.checkout_staleness import checkout_head
+from dev_org.commands import loop_once
 from dev_org.core.scenario_door import (
     ScenarioError,
     append_run,
@@ -29,6 +30,7 @@ from dev_org.core.scenario_door import (
     run_record,
 )
 from dev_org.loop_control import start as loop_start
+from dev_org.loop_control import stop_loop
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -51,12 +53,12 @@ class ScriptedLoop:
 
     def look(self) -> None:
         """One look at the board, then a pause."""
-        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), service, service.ATTEMPT_PARTS)
+        loop_start.start_once(argparse.Namespace(once=True, dry_run=False), *loop_once.once_seams())
         time.sleep(self.pause)
 
     def stop(self) -> None:
         """Stop the loop."""
-        service.stop_loop(argparse.Namespace())
+        stop_loop(argparse.Namespace())
 
 
 #: Builds the loop and the watch for a repository; the wiring builds the real
