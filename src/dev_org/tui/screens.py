@@ -8,7 +8,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.widgets import DataTable, Static, TabbedContent, TabPane
 
-from dev_org.tui import org_parts, project_parts
+from dev_org.tui import now_flow, org_parts, project_parts
 from dev_org.tui.detail import HeldScreen, IssueScreen, SessionScreen
 from dev_org.tui.dialogs import MoveDialog
 from dev_org.tui.quality.screen import QualityTab
@@ -192,13 +192,10 @@ class ProjectScreen(Base):
         self.query_one("#settings_s", Static).update(project_parts.settings_text(h))
 
     def fill_now(self, w: int) -> None:
-        """The Now tab: the project's running sessions and the count under them."""
-        ss = project_parts.now_sessions(self.app, self.project)
-        rows = [(f"s{s.issue}", project_parts.now_cells(self.app.world, s, w)) for s in ss]
-        fill(self.query_one("#now_t", DataTable), project_parts.now_columns(w), rows)
-        self.query_one("#now_more", Static).update(
-            Text(f"  {len(ss)} running · attention first · Enter opens the session", style="grey50")
-        )
+        """The Now tab: every started issue until it is in main (issue #1824)."""
+        flows = list(self.app.world.flows)
+        fill(self.query_one("#now_t", DataTable), now_flow.columns(w), now_flow.rows(flows, w))
+        self.query_one("#now_more", Static).update(now_flow.note(flows))
 
     def fill_flow(self, h: Hub, w: int) -> None:
         """The Flow tab: what holds issues back, then the steps of today's deliveries."""
@@ -259,6 +256,13 @@ class ProjectScreen(Base):
     @on(DataTable.RowSelected)
     def _open(self, ev: DataTable.RowSelected) -> None:
         k = ev.row_key.value
+        if k.startswith("f") and k[1:].isdigit():  # a started issue on Now: its flow (issue #1824)
+            self.app.push_screen(now_flow.FlowScreen(int(k[1:])))
+            return
+        self.open_row(k)
+
+    def open_row(self, k: str) -> None:
+        """Open what a row of the Board, Flow, History or Where tab names."""
         num = k[1:]
         if k == "pause":
             self.app.push_screen(MachinesScreen(self.app.world.hub(self.project).place))
