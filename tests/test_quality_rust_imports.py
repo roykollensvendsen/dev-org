@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+import dev_org.agents.quality_rust as adapter_module
+from dev_org.agents.quality_rust import RustAdapter, functions, imports
 from dev_org.agents.quality_rust.imports import module_path, rust_imports
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _imports(text: str, module: tuple[str, ...] = ()) -> tuple[str, ...]:
@@ -69,3 +76,21 @@ def test_a_string_that_goes_on_after_a_backslash_keeps_the_imports() -> None:
     assert found is not None
     assert found.imports == ("a", "b")
     assert found.import_lines == (1, 4)
+
+
+def test_the_adapter_blanks_a_file_one_way_for_functions_types_and_imports(tmp_path: Path) -> None:
+    """Issue #4309 AC1: one shared blanking function; the adapter reads all three facts through it."""
+    assert vars(imports)["mask"] is functions.mask
+    assert vars(adapter_module)["mask"] is functions.mask
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "lib.rs").write_text(
+        "use crate::a;\n/* struct Hidden; */\npub struct Shown;\n"
+        'fn f() -> &\'static str {\n    "x \\\n    y"\n}\n',
+        encoding="utf-8",
+    )
+    facts = RustAdapter().read(tmp_path, source / "lib.rs")
+    assert facts.imports == ("a",)
+    assert [c.name for c in facts.classes or ()] == ["Shown"]
+    assert facts.functions is not None
+    assert [f.name for f in facts.functions] == ["f"]
