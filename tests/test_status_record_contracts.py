@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from tests.narrow_records import IssueRecordsOnly
 
-from dev_org import service
+from dev_org import service, settings
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import health
 from dev_org.commands.status import gather, health_gather, show_gather
@@ -53,6 +53,7 @@ def _hold_health_still(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) ->
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
     monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
     monkeypatch.setattr(service, "CONFIG_DIR", folder)
+    monkeypatch.setattr(settings, "CONFIG_DIR", folder)
     seen = now - timedelta(minutes=10, seconds=30)
     record = {
         "task_id": "t-GH-13",
