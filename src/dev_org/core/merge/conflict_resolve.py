@@ -52,6 +52,7 @@ def hand_on(gateway: ConflictHandOff, pr: str, record: Record) -> str:
         record("merge.conflict_handed", {"pr": pr, "step": "conflict"}, f"PR #{pr} handed to {CONFLICT_STEP}")
         _record_mend_sides(gateway, pr, record)
         return CONFLICT_STEP
+    _record_repair_failure(gateway, pr, record)
     # With no hunks found the engine still gets the refused update to redo: the
     # return limit and the same-head count bound the rounds now (issues #1956,
     # #2889), so leaving it with no step only stalled it (PR #3183, issue #3204).
@@ -70,6 +71,22 @@ def _record_mend_sides(gateway: object, pr: str, record: Record) -> None:
     if hunks:
         message = f"PR #{pr} kept main's side of {len(hunks)} hunk(s) a mend wrote on main"
         record("merge.conflict_mend_side", {"pr": pr, "hunks": hunks}, message)
+
+
+def _record_repair_failure(gateway: object, pr: str, record: Record) -> None:
+    """Write which step of PR ``pr``'s repair failed, and why, when it gave up on an error (issue #4356).
+
+    Four repairs failed on a missing package and left only the hand-back in
+    the trace, so the cause took a trial in a fresh clone to find (issue #4353).
+    """
+    read = getattr(gateway, "conflict_repair_failure", None)
+    failed = read(pr=pr) if callable(read) else None
+    if not failed:
+        return
+    step = str(failed.get("step") or "")
+    reason = str(failed.get("reason") or "")
+    message = f"PR #{pr}: the conflict repair failed at {step}: {reason}"
+    record("merge.conflict_repair_failed", {"pr": pr, "step": step, "reason": reason}, message)
 
 
 def _unplaced(pr: str, record: Record) -> str:

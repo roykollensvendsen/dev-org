@@ -23,6 +23,10 @@ from dev_org.gateway.github.shapes import base_ref, compared_files, head_sha, is
 #: `dev-org check` accept it; the body states why, for whoever reads the log.
 _REGENERATE_COMMIT = "fix: Rewrite the script-generated files from main after a conflict"
 
+#: How much of a failed repair's error the trace keeps: its last characters,
+#: where git and a script put the cause (issue #4356).
+_REASON_TAIL = 300
+
 
 class GitHubConflictsMixin(GitHubPullsMixin):
     """Merge-conflict resolution on pull requests, mixed into ``GitHubAdapter``."""
@@ -197,18 +201,29 @@ class GitHubConflictsMixin(GitHubPullsMixin):
         rebase, nothing is pushed, and the PR goes back to its engine as before,
         unless only a mend changed that file on main: then the hunks keep main's
         side, and ``mend_sides_kept`` names them for the trace (issue #4243).
+        A repair that gives up on an error keeps the step and the error's tail
+        for ``conflict_repair_failure`` (issue #4356).
         """
+        self._repair_failed: dict[str, dict[str, str]] = {}
         found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
         branch = str((found or {}).get("branch") or "")
         if not branch:
             return False
         mend = MendSide(is_mend=self._is_mend_issue)
+        steps: list[str] = []
         try:
-            self._rebase_and_push(branch, mend)
-        except RuntimeError, OSError:
+            self._rebase_and_push(branch, mend, steps)
+        except (RuntimeError, OSError) as error:
+            failed = steps[-1] if steps else "clone"
+            self._repair_failed = {str(pr): {"step": failed, "reason": str(error)[-_REASON_TAIL:]}}
             return False
         self._mend_kept = {str(pr): tuple(mend.kept)}
         return True
+
+    def conflict_repair_failure(self, *, pr: str) -> dict[str, str] | None:
+        """The step and error tail of the last repair of PR ``pr`` that gave up (issue #4356)."""
+        failed: dict[str, dict[str, str]] = getattr(self, "_repair_failed", {})
+        return failed.get(str(pr))
 
     def mend_sides_kept(self, *, pr: str) -> tuple[str, ...]:
         """The hunks the last resolve of PR ``pr`` took from a mend on main (issue #4243)."""
@@ -223,20 +238,33 @@ class GitHubConflictsMixin(GitHubPullsMixin):
             return False
         return title.startswith(MEND_TITLE_MARK)
 
-    def _rebase_and_push(self, branch: str, mend: MendSide | None = None) -> None:
-        """Rebase ``branch`` onto main in a temporary clone, repairing what needs no judgement, and push."""
+    def _rebase_and_push(
+        self, branch: str, mend: MendSide | None = None, steps: list[str] | None = None
+    ) -> None:
+        """Rebase ``branch`` onto main in a temporary clone, repairing what needs no judgement, and push.
+
+        Each step's name is appended to ``steps`` as it starts, so the last one
+        names the step that failed when this raises (issue #4356).
+        """
+        steps = [] if steps is None else steps
         with tempfile.TemporaryDirectory(prefix="dev-org-resolve-") as folder:
+            steps.append("clone")
             self._clone_branch(folder, branch)
+            steps.append("rebase")
             taken = rebase_taking_main(
                 folder, self._generated_files(), merged=KEYWISE_MERGED_FILES, mend=mend
             )
             regenerate = tuple(dict.fromkeys(GENERATED_FILES[path] for path in sorted(taken)))
+            steps.append("install")
             self._prepare_scripts(folder, needed=bool(regenerate))
             for command in regenerate:
+                steps.append(f"regenerate: {command}")
                 self._run_shell_in(folder, command)
+            steps.append("commit")
             if self._git_dirty_in(folder):
                 self._run_git_in(folder, "add", "-A")
                 self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
+            steps.append("push")
             self._run_git_in(folder, "push", "--force-with-lease", "origin", branch)
 
     def _prepare_scripts(self, folder: str, *, needed: bool) -> None:
