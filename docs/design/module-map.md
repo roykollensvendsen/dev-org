@@ -751,6 +751,7 @@ dev_org.tui
   -> dev_org.core.cargo_results [module]
   -> dev_org.core.flow.hourly [module]
   -> dev_org.core.quality.deliveries [module]
+  -> dev_org.core.quality.delivery_effect [module]
   -> dev_org.core.quality.groom [module]
   -> dev_org.core.quality.history [module]
   -> dev_org.core.quality.measure [module]
