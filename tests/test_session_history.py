@@ -25,6 +25,7 @@ from dev_org.agents.session_history import (
     transcript_supported,
 )
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
+from dev_org.loop_wiring import session_wiring
 from dev_org.redaction import redact
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -86,7 +87,7 @@ def _imported_modules(source: str) -> set[str]:
 
 
 def test_only_the_session_store_opens_the_engine_database() -> None:
-    """The transcript never touches SQLite; the store file holds the reading, and the service uses it."""
+    """The transcript never touches SQLite; the store file holds the reading, and the wiring uses it."""
     history = pathlib.Path(session_history.__file__).read_text(encoding="utf-8")
     store = pathlib.Path(session_store.__file__).read_text(encoding="utf-8")
 
@@ -95,7 +96,51 @@ def test_only_the_session_store_opens_the_engine_database() -> None:
     moved = {"SessionReads", "SqliteSessionStore", "opencode_store_path", "opencode_session_store"}
     assert set(session_store.__all__) == moved
     assert {getattr(session_store, name).__module__ for name in moved} == {"dev_org.agents.session_store"}
-    assert service.opencode_session_store is session_store.opencode_session_store
+    assert session_wiring.opencode_session_store is session_store.opencode_session_store
+
+
+def _full_imports(path: pathlib.Path) -> set[str]:
+    """Every module a source file imports, by its full dotted name."""
+    nodes = list(ast.walk(ast.parse(path.read_text(encoding="utf-8"))))
+    plain = {alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names}
+    return plain | {str(node.module) for node in nodes if isinstance(node, ast.ImportFrom)}
+
+
+SESSION_ADAPTERS = {
+    "dev_org.agents.session_history",
+    "dev_org.agents.session_store",
+    "dev_org.agents.session_steer",
+}
+
+
+def test_the_service_no_longer_carries_the_session_adapters() -> None:
+    """The service imports none of the engine session adapters and names none of them (issue #3692)."""
+    src = ROOT / "src" / "dev_org"
+
+    assert _full_imports(src / "service.py").isdisjoint(SESSION_ADAPTERS)
+    assert set(service.__all__).isdisjoint((*session_wiring.ADAPTERS, "Entry"))
+    assert not any(hasattr(service, name) for name in session_wiring.ADAPTERS)
+
+
+def test_the_session_and_transcript_commands_read_only_through_the_wiring() -> None:
+    """Neither command imports the service or an adapter; both import the session wiring (issue #3692)."""
+    commands = ROOT / "src" / "dev_org" / "commands"
+    for name in ("session.py", "transcript.py"):
+        imports = _full_imports(commands / name)
+        assert "dev_org.loop_wiring" in imports, name
+        assert imports.isdisjoint(SESSION_ADAPTERS | {"dev_org.service"}), name
+
+
+def test_the_wiring_builds_the_history_and_entries_from_the_engine_store(monkeypatch) -> None:
+    """The history and the entries both read the store the wiring opens (issue #3692)."""
+    store = _recorded_session()
+    monkeypatch.setattr(session_wiring, "opencode_session_store", lambda: store)
+
+    assert isinstance(session_wiring.history(), SessionHistory)
+    lines = session_wiring.history().render("ses_pin")
+    assert lines
+    assert lines == SessionHistory(store=store).render("ses_pin")
+    assert session_wiring.entries("ses_pin") == transcript_entries(store, "ses_pin")
 
 
 def test_the_guide_gives_the_reading_and_the_showing_one_line_each() -> None:
