@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -177,6 +178,15 @@ def _take_main_side(folder: str, conflicted: set[str]) -> bool:
     nothing_left = _git_in(folder, "diff", "--cached", "--quiet").returncode == 0
     done = _git_in(folder, "rebase", "--skip" if nothing_left else "--continue")
     return done.returncode == 0
+
+
+#: The user and secret part of a URL, as in ``https://user:secret@host``.
+_URL_CREDENTIALS = re.compile(r"(?<=://)[^/@\s]+@")
+
+
+def _without_credentials(text: str) -> str:
+    """``text`` with any user and secret in a URL replaced, so an error never carries them."""
+    return _URL_CREDENTIALS.sub("***@", text)
 
 
 class GitHubClient:
@@ -362,7 +372,7 @@ class GitHubClient:
         )
         if done.returncode != 0:
             msg = f"git {' '.join(args)} failed: {done.stderr.strip()[-300:]}"
-            raise RuntimeError(msg)
+            raise RuntimeError(_without_credentials(msg))
 
     @staticmethod
     def _run_shell_in(folder: str, command: str) -> None:
