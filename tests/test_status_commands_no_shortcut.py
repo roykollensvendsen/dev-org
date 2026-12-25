@@ -46,9 +46,11 @@ def _from_dev_org(path: pathlib.Path) -> set[str]:
     return {alias.name for node in nodes for alias in node.names}
 
 
-def test_the_status_gatherers_take_github_through_the_service() -> None:
+def test_the_status_gatherers_take_github_through_the_board_wiring() -> None:
+    # The board reader comes from the wiring that builds it (issue #4490),
+    # not through the whole service.
     for name in ("gather.py", "health_gather.py"):
-        assert "service" in _from_dev_org(STATUS / name), name
+        assert "board_wiring" in _from_dev_org(STATUS / name), name
     # The show gatherer opens the log through its own door (issue #4060) and
     # asks GitHub through the service layer's gh_auth wiring.
     assert "gh_auth" in _from_dev_org(STATUS / "show_gather.py")
