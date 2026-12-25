@@ -72,9 +72,7 @@ def test_the_real_in_memory_store_offers_the_narrow_reader() -> None:
 
 def test_a_delivered_or_closed_task_stays_in_the_graph_as_history() -> None:
     """Criterion 2: history stays a node, but order, waiting lists and counts leave it out."""
-    graph = BacklogGraph.of(
-        [task("a", depends=("b",)), task("b", status="closed"), task("c")]
-    )
+    graph = BacklogGraph.of([task("a", depends=("b",)), task("b", status="closed"), task("c")])
     assert "b" in graph.nodes
     assert graph.history() == ("b",)
     assert graph.open_tasks() == ("a", "c")
