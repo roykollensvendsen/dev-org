@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, cli_shell, issued_tokens, service
+from dev_org import cli_errors, cli_shell, issued_tokens
 from dev_org.commands import durable_store, privilege
 from dev_org.commands.help import old_option_warning
+from dev_org.core.session_registry import SessionRegistry
 
 if TYPE_CHECKING:
     import argparse
@@ -45,15 +46,15 @@ def _chosen_action(args: argparse.Namespace) -> str:
     return getattr(args, "verb", None) or old_action or "list"
 
 
-def _open_registry() -> service.SessionRegistry:
+def _open_registry() -> SessionRegistry:
     """The session registry on the durable log; raises when the log cannot be read."""
     store = durable_store.open_store()
     if store is None:
         raise cli_errors.log_unreadable()
-    return service.SessionRegistry(store=store)
+    return SessionRegistry(store=store)
 
 
-def _register(registry: service.SessionRegistry, *, actor_id: str | None, client_type: str | None) -> int:
+def _register(registry: SessionRegistry, *, actor_id: str | None, client_type: str | None) -> int:
     """Issue one session and show its token, this once."""
     session = registry.register(
         actor_id=actor_id or "human-1",
@@ -69,7 +70,7 @@ def _register(registry: service.SessionRegistry, *, actor_id: str | None, client
     return 0
 
 
-def _revoke(registry: service.SessionRegistry, session_id: str) -> int:
+def _revoke(registry: SessionRegistry, session_id: str) -> int:
     """End a session and its token, and say whether a live one was found."""
     revoked = registry.revoke(session_id)
     issued_tokens.revoke(session_id)
@@ -78,7 +79,7 @@ def _revoke(registry: service.SessionRegistry, session_id: str) -> int:
     return 0
 
 
-def _list(registry: service.SessionRegistry, actor_id: str) -> int:
+def _list(registry: SessionRegistry, actor_id: str) -> int:
     """Print one row per session of the actor, or say that there are none."""
     rows = registry.sessions_for(actor_id)
     if not rows:
