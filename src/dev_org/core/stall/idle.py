@@ -33,6 +33,14 @@ TopBlocker = Callable[[list[dict[str, object]]], "dict[str, object] | None"]
 #: Says why no relief applies to the top blocker, or None; ``core/flow/ready_top_blocker.py`` has one.
 NoRelief = Callable[["dict[str, object] | None"], "str | None"]
 
+#: Says why only the owner can lift a named spell's top blocker; ``core/flow/owner_blocker.py`` has one.
+OwnerBlocker = Callable[["Mapping[str, object]"], "str | None"]
+
+
+def _no_owner(_spell: Mapping[str, object]) -> str | None:
+    """The check of a watch built without one: no blocker waits on the owner."""
+    return None
+
 
 def _no_reason(_top: dict[str, object] | None) -> str | None:
     """The check of a watch built without one: no reason is named."""
@@ -101,6 +109,8 @@ class IdleWatch:
     top_blocker: TopBlocker = _no_top_blocker
     #: Names why no relief applies to that item, recorded as ``no_relief`` (issue #3889).
     no_relief: NoRelief = _no_reason
+    #: Names why only the owner can lift that item, recorded as ``owner_blocker`` (issue #3990).
+    owner_blocker: OwnerBlocker = _no_owner
     _skipped: dict[str, str] = field(default_factory=dict)
     _picked: bool = False
     _since: float | None = None
@@ -157,6 +167,9 @@ class IdleWatch:
         reason = self.no_relief(top)
         if reason is not None:
             self._spell["no_relief"] = reason
+        owner = self.owner_blocker(self._spell)
+        if owner is not None:
+            self._spell["owner_blocker"] = owner
         return [("flow.idle", self._spell)]
 
     def _end(self, now: float, ended_by: str) -> list[Event]:

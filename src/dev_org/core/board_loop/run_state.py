@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import BoundedStep
 from dev_org.core.decision_hold import read_statuses
+from dev_org.core.flow.owner_blocker import owner_blocker
 from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.loop_cycle import SplitCadence
@@ -79,6 +80,8 @@ class RunState:
             no_relief=lambda top: no_relief_reason(
                 top, self._last_peers, read_statuses(Path.cwd() / "decisions")
             ),
+            # A blocker only the owner can lift is named for Needs you (issue #3990).
+            owner_blocker=owner_blocker,
         )
         #: The last look's board when it picked nothing.
         self._empty_look: list[BoardIssue] | None = None
