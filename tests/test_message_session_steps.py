@@ -7,7 +7,7 @@ import pathlib
 
 import pytest
 
-from dev_org import cli, issued_tokens, service, session_history_wiring, steer
+from dev_org import cli, issued_tokens, session_history_wiring, steer
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import durable_store, message, message_wiring, session
