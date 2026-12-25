@@ -182,7 +182,7 @@ def test_the_upkeep_redraws_a_stale_main_in_one_pull_request(tmp_path: pathlib.P
     )
 
 
-_STALE_LIST = "# Modules\n\n```console\n$ dev-org modules\nMODULES 0\n```\n"
+_STALE_LIST = "# Modules\n\n<!-- not run: a stale copy -->\n```text\n$ dev-org modules\nMODULES 0\n```\n"
 
 
 def test_the_upkeep_redraws_a_stale_module_list_on_main_in_one_pull_request(
