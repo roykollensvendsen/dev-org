@@ -70,7 +70,7 @@ from dev_org.loop_wiring import refill_step as loop_refill
 from dev_org.loop_wiring import stall_facts as loop_stall_facts
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
-    ready_blocker_watch,
+    blocker_relief_watch,
     rework_relief,
     same_test_hold_watch,
     silent_rule_watch,
@@ -446,9 +446,9 @@ def _blockage_check(
     if fetch is not None:
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
-        # An idle spell's blocker that is a clean slice is labelled ready (issue #3889).
+        # An idle spell's blocker is lifted by the rule that fits (ready / split, issue #3620).
         check = flow_rate.watched(
-            check, ready_blocker_watch(trace, fetch, lambda: _groom_board(repo), on_event)
+            check, blocker_relief_watch(trace, fetch, lambda: _groom_board(repo), on_event)
         )
         # The stopped issues are counted, with a lesson when they keep growing (issue #4109).
         check = flow_rate.watched(check, stopped_count_watch(fetch, lambda: _groom_board(repo), on_event))

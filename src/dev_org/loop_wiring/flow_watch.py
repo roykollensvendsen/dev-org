@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.decision_hold import read_statuses
+from dev_org.core.flow.blocker_relief import BlockerRelief, ReadyRule, SplitRule
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
@@ -95,6 +96,48 @@ def ready_blocker_watch(
         mark=mark,
         emit=emit,
         # A blocker under a decision the owner has not accepted is left alone (issue #3943).
+        decisions=lambda: read_statuses(Path.cwd() / "decisions"),
+    )
+
+
+class BlockerBoard(Protocol):
+    """The board surface the blocker relief needs: add one label and one comment (issue #3620)."""
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+
+def blocker_relief_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], BlockerBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> BlockerRelief:
+    """The flow watch's one blocker-relief step, on the trace, the board and the issues it reads.
+
+    Composes the ready and split rules against the idle spell's top blocker:
+    each labels or holds the blocker through the wired board, and the step
+    records one ``flow.relieved`` for the rule that acts.
+    """
+
+    def mark(external_id: str) -> None:
+        board().add_issue_label(external_id, READY_LABEL)
+
+    return BlockerRelief(
+        read=lambda: read_flow_records(
+            trace, ("flow.idle", "flow.idle_ended", "flow.relieved", "backlog.groom_failed")
+        ),
+        issues=issues,
+        rules=[
+            SplitRule(board=board),
+            ReadyRule(mark=mark, decisions=read_statuses(Path.cwd() / "decisions")),
+        ],
+        emit=emit,
         decisions=lambda: read_statuses(Path.cwd() / "decisions"),
     )
 
@@ -186,6 +229,7 @@ def silent_rule_watch(
 
 
 __all__ = [
+    "blocker_relief_watch",
     "ready_blocker_watch",
     "rework_relief",
     "same_test_hold_watch",

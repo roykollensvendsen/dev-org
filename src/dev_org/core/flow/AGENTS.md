@@ -28,6 +28,7 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load, lanes per hour, implied work in progress.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
+- `blocker_relief.py`: lifts an idle spell's top blocker with the relief rule that fits (issue #3620).
 - `relief.py`: words that release as one `release-rework` action naming the PR and issue.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
