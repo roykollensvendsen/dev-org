@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import quality_reading
 from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.quality_python import jobs as quality_python_jobs
+from dev_org.agents.quality_python import jobs as python_jobs
 from dev_org.core.quality import jobs as quality_jobs
 
 if TYPE_CHECKING:
@@ -53,9 +53,9 @@ def test_extra_jobs_are_the_most_groups_less_one(tmp_path: Path) -> None:
     commits += [{f"split/f{i}.py" for i in range(30)} | {"split/orders.py", "split/mail.py"}] * 3
     inputs = quality_jobs.JobInputs(
         facts=[adapter.read(root, p) for p in paths],
-        units=quality_python_jobs.file_units(root, paths),
+        units=python_jobs.file_units(root, paths),
         commits=commits,
-        sentences={"split": quality_python_jobs.job_sentence(root, "split")},
+        sentences={"split": python_jobs.job_sentence(root, "split")},
     )
     jobs = quality_jobs.module_jobs(inputs)["split"]
     groups = jobs["groups"]
@@ -85,7 +85,7 @@ def _variable_jobs(root: Path, files: dict[str, str]) -> dict[str, object]:
     adapter = PythonAdapter()
     paths = adapter.files(base)
     inputs = quality_jobs.JobInputs(
-        facts=[adapter.read(base, p) for p in paths], units=quality_python_jobs.file_units(base, paths)
+        facts=[adapter.read(base, p) for p in paths], units=python_jobs.file_units(base, paths)
     )
     return quality_jobs.module_jobs(inputs)["work"]
 
@@ -111,7 +111,7 @@ def test_two_files_that_never_reach_each_other_are_two_jobs(tmp_path: Path) -> N
 
 def test_small_groups_and_one_group_mean_no_extra_job() -> None:
     tree = ast.parse("X = 1\n\ndef a():\n    return X\n\ndef b():\n    return a()\n")
-    assert quality_jobs.variable_groups(quality_python_jobs.units(tree)) == []
+    assert quality_jobs.variable_groups(python_jobs.units(tree)) == []
     assert quality_jobs.extra_jobs(0, 1, 0) == 0
 
 
@@ -120,7 +120,7 @@ def test_methods_sharing_a_field_are_one_group() -> None:
     code = (
         f"class C:\n    def a(self):\n{body}\n        self.v = 1\n\n    def b(self):\n        return self.v\n"
     )
-    groups = quality_jobs.variable_groups(quality_python_jobs.units(ast.parse(code)))
+    groups = quality_jobs.variable_groups(python_jobs.units(ast.parse(code)))
     assert groups == [["C.a", "C.b"]]
 
 
@@ -165,7 +165,7 @@ def test_a_wrapped_line_that_begins_with_the_word_is_not_the_job_sentence(tmp_pa
         encoding="utf-8",
     )
     (module / "__init__.py").write_text('"""Work: carries one job from start to end."""\n', encoding="utf-8")
-    assert quality_python_jobs.job_sentence(tmp_path, "work") == "Work: carries one job from start to end."
+    assert python_jobs.job_sentence(tmp_path, "work") == "Work: carries one job from start to end."
 
 
 def test_a_responsibility_sentence_is_read_across_its_wrapped_lines() -> None:
@@ -176,5 +176,5 @@ def test_a_responsibility_sentence_is_read_across_its_wrapped_lines() -> None:
         "GEN-R42) - its shape, in spec/report.md. It is core policy.",
         "More text.",
     ]
-    sentence = quality_python_jobs.agents_responsibility(lines)
+    sentence = python_jobs.agents_responsibility(lines)
     assert sentence == "the report an iteration ends with (GEN-R6, GEN-R42) - its shape, in spec/report.md."
