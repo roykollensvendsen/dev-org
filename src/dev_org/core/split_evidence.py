@@ -61,6 +61,18 @@ class AttemptEnding:
     unmet: tuple[int, ...] = ()
     owner_run: tuple[int, ...] = ()
     reason: str = ""
+    failed_check: bool = False
+    failing_tests: tuple[str, ...] = ()
+
+    @property
+    def counts_toward_split(self) -> bool:
+        """Whether the ending says anything about the issue's size (issue #4443).
+
+        A delivery that finished its work but failed a check (``failed_check``)
+        cannot be helped by a split, so it counts toward the failure diagnosis
+        instead, with ``failing_tests`` the tests held against the issue.
+        """
+        return not (self.failed_check or self.on_dev_org_step)
 
     @property
     def on_dev_org_step(self) -> bool:
@@ -82,6 +94,17 @@ def names_dev_org_step(reason: str) -> bool:
     return step_of(reason) is not None or bool(_CHECK_REFUSED.search(reason))
 
 
+def own_failures(failing: Sequence[str], on_main: Sequence[str]) -> tuple[str, ...]:
+    """The failing tests held against an issue: those main was not failing at the same time.
+
+    A test red on main when the delivery ended is main's fault, not the
+    issue's (issue #4443): on 25 December issue #4295's second draft failed
+    only the test main itself was red on. Main's watch may cut a long test
+    id short, so a name main gave counts as a prefix of the delivery's.
+    """
+    return tuple(test for test in failing if not any(test.startswith(red) for red in on_main if red))
+
+
 #: How many times the same issue must end unfinished in a row before dev-org
 #: asks for a split on the evidence, instead of spending a third attempt.
 #: The 15 December night left one issue attempted six times, every attempt a
@@ -100,7 +123,7 @@ def split_unfinished_reasons(endings: Sequence[AttemptEnding]) -> tuple[str, ...
     issue has not ended unfinished two in a row, so a delivery that finished,
     or that only failed once, is never asked to split on this evidence.
     """
-    counted = [ending for ending in endings if not ending.on_dev_org_step]
+    counted = [ending for ending in endings if ending.counts_toward_split]
     if len(counted) < UNFINISHED_IN_A_ROW:
         return ()
     last_two = counted[-UNFINISHED_IN_A_ROW:]
@@ -325,6 +348,7 @@ __all__ = [
     "AttemptEnding",
     "flag_split_on_evidence",
     "names_dev_org_step",
+    "own_failures",
     "owner_run_criteria",
     "render_evidence_split_note",
     "split_unfinished_reasons",
