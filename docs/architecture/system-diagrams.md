@@ -1,109 +1,151 @@
 # System diagrams
 
-These diagrams show the MVP architecture described in [the system specification](../../dev-org-specification.md). They are architectural views, not a replacement for the module contracts or the operational configuration. Update the diagrams together with the spec when responsibilities or data flows change.
+These diagrams show the system that runs today, named as its modules are, and mark plainly what [the system specification](../../dev-org-specification.md) still asks for but nobody has built. They are views, not a replacement for the specification, the module contracts or the [module map](../design/module-map.md). Update a diagram in the same change as the code or the specification that moves what it shows. Each diagram makes one flow clear; the detail is in the prose beside it.
 
 ## Components and responsibilities
 
-![UML component overview with ports on the control service boundary](system-overview.svg)
+![Component overview of the running loop, its lanes, the engines, GitHub and the watches](system-overview.svg)
 
 [Editable PlantUML source](system-overview.puml)
 
-The overview shows the ports as small squares on the boundary of the control service. Inbound ports receive REST, MCP, worker, and webhook traffic. Outbound ports connect the core to storage, board, Git/PR, CI, execution environment, and artifacts. The diagram shows responsibilities and runtime data flow; modules in the control service need not be separate processes.
+One long-running process, `dev-org work --loop`, does the work. Inside it:
 
-**Important boundaries:**
+- The **board loop** (`core/board_loop`) looks at the board each cycle, picks the next ready issue (`selection.py`) and starts a delivery on a free **lane** (`lanes.py`). Each engine has its own number of lanes (`engine_lanes.py`).
+- The **delivery runner** (`core/delivery`) carries one issue to one pull request: a worktree per issue, an engine session, the **delivery checks** (`core/delivery/checks.py`), the push and the PR (`open_pr.py`).
+- The engine is chosen by name in the **engine registry** (`agents/registry.py`): **Claude Code** (`agents/claude_code.py`) or **OpenCode** over the agent client protocol (`agents/acp`). The core knows only the engine contract (`core/adapter_contracts/engine.py`), never which engine runs (ADR-DEV-012).
+- Each delivery runs in its own window of dev-org's own tmux server (`core/tmux`), where the operator can watch it.
+- Between looks the loop runs its slow steps (`core/board_loop/transit.py`): the **merge pass** (`core/merge`, wired in `loop_wiring/merge_pass.py`), the **CI hand-back** of a red PR (`core/ci_handback.py`), the **backlog groomer** on an idle lane (`core/backlog_groom.py`) and the **flow watch** (`core/flow`).
+- Every GitHub read and write goes through the **GitHub gateway** (`gateway/github`): the board, the pull requests and the CI runs of GitHub Actions.
+- Every step writes an event to the **trace**, `follow.jsonl` in the state folder (`state/trace_file.py`). The terminal view (`tui`), the voice entry (`voice`) and the MCP tools (`mcp`) read it.
 
-- The dashboard and voice/chat client are parallel entry points. The voice app connects directly to MCP; it does not go through the dashboard.
-- MCP is one protocol entry with a tool registry and profiles. The groups are modules, not separate server processes. Identity and policy govern each call. Access insight is a read-only module over the same identity and policy decisions; the advance assessment does not perform the action.
-- The worker fetches tasks via the Worker API. The agent engine runs isolated and does not receive the control service's secrets. External side effects are enforced by the gateway.
-- Local board adapter and A2A are optional or later extensions. GitHub and PostgreSQL are the chosen MVP adapters.
-
-## Ports and adapters
-
-The table concretizes the ports already shown on the control service boundary in the main diagram. The ports are module contracts, not extra network hops. Arrows in the UML image show runtime data flow; the adapters depend on the contracts in code, while the core does not import adapter implementations.
-
-| Direction | Port | MVP adapter(s) | Use |
-|---|---|---|---|
-| Inbound | REST / API | REST adapter | Dashboard and API clients call use cases through identity and policy. |
-| Inbound | MCP | MCP adapter with insight, access, work, message, and optional administration groups | Voice and agent clients only see tools that are qualified and permitted for the identity. The access group reads effective rights and assesses actions without performing them. Every call goes through the same authorization. |
-| Inbound | Worker API | Worker adapter | Workers fetch tasks, renew the lease, and deliver checkpoints with their own worker identity. |
-| Inbound | Webhook | GitHub webhook adapter | Verified issue and CI events are normalized before they affect internal state. |
-| Inbound · later | A2A | External agent adapter | External agent identities must be linked to a trust profile before responses can affect work. |
-| Outbound | Persistence | PostgreSQL adapter | Internal task, lease, policy, message, and event state is stored transactionally. |
-| Outbound | WorkTracking | GitHub Projects/Issues; local file adapter for development and local workflows | Fetches and updates the backlog via one active board adapter per project. |
-| Outbound | Git / PR | GitHub Git/PR adapter | Publishes branch and PR idempotently through the gateway. |
-| Outbound | CI status | GitHub Actions adapter | Reads check runs and reconciles webhook results. |
-| Outbound | ExecutionBackend | Rootless Podman adapter | Creates and ends an isolated workspace and agent process. |
-| Outbound | Artefakter | Artifact adapter | Secures checkpoints, logs, and delivery artifacts with integrity references. |
+Outside the loop, the **night watch** (`scripts/night-watch.sh`) starts the loop again when it is gone. It no longer merges: the merge pass moved into the loop.
 
 ## Sequence: GitHub issue to verified PR
+
+The normal flow of one issue. A failed delivery goes to `accounting.py`, which decides between a retry, a parked issue and a pause; that branch is left out here.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Human as Human
-    participant GH as GitHub Projects/Issues
-    participant Hook as Webhook/API
-    participant Board as Board adapter
-    participant API as API v1
-    participant Core as Organization core
-    participant Policy as Policy
-    participant DB as Persistence / PostgreSQL
-    participant Worker as Worker
-    participant Runtime as Podman runtime
-    participant Agent as Agent adapter / engine
-    participant MCP as MCP server
-    participant Gateway as Integration gateway
-    participant Git as Git/PR adapter
-    participant CI as GitHub Actions
+    actor Human as Operator
+    participant GH as GitHub issues and board
+    participant Loop as Board loop
+    participant Lane as Lane
+    participant Runner as Delivery runner
+    participant Engine as Engine session
+    participant Checks as Delivery checks
+    participant Gateway as GitHub gateway
+    participant CI as GitHub Actions CI
+    participant Hand as CI hand-back
+    participant Merge as Merge pass
 
-    Human->>GH: Creates or prioritizes issue
-    GH-->>Hook: Webhook with issue change
-    Hook->>Board: Verify and normalize event
-    Board->>Core: Changed issue with external ID/revision
-    Core->>DB: Store internal Task link and event
-    Core->>Policy: Assess whether the issue can be planned
-    Policy-->>Core: Allow / deny / approval required
-    Core->>DB: Queue allowed work atomically
-
-    Worker->>API: Request work
-    API->>Core: Authenticated claim request
-    Core->>Policy: Check mandate, profile, and availability
-    Policy-->>Core: Allow claim
-    Core->>DB: Create lease and fencing token
-    DB-->>Worker: Task, mandate, checkpoint references
-    Worker->>Runtime: Create isolated workspace
-    Runtime-->>Worker: Sandbox ready
-    Worker->>Agent: Start engine with task and tool profile
-    Agent->>MCP: Read task status / send message (optional)
-    MCP->>API: Call with worker identity
-    API->>Core: Validated tool call
-    Core->>DB: Record message / event
-    Core-->>API: Structured result
-    API-->>MCP: Structured result
-    MCP-->>Agent: Structured response
-    Agent-->>Worker: Change proposal and run result
-    Worker->>DB: Persist checkpoint and run metadata
-    Worker->>Gateway: Request branch/PR publishing
-    Gateway->>Policy: Check lease, mandate, and valid evidence
-    Policy-->>Gateway: Allow / deny / approval required
-    Gateway->>Git: Create branch and PR idempotently
-    Git->>GH: Publish branch and PR
-    GH-->>Gateway: PR reference
-    Gateway->>Board: Record PR link/status
-    Board->>GH: Update only owned issue fields
-    GH->>CI: Start mandatory checks
-    CI-->>Hook: CI status webhook
-    Hook->>Core: Verified CI result
-    Core->>DB: Record result and correlated events
-    Core->>Policy: Assess whether the delivery meets publishing requirements
-    Policy-->>Core: Verified / rejected / missing check
-    Core->>Gateway: Request issue status and result
-    Gateway->>Policy: Check mandate and active ownership
-    Policy-->>Gateway: Allow / deny
-    Gateway->>Board: Update owned issue fields
-    Board->>GH: Write status via adapter
-    Core-->>Human: Status visible in board/timeline
+    Human->>GH: Writes a slice issue and labels it ready
+    Loop->>Gateway: Read the board
+    Gateway-->>Loop: Ready issues
+    Loop->>Lane: Pick one issue into a free lane
+    Lane->>Runner: Start the delivery
+    Runner->>Runner: Claim the issue and make its worktree
+    Runner->>Engine: Brief with the issue in a tmux window
+    Engine-->>Runner: Commits and the engine report
+    Runner->>Checks: Run the local checks on the branch
+    Checks-->>Runner: Passed
+    Runner->>Gateway: Push the branch and open the PR
+    Gateway->>CI: CI starts on the PR
+    Lane-->>Loop: Lane free again
+    CI-->>Gateway: Red run
+    Loop->>Hand: The PR has a red run
+    Hand->>Engine: One more turn with the failed log
+    Engine-->>Gateway: Fix pushed to the PR
+    CI-->>Gateway: Green run
+    Loop->>Merge: Merge pass
+    Merge->>Gateway: Gates pass, arm auto-merge
+    Gateway->>GH: PR merged and issue closed
 ```
+
+- **Claim and worktree** (`core/delivery/claim.py`, `workspace.py`): the issue is marked as taken, and the engine works in a worktree of its own, never the main checkout.
+- **Delivery checks** (`core/delivery/checks.py`): the same fast checks CI runs, on the changed files. A failure goes back to the engine once through `core/checks_handback.py` before the PR opens.
+- **CI hand-back** (`core/ci_handback.py`): a red run on the PR's current head gives the engine a turn with the failed job's log tail, at most `MAX_TURNS` times per PR. After that the PR becomes a `partial` draft and the issue is free to be picked again.
+- **Merge pass** (`core/merge`): the gates (`gates.py`) decide whether a PR may be armed for GitHub's auto-merge; `arm_every.py` arms every PR that passes. A clean, green PR that GitHub leaves unmerged is merged directly after a bound (`core/merge_pass.py`). Protected PRs wait for the operator.
+
+## Sequence: the backlog groomer prepares a stuck issue
+
+When no issue is eligible and a lane is free, the loop spends that lane on the board's own gaps instead of waiting.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Loop as Board loop
+    participant Groom as Backlog groomer
+    participant Engine as Engine
+    participant Gateway as GitHub gateway
+
+    Loop->>Groom: Idle lane, no eligible issue
+    Groom->>Gateway: Read the skipped issues and their reasons
+    Groom->>Engine: Propose a split or a missing section
+    Engine-->>Gateway: Proposal comment on the issue
+    Loop->>Groom: A later idle pass
+    Groom->>Gateway: Carry out the proposal and label ready
+```
+
+The groomer (`core/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`agents/groom_proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
+
+## Sequence: the night watch starts the loop again
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Watch as Night watch
+    participant Loop as Delivery loop
+    participant Trace as Trace
+
+    loop every 20 seconds
+        Watch->>Loop: Is the loop process alive
+        alt the loop is gone
+            Watch->>Loop: Start dev-org work --loop
+        else alive but no event for the stuck window
+            Watch->>Trace: Read the last event and live sessions
+            Watch->>Loop: Restart the stuck loop
+        end
+    end
+```
+
+The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`commands/upkeep.py`). A loop is stuck only when the trace stayed silent past the bound with no live engine session (`loop_stuck`); the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
+
+## Sequence: the flow watch notices a falling merge rate
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Loop as Board loop
+    participant Flow as Flow watch
+    participant Trace as Trace
+    participant Gateway as GitHub gateway
+
+    Loop->>Flow: Once per cycle
+    Flow->>Trace: Read merges and attempt ends
+    Trace-->>Flow: Merges per hour, draft share
+    alt two low cycles in a row
+        Flow->>Trace: flow.rate_dropped
+        Flow->>Gateway: File a lesson issue for the cause
+    else clear of the line again
+        Flow->>Trace: flow.rate_recovered
+    end
+```
+
+The flow watch (`core/flow`, wired beside the blockage check in `commands/work.py`) measures merges per hour over two hours against the last day (`rate.py`), and lanes standing idle (`lanes.py`). A fall is diagnosed from the trace (`diagnosis.py`), and each finding files or comments on a lesson issue (`response.py`). It only reads what is recorded; it never changes a check or a PR to raise the rate.
+
+## Planned, not built
+
+The specification still asks for these parts. Nothing in the running system offers them, so no diagram above draws them.
+
+| Part | What it would do | Specification section that asks for it |
+|---|---|---|
+| Worker API | Workers on other machines fetch tasks, renew a lease and deliver checkpoints over a network API. Today the loop runs every lane on its own machine. | 7.1 Control plane and worker nodes; 10.1 Technology stack and operating model |
+| GitHub webhooks | Issue and CI events pushed to dev-org. Today the loop polls the board and the CI runs through the gateway each cycle. | 3.1 Module boundaries; 10.1, the row "Queue and reliable delivery" |
+| Rootless Podman sandbox | One container per attempt. Today each attempt runs in a worktree, guarded by the credential guard (`agents/credential_guard.py`). | 3.3 Execution environment and sandbox; 10.2 Integrations and first delivery |
+| A2A adapter | External agent systems send tasks and messages. | Human and agent interfaces in part 3; 4 Startup and swappable integrations; acceptance test A71 |
+
+The sections below draw rules from the specification that hold whatever runs them. Where they name a worker, a control plane or PostgreSQL, they show the specified design, not the running loop.
 
 ## Sequence: a human asks a voice app for insight
 
@@ -209,9 +251,9 @@ flowchart TD
 
 The response can show action classes, resource scope, conditions, rationale, policy version, and evaluation time. It never shows credentials or secrets. Insight into other identities cannot be used to bypass project scoping.
 
-## Lease and handover between nodes
+## Lease and handover between nodes (planned)
 
-The sequence shows controlled movement between workers. The same fencing check applies when a lease expires or an old node returns after a network failure.
+This flow needs the worker API and worker nodes of the table above, so it is planned, not built. The sequence shows controlled movement between workers. The same fencing check applies when a lease expires or an old node returns after a network failure.
 
 ```mermaid
 sequenceDiagram
@@ -286,15 +328,15 @@ flowchart TD
 
 ## Diagram scope and remaining contracts
 
-The diagrams show selected normal flows. Retry, expired lease, duplicate webhooks, CI reconciliation, and unresolved external calls follow the normative rules in parts 3.2 and 5–7 of [the specification](../../dev-org-specification.md); they should not be copied in here as parallel rules.
+The diagrams show selected normal flows. Retry, expired lease, CI reconciliation, and unresolved external calls follow the normative rules in parts 3.2 and 5–7 of [the specification](../../dev-org-specification.md); they should not be copied in here as parallel rules.
 
-The architecture decision for external mutations is closed: the organization core owns the use case and asks the gateway to perform the change; only the gateway calls mutating adapter operations. The GitHub issue sequence shows this flow.
+The architecture decision for external mutations is closed: the core owns the use case and asks the gateway to perform the change; only the gateway calls mutating adapter operations. The GitHub issue sequence shows this flow.
 
-The following versioned contract artifacts must be finalized before the corresponding adapter is implemented. The spec fixes the semantics; the routes, serialized schemas, and adapter-specific configuration values belong in these contracts.
+The following versioned contract artifacts must be finalized before the corresponding planned adapter is implemented. The spec fixes the semantics; the routes, serialized schemas, and adapter-specific configuration values belong in these contracts.
 
 | Contract artifact | Already fixed | To concretize before |
 |---|---|---|
-| Worker API | Claim, lease/fencing, checkpoint, result, stop, and handover rules in parts 5 and 7. | Worker adapter: operations, payloads, errors, authentication, idempotency, and retry response. |
+| Worker API (planned) | Claim, lease/fencing, checkpoint, result, stop, and handover rules in parts 5 and 7. | Worker adapter: operations, payloads, errors, authentication, idempotency, and retry response. |
 | `Task`, `Attempt` and `Reservation` | Task, attempt, and reservation are separate concepts; life cycle and ownership rules are described in part 5. | Persistence and worker adapter: versioned fields, IDs, relations, and migration rules. They must not be merged into one state machine. |
 | Checkpoint and artifact reference | Required checkpoint content, integrity check, and move principles in parts 5 and 7. | Artifact/worker adapter: reference schema, upload/download, retention, and error handling. |
 | MCP tool catalog | Versioned groups, access rules, and use cases are described in parts 3.2 and 4. | MCP adapter: exact tool names, input/output schema, errors, and pagination where needed. |
