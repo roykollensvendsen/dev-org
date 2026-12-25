@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 968cc8f9b on 2026-12-25.
+Made from commit 9a0712546 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 46 of 214 package edges (167 module pairs break a rule).
+Rule-breaking edges: 46 of 215 package edges (165 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -137,7 +137,7 @@ flowchart BT
   n_commands_commands -->|11| n_core_common_core
   n_commands_commands -->|1| n_policy_policy
   n_commands_commands -.->|20| n_service_attempts
-  n_commands_commands -->|9| n_service_board_wiring
+  n_commands_commands -->|13| n_service_board_wiring
   n_commands_commands -->|4| n_service_checkout_staleness
   n_commands_commands -->|16| n_service_cli_errors
   n_commands_commands -->|1| n_service_delivery_work_wiring
@@ -155,13 +155,13 @@ flowchart BT
   n_commands_commands -.->|1| n_service_quality_backfill
   n_commands_commands -->|3| n_service_quality_reading
   n_commands_commands -->|2| n_service_scenario_wiring
-  n_commands_commands -->|21| n_service_service
+  n_commands_commands -.->|16| n_service_service
   n_commands_commands -->|4| n_service_session_history_wiring
-  n_commands_commands -->|14| n_service_settings
+  n_commands_commands -->|16| n_service_settings
   n_commands_commands -->|5| n_service_sinks
   n_commands_commands -->|3| n_service_steer
   n_commands_commands -->|3| n_service_workspace_wiring
-  n_commands_commands -->|28| n_state_state
+  n_commands_commands -->|29| n_state_state
   n_commands_commands -->|2| n_support_git_run
   n_commands_commands -->|1| n_support_hub_init
   n_commands_commands -->|10| n_support_hub_repo
@@ -181,7 +181,7 @@ flowchart BT
   n_core_core -->|4| n_support_identity
   n_core_core -->|4| n_support_knowledge
   n_core_common_core -->|10| n_state_state
-  n_gateway_gateway -->|49| n_core_common_core
+  n_gateway_gateway -->|55| n_core_common_core
   n_gateway_gateway -->|3| n_policy_policy
   n_gateway_gateway -->|1| n_state_state
   n_machines_providers -->|4| n_core_common_core
@@ -206,6 +206,7 @@ flowchart BT
   n_service_board_wiring -.->|9| n_gateway_gateway
   n_service_board_wiring -->|1| n_service_gh_auth
   n_service_board_wiring -->|1| n_service_settings
+  n_service_board_wiring -->|1| n_support_git_run
   n_service_checkout_staleness -.->|1| n_core_core
   n_service_checkout_staleness -->|1| n_service_settings
   n_service_delivery_work_wiring -->|2| n_core_core
@@ -268,13 +269,13 @@ flowchart BT
   n_service_scenario_wiring -->|2| n_gateway_gateway
   n_service_scenario_wiring -->|1| n_service_follow
   n_service_scenario_wiring -->|1| n_service_gh_auth
-  n_service_scenario_wiring -->|1| n_service_service
+  n_service_scenario_wiring -->|1| n_service_settings
   n_service_service -.->|27| n_core_core
   n_service_service -->|7| n_core_common_core
   n_service_service -.->|2| n_service_attempts
   n_service_service -->|1| n_service_board_wiring
   n_service_service -->|5| n_service_follow
-  n_service_service -.->|1| n_service_look_wiring
+  n_service_service -->|1| n_service_look_wiring
   n_service_service -->|2| n_service_loop_control
   n_service_service -.->|3| n_service_loop_wiring
   n_service_service -->|3| n_service_settings
@@ -321,5 +322,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,20,21,25,26,29,43,45,61,63,66,68,83,87,96,99,105,106,107,108,115,122,123,124,126,127,131,134,153,162,164,167,169,176,177,180,181,193,195,203,204,205,206,207 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,20,21,25,26,29,43,45,48,61,63,66,68,83,87,96,100,106,107,108,109,116,123,124,125,127,128,132,135,154,163,165,170,177,178,181,182,194,196,204,205,206,207,208 stroke:#d33,stroke-width:2px
 ```
