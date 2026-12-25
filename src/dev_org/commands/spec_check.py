@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_errors, service
 from dev_org.backlog import lookup
 from dev_org.core import spec_touches
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
@@ -34,7 +35,7 @@ def spec_check(args: argparse.Namespace) -> int:
     backup = lookup.newest_backup()
     if backup is None:
         raise cli_errors.failed("no backlog backup yet, so nothing can be looked up")
-    records = service.read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    records = service.read_trace_records(forms.config_dir() / "follow.jsonl")
     facts = spec_touches.reach(requirements, backup.entries, spec_touches.in_work_numbers(records))
     if getattr(args, "json", False):
         sys.stdout.write(json.dumps(spec_touches.document(facts), ensure_ascii=False, default=str) + "\n")
