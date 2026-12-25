@@ -252,11 +252,7 @@ def quality_command(args: argparse.Namespace) -> int:
         return 0
     if getattr(args, "backfill", False):
         return _backfill(getattr(args, "days", None))
-    if getattr(args, "hotspots", False):
-        _print_hotspots(args)
-        return 0
-    if getattr(args, "sublevels", None):
-        _print_sublevels(args)
+    if _printed_a_ranking(args):
         return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(as_the_tab_sees_it(Path.cwd()), indent=2))
@@ -268,6 +264,19 @@ def quality_command(args: argparse.Namespace) -> int:
         print_lines(doc)
         cli_shell.result(self_review_line())
     return 0
+
+
+def _printed_a_ranking(args: argparse.Namespace) -> bool:
+    """Print the hotspots, one layer's sub-levels or the costliest edges when asked; True when printed."""
+    if getattr(args, "hotspots", False):
+        _print_hotspots(args)
+    elif getattr(args, "sublevels", None):
+        _print_sublevels(args)
+    elif getattr(args, "edges", None):
+        _print_edges(args.edges)
+    else:
+        return False
+    return True
 
 
 def self_review_line(now: datetime | None = None) -> str:
@@ -424,6 +433,22 @@ def _print_sublevels(args: argparse.Namespace) -> None:
         return
     for line in sublevel_lines(found):
         cli_shell.result(line)
+
+
+def _print_edges(count: str) -> None:
+    """Print the ``count`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
+    if not str(count).isdigit() or int(count) < 1:
+        raise cli_shell.usage(
+            f"--edges must be a whole number of edges, not {count!r}",
+            why="--edges lists that many import edges, the costliest first",
+            next_step="run dev-org quality --edges 10",
+        )
+    checkout = Path.cwd()
+    adapter = quality_reading.adapter_for(checkout)
+    root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
+    cli_shell.result("gain  importer -> imported  names that cross")
+    for edge in quality.costly_edges(root, int(count), adapter=adapter, profile=profile):
+        cli_shell.result(edge.line())
 
 
 def print_lines(doc: dict[str, Any]) -> None:
