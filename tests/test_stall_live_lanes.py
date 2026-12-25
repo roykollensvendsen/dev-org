@@ -143,6 +143,13 @@ def loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Loop:
     return Loop(tmp_path, monkeypatch)
 
 
+@pytest.fixture
+def working(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every attempt's engine still runs and cannot be ended, as when a kill fails (issue #3987)."""
+    monkeypatch.setattr(merge_pass, "with_working", lambda lanes, _find: lanes)
+
+
+@pytest.mark.usefixtures("working")
 def test_the_loops_merge_pass_hands_over_each_running_attempt_with_its_issue_state(loop: Loop) -> None:
     """Both running attempts reach the watch with their states; only the closed issue stalls."""
     loop.trace.write_text(_started(1600) + _started(1700), encoding="utf-8")
@@ -165,6 +172,7 @@ def _trace_gone(loop: Loop) -> None:
     loop.trace.unlink()
 
 
+@pytest.mark.usefixtures("working")
 @pytest.mark.parametrize("break_it", [_board_down, _trace_gone])
 def test_an_unreadable_fact_keeps_the_pass_and_the_open_stall(
     loop: Loop, break_it: Callable[[Loop], None]
@@ -186,6 +194,7 @@ def test_an_unreadable_fact_keeps_the_pass_and_the_open_stall(
     assert [p["subject"] for p in _named(loop.events, "flow.unstalled")] == ["issue #1600"]
 
 
+@pytest.mark.usefixtures("working")
 def test_an_unreadable_pass_never_turns_a_young_break_into_a_stall(loop: Loop) -> None:
     """A break not yet past its limit keeps its start, but only a real read can call it a stall."""
     loop.trace.write_text(_started(1600), encoding="utf-8")

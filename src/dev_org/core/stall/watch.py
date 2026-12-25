@@ -142,8 +142,13 @@ def _closed_running(lane: Mapping[str, object]) -> Broken | None:
     """An attempt dev-org still records as running on an issue the board has closed (issue #1657).
 
     On 18 Dec issue #1600 showed as running for 514 minutes after it closed.
+    An attempt the caller found with no engine or check left is not named
+    (issue #3987): the merge pass has nothing to end, and the delivery stops
+    itself at its next look at the board.
     """
     running = str(lane.get("state") or lane.get("status") or "").lower() == "running"
+    if lane.get("working") is False:
+        return None
     if not running or str(lane.get("issue_state") or "").lower() != "closed":
         return None
     attempt = str(lane.get("attempt") or lane.get("attempt_id") or "")
