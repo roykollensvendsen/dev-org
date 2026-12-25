@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, get_protocol_members
 
 from tests import test_architecture_store as whole_store_list
 
-from dev_org import board_wiring, service, settings
+from dev_org import attempt_records, board_wiring, service, settings
 from dev_org.attempts import settle
 from dev_org.core.delivery import DeliveryRunner
 from dev_org.gateway.service import OperationJournal
@@ -164,3 +164,38 @@ def test_an_attempt_runs_on_the_small_contracts_alone(
     assert store.attempts[died.id].status == "failed"
     assert store.told(died.id) == ["session.started", "attempt.died"]
     assert store.refused == []
+
+
+#: An ``attempts.json`` as the attempts package wrote it before issue #4489 moved its loading out.
+_STORED_BEFORE_THE_MOVE = """{
+  "17": {
+    "attempt": 1,
+    "branch": "devorg/17-a-slice",
+    "commits": 2,
+    "phase": "stopped",
+    "started_at": "2026-12-24T09:00:00+00:00"
+  }
+}
+"""
+
+
+def test_an_attempts_file_written_before_the_move_reads_the_same(tmp_path: pathlib.Path) -> None:
+    """The stored attempts' own module reads an old file, and writes it back byte for byte (issue #4489)."""
+    (tmp_path / attempt_records.ATTEMPTS_FILENAME).write_text(_STORED_BEFORE_THE_MOVE, encoding="utf-8")
+    loaded = attempt_records.load_attempts(tmp_path)
+    assert loaded["17"]["phase"] == "stopped"
+    assert (
+        attempt_records.duration_s(loaded["17"]["started_at"], datetime(2026, 12, 24, 9, 30, tzinfo=UTC))
+        == 1800
+    )
+    attempt_records.save_attempts(tmp_path, loaded)
+    assert (tmp_path / "attempts.json").read_text(encoding="utf-8") == _STORED_BEFORE_THE_MOVE
+
+
+def test_the_stored_attempts_module_takes_no_attempts_package_along() -> None:
+    """The stored attempts' module imports no attempts package, and the package uses it (issue #4489)."""
+    own = pathlib.Path(attempt_records.__file__).read_text(encoding="utf-8")
+    assert "dev_org.attempts" not in own.replace("dev_org.attempt_records", "")
+    steps = (ATTEMPTS / "steps.py").read_text(encoding="utf-8")
+    assert "from dev_org.attempt_records import" in steps
+    assert "def load_attempts" not in (ATTEMPTS / "records.py").read_text(encoding="utf-8")
