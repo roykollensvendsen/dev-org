@@ -37,6 +37,9 @@ sent on while less than half the time is used, since an attempt stopped at 517
 of 1320 seconds and its pull request opened as a draft (issue #4117).
 A stop with no commit after such a prose rewrite is still sent on, since two
 attempts rewrote their prose and ended with no commit (issue #4170).
+A stop whose last message holds the report while the report file is missing is
+sent on while less than half the time is used, since an attempt ended that way
+unfinished at 188 of 1320 seconds (issue #4510).
 """
 
 from __future__ import annotations
@@ -123,6 +126,24 @@ def uncommitted_paths(workspace: str) -> list[str]:
     return [p for p in paths if not any(part in _IGNORED for part in pathlib.PurePath(p).parts)]
 
 
+#: The opening of a report written as a reply: ``{"intent": [`` or ``{"schema": ...``.
+_REPLY_REPORT = re.compile(r'\{\s*"(?:schema|intent|changed|weak_points|criteria)"\s*:')
+
+
+def report_in_reply(last_words: str) -> bool:
+    """Whether the engine's last message holds a report as JSON (issue #4510)."""
+    return _REPLY_REPORT.search(last_words) is not None
+
+
+def report_on_disk(workspace: str) -> bool:
+    """Whether the workspace holds a report file that reads as a JSON object."""
+    try:
+        report = json.loads((pathlib.Path(workspace) / ".devorg" / "report.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return False
+    return isinstance(report, dict)
+
+
 def criteria_numbers(mandate: str) -> list[str]:
     """The numbers of the acceptance criteria the mandate lists, in order."""
     return list(dict.fromkeys(_CRITERION.findall(mandate)))
@@ -199,6 +220,7 @@ class StopGuard:
         self.repeats = 0  # blocked stops in a row at that same head
         self.told_uncommitted = False  # the last blocked stop was for a missing commit
         self.told_prose = False  # a stop was sent on to rewrite the report's prose (issue #4170)
+        self.told_reply_report = 0  # stops sent on to write a report found only in the reply (issue #4510)
 
     @classmethod
     def for_delivery(
@@ -237,9 +259,26 @@ class StopGuard:
         if self.deadline is None:
             return None
         left = self.deadline - time.monotonic()
+        misplaced = self._reply_report_reason(last_words, left)
+        if misplaced is not None:
+            return misplaced
         if not self.criteria:
             return self._uncounted_reason(head, previous, left)
         return self._counted_reason(head, previous, left, last_words)
+
+    def _reply_report_reason(self, last_words: str, left: float) -> str | None:
+        """Why a stop whose report is only in its reply may not end yet, or None (issue #4510).
+
+        An issue #3858 attempt ended unfinished at 188 of 1320 seconds with its
+        report as its last message, so the delivery found no report file. While
+        early, such a stop is sent on up to ``EARLY_REPEATS`` times.
+        """
+        if self.told_reply_report >= EARLY_REPEATS or left <= MIN_LEFT_S or not self._early(left):
+            return None
+        if not report_in_reply(last_words) or report_on_disk(self.workspace):
+            return None
+        self.told_reply_report += 1
+        return _reply_report_message(left)
 
     def _may_repeat(self, left: float) -> bool:
         """Whether a stop with no new commit may be sent on once more (issue #1639)."""
@@ -335,6 +374,16 @@ def _admitted_reason(phrase: str, left: float) -> str:
         "point now: run or write the test that shows it, commit it, and update "
         "`.devorg/report.json`. Stop only when nothing you would call unproven "
         "remains, or say exactly why it cannot be proven here."
+    )
+
+
+def _reply_report_message(left: float) -> str:
+    """The message for a stop whose report is in its reply but not in the report file."""
+    return (
+        f"Your last message holds the delivery's report, but `.devorg/report.json` does "
+        f"not, and about {int(left // 60)} minutes are left, well over half your time. "
+        "The delivery reads only that file, so without it the work ends unfinished. "
+        "Write the report there with your file tool, check every criterion it names, then stop."
     )
 
 
