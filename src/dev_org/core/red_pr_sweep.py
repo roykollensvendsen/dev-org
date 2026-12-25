@@ -57,7 +57,7 @@ PARTIAL_RELEASED_EVENT = "ci.red_partial_released"
 DRAFTED_EVENT = "ci.red_drafted"
 
 #: How long a pull request may stay red before the sweep drafts it, the flow diagnosis's own
-#: limit in ``core.stall.merge_side``; kept here because the stall package imports this module.
+#: limit in ``core.flow.merge_stalls``; kept here because the stall package imports this module.
 RED_LIMIT_S = 30 * 60
 
 #: How often the sweep looks, in seconds, after its first look on start.

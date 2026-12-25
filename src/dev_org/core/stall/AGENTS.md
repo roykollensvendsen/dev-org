@@ -31,8 +31,6 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   a blocker to the front, so the pass arms them instead of waiting.
 - `lesson.py`: files one lesson issue for a stall that stayed broken, or
   comments on the open one, so the cause gets a test.
-- `merge_side.py`: reads merge-side stalls back out of the merge pass's
-  recorded trace, such as a conflict at the head of the queue.
 - `idle.py`: names an idle spell, when lanes stand free while ready issues
   wait, grouped by the item they wait on, largest first (issue #3613).
 - `idle_sent_back.py`: keeps the sent-back pull requests an idle spell names.
