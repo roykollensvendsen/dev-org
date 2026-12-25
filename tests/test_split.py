@@ -476,18 +476,10 @@ def test_the_timeout_reaction_writes_board_e8_and_starts_nothing_more():
 def test_a_timeout_with_no_proposal_says_to_split_by_hand():
     board = TimeoutBoard()
     older = render_proposal_comment(_e8_proposal(), first_paragraph="**Needs you: a split.** Old.")
-    result = post_timeout_split_note(
-        board,
-        TimeoutNoteFields(
-            issue=16,
-            verdicts=_e8_verdicts(),
-            proposal=None,
-            pr=19,
-            priority=3,
-            attempt=1,
-            when=TIMEOUT_AT,
-        ),
+    facts = TimeoutNoteFields(
+        issue=16, verdicts=_e8_verdicts(), proposal=None, pr=19, priority=3, attempt=1, when=TIMEOUT_AT
     )
+    result = post_timeout_split_note(board, facts)
 
     assert result.posted
     note = board.comments[16][-1]
@@ -508,10 +500,9 @@ def test_a_proposal_that_misses_a_criterion_writes_nothing():
             SplitPart(part=2, criteria=(3,), title="Only three"),
         ),
     )
+    facts = TimeoutNoteFields(issue=16, verdicts=_e8_verdicts(), proposal=broken, pr=19)
     with pytest.raises(SplitError, match="criterion 4 is in no part"):
-        post_timeout_split_note(
-            board, TimeoutNoteFields(issue=16, verdicts=_e8_verdicts(), proposal=broken, pr=19)
-        )
+        post_timeout_split_note(board, facts)
     assert board.writes == []
     assert board.comments[16] == []
     assert "needs:split" not in board.issues[16]["labels"]  # type: ignore[operator]
