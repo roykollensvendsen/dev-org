@@ -25,8 +25,8 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
 
 - `__init__.py`: says what each file holds and re-exports nothing; callers
   import the file they need, so loading one part never loads the others.
-- `watch.py`: the rules that name a stuck pull request or issue, and the
-  small memory of open stalls that `dev-org needs` reads.
+- `watch.py`: the rules that name a stuck pull request or issue; its memory
+  and rule names live in `core/stall_memory.py` (issue #4259).
 - `relief.py`: for the next merge pass, moves the green pull requests behind
   a blocker to the front, so the pass arms them instead of waiting.
 - `lesson.py`: files one lesson issue for a stall that stayed broken, or

@@ -178,7 +178,7 @@ def _turned_green(number: int) -> datetime:
 
 def _replay_head(board: FakeBoard, memory: Path, monkeypatch: pytest.MonkeyPatch) -> list[Event]:
     """Every event the merge pass records over the fixture, with the fake clock's time."""
-    monkeypatch.setattr(stall_watch, "STATE_PATH", memory)
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", memory)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", memory.with_name("likeness.json"))
     monkeypatch.setattr(stall_lesson, "trace_path", lambda: CONFLICT_AT_HEAD)
     events: list[Event] = []

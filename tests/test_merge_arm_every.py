@@ -269,7 +269,7 @@ class _TracePass(_Pass):
 
 def _own_folders(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the watch's and the likeness hold's memories in the test's own folder."""
-    monkeypatch.setattr(watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(likeness_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
 
 

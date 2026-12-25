@@ -172,7 +172,7 @@ def test_merge_pass_files_lesson_and_is_never_stopped_by_github(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """In the real merge hook a stall files a lesson; with GitHub down the pass still answers."""
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path))
     # a red PR that was already pending for 20 minutes stalls on this pass
