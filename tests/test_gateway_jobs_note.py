@@ -41,3 +41,15 @@ def test_the_moved_job_has_its_own_folder() -> None:
     assert (GATEWAY / "outside_agents" / "a2a.py").is_file()
     assert (GATEWAY / "outside_agents" / "module.toml").is_file()
     assert not (GATEWAY / "a2a.py").exists()
+
+
+def test_the_module_list_shows_the_moved_job() -> None:
+    page = ROOT / "docs" / "design" / "module-map.md"
+    assert "dev_org.gateway.outside_agents" in page.read_text(encoding="utf-8")
+
+
+def test_no_code_imports_the_old_address() -> None:
+    sources = list((ROOT / "src").rglob("*.py")) + list((ROOT / "tests").glob("*.py"))
+    old = "dev_org.gateway" + ".a2a"
+    stale = [str(path) for path in sources if old in path.read_text(encoding="utf-8")]
+    assert stale == []
