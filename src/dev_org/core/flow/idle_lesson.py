@@ -40,6 +40,8 @@ class _Spell:
     records: list[dict[str, object]] = field(default_factory=list)
     #: The sent-back pull requests the spell's issues wait on, bare (issue #4006).
     sent_back: frozenset[str] = frozenset()
+    #: The bare top blocker the spell names beside its reason, such as ``863`` (issue #4062).
+    top: str = ""
 
 
 def _bare(item: object) -> str:
@@ -51,13 +53,20 @@ def _relieved_items(payload: Mapping[str, object]) -> set[str]:
     """The bare items a ``flow.relieved`` acted on: its spell's blocker, or the blocker it passed over."""
     spell = payload.get("spell")
     named = spell.get("blocker") if isinstance(spell, dict) else None
-    return {_bare(item) for item in (named, payload.get("blocker")) if item}
+    return {_bare(item) for item in (named, payload.get("blocker"), payload.get("item")) if item}
+
+
+def _top(payload: Mapping[str, object]) -> str:
+    """The bare item of the top blocker a ``flow.idle`` names, or nothing."""
+    top = payload.get("top_blocker")
+    return _bare(top.get("item") or "") if isinstance(top, dict) else ""
 
 
 def _relieves(spell: _Spell, payload: Mapping[str, object]) -> bool:
     """Whether a ``flow.relieved`` acts on the spell's item, or releases one of its sent-back PRs."""
     pr = str(payload.get("pr") or "")
-    return _bare(spell.item) in _relieved_items(payload) or pr in spell.sent_back
+    items = _relieved_items(payload)
+    return bool({_bare(spell.item), spell.top} & items) or pr in spell.sent_back
 
 
 def _sent_back(payload: Mapping[str, object]) -> frozenset[str]:
@@ -82,12 +91,18 @@ class IdleLesson:
         self.acted: dict[str, str] = {}
         #: The last lesson acted on: ``action`` (filed or commented), ``subject`` and ``issue``.
         self.last: dict[str, str] = {}
+        #: The bare items a relief already acted on, so a spell named after its relief is explained.
+        self._relieved: set[str] = set()
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> str | None:
         """Read one loop event at ``at``; return the issue filed or commented on, if any."""
         if kind == "flow.idle":
             self._named(payload, at)
             return None
+        if kind == "flow.relieved":
+            self._relieved |= _relieved_items(payload)
+        if kind == "flow.idle_ended":
+            self._relieved = set()
         if self._spell is None:
             return None
         if kind == "flow.relieved":
@@ -101,14 +116,14 @@ class IdleLesson:
 
     def _named(self, payload: Mapping[str, object], at: datetime) -> None:
         item = str(payload.get("blocker") or "")
-        if not item:
+        if not item or {_bare(item), _top(payload)} & self._relieved:
             return
         if self._spell is not None and self._spell.item == item:
             self._spell.records.append(_at(payload, at))
             return
         idle_s = payload.get("idle_s")
         start = at - timedelta(seconds=float(idle_s) if isinstance(idle_s, int | float) else 0.0)
-        self._spell = _Spell(item, at, start, [_at(payload, at)], _sent_back(payload))
+        self._spell = _Spell(item, at, start, [_at(payload, at)], _sent_back(payload), _top(payload))
 
     def _act(self, spell: _Spell, at: datetime) -> str | None:
         key = f"{spell.item}@{spell.start.isoformat()}"
