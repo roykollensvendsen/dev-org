@@ -55,3 +55,10 @@ def test_a_change_to_the_quality_rows_text_changes_the_quality_picture(
     # Drawn a second time, the other tabs come out the same: the pictures repeat.
     assert before["tab-stats"] == after["tab-stats"]
     assert before["tab-upkeep"] == after["tab-upkeep"]
+
+
+def test_the_quality_picture_shows_what_decoupling_did_for_deliveries() -> None:
+    shown = shots.screen_text(_pictures()["tab-quality"])
+    assert "What decoupling did for deliveries" in shown
+    assert "31% from 440" in shown  # this week's red first verdicts, beside how many it is read from
+    assert "45% from 31" in shown
