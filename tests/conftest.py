@@ -35,6 +35,7 @@ import pytest
 
 from dev_org import loop_control, service, settings
 from dev_org.agents import diagnosis_engine
+from dev_org.commands import work as work_command
 from dev_org.core import tmux_ending, workspace
 from dev_org.core.log import LOG_DIR_ENV, operator_place
 from dev_org.core.merge import model as merge_model
@@ -161,6 +162,17 @@ def the_machine_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def the_operators_views_are_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     """A delivery a test runs never removes a real view session at its end (issue #1302)."""
     monkeypatch.setattr(tmux_ending, "real_remover", lambda: lambda _name: None)
+
+
+@pytest.fixture(autouse=True)
+def the_machine_looks_roomy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loop a test starts never waits on the real machine's load (issue #4114).
+
+    The lane hold reads the real free memory and load. While ``dev-org check``
+    runs the suite in parallel the load is high, so a ``work --loop`` test held
+    its lane and delivered nothing. A test of the hold sets its own reader.
+    """
+    monkeypatch.setattr(work_command, "machine_full_check", lambda _limits: lambda: None)
 
 
 @pytest.fixture(autouse=True)
