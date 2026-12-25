@@ -13,7 +13,7 @@ from pathlib import Path
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IdleWatch, grouped
 
-STALL = Path(__file__).parent / "fixtures" / "flow" / "stall_3606.jsonl"
+STALL = Path(__file__).parent / "fixtures" / "flow_replay" / "stall_3606.jsonl"
 
 #: The seven ready issues issue #3606 names as waiting for issue #3325 to merge, 24 December.
 SEVEN = ["3454", "3471", "3472", "3489", "3490", "3491", "3492"]

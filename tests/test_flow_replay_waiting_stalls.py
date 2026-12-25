@@ -4,7 +4,7 @@ In issue #3541, PR #3345 and PR #3358 were sent back but not reworked for
 eleven hours, because their issues waited for a split. In issue #3606, seven
 ready issues waited on issue #3325, which nobody had labelled ready. The trace
 records the flow watch reads from those days are kept under
-``tests/fixtures/flow/``; each is replayed minute by minute on a fake clock
+``tests/fixtures/flow_replay/``; each is replayed minute by minute on a fake clock
 through the idle watch, the two reliefs the board loop runs, and the idle
 lesson behind them. The board each stall needs is written out below.
 """
@@ -27,7 +27,7 @@ from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.stall.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
 
-FIXTURES = Path(__file__).parent / "fixtures" / "flow"
+FIXTURES = Path(__file__).parent / "fixtures" / "flow_replay"
 LIMIT = timedelta(minutes=15)
 #: The record kinds the flow watch reads from a trace.
 READ_KINDS = frozenset({"loop.skipped", "loop.no_eligible", "loop.retry_after_review"})
