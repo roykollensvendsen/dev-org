@@ -130,7 +130,7 @@ def test_a_mend_clash_with_no_mend_recognized_still_returns_to_its_engine(
     """Before the mend rule, the same clash returned, so a wrong is_mend must not change that."""
     repo = _two_renames(tmp_path, MEND_ISSUE)
     adapter = _adapter(tmp_path, repo, monkeypatch)
-    monkeypatch.setattr(adapter, "read_issue", lambda number: {"title": ""})
+    monkeypatch.setattr(adapter, "read_issue", lambda _: {"title": ""})
     before = _git(tmp_path / "origin.git", "rev-parse", "work")
     assert hand_on(adapter, "4238", _Recorder()) == ENGINE_STEP
     assert _git(tmp_path / "origin.git", "rev-parse", "work") == before
