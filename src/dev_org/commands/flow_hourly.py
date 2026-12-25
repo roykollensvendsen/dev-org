@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, settings
 from dev_org.commands.log import parse_time
 from dev_org.core.flow_door import hourly as flow_hourly
 from dev_org.core.flow_door import rate as flow_rate
@@ -71,7 +71,7 @@ def hourly(args: argparse.Namespace) -> int:
             next_step="dev-org flow --help",
         )
     marks = _marks(getattr(args, "mark", None), now=now)
-    records = flow_rate.read_flow_records(service.CONFIG_DIR / "follow.jsonl")
+    records = flow_rate.read_flow_records(settings.CONFIG_DIR / "follow.jsonl")
     rows = flow_hourly.buckets(records, since=since, now=now, width=width)
     if bool(getattr(args, "json", False)):
         cli_shell.json_result(
