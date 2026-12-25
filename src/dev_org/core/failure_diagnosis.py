@@ -24,7 +24,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.merge.model import pull_request_from_mapping
+from dev_org.core.branches import is_own_branch
 from dev_org.core.repeat_guard import Attempt, attempt_from_record
 
 if TYPE_CHECKING:
@@ -177,7 +177,7 @@ def read_branch(text: str) -> str:
 
 def mergeable_branch(branch: str) -> bool:
     """Whether the merge pass would take a pull request on this branch as dev-org's own (GIT-R22)."""
-    return pull_request_from_mapping({"branch": branch}).is_own
+    return is_own_branch(branch)
 
 
 def read_result(text: str) -> tuple[str, str, str]:
