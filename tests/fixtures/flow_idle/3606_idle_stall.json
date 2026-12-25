@@ -1,0 +1,1076 @@
+{
+  "issue": "3606",
+  "story": "Seven ready issues waited on issue #3325, a clean slice nobody had labelled ready, so the pick skipped all eight for over fifteen minutes.",
+  "start": "2026-12-24T06:18:00+00:00",
+  "blocker": "#3325",
+  "relief_rule": "top_blocker_slice_ready",
+  "relief_item": "#3325",
+  "sent_back": {},
+  "trace": [
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:18:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:19:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:20:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:21:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:22:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:23:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:24:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:25:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:26:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:27:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:28:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:29:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:30:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:31:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:32:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:33:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:34:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3454",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3471",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3472",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3489",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3490",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3491",
+        "reason": "waits for #3325 to merge"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-24T06:35:00+00:00",
+      "payload": {
+        "external_id": "3492",
+        "reason": "waits for #3325 to merge"
+      }
+    }
+  ],
+  "board": [
+    {
+      "external_id": "3325",
+      "labels": [],
+      "body": "slice",
+      "title": "A split of the board loop's picking"
+    },
+    {
+      "external_id": "3454",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    },
+    {
+      "external_id": "3471",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    },
+    {
+      "external_id": "3472",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    },
+    {
+      "external_id": "3489",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    },
+    {
+      "external_id": "3490",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    },
+    {
+      "external_id": "3491",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    },
+    {
+      "external_id": "3492",
+      "labels": [
+        "ready"
+      ],
+      "body": "slice"
+    }
+  ]
+}
