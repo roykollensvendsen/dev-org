@@ -131,6 +131,14 @@ def test_one_document_gives_the_coupling_sum_under_both_rules(tmp_path: Path) ->
     assert (old_sum, new_sum) == (3, 2)
 
 
+def test_the_system_carries_its_coupling_sum_under_both_rules(tmp_path: Path) -> None:
+    before, after = _measure(tmp_path, None)["system"], _measure(tmp_path, CHANGES)["system"]
+    # the old sum counts the whole zone; the new one drops calm, which never changes
+    assert (after["coupling_points"], after["painful_coupling_points"]) == (3, 2)
+    # with no change history both rules agree, as before
+    assert before["painful_coupling_points"] == before["coupling_points"] == 3
+
+
 def test_the_views_explain_that_only_changing_modules_are_graded(tmp_path: Path) -> None:
     doc = _measure(tmp_path, CHANGES)
     notes = dict(quality_layers.note_rows(doc))

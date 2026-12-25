@@ -550,11 +550,17 @@ def _system(
     deps = sum(s.dependencies for s in held.values())
     # the score before issue #4150, kept beside the new grade so the history can be compared
     extra["coupling_points"] = ups + cyc + len(pain) + stability.sdp_points(sdp, deps)
+    extra["painful_coupling_points"] = _painful_points(extra["coupling_points"], held)
     extra[propagation.COST] = propagation.cost(links.reach.values(), len(tallies))
     if "imports" in tally.unmeasured:
-        extra |= {"coupling_points": None, propagation.COST: None}
+        extra |= {"coupling_points": None, "painful_coupling_points": None, propagation.COST: None}
     coupling = _propagation_grade(extra[propagation.COST], ups + cyc, profile)
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
+
+
+def _painful_points(points: int, held: dict[str, stability.Stability]) -> int:
+    """The sum with only changing modules in the zone, as modules and layers count it (issue #3652)."""
+    return points - sum(s.in_pain for s in held.values()) + sum(s.painful for s in held.values())
 
 
 def _propagation_grade(cost: float | None, breaks: int, profile: Profile) -> str | None:
