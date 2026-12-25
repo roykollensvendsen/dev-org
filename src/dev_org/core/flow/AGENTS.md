@@ -52,7 +52,7 @@ Each file has a line of its own. When the guide is full, shorten prose, never sh
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
+Only `uses` in `module.toml` (`tests/test_architecture.py`); the caller hands in trace and board; a step without data says so.
 
 ## Skills it loads
 
