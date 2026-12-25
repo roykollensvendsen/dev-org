@@ -73,7 +73,9 @@ def test_measure_gives_modules_layers_and_system(tmp_path: Path) -> None:
     system = doc["system"]
     assert system["module_cycles"] == [["cli", "core.a", "state"]]
     assert (system["upward_imports"], system["modules_in_cycles"], system["coverage"]) == (1, 3, 80.0)
-    assert system["grades"] == {"complexity": "A", "coupling": "C", "coverage": "B", "size": "A"}
+    # three of four modules in one cycle reach far: propagation cost gives E, the old score C (issue #4150)
+    assert system["coupling_points"] == 4
+    assert system["grades"] == {"complexity": "A", "coupling": "E", "coverage": "B", "size": "A"}
     assert system["grade"] == "B"
 
 
