@@ -7,7 +7,7 @@ import pathlib
 
 import pytest
 
-from dev_org import service
+from dev_org import board_wiring
 from dev_org.commands.status import gather, health_gather
 from dev_org.core import status_door
 from dev_org.core.board import BoardIssue
@@ -134,23 +134,23 @@ def test_the_ready_check_imports_no_gateway_module() -> None:
     assert _reaches_an_adapter(SRC / "commands" / "ready_check.py") == []
 
 
-def test_both_gatherers_read_a_local_board_through_the_service_reader(
+def test_both_gatherers_read_a_local_board_through_the_wiring_reader(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
-    """The real flow: the service chooses the reader and the door reads a local board with it."""
+    """The real flow: the board wiring chooses the reader and the door reads a local board with it."""
     board = LocalBoard(str(tmp_path))
     board.save_issue(
         "41",
         {"external_id": "41", "internal_id": "41", "title": "a slice", "state": "Open", "labels": ["ready"]},
     )
     called: list[str] = []
-    real = service.status_board()
+    real = board_wiring.fetch_open_issues
 
     def spy(repo: str) -> list[BoardIssue]:
         called.append(repo)
         return real(repo)
 
-    monkeypatch.setattr(service, "status_board", lambda: spy)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", spy)
     repo = f"local:{tmp_path}"
     for module in (gather, health_gather):
         issues = vars(module)["_board"](repo)

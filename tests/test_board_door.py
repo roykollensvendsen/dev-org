@@ -13,7 +13,7 @@ import pathlib
 
 import pytest
 
-from dev_org import board_wiring, service
+from dev_org import board_wiring
 from dev_org.commands.status import gather, health_gather, show_object
 from dev_org.core import board_front, status_door
 from dev_org.core.board import BoardIssue
@@ -59,7 +59,7 @@ def test_status_and_health_read_open_issues_only_through_the_status_door(
         asked.append(repo)
         return [issue]
 
-    monkeypatch.setattr(service, "status_board", lambda: None)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", None)
     monkeypatch.setattr(status_door, "open_issues", door)
     for module in (gather, health_gather):
         assert vars(module)["_board"]("o/n") == [issue]
