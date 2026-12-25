@@ -108,6 +108,21 @@ def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> 
         assert row[8] == ("not worth doing" if passes else "worth doing"), row[0]
 
 
+def test_no_areas_move_lowers_fan_out_by_more_than_one() -> None:
+    """The note's finding: a door is one module for one module, so fan-out barely moves."""
+    for row in _rows("Fan-out before and after, by area"):
+        assert int(row[5]) >= int(row[4]) - 1, row[0]
+
+
+def test_only_areas_owned_by_the_cores_common_part_are_worth_doing() -> None:
+    rows = _rows("Fan-out before and after, by area")
+    worth = sorted(row[0] for row in rows if row[8] == "worth doing")
+    assert worth == ["Engine contract", "Idle refill"]
+    for row in rows:
+        if row[8] == "worth doing":
+            assert "core-common" in row[3], row[0]
+
+
 def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> None:
     fan_out = _fan_out()
     for row in _rows("Fan-out before and after, by area"):
