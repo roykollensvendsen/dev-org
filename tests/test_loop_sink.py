@@ -7,11 +7,80 @@ one delivery became two work-view rows. The sink must build the same id.
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
+from typing import get_protocol_members
 
-from dev_org import cli, settings
+from dev_org import cli, quality_reading, settings
+from dev_org.core import quality_door as quality
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
+from dev_org.sinks import records as sink_records
+from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+
+
+def _only_record_contracts(kept: InMemoryStore) -> object:
+    """A stand-in over ``kept`` offering the issue, attempt and event stores, nothing else."""
+    contracts = (TaskStore, AttemptStore, EventStore)
+    names = {name for contract in contracts for name in get_protocol_members(contract)}
+    operations = {name: staticmethod(getattr(kept, name)) for name in names}
+    return type("OnlyRecordContracts", (), operations)()
+
+
+def test_the_durable_sink_needs_only_the_issue_attempt_and_event_stores() -> None:
+    """The durable sink saves the issue, the attempt and the event through the small contracts alone."""
+    kept = InMemoryStore()
+    sink = sink_records.event_store_sink(_only_record_contracts(kept))  # type: ignore[arg-type]
+
+    sink({"event_type": "task.started", "task_id": "t-GH-7", "attempt_id": "a-1", "title": "Seven"})
+
+    assert kept.get_task("t-GH-7").title == "Seven"  # type: ignore[union-attr]
+    assert kept.get_attempt("a-1").task_id == "t-GH-7"  # type: ignore[union-attr]
+    assert [event.event_type for event in kept.events_for_attempt("a-1")] == ["task.started"]
+    assert get_protocol_members(sink_records.EventRecordStore) == {
+        name for contract in (TaskStore, AttemptStore, EventStore) for name in get_protocol_members(contract)
+    }
+
+
+def test_the_durable_sink_stores_the_event_the_trace_record_makes() -> None:
+    """Through the small contracts the stored event is the one a full store gets, field for field."""
+    kept, full = InMemoryStore(), InMemoryStore()
+    sink = sink_records.event_store_sink(_only_record_contracts(kept))  # type: ignore[arg-type]
+    record: dict[str, object] = {
+        "event_type": "attempt.preserved",
+        "task_id": "t-GH-8",
+        "attempt_id": "a-8",
+        "source": "runner",
+        "occurred_at": "2026-12-25T10:00:00+00:00",
+        "payload": {"branch": "t-GH-8"},
+    }
+
+    sink(record)
+    sink_records.event_store_sink(full)(record)
+
+    assert kept.all_events() == full.all_events()
+    assert [event.payload for event in kept.all_events()] == [{"branch": "t-GH-8"}]
+
+
+def test_no_file_of_the_sinks_names_the_whole_store() -> None:
+    """The sinks take no ``Store``, by import, annotation or attribute (issue #4198)."""
+    files = sorted(pathlib.Path(str(sink_records.__file__)).parent.glob("*.py"))
+    assert "records.py" in {path.name for path in files}
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                assert "Store" not in [alias.name for alias in node.names], path.name
+            assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
+
+
+def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
+    """``dev-org quality`` reads the sinks as the system does and lists none of them (issue #4198)."""
+    root = pathlib.Path(str(sink_records.__file__)).parents[1]
+    adapter = quality_reading.adapter_for(root.parents[1])
+    sinks = [path for path in adapter.files(root) if path.parent.name == "sinks"]
+    assert sinks, "the reader found no file of the sinks"
+    assert quality.whole_store([adapter.read(root, path) for path in sinks]) == []
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
