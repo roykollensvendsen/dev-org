@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 7b7b96b8b on 2026-12-25.
+Made from commit cb1079027 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 45 of 220 package edges (164 module pairs break a rule).
+Rule-breaking edges: 44 of 220 package edges (163 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -179,7 +179,7 @@ flowchart BT
   n_commands_quality_refresh -->|3| n_commands_commands
   n_commands_quality_refresh -.->|3| n_core_core
   n_commands_quality_refresh -->|1| n_state_state
-  n_core_core -.->|296| n_core_common_core
+  n_core_core -.->|301| n_core_common_core
   n_core_core -->|7| n_policy_policy
   n_core_core -->|44| n_state_state
   n_core_core -->|4| n_support_identity
@@ -237,7 +237,7 @@ flowchart BT
   n_service_hub_log -->|1| n_state_state
   n_service_hub_store -->|1| n_state_state
   n_service_hub_store -->|3| n_support_profile
-  n_service_look_wiring -.->|1| n_core_core
+  n_service_look_wiring -->|1| n_core_common_core
   n_service_look_wiring -.->|7| n_gateway_gateway
   n_service_look_wiring -.->|5| n_service_attempts
   n_service_look_wiring -->|1| n_service_loop_control
@@ -330,5 +330,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,84,88,97,101,107,108,109,110,118,127,128,129,131,132,136,139,158,167,169,175,182,183,186,187,199,201,209,210,211,212,213 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,84,88,97,101,107,108,109,110,118,128,129,131,132,136,139,158,167,169,175,182,183,186,187,199,201,209,210,211,212,213 stroke:#d33,stroke-width:2px
 ```
