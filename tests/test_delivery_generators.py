@@ -7,6 +7,7 @@ here by handing it those two scripts by name.
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import shutil
 import subprocess
@@ -192,6 +193,22 @@ def test_the_layer_diagram_is_drawn_on_main_and_not_checked_in_a_delivery():
     assert DIAGRAM_SCRIPT in scripts
     assert scripts[DIAGRAM_SCRIPT].check == f"uv run python {DIAGRAM_SCRIPT} --check"
     assert scripts[DIAGRAM_SCRIPT].check not in check.GENERATOR_GATES
+
+
+def test_a_delivery_is_still_refused_a_broken_layer_rule_or_module_toml(monkeypatch):
+    """Criterion 1 of issue #4315: the printed pages leave the gates, the real guards stay."""
+    gates: list[str] = []
+    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+    monkeypatch.setattr(check.board_wiring, "install_hooks", lambda: None)
+    monkeypatch.setattr(check, "_run_gate", lambda gate, _env: gates.append(gate))
+    assert check.check(argparse.Namespace()) == 0
+    assert check.CONTRACT_GATE in gates
+    assert any(gate.startswith("uv run pytest") or " pytest" in gate for gate in gates)
+    for generator in DRAWN_ON_MAIN:
+        assert generator.check not in gates
+    guards = (ROOT / "tests/test_architecture.py").read_text()
+    assert "def test_the_module_graph_has_no_import_cycles" in guards
+    assert (ROOT / "tests/test_module_contract_checks.py").exists()
 
 
 def test_the_rule_that_a_delivery_rewrites_the_module_list_is_withdrawn():
