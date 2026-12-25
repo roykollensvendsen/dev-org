@@ -28,6 +28,7 @@ from dev_org.agents.session_history import (
 from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
 from dev_org.commands import diagnose as diagnose_command
 from dev_org.commands import session as session_command
+from dev_org.commands import transcript as transcript_command
 from dev_org.core.quality.profile import Profile
 from dev_org.redaction import redact
 
@@ -139,6 +140,23 @@ def test_the_diagnose_command_finds_folders_through_the_wiring(
     monkeypatch.setattr(session_history_wiring, "claude_code_folder", lambda _worktree: "patched-folder")
 
     assert diagnose_command.transcript_folder(tmp_path, "/any/worktree") == tmp_path / "patched-folder"
+
+
+def test_the_transcript_command_reads_entries_through_the_wiring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Patching the wiring's store and reader changes what ``dev-org transcript`` reads (issue #4035)."""
+    store = FakeStore(messages=[])
+    seen: list[tuple[object, str]] = []
+
+    def read(got: object, session_id: str) -> list[Entry]:
+        seen.append((got, session_id))
+        return []
+
+    monkeypatch.setattr(session_history_wiring, "opencode_session_store", lambda: store)
+    monkeypatch.setattr(session_history_wiring, "transcript_entries", read)
+    entries = vars(transcript_command)["_entries"]
+
+    assert entries("ses-y") == []
+    assert seen == [(store, "ses-y")]
 
 
 def test_the_session_wiring_sits_in_the_service_layer() -> None:
