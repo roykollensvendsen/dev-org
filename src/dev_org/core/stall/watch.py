@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, green_draft, merge_pass, red_pr_sweep
+from dev_org.core import ci_hold_text, green_draft, merge_pass, red_pr_sweep
 from dev_org.core.branches import is_own_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import lesson as stall_lesson
@@ -652,7 +652,7 @@ def watched_pass(
     # The rules are checked on the queue's own order, so a relief never hides its own stall.
     ordered = relieved(shaped, record or _no_record)
     decision = run_once(ordered)
-    reason = ci_hold.waiting_text(decision.reason, shaped)
+    reason = ci_hold_text.waiting_text(decision.reason, shaped)
     open_drafts = green_draft.without_released(shaped, decision, _released(live))
     held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
