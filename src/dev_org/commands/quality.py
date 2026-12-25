@@ -39,6 +39,8 @@ DOCUMENTS_DIR = quality.DOCUMENTS_DIR
 COVERAGE_FILE = "coverage.json"
 #: The schema of the document ``--hotspots --json`` prints (issue #2214).
 HOTSPOTS_SCHEMA = "dev-org.quality-hotspots.v1"
+#: The schema of the document ``--edges N --json`` prints (issue #4205).
+EDGES_SCHEMA = "dev-org.quality-edges.v1"
 
 
 def history_path() -> Path:
@@ -242,19 +244,19 @@ def quality_command(args: argparse.Namespace) -> int:
 
     ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
     ranking, worst first; ``--sublevels LAYER`` prints the inner order of one
-    layer, from the bottom up; ``--record`` appends this commit's record to the
-    history once; ``--history`` prints the history.
+    layer, from the bottom up; ``--edges N`` prints the N costliest import
+    edges; ``--record`` appends this commit's record to the history once;
+    ``--history`` prints the history.
     """
     if getattr(args, "history", False):
         _print_history(getattr(args, "module", None))
         return 0
     if getattr(args, "backfill", False):
         return _backfill(getattr(args, "days", None))
-    if getattr(args, "hotspots", False):
-        _print_hotspots(args)
-        return 0
-    if getattr(args, "sublevels", None):
-        _print_sublevels(args)
+    views = (("hotspots", _print_hotspots), ("sublevels", _print_sublevels), ("edges", _print_edges))
+    view = next((show for flag, show in views if getattr(args, flag, None)), None)
+    if view is not None:
+        view(args)
         return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(as_the_tab_sees_it(Path.cwd()), indent=2))
@@ -416,6 +418,29 @@ def _print_sublevels(args: argparse.Namespace) -> None:
         return
     for line in sublevel_lines(found):
         cli_shell.result(line)
+
+
+def costliest_edges(checkout: Path, count: int) -> list[dict[str, Any]]:
+    """The ``count`` import edges of ``checkout`` whose removal alone lowers propagation cost most."""
+    adapter = quality_reading.adapter_for(checkout)
+    root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
+    return quality.costliest_edges(root, count, adapter=adapter, profile=profile)
+
+
+def _print_edges(args: argparse.Namespace) -> None:
+    """Print the costliest import edges, one line each, most gain first (issue #4205)."""
+    if not str(args.edges).isdigit():
+        raise cli_shell.usage(
+            f"--edges takes a count, not {args.edges!r}",
+            why="it lists that many import edges, the costliest first",
+            next_step="run dev-org quality --edges 10",
+        )
+    rows = costliest_edges(Path.cwd(), int(args.edges))
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps({"schema": EDGES_SCHEMA, "edges": rows}, indent=2))
+        return
+    for row in rows:
+        cli_shell.result(quality.edge_line(row))
 
 
 def print_lines(doc: dict[str, Any]) -> None:
