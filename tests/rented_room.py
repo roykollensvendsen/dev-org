@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.agents import sandbox_room
+from dev_org.agents.sandbox import room as sandbox_room
 from dev_org.providers.sandbox_io import ExecResult
 
 if TYPE_CHECKING:

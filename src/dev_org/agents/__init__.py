@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from dev_org.agents.claude_code import CLAUDE_CODE_VERSION, ClaudeCodeAdapter
     from dev_org.agents.codex_adapter import CODEX_VERSION, CodexAdapter
     from dev_org.agents.http_adapter import OpenCodeHttpAdapter
-    from dev_org.agents.trajrl_adapter import TrajrlAdapter, TrajrlRun
+    from dev_org.agents.sandbox.trajrl_adapter import TrajrlAdapter, TrajrlRun
     from dev_org.core.adapter_contracts.engine import AgentAdapter, Capabilities
 
 #: Which module holds each name the package offers.
@@ -46,8 +46,8 @@ _HOME = {
     "OpenCodeHttpAdapter": "http_adapter",
     "AgentAdapter": "protocol",
     "Capabilities": "protocol",
-    "TrajrlAdapter": "trajrl_adapter",
-    "TrajrlRun": "trajrl_adapter",
+    "TrajrlAdapter": "sandbox.trajrl_adapter",
+    "TrajrlRun": "sandbox.trajrl_adapter",
 }
 
 

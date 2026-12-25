@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.trajrl_adapter import TrajrlRun
+from dev_org.agents.sandbox.trajrl_adapter import TrajrlRun
 from dev_org.attempts import trajrl_place
 from dev_org.attempts.trajrl_place import (
     NAME,
