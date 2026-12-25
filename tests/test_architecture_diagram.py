@@ -121,6 +121,19 @@ def test_two_branches_that_each_add_an_import_both_pass(tmp_path: pathlib.Path) 
     assert not script.fresh_enough(tmp_path, "main"), "b's own change, not redrawn, is still refused"
 
 
+def test_the_rewrite_writes_only_a_stale_branch(tmp_path: pathlib.Path) -> None:
+    script = _script()
+    _two_branches(tmp_path)
+    _git(tmp_path, "checkout", "-q", "b")
+    page = tmp_path / script.PAGE.relative_to(script.ROOT)
+    before = page.read_text()
+    assert not script.rewrite(tmp_path, "main"), "a current branch is left untouched"
+    assert page.read_text() == before
+    (tmp_path / "src" / "dev_org" / "b.py").write_text("from dev_org import a as b\n")
+    assert script.rewrite(tmp_path, "main"), "a branch that changes imports gets its drawing redrawn"
+    assert page.read_text() != before
+
+
 def _origin_with_stale_page(tmp_path: pathlib.Path) -> pathlib.Path:
     """A clone whose origin's main holds an import its committed page does not draw."""
     _two_branches(tmp_path / "seed")
