@@ -177,3 +177,5 @@ def test_the_module_map_explains_the_three_numbers() -> None:
 
     for name in ("modules_per_merged_delivery", "first_ci_red_share", "attempts_per_merged_issue"):
         assert f"`{name}`" in note
+    assert "changed_files" in note
+    assert "the whole branch's changes" in note
