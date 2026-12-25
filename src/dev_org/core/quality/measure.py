@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import functions as worst_functions
 from dev_org.core.quality import paths as layer_paths
-from dev_org.core.quality import shortcuts, stability
+from dev_org.core.quality import propagation, shortcuts, stability
 from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
@@ -235,8 +235,12 @@ def _cc_measures(tally: _Tally) -> dict[str, Any]:
     }
 
 
+def _coupling_grade(points: int | None, profile: Profile) -> str | None:
+    return None if points is None else grade(points, profile.cuts["coupling"])
+
+
 def _grades(
-    tally: _Tally, coupling: int | None, profile: Profile
+    tally: _Tally, coupling: str | None, profile: Profile
 ) -> tuple[dict[str, str | None], str | None]:
     cuts = profile.cuts
     cov = tally.coverage()
@@ -244,8 +248,7 @@ def _grades(
     if "functions" not in tally.unmeasured:
         share = 100 * sum(c > tally.limits["complex"] for c in tally.cc) / max(len(tally.cc), 1)
         grades["complexity"] = grade(share, cuts["complexity"])
-    if coupling is not None:
-        grades["coupling"] = grade(coupling, cuts["coupling"])
+    grades["coupling"] = coupling
     if cov is not None:
         grades["coverage"] = grade(cov, cuts["coverage"], higher_better=True)
     grades["size"] = grade(100 * tally.big_lines / max(tally.lines, 1), cuts["size"])
@@ -265,7 +268,7 @@ def _complex(tally: _Tally) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def _record(tally: _Tally, coupling: int | None, extra: dict[str, Any], profile: Profile) -> dict[str, Any]:
+def _record(tally: _Tally, coupling: str | None, extra: dict[str, Any], profile: Profile) -> dict[str, Any]:
     grades, overall = _grades(tally, coupling, profile)
     return {
         **extra,
@@ -368,6 +371,8 @@ def _document(
     upward = graph.upward(place.rank())
     named = _upward_lines(read, set(tallies), place, profile)
     skips = _shortcut_lines(read, tallies, place, profile)
+    reach = propagation.reach(adjacency, tallies)
+    shown = propagation.measured(reach, _blind(tallies))
     fan_in: dict[str, int] = defaultdict(int)
     for targets in adjacency.values():
         for t in targets:
@@ -385,12 +390,13 @@ def _document(
             shortcuts.FIELD: skips[name],
             shortcuts.COUNT: shortcuts.count({name: skips[name]}),
             "in_cycle": name in in_cycle,
+            propagation.REACH: shown[name],
             **held[name].record(),
             "complex": _complex(tally),
         }
         coupling = None if blind else upward[name] + (name in in_cycle) + held[name].weight()
-        modules.append(_record(tally, coupling, extra, profile))
-    links = _Links(upward, in_cycle, held)
+        modules.append(_record(tally, _coupling_grade(coupling, profile), extra, profile))
+    links = _Links(upward, in_cycle, held, reach)
     system = _system(tallies, links, module_cycles, profile) | {shortcuts.COUNT: shortcuts.count(skips)}
     return {
         "schema": SCHEMA,
@@ -461,8 +467,13 @@ def _stability(
     tallies: dict[str, _Tally], graph: _Graph, read: dict[str, list[FileFacts]]
 ) -> dict[str, stability.Stability]:
     """Each module's stability, abstractness and SDP breaks (issue #2085)."""
-    blind = {n for n, t in tallies.items() if "imports" in t.unmeasured}
+    blind = _blind(tallies)
     return stability.measure({n: read.get(n, []) for n in tallies}, graph.adjacency(), graph.edges, blind)
+
+
+def _blind(tallies: dict[str, _Tally]) -> set[str]:
+    """The modules whose imports the adapter could not read."""
+    return {n for n, t in tallies.items() if "imports" in t.unmeasured}
 
 
 @dataclass
@@ -472,6 +483,7 @@ class _Links:
     upward: dict[str, int]
     in_cycle: set[str]
     held: dict[str, stability.Stability]
+    reach: dict[str, int]
 
 
 def _layers(
@@ -489,7 +501,9 @@ def _layers(
         extra |= _layer_links(names, links)
         total = extra.pop("_coupling")
         coupling = None if "imports" in tally.unmeasured else total
-        out.append(_record(tally, coupling, extra, profile))
+        cost = propagation.cost((links.reach[n] for n in names), len(tallies))
+        extra[propagation.COST] = None if coupling is None else cost
+        out.append(_record(tally, _coupling_grade(coupling, profile), extra, profile))
     return out
 
 
@@ -525,10 +539,20 @@ def _system(
     extra["sdp_breaks"] = sum(s.sdp_violations or 0 for s in held.values())
     extra["noqa"] = _total(s.noqa for s in held.values())
     deps = sum(s.dependencies for s in held.values())
-    coupling = (
-        None if "imports" in tally.unmeasured else ups + cyc + len(pain) + stability.sdp_points(sdp, deps)
-    )
+    # the score before issue #4150, kept beside the new grade so the history can be compared
+    extra["coupling_points"] = ups + cyc + len(pain) + stability.sdp_points(sdp, deps)
+    extra[propagation.COST] = propagation.cost(links.reach.values(), len(tallies))
+    if "imports" in tally.unmeasured:
+        extra |= {"coupling_points": None, propagation.COST: None}
+    coupling = _propagation_grade(extra[propagation.COST], ups + cyc, profile)
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
+
+
+def _propagation_grade(cost: float | None, breaks: int, profile: Profile) -> str | None:
+    """The system's coupling letter from its propagation cost, capped at D by ``breaks`` (issue #4150)."""
+    if cost is None:
+        return None
+    return propagation.capped(grade(cost, profile.cuts["propagation"]), breaks)
 
 
 def _total(counts: Iterable[int | None]) -> int | None:

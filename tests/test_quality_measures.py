@@ -92,7 +92,10 @@ def test_the_coupling_grade_counts_the_zone_of_pain_and_clear_sdp_breaks(tmp_pat
     system = doc["system"]
     assert system["zone_of_pain"] == ["store"]
     assert system["sdp_clear"] == 0
-    assert system["grades"]["coupling"] == "B"
+    # the old score is kept beside the grade; the grade comes from propagation cost (issue #4150)
+    assert system["coupling_points"] == 1
+    assert system["propagation_cost"] == 43.75  # (1 + 2 + 2 + 2) / 16
+    assert system["grades"]["coupling"] == "E"
     layer_pain = sum(int(layer["in_pain"]) for layer in doc["layers"])
     assert layer_pain == 1
 

@@ -50,7 +50,10 @@ def test_the_system_coupling_reads_stability_breaks_as_a_share(tmp_path: Path) -
     assert deps == 5
     # round(10 * 1 / 5) = 2 points for the share, never 1 for the count
     expected = len(system["zone_of_pain"]) + stability.sdp_points(1, deps)
-    assert system["grades"]["coupling"] == quality.grade(expected, CLEAN.cuts["coupling"])
+    # the old score is kept beside the grade, which now comes from propagation cost (issue #4150)
+    assert system["coupling_points"] == expected
+    cost = system["propagation_cost"]
+    assert system["grades"]["coupling"] == quality.grade(cost, CLEAN.cuts["propagation"])
 
 
 def test_the_responsibility_grade_is_shown_but_left_out_of_the_system_grade() -> None:
