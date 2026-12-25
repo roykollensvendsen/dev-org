@@ -42,7 +42,7 @@ def _no_github(**_kw: object) -> None:
 def test_the_merge_command_arms_through_a_stand_in_gateway_from_the_wiring(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     monkeypatch.setattr(merge_gateway, "GitHubAdapter", _no_github)

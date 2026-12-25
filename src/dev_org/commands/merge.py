@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from dev_org import board_wiring, hub_repo, service
 from dev_org.cli_shell import unreachable
+from dev_org.commands import privilege
 from dev_org.core.merge_door import (
     MergeDecision,
     MergeFront,
@@ -49,7 +50,7 @@ def merge(args: argparse.Namespace) -> int:
     ``--shadow N`` starts a fresh N-round shadow period, and ``--status``
     prints the durable state.
     """
-    service._gate_privileged("merge")
+    privilege.gate_privileged("merge")
     store = _merge_state_store(args)
     repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
 

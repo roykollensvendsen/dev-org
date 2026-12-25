@@ -119,7 +119,7 @@ def test_the_evidence_split_skips_a_local_board_that_holds_no_comments(
 def test_the_approve_command_refuses_a_local_board_by_name(
     local_repo: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("dev_org.service._gate_privileged", lambda _command: False)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
     with pytest.raises(CliError) as refusal:
         approve_command.approve(argparse.Namespace(issue="7", repo=local_repo, dry_run=False))
     assert refusal.value.exit == Exit.UNREACHABLE

@@ -255,6 +255,21 @@ def mandate_reason(profile: ContextProfile, command: str) -> str:
     )
 
 
+def mandate_refusal(command: str) -> str | None:
+    """Why the current context may not run ``command``, or None when it may.
+
+    An unverifiable context (no explicit node/session token) gives None: it is
+    left to the command's own store fallback, never treated as the hub.
+    """
+    try:
+        profile = resolve_profile()
+    except ProfileError:
+        return None
+    if allowed(profile, command):
+        return None
+    return mandate_reason(profile, command)
+
+
 __all__ = [
     "PRIVILEGED_COMMANDS",
     "STORE_DSN_EXAMPLE",
@@ -266,6 +281,7 @@ __all__ = [
     "is_privileged",
     "log_store_advice",
     "mandate_reason",
+    "mandate_refusal",
     "require_hub_dsn",
     "resolve_profile",
     "store_dsn_command",

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
 from dev_org.cli_shell import usage
+from dev_org.commands import privilege
 from dev_org.identity import login_voice, revoke_voice
 
 if TYPE_CHECKING:
@@ -20,7 +20,7 @@ def login(args: argparse.Namespace) -> int:
     ``--revoke`` takes it back, so the next voice call is refused.
     Only the voice client is built in this slice.
     """
-    service._gate_privileged("login")
+    privilege.gate_privileged("login")
     client = getattr(args, "client", None) or "voice"
     if client != "voice":
         raise usage(
