@@ -21,7 +21,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "dev_org"
 _PRIVATE = re.compile(r"service\._(durable_store|log_unreadable)\b")
 
-#: The commands that imported the service only to open the store.
+#: The commands that leaned on the service mostly to open the store, and now
+#: import nothing of it: fifteen fewer modules depend on the service.
 STORE_ONLY = (
     "answer",
     "api",
@@ -33,6 +34,7 @@ STORE_ONLY = (
     "inbox",
     "knowledge",
     "message",
+    "next",
     "roles",
     "send",
     "status/show_gather",
