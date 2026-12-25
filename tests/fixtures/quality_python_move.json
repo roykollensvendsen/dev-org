@@ -1,0 +1,537 @@
+{
+  "adapter": "python",
+  "big_functions": [],
+  "change_coupling": [],
+  "changes_from": {
+    "commit": "",
+    "ref": "HEAD"
+  },
+  "commit": "",
+  "layer_edges": [
+    {
+      "from": "core",
+      "imports": 1,
+      "to": "state"
+    }
+  ],
+  "layers": [
+    {
+      "cc_max": 3,
+      "cc_mean": 3,
+      "coverage": null,
+      "extra_jobs": 0,
+      "files": 2,
+      "files_over_800": 0,
+      "functions": 1,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "responsibility": "A",
+        "size": "A"
+      },
+      "in_pain": 0,
+      "layer": "state",
+      "lines": 13,
+      "lines_in_big_files": 0,
+      "modules": 1,
+      "modules_in_cycles": 0,
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "propagation_cost": 25.0,
+      "rank": 0,
+      "sdp_clear": 0,
+      "upward_imports": 0
+    },
+    {
+      "cc_max": 0,
+      "cc_mean": 0,
+      "coverage": null,
+      "extra_jobs": 0,
+      "files": 1,
+      "files_over_800": 0,
+      "functions": 0,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "responsibility": "A",
+        "size": "A"
+      },
+      "in_pain": 0,
+      "layer": "support",
+      "lines": 1,
+      "lines_in_big_files": 0,
+      "modules": 1,
+      "modules_in_cycles": 0,
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "propagation_cost": 25.0,
+      "rank": 0,
+      "sdp_clear": 0,
+      "upward_imports": 0
+    },
+    {
+      "cc_max": 4,
+      "cc_mean": 2.67,
+      "coverage": null,
+      "extra_jobs": 0,
+      "files": 2,
+      "files_over_800": 0,
+      "functions": 3,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "responsibility": "A",
+        "size": "A"
+      },
+      "in_pain": 0,
+      "layer": "core",
+      "lines": 19,
+      "lines_in_big_files": 0,
+      "modules": 2,
+      "modules_in_cycles": 0,
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "propagation_cost": 37.5,
+      "rank": 3,
+      "sdp_clear": 0,
+      "upward_imports": 0
+    }
+  ],
+  "longest_functions": [
+    {
+      "args": 2,
+      "body": 6,
+      "cc": 3,
+      "file": "state/store.py",
+      "flags": 1,
+      "length": 7,
+      "module": "state",
+      "name": "add"
+    },
+    {
+      "args": 1,
+      "body": 4,
+      "cc": 3,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 5,
+      "module": "core.rules",
+      "name": "run"
+    },
+    {
+      "args": 0,
+      "body": 1,
+      "cc": 1,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 2,
+      "module": "core.rules",
+      "name": "__init__"
+    },
+    {
+      "args": 1,
+      "body": 1,
+      "cc": 4,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 2,
+      "module": "core.rules",
+      "name": "check"
+    }
+  ],
+  "modules": [
+    {
+      "abstractness": 0.0,
+      "cc_max": 0,
+      "cc_mean": 0,
+      "changes": 0,
+      "complex": {
+        "over_10": [],
+        "over_20": []
+      },
+      "coverage": null,
+      "distance": null,
+      "fan_in": 0,
+      "fan_out": 0,
+      "files": 1,
+      "files_over_800": 0,
+      "functions": 0,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "size": "A"
+      },
+      "in_cycle": false,
+      "in_pain": false,
+      "instability": null,
+      "jobs": {
+        "extra_jobs": 0,
+        "groups": {
+          "by_changes": [],
+          "by_imports": [
+            [
+              "__init__.py"
+            ]
+          ],
+          "by_variables": []
+        },
+        "job_sentence": "A small package to measure.",
+        "mixed_words": []
+      },
+      "layer": "support",
+      "lines": 1,
+      "lines_in_big_files": 0,
+      "module": "__init__",
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "painful": false,
+      "reach": 0,
+      "sdp_breaks": 0,
+      "sdp_clear": 0,
+      "sdp_violations": 0,
+      "shortcut_lines": [],
+      "shortcuts": 0,
+      "upward_imports": 0,
+      "upward_lines": []
+    },
+    {
+      "abstractness": 0.0,
+      "cc_max": 0,
+      "cc_mean": 0,
+      "changes": 0,
+      "complex": {
+        "over_10": [],
+        "over_20": []
+      },
+      "coverage": null,
+      "distance": null,
+      "fan_in": 0,
+      "fan_out": 0,
+      "files": 1,
+      "files_over_800": 0,
+      "functions": 0,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "size": "A"
+      },
+      "in_cycle": false,
+      "in_pain": false,
+      "instability": null,
+      "jobs": {
+        "extra_jobs": 0,
+        "groups": {
+          "by_changes": [],
+          "by_imports": [
+            [
+              "core/__init__.py"
+            ]
+          ],
+          "by_variables": []
+        },
+        "job_sentence": "Decides.",
+        "mixed_words": []
+      },
+      "layer": "core",
+      "lines": 1,
+      "lines_in_big_files": 0,
+      "module": "core.__init__",
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "painful": false,
+      "reach": 0,
+      "sdp_breaks": 0,
+      "sdp_clear": 0,
+      "sdp_violations": 0,
+      "shortcut_lines": [],
+      "shortcuts": 0,
+      "upward_imports": 0,
+      "upward_lines": []
+    },
+    {
+      "abstractness": 0.0,
+      "cc_max": 4,
+      "cc_mean": 2.67,
+      "changes": 0,
+      "complex": {
+        "over_10": [],
+        "over_20": []
+      },
+      "coverage": null,
+      "distance": 0.0,
+      "fan_in": 0,
+      "fan_out": 1,
+      "files": 1,
+      "files_over_800": 0,
+      "functions": 3,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "size": "A"
+      },
+      "in_cycle": false,
+      "in_pain": false,
+      "instability": 1.0,
+      "jobs": {
+        "extra_jobs": 0,
+        "groups": {
+          "by_changes": [],
+          "by_imports": [
+            [
+              "core/rules.py"
+            ]
+          ],
+          "by_variables": []
+        },
+        "job_sentence": "Rules.",
+        "mixed_words": []
+      },
+      "layer": "core",
+      "lines": 18,
+      "lines_in_big_files": 0,
+      "module": "core.rules",
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "painful": false,
+      "reach": 1,
+      "sdp_breaks": 0,
+      "sdp_clear": 0,
+      "sdp_violations": 0,
+      "shortcut_lines": [],
+      "shortcuts": 0,
+      "upward_imports": 0,
+      "upward_lines": []
+    },
+    {
+      "abstractness": 0.0,
+      "cc_max": 3,
+      "cc_mean": 3,
+      "changes": 0,
+      "complex": {
+        "over_10": [],
+        "over_20": []
+      },
+      "coverage": null,
+      "distance": 1.0,
+      "fan_in": 1,
+      "fan_out": 0,
+      "files": 2,
+      "files_over_800": 0,
+      "functions": 1,
+      "functions_over_80": 0,
+      "grade": "A",
+      "grades": {
+        "complexity": "A",
+        "coupling": "A",
+        "coverage": null,
+        "size": "A"
+      },
+      "in_cycle": false,
+      "in_pain": false,
+      "instability": 0.0,
+      "jobs": {
+        "extra_jobs": 0,
+        "groups": {
+          "by_changes": [],
+          "by_imports": [
+            [
+              "state/store.py"
+            ]
+          ],
+          "by_variables": []
+        },
+        "job_sentence": "Keeps the numbers.",
+        "mixed_words": []
+      },
+      "layer": "state",
+      "lines": 13,
+      "lines_in_big_files": 0,
+      "module": "state",
+      "noqa": 0,
+      "over_10": 0,
+      "over_20": 0,
+      "painful": false,
+      "reach": 0,
+      "sdp_breaks": 0,
+      "sdp_clear": 0,
+      "sdp_violations": 0,
+      "shortcut_lines": [],
+      "shortcuts": 0,
+      "upward_imports": 0,
+      "upward_lines": []
+    }
+  ],
+  "most_args": [
+    {
+      "args": 2,
+      "body": 6,
+      "cc": 3,
+      "file": "state/store.py",
+      "flags": 1,
+      "length": 7,
+      "module": "state",
+      "name": "add"
+    },
+    {
+      "args": 1,
+      "body": 1,
+      "cc": 4,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 2,
+      "module": "core.rules",
+      "name": "check"
+    },
+    {
+      "args": 1,
+      "body": 4,
+      "cc": 3,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 5,
+      "module": "core.rules",
+      "name": "run"
+    },
+    {
+      "args": 0,
+      "body": 1,
+      "cc": 1,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 2,
+      "module": "core.rules",
+      "name": "__init__"
+    }
+  ],
+  "path_breaks": [],
+  "profile": {
+    "name": "clean",
+    "version": 1
+  },
+  "schema": "dev-org.quality.v1",
+  "sdp": [],
+  "sublevels": [
+    {
+      "cycles": [],
+      "edges": 0,
+      "layer": "core",
+      "levels": [
+        {
+          "level": 0,
+          "modules": [
+            "core.__init__",
+            "core.rules"
+          ],
+          "users": {
+            "core.__init__": 0,
+            "core.rules": 0
+          }
+        }
+      ],
+      "modules": 2
+    }
+  ],
+  "system": {
+    "cc_max": 4,
+    "cc_mean": 2.75,
+    "coupling_points": 0,
+    "coverage": null,
+    "extra_jobs": 0,
+    "files": 5,
+    "files_over_800": 0,
+    "functions": 4,
+    "functions_over_80": 0,
+    "grade": "B",
+    "grades": {
+      "complexity": "A",
+      "coupling": "E",
+      "coverage": null,
+      "responsibility": "A",
+      "size": "A"
+    },
+    "lines": 33,
+    "lines_in_big_files": 0,
+    "module_cycles": [],
+    "modules": 4,
+    "modules_in_cycles": 0,
+    "noqa": 0,
+    "over_10": 0,
+    "over_20": 0,
+    "painful": [],
+    "painful_count": 0,
+    "propagation_cost": 31.25,
+    "sdp_breaks": 0,
+    "sdp_clear": 0,
+    "shortcuts": 0,
+    "upward_imports": 0,
+    "whole_store": [],
+    "zone_of_pain": []
+  },
+  "upward": [],
+  "worst_functions": [
+    {
+      "args": 1,
+      "body": 1,
+      "cc": 4,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 2,
+      "module": "core.rules",
+      "name": "check"
+    },
+    {
+      "args": 1,
+      "body": 4,
+      "cc": 3,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 5,
+      "module": "core.rules",
+      "name": "run"
+    },
+    {
+      "args": 2,
+      "body": 6,
+      "cc": 3,
+      "file": "state/store.py",
+      "flags": 1,
+      "length": 7,
+      "module": "state",
+      "name": "add"
+    },
+    {
+      "args": 0,
+      "body": 1,
+      "cc": 1,
+      "file": "core/rules.py",
+      "flags": 0,
+      "length": 2,
+      "module": "core.rules",
+      "name": "__init__"
+    }
+  ]
+}
