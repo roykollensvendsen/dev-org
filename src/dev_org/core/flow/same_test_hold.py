@@ -3,9 +3,12 @@
 Issue #3526 showed an issue spending a lane on every retry while one test
 kept failing. The trace says so: each ``ci.failed_again`` names a pull
 request, its head and the tests that failed, and a ``ci.handback`` ties the
-pull request to its issue. Each ``delivery.ended`` names its issue, its
+pull request to its issue; the loop writes the red run just before its
+hand-back, so a red run waits for that tie (issue #4403). Each ``delivery.ended`` names its issue, its
 attempt and the tests its local checks failed (issue #4030); an end that
-names no failing test breaks the run. Once the newest :data:`ATTEMPTS` attempts of one
+names no failing test breaks the run, unless a red CI run of the issue
+follows it: a rework whose local checks passed and whose CI then failed
+did not pass (issue #4403). Once the newest :data:`ATTEMPTS` attempts of one
 issue share a failing test, :class:`HoldSameTest` calls the caller's
 ``hold`` with a comment naming the test and the attempts, and records one
 ``flow.relieved`` with rule :data:`RULE`.
@@ -77,6 +80,8 @@ class SameTest:
 class _Runs:
     pr_issue: dict[str, str] = field(default_factory=dict)
     attempts: dict[str, list[Attempt]] = field(default_factory=dict)
+    #: Red CI runs of a pull request no ``ci.handback`` has tied to an issue yet.
+    unlinked: dict[str, list[Attempt]] = field(default_factory=dict)
 
 
 def _number(item: object) -> str:
@@ -104,11 +109,31 @@ def _append(runs: _Runs, issue: str, attempt: Attempt) -> None:
         seen.append(attempt)
 
 
+def _add_red(runs: _Runs, issue: str, attempt: Attempt) -> None:
+    """Count one red CI run; the rework that ended clean before it only looked green locally."""
+    seen = runs.attempts.setdefault(issue, [])
+    while seen and seen[-1].attempt and not seen[-1].tests:
+        seen.pop()
+    _append(runs, issue, attempt)
+
+
 def _add(runs: _Runs, payload: Mapping[str, object]) -> None:
     attempt = _attempt(payload)
+    if not attempt.tests:
+        return
     issue = runs.pr_issue.get(attempt.pr)
-    if issue and attempt.tests:
-        _append(runs, issue, attempt)
+    if issue:
+        _add_red(runs, issue, attempt)
+    else:
+        runs.unlinked.setdefault(attempt.pr, []).append(attempt)
+
+
+def _link(runs: _Runs, payload: Mapping[str, object]) -> None:
+    """Tie a pull request to its issue, and count its red runs written before the tie."""
+    pr, issue = _number(payload.get("pr")), _number(payload.get("external_id"))
+    runs.pr_issue[pr] = issue
+    for attempt in runs.unlinked.pop(pr, []):
+        _add_red(runs, issue, attempt)
 
 
 def _ended(runs: _Runs, record: Mapping[str, object], payload: Mapping[str, object]) -> None:
@@ -125,7 +150,7 @@ def _ended(runs: _Runs, record: Mapping[str, object], payload: Mapping[str, obje
 def _note(runs: _Runs, record: Mapping[str, object]) -> None:
     kind, payload = str(record.get("event_type") or ""), _payload(record)
     if kind in _LINKS:
-        runs.pr_issue[_number(payload.get("pr"))] = _number(payload.get("external_id"))
+        _link(runs, payload)
     elif kind == _RELIEVED and payload.get("rule") in _RULES:
         runs.attempts.pop(_number(payload.get("item")), None)
     elif kind == _FAILED:
