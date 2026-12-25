@@ -150,9 +150,9 @@ def first_rerun_on(board: Callable[[], GitHubAdapter], on_event: Sink) -> Callab
     return lambda issue: step.rerun_first(BoardIssue(external_id=f"GH-{issue}", title="", has_open_pr=True))
 
 
-def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool]:
-    """The sweep's question, whether every failure of a red PR also failed on main (issue #2019)."""
-    return lambda _issue, pr: gateway().red_only_from_main(pr=pr)
+def red_from_main_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], bool | str]:
+    """The sweep's question, which main runs failed every test a red PR failed (issues #2019, #3659)."""
+    return lambda _issue, pr: gateway().matching_main_run(pr=pr)
 
 
 def branch_update_on(gateway: Callable[[], GitHubAdapter]) -> Callable[[str, str], None]:

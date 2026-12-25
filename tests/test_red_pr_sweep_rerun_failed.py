@@ -65,9 +65,9 @@ class _RerunFailsGitHub:
     def main_failed_logs(self) -> list[str]:
         return []
 
-    def red_only_from_main(self, *, pr: str) -> bool:
+    def matching_main_run(self, *, pr: str) -> str:
         del pr
-        return False
+        return ""
 
     def mark_pr_draft(self, pr: str) -> None:
         self.drafted.append(pr)

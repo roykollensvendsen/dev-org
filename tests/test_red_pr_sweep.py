@@ -229,9 +229,9 @@ class _BusyLanesGitHub(_FakeGitHub):
     def main_failed_logs(self) -> list[str]:
         return []
 
-    def red_only_from_main(self, *, pr: str) -> bool:
+    def matching_main_run(self, *, pr: str) -> str:
         del pr
-        return False
+        return ""
 
     def snapshot(self) -> dict[str, object]:
         """The pull request as the merge pass reads it; running checks give no verdict."""
@@ -332,9 +332,9 @@ class _RestartedGitHub(_FakeGitHub):
     def main_failed_logs(self) -> list[str]:
         return []
 
-    def red_only_from_main(self, *, pr: str) -> bool:
+    def matching_main_run(self, *, pr: str) -> str:
         del pr
-        return False
+        return ""
 
 
 def _after_restart(github: _RestartedGitHub, monkeypatch: pytest.MonkeyPatch) -> tuple[list[str], object]:
