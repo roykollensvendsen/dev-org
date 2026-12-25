@@ -25,8 +25,8 @@ from dev_org.core.quality import deliveries as quality_deliveries
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "dev_org"
 READERS = (
-    "agents/quality_python.py",
-    "agents/quality_python_jobs.py",
+    "agents/quality_python/__init__.py",
+    "agents/quality_python/jobs.py",
     "agents/quality_rust/__init__.py",
     "agents/quality_rust/functions.py",
     "commands/quality.py",

@@ -12,9 +12,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents import quality_python_jobs
 from dev_org.agents.move.python import PythonMover
-from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_python import PythonAdapter, jobs
 from dev_org.agents.quality_python import complexity as python_complexity
 from dev_org.agents.quality_rust import RustAdapter, coverage, source_dir
 from dev_org.core.cargo_results import is_crate_checkout
@@ -73,12 +72,12 @@ def rust_coverage(checkout: Path) -> dict[str, Any] | None:
 
 def job_units(root: Path, paths: list[Path]) -> dict[str, list[Unit]]:
     """The job units of each Python file under ``root``."""
-    return quality_python_jobs.file_units(root, paths)
+    return jobs.file_units(root, paths)
 
 
 def job_sentence(root: Path, module: str) -> str:
     """The sentence that states the job of one Python module under ``root``."""
-    return quality_python_jobs.job_sentence(root, module)
+    return jobs.job_sentence(root, module)
 
 
 def python_adapter() -> PythonAdapter:

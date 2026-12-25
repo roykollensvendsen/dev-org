@@ -7,8 +7,8 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org import quality_reading
-from dev_org.agents import quality_python_jobs
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.agents.quality_python import jobs as quality_python_jobs
 from dev_org.core.quality import jobs as quality_jobs
 
 if TYPE_CHECKING:
