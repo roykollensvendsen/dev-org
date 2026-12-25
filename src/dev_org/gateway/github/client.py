@@ -16,12 +16,14 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import jwt
 
 from dev_org.core.branches import merge_json_maps
+from dev_org.gateway.github.mend_side import keep_mend_sides
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -56,6 +58,7 @@ def rebase_taking_main(
     generated: frozenset[str],
     base: str = "origin/main",
     merged: frozenset[str] = frozenset(),
+    mend: MendSide | None = None,
 ) -> set[str]:
     """Rebase the checked-out branch onto ``base``, taking main's generated files.
 
@@ -63,25 +66,50 @@ def rebase_taking_main(
     path is in ``generated`` or ``merged``: a generated path takes the side
     already on ``base`` (the script rewrites it afterwards), and a merged path
     is a JSON map joined key by key with main's values winning (issue #3639).
+    With ``mend``, a hand-written path that only mend commits changed on main
+    keeps main's side of its hunks, named in ``mend.kept`` (issue #4243).
     A stop in any other path, or a merged file that is not a JSON map, aborts
     the rebase and raises, so hand-written code is never resolved here
     (t-GH-868). Returns the generated paths a step took from main.
     """
+    since = f"{_git_in(folder, 'merge-base', 'HEAD', base).stdout.strip()}..{base}"
     if _git_in(folder, "rebase", base).returncode == 0:
         return set()
     allowed = generated | merged
     taken: set[str] = set()
     for _step in range(_REBASE_STEP_LIMIT):
         conflicted = _conflicted_paths(folder)
-        if not conflicted or not conflicted <= allowed:
+        hand = conflicted - allowed
+        if not conflicted or not _kept_mend_side(folder, hand, since, mend):
             _abort_rebase(folder, conflicted, allowed)
         _merge_maps(folder, conflicted & merged)
-        taken |= conflicted - merged
-        if _take_main_side(folder, conflicted - merged):
+        taken |= conflicted - merged - hand
+        if _take_main_side(folder, conflicted - merged - hand):
             return taken
     _git_in(folder, "rebase", "--abort")
     msg = "the rebase did not finish within its step limit"
     raise RuntimeError(msg)
+
+
+@dataclass
+class MendSide:
+    """How a rebase tells a mend's lines on main, and the hunks it kept from them (issue #4243)."""
+
+    is_mend: Callable[[str], bool]
+    kept: list[str] = field(default_factory=list)
+
+
+def _kept_mend_side(folder: str, hand: set[str], since: str, mend: MendSide | None) -> bool:
+    """True when no hand-written path conflicts, or each one took a mend's side from main."""
+    if not hand:
+        return True
+    if mend is None:
+        return False
+    hunks = keep_mend_sides(_git_in, folder, hand, since, mend.is_mend)
+    if hunks is None:
+        return False
+    mend.kept.extend(hunks)
+    return True
 
 
 def _merge_maps(folder: str, paths: set[str]) -> None:
