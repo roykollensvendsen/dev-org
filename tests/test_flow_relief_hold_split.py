@@ -343,3 +343,24 @@ def test_a_board_that_names_issues_gh_holds_863_and_grooms_another(tmp_path: Pat
 
     assert first != "GH-863"
     assert first.removeprefix("GH-") in WAITING
+
+
+def _replay_watch(tmp_path: Path, events: Events) -> HoldAndMoveOn:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
+    watch = hold_and_move_on_watch(trace, _board, lambda kind, data: events.append((kind, data)))
+    watch.clock = lambda: NOW
+    return watch
+
+
+def test_a_changed_setting_changes_the_limit_and_the_length_of_the_hold(tmp_path: Path) -> None:
+    """The failure limit and the hold's hours are settings: changing them changes what the watch does."""
+    events = Events()
+    watch = _replay_watch(tmp_path, events)
+    watch.limit = 6
+    assert watch.step() == []
+
+    watch.limit, watch.hours = 5, 2
+    assert watch.step() == ["863"]
+    [(_kind, relief)] = events
+    assert relief["held_until"] == (NOW + timedelta(hours=2)).isoformat()
