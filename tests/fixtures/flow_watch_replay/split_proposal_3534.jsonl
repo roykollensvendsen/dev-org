@@ -1,0 +1,100 @@
+# From issue #3534: the split proposal of issue #863 failed again and again, cut from the trace of 21 December.
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:08:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:08:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:08:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:08:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:08:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:08:01+00:00", "payload": {}}
+{"event_type": "backlog.groom_failed", "occurred_at": "2026-12-21T02:08:20.651904+00:00", "payload": {"external_id": "863", "title": "A failed draft stays open and the retry fixes it", "kind": "split", "error": "the engine's split proposal has no parts"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:09:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:09:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:09:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:09:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:09:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:09:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:10:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:10:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:10:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:10:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:10:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:10:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:11:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:11:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:11:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:11:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:11:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:11:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:12:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:12:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:12:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:12:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:12:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:12:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:13:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:13:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:13:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:13:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:13:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:13:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:14:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:14:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:14:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:14:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:14:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:14:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:15:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:15:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:15:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:15:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:15:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:15:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:16:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:16:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:16:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:16:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:16:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:16:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:17:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:17:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:17:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:17:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:17:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:17:01+00:00", "payload": {}}
+{"event_type": "backlog.groom_failed", "occurred_at": "2026-12-21T02:17:42.333556+00:00", "payload": {"external_id": "863", "title": "A failed draft stays open and the retry fixes it", "kind": "split", "error": "the engine's split proposal has no parts"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:18:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:18:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:18:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:18:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:18:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:18:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:19:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:19:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:19:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:19:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:19:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:19:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:20:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:20:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:20:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:20:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:20:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:20:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:21:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:21:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:21:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:21:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:21:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:21:01+00:00", "payload": {}}
+{"event_type": "backlog.groom_failed", "occurred_at": "2026-12-21T02:21:57.905278+00:00", "payload": {"external_id": "863", "title": "A failed draft stays open and the retry fixes it", "kind": "split", "error": "the engine's split proposal has no parts"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:22:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:22:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:22:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:22:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:22:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:22:01+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:23:00+00:00", "payload": {"external_id": "3437", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:23:00+00:00", "payload": {"external_id": "3361", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:23:00+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:23:00+00:00", "payload": {"external_id": "2198", "reason": "it must be split first"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-21T02:23:00+00:00", "payload": {"external_id": "863", "reason": "it is not labelled ready"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-21T02:23:01+00:00", "payload": {}}
