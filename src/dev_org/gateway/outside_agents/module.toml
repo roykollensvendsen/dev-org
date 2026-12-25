@@ -1,0 +1,11 @@
+# Agents outside dev-org (issue #4094): the A2A adapter records their
+# messages and opens no connection yet. It moved here from the gateway's top
+# folder as the first job split out of it (docs/design/gateway-jobs.md).
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.gateway.outside_agents"
+uses = [
+    "dev_org.state.models",
+]
