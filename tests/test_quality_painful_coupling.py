@@ -126,6 +126,17 @@ def test_the_views_explain_that_only_changing_modules_are_graded(tmp_path: Path)
     assert notes["zone of pain"].startswith("3 modules")
 
 
+def test_the_view_names_the_whole_zone_but_calls_only_changing_ones_painful(tmp_path: Path) -> None:
+    doc = _measure(tmp_path, CHANGES)
+    for row in doc["modules"]:
+        row["changes"] = CHANGES.get(row["module"], 0)
+    stability.mark_painful(doc)
+    # calm no longer adds to the grade, yet the notes still name it beside the others
+    listed = [value for name, value in quality_layers.note_rows(doc) if name == "   "]
+    assert listed == ["base, calm, hub"]
+    assert doc["system"]["painful"] == ["hub", "base"]
+
+
 def test_a_module_is_painful_from_the_change_threshold() -> None:
     assert not stability.is_changing(stability.PAINFUL_CHANGES - 1)
     assert stability.is_changing(stability.PAINFUL_CHANGES)
