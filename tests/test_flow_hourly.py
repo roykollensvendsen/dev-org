@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, settings
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
 from dev_org.core.flow import hourly as flow_hourly
@@ -119,7 +119,7 @@ def test_flow_hourly_json_prints_the_buckets_in_the_flow_document(
     trace = tmp_path / "follow.jsonl"
     recent = datetime.now(UTC) - timedelta(minutes=5)
     trace.write_text(json.dumps(_merged(recent.isoformat())) + "\n", encoding="utf-8")
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     mark = f"{recent.astimezone().strftime('%H:%M')}=fix"
     args = SimpleNamespace(json=True, hourly=True, since="3h", bucket="30m", mark=[mark], stages=False)
     assert flow_command.flow(args) == 0
@@ -135,7 +135,7 @@ def test_flow_hourly_prints_rows_with_a_bar(
     trace = tmp_path / "follow.jsonl"
     recent = datetime.now(UTC) - timedelta(minutes=5)
     trace.write_text(json.dumps(_merged(recent.isoformat())) + "\n", encoding="utf-8")
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     args = SimpleNamespace(json=False, hourly=True, since=None, bucket=None, mark=None, stages=False)
     assert flow_command.flow(args) == 0
     out = capsys.readouterr().out
@@ -144,7 +144,7 @@ def test_flow_hourly_prints_rows_with_a_bar(
 
 
 def test_a_mark_that_does_not_read_is_a_usage_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     args = SimpleNamespace(json=False, hourly=True, since=None, bucket=None, mark=["nolabel"], stages=False)
     with pytest.raises(cli_shell.CliError):
         flow_command.flow(args)
