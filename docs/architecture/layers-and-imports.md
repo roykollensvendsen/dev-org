@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit a414e3885 on 2026-12-25.
+Made from commit a68fb8b1e on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -165,7 +165,7 @@ flowchart BT
   n_commands_commands -->|5| n_service_sinks
   n_commands_commands -->|3| n_service_steer
   n_commands_commands -->|3| n_service_workspace_wiring
-  n_commands_commands -->|29| n_state_state
+  n_commands_commands -->|30| n_state_state
   n_commands_commands -->|2| n_support_git_run
   n_commands_commands -->|1| n_support_hub_init
   n_commands_commands -->|10| n_support_hub_repo
