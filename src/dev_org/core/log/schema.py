@@ -204,6 +204,9 @@ def word_for(event_type: str, payload: Mapping[str, object]) -> str:
     if event_type == "delivery.finished" and isinstance(outcome, str):
         finished_word = {"partial": "PARTIAL", "failed": "FAILED", "stopped": "stopped"}.get(outcome)
         return finished_word if finished_word in words else words[0]
+    if event_type == "inbox.decided":
+        chosen = {"accepted": "accepted", "turned_down": "turned down"}.get(str(payload.get("decision")))
+        return chosen if chosen in words else words[0]
     return words[0]
 
 

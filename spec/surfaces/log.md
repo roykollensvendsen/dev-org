@@ -242,6 +242,7 @@ On a phone, read the Word and Text columns; the rest is for builders.
 | `cleanup.done` | `cleaned up` | checked | `removed`, `left_alone`, `created_by` | what was removed; `left alone:` what dev-org could not prove its own |
 | `board.repaired` | `card repaired` | checked | `cause`, `was`, `now` | `the card moved from <was> to <now>: `, `the card was added in <now>: ` or `the card left <was>: `, then the cause's words |
 | `issue.edited` | `issue edited` | checked | `change`, `by`, `next` | the words of each change, then `, by the operator` or `, by someone else`; `then:` the words of `next` |
+| `inbox.decided` | `accepted`, `turned down` | checked | `decision`, `decided_by` | the decision's word, `accepted` or `turned down`, then `, by ` and who decided |
 
 The events below are wanted, and the code does not write them yet. Each row gives the meaning, the fields and the text, so the code that writes one adds nothing new to decide. When the code writes one, its row moves to the table above. A row whose event is already above names only the fields it adds. `loop.stopped` is today's `loop.stopping`.
 
