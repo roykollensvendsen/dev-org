@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from dev_org.core.adapter_contracts.engine import EngineError
 from dev_org.core.junit_results import JUNIT_FAILED
+from dev_org.core.red_runs import waits_for_main
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -60,7 +61,7 @@ class Room(NamedTuple):
 def failed_gates(verification: dict[str, object]) -> list[dict[str, object]]:
     """The local check results that did not pass."""
     raw = verification.get("results", [])
-    if not isinstance(raw, list):
+    if not isinstance(raw, list) or waits_for_main(verification):  # main's tests are not the change's (#4491)
         return []
     # A check a late delivery skipped did not fail; CI runs it (issue #3265).
     return [

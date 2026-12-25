@@ -41,6 +41,7 @@ from dev_org.core.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.draft_promote import require_ready
 from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_PARTIAL, attempt_outcome
 from dev_org.core.module_scope import module_brief, refuse_strays
+from dev_org.core.red_runs import waits_for_main
 from dev_org.core.slice_parser import parse_issue, try_command
 from dev_org.core.workspace import rebase
 
@@ -57,7 +58,7 @@ __all__ = ["AttemptMixin"]
 def _a_check_failed(verification: dict[str, object]) -> bool:
     """True when any local check that ran did not pass; a late delivery's skipped one did not run (#3265)."""
     raw_results = verification.get("results", [])
-    if not isinstance(raw_results, list):
+    if not isinstance(raw_results, list) or waits_for_main(verification):  # main's red is not ours (#4491)
         return False
     return any(
         isinstance(raw, dict) and not raw.get("passed") and not raw.get("skipped") for raw in raw_results
