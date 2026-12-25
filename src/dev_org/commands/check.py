@@ -10,8 +10,9 @@ import subprocess
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_shell, service
 from dev_org.cli_shell import failed
+from dev_org.commands import check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
 from dev_org.core.delivery_door import GENERATORS
 from dev_org.core.module_tests import CHOSEN_TESTS_ENV
@@ -89,9 +90,9 @@ def _gates() -> list[str]:
         # criterion's evidence line to the test that proves it. The directory
         # is gitignored and created on the spot; a missing directory would
         # otherwise make pytest refuse the junitxml path.
-        # The suite runs in parallel on half the machine's cores (#837), so two
-        # deliveries side by side share it; serial, it took 13-15 of a
-        # delivery's 30 minutes. DEVORG_TEST_WORKERS overrides the count.
+        # The suite runs in parallel (#837) on the cores shared by the lanes
+        # the loop runs (issue #4113), so deliveries side by side share the
+        # machine. DEVORG_TEST_WORKERS overrides the count.
         # CI splits the suite into a fixed number of duration-balanced groups
         # (pytest-split, #839): when DEVORG_TEST_SPLITS and DEVORG_TEST_GROUP
         # name a group, the gate runs only that group's share of the tests, so
@@ -225,11 +226,10 @@ def _failure_text(gate: str, stdout: str, stderr: str) -> str:
 
 
 def _test_workers() -> int:
-    """How many test processes the check runs: half the cores, at least one."""
-    named = os.environ.get("DEVORG_TEST_WORKERS", "").strip()
-    if named.isdigit() and int(named) > 0:
-        return int(named)
-    return max(1, (os.cpu_count() or 2) // 2)
+    """How many test processes the check runs: the cores shared by the loop's lanes (issue #4113)."""
+    workers, reason = check_workers.current()
+    cli_shell.result(check_workers.line(workers, reason))
+    return workers
 
 
 def _split_identity() -> tuple[int, int] | None:

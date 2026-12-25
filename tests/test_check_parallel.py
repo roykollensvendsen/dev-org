@@ -1,36 +1,54 @@
-"""The local check runs the suite in parallel on half the cores (#837)."""
+"""The local check runs the suite in parallel on the cores shared by the lanes (#837, #4113)."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import check
+from dev_org.commands import check, check_workers
+from dev_org.core.limits import parse_limits
 
 if TYPE_CHECKING:
     import pytest
 
 
-def test_the_check_uses_half_the_cores(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Two deliveries side by side share the machine: each takes half."""
-    monkeypatch.delenv("DEVORG_TEST_WORKERS", raising=False)
-    monkeypatch.setattr(check.os, "cpu_count", lambda: 12)
-    assert check._test_workers() == 6  # noqa: SLF001 - direct contract test
+def test_twelve_cores_and_four_lanes_give_three_workers() -> None:
+    """Each lane takes its share of the cores (issue #4113)."""
+    assert check_workers.chosen({}, 12, lambda: 4) == (3, "12 cores shared by 4 lane(s)")
 
 
-def test_a_one_core_machine_still_runs_one_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_one_core_machine_still_runs_one_worker() -> None:
     """A small machine never asks for zero workers."""
-    monkeypatch.delenv("DEVORG_TEST_WORKERS", raising=False)
-    monkeypatch.setattr(check.os, "cpu_count", lambda: 1)
-    assert check._test_workers() == 1  # noqa: SLF001 - direct contract test
+    assert check_workers.chosen({}, 1, lambda: 4)[0] == 1
+    assert check_workers.chosen({}, None, lambda: 4)[0] == 1
 
 
-def test_the_owner_can_name_the_worker_count(monkeypatch: pytest.MonkeyPatch) -> None:
-    """DEVORG_TEST_WORKERS overrides the default; a bad value is ignored."""
-    monkeypatch.setattr(check.os, "cpu_count", lambda: 12)
+def test_the_owner_can_name_the_worker_count() -> None:
+    """DEVORG_TEST_WORKERS overrides the lanes' share; a bad value is ignored."""
+    assert check_workers.chosen({"DEVORG_TEST_WORKERS": "5"}, 12, lambda: 4) == (
+        5,
+        "set by DEVORG_TEST_WORKERS",
+    )
+    assert check_workers.chosen({"DEVORG_TEST_WORKERS": "zero"}, 12, lambda: 4)[0] == 3
+
+
+def test_the_check_writes_the_count_and_its_reason(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The check's output names the chosen count and why (issue #4113)."""
     monkeypatch.setenv("DEVORG_TEST_WORKERS", "3")
     assert check._test_workers() == 3  # noqa: SLF001 - direct contract test
-    monkeypatch.setenv("DEVORG_TEST_WORKERS", "zero")
-    assert check._test_workers() == 6  # noqa: SLF001 - direct contract test
+    assert "test workers: 3 (set by DEVORG_TEST_WORKERS)" in capsys.readouterr().out
+
+
+def test_the_loop_lanes_follow_the_loop_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lanes come from the loop's lane limits, so the real check divides by them."""
+    monkeypatch.setattr(
+        "dev_org.settings.load_limits", lambda: parse_limits("[limits]\nrunning_at_once = 4\n")
+    )
+    monkeypatch.setattr("dev_org.loop_control.machine_room.places", lambda _limits: lambda: None)
+    monkeypatch.delenv("DEVORG_TEST_WORKERS", raising=False)
+    monkeypatch.setattr("os.cpu_count", lambda: 12)
+    assert check_workers.current() == (3, "12 cores shared by 4 lane(s)")
 
 
 def test_ci_names_a_group_the_split_returns_the_split_flags(monkeypatch: pytest.MonkeyPatch) -> None:
