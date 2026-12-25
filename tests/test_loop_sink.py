@@ -14,6 +14,7 @@ from typing import get_protocol_members
 
 from dev_org import cli, quality_reading, settings
 from dev_org.core import quality_door as quality
+from dev_org.loop_wiring import merge_pass as _loop_merge_pass
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
 from dev_org.sinks import records as sink_records
@@ -81,6 +82,33 @@ def test_the_quality_measure_counts_no_sink_as_taking_the_whole_store() -> None:
     sinks = [path for path in adapter.files(root) if path.parent.name == "sinks"]
     assert sinks, "the reader found no file of the sinks"
     assert quality.whole_store([adapter.read(root, path) for path in sinks]) == []
+
+
+def test_merge_pass_and_escalation_take_only_small_contracts() -> None:
+    """The loop's merge pass and escalation take no whole ``Store`` (epic #2917).
+
+    The merge pass reads the lock records and the escalation reads its own
+    escalation state; neither holds the contract for every kind of record, so
+    a change to an unrelated kind cannot reach them. The source is narrowed by
+    the epic's slices; this test keeps a slip back to the whole ``Store`` from
+    landing (the same guard the sinks folder has for issue #4198).
+    """
+    wiring = pathlib.Path(str(_loop_merge_pass.__file__)).parent
+    files = [wiring / "merge_pass.py", wiring / "escalation.py"]
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                assert "Store" not in [alias.name for alias in node.names], path.name
+            assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
+
+
+def test_the_quality_measure_counts_no_loop_wiring_holder() -> None:
+    """The quality measure lists neither the merge pass nor the escalation as a holder (epic #2917)."""
+    root = pathlib.Path(str(_loop_merge_pass.__file__)).parent
+    adapter = quality_reading.adapter_for(root.parents[1])
+    files = [path for path in adapter.files(root) if path.name in {"merge_pass.py", "escalation.py"}]
+    assert files, "the reader found neither the merge pass nor the escalation"
+    assert quality.whole_store([adapter.read(root, path) for path in files]) == []
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
