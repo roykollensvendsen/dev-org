@@ -102,5 +102,32 @@ def test_every_pass_on_the_timers_own_thread_is_timed_from_its_start() -> None:
     assert set(steps) == {"arm"}
 
 
+def _step_taking(clock: FakeClock, seconds: float) -> Callable[[], None]:
+    def step() -> None:
+        clock.now += seconds
+
+    return step
+
+
+def test_only_steps_over_a_minute_are_named_and_each_by_its_own_kind() -> None:
+    clock = FakeClock()
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def step() -> str:
+        merge_pass_clock.timed("hand_back", _step_taking(clock, 61.0))()
+        merge_pass_clock.timed("ci_rerun", _step_taking(clock, 59.0))()
+        merge_pass_clock.timed("conflict_repair", _step_taking(clock, 90.0))()
+        return "repaired #3"
+
+    MergeTimer(step, lambda kind, payload: events.append((kind, payload)), clock=clock).run_if_due()
+
+    timed = dict(events)["merge.pass_timed"]
+    assert timed["steps"] == {"hand_back": 61.0, "ci_rerun": 59.0, "conflict_repair": 90.0}
+    assert timed["slow_steps"] == [
+        {"kind": "hand_back", "seconds": 61.0},
+        {"kind": "conflict_repair", "seconds": 90.0},
+    ]
+
+
 def test_a_timed_step_outside_a_pass_just_runs() -> None:
     assert merge_pass_clock.timed("arm", lambda: "merged #2")() == "merged #2"
