@@ -37,6 +37,12 @@ def test_an_open_stall_shows_with_its_rule_subject_and_age() -> None:
     assert rows == [("dev-org", "PR #1701", needs.STALL_WHY[stall_watch.GREEN_NOT_ARMED], 30)]
 
 
+def test_a_hold_put_back_reaches_the_owner_in_plain_words() -> None:
+    """The stall of issue #1602 shows to the owner as a hold put back after their removal (issue #4200)."""
+    rows = _stall_rows([_record("flow.stalled", stall_watch.HOLD_PUT_BACK, "PR #1584", 6)])
+    assert rows == [("dev-org", "PR #1584", "stalled: a hold was put back after you removed it", 6)]
+
+
 def test_a_closed_stall_is_gone_and_a_repeat_ages_from_the_first() -> None:
     rows = _stall_rows(
         [
