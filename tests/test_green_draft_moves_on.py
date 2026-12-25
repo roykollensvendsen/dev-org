@@ -649,3 +649,13 @@ def test_the_ready_draft_left_for_its_own_un_draft_flow_is_not_a_stall(
     assert "un-draft/merge flow" in reason  # the pass leaves it, as in the trace
     assert gateway.released == []  # a ready draft is never released
     assert [facts for event, facts in records if event == "flow.stalled"] == []
+
+
+def test_only_an_own_ready_draft_is_left_out_of_the_stall_list() -> None:
+    """The ready-draft relief takes own non-partial drafts and keeps every other snapshot."""
+    ready = {"number": "4232", "branch": "devorg/4228-lesson", "draft": True}
+    partial = {"number": "4233", "branch": "devorg/4229-x", "draft": True, "labels": ["partial"]}
+    persons = {"number": "4234", "branch": "roy/try-it", "draft": True}
+    opened = {"number": "4235", "branch": "devorg/4230-y", "draft": False}
+    kept = green_draft.without_ready_drafts([ready, partial, persons, opened])
+    assert [snap["number"] for snap in kept] == ["4233", "4234", "4235"]
