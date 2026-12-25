@@ -7,7 +7,8 @@ and a delivery runs each one's rewrite before its local checks.
 The module list and the layer diagram are no longer among them (issue #4315).
 Every delivery that redrew them shared a file with every other, so they are
 listed in ``DRAWN_ON_MAIN`` instead: the loop's upkeep redraws them from main
-in one pull request, and a delivery never touches them.
+in one pull request, and a delivery never touches them. The copies of
+commands' ``--help`` output joined them for the same reason (issue #4424).
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ GENERATORS: tuple[Generator, ...] = ()
 DRAWN_ON_MAIN: tuple[Generator, ...] = (
     Generator("scripts/sync_documented_output.py"),
     Generator("scripts/layer_diagram.py"),
+    Generator("scripts/sync_help_copies.py"),
 )
 
 

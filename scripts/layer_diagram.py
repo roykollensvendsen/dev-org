@@ -39,10 +39,13 @@ _IMPORT = re.compile(r"^[+-]\s*(from\s+\S+\s+)?import\s")
 REDRAW_BRANCH = "devorg/redraw-layer-diagram"
 #: The module list, the other page printed from the code that only main redraws (issue #4315).
 MODULE_LIST_SCRIPT = pathlib.Path(__file__).resolve().parent / "sync_documented_output.py"
+#: The documented copies of commands' help, also rewritten only on main (issue #4424).
+HELP_COPIES_SCRIPT = pathlib.Path(__file__).resolve().parent / "sync_help_copies.py"
 REDRAW_MESSAGE = (
     "docs: Redraw the printed pages for the code now on main\n\n"
     "A merge changed imports or modules, so a page printed from the code no longer matched main.\n"
-    "The layer diagram and the module list are drawn again from main as it is now.\n\nIssue: #4315\n"
+    "The layer diagram, the module list and the help copies are drawn again from main as it is now.\n\n"
+    "Issue: #4315\n"
 )
 REDRAW_PR = (
     "--title",
@@ -50,8 +53,8 @@ REDRAW_PR = (
     "--body",
     (
         "## Intent\n\nA merge changed imports or modules, so the drawing of the layers or the "
-        "printed module list no longer matched main. The loop's upkeep drew both again from main "
-        "as it is now; no delivery redraws them (issue #4315).\n\n"
+        "printed module list or a copy of a command's help no longer matched main. The loop's upkeep "
+        "drew them again from main as it is now; no delivery redraws them (issues #4315 and #4424).\n\n"
         "No issue: routine upkeep of pages written from the code (issue #4174).\n"
     ),
 )
@@ -118,6 +121,16 @@ def _redraw_module_list(work: pathlib.Path) -> list[pathlib.Path]:
     return [page]
 
 
+def _rewrite_help_copies(work: pathlib.Path) -> list[pathlib.Path]:
+    """Rewrite the documented help copies in ``work`` from its own commands; the pages it wrote."""
+    spec = importlib.util.spec_from_file_location("sync_help_copies", HELP_COPIES_SCRIPT)
+    if spec is None or spec.loader is None:
+        return []
+    copies = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(copies)
+    return copies.sync(work)
+
+
 def _redraw_diagram(work: pathlib.Path) -> list[pathlib.Path]:
     """Redraw the layer diagram in ``work`` when it is stale; the page it wrote, if any."""
     page = work / PAGE.relative_to(ROOT)
@@ -129,8 +142,8 @@ def _redraw_diagram(work: pathlib.Path) -> list[pathlib.Path]:
 
 
 def _redraw_in(work: pathlib.Path, git: Git, gh: Gh) -> str:
-    """Redraw both printed pages in ``work``, push them to the redraw branch, and open its PR if none is."""
-    written = [*_redraw_diagram(work), *_redraw_module_list(work)]
+    """Redraw the printed pages in ``work``, push them to the redraw branch, and open its PR if none is."""
+    written = [*_redraw_diagram(work), *_redraw_module_list(work), *_rewrite_help_copies(work)]
     if not written:
         return "current"
     _must(git(work, ("commit", "-q", "-m", REDRAW_MESSAGE, "--", *map(str, written))), "commit")
@@ -145,7 +158,7 @@ def _redraw_in(work: pathlib.Path, git: Git, gh: Gh) -> str:
 
 
 def redraw_main(checkout: pathlib.Path = ROOT, git: Git = run_git, gh: Gh = _gh) -> str:
-    """Redraw the layer diagram and the module list from main as it is now, for the loop's upkeep.
+    """Redraw the layer diagram, the module list and the help copies from main, for the loop's upkeep.
 
     Main never goes red over a stale page (issue #4174), and no delivery
     redraws either page (issue #4315); instead this keeps one pull request
