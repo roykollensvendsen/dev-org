@@ -111,13 +111,17 @@ def build_engine_lanes(
 
 def spend_gate(
     opencode: Mapping[str, object],
-    trace: Callable[[], list[dict[str, object]]],
+    trace_path: pathlib.Path,
     on_event: Callable[[str, dict[str, object]], None],
 ) -> SpendGate:
-    """The OpenCode spend gate from the ``[opencode]`` table, reading the trace each look."""
+    """The OpenCode spend gate from the ``[opencode]`` table.
+
+    One tally lives as long as the gate, so each look reads only the trace lines
+    added since the last one, never the whole file per candidate issue (issue #3996).
+    """
     return SpendGate(
         cap_usd=engine_facts.opencode_usd_per_day(opencode),
-        spent_today=lambda day: engine_facts.opencode_spend(trace(), day),
+        spent_today=engine_facts.SpendTally(trace_path).spent,
         on_event=on_event,
     )
 
@@ -233,7 +237,7 @@ def from_settings(
     ``at_once`` is how many lanes the hub runs when only rented places are counted.
     """
     tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE)}
-    gate = spend_gate(tables[OPENCODE], lambda: engine_facts.read_events(trace_path), on_event)
+    gate = spend_gate(tables[OPENCODE], trace_path, on_event)
     assignments = Assignments()
     lanes = build_engine_lanes(tables, gate, assignments)
     rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path))
