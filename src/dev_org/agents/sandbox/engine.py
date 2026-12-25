@@ -26,8 +26,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.agents.sandbox.room import LEFTOVER_FILE, OUT_OF_TIME, WORK_HERE_RULE
 from dev_org.agents.sandbox_quarantine import git, take_bundle
-from dev_org.agents.sandbox_room import LEFTOVER_FILE, OUT_OF_TIME, WORK_HERE_RULE
 from dev_org.core.adapter_contracts.engine import REPORT_PATH, DeliveryPartialError, EngineError
 
 if TYPE_CHECKING:

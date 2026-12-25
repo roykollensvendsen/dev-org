@@ -20,8 +20,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.rented_room import RentedRoom
 
-from dev_org.agents import sandbox_quarantine, sandbox_room
-from dev_org.agents.sandbox_engine import (
+from dev_org.agents import sandbox_quarantine
+from dev_org.agents.sandbox import room as sandbox_room
+from dev_org.agents.sandbox.engine import (
     ERROR_TAIL,
     IN_BUNDLE,
     MAX_PROGRESS_GAP_S,

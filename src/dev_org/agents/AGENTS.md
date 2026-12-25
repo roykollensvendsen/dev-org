@@ -32,9 +32,8 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `session_history.py`: turns one session's records into a transcript for a person.
 - `remote_engine.py`: runs a delivery on a rented node and brings its commit back.
 - `ssh_node.py`, `ssh_lanes.py`: the owner's own ssh machines; the loop's deliveries sent to them.
-- `sandbox_engine.py`, `sandbox_room.py`: deliver from a rented sandbox; the programs run inside it.
+- `sandbox/`: the sandbox engine, contract `sandbox-engine@1`. `engine.py` and `room.py` deliver from a rented sandbox and hold the programs run inside it; `trajrl_adapter.py` drives a sealed TrajRL machine through dev-org's pinned program.
 - `sandbox_quarantine.py`: checks the commit a sandbox returns before the workspace takes it.
-- `trajrl_adapter.py`: drives a sealed TrajRL machine through dev-org's pinned program.
 - `diagnosis_engine.py`: runs one Claude Code session that looks into a failure, in its own worktree.
 - `groom_proposer.py`, `groom_rules.py`: an engine's proposal for an unready issue; the rules it gets.
 - `refill_source.py`: new slices an engine drafts, topped up with the core's hotspot cleanups.
