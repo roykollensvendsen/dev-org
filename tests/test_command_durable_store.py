@@ -147,3 +147,24 @@ def test_the_views_read_the_settings_folder_not_the_services_copy() -> None:
         source = (SOURCE / name).read_text(encoding="utf-8")
         assert "service.CONFIG_DIR" not in source, name
         assert "settings.CONFIG_DIR" in source, name
+
+
+#: The views of issue #4084 that used the service only for its folder copy.
+FOLDER_ONLY_VIEWS = ("stats", "flow_pace", "flow_hourly")
+
+#: The service's fan-in in the quality measure before issue #4084.
+FAN_IN_BEFORE_VIEWS = 37
+
+
+def test_the_views_that_only_needed_the_folder_drop_the_service() -> None:
+    """Each view that dropped its import lowers the service's fan-in by one."""
+    service_import = re.compile(r"^from dev_org(?: import .*\bservice\b|\.service import)", re.MULTILINE)
+    found = [
+        name
+        for name in FOLDER_ONLY_VIEWS
+        if service_import.search((SOURCE / "commands" / f"{name}.py").read_text(encoding="utf-8"))
+    ]
+    assert found == []
+    doc = quality.measure(SOURCE, adapter=PythonAdapter())
+    (service,) = [m for m in doc["modules"] if m["module"] == "service"]
+    assert service["fan_in"] <= FAN_IN_BEFORE_VIEWS - len(FOLDER_ONLY_VIEWS)
