@@ -15,12 +15,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, engine_facts, settings
-from dev_org.attempts import trajrl_machines, trajrl_place
+from dev_org import cli_shell, cli_view, engine_facts, machines_choice, settings
 from dev_org.commands import status as _status
 
 if TYPE_CHECKING:
     import argparse
+
+    from dev_org.core.places_door import RentedMachines
 
 #: The name the hub itself goes by in the view.
 HUB = "hub"
@@ -31,6 +32,10 @@ DEFAULT_PLACE = "remote"
 #: The window a Claude Code spend cap counts over: five hours, as the adapter
 #: counts it (t-GH-284).
 SPEND_WINDOW = timedelta(hours=5)
+
+#: The rented-machines reader the composition root picked (issue #4274): the
+#: core's ``places_door`` contract, fulfilled by the choice in ``machines_choice``.
+RENTED: RentedMachines = machines_choice.rented_machines()
 
 
 @dataclass(frozen=True)
@@ -62,7 +67,7 @@ def where_of(node: str | None) -> str:
     """
     if node is None or node in ("", HUB, "local"):
         return HUB
-    if "›" in node or node == trajrl_place.NAME:
+    if "›" in node or node == RENTED.name:
         return node
     return f"{DEFAULT_PLACE}›{node}"
 
@@ -138,7 +143,7 @@ def _rented(name: str, asked: int, places: list[Place], events: list[dict[str, o
     issues = [f"GH-{issue}" for place in places if place.name == name for issue in place.issues]
     machines = {
         machine: issues.count(str(rented.get("external_id")))
-        for machine, rented in trajrl_machines.open_machines(events, name).items()
+        for machine, rented in RENTED.open_machines(events, name).items()
     }
     return Rented(name=name, asked=asked, running=len(issues), machines=machines)
 
