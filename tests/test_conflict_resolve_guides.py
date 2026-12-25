@@ -103,6 +103,13 @@ def test_merge_returns_none_when_both_sides_change_the_same_base_line() -> None:
     assert merge_guide_edits(main, branch, BASE_GUIDE) is None
 
 
+def test_merge_returns_none_when_one_side_inserts_inside_the_others_rewrite() -> None:
+    main = BASE_GUIDE.replace("- quality_rust_a.py\n- quality_rust_b.py\n", "- quality_rust/\n")
+    branch = BASE_GUIDE.replace("- quality_rust_a.py\n", "- quality_rust_a.py\n- quality_rust_c.py\n")
+    # The branch added a line between two lines main replaced, so its place is unclear.
+    assert merge_guide_edits(main, branch, BASE_GUIDE) is None
+
+
 def test_merge_keeps_the_guide_newline() -> None:
     merged = merge_guide_edits(MAIN_GUIDE, BRANCH_GUIDE, BASE_GUIDE)
     assert merged is not None
