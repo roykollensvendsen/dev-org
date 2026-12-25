@@ -589,6 +589,7 @@ dev_org.gateway
   provides merge-step@1 (functions): dev_org.gateway.github_ci_handback, dev_org.gateway.github_sent_back, dev_org.gateway.service.GatewayService
   -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.board [module]
+  -> dev_org.core.board_holds [module]
   -> dev_org.core.board_states [module]
   -> dev_org.core.branches [module]
   -> dev_org.core.delivery_error [module]
@@ -605,6 +606,7 @@ dev_org.gateway
   -> dev_org.state.store [module]
 dev_org.gateway.board_read
   -> dev_org.core.board [module]
+  -> dev_org.core.board_holds [module]
   -> dev_org.core.delivery_error [module]
   -> dev_org.core.expert_room [module]
   -> dev_org.core.labels [module]
@@ -645,6 +647,7 @@ dev_org.loop_wiring
   -> dev_org.core.backlog_refill [module]
   -> dev_org.core.board_loop [module]
   -> dev_org.core.board [module]
+  -> dev_org.core.board_holds [module]
   -> dev_org.core.ci_handback [module]
   -> dev_org.core.ci_hold [module]
   -> dev_org.core.ci_rerun_skip [module]

@@ -21,6 +21,7 @@ uses = [
     "dev_org.core.backlog_refill",
     "dev_org.core.board_loop",
     "dev_org.core.board",
+    "dev_org.core.board_holds",
     "dev_org.core.ci_handback",
     "dev_org.core.ci_hold",
     "dev_org.core.ci_rerun_skip",

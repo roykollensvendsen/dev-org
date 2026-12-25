@@ -22,7 +22,7 @@ from dataclasses import asdict, replace
 from typing import TYPE_CHECKING
 
 from dev_org.core import issue_line, ready_on_ci
-from dev_org.core.board import closed_by_body
+from dev_org.core.board_holds import closed_by_body
 from dev_org.core.lifecycle import OUTCOME_FAILED
 from dev_org.core.verdicts import SKIPPED_HERE
 from dev_org.state import forms

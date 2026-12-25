@@ -12,7 +12,8 @@ import shutil
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board import BoardIssue, dependency_states, pr_claims
+from dev_org.core.board import BoardIssue, dependency_states
+from dev_org.core.board_holds import pr_claims
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
