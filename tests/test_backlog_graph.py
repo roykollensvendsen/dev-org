@@ -88,3 +88,39 @@ def test_a_dependency_on_a_task_the_store_does_not_know_counts_as_open() -> None
     assert graph.ready() == ()
     assert graph.order() == ("t-1", "t-2")
     assert graph.waiting_on("t-missing") == 2
+
+
+def test_criterion_one_reads_through_the_narrow_backlog_contract() -> None:
+    """Criterion 1: building the graph takes the narrow BacklogStore, never the whole Store."""
+    store: BacklogStore = _store(_task("t-2", "t-1"), _task("t-1"))
+    graph = BacklogGraph.read(store)
+    assert graph.order() == ("t-1", "t-2")
+    assert graph.waits_for("t-2") == ("t-1",)
+
+
+def test_criterion_one_gives_each_open_task_what_it_still_waits_for() -> None:
+    """Criterion 1: the order and the per-task waiting list both answer the store's tasks."""
+    graph = BacklogGraph.read(_store(_task("t-3", "t-1", "t-2"), _task("t-2", "t-1"), _task("t-1")))
+    assert graph.order() == ("t-1", "t-2", "t-3")
+    assert graph.waits_for("t-3") == ("t-1", "t-2")
+    assert graph.waits_for("t-1") == ()
+    assert graph.waiting() == ("t-2", "t-3")
+    assert graph.ready() == ("t-1",)
+
+
+def test_criterion_two_history_is_not_counted_as_waiting() -> None:
+    """Criterion 2: a delivered or closed task stays but never blocks or is waited on."""
+    graph = _with_history()
+    assert graph.history() == ("t-1", "t-3")
+    assert graph.order() == ("t-2", "t-4")
+    assert graph.waiting() == ()
+    assert graph.ready() == ("t-2", "t-4")
+    assert graph.waiting_on("t-1") == 0
+    assert graph.waiting_on("t-3") == 0
+
+
+def test_criterion_three_a_circle_is_refused_and_names_each_task() -> None:
+    """Criterion 3: the refused circle lists every task that waits on another in it."""
+    with pytest.raises(BacklogCircleError, match="a -> b -> a") as refused:
+        BacklogGraph.of([_task("a", "b"), _task("b", "a")])
+    assert refused.value.circle == ("a", "b", "a")
