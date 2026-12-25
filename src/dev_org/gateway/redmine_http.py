@@ -1,0 +1,131 @@
+"""A Redmine client that speaks to a real Redmine server over its REST API.
+
+The Redmine board (``redmine.py``, issue #59) talks to Redmine through the
+small ``RedmineClient`` protocol. Until issue #4329 its only client was held
+in memory; this one sends the same three calls to a server: it lists, reads
+and updates issues as JSON, with the API key in the ``X-Redmine-API-Key``
+header.
+
+The caller hands in the server's address and key (the operator's settings
+hold them; the gateway never reads settings itself). Every request has a
+time bound, and a server that is silent or answers with an error raises
+:class:`RedmineError` with the status. The key is never part of a message.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import urllib.parse
+from http import HTTPStatus
+from typing import Any
+
+#: Seconds a request may wait for the server before it is given up.
+DEFAULT_TIMEOUT = 10.0
+#: Issues asked for per page; Redmine caps a page at 100.
+PAGE_SIZE = 100
+#: The board fields that map onto a Redmine issue's own fields.
+_FIELD_NAMES = {"title": "subject", "body": "description"}
+
+
+class RedmineError(RuntimeError):
+    """A Redmine request that failed; ``status`` is the HTTP status, or None when nothing answered."""
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        """Keep the message and the status the server gave."""
+        super().__init__(message)
+        self.status = status
+
+
+class RedmineHttpClient:
+    """The ``RedmineClient`` protocol over Redmine's REST API."""
+
+    def __init__(self, *, url: str, key: str, timeout: float = DEFAULT_TIMEOUT) -> None:
+        """Bind the client to one server address and API key."""
+        self._url = url.rstrip("/")
+        parts = urllib.parse.urlsplit(self._url)
+        if parts.scheme not in {"http", "https"} or not parts.netloc:
+            msg = f"the Redmine address {self._url!r} is not an http or https address"
+            raise RedmineError(msg)
+        self._scheme, self._host, self._base_path = parts.scheme, parts.netloc, parts.path
+        self._key = key
+        self._timeout = timeout
+
+    def __repr__(self) -> str:
+        """Name the server, never the key."""
+        return f"RedmineHttpClient(url={self._url!r})"
+
+    def list_issues(self) -> list[dict[str, object]]:
+        """Every issue the server holds, open and closed, in the common work model."""
+        issues: list[dict[str, object]] = []
+        offset = 0
+        while True:
+            page = self._request("GET", f"/issues.json?status_id=*&limit={PAGE_SIZE}&offset={offset}")
+            batch = page.get("issues", [])
+            issues.extend(_work_model(issue) for issue in batch)
+            offset += len(batch)
+            if not batch or offset >= int(page.get("total_count", 0)):
+                return issues
+
+    def get_issue(self, external_id: str) -> dict[str, object]:
+        """One issue in the common work model."""
+        return _work_model(self._request("GET", f"/issues/{external_id}.json")["issue"])
+
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """Write the title, body and state; Redmine has no labels, so they are left out."""
+        issue: dict[str, object] = {
+            _FIELD_NAMES[name]: value for name, value in fields.items() if name in _FIELD_NAMES
+        }
+        if "state" in fields:
+            issue["status_id"] = self._status_id(str(fields["state"]))
+        if issue:
+            self._request("PUT", f"/issues/{external_id}.json", {"issue": issue})
+
+    def _status_id(self, name: str) -> int:
+        """The id of the Redmine status called ``name``."""
+        for status in self._request("GET", "/issue_statuses.json").get("issue_statuses", []):
+            if status.get("name") == name:
+                return int(status["id"])
+        msg = f"Redmine at {self._url} has no status called {name!r}"
+        raise RedmineError(msg)
+
+    def _request(self, method: str, path: str, payload: dict[str, object] | None = None) -> dict[str, Any]:
+        """Send one request and return its JSON answer, or raise :class:`RedmineError`."""
+        data = json.dumps(payload).encode() if payload is not None else None
+        headers = {"X-Redmine-API-Key": self._key, "Content-Type": "application/json"}
+        where = f"{method} {self._url}{path.split('?', maxsplit=1)[0]}"
+        connection = self._connection()
+        try:
+            connection.request(method, self._base_path + path, body=data, headers=headers)
+            response = connection.getresponse()
+            status, body = response.status, response.read()
+        except (OSError, http.client.HTTPException) as error:
+            msg = f"Redmine did not answer {where} within {self._timeout}s: {type(error).__name__}"
+            raise RedmineError(msg) from None
+        finally:
+            connection.close()
+        if status >= HTTPStatus.BAD_REQUEST:
+            msg = f"Redmine answered {status} to {where}"
+            raise RedmineError(msg, status=status)
+        return json.loads(body) if body.strip() else {}
+
+    def _connection(self) -> http.client.HTTPConnection:
+        """A connection to the server, over TLS when the address says ``https``."""
+        if self._scheme == "https":
+            return http.client.HTTPSConnection(self._host, timeout=self._timeout)
+        return http.client.HTTPConnection(self._host, timeout=self._timeout)
+
+
+def _work_model(issue: dict[str, Any]) -> dict[str, object]:
+    """One Redmine issue as the board's common work model."""
+    return {
+        "external_id": str(issue["id"]),
+        "revision": str(issue.get("updated_on", "")),
+        "title": issue.get("subject", ""),
+        "state": (issue.get("status") or {}).get("name", ""),
+        "body": issue.get("description") or "",
+        "priority": (issue.get("priority") or {}).get("name", ""),
+    }
+
+
+__all__ = ["DEFAULT_TIMEOUT", "RedmineError", "RedmineHttpClient"]
