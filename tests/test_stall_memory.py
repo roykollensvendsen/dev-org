@@ -76,6 +76,12 @@ def test_follow_no_longer_reaches_the_stall_folder_through_its_imports() -> None
     assert ("follow", "core.stall_memory") in edges
 
 
+def test_the_flow_diagnosis_reads_merge_stalls_without_the_stall_folder() -> None:
+    edges = _edges("core.flow", "core.stall")
+    assert ("core.flow", "core.stall") not in edges
+    assert not (SRC / "core" / "stall" / "merge_side.py").exists()
+
+
 def test_a_stall_the_watch_tends_is_read_back_from_the_memory(tmp_path: Path) -> None:
     path = tmp_path / "stall-watch.json"
     green = stall_watch.Broken(stall_memory.GREEN_NOT_ARMED, "PR #1")
