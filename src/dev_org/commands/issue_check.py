@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
-from dev_org.commands import issue_size
+from dev_org.commands import issue_size as issue_size_lines
 from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice
 
 if TYPE_CHECKING:
@@ -101,9 +101,17 @@ def _check_issue(number: str, repo: str, *, as_json: bool) -> int:
 
 def _report_size(body: str, repo: str) -> None:
     """Print the issue's estimated minutes and size warnings; they never refuse it (issue #4441)."""
-    history = issue_size.load_history(repo)
-    for line in issue_size.size_advice(body, history, issue_size.module_reach(Path.cwd())):
+    history = issue_size_lines.load_history(repo)
+    reach = issue_size_lines.module_reach(Path.cwd())
+    for line in issue_size_lines.size_advice(body, history, reach):
         cli_shell.result(line)
+
+
+def issue_size(args: argparse.Namespace) -> int:
+    """The ``issue-size`` command: print which issue traits ended deliveries unfinished (issue #4441)."""
+    for line in issue_size_lines.measure_lines(args):
+        cli_shell.result(line)
+    return 0
 
 
 def _grammar_of_issue(issue: BoardIssue, peers: list[BoardIssue]) -> list[str]:
@@ -202,4 +210,4 @@ def _report_one(number: str, concerns: list[str], *, as_json: bool) -> None:
         cli_shell.result(f"  {reason}")
 
 
-__all__ = ["issue_check"]
+__all__ = ["issue_check", "issue_size"]
