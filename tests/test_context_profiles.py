@@ -173,7 +173,7 @@ def _connect_spy(monkeypatch: pytest.MonkeyPatch) -> Callable[..., object]:
     def spy(*args: object, **kwargs: object) -> object:
         calls.append((args, kwargs))
         msg = "test database is unreachable by design"
-        raise RuntimeError(msg)
+        raise cli.psycopg.OperationalError(msg)
 
     monkeypatch.setattr(cli.psycopg, "connect", spy)
     return calls

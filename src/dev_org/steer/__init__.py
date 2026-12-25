@@ -11,16 +11,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-import psycopg
-
 from dev_org import cli_errors, issued_tokens
 from dev_org.access_levels import AccessLevel, role_access_level
 from dev_org.agents.session_steer import SessionSteer, SteerError
 from dev_org.follow.watch import durable_events
+from dev_org.hub_store import open_hub_store
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
-from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.state.models import Event
-from dev_org.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     import argparse
@@ -134,12 +131,7 @@ def _evidence_store() -> SteerEvents | None:
     Direct durable-store reach is hub-only (issue #211): without believable
     hub credentials no connection is opened at all.
     """
-    if not hub_credentialed():
-        return None
-    try:
-        return PostgresStore(psycopg.connect(require_hub_dsn()))
-    except Exception:  # noqa: BLE001 - no durable log reachable
-        return None
+    return open_hub_store()
 
 
 def _append_steer_event(event: Event) -> None:

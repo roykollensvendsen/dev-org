@@ -60,6 +60,7 @@ from dev_org.core.work_view import WorkView
 from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
 from dev_org.follow.watch import durable_events
+from dev_org.hub_store import open_hub_store
 from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
@@ -68,7 +69,6 @@ from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
 from dev_org.profile import (
     ProfileError,
     hub_credentialed,
-    require_hub_dsn,
     resolve_profile,
 )
 from dev_org.settings import load_limits as _load_limits
@@ -402,15 +402,8 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     database connection — so a node or session context cannot reach the store
     at all and must go through the control-plane API instead.
     """
-    if not hub_credentialed():
-        return None
-    try:
-        dsn = require_hub_dsn()
-        conn = psycopg.connect(dsn)
-        # A connection the server closed is reopened at the next look (issue #4119).
-        return PostgresStore(conn, read_only=read_only, reconnect=lambda: psycopg.connect(dsn))
-    except Exception:  # noqa: BLE001 - no durable log reachable
-        return None
+    # A connection the server closed is reopened at the next look (issue #4119).
+    return open_hub_store(read_only=read_only, reconnect=True)
 
 
 def _follow_lookback(*, task: str | None, since: str | None, until: str | None) -> int:
@@ -439,14 +432,10 @@ def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
     #211): without believable hub credentials the journal is the in-memory twin
     — a node/session-running delivery never opens the operator's database.
     """
-    if not hub_credentialed():
+    store = open_hub_store()
+    if store is None:
         return _board_wiring.memory_journal()
-    try:
-        dsn = require_hub_dsn()
-        conn = psycopg.connect(dsn)
-        return PostgresOperationJournal(store=PostgresStore(conn))
-    except Exception:  # noqa: BLE001 - no durable lease reachable; fall back
-        return _board_wiring.memory_journal()
+    return PostgresOperationJournal(store=store)
 
 
 def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:

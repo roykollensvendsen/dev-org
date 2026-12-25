@@ -7,29 +7,20 @@ loop service and everything that service imports.
 
 from __future__ import annotations
 
-import psycopg
+from typing import TYPE_CHECKING
 
-from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.hub_store import open_hub_store
+
+if TYPE_CHECKING:
+    from dev_org.state.pg.pg_store import PostgresStore
 
 
 def open_store(*, read_only: bool = False) -> PostgresStore | None:
     """A PostgresStore on the durable log; None when it is unreachable.
 
     ``read_only`` (true for the pure observer commands) constructs a store
-    that performs no DDL, so a read never creates tables or recreates the
-    append-only trigger (issue #169). A write path keeps the default and owns
-    schema initialization on its fresh connection.
-
-    Direct store reach is hub-only (issue #211, specification 7.1): without
-    believable hub credentials this refuses, returning None before any
-    database connection, so a node or session goes through the control-plane
-    API instead.
+    that performs no DDL (issue #169). Direct store reach is hub-only (issue
+    #211): :func:`dev_org.hub_store.open_hub_store` refuses a node or session
+    before any connection, so they go through the control-plane API instead.
     """
-    if not hub_credentialed():
-        return None
-    try:
-        conn = psycopg.connect(require_hub_dsn())
-        return PostgresStore(conn, read_only=read_only)
-    except ProfileError, psycopg.Error, OSError:
-        return None
+    return open_hub_store(read_only=read_only)
