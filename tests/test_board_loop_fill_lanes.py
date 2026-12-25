@@ -711,3 +711,60 @@ def test_the_trace_records_how_long_a_lane_stood_free_before_it_was_filled() -> 
     loop.run(max_cycles=2, sleep=between_rounds, interval_s=1)
     filled = [p for kind, p in events if kind == "lane.filled"]
     assert filled[0] == {"lane": "a", "free_s": 10.0}
+
+
+def _counted_lanes(calls: list[str], answers: dict[str, list[bool]] | None = None) -> EngineLanes:
+    """Lanes of any engine whose gate notes each call; ``answers`` scripts a gate's replies."""
+
+    def may_start(engine: str) -> bool:
+        calls.append(engine)
+        replies = (answers or {}).get(engine)
+        return replies.pop(0) if replies else True
+
+    return EngineLanes(counts={"claude-code": 4, "deepseek": 2}, engine_for=_by_label, may_start=may_start)
+
+
+def _by_label(chosen) -> str | None:
+    """The engine an issue's label names, or None when any engine may take it."""
+    names = [label.removeprefix("engine:") for label in chosen.labels if label.startswith("engine:")]
+    return names[0] if names else None
+
+
+def test_a_look_asks_each_engine_once_and_picks_the_same():
+    """Issue #4053 AC1 and AC3: thirty candidates ask each gate once a look, and pick as before."""
+    board = _labelled_board(15, "engine:claude-code", 1) + _labelled_board(15, "engine:deepseek", 20)
+    calls: list[str] = []
+    by_engine = _engine_cycle(board, engine_lanes=_counted_lanes(calls), max_concurrent=6)
+    open_lanes = EngineLanes(counts={"claude-code": 4, "deepseek": 2}, engine_for=_by_label)
+    assert by_engine == _engine_cycle(board, engine_lanes=open_lanes, max_concurrent=6)
+    assert by_engine == {"claude-code": ["1", "2", "3", "4"], "deepseek": ["20", "21"]}
+    # The look asks each engine once; each of the six starts asks its own engine afresh.
+    assert calls.count("claude-code") == 1 + 4
+    assert calls.count("deepseek") == 1 + 2
+
+
+def test_the_next_look_asks_each_engine_again():
+    """Issue #4053 AC1: a gate's answer is kept for one look only."""
+    calls: list[str] = []
+    board = _labelled_board(30, "ready", 1)
+    loop = BoardLoop(
+        fetch=lambda: list(board),
+        deliver=lambda _c: None,
+        on_event=lambda _k, _p: None,
+        engine_lanes=_counted_lanes(calls),
+    )
+    loop.run_once()
+    loop.run_once()
+    # Any engine may take these issues, so each look stops at the first open one.
+    assert calls == ["claude-code", "claude-code"]
+
+
+def test_a_lane_that_closes_during_the_look_is_not_taken():
+    """Issue #4053 AC2: the start asks the gate afresh, and a gate closed since the look starts nothing."""
+    calls: list[str] = []
+    # The look's question and the first start find it open; the second start finds it closed.
+    lanes = _counted_lanes(calls, {"deepseek": [True, True, False]})
+    lanes = EngineLanes(counts={"deepseek": 2}, engine_for=lambda _i: "deepseek", may_start=lanes.may_start)
+    by_engine = _engine_cycle(_labelled_board(30, "ready", 1), engine_lanes=lanes, max_concurrent=2)
+    assert by_engine == {"deepseek": ["1"]}
+    assert calls == ["deepseek", "deepseek", "deepseek"]
