@@ -10,6 +10,8 @@ import ast
 import pathlib
 
 from dev_org import entry_service, service
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
 from dev_org.mcp import service as mcp_service
 from dev_org.rest import service as rest_service
 
@@ -46,3 +48,15 @@ def test_rest_and_mcp_take_the_entry_service_from_its_own_module() -> None:
     assert vars(mcp_service)["EntryService"] is entry_service.EntryService
     for path in _entry_files():
         assert "dev_org.service" not in _imported_modules(path), f"{path.name} imports dev_org.service"
+
+
+def test_rest_and_mcp_reach_far_less_than_the_loop_service() -> None:
+    """The coupling measure sees the cut: each entry depends on under half of what the loop's service does.
+
+    While the entries imported the loop's service, each reached at least
+    everything it reaches, so this falls back the moment the import returns.
+    """
+    doc = quality.measure(PACKAGE, adapter=PythonAdapter())
+    reach = {row["module"]: row["reach"] for row in doc["modules"]}
+    assert reach["rest"] * 2 < reach["service"], reach["rest"]
+    assert reach["mcp"] * 2 < reach["service"], reach["mcp"]
