@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import service
-from dev_org.commands import work
+from dev_org.commands import flow_lessons, work
 from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_HOURS, RULE, held_issues
 from dev_org.core.stall.idle_relief import check_relieved
+from dev_org.loop_wiring import merge_pass
 from dev_org.loop_wiring.groom_split import TimedHoldProposals, hold_and_move_on_watch
 
 if TYPE_CHECKING:
@@ -200,6 +201,38 @@ def test_the_loops_own_groom_step_skips_the_issue_the_watch_held(
 
     assert failures.is_held(GroomNeed(_issue("863", "prio:1"), "split"))
     assert not failures.is_held(GroomNeed(_issue(WAITING[0]), "split"))
+
+
+def _nothing(*_given: object) -> None:
+    """Accept anything and do nothing."""
+
+
+class _NoBoard:
+    """A groom board that writes nothing, so the other watches in the check stay offline."""
+
+    def __getattr__(self, name: str) -> object:
+        return _nothing
+
+
+def test_the_board_loops_blockage_check_runs_the_timed_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The board loop's own per-cycle check, not a hand-built watch, records the hold of issue #863."""
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(merge_pass, "loop_blockage_check", lambda _repo: lambda: False)
+    monkeypatch.setattr(work, "_groom_board", lambda _repo: _NoBoard())
+    monkeypatch.setattr(flow_lessons, "responding_sink", lambda sink, *_where: sink)
+    events: Events = []
+
+    blockage_check = vars(work)["_blockage_check"]  # private to the command
+    check = blockage_check("owner/repo", lambda kind, data: events.append((kind, data)), fetch=_board)
+    check()
+
+    holds = [data for kind, data in events if kind == "flow.relieved" and data.get("rule") == RULE]
+    assert [hold["item"] for hold in holds] == ["863"]
+    assert int(str(holds[0]["failures"])) >= FAILURES_IN_A_ROW
 
 
 def test_one_watch_round_holds_863_and_the_next_groom_round_grooms_another(
