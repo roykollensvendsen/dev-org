@@ -23,6 +23,7 @@ from dev_org import (
     settings,
 )
 from dev_org.commands import (
+    coupling_wiring,
     diagnosis_wiring,
     dry_run,
     durable_store,
@@ -623,6 +624,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A newer issue that repeats an older one under its epic is closed (issue #4083).
     propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
+    # The costliest import gets a cleanup draft while ready work is short of the lanes (issue #4205).
+    propose.coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     # A stopped issue goes back to the groomer, not to the owner (issue #4109).
