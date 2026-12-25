@@ -119,6 +119,18 @@ def test_the_coupling_grades_before_and_after_on_one_tree(tmp_path: Path) -> Non
     assert after["system"]["coupling_points"] == before["system"]["coupling_points"] == 3
 
 
+def test_one_document_gives_the_coupling_sum_under_both_rules(tmp_path: Path) -> None:
+    doc = _measure(tmp_path, CHANGES)
+    for row in doc["modules"]:
+        row["changes"] = CHANGES.get(row["module"], 0)
+    stability.mark_painful(doc)
+    system = doc["system"]
+    old_sum = system["coupling_points"]
+    new_sum = old_sum - len(system["zone_of_pain"]) + system["painful_count"]
+    # all three modules in the zone counted before; calm never changes, so now two do
+    assert (old_sum, new_sum) == (3, 2)
+
+
 def test_the_views_explain_that_only_changing_modules_are_graded(tmp_path: Path) -> None:
     doc = _measure(tmp_path, CHANGES)
     notes = dict(quality_layers.note_rows(doc))
