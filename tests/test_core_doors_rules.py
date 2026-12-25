@@ -55,3 +55,10 @@ def test_a_second_copy_of_an_import_main_holds_once_is_new() -> None:
     base = [{"file": "x.py", "line": 1, "name": "core.merge.run", "door": "d"}]
     head = [*base, {"file": "x.py", "line": 7, "name": "core.merge.run", "door": "d"}]
     assert core_doors.new_imports(base, head) == ["x.py:7 imports dev_org.core.merge.run; use d"]
+
+
+def test_an_import_main_holds_moved_to_another_line_is_not_new() -> None:
+    """Moving a held import within its module, to a new line or file, adds nothing to the count."""
+    base = [{"file": "x.py", "line": 1, "name": "core.merge.run", "door": "d"}]
+    head = [{"file": "y.py", "line": 12, "name": "core.merge.run", "door": "d"}]
+    assert core_doors.new_imports(base, head) == []
