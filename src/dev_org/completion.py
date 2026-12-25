@@ -88,6 +88,7 @@ COMMAND_HELP: dict[str, str] = {
     "move": "move a function or class to another module and rewrite its imports",
     "who": "whom to ask: the modules a path or an issue touches, with their experts and owner",
     "places": "where work runs: each place, lanes busy, spend against the cap",
+    "project": "check that every requirement of a project's specification belongs to an epic",
     "quality": "code quality per module, layer and system, graded A to E",
     "stats": "how development goes over time: merges per hour over a window",
     "top": "follow dev-org in a terminal view: overview, board, issue, session",
@@ -484,6 +485,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--json",), "print the modules as one dev-org.who.v1 document", action="store_true"),
     ),
     "places": (Option(("--json",), "print the places as one dev-org.view.v1 document", action="store_true"),),
+    "project": (
+        Option(("--spec",), "the project's specification, whose requirement ids the epics must name"),
+        _REPO,
+    ),
     "quality": (
         Option(("--json",), "print the measures as one dev-org.quality.v1 document", action="store_true"),
         Option(("--hotspots",), "print the Hotspots ranking, worst first", action="store_true"),
