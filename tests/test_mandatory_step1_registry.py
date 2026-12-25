@@ -245,9 +245,13 @@ def _test_bodies_exist(symbol: str) -> bool:
 # A87 (code quality is measured per module and only improves) was added to
 # step 3 by specification 0.54; epic #1608 delivers it and its evidence, and
 # then removes this entry.
+# A89 to A93 (dev-org owns its tasks, trackers show them) were added to step 5
+# by specification 0.56 with ADR-DEV-046; the steps of docs/design/own-backlog.md
+# deliver them and their evidence, and the last one removes this entry.
 PARTIAL_STEPS: dict[int, str] = {
     1: "A86 is delivered by issue #1520",
     3: "A87 is delivered by epic #1608",
+    5: "A89 to A93 are delivered by the steps in docs/design/own-backlog.md",
 }
 
 
