@@ -89,6 +89,17 @@ def test_a_removed_core_import_lowers_the_bar(repo: pathlib.Path, tmp_path: path
     assert "use dev_org.service" in _refusal(repo, tmp_path / "refused")  # the board has no door
 
 
+@pytest.mark.parametrize("folder", ["tui", "voice", "rest", "mcp"])
+def test_every_interface_folder_is_held_to_the_doors(
+    repo: pathlib.Path, tmp_path: pathlib.Path, folder: str
+) -> None:
+    _commit(repo, {f"{folder}/__init__.py": "", f"{folder}/view.py": ON_MAIN}, f"main holds {folder}")
+    _git(repo, "checkout", "-q", "-b", folder)
+    _commit(repo, {f"{folder}/view.py": ONE_MORE}, "one more direct core import")
+    assert [r[1:] for r in _rises(repo, tmp_path / "cmp")] == [("core_imports", 1, 2)]
+    assert f"{folder}/view.py:4 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
+
+
 def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(repo, "checkout", "-q", "-b", "typed")
     _commit(repo, {"commands/ship.py": TYPED}, "a direct core import for type checking")
