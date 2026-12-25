@@ -132,6 +132,27 @@ def test_replaying_issue_3534_holds_863_and_the_next_groom_round_grooms_another(
     assert served.issue.external_id in WAITING
 
 
+def _first_groomed(trace: Path, board: list[BoardIssue], now: datetime) -> str:
+    """The issue one groom round takes first, with the timed hold read from the trace at ``now``."""
+    proposed: list[str] = []
+
+    def propose(need: GroomNeed) -> bool:
+        proposed.append(need.issue.external_id)
+        return True
+
+    propose.failures = TimedHoldProposals(_no_hold, trace=trace, clock=lambda: now)  # type: ignore[attr-defined]
+    serve_groom_needs(board, propose, _ignore)
+    return proposed[0]
+
+
+def test_the_groomer_skips_a_held_issue_and_takes_it_again_once_the_hold_lifts(tmp_path: Path) -> None:
+    trace = _held(tmp_path, Events())
+
+    assert _first_groomed(trace, _board(), NOW + timedelta(hours=5)) in WAITING
+    assert _first_groomed(trace, _board(), NOW + timedelta(hours=HOLD_HOURS)) == "863"
+    assert _first_groomed(trace, _board(BODY + "\nRewritten.\n"), NOW) == "863"
+
+
 def test_the_loops_own_groom_step_skips_the_issue_the_watch_held(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
