@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.flow.lesson import GRACE, decide, open_idle_lessons
 from dev_org.core.flow.response import LESSON_LABELS
+from dev_org.core.flow.unexplained import LESSON_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -122,7 +123,8 @@ class IdleLesson:
             self._board.add_issue_comment(number, body)
         else:
             title = str(decision["title"])
-            number = self._board.create_issue(title=title, body=body, labels=LESSON_LABELS, milestone=None)
+            labels = (*LESSON_LABELS, LESSON_LABEL)
+            number = self._board.create_issue(title=title, body=body, labels=labels, milestone=None)
             action = "filed"
         self.acted[key] = number
         self.last = {"action": action, "subject": spell.item, "issue": str(number)}
