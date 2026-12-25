@@ -7,8 +7,13 @@ fix, and a checkout to drop one.
 
 from __future__ import annotations
 
+import os
+import shlex
+import subprocess
 from typing import TYPE_CHECKING, cast
 
+from dev_org.core.delivery.check_env import checks_environment
+from dev_org.core.delivery.checks import run_check
 from dev_org.core.delivery.local_tests import local_tests
 from dev_org.core.delivery.self_review import (
     FixHooks,
@@ -18,6 +23,7 @@ from dev_org.core.delivery.self_review import (
     facts_of,
     run_self_review,
 )
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
@@ -26,17 +32,32 @@ if TYPE_CHECKING:
     from dev_org.core.delivery.pr_review import ReviewEngine
 
 
-def no_test_runner(tests: list[str]) -> bool:
-    """Until a test runner is wired in, no fix can prove itself, so every fix is dropped."""
-    del tests
-    return False
+#: The seconds the tests a fix touches may take before the fix is dropped.
+TEST_LIMIT_S = 300.0
+
+
+def sandboxed_tests(folder: pathlib.Path, limit: float = TEST_LIMIT_S) -> Callable[[list[str]], bool]:
+    """Run tests in ``folder`` as the delivery's checks run: no credential, the attempt's own home."""
+
+    def tests_pass(tests: list[str]) -> bool:
+        env = checks_environment(
+            {**os.environ, **forms.check_sandbox(folder)}, sandbox=folder / forms.SANDBOX_DIRNAME
+        )
+        command = shlex.join(["uv", "run", "pytest", "-q", "-x", *tests])
+        try:
+            done = run_check(command, cwd=folder, env=env, timeout=limit)
+        except OSError, subprocess.TimeoutExpired:  # a fix that cannot prove itself in time is dropped
+            return False
+        return done.returncode == 0
+
+    return tests_pass
 
 
 def git_hooks(
     git: Callable[..., str],
     folder: pathlib.Path,
     branch: str,
-    tests_pass: Callable[[list[str]], bool] = no_test_runner,
+    tests_pass: Callable[[list[str]], bool],
 ) -> FixHooks:
     """Hooks that read and change the working copy through ``git``."""
 
@@ -72,5 +93,5 @@ def self_review(
     where = {key: given[key] for key in keys if key in given}
     expected = expected_files(given["issue"])
     round_input = SelfReviewInput(given["diff"], facts_of(given["diff"]), expected, str(folder))
-    hooks = git_hooks(git, folder, given["branch"])
+    hooks = git_hooks(git, folder, given["branch"], sandboxed_tests(folder))
     return run_self_review(cast("ReviewEngine", engine), round_input, hooks, emit=emit, where=where)

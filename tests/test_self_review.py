@@ -5,8 +5,10 @@ from __future__ import annotations
 import functools
 import json
 import pathlib
+import subprocess
 import threading
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from dev_org.core.delivery import self_review_step
 from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
@@ -20,6 +22,9 @@ from dev_org.core.delivery.self_review import (
     read_rounds,
     run_self_review,
 )
+
+if TYPE_CHECKING:
+    import pytest
 
 DIFF = (
     "diff --git a/src/dev_org/core/a.py b/src/dev_org/core/a.py\n"
@@ -172,3 +177,32 @@ def test_the_trace_reader_counts_the_self_review_outcomes_of_fourteen_days(tmp_p
     assert "fix 1" in line
     assert "nothing 0" in line
     assert read_rounds(tmp_path / "missing.jsonl") == []
+
+
+def test_a_fix_is_tested_again_in_the_sandbox_without_credentials(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, object] = {}
+
+    def run(command: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen["command"], seen["env"] = command, kwargs["env"]
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setattr(self_review_step, "run_check", run)
+    assert self_review_step.sandboxed_tests(tmp_path)(["tests/test_a.py"])
+    assert seen["command"] == "uv run pytest -q -x tests/test_a.py"
+    env = seen["env"]
+    assert isinstance(env, dict)
+    assert "GH_TOKEN" not in env
+    assert str(tmp_path) in env["HOME"]
+
+
+def test_a_fix_whose_tests_run_too_long_is_dropped(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run(command: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(command, float(str(kwargs["timeout"])))
+
+    monkeypatch.setattr(self_review_step, "run_check", run)
+    assert not self_review_step.sandboxed_tests(tmp_path, limit=1)(["tests/test_a.py"])
