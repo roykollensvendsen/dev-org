@@ -19,6 +19,7 @@ uses = [
     "dev_org.core.checks_handback",
     "dev_org.core.ci_budget",
     "dev_org.core.ci_handback",
+    "dev_org.core.red_runs",
     "dev_org.core.comments",
     "dev_org.core.delivery_error",
     "dev_org.core.delivery_identity",
