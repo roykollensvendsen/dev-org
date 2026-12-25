@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
+from dev_org.core.board import BoardIssue, eligible
 from dev_org.core.idle_groom_round import groom_after_empty_look
 from dev_org.core.stopped_groom import EARLIER_HEADING, StoppedChoice, StoppedIssue, choose, stopped_issues
 
@@ -59,6 +59,11 @@ def test_a_stopped_issue_that_ran_out_of_time_is_split() -> None:
     assert choice.action == "split"
     assert choice.start_from == "partial/2094-3"
     assert "`partial/2094-3`" in choice.comment
+
+
+def test_the_loop_never_picks_a_stopped_issue_for_a_fourth_attempt() -> None:
+    issue = BoardIssue("GH-2094", "t", labels=frozenset({"type:delivery", "ready", "stopped"}), body=BODY)
+    assert eligible(issue) == "it stopped after its last attempt; the groomer takes it"
 
 
 def test_the_groomer_owns_only_stopped_issues() -> None:
