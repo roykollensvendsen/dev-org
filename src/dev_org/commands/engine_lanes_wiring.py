@@ -8,18 +8,21 @@ free lane of any engine, in the order the table names them. The
 day's spend reaches it, until the next Oslo day, and the trace says why.
 
 A ``[lanes.<place>]`` table inside it asks for lanes on a rented place, on
-top of the hub's own (issue #2575).
+top of the hub's own (issue #2575). The ``[lane_rules]`` table and the
+attempts ledger decide which engine may take an issue that is not pinned
+(issue #4472, ``engine_lane_rules``).
 """
 
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import engine_facts, settings
 from dev_org.commands import rented_lanes
+from dev_org.commands.engine_lane_rules import LaneRules, LedgerReader
 from dev_org.core.board_loop.engine_lanes import EngineLanes
 
 if TYPE_CHECKING:
@@ -96,17 +99,42 @@ def build_engine_lanes(
     tables: Mapping[str, Mapping[str, object]],
     gate: SpendGate | None,
     assignments: Assignments,
+    rules: Callable[[Mapping[str, int]], LaneRules] | None = None,
 ) -> EngineLanes | None:
-    """The loop's engine lanes from the ``lanes`` and ``opencode`` tables, or None without counts."""
+    """The loop's engine lanes from the ``lanes`` and ``opencode`` tables, or None without counts.
+
+    ``rules`` builds the written rules from the lane counts; without it every
+    engine may take any issue that is not pinned (issue #4472).
+    """
     counts = engine_facts.lane_counts(tables.get("lanes", {}))
     if not counts:
         return None
-    return EngineLanes(
+    lanes = EngineLanes(
         counts=counts,
         engine_for=pinned_engine,
         may_start=gate.may_start if gate is not None else (lambda _engine: True),
         on_assign=assignments.record,
     )
+    if rules is None:
+        return lanes
+    written = rules(counts)
+
+    def on_assign(issue: BoardIssue, engine: str) -> None:
+        written.chosen(issue, engine)
+        assignments.record(issue, engine)
+
+    return replace(lanes, suits=written.suits, on_assign=on_assign)
+
+
+def lane_rules(
+    table: Mapping[str, object],
+    ledger: pathlib.Path,
+    on_event: Callable[[str, dict[str, object]], None],
+) -> Callable[[Mapping[str, int]], LaneRules]:
+    """The builder of the written lane rules from the ``[lane_rules]`` table and the attempts ledger."""
+    limits = engine_facts.lane_limits(table)
+    reader = LedgerReader(ledger)
+    return lambda counts: LaneRules(limits=limits, counts=counts, failed=reader.failed, on_event=on_event)
 
 
 def spend_gate(
@@ -167,11 +195,17 @@ def with_rented(hub: EngineLanes, rented: RentedLanes) -> EngineLanes:
         if hub.on_assign is not None:
             hub.on_assign(issue, name)
 
+    def suits(issue: BoardIssue, name: str) -> bool:
+        lane = rented.lanes.get(name)
+        # An engine's lane rules hold wherever it runs (issue #4472).
+        return hub.suits(issue, name if lane is None else lane.engine)
+
     return EngineLanes(
         counts={**hub.counts, **rented.counts()},
         engine_for=hub.engine_for,
         may_start=may_start,
         on_assign=on_assign,
+        suits=suits,
     )
 
 
@@ -236,10 +270,11 @@ def from_settings(
 
     ``at_once`` is how many lanes the hub runs when only rented places are counted.
     """
-    tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE)}
+    tables = {name: settings.settings_table(name) for name in ("lanes", OPENCODE, "lane_rules")}
     gate = spend_gate(tables[OPENCODE], trace_path, on_event)
     assignments = Assignments()
-    lanes = build_engine_lanes(tables, gate, assignments)
+    rules = lane_rules(tables["lane_rules"], engine_facts.engine_attempts_ledger(), on_event)
+    lanes = build_engine_lanes(tables, gate, assignments, rules)
     rented = rented_lanes.from_settings(on_event, lambda: engine_facts.read_events(trace_path))
     if rented is None:
         return WiredLanes(lanes, assignments)
@@ -258,6 +293,7 @@ __all__ = [
     "WiredLanes",
     "build_engine_lanes",
     "from_settings",
+    "lane_rules",
     "pinned_engine",
     "spend_gate",
     "with_rented",
