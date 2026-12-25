@@ -7,14 +7,19 @@ minutes and a longest of thirty. Here it runs on its own clock, at most
 
 The step is anonymous: the caller wires the merge pass, so the core knows the
 contract only (ADR-DEV-012). Its events are the loop's own ``loop.merge`` and
-``loop.merge_failed``, so the Stats tab reads them unchanged.
+``loop.merge_failed``, so the Stats tab reads them unchanged. Each pass also
+writes ``merge.pass_timed``: its start, its length, the open pull requests and
+the seconds per step kind, with any step over a minute named (issue #4404).
 """
 
 from __future__ import annotations
 
 import threading
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+
+from dev_org.core import merge_pass_clock
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,15 +63,31 @@ class MergeTimer:
             if not self.due():
                 return False
             self._last = self.clock()
-            try:
-                result = self.step()
-            except Exception as error:  # noqa: BLE001 - a failed pass must not stop the timer
-                self.emit("loop.merge_failed", {"error": str(error)})
-            else:
-                self.emit("loop.merge", {"pass": str(result)})
+            self._timed_pass()
             return True
         finally:
             self._running.release()
+
+    def _timed_pass(self) -> None:
+        """Run one pass with a pass clock open, then record how long it took and where."""
+        started_at = datetime.now(UTC).isoformat()
+        pass_clock = merge_pass_clock.PassClock(clock=self.clock)
+        start = self.clock()
+        token = merge_pass_clock.opened(pass_clock)
+        try:
+            self._one_pass()
+        finally:
+            merge_pass_clock.closed(token)
+            self.emit("merge.pass_timed", timed_record(pass_clock, started_at, self.clock() - start))
+
+    def _one_pass(self) -> None:
+        """Run the step once and journal what it did or why it failed."""
+        try:
+            result = self.step()
+        except Exception as error:  # noqa: BLE001 - a failed pass must not stop the timer
+            self.emit("loop.merge_failed", {"error": str(error)})
+        else:
+            self.emit("loop.merge", {"pass": str(result)})
 
     def run(self, wait: Callable[[float], object], *, poll_s: float = POLL_S) -> None:
         """Look for a due pass every ``poll_s`` until stopped; ``wait`` paces the looks."""
@@ -90,3 +111,16 @@ class MergeTimer:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(join_s)
+
+
+def timed_record(
+    pass_clock: merge_pass_clock.PassClock, started_at: str, seconds: float
+) -> dict[str, object]:
+    """The ``merge.pass_timed`` payload: when the pass began, how long it took, and where the time went."""
+    return {
+        "started_at": started_at,
+        "seconds": round(seconds, 3),
+        "open_prs": pass_clock.open_prs,
+        "steps": dict(pass_clock.seconds),
+        "slow_steps": list(pass_clock.slow),
+    }

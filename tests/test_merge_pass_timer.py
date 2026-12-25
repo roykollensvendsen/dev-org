@@ -54,7 +54,7 @@ def test_four_busy_lanes_see_a_pass_every_two_minutes() -> None:
     assert passes == [0.0, 120.0, 240.0, 360.0, 480.0, 600.0]
     gaps = [b - a for a, b in itertools.pairwise(passes)]
     assert max(gaps) <= MERGE_EVERY_S
-    assert [kind for kind, _ in events] == ["loop.merge"] * 6
+    assert [kind for kind, _ in events] == ["loop.merge", "merge.pass_timed"] * 6
 
 
 def test_a_pass_never_runs_beside_another() -> None:
@@ -93,7 +93,7 @@ def test_a_failing_pass_is_journaled_and_the_timer_goes_on() -> None:
     assert timer.run_if_due() is True
     clock.now += MERGE_EVERY_S
     assert timer.run_if_due() is True
-    assert events == ["loop.merge_failed", "loop.merge_failed"]
+    assert events == ["loop.merge_failed", "merge.pass_timed"] * 2
 
 
 def test_start_and_stop_run_a_pass_on_a_real_thread() -> None:
