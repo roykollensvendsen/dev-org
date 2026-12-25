@@ -323,9 +323,10 @@ error: approve needs an issue number
   next: dev-org approve --help
 ```
 
-`dev-org merge` arms gated auto-merge for one PR at a time: it reads the
-open pull requests, applies the gates (not a draft, risk satisfied,
-review without a blocking finding), and arms at most one PR. Shadow mode
+`dev-org merge` arms gated auto-merge for every PR that clears the gates:
+it reads the open pull requests, applies the gates (not a draft, risk
+satisfied, review without a blocking finding), and arms each PR that
+passes them in one pass (issue #1376). Shadow mode
 logs `would merge` before any live arm, and `--off` is the one command
 that stops automatic merging. `--status` prints the durable state:
 
