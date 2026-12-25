@@ -22,6 +22,7 @@ next, so the measure, the history and the grooming all live here.
 - `shortcuts.py`: lists each import from an interface straight into an adapter, past the core.
 - `paths.py`: the imports that break the profile's allowed paths between layers, and the pull request's warning about new ones.
 - `sublevels.py`: the sub-levels inside one layer, and its imports that point up the module map's order.
+- `diagram.py`: draws the layers, their packages and the imports between them, rule breaks apart, as a Mermaid page.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
@@ -48,8 +49,7 @@ next, so the measure, the history and the grooming all live here.
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `state/forms.py`.
-Never any other core module; `tests/test_architecture.py` refuses such an import.
+Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `state/forms.py`. Never any other core module; `tests/test_architecture.py` refuses such an import.
 
 ## Skills it loads
 

@@ -18,6 +18,8 @@ from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_python import complexity as python_complexity
 from dev_org.agents.quality_rust import RustAdapter, source_dir
 from dev_org.core.cargo_results import is_crate_checkout
+from dev_org.core.quality import diagram as quality_diagram
+from dev_org.core.quality import measure as quality_measure
 
 if TYPE_CHECKING:
     import ast
@@ -87,3 +89,10 @@ def python_adapter() -> PythonAdapter:
 def complexity(func: ast.AST) -> int:
     """The complexity of one Python function, counted as ``dev-org quality`` counts it (issue #3694)."""
     return python_complexity(func)
+
+
+def layer_diagram(source: Path, stamp: str) -> str:
+    """The layer and import diagram of the Python package at ``source``, under ``stamp`` (issue #4141)."""
+    adapter = PythonAdapter()
+    doc = quality_measure.measure(source, adapter=adapter)
+    return quality_diagram.render(doc, quality_diagram.edges_of(source, adapter), stamp)
