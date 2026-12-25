@@ -1,0 +1,1 @@
+{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge", "occurred_at": "2026-12-25T19:50:48.980872+00:00", "payload": {"rule": "red-not-handed-back", "subject": "PR #4408", "age_seconds": 1505}}
