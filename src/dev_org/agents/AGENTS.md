@@ -14,10 +14,9 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `protocol.py`: the old address of the contracts the core defines in `core/adapter_contracts/`; it only re-exports them.
 - `registry.py`: where the engines a delivery can run on (OpenCode, scripted, Claude Code) register.
 - `engine_settings.py`: reads the chosen engine, its lanes and daily caps, and counts its attempts.
-- `claude_code.py`: the Claude Code adapter: its session, prompt and permissions.
-- `claude_code_window.py`: its spending window: sums the last five hours' cost and refuses a delivery once the budget is spent.
-- `claude_code_stream.py`, `claude_model.py`: its transcript as events; the model it says it ran on.
-- `claude_stderr.py`: keeps its last error lines, so a failed run says why.
+- `claude_code/`: the Claude Code adapter and its two helpers. `adapter.py` holds its session, prompt and permissions; `window.py` sums the last five hours' cost and refuses a delivery once the budget is spent; `stream.py` turns its transcript into events.
+- `claude_code.py`, `claude_code_stream.py`, `claude_code_window.py`: the old addresses of the adapter, the transcript reader and the spending window; they only re-export them from the folder.
+- `claude_model.py`, `claude_stderr.py`: the model it says it ran on; keeps its last error lines, so a failed run says why.
 - `credential_reads.py`: the rules for which paths and commands count as reading a secret file.
 - `delivery_tmp.py`: a delivery's own temporary folder in its work folder, removed when it ends.
 - `credential_guard.py`: refuses its first credential read, and ends the delivery on a repeat.
