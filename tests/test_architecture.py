@@ -700,6 +700,8 @@ UNWIRED_CORE: dict[str, str] = {
     **{
         f"dev_org.core.{name}": "wired in or removed: issue #2036"
         for name in [
+            "backlog_graph",
+            "backlog_graph.graph",
             "blind_judge",
             "blind_questions",
             "blind_test",
