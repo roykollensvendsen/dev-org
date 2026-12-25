@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from dev_org.state.pg import pg_backlog
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -36,6 +38,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         version=2,
         description="index the operations journal by kind of operation",
         sql=("CREATE INDEX IF NOT EXISTS devorg_operations_kind ON devorg_operations ((data->>'operation'))"),
+    ),
+    Migration(
+        version=3,
+        description="keep whole backlog tasks and every change to them",
+        sql=pg_backlog.SCHEMA_SQL,
     ),
 )
 

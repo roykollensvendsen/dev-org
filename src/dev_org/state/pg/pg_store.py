@@ -39,13 +39,16 @@ from dev_org.state.models import (
     Reservation,
     Task,
 )
-from dev_org.state.pg import pg_graph, pg_migrations, pg_operations, pg_sessions
+from dev_org.state.pg import pg_backlog, pg_graph, pg_migrations, pg_operations, pg_sessions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
+    from datetime import datetime
     from decimal import Decimal
 
     from psycopg import Connection
+
+    from dev_org.state.models import BacklogChange, BacklogTask
 
 #: The name of the database-wide lock that schema setup holds, so stores that
 #: open at the same moment set the schema up one at a time (issue #964).
@@ -219,6 +222,7 @@ class PostgresStore:
             for statement in _SCHEMA_STATEMENTS:
                 cur.execute(statement)
             pg_graph.ensure_graph_table(cur)  # the backlog's dependency graph (issue #1249)
+            pg_backlog.ensure_backlog_tables(cur)  # whole tasks and their changes (issue #4286, migration 3)
             pg_migrations.ensure_version_table(cur)  # baseline only; later steps run on request (issue #291)
         self.conn.commit()
 
@@ -603,6 +607,22 @@ class PostgresStore:
     def load_dependency_graph(self) -> dict[int, tuple[int, ...]]:
         """The kept dependency graph, read back without GitHub (issue #1249)."""
         return pg_graph.load_graph(self.conn)
+
+    def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
+        """Save a task and add a row for what changed (issue #4286)."""
+        return pg_backlog.save_task(self.conn, task, by=by, at=at, commit=self._tx_depth == 0)
+
+    def get_backlog_task(self, task_id: str) -> BacklogTask | None:
+        """The task as it stands now, or None."""
+        return pg_backlog.get_task(self.conn, task_id)
+
+    def all_backlog_tasks(self) -> list[BacklogTask]:
+        """Every task in the backlog, ordered by ID."""
+        return pg_backlog.all_tasks(self.conn)
+
+    def backlog_changes(self) -> list[BacklogChange]:
+        """Every kept change, in the order it was added."""
+        return pg_backlog.all_changes(self.conn)
 
 
 #: The model classes the JSONB rows are rebuilt as (section 10.1).
