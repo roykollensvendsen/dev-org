@@ -392,13 +392,7 @@ def _reportable(plan: RefillPlan, already_done: Sequence[Candidate]) -> bool:
     the operator and the trace see that an epic names a number the
     specification does not hold.
     """
-    return bool(
-        plan.chosen
-        or plan.passed_over
-        or already_done
-        or plan.redrafted
-        or plan.spec_missing
-    )
+    return bool(plan.chosen or plan.passed_over or already_done or plan.redrafted or plan.spec_missing)
 
 
 def _sources(plan: RefillPlan) -> list[dict[str, object]]:

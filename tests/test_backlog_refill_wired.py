@@ -295,9 +295,7 @@ def test_the_idle_refill_step_hands_the_engine_the_spec_text(monkeypatch: pytest
     monkeypatch.setattr(
         groom_proposer, "claude_print", lambda brief: briefs.append(brief) or f"```json\n{answer}\n```"
     )
-    step = idle_refill_step(
-        Loop(), Board, lambda: [spec_epic], (lambda: "map", lambda: spec, list)
-    )
+    step = idle_refill_step(Loop(), Board, lambda: [spec_epic], (lambda: "map", lambda: spec, list))
 
     assert step([spec_epic]) == ["300"]
     assert "The specification, the requirements these epics name:" in briefs[0]
