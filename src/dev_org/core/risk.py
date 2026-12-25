@@ -25,8 +25,9 @@ on, and the gate latches on when the mechanism lands.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org.core.change_frame import RiskClass
 
@@ -37,11 +38,15 @@ if TYPE_CHECKING:
 __all__ = [
     "DEFAULT_RISK_RULES",
     "DEFAULT_RULES_VERSION",
+    "HIGH_RISK_LABELS",
     "RiskClass",
     "RiskClassifier",
     "RiskRules",
     "effective",
+    "higher_risk",
     "independent_review_required",
+    "risk_from_declaration",
+    "risk_from_labels",
     "risk_section",
 ]
 
@@ -72,6 +77,11 @@ HIGH_LABEL_RULES: tuple[tuple[str, RiskClass], ...] = (
     ("ci", "high"),
     ("activation", "high"),
 )
+
+#: Labels that mark a change high risk when the risk classifier (t-GH-262) is
+#: not available to the caller. This is a fallback for the merge input, not a
+#: competing classifier: the caller may supply any decided class.
+HIGH_RISK_LABELS = ("identity", "secret", "policy", "migration", "ci", "activation")
 
 
 @dataclass(frozen=True)
@@ -161,3 +171,38 @@ def risk_section(cls: str, rules_version: str, rule: str = "") -> str:
     """
     section = f"Risk class: **{cls.upper()}** (rules {rules_version})."
     return f"{section} The rule that set it: {rule}." if rule else section
+
+
+def risk_from_labels(labels: Sequence[str]) -> RiskClass:
+    """A conservative fallback risk class from labels alone.
+
+    The real classifier (t-GH-262) reads paths and labels; this fallback lets
+    the merge service stay safe when that module is not wired. Explicit
+    ``risk:high``/``risk:medium``/``risk:low`` labels win, then the high-risk
+    area labels.
+    """
+    lowered = [str(label).lower() for label in labels]
+    for wanted in ("high", "medium", "low"):
+        if any(f"risk:{wanted}" in label or f"risk={wanted}" in label for label in lowered):
+            return wanted
+    if any(token in label for label in lowered for token in HIGH_RISK_LABELS):
+        return "high"
+    return "low"
+
+
+def risk_from_declaration(*texts: str) -> RiskClass | None:
+    """Read a ``Risk class: HIGH`` declaration from PR/issue text, if any."""
+    for text in texts:
+        match = re.search(r"risk(?:\s+class)?\s*[:\-]?\s*\**\s*(low|medium|high)\b", text, re.IGNORECASE)
+        if match:
+            return match.group(1).lower()  # type: ignore[return-value]
+    return None
+
+
+def higher_risk(first: str, second: str) -> RiskClass:
+    """The higher of two risk classes, defaulting unknown values to low."""
+    left = first if first in ("low", "medium", "high") else "low"
+    right = second if second in ("low", "medium", "high") else "low"
+    chosen = left if RISK_RANK[cast("RiskClass", left)] >= RISK_RANK[cast("RiskClass", right)] else right
+    result: RiskClass = cast("RiskClass", chosen)
+    return result
