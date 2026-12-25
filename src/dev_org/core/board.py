@@ -94,6 +94,8 @@ class BoardIssue:
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
     #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
     continues_own_pr: bool = False
+    #: Who opened the issue, or None when the board did not say (issue #4376).
+    author: str | None = None
 
 
 #: The state of a ``## Depends on`` number that neither the open nor the

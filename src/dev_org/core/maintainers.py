@@ -226,6 +226,11 @@ def brief(picked: Picked) -> str:
     return "".join(parts)
 
 
+def project_maintainers(tables: Iterable[Maintainers]) -> frozenset[str]:
+    """The people who own a module of the project: an issue they open needs no inbox (issue #4376)."""
+    return frozenset(table.owner for table in tables if table.owner)
+
+
 def default_root() -> Path:
     """The repository this dev-org runs from: the folder above ``src/dev_org``."""
     return Path(__file__).resolve().parents[3]
@@ -243,6 +248,7 @@ __all__ = [
     "normalise",
     "pick",
     "problems",
+    "project_maintainers",
     "read_all",
     "read_table",
     "unowned",

@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from dev_org.core import maintainers
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.core.inbox import INBOX_REASON
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from dev_org.core.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.inbox import Inbox
 
 
 class IssueSelection:
@@ -36,6 +38,8 @@ class IssueSelection:
     #: The flow watch's rework relief: ``(issues, review_retry, emit)`` to what the pick sees (issue #3620).
     rework_relief: Callable[..., list[BoardIssue]] | None
     engine_lanes: EngineLanes | None
+    #: The owner's inbox: an issue from outside waits there until accepted (issue #4376).
+    inbox: Inbox | None = None
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
@@ -105,6 +109,18 @@ class IssueSelection:
                 self._emit("loop.skipped", {**named, "reason": reason})
         return [issue for issue in candidates if issue.external_id not in held]
 
+    def _in_inbox(self, issue: BoardIssue) -> bool:
+        """Whether the issue waits in the owner's inbox (issue #4376)."""
+        return self.inbox is not None and self.inbox.waits(issue)
+
+    def _filter_inbox(self, candidates: list[BoardIssue]) -> list[BoardIssue]:
+        """Skip every candidate that waits in the inbox, naming the reason once."""
+        waiting = [issue for issue in candidates if self._in_inbox(issue)]
+        for issue in waiting:
+            named = {"external_id": issue.external_id, "title": issue.title}
+            self._emit("loop.skipped", {**named, "reason": INBOX_REASON})
+        return [issue for issue in candidates if issue not in waiting]
+
     def _keep_board(self, issues: list[BoardIssue]) -> bool:
         """Run the board-keeping step at this look; False when it cannot run.
 
@@ -158,7 +174,7 @@ class IssueSelection:
         issues = self._relieved(self._with_sent_back(issues))
         self._notice_edits(issues)
         age = self._count_round(issues)
-        candidates = [issue for issue in issues if self._pickable(issue)]
+        candidates = self._filter_inbox([issue for issue in issues if self._pickable(issue)])
         # A live delivery session already owns some issues (issue #406): before
         # a pick the loop must not start a second owner, so each held candidate
         # is skipped with a reason naming its session. An unreadable held-issue
@@ -292,7 +308,7 @@ class IssueSelection:
         chosen_id = None if chosen is None else chosen.external_id
         for issue in issues:
             key = issue.external_id
-            if key in held or key == chosen_id:
+            if key in held or key == chosen_id or self._in_inbox(issue):
                 continue
             pickable = self._pickable(issue)
             reasons = slice_reasons(issue, issues) if pickable else [self._unpicked_reason(issue)]
