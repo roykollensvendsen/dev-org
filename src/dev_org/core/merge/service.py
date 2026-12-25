@@ -16,6 +16,7 @@ from typing import cast
 from dev_org.core.ci_rerun import rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
+from dev_org.core.merge.auto_merged import record_auto_merged
 from dev_org.core.merge.conflict_pass import ConflictPass
 from dev_org.core.merge.gates import Gates
 from dev_org.core.merge.model import (
@@ -111,7 +112,10 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         # waits no repair runs, but the gated PRs behind it are armed. A release
         # leaves main alone, so it never waits for the merge (issue #2770).
         waiting, stuck, merged_since = self._tend_in_flight(open_prs)
-        merged_since = merged_since or self._main_moved(main_sha)
+        auto_merged = record_auto_merged(  # merges GitHub made on its own (issue #4380)
+            self.state.armed_open, (pr.number for pr in open_prs), self._merged_facts, self._record
+        )
+        merged_since = merged_since or bool(auto_merged) or self._main_moved(main_sha)
 
         decisions = [(pr, self.evaluate(pr)) for pr in open_prs]
         acted = self._first_release(decisions)
@@ -386,6 +390,7 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
         must be rebased on the new main). The armed PR is cleared either way,
         so the next pass never rewrites the same merge.
         """
+        self.state.armed_open.pop(pr, None)  # written here, never again as an auto-merge (issue #4380)
         merged = self._merged_facts(pr).merged
         if merged:
             self._record_self_merged(pr)

@@ -242,6 +242,7 @@ class ArmEvery:
         """Arm one PR under the service identity and write its ``merge.armed``."""
         not_partial = not (pr.draft or pr.is_partial)
         self._arm(pr, {"not_partial": not_partial, "risk_satisfied": True, "review_satisfied": True})
+        self.state.armed_open[pr.number] = self._merge_rule(pr)  # its merge is written down (issue #4380)
         message = f"armed auto-merge for PR #{pr.number}: {decision.reason}"
         self._record("merge.armed", {"pr": pr.number, "risk": pr.risk, "reason": decision.reason}, message)
 

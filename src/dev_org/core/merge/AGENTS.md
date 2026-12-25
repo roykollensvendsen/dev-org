@@ -35,9 +35,9 @@ this folder (slice M1, issue #1637).
   a ready issue needs.
 - `conflict_resolve.py`: handing a pull request the merge pass cannot update
   on to the conflict step, or back to its engine with the hunks.
-- `superseded.py`: closing an open pull request whose issue another merged
-  pull request already delivered, with a comment naming it, its branch kept
-  (issue #3261).
+- `superseded.py`: closing an open pull request another merged one already
+  delivered, its branch kept (issue #3261).
+- `auto_merged.py`: the `pr.merged` of a PR GitHub's auto-merge merged (issue #4380).
 - `front.py`: `MergeFront`, the merge commands' one door to GitHub (issue #3510).
 - `review_ask.py`: telling the owner that a pull request waits for a review its
   risk class needs, and taking that hold off once the review is there (issue #2679).
