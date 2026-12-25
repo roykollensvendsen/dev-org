@@ -24,6 +24,7 @@ contracts in `protocol.py` and never learns which service answers.
 - `scenario/`: drives the scenario run's test project; `board.py` resets it, `watch.py` follows a case.
 - `scenario_board.py`, `scenario_watch.py`: the old addresses; they only re-export.
 - `ssh_host.py`: runs a script on, or copies a file to, another machine.
+- `redmine.py`, `redmine_http.py`: the Redmine adapter, and its client for a real server.
 
 ## Files that stand in for one
 
@@ -32,7 +33,6 @@ contracts in `protocol.py` and never learns which service answers.
 - `engine_script.py`: a scripted engine, no model, by `DEVORG_ENGINE_SCRIPT`.
 - `clock.py`: the time; real unless `DEVORG_CLOCK` sets it.
 - `local.py`: a small board in local files, for work without a hosted board.
-- `redmine.py`: the Redmine adapter; its only client so far is held in memory.
 - `outside_agents/a2a.py`: outside agents; it records messages and opens no connection yet.
 
 ## Files both kinds share
