@@ -11,18 +11,28 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+import pytest
 
 from dev_org import settings
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.gateway.migration import WORK_V1, WORK_V2, BoardMigration, WorkExport, export_work_v2
+from dev_org.gateway.migration import (
+    WORK_V1,
+    WORK_V2,
+    BoardMigration,
+    WorkExport,
+    export_work_v2,
+    read_work_v1,
+    write_work_v2,
+)
 from dev_org.state.models import BacklogTask
 from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
+    from dev_org.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 
@@ -86,11 +96,28 @@ def test_the_export_holds_every_task_closed_ones_too() -> None:
 
 def test_the_export_reads_through_the_stores_narrow_task_contract() -> None:
     """The export asks the store only for its tasks, never the whole store."""
-    store = _store_with(_task("t-1", text="Only the tasks, please."))
 
-    exported = export_work_v2(store)
+    class OnlyTasks:
+        """A stand-in store that offers nothing but the task list."""
+
+        def all_backlog_tasks(self) -> list[BacklogTask]:
+            return [_task("t-1", text="Only the tasks, please.")]
+
+    exported = export_work_v2(cast("BacklogStore", OnlyTasks()))
 
     assert [row["id"] for row in exported["tasks"]] == ["t-1"]
+
+
+def test_the_written_file_holds_every_task(tmp_path: Path) -> None:
+    """The export is written as a JSON file that holds each task in full."""
+    store = _store_with(_task("t-1", status="closed", dependencies=["t-0"]))
+
+    written = write_work_v2(store, tmp_path / "work.json")
+
+    data = json.loads(written.read_text(encoding="utf-8"))
+    assert data["schema"] == WORK_V2
+    assert data["tasks"][0]["dependencies"] == ["t-0"]
+    assert data["tasks"][0]["status"] == "closed"
 
 
 def test_a_planted_key_in_the_settings_never_appears_in_the_file(
@@ -103,8 +130,8 @@ def test_a_planted_key_in_the_settings_never_appears_in_the_file(
     (tmp_path / "keys.env").write_text(f"ENGY_API_KEY={planted}\n", encoding="utf-8")
     store = _store_with(_task("t-1", text="A task that must not leak the key."))
 
-    exported = export_work_v2(store)
-    as_text = json.dumps(exported)
+    monkeypatch.setenv("ENGY_API_KEY", planted)
+    as_text = write_work_v2(store, tmp_path / "work.json").read_text(encoding="utf-8")
 
     assert planted not in as_text
     assert "ENGY_API_KEY" not in as_text
@@ -133,9 +160,19 @@ def test_a_v1_file_can_still_be_read(tmp_path: Path) -> None:
             }
         ],
     }
+    v1_file = tmp_path / "work-v1.json"
+    v1_file.write_text(json.dumps(exported_v1), encoding="utf-8")
     target = LocalBoardAdapter(board=LocalBoard(tmp_path / "board"))
-    report = BoardMigration(source=target, target=target).preview(exported_v1)
+    report = BoardMigration(source=target, target=target).preview(read_work_v1(v1_file))
     assert report.summary()["created"] == ["1"]
+
+
+def test_reading_a_v2_file_as_v1_is_refused(tmp_path: Path) -> None:
+    """The v1 reader names a file of another format instead of misreading it."""
+    written = write_work_v2(_store_with(_task("t-1")), tmp_path / "work.json")
+
+    with pytest.raises(ValueError, match=WORK_V1):
+        read_work_v1(written)
 
 
 def test_the_v2_layout_is_pinned() -> None:
