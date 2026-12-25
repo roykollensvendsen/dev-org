@@ -77,7 +77,10 @@ def _end(text: str, start: int, opener: str) -> int | None:
 
 
 def mask(text: str) -> str | None:
-    """The text with every string, char and comment blanked, lines kept; None when one never closes."""
+    """The text with every string, char and comment blanked, lines kept; None when one never closes.
+
+    It is the Rust adapter's one way to blank a text: the imports and the types read it too.
+    """
     out: list[str] = []
     pos = 0
     while found := _OPENER.search(text, pos):
