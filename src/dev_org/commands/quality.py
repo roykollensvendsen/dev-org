@@ -104,9 +104,21 @@ def _coverage(checkout: Path) -> dict[str, Any] | None:
     return dict(json.loads(path.read_text(encoding="utf-8")).get("files", {}))
 
 
+def changes_from(checkout: Path) -> dict[str, str]:
+    """The ref and commit the change history is read from: ``origin/main`` when it exists, else HEAD.
+
+    A local ``main`` is never used: a shared repository's local main can stand
+    thousands of commits behind, and would count only its old changes (issue #4143).
+    """
+    remote = _ref(_git_dir(checkout), "refs/remotes/origin/main")
+    if remote:
+        return {"ref": "origin/main", "commit": remote}
+    return {"ref": "HEAD", "commit": commit_of(checkout)}
+
+
 def main_commits(checkout: Path) -> list[set[str]]:
-    """The files under src/dev_org each first-parent commit on main changed in the last 30 days."""
-    ref = "main" if _ref(_git_dir(checkout), "refs/heads/main") else "HEAD"
+    """The files under src/dev_org each first-parent commit on origin/main (else HEAD) changed in 30 days."""
+    ref = changes_from(checkout)["ref"]
     since = f"--since={quality.CHANGE_DAYS}.days"
     try:
         out = runner_git(checkout, "log", "--first-parent", since, "--name-only", "--format=format:@@", ref)
@@ -198,6 +210,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc["big_functions"] = quality.big_functions(inputs.facts, profile)
     doc["system"][quality.WHOLE_STORE] = quality.whole_store(inputs.facts)
     _attach_changes(doc, module_changes(inputs.commits, profile))
+    doc["changes_from"] = changes_from(checkout)
     doc["change_coupling"] = quality.change_coupling(inputs.commits, profile)
     doc["sublevels"] = quality.tab_sublevels(root, adapter=adapter, profile=profile)
     quality.mark_painful(doc)
@@ -250,7 +263,7 @@ def quality_command(args: argparse.Namespace) -> int:
     if getattr(args, "record", False):
         _record(doc)
     else:
-        _print_lines(doc)
+        print_lines(doc)
     return 0
 
 
@@ -309,6 +322,7 @@ def as_the_tab_sees_it(checkout: Path) -> dict[str, Any]:
     doc = kept_or_measured(checkout)
     if any("changes" not in row for row in doc.get("modules", [])):
         _attach_changes(doc, module_changes(main_commits(checkout), quality.load_profile(checkout)))
+        doc["changes_from"] = changes_from(checkout)
     if "change_coupling" not in doc:
         profile = quality.load_profile(checkout)
         doc["change_coupling"] = quality.change_coupling(main_commits(checkout), profile)
@@ -404,9 +418,18 @@ def _print_sublevels(args: argparse.Namespace) -> None:
         cli_shell.result(line)
 
 
-def _print_lines(doc: dict[str, Any]) -> None:
+def print_lines(doc: dict[str, Any]) -> None:
+    """Print the report: the system, each layer and module, and where the changes were counted from."""
     cli_shell.result(_line("system", doc["system"]))
     for row in doc["layers"]:
         cli_shell.result(_line(f"layer {row['layer']}", row))
     for row in doc["modules"]:
         cli_shell.result(_line(row["module"], row))
+    if doc.get("changes_from"):
+        cli_shell.result(changes_from_line(doc["changes_from"]))
+
+
+def changes_from_line(source: dict[str, str]) -> str:
+    """The report's line naming the ref and commit the changes were counted from."""
+    commit = source.get("commit", "")[:8] or "no commit"
+    return f"changes counted from {source.get('ref', 'HEAD')} at {commit}"
