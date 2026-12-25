@@ -487,11 +487,8 @@ def post_attempts_failed(  # noqa: PLR0913 - the occasion's own facts; keyword-o
 ) -> PostResult:
     """Write the stopped note when every attempt has failed, adding ``stopped``.
 
-    A stop after failed attempts is dev-org's own work, not the owner's
-    decision (issue #4109): the ``stopped`` label hands it to the groomer,
-    and ``needs:human`` is never added here. While a pull request is open
-    the stopped note belongs on the pull request instead (BOARD-R23), so
-    this writer refuses rather than give two notices for one stop.
+    The label hands the issue to the groomer, never to the owner (issue
+    #4109). With a pull request open the note goes there (BOARD-R23).
     """
     if open_pr:
         msg = "a stopped note goes on the open pull request, not on the issue (BOARD-R23)"
