@@ -8,14 +8,17 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+from dev_org import quality_reading
 from dev_org.commands import check
 from dev_org.core.delivery.generators import GENERATED_SUBJECT, GENERATORS, rewrite_generated
+from dev_org.core.quality import diagram
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = "scripts/sync_documented_output.py"
+DIAGRAM_SCRIPT = "scripts/layer_diagram.py"
 
 
 def _git_in(repo: pathlib.Path) -> Callable[..., str]:
@@ -84,3 +87,69 @@ def test_a_project_without_the_generator_is_left_alone(tmp_path):
 def test_dev_org_check_runs_every_generators_check():
     assert tuple(generator.check for generator in GENERATORS) == check.GENERATOR_GATES
     assert f"uv run python {SCRIPT} --check" in check.GENERATOR_GATES
+
+
+def _diagram_project(tmp_path: pathlib.Path) -> tuple[pathlib.Path, Callable[..., str]]:
+    """A delivery clone with an ``origin/main``, the diagram script, a tiny source and a current page."""
+    seed = tmp_path / "seed"
+    (seed / "src" / "dev_org").mkdir(parents=True)
+    (seed / "src" / "dev_org" / "base.py").write_text("X = 1\n")
+    page = seed / "docs" / "architecture" / "layers-and-imports.md"
+    page.parent.mkdir(parents=True)
+    page.write_text(quality_reading.layer_diagram(seed / "src" / "dev_org", diagram.STAMP))
+    target = seed / DIAGRAM_SCRIPT
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / DIAGRAM_SCRIPT, target)
+    git = _git_in(seed)
+    git("init", "-q")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start")
+    git("config", "user.name", "t")
+    git("config", "user.email", "t@example.com")
+    subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(tmp_path / "origin")], check=True)
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "origin"), str(repo)], check=True)
+    git = _git_in(repo)
+    git("config", "user.name", "t")
+    git("config", "user.email", "t@example.com")
+    return repo, git
+
+
+def test_a_delivery_that_changes_imports_commits_a_redrawn_diagram(tmp_path, monkeypatch):
+    repo, git = _diagram_project(tmp_path)
+    monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
+    (repo / "src" / "dev_org" / "use.py").write_text("from dev_org import base as use\n")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "feat: use the base")
+    gate = [sys.executable, DIAGRAM_SCRIPT, "--check"]
+    assert subprocess.run(gate, cwd=repo, capture_output=True, check=False).returncode
+
+    written = rewrite_generated(repo, git)
+
+    assert "docs/architecture/layers-and-imports.md" in written
+    assert git("log", "-1", "--format=%s").strip() == GENERATED_SUBJECT
+    assert not git("status", "--porcelain").strip()
+    assert subprocess.run(gate, cwd=repo, capture_output=True, check=False).returncode == 0
+
+
+def test_a_delivery_that_changes_no_import_gets_no_diagram_commit(tmp_path, monkeypatch):
+    repo, git = _diagram_project(tmp_path)
+    monkeypatch.setenv("VIRTUAL_ENV", str(pathlib.Path(sys.executable).parent.parent))
+    head = git("rev-parse", "HEAD")
+    (repo / "src" / "dev_org" / "base.py").write_text("X = 2\n")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qam", "refactor: edit the value")
+    changed = git("rev-parse", "HEAD")
+
+    written = rewrite_generated(repo, git)
+
+    assert written == []
+    assert git("rev-parse", "HEAD") == changed
+    assert git("rev-parse", "HEAD") != head
+    assert not git("status", "--porcelain").strip()
+
+
+def test_the_layer_diagram_is_a_generator_and_runs_its_check():
+    scripts = {generator.script: generator for generator in GENERATORS}
+    assert DIAGRAM_SCRIPT in scripts
+    assert scripts[DIAGRAM_SCRIPT].check == f"uv run python {DIAGRAM_SCRIPT} --check"
+    assert scripts[DIAGRAM_SCRIPT].check in check.GENERATOR_GATES
