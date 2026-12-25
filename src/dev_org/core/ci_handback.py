@@ -101,6 +101,20 @@ def failing_tests(log: str) -> tuple[str, ...]:
     return tuple(names)
 
 
+#: A pytest summary line with its message: ``FAILED tests/test_x.py::test_y - AssertionError: ...``.
+_FAILED_MESSAGE = re.compile(r"(?:^|\s)(?:FAILED|ERROR) (\S+::\S+) - (.+)$")
+
+
+def failure_messages(log: str) -> dict[str, str]:
+    """Each failed pytest test's one-line message from its summary line, the first kept (issue #4403)."""
+    messages: dict[str, str] = {}
+    for line in _COLOUR.sub("", log).splitlines():
+        match = _FAILED_MESSAGE.search(line)
+        if match:
+            messages.setdefault(match.group(1), match.group(2).strip())
+    return messages
+
+
 def failed_tests_in(logs: Iterable[str]) -> list[str]:
     """The failed test ids named across several job logs, log by log (issue #1895)."""
     return [name for log in logs for name in failing_tests(log)]
@@ -496,6 +510,7 @@ def _red_payload(red: RedRun) -> dict[str, object]:
         "run_id": red.run_id,
         "attempt": red.attempt,
         "tests": list(failing_tests(red.log)),
+        "messages": failure_messages(red.log),
     }
 
 
@@ -546,6 +561,7 @@ __all__ = [
     "dropping_closed_drafts",
     "failed_tests_in",
     "failing_tests",
+    "failure_messages",
     "give_up_comment",
     "holding_red_drafts",
     "log_tail",
