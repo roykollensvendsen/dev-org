@@ -74,7 +74,12 @@ from dev_org.loop_wiring.flow_watch import (
     split_lift_watch,
     stale_quality_watch,
 )
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
+from dev_org.loop_wiring.groom_split import (
+    SPLIT_STEPS,
+    SkipTimedHolds,
+    hold_and_move_on_watch,
+    split_hold_watch,
+)
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
@@ -435,6 +440,8 @@ def _blockage_check(
     if fetch is not None:
         check = flow_rate.watched(check, split_hold_watch(trace, fetch, lambda: _groom_board(repo), on_event))
         check = flow_rate.watched(check, split_lift_watch(trace, fetch, lambda: _groom_board(repo), on_event))
+        # A top blocker whose split keeps failing is held from grooming for a while (issue #3955).
+        check = flow_rate.watched(check, hold_and_move_on_watch(trace, fetch, on_event))
         # An idle spell's blocker that is a clean slice is labelled ready (issue #3889).
         check = flow_rate.watched(
             check, ready_blocker_watch(trace, fetch, lambda: _groom_board(repo), on_event)
@@ -610,7 +617,9 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
 
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     # Two failed proposals hand the issue to a person (issue #3534).
-    propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
+    # A timed hold on the trace skips the issue too (issue #3955).
+    failures = FailedProposals(holder(lambda: _groom_board(repo)))
+    propose.failures = SkipTimedHolds(failures, service.CONFIG_DIR / "follow.jsonl")  # type: ignore[attr-defined]
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A newer issue that repeats an older one under its epic is closed (issue #4083).

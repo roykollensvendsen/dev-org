@@ -13,10 +13,12 @@ This seam hands the proposer the core's steps (ADR-DEV-012):
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.backlog_groom import groom_needs
+from dev_org.core.flow import hold_and_move_on
 from dev_org.core.flow.hold_failing_split import HOLD_EVENTS, HOLD_LABEL, HoldFailingSplit
 from dev_org.core.flow.rate import read_flow_records
 from dev_org.core.released_split import with_saved_tag
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
+    from dev_org.core.backlog_groom import GroomNeed
     from dev_org.core.board import BoardIssue
     from dev_org.core.split.proposal import SplitProposal
 
@@ -117,3 +120,66 @@ def split_hold_watch(
         body_of=body_of,
         labels_of=labels_of,
     )
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def hold_and_move_on_watch(
+    trace: Path, issues: Callable[[], Sequence[BoardIssue]], emit: Callable[[str, dict[str, object]], None]
+) -> hold_and_move_on.HoldAndMoveOn:
+    """The flow watch's timed hold of a top blocker whose split keeps failing (issue #3955)."""
+
+    def body_of(item: str) -> str:
+        found = (issue.body for issue in issues() if issue.external_id.removeprefix("GH-") == item)
+        return next(found, "")
+
+    return hold_and_move_on.HoldAndMoveOn(
+        read=lambda: read_flow_records(trace, hold_and_move_on.EVENTS), emit=emit, clock=_now, body_of=body_of
+    )
+
+
+class FailureCounter(Protocol):
+    """The groom round's counter of failed proposals, as ``core/groom_hold.py`` keeps it."""
+
+    def is_held(self, need: GroomNeed) -> bool:
+        """Whether the issue was handed to a person."""
+        ...
+
+    def failed(self, need: GroomNeed, error: str, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Count one failure."""
+        ...
+
+    def succeeded(self, need: GroomNeed) -> None:
+        """Forget the issue's failures."""
+        ...
+
+
+@dataclass
+class SkipTimedHolds:
+    """The groomer's failure counter, which also skips an issue under a timed hold (issue #3955).
+
+    It wraps the counter the groom round is handed as ``failures``, so the
+    round passes a held issue and grooms the next one.
+    """
+
+    inner: FailureCounter
+    trace: Path
+    clock: Callable[[], datetime] = _now
+
+    def is_held(self, need: GroomNeed) -> bool:
+        """Whether the issue is held by the counter, or by a timed hold still standing."""
+        if self.inner.is_held(need):
+            return True
+        item = need.issue.external_id.removeprefix("GH-").removeprefix("#")
+        records = read_flow_records(self.trace, hold_and_move_on.EVENTS)
+        return item in hold_and_move_on.active_holds(records, self.clock(), {item: need.issue.body})
+
+    def failed(self, need: GroomNeed, error: str, emit: Callable[[str, dict[str, object]], None]) -> None:
+        """Count one failure on the wrapped counter."""
+        self.inner.failed(need, error, emit)
+
+    def succeeded(self, need: GroomNeed) -> None:
+        """Forget the issue's failures on the wrapped counter."""
+        self.inner.succeeded(need)
