@@ -620,7 +620,7 @@ loop_stuck() {
 
 #: The live delivery engine session the trace records, or empty when none is
 #: open (issue #529). The liveness decision lives in the app's core
-#: (dev_org.core.delivery.live_engine_session_from_trace), so the watch and its
+#: (dev_org.core.live_sessions.live_engine_session_from_trace), so the watch and its
 #: regression tests share the exact same logic and cannot drift: the trace — the
 #: engine's own recorded work — is the authoritative signal, not a process
 #: pattern that misses a separate engine/ACP process. Best-effort: a trace that
@@ -629,7 +629,7 @@ loop_stuck() {
 live_trace_session() {
     (cd "$DEV_ORG_HOME" && timeout 5 uv run python - "$LOOP_EVENTS" <<'PY' ) 2>/dev/null
 import sys
-from dev_org.core.delivery import live_engine_session_from_trace
+from dev_org.core.live_sessions import live_engine_session_from_trace
 
 
 def main() -> None:
