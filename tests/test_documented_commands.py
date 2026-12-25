@@ -247,6 +247,7 @@ def test_a_documented_command_prints_what_the_page_says(  # noqa: C901, PLR0911,
             "restart",
             "update",
             "diagnose",
+            "spec-check",
         )
     )
     if isolated:
