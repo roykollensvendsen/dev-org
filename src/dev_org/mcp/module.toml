@@ -9,10 +9,10 @@ name = "dev_org.mcp"
 uses = [
     "dev_org.access_levels",
     "dev_org.core.session_registry",
+    "dev_org.entry_service",
     "dev_org.identity",
     "dev_org.policy.engine",
     "dev_org.policy.owner_only",
-    "dev_org.service",
 ]
 
 # Who looks after the entry for AI tools: read by dev-org who and the delivery brief.

@@ -8,10 +8,10 @@
 name = "dev_org.rest"
 uses = [
     "dev_org.core.comm",
+    "dev_org.entry_service",
     "dev_org.identity",
     "dev_org.issued_tokens",
     "dev_org.policy.engine",
-    "dev_org.service",
     "dev_org.state.models",
 ]
 

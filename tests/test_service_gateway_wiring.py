@@ -13,7 +13,7 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, service, settings
+from dev_org import board_wiring, entry_service, service, settings
 from dev_org.core.adapter_contracts import gateway as gateway_contract
 from dev_org.core.delivery import make_policy
 
@@ -207,7 +207,7 @@ def test_the_entry_service_asks_the_wiring_for_its_clock(monkeypatch: pytest.Mon
         return lambda: None
 
     monkeypatch.setattr(board_wiring, "entry_clock", entry_clock)
-    service.EntryService(store=object(), policy=object(), source="rest")  # type: ignore[arg-type]
+    entry_service.EntryService(store=object(), policy=object(), source="rest")  # type: ignore[arg-type]
     assert clocks == ["asked"]
 
 
@@ -216,5 +216,5 @@ def test_the_rest_and_mcp_entries_read_one_clock_from_the_wiring(monkeypatch: py
     asked: list[str] = []
     monkeypatch.setattr(board_wiring, "entry_clock", lambda: asked.append("clock") or (lambda: None))
     for source in ("rest", "mcp"):
-        service.EntryService(store=object(), policy=object(), source=source)  # type: ignore[arg-type]
+        entry_service.EntryService(store=object(), policy=object(), source=source)  # type: ignore[arg-type]
     assert asked == ["clock", "clock"]

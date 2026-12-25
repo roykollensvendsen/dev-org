@@ -49,8 +49,8 @@ and not compared with it. Never treat them as proof of who is calling.
 
 ## What it may use
 
-Only `dev_org.core.comm`, `dev_org.identity`, `dev_org.issued_tokens`,
-`dev_org.policy.engine`, `dev_org.service` and `dev_org.state.models`.
+Only `dev_org.core.comm`, `dev_org.entry_service`, `dev_org.identity`,
+`dev_org.issued_tokens`, `dev_org.policy.engine` and `dev_org.state.models`.
 Never use `dev_org.mcp`, the entry for AI tools: the two share code only below them.
 
 ## Skills it loads

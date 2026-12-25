@@ -4,7 +4,7 @@ The REST entry and the MCP server must enforce the same identity and mandate
 and give the same result for the same action (A77). The REST entry is a
 top-level composition root like the MCP server and the CLI (ADR-DEV-013,
 ADR-DEV-014): it verifies identity against the shared :mod:`dev_org.identity`
-boundary, then drives the shared :class:`dev_org.service.EntryService`, so a
+boundary, then drives the shared :class:`dev_org.entry_service.EntryService`, so a
 call over REST and the equivalent MCP tool go through identical use-case code
 and a shared verified identity. Audit events written while serving over REST
 are sourced ``"rest"`` so the append-only log records which boundary acted.
@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org import issued_tokens
 from dev_org.core.comm import CommsRecords, SessionComms
+from dev_org.entry_service import EntryRecords, EntryService
 from dev_org.identity import IdentityDeniedError, PrincipalContext, verify_identity
-from dev_org.service import EntryRecords, EntryService
 
 if TYPE_CHECKING:
     from pathlib import Path

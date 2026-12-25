@@ -37,6 +37,8 @@ _CLEAN_MEMBERS = {
     "core": "core",
     # Composes the loop's services.
     "service": "service",
+    # The use cases the REST and MCP entries share, apart from the loop (issue #4487).
+    "entry_service": "service",
     # The answers a command gives that are not results; the services raise
     # them and the shell prints them (issue #2229).
     "cli_errors": "service",
