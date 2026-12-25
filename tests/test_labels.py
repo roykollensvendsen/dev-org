@@ -148,6 +148,25 @@ def test_the_hold_on_red_ci_reads_label_names_without_the_merge_risk():
     assert "dev_org.core.pr_risk" not in imported
 
 
+def _label_names_sources(path: Path) -> set[str]:
+    """The modules ``path`` imports ``label_names`` from."""
+    tree = ast.parse(path.read_text())
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and "label_names" in {alias.name for alias in node.names}:
+            found.add(str(node.module))
+    return found
+
+
+def test_every_user_takes_label_names_from_the_labels_module():
+    """No module imports ``label_names`` from anywhere but ``core.labels`` (issue #4204)."""
+    sources: set[str] = set()
+    for path in (ROOT / "src" / "dev_org").rglob("*.py"):
+        sources |= _label_names_sources(path)
+
+    assert sources == {"dev_org.core.labels"}
+
+
 def test_a_change_to_the_merge_pass_no_longer_reaches_the_hold_on_red_ci():
     """The coupling measure counts what the hold needs: the label rules, never the merge (issue #4204)."""
     doc = measure(ROOT / "src" / "dev_org", adapter=python_adapter(), profile=load(ROOT))
