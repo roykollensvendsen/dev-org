@@ -7,7 +7,7 @@ import inspect
 from typing import TYPE_CHECKING
 
 import pytest
-from tests import test_architecture
+from tests import test_architecture, test_architecture_adapter_imports
 
 from dev_org import cli
 from dev_org.core.adapter_contracts import gateway as contract
@@ -32,11 +32,12 @@ def test_the_architecture_guard_refuses_a_core_import_of_the_gateway_protocol(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Criterion 2: the real core passes the guard, and a planted import of the old address fails it."""
-    test_architecture.test_the_core_imports_no_gateway_module()
+    guard = test_architecture_adapter_imports
+    guard.test_the_core_and_the_service_import_no_adapter_layer()
     (tmp_path / "planted.py").write_text("from dev_org.gateway.protocol import Gateway\n", encoding="utf-8")
-    monkeypatch.setattr(test_architecture, "CORE", tmp_path)
-    with pytest.raises(AssertionError, match=r"planted\.py:1: dev_org\.gateway\.protocol"):
-        test_architecture.test_the_core_imports_no_gateway_module()
+    monkeypatch.setattr(guard, "CORE", tmp_path)
+    with pytest.raises(AssertionError, match=r"planted\.py:1: imports dev_org\.gateway\.protocol"):
+        guard.test_the_core_and_the_service_import_no_adapter_layer()
 
 
 def test_the_module_list_shows_the_core_providing_the_gateway_contract(
