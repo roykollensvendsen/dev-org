@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, service, settings
 from dev_org.core.adapter_contracts import gateway as gateway_contract
+from dev_org.core.delivery import make_policy
 
 if TYPE_CHECKING:
     import pytest
@@ -129,6 +130,36 @@ def test_what_the_wiring_hands_the_service_fits_the_core_gateway_contract(
     board = service.delivery_board("owner/repo")
     for contract in (gateway_contract.GitPrAdapter, gateway_contract.MergeAdapter):
         assert isinstance(board, contract), f"the delivery board does not fit {contract.__name__}"
+
+
+class _WiredBoard:
+    """A stand-in for the GitHub adapter the wiring picks, recording what reaches it."""
+
+    def __init__(self) -> None:
+        self.read: list[str] = []
+
+    def read_issue(self, external_id: str) -> dict[str, object]:
+        self.read.append(external_id)
+        return {"id": external_id}
+
+    def find_pr(self, *, branch: str) -> str | None:
+        return f"pr-for-{branch}"
+
+
+def test_the_delivery_gateway_acts_through_the_board_the_wiring_picked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Built as a delivery run builds it, the gateway reads and finds pull requests on the wiring's board."""
+    wired = _WiredBoard()
+    monkeypatch.setattr(board_wiring, "GitHubAdapter", lambda **_keys: wired)
+    monkeypatch.setattr(settings, "read_key", lambda _name: "42")
+    board = service.delivery_board("owner/repo")
+    gateway = service.delivery_gateway(
+        board=board, git=board, policy=make_policy(), journal=board_wiring.memory_journal()
+    )
+    assert gateway.read_issue("GH-3920") == {"id": "GH-3920"}
+    assert gateway.find_pr(branch="t-GH-3920") == "pr-for-t-GH-3920"
+    assert wired.read == ["GH-3920"]
 
 
 def test_the_ready_check_reads_dependency_states_through_the_wiring(
