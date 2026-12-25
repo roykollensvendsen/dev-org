@@ -98,6 +98,14 @@ def test_type_checking_imports_are_refused() -> None:
         check(typed)
 
 
+def test_the_bar_is_zero_and_no_longer_read_from_main() -> None:
+    """The ratchet of issue #3825 is gone: no mainline lookup, a docstring naming the zero bar."""
+    for gone in ("MAINLINES", "base_of", "text_at", "check_repo"):
+        assert gone not in globals()
+    assert "the bar is zero" in (__doc__ or "")
+    assert "issue #3825" in (__doc__ or "").replace("\n", " ")
+
+
 def test_the_service_imports_no_adapter() -> None:
     """The real guard: this checkout's service, with a bar of zero whatever main holds."""
     check((ROOT / SERVICE).read_text(encoding="utf-8"))
