@@ -40,6 +40,7 @@ STALL_WHY = {
     stall_watch.CHECKS_UNFINISHED: "stalled: a required check has not finished",
     stall_watch.CONFLICT_LEFT: "stalled: left in conflict with main",
     GREEN_DRAFT_UNCHANGED: "stalled: a green draft nobody has moved on",
+    stall_watch.HOLD_PUT_BACK: "stalled: a hold was put back after you removed it",
 }
 
 

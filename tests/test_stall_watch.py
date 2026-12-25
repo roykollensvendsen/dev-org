@@ -280,7 +280,7 @@ def test_each_rule_in_the_table_is_checked_once_per_pass(monkeypatch) -> None:
 
     broken = stall_watch.broken_rules(snaps, now=T0)
 
-    assert len(names) == len(set(names)) == 8
+    assert len(names) == len(set(names)) == 9
     assert calls == [*names, "extra"]
     assert broken[-1] == stall_watch.Broken("extra-rule", "2 PRs")
     assert stall_watch.Broken(stall_watch.GREEN_NOT_ARMED, "PR #1") in broken

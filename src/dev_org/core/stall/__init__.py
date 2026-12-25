@@ -5,6 +5,7 @@
 - ``lesson``: filing a lesson issue for a stall that stayed broken.
 - ``merge_side``: reading merge-side stalls back out of a recorded trace.
 - ``idle``: naming an idle spell, when lanes stand free while ready issues wait.
+- ``hold_put_back``: naming a CI hold put back after its label was removed.
 - ``idle_relief``: tying a relief to the idle spell it ends.
 
 Callers import the submodule they need; this file re-exports nothing, so

@@ -115,8 +115,16 @@ def hold(
     if facts.head and _released(memory, gateway, facts):
         memory.release(facts.number, facts.head)
         return {**shaped, "ci_hold": False, "ci_released": facts.head}
+    held_before = memory.held_at(facts.number)
     _put_in_place(memory, gateway, facts)
-    return {**shaped, "needs_human": True, "auto_merge_armed": False, "ci_hold": True}
+    # the stall watch reads the earlier head to tell a hold put back (issue #4200)
+    return {
+        **shaped,
+        "needs_human": True,
+        "auto_merge_armed": False,
+        "ci_hold": True,
+        "ci_held_at": held_before,
+    }
 
 
 @dataclass(frozen=True)

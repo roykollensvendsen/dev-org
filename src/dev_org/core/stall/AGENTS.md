@@ -18,8 +18,7 @@ Nor is a green one waiting for a person, such as for its first review, blamed
 on a blocker ahead of it (issue #3397).
 A red pull request in conflict with main is named by the conflict rule alone,
 since only a rebase can move it (issue #3590).
-It also names the item most waiting issues wait on when lanes stand idle (issue #3613).
-It moved into this folder in issue #2021 (ADR-DEV-036).
+It also names the item most waiting issues wait on when lanes stand idle (issue #3613). It moved into this folder in issue #2021 (ADR-DEV-036).
 
 ## What is here
 
@@ -37,6 +36,7 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   wait, grouped by the item they wait on, largest first (issue #3613).
 - `idle_sent_back.py`: keeps the sent-back pull requests an idle spell names.
 - `idle_relief.py`: records one `flow.relieved` for a relief of an idle spell (issue #3622).
+- `hold_put_back.py`: names a CI hold put back after its label was removed (issue #4200).
 - `module.toml`: the module's name and the modules its code may import.
 
 ## What it may use

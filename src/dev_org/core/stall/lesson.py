@@ -42,6 +42,7 @@ _FILES: dict[str, tuple[str, ...]] = {
     "red-ready-pr": ("src/dev_org/core/ci_handback.py", "tests/test_ci_handback.py"),
     "checks-unfinished": ("src/dev_org/core/ci_rerun.py", "tests/test_ci_rerun.py"),
     "conflict-left": ("src/dev_org/core/merge/conflict_resolve.py", "tests/test_merge_hands_conflicts_on.py"),
+    "hold-put-back": ("src/dev_org/core/ci_hold.py", "tests/test_ci_hold_release.py"),
     "green-draft-unchanged": ("src/dev_org/core/green_draft.py", "tests/test_green_draft_moves_on.py"),
 }
 
@@ -122,6 +123,11 @@ def fenced(lines: Sequence[str]) -> str:
     return "```jsonl\n" + "\n".join(lines) + "\n```"
 
 
+def _evidence_line(stall: Mapping[str, object]) -> str:
+    """The evidence the rule named, as one more fact line, or nothing (issue #4200)."""
+    return f"- Evidence: {stall['evidence']}\n" if stall.get("evidence") else ""
+
+
 def issue_body(stall: Mapping[str, object], lines: Sequence[str]) -> str:
     """The lesson issue's body: why, the stall's facts, the excerpt, and the criterion."""
     rule, subject = stall.get("rule"), stall.get("subject")
@@ -131,7 +137,8 @@ def issue_body(stall: Mapping[str, object], lines: Sequence[str]) -> str:
         f"stalled for {_minutes(stall)} minutes. "
         "A broken rule is a lesson: find its root cause and guard it with a test.\n\n"
         f"- Rule: `{rule}`\n- Subject: {subject}\n- Stalled for: {_minutes(stall)} minutes\n"
-        f"- Reason the merge pass gave: {stall.get('reason') or '(none)'}\n\n"
+        f"- Reason the merge pass gave: {stall.get('reason') or '(none)'}\n"
+        f"{_evidence_line(stall)}\n"
         f"## Trace excerpt\n\n{fenced(lines)}\n\n"
         "## Acceptance criteria\n\n"
         "- [ ] 1. A test replays the trace excerpt above and shows the rule "
