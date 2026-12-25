@@ -683,6 +683,7 @@ dev_org.loop_wiring
   -> dev_org.core.split [module]
   -> dev_org.core.stale_review [module]
   -> dev_org.core.stall [module]
+  -> dev_org.core.stopped_groom [module]
   -> dev_org.core.stranded_drafts [module]
   -> dev_org.core.tmux [module]
   -> dev_org.core.waiting_conflicts [module]

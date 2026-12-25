@@ -25,9 +25,9 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
   written to the trace; no live session is wired yet.
 - `flow_watch.py`: the flow watch's rework relief, split-hold lift, same-test hold and stale quality check.
 - `flow_lesson.py`: the flow watch's lesson decision, filed on the board.
-- `groom_split.py`: the core's split steps, handed to the engine that proposes
-  splits in an idle lane, and the flow watch's hold of a split that keeps failing.
+- `groom_split.py`: the idle lane's split steps, and the hold of a split that keeps failing.
 - `kept_partial.py`: a kept partial tried on main, opened as a PR when its tests pass.
+- `stopped_step.py`: the idle groomer's reader and writer for stopped issues.
 - `refill_step.py`: the idle lane's refill step on the engine and the GitHub board.
 - `tmux.py`: the `devorg` windows and their commands: tick, delivery start, `dev-org tmux`.
 
