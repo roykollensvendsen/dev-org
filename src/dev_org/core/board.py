@@ -225,15 +225,16 @@ def _changes_policy(issue: BoardIssue) -> str | None:
     return "it changes policy or mandate, which needs a human decision"
 
 
+#: A held issue's label, and why it waits. A stopped one waits for the groomer (issue #4109).
+_HOLD_REASONS = {
+    NEEDS_HUMAN_LABEL: "it needs a human decision",
+    STOPPED_LABEL: "it stopped after its last attempt; the groomer takes it",
+}
+
+
 def _needs_human(issue: BoardIssue) -> str | None:
-    """An issue marked for a human decision waits for it."""
-    return "it needs a human decision" if NEEDS_HUMAN_LABEL in issue.labels else None
-
-
-def _stopped(issue: BoardIssue) -> str | None:
-    """An issue that spent its attempts waits for the groomer, not for a fourth try (issue #4109)."""
-    stopped = STOPPED_LABEL in issue.labels
-    return "it stopped after its last attempt, so the groomer takes it" if stopped else None
+    """An issue marked for a human decision waits for it, and a stopped one for the groomer."""
+    return next((why for label, why in _HOLD_REASONS.items() if label in issue.labels), None)
 
 
 def _needs_split(issue: BoardIssue) -> str | None:
@@ -284,7 +285,7 @@ def _overlap_reason(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssu
 
 _POLICY_LABELS = frozenset({"area:policy", "area:mandate", "policy", "mandate"})
 #: The gates that apply to every issue, reported before the readiness gates.
-_CATEGORICAL_GATES = (_changes_policy, _needs_human, _stopped, _needs_split, _is_epic)
+_CATEGORICAL_GATES = (_changes_policy, _needs_human, _needs_split, _is_epic)
 #: The trust gates that qualify ``ready``, then the work already under way.
 _TRUST_AND_WORK_GATES = (_ready_by_other, _edited_by_other, _has_open_pr, _has_branch)
 
@@ -515,14 +516,7 @@ def _split_first(issue: BoardIssue) -> str | None:
 
 
 #: What the labels and later edits say against a slice, in reading order.
-_SLICE_LABEL_AND_EDIT_GATES = (
-    _not_ready,
-    _ready_by_other,
-    _edited_by_other,
-    _needs_human,
-    _stopped,
-    _split_first,
-)
+_SLICE_LABEL_AND_EDIT_GATES = (_not_ready, _ready_by_other, _edited_by_other, _needs_human, _split_first)
 #: The work already under way on a slice, reported last.
 _SLICE_WORK_GATES = (_has_open_pr, _has_branch)
 
