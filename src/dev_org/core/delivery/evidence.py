@@ -34,12 +34,14 @@ class BranchHead:
     """The branch a delivery's evidence is read from, and how to read it.
 
     ``git`` runs git in the working tree; ``test_changed`` says whether a
-    named test changed on the branch, or the branch only moves code.
+    named test changed on the branch, or the branch only moves code;
+    ``test_present`` says whether the branch head holds the named test.
     """
 
     git: Callable[..., str]
     name: str
     test_changed: Callable[[str], bool]
+    test_present: Callable[[str], bool] = lambda _test: False
 
 
 def criteria_unchanged(body: str, outcome: AttemptOutcome) -> bool:
@@ -186,11 +188,7 @@ def criterion_evidence_lines(
     evidence: list[CriterionEvidence] = []
     for criterion in criteria:
         named = (report.criteria if report is not None else {}).get(str(criterion.n)) or None
-        result: str | None = None
-        changed = False
-        if named is not None:
-            result = junit_result_for(named, junit) or junit_result_for(named.rsplit("::", 1)[-1], junit)
-            changed = head.test_changed(named)
+        result, changed = named_test_result(named, junit, head)
         line = criterion_evidence(
             criterion.n,
             criterion.text,
@@ -212,6 +210,22 @@ def criterion_evidence_lines(
         judged = judged_line(read.n, read.text, read.evidence, engine_unmet)
         evidence.append(CriterionEvidence(n=read.n, text=read.text, evidence=judged))
     return tuple(evidence)
+
+
+def named_test_result(
+    named: str | None, junit: dict[str, str] | None, head: BranchHead
+) -> tuple[str | None, bool]:
+    """The named test's local result, and whether it counts as on the branch (issue #4334).
+
+    A test the local results do not hold but the branch head contains was
+    skipped here without a trace, not lost, so it counts as on the branch
+    and its line says skipped; only a test absent from both is not found.
+    """
+    if named is None:
+        return None, False
+    result = junit_result_for(named, junit) or junit_result_for(named.rsplit("::", 1)[-1], junit)
+    on_branch = head.test_changed(named) or (result is None and head.test_present(named))
+    return result, on_branch
 
 
 #: A test's node id: ``path::name`` (a class may stand between), or a bare function name.
@@ -287,6 +301,15 @@ def named_test_range(path: pathlib.Path, test_name: str) -> tuple[int, int] | No
                     return (node.lineno, node.end_lineno or node.lineno)
             return None
     return _text_test_range(lines, test_name)
+
+
+def branch_holds_test(work_dir: pathlib.Path, nodeid: str) -> bool:
+    """Whether the working tree holds the test ``<path>::<test>`` names (issue #4334)."""
+    path, sep, test_ref = nodeid.partition("::")
+    test_name = test_ref.rsplit("::", 1)[-1].split("[", 1)[0].strip()
+    if not sep or not path or not test_name:
+        return False
+    return named_test_range(work_dir / path, test_name) is not None
 
 
 def _text_test_range(lines: list[str], test_name: str) -> tuple[int, int] | None:
