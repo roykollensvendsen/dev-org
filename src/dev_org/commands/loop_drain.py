@@ -20,7 +20,7 @@ from dev_org.core import restart_handoff
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
     from dev_org.core.board import BoardIssue
@@ -60,13 +60,57 @@ ENDED_EVENTS = frozenset({"loop.delivered", "loop.failed"})
 TRACE_TAIL_BYTES = 4_000_000
 
 
-def _tail_lines(trace: Path) -> list[str]:
-    try:
-        with trace.open("rb") as handle:
-            handle.seek(max(0, trace.stat().st_size - TRACE_TAIL_BYTES))
-            return handle.read().decode("utf-8", errors="replace").splitlines()
-    except OSError:
-        return []
+def _fold_ended(lines: Iterable[str], ended: dict[str, str]) -> None:
+    """Note in ``ended`` each delivery end the lines record, issue to ISO time."""
+    for line in lines:
+        try:
+            record = json.loads(line)
+            if record["event_type"] in ENDED_EVENTS:
+                ended[str(record["payload"]["external_id"])] = str(record["occurred_at"])
+        except ValueError, KeyError, TypeError:
+            continue
+
+
+class EndedTally:
+    """When each issue's delivery last ended, read once from the tail, then only new lines (issue #4015).
+
+    The fresh loop asks the hand-off reader several times a look while an old
+    loop drains; parsing the trace's last 4 MB each time made a look minutes
+    late. The tail is parsed once; later reads fold in just the whole lines
+    added since, so an end written during a look frees its lane at the next.
+    A shorter file starts over from its tail; ``tail_reads`` counts those reads.
+    """
+
+    def __init__(self, trace: Path) -> None:
+        """Bind the trace; nothing is read until the first question."""
+        self.trace = trace
+        self.tail_reads = 0
+        self._offset: int | None = None
+        self._ended: dict[str, str] = {}
+
+    def __call__(self) -> dict[str, str]:
+        """When each issue's delivery last ended on the trace; empty for an unreadable trace."""
+        try:
+            size = self.trace.stat().st_size
+        except OSError:
+            return dict(self._ended)
+        if self._offset is None or size < self._offset:
+            self._offset, self.tail_reads = max(0, size - TRACE_TAIL_BYTES), self.tail_reads + 1
+            self._ended.clear()
+        if size > self._offset:
+            _fold_ended(self._new_lines(), self._ended)
+        return dict(self._ended)
+
+    def _new_lines(self) -> list[str]:
+        try:
+            with self.trace.open("rb") as handle:
+                handle.seek(self._offset or 0)
+                chunk = handle.read()
+        except OSError:
+            return []
+        whole = chunk[: chunk.rfind(b"\n") + 1]  # a half-written last line waits for the next read
+        self._offset = (self._offset or 0) + len(whole)
+        return whole.decode("utf-8", errors="replace").splitlines()
 
 
 def ended_on_trace(trace: Path) -> dict[str, str]:
@@ -75,20 +119,27 @@ def ended_on_trace(trace: Path) -> dict[str, str]:
     The fresh loop hands this to the hand-off reader, so an issue a draining
     loop still lists but has finished holds no lane.
     """
-    ended: dict[str, str] = {}
-    for line in _tail_lines(trace):
-        try:
-            record = json.loads(line)
-            if record["event_type"] in ENDED_EVENTS:
-                ended[str(record["payload"]["external_id"])] = str(record["occurred_at"])
-        except ValueError, KeyError, TypeError:
-            continue
-    return ended
+    return EndedTally(trace)()
+
+
+#: One tally per trace for the whole run, shared by every reader in a look (issue #4015).
+_TALLIES: dict[Path, EndedTally] = {}
 
 
 def trace_ended() -> dict[str, str]:
-    """When each issue's delivery last ended on the loop's own trace."""
-    return ended_on_trace(forms.config_dir() / "follow.jsonl")
+    """When each issue's delivery last ended on the loop's own trace, from the run's one tally."""
+    trace = forms.config_dir() / "follow.jsonl"
+    tally = _TALLIES.get(trace)
+    if tally is None:
+        tally = _TALLIES[trace] = EndedTally(trace)
+    return tally()
 
 
-__all__ = ["DRAINING_EVENT", "ENDED_EVENTS", "DrainHandOff", "ended_on_trace", "trace_ended"]
+__all__ = [
+    "DRAINING_EVENT",
+    "ENDED_EVENTS",
+    "DrainHandOff",
+    "EndedTally",
+    "ended_on_trace",
+    "trace_ended",
+]
