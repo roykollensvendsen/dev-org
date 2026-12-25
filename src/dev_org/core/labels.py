@@ -41,6 +41,10 @@ NEEDS_HUMAN_LABEL = "needs:human"
 #: Not yet in BOARD-R9's table below: the protected specification must add it first.
 STOPPED_LABEL = "stopped"
 
+#: The owner took an issue from outside into the work (issue #4453).
+#: Not yet in BOARD-R9's table below: the protected specification must add it first.
+ACCEPTED_LABEL = "accepted"
+
 #: Ran out of time. Must be split before more work runs.
 NEEDS_SPLIT_LABEL = "needs:split"
 
@@ -134,6 +138,7 @@ def ensure(
 
 
 __all__ = [
+    "ACCEPTED_LABEL",
     "AREA_PREFIX",
     "KNOWN_LABELS",
     "LABELS",
