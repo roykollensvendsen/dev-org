@@ -10,6 +10,7 @@ from ``github.py`` so that large file does not grow.
 
 from __future__ import annotations
 
+import logging
 import re
 import urllib.error
 import urllib.parse
@@ -28,6 +29,8 @@ if TYPE_CHECKING:
     from http.client import HTTPMessage
 
     JSON = dict[str, Any]
+
+_LOGGER = logging.getLogger(__name__)
 
 #: Conclusions that mean a check run failed.
 _FAILED = frozenset({"failure", "timed_out", "startup_failure"})
@@ -326,12 +329,13 @@ class GitHubCiMixin(
         return self._job_log(job_id)[-_LOG_TAIL:]
 
     def _job_log(self, job_id: str) -> str:
-        """One job's whole log, or empty when GitHub does not give it."""
+        """One job's whole log, or empty when GitHub does not give it; a refusal is logged (issue #4195)."""
         if not job_id:
             return ""
         try:
             return self._raw("GET", f"/repos/{self.repo}/actions/jobs/{job_id}/logs")
-        except urllib.error.URLError, OSError:
+        except (urllib.error.URLError, OSError) as exc:
+            _LOGGER.warning("ci.log_unavailable job=%s status=%s: %s", job_id, getattr(exc, "code", ""), exc)
             return ""
 
     def _raw(self, method: str, path: str) -> str:
