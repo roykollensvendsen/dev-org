@@ -132,6 +132,8 @@ _CLEAN_MEMBERS = {
         "backlog_refill",
         # The refill's hotspot cleanups, moved out of the agents (issue #3610).
         "refill_hotspots",
+        # The refill's same-title repeat rule, read only by the refill (issue #4082).
+        "refill_titles",
         "decision_hold",
         "backlog_groom",
         # The blockers ready issues wait on, read by the groom and the loop (issue #3606).
