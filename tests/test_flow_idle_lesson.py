@@ -14,11 +14,11 @@ from datetime import UTC, datetime, timedelta
 
 from tests.test_idle_relief_record import WAITING, LateLabeller, issue
 
-from dev_org.commands.flow_lessons import idle_lesson_sink
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
-from dev_org.core.flow.idle_lesson import IdleLesson
+from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
 from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 
@@ -96,7 +96,9 @@ def test_loop_sink_files_the_lesson_from_the_loops_own_events() -> None:
     board = _Board()
     seen: list[str] = []
     now = [T0]
-    sink = idle_lesson_sink(lambda kind, _payload: seen.append(kind), lambda: board, clock=lambda: now[0])
+    sink = unexplained_idle_sink(
+        lambda kind, _payload: seen.append(kind), lambda: board, clock=lambda: now[0]
+    )
     watch = IdleWatch()
     for minute in (0, 16, 35):
         now[0] = T0 + timedelta(minutes=minute)
@@ -150,7 +152,7 @@ def _unclear(number: str) -> BoardIssue:
 def _run(board_issues: list[BoardIssue], lessons: Board, events: Events, *, groom: bool = False) -> None:
     """One loop run of ten passes, a third of the idle limit apart, its events through the work sink."""
     now = [0.0]
-    sink = idle_lesson_sink(
+    sink = unexplained_idle_sink(
         lambda kind, payload: events.append((kind, payload)),
         lambda: lessons,
         clock=lambda: T0 + timedelta(seconds=now[0]),

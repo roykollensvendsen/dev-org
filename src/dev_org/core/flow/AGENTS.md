@@ -20,7 +20,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `merge_side_findings.py`: sorts findings into merge, supply and engine side (issue #4131).
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
 - `response.py`: files or comments on a lesson per finding, or starts an investigation.
-- `idle_lesson.py`: one lesson issue per idle spell no relief rule explained.
+- `unexplained_idle.py`: one lesson issue per idle spell no rule explains, or a comment on the open one (epic #3611).
 - `relief_effect.py`: a relief the next round finds left its blocker on top, and its one lesson (issue #4072).
 - `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.
 - `unexplained.py`: the rule that explains an idle spell, if any, and the spell's skip reasons.

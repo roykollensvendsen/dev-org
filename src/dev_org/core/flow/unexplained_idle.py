@@ -1,16 +1,19 @@
-"""An idle spell that no relief rule explains files one lesson issue (issues #3637 and #3973).
+"""An unexplained idle spell files one lesson issue, or comments on the open one (epic #3611).
 
 The idle watch (issue #3613) records ``flow.idle`` once lanes have stood free
-past its limit while ready issues wait on one item, and a relief that acts on
-that item records ``flow.relieved`` (issue #3622). :class:`IdleLesson` reads
-those events as the loop sends them. When a named spell ends, or outlasts a
-second limit, with no relief, it asks :func:`~dev_org.core.flow.lesson.decide`
-what is due: one ``prio:1`` lesson issue with the spell's ``flow.idle``
-records, a comment on the lesson already open for the same item, or nothing
-for a spell too short. A spell is acted on once, however many passes see it.
+past its limit while ready issues wait, and a relief that acts on the item
+most waited on records ``flow.relieved`` (issue #3622). :class:`UnexplainedIdle`
+reads those events as the loop sends them. When a named spell ends, or
+outlasts a second limit, with no rule that explains it, it asks
+:func:`~dev_org.core.flow.lesson.decide` what is due: one ``prio:1`` lesson
+issue with the spell's ``flow.idle`` records and their skip reasons, a comment
+on the lesson already open for the same item, or nothing for a spell a rule
+explains or one too short. A spell is acted on once, however many passes see
+it, so a new variant of a stall becomes a known rule.
 
-It files through the board contract of ``response.py``; the caller chooses
-the adapter (ADR-DEV-012).
+It files through the board contract of ``response.py``; the caller chooses the
+adapter (ADR-DEV-012). The loop wiring in ``stall_facts.py`` builds it around
+the board and hands its events on.
 """
 
 from __future__ import annotations
@@ -81,11 +84,11 @@ def _at(payload: Mapping[str, object], at: datetime) -> dict[str, object]:
     return {"event_type": "flow.idle", "occurred_at": at.isoformat(), "payload": dict(payload)}
 
 
-class IdleLesson:
-    """Turn each idle spell that no relief explains into one lesson issue or one comment."""
+class UnexplainedIdle:
+    """Turn each idle spell that no rule explains into one lesson issue or one comment."""
 
     def __init__(self, *, board: LessonBoard, grace: timedelta = GRACE) -> None:
-        """Bind the lesson to the board it files through."""
+        """Bind the watch to the board it files through."""
         self._board = board
         self._grace = grace
         self._spell: _Spell | None = None
@@ -158,4 +161,4 @@ class IdleLesson:
         return number
 
 
-__all__ = ["GRACE", "IdleLesson", "open_idle_lessons"]
+__all__ = ["GRACE", "UnexplainedIdle", "open_idle_lessons"]
