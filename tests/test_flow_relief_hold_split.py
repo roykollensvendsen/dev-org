@@ -8,6 +8,7 @@ that waited on the board, then lets the groom round walk the board.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -319,3 +320,26 @@ def test_one_watch_round_holds_863_and_the_next_groom_round_grooms_another(
     assert "863" not in proposed
     assert proposed == [proposed[0]]
     assert proposed[0] in WAITING
+
+
+def _gh_board() -> list[BoardIssue]:
+    """The board as GitHub names it, every issue as ``GH-<n>``."""
+    return [replace(issue, external_id=f"GH-{issue.external_id}") for issue in _board()]
+
+
+def test_a_board_that_names_issues_gh_holds_863_and_grooms_another(tmp_path: Path) -> None:
+    """The real board names issues ``GH-863``; the watch and the groom skip still meet on ``863``."""
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
+    events = Events()
+    watch = hold_and_move_on_watch(trace, _gh_board, lambda kind, data: events.append((kind, data)))
+    watch.clock = lambda: NOW
+    assert watch.step() == ["863"]
+    held = [{"event_type": kind, "payload": data} for kind, data in events]
+    with trace.open("a", encoding="utf-8") as out:
+        out.writelines(json.dumps(record) + "\n" for record in held)
+
+    first = _first_groomed(trace, _gh_board(), NOW)
+
+    assert first != "GH-863"
+    assert first.removeprefix("GH-") in WAITING
