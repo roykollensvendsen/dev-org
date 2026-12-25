@@ -528,5 +528,7 @@ def test_the_delivery_window_text_is_pinned(story, issue, width, height, expecte
     computed must leave every drawn row as it was. The 80-column cases are
     short panes, so log rows and header rows give way as well.
     """
-    lines = windows.render_delivery_window(story(), issue, width=width, height=height, read_at=READ_AT)
+    lines = windows.render_delivery_window(
+        windows.DeliveryInput(records=story(), issue=issue, width=width, height=height, read_at=READ_AT)
+    )
     assert lines == expected

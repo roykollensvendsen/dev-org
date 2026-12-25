@@ -456,9 +456,10 @@ def _story13():
 
 def _window(records, issue=13, *, width=40, height=19, **kwargs):
     """The delivery window of one issue at one size, read at the story time."""
-    return windows.render_delivery_window(
-        records, issue, width=width, height=height, read_at=READ_AT, **kwargs
+    input_data = windows.DeliveryInput(
+        records=records, issue=issue, width=width, height=height, read_at=READ_AT, **kwargs
     )
+    return windows.render_delivery_window(input_data)
 
 
 def test_the_delivery_window_renders_at_forty_columns() -> None:
@@ -931,7 +932,9 @@ def test_a_quiet_delivery_waits_for_a_sign_of_life() -> None:
             text="no sign of life for 10m 00s; unknown whether the engine runs",
         ),
     ]
-    lines = windows.render_delivery_window(records, 13, width=40, height=19, read_at=quiet_at)
+    lines = windows.render_delivery_window(
+        windows.DeliveryInput(records=records, issue=13, width=40, height=19, read_at=quiet_at)
+    )
     assert lines[0].startswith("‖ #13 quiet")
     assert lines[0].endswith("since 09:30")
     assert lines[6] == "next    wait for a sign of life"
