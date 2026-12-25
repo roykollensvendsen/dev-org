@@ -93,6 +93,7 @@ COMMAND_HELP: dict[str, str] = {
     "stats": "how development goes over time: merges per hour over a window",
     "top": "follow dev-org in a terminal view: overview, board, issue, session",
     "show": "one issue: state, attempts, pull request, checks, what it waits for",
+    "spec-check": "show which epics and issues a change to a requirement reaches",
     "start": "start the loop; --once: one look at the board, then stop",
     "status": "what runs, what is next, what needs you",
     "steer": "send a prompt into a running delivery session to debug and steer",
@@ -521,6 +522,15 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--reply-to",), "the question's message id to answer", dest="reply_to"),
         Option(("--sender-node",), "the dispatch node the sending session runs on", dest="sender_node"),
         Option(("--recipient-node",), "the dispatch node the recipient runs on", dest="recipient_node"),
+    ),
+    "spec-check": (
+        Option(
+            ("--touches",),
+            "a requirement id to look up; give it again for more than one",
+            action="append",
+            dest="touches",
+        ),
+        Option(("--json",), "print the reach as one document", action="store_true"),
     ),
     "start": (
         Option(("--once",), "look at the board once, play what is due, and stop", action="store_true"),

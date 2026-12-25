@@ -184,6 +184,15 @@ small issues.
    finish, if its result is still wanted. Otherwise the owner stops it.
 5. Delivered work that is now wrong gets a new issue, which names the old one.
 
+The look-up is `dev-org spec-check --touches <requirement>...`. It reads
+dev-org's own backlog backup and changes nothing. Before that backup exists it
+can look up nothing and says so:
+
+```console
+$ dev-org spec-check --touches R3
+error: no backlog backup yet, so nothing can be looked up
+```
+
 A requirement that is dropped keeps its number and one line on why. Otherwise
 a later agent may bring it back in good faith.
 
