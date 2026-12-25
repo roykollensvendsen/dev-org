@@ -21,7 +21,7 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_time, cli_errors, engine_facts, gh_auth, hub_facts, settings
-from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
+from dev_org.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
@@ -277,7 +277,7 @@ def _claim(run: _Run) -> None:
     run.journal = seams._durable_operation_journal()
     run.run_token = uuid.uuid4().hex[:12]
     run.claim_key, claim = dispatch._delivery_lease(external_id=run.external_id, run_token=run.run_token)
-    if not run.journal.claim(claim):
+    if not run.journal.claim(claim) and not _took_over(run, claim):
         reason = (
             f"{run.external_id} is already started by another worker or by an "
             "in-flight delivery; not starting a second one."
@@ -285,6 +285,16 @@ def _claim(run: _Run) -> None:
         loop_journal.journal_delivery_ended(run.external_id, reason)
         print(f"dev-org deliver: {reason}")  # noqa: T201
         raise _Stop(1)
+
+
+def _took_over(run: _Run, claim: dict[str, object]) -> bool:
+    """Take over a lease a dead delivery left, when nothing here holds the issue (issue #4119)."""
+    held = run.seams._issue_held_here
+    taken = lease_takeover.take_over(run.journal, claim, held_here=lambda: held(run.external_id))
+    if taken is None:
+        return False
+    loop_journal.journal_trace_record(lease_takeover.taken_record(run.external_id, taken))
+    return True
 
 
 def _build_engine(run: _Run, durable_sink: Any) -> Any:
