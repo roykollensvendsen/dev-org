@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from dev_org.core.delivery.pr_review import ReviewEngine, ReviewInput, review_delivery
+from dev_org.core.delivery.self_review_step import self_review
 
 if TYPE_CHECKING:
     import pathlib
@@ -78,6 +79,8 @@ def open_reviewed_pr(opening: Opening, where: dict[str, str], fields: dict[str, 
     if callable(getattr(opening.engine, "review_text", None)):
         cwd = str(opening.folder)
         given = review_input(opening.git, branch=branch, issue=str(fields["issue"]), body=body, cwd=cwd)
+        round_of = {**where, "diff": given.diff, "issue": given.issue, "branch": branch}
+        self_review(opening.engine, opening.git, opening.folder, opening.emit, round_of)  # issue #4282
         flags = message_flags(opening.folder)
         reviewer = cast("ReviewEngine", opening.engine)
         outcome = review_delivery(reviewer, given, flags=flags, emit=opening.emit, where=where)
