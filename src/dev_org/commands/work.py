@@ -445,7 +445,7 @@ def _blockage_check(
             check, ready_blocker_watch(trace, fetch, lambda: _groom_board(repo), on_event)
         )
         # The stopped issues are counted, with a lesson when they keep growing (issue #4109).
-        check = flow_rate.watched(check, stopped_count_watch(fetch, on_event))
+        check = flow_rate.watched(check, stopped_count_watch(fetch, lambda: _groom_board(repo), on_event))
     # A quality history behind main's merges is named with its fix (issue #3748).
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
     # An issue whose last three attempts failed one test is held for a person (issue #3794).
