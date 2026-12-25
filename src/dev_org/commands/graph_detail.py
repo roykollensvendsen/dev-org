@@ -16,13 +16,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from dev_org.commands import status as _status
-from dev_org.core import board as board_core
+from dev_org.core.graph_door import eligible
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
     from dev_org.commands.status.gather import StatusRecords
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.graph_door import BoardIssue
     from dev_org.state.models import Attempt, Event
 
 NONE = "none"
@@ -109,7 +109,7 @@ def _reason(issue: BoardIssue, row: Mapping[str, Any], facts: Mapping[str, Any],
         if row["issue"] in circle["members"]:
             return f"in the circle {circle['text']}"
     if status_state in {"waiting", "ready"}:
-        return board_core.eligible(issue) or "ready to be picked"
+        return eligible(issue) or "ready to be picked"
     return status_state or NONE
 
 
