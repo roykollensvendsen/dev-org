@@ -38,6 +38,7 @@ READY_LABEL = "ready"
 NEEDS_HUMAN_LABEL = "needs:human"
 
 #: Failed its last allowed attempt; dev-org's groomer looks at it again (issue #4109).
+#: Not yet in BOARD-R9's table below: the protected specification must add it first.
 STOPPED_LABEL = "stopped"
 
 #: Ran out of time. Must be split before more work runs.
@@ -64,7 +65,6 @@ LABELS = (
     LabelSpec("prio:3", "Priority 3: when nothing above it is ready."),
     LabelSpec(READY_LABEL, "The operator's go: the loop may pick this slice."),
     LabelSpec(NEEDS_HUMAN_LABEL, "Waits for the operator. dev-org's newest note says what is asked."),
-    LabelSpec(STOPPED_LABEL, "Failed its last attempt. dev-org's groomer checks, rewrites or splits it."),
     LabelSpec(NEEDS_SPLIT_LABEL, "Ran out of time. Must be split before more work runs."),
     LabelSpec(PARTIAL_LABEL, "Unfinished work kept as a draft. Never merged as it is."),
 )
