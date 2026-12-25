@@ -50,6 +50,7 @@ from dev_org.commands import lessons as _lessons
 from dev_org.commands import log as _log
 from dev_org.commands import login as _login
 from dev_org.commands import lookup as _lookup
+from dev_org.commands import losses as _losses
 from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
@@ -124,6 +125,7 @@ COMMANDS: tuple[str, ...] = (
     "iteration",
     "knowledge",
     "lessons",
+    "losses",
     "log",
     "login",
     "lookup",
@@ -195,6 +197,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "iteration": _iteration_wiring.iteration,
     "knowledge": _knowledge.knowledge,
     "lessons": _lessons.lessons,
+    "losses": _losses.losses,
     "log": _log.log,
     "login": _login.login,
     "lookup": _lookup.lookup,

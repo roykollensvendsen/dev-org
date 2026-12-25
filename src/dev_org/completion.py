@@ -68,6 +68,7 @@ COMMAND_HELP: dict[str, str] = {
     "iteration": "print one iteration's report from the board and the log",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "lessons": "list the written lessons by category, with counts",
+    "losses": "what stopped work over the last 14 days, by cause",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
     "lookup": "read an old issue or pull request from dev-org's own copy, without GitHub",
@@ -329,6 +330,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--status",), "print the durable merge state without changing it", action="store_true"),
     ),
     "lessons": (),
+    "losses": (Option(("--json",), "print the sum flow.losses records, as JSON", action="store_true"),),
     "knowledge": (
         Option(("--scope",), "record scope: organization, role, project, component, or worker"),
         Option(("--problem",), "the problem or context the record answers"),
