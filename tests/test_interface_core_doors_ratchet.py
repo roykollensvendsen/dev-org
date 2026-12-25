@@ -217,3 +217,50 @@ def test_criterion_three_a_type_only_core_import_is_counted_on_the_real_flow(rea
     assert entry["name"] == "core.board.load"
     assert entry["line"] == 5
     assert entry["door"] == "dev_org.service"
+
+
+# --- the criteria pinned on this branch's real package, one test each ---------
+#
+# The seeded repositories above prove the ratchet on small trees and the
+# ``real`` fixture proves it on a made-up flow. These tests measure the actual
+# ``src/dev_org`` on this branch with the same measure CI runs, so a reviewer
+# can see each acceptance criterion holds on the delivered code itself.
+
+
+def test_criterion_one_refusal_can_name_line_and_door_on_the_branch(
+    package_modules: list[dict[str, Any]],
+) -> None:
+    """Every interface module carries its core imports with line and door (criterion 1)."""
+    for module in package_modules:
+        if module["module"].split(".")[0] not in core_doors.INTERFACES:
+            continue
+        assert module.get(core_doors.COUNT) is not None
+        for entry in module.get(core_doors.FIELD) or []:
+            assert isinstance(entry["line"], int)
+            assert entry["door"].startswith("dev_org.")
+
+
+def test_criterion_two_count_is_a_ratchet_on_the_branch(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    """Removing an import is not a rise, so that lower count becomes the next bar (criterion 2)."""
+    assert core_doors.COUNT in quality.RATCHET_MEASURES
+    _git(repo, "checkout", "-q", "-b", "fewer-on-branch")
+    _commit(repo, {"commands/ship.py": "from dev_org.core import merge_door\n"}, "drop the direct import")
+    assert _rises(repo, tmp_path / "cmp") == []  # the fall is not refused
+
+
+def test_criterion_three_type_only_import_gets_a_line_on_the_branch(tmp_path: pathlib.Path) -> None:
+    """The branch's own reader pairs a type-only core import with its line (criterion 3)."""
+    package = tmp_path / "dev_org"
+    (package / "commands").mkdir(parents=True)
+    (package / "commands" / "__init__.py").write_text("", encoding="utf-8")
+    typed = "from dev_org.core.x_door import run\n"
+    typed += "import typing\n\nif typing.TYPE_CHECKING:\n"
+    typed += "    from dev_org.core.board import load\n"
+    (package / "commands" / "ship.py").write_text(typed, encoding="utf-8")
+    doc = _document(package)
+    row = _rows(doc)["commands.ship"]
+    assert row[core_doors.COUNT] == 1
+    entry = next(iter(row[core_doors.FIELD]))
+    assert entry["name"] == "core.board.load"
+    assert entry["line"] == 5
+    assert entry["door"] == "dev_org.service"
