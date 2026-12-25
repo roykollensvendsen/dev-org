@@ -48,6 +48,6 @@ def test_one_free_lane_still_prepares_one_issue() -> None:
     assert _run_one_round(1) == ["3701"]
 
 
-def test_the_groom_count_is_the_free_lanes_never_below_none() -> None:
-    assert limits.grooms_for(None, 8, running=3) == 5
+def test_the_groom_count_is_every_lane_while_one_stands_free() -> None:
+    assert limits.grooms_for(None, 8, running=3) == 8
     assert limits.grooms_for(None, 4, running=6) == 0
