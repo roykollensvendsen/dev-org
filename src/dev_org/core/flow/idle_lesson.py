@@ -39,11 +39,16 @@ class _Spell:
     records: list[dict[str, object]] = field(default_factory=list)
 
 
+def _bare(item: object) -> str:
+    """An item without its ``#`` or ``GH-``: the relief writes ``3325`` where the spell says ``#3325``."""
+    return str(item).removeprefix("#").removeprefix("GH-")
+
+
 def _relieved_items(payload: Mapping[str, object]) -> set[str]:
-    """The items a ``flow.relieved`` acted on: its spell's blocker, or the blocker it passed over."""
+    """The bare items a ``flow.relieved`` acted on: its spell's blocker, or the blocker it passed over."""
     spell = payload.get("spell")
     named = spell.get("blocker") if isinstance(spell, dict) else None
-    return {str(item) for item in (named, payload.get("blocker")) if item}
+    return {_bare(item) for item in (named, payload.get("blocker")) if item}
 
 
 def _at(payload: Mapping[str, object], at: datetime) -> dict[str, object]:
@@ -59,6 +64,8 @@ class IdleLesson:
         self._grace = grace
         self._spell: _Spell | None = None
         self.acted: dict[str, str] = {}
+        #: The last lesson acted on: ``action`` (filed or commented), ``subject`` and ``issue``.
+        self.last: dict[str, str] = {}
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> str | None:
         """Read one loop event at ``at``; return the issue filed or commented on, if any."""
@@ -68,7 +75,7 @@ class IdleLesson:
         if self._spell is None:
             return None
         if kind == "flow.relieved":
-            if self._spell.item in _relieved_items(payload):
+            if _bare(self._spell.item) in _relieved_items(payload):
                 self._spell = None
             return None
         if kind == "flow.idle_ended" or at - self._spell.named_at >= self._grace:
@@ -96,12 +103,14 @@ class IdleLesson:
             return None
         body = str(decision["body"])
         if decision["action"] == "comment":
-            number = str(decision["issue"])
+            number, action = str(decision["issue"]), "commented"
             self._board.add_issue_comment(number, body)
         else:
             title = str(decision["title"])
             number = self._board.create_issue(title=title, body=body, labels=LESSON_LABELS, milestone=None)
+            action = "filed"
         self.acted[key] = number
+        self.last = {"action": action, "subject": spell.item, "issue": str(number)}
         return number
 
 
