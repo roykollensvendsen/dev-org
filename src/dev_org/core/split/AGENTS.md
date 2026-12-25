@@ -24,6 +24,9 @@ caller runs that engine and hands its answer, or a callable, in.
 - `carry_out.py`: marks issues that are too large (`flag_split_needs`), and
   carries a proposal out (`carry_out_split`). `SplitBoard` is the board it needs.
 - `carry_steps.py`: the named steps `carry_out_split` runs, one function each.
+- `size.py`: foresees an issue's size from past deliveries: the unfinished
+  share and minutes per trait (`measure`), and the issue check's estimate
+  and warnings (`size_warnings`).
 - `rewrite.py`: rewrites the old issue's text after a split, saying which
   criteria moved to which new issue (`rewrite_after_split`).
 
