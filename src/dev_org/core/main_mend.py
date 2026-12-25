@@ -6,6 +6,9 @@ and no open pull request names the failing test, this starts one delivery
 whose brief carries the failing tests and their assertion text. That delivery
 is exempt from the red-main hold, and only one runs until main is green.
 How a delivery is started is the caller's choice (ADR-DEV-012).
+
+Once the mend has landed and main is green, it files one lesson that says why
+main turned red (issue #4423, :mod:`dev_org.core.main_lesson`).
 """
 
 from __future__ import annotations
@@ -13,16 +16,21 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
+from dev_org.core.main_lesson import lesson_for
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.main_runs import MainRun
+    from dev_org.core.main_runs import MainRun, Merge
 
 #: How long main must stay red before a mend starts.
 MEND_AFTER = dt.timedelta(minutes=5)
 
 #: The event the start of a mend writes.
 MEND_EVENT = "main.mend_started"
+
+#: The event the filing of a lesson writes.
+LESSON_EVENT = "main.lesson_filed"
 
 
 def mend_brief(run: MainRun) -> str:
@@ -48,13 +56,19 @@ class MainMend:
         start: Callable[[str, Sequence[str]], str],
         open_prs: Callable[[], Sequence[str]],
         now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
+        file_lesson: Callable[[str, str], str] | None = None,
     ) -> None:
-        """Hold how a delivery starts, how open PRs are read, and the clock."""
+        """Hold how a delivery starts, how open PRs are read, the clock, and how a lesson is filed."""
         self.start = start
         self.open_prs = open_prs
         self.now = now
+        self.file_lesson = file_lesson
         #: The running mend's issue; set until main is green again.
         self.running: str | None = None
+        #: The red stretch the running mend was started for, and the merges in it.
+        self._stretch: tuple[tuple[MainRun, ...], tuple[Merge, ...]] = ((), ())
+        #: The lesson titles already filed, so one red stretch gets one lesson.
+        self._lessons: set[str] = set()
 
     def due(self, red: Sequence[MainRun]) -> bool:
         """Whether a red stretch calls for a mend now."""
@@ -64,10 +78,18 @@ class MainMend:
             return False
         return not named_in_open_pr(red[-1].failing_tests, self.open_prs())
 
-    def look(self, red: Sequence[MainRun], on_event: Callable[[str, dict[str, object]], None]) -> None:
-        """Start the mend when it is due, and journal its start."""
+    def look(
+        self,
+        red: Sequence[MainRun],
+        on_event: Callable[[str, dict[str, object]], None],
+        merges: Sequence[Merge] = (),
+    ) -> None:
+        """Start the mend when it is due, journal its start, and keep the stretch it mends."""
+        if self.running is not None:
+            self._stretch = (tuple(red), tuple(merges))
         if not self.due(red):
             return
+        self._stretch = (tuple(red), tuple(merges))
         newest = red[-1]
         self.running = self.start(mend_brief(newest), newest.failing_tests)
         on_event(MEND_EVENT, {"issue": self.running, "failing_tests": list(newest.failing_tests)})
@@ -76,6 +98,19 @@ class MainMend:
         """Whether an issue is the running mend, which the red-main hold lets through."""
         return self.running is not None and issue_id == self.running
 
-    def green(self) -> None:
-        """Main is green: the next red stretch may start its own mend."""
+    def green(self, on_event: Callable[[str, dict[str, object]], None] | None = None) -> None:
+        """Main is green: file the lesson of a landed mend, and let the next red stretch mend."""
+        if self.running is not None:
+            self._file_lesson(on_event)
         self.running = None
+        self._stretch = ((), ())
+
+    def _file_lesson(self, on_event: Callable[[str, dict[str, object]], None] | None) -> None:
+        """File one lesson for the mended red stretch, never twice for the same one."""
+        lesson = lesson_for(*self._stretch)
+        if self.file_lesson is None or lesson is None or lesson[0] in self._lessons:
+            return
+        self._lessons.add(lesson[0])
+        number = self.file_lesson(*lesson)
+        if on_event is not None:
+            on_event(LESSON_EVENT, {"issue": number, "mend": self.running, "title": lesson[0]})
