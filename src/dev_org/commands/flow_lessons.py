@@ -76,7 +76,7 @@ def responding_sink(
 
 
 #: The events the idle lesson reads; any other event only moves its clock on.
-_IDLE_EVENTS = frozenset({"flow.idle", "flow.relieved", "flow.idle_ended"})
+_IDLE_EVENTS = frozenset({"flow.idle", "flow.relieved", "flow.idle_ended", "loop.picked"})
 
 
 def idle_lesson_sink(
@@ -104,9 +104,13 @@ def idle_lesson_sink(
             facts = {"rule": IDLE_RULE, "subject": payload.get("blocker"), "error": str(error)[:300]}
             record_safely(emit, "flow.lesson_failed", facts)
             return
+        for record_kind, record in lesson[0].records:
+            record_safely(emit, record_kind, record)
+        lesson[0].records.clear()
         if number is not None:
             done = lesson[0].last
-            facts = {"rule": IDLE_RULE, "subject": done["subject"], "issue": f"issue #{number}"}
+            rule = done.get("rule", IDLE_RULE)
+            facts = {"rule": rule, "subject": done["subject"], "issue": f"issue #{number}"}
             record_safely(emit, f"flow.lesson_{done['action']}", facts)
 
     return sink
