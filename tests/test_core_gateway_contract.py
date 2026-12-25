@@ -35,7 +35,7 @@ def test_the_architecture_guard_refuses_a_core_import_of_the_gateway_protocol(
     test_architecture.test_the_core_imports_no_gateway_module()
     (tmp_path / "planted.py").write_text("from dev_org.gateway.protocol import Gateway\n", encoding="utf-8")
     monkeypatch.setattr(test_architecture, "CORE", tmp_path)
-    with pytest.raises(AssertionError, match=r"planted\.py: dev_org\.gateway\.protocol"):
+    with pytest.raises(AssertionError, match=r"planted\.py:1: dev_org\.gateway\.protocol"):
         test_architecture.test_the_core_imports_no_gateway_module()
 
 

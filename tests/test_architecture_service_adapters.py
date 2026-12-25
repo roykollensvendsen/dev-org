@@ -29,10 +29,6 @@ ADAPTER_LAYERS = ("dev_org.agents", "dev_org.gateway")
 ALLOWED: tuple[str, ...] = (
     "dev_org.agents.session_history",
     "dev_org.agents.session_store",
-    "dev_org.gateway.clock",
-    "dev_org.gateway.dependency_reads",
-    "dev_org.gateway.github",
-    "dev_org.gateway.service",
 )
 
 
