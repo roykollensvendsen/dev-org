@@ -59,7 +59,7 @@ from dev_org.core.delivery_door import (
 )
 from dev_org.core.flow_door import rate as flow_rate
 from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
-from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
+from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
@@ -305,6 +305,8 @@ def work(args: argparse.Namespace) -> int:
     hub = upgrade.HubWatch.for_loop(args, lanes.in_flight.count, on_event)
     loop, merge_timer = _build_loop(args, fetch, lanes, hub, on_event)
     wire_steps(loop, args.repo)
+    # A machine short of memory or busy holds the lane and writes loop.lane_held (issue #4114).
+    loop.machine_full = machine_full_check(loop_limits)
     repeat_wiring.guard_loop(loop, repeats)
     if not getattr(args, "loop", False):
         return _run_single_look(loop, fetch)

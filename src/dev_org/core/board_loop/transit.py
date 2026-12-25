@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedStep
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
-from dev_org.core.limits import grooms_for
+from dev_org.core.limits import grooms_for, lane_refusal
 from dev_org.core.loop_cycle import guarded_cycle
 from dev_org.core.review_retry import ReviewRetry, reopened
 
 if TYPE_CHECKING:
     import threading
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.board import BoardIssue
     from dev_org.core.limits import Places
@@ -57,6 +57,7 @@ class TransitSteps:
     _clock: Callable[[], float]
     _last_merge: float | None
     split_bound_s: float = SPLIT_BOUND_S  # how long the split proposal may run (issue #3174)
+    machine_full: Callable[[], dict[str, object] | None] | None = None  # no start while full (issue #4114)
 
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
@@ -259,6 +260,31 @@ class TransitSteps:
             return
         seconds = round(self._clock() - round_start, 3)
         self._emit("loop.first_pick", {"seconds": seconds, "started": started})
+
+    def _lane_refused(self, places: Places | None, named: Mapping[str, object]) -> bool:
+        """Whether the chosen issue may not start: no free lane, or the machine is full.
+
+        A refusal writes ``loop.skipped`` or ``loop.no_place``, a full machine
+        ``loop.lane_held`` (issue #4114).
+        """
+        refusal = lane_refusal(places, named, running=len(self._threads), running_at_once=self.max_concurrent)
+        if refusal is not None:
+            self._emit(*refusal)
+            return True
+        return self._machine_holds_lane(named)
+
+    def _machine_holds_lane(self, named: Mapping[str, object]) -> bool:
+        """Whether the machine is too short of memory or too busy to start a delivery.
+
+        The caller wires ``machine_full``; while it gives a payload the look
+        starts nothing and writes ``loop.lane_held`` with the reason and both
+        numbers, and the next look reads the machine again (issue #4114).
+        """
+        held = None if self.machine_full is None else self.machine_full()
+        if held is None:
+            return False
+        self._emit("loop.lane_held", {**named, **held})
+        return True
 
 
 __all__ = ["TransitSteps"]
