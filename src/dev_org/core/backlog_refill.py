@@ -82,6 +82,8 @@ class RefillPlan:
     from_hotspots: tuple[str, ...] = ()
     #: Each source asked, in order, as ``(name, drafted, why none)`` (issue #3497).
     sources: tuple[tuple[str, int, str], ...] = ()
+    #: The requirement numbers the epics named that the specification does not hold (issue #4310).
+    spec_missing: tuple[str, ...] = ()
 
 
 def source_note(name: str, plan: RefillPlan, offered: int) -> tuple[str, int, str]:
@@ -360,7 +362,7 @@ def refill(
     names the slices the source dropped because main already holds their
     target (issue #1531).
     """
-    if not plan.chosen and not plan.passed_over and not already_done and not plan.redrafted:
+    if not _reportable(plan, already_done):
         return []
     filed = [file_issue(candidate) for candidate in plan.chosen]
     emit(
@@ -377,9 +379,26 @@ def refill(
             "redrafted": [{"epic": c.epic, "title": c.title, "fault": fault} for c, fault in plan.redrafted],
             "from_hotspots": list(plan.from_hotspots),
             "sources": _sources(plan),
+            "spec_missing": list(plan.spec_missing),
         },
     )
     return filed
+
+
+def _reportable(plan: RefillPlan, already_done: Sequence[Candidate]) -> bool:
+    """Whether the refill's event has anything to say (issue #4310).
+
+    A missing requirement number is reported even when nothing was filed, so
+    the operator and the trace see that an epic names a number the
+    specification does not hold.
+    """
+    return bool(
+        plan.chosen
+        or plan.passed_over
+        or already_done
+        or plan.redrafted
+        or plan.spec_missing
+    )
 
 
 def _sources(plan: RefillPlan) -> list[dict[str, object]]:

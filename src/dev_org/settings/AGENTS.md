@@ -33,6 +33,9 @@ stops every delivery, as a missing model once did for hours.
   falls back to the checkout's own HEAD, then `unknown-unpinned`.
 - **The scratch folder**: `scratch_dir` gives `[project] scratch_dir`, or the
   state folder's `work/scratch`, never `/tmp`.
+- **The refill's documents**: `refill_paths` gives `[project] module_map` and
+  `[project] spec`, or the defaults `docs/design/module-map.md` and
+  `spec/README.md` (issue #4310).
 
 ## Rules for a change
 

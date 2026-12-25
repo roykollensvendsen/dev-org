@@ -192,6 +192,26 @@ def test_scratch_dir_defaults_under_the_state_when_not_named(monkeypatch: pytest
     assert settings.scratch_dir() == forms.scratch_dir()
 
 
+def test_refill_paths_default_to_the_design_note_and_the_spec(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #4310: without settings the refill reads today's two documents."""
+    monkeypatch.setattr(settings, "project_settings", dict)
+    module_map, spec = settings.refill_paths()
+    assert module_map == pathlib.Path("docs/design/module-map.md")
+    assert spec == pathlib.Path("spec/README.md")
+
+
+def test_refill_paths_read_the_project_settings_when_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #4310: a project names its own module map and specification."""
+    monkeypatch.setattr(
+        settings,
+        "project_settings",
+        lambda: {"module_map": "docs/my-map.md", "spec": "spec/tool.md"},
+    )
+    module_map, spec = settings.refill_paths()
+    assert module_map == pathlib.Path("docs/my-map.md")
+    assert spec == pathlib.Path("spec/tool.md")
+
+
 def test_the_loop_pause_reason_uses_the_work_folder(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:

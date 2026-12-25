@@ -214,6 +214,30 @@ def scratch_dir() -> pathlib.Path:
     return forms.scratch_dir()
 
 
+def refill_paths() -> tuple[pathlib.Path, pathlib.Path]:
+    """The module map and specification paths the idle lane's refill reads (issue #4310).
+
+    ``[project] module_map`` and ``[project] spec`` name the two documents,
+    relative to the checkout. Without them the refill keeps today's two
+    places: the design note at ``docs/design/module-map.md`` and the
+    specification at ``spec/README.md``. A project that starts from an idea
+    (docs/design/project-start.md) sets both, so the drafts rest on its own
+    module map and on the requirements its epics name.
+    """
+    project = project_settings()
+    module_map = _named_path(project, "module_map") or pathlib.Path("docs/design/module-map.md")
+    spec = _named_path(project, "spec") or pathlib.Path("spec/README.md")
+    return module_map, spec
+
+
+def _named_path(table: dict[str, object], key: str) -> pathlib.Path | None:
+    """One ``[project]`` path setting, or None when it is missing or not a path."""
+    raw = table.get(key)
+    if isinstance(raw, str) and raw.strip():
+        return pathlib.Path(raw.strip())
+    return None
+
+
 def engine_model() -> str | None:
     """The model the project settings name, or None (DEL-R41).
 
