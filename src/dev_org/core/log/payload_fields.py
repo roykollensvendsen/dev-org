@@ -58,6 +58,8 @@ STRING_FIELDS = frozenset(
         "created_by",
         "source",
         "asked_event",
+        "decision",
+        "decided_by",
     }
 )
 
