@@ -17,6 +17,9 @@ from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
 from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
 from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
+from dev_org.core.flow.relief_hold import EVENTS as RELIEF_HOLD_EVENTS
+from dev_org.core.flow.relief_hold import HOLD_LABEL as RELIEF_HOLD_LABEL
+from dev_org.core.flow.relief_hold import ReliefHold
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
 from dev_org.core.flow.same_test_hold import HoldSameTest
@@ -97,6 +100,31 @@ def ready_blocker_watch(
         # A blocker under a decision the owner has not accepted is left alone (issue #3943).
         decisions=lambda: read_statuses(Path.cwd() / "decisions"),
     )
+
+
+class ReliefHoldBoard(Protocol):
+    """The board surface holding a top blocker needs: one comment and one label (epic #3611)."""
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+
+def relief_hold_watch(
+    trace: Path, board: Callable[[], ReliefHoldBoard], emit: Callable[[str, dict[str, object]], None]
+) -> ReliefHold:
+    """The flow watch's hold of an idle spell's top blocker that keeps failing the same way (epic #3611)."""
+
+    def hold(external_id: str, comment: str) -> None:
+        opened = board()
+        opened.add_issue_comment(external_id, comment)
+        opened.add_issue_label(external_id, RELIEF_HOLD_LABEL)
+
+    return ReliefHold(read=lambda: read_flow_records(trace, RELIEF_HOLD_EVENTS), hold=hold, emit=emit)
 
 
 class SameTestBoard(Protocol):
@@ -187,6 +215,7 @@ def silent_rule_watch(
 
 __all__ = [
     "ready_blocker_watch",
+    "relief_hold_watch",
     "rework_relief",
     "same_test_hold_watch",
     "silent_rule_watch",

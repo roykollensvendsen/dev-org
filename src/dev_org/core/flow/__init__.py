@@ -7,7 +7,8 @@ falling-rate watch in :mod:`.rate`, the per-hour count in
 :mod:`.diagnosis`, its merge side read back per pull request in
 :mod:`.merge_side` (issue #2418), which side a finding blames in
 :mod:`.merge_side_findings` (issue #4131), the lesson issues it files in :mod:`.response`,
-and the one item an idle spell waits on most in :mod:`.top_blocker` (issue #3695).
+and the one item an idle spell waits on most in :mod:`.top_blocker` (issue #3695),
+and the hold of a top blocker that keeps failing the same way in :mod:`.relief_hold` (epic #3611).
 The event-log names stay importable from ``dev_org.core.flow`` as before.
 """
 

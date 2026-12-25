@@ -71,6 +71,7 @@ from dev_org.loop_wiring import stall_facts as loop_stall_facts
 from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
     ready_blocker_watch,
+    relief_hold_watch,
     rework_relief,
     same_test_hold_watch,
     silent_rule_watch,
@@ -452,6 +453,8 @@ def _blockage_check(
         )
         # The stopped issues are counted, with a lesson when they keep growing (issue #4109).
         check = flow_rate.watched(check, stopped_count_watch(fetch, lambda: _groom_board(repo), on_event))
+        # An idle spell's top blocker that keeps failing the same way is held (epic #3611).
+        check = flow_rate.watched(check, relief_hold_watch(trace, lambda: _groom_board(repo), on_event))
     # A quality history behind main's merges is named with its fix (issue #3748).
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
     # An issue whose last three attempts failed one test is held for a person (issue #3794).

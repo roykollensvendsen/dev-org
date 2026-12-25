@@ -1,5 +1,4 @@
 # The merge-rate measure and its diagnosis
-
 Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
@@ -40,6 +39,7 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 - `stale_quality.py`: names a quality history two hours and a merge behind main (issue #3748).
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
 - `ready_top_blocker.py`: labels an idle spell's top blocker `ready` when it is a clean slice (issue #3889).
+- `relief_hold.py`: holds an idle spell's top blocker that keeps failing the same way, so grooming moves on (epic #3611).
 - `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
 ## The order a falling rate passes through
