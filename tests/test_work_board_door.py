@@ -16,8 +16,8 @@ from dev_org.loop_wiring import merge_gateway
 WORK = Path(dev_org.__file__).parent / "commands" / "work.py"
 NOTE = Path(__file__).resolve().parents[1] / "docs" / "design" / "shortcut-imports.md"
 
-#: The four places, each with the door function it now asks.
-DOOR_CALLS = {"merge_gateway.board_adapter": 3, "merge_gateway.merge_adapter": 1}
+#: The five places, each with the door function it now asks (the main mend is the fifth, issue #4176).
+DOOR_CALLS = {"merge_gateway.board_adapter": 4, "merge_gateway.merge_adapter": 1}
 
 
 def _door_calls(tree: ast.Module) -> list[str]:
@@ -28,7 +28,7 @@ def _door_calls(tree: ast.Module) -> list[str]:
 
 
 def test_the_work_command_builds_no_github_adapter() -> None:
-    """AC1: the adapter is never imported or named; all four places ask the door."""
+    """AC1: the adapter is never imported or named; all five places ask the door."""
     text = WORK.read_text(encoding="utf-8")
     assert "GitHubAdapter" not in text
     calls = _door_calls(ast.parse(text))
