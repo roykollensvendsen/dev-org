@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from dev_org import cli, settings
 from dev_org.core.board import BoardIssue
-from dev_org.core.repeated_issue import Repeat, repeats, same_title
+from dev_org.core.log import LOG_DIR_ENV
+from dev_org.core.repeated_issue import Repeat, close_repeats, repeats, same_title
+from dev_org.loop_wiring.merge_pass import loop_event_sink
+from dev_org.service import read_trace_records
 
 #: The four "Needs you" issues of 25 December 2026, with their own epic lines.
 NEEDS_YOU = [
@@ -46,3 +50,20 @@ def test_the_same_title_under_another_epic_is_no_repeat() -> None:
 
 def test_two_different_reliefs_of_the_flow_watch_are_no_repeat() -> None:
     assert not same_title(*RELIEFS)
+
+
+def test_the_loop_trace_keeps_a_closed_repeat_with_both_numbers(tmp_path, monkeypatch) -> None:
+    """The loop's own trace sink writes ``groom.repeat_closed``, though the log catalogue lacks it."""
+    monkeypatch.setenv(LOG_DIR_ENV, str(tmp_path / "log"))
+    monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)  # the loop sink reads the settings folder
+
+    class Board:
+        def close_as_not_planned(self, external_id: str, comment: str) -> None:
+            pass
+
+    close_repeats([NEEDS_YOU[0], NEEDS_YOU[3]], Board(), loop_event_sink())
+    records = read_trace_records(tmp_path / "follow.jsonl")
+    assert [(r["event_type"], r["payload"]) for r in records] == [
+        ("groom.repeat_closed", {"external_id": "4001", "kept": "3642"})
+    ]
