@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 9a0712546 on 2026-12-25.
+Made from commit 507919c36 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -236,7 +236,7 @@ flowchart BT
   n_service_look_wiring -->|1| n_service_loop_control
   n_service_loop_control -.->|4| n_core_core
   n_service_loop_control -.->|3| n_gateway_gateway
-  n_service_loop_control -->|5| n_machines_runtime
+  n_service_loop_control -->|6| n_machines_runtime
   n_service_loop_control -->|1| n_service_board_wiring
   n_service_loop_control -->|1| n_service_cli_errors
   n_service_loop_control -.->|1| n_service_delivery_work_wiring
@@ -270,7 +270,7 @@ flowchart BT
   n_service_scenario_wiring -->|1| n_service_follow
   n_service_scenario_wiring -->|1| n_service_gh_auth
   n_service_scenario_wiring -->|1| n_service_settings
-  n_service_service -.->|27| n_core_core
+  n_service_service -.->|28| n_core_core
   n_service_service -->|7| n_core_common_core
   n_service_service -.->|2| n_service_attempts
   n_service_service -->|1| n_service_board_wiring
@@ -280,7 +280,7 @@ flowchart BT
   n_service_service -.->|3| n_service_loop_wiring
   n_service_service -->|3| n_service_settings
   n_service_service -->|2| n_service_sinks
-  n_service_service -->|5| n_state_state
+  n_service_service -->|6| n_state_state
   n_service_service -->|1| n_support_identity
   n_service_service -->|2| n_support_knowledge
   n_service_service -->|4| n_support_profile
