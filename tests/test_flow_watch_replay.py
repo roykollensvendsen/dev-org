@@ -1,0 +1,249 @@
+"""Replay the three stalls of epic #3611 through every relief the board loop runs (issue #4062).
+
+A supervisor found these stalls by hand on 21 to 24 December: issue #3534 (a
+split proposal that failed again and again), issue #3541 (rework skipped on
+sent-back PRs) and issue #3606 (ready issues waiting on an issue never
+labelled ready). Their trimmed trace excerpts are kept under
+``tests/fixtures/flow_replay/``. Each is replayed minute by minute on a fake
+clock through the idle watch, the split hold, the hold lift, the ready relief,
+the rework relief and the idle lesson together, so a later change to any one
+rule that lets a stall come back turns this test red.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from dev_org.core.board import BoardIssue
+from dev_org.core.flow.idle_lesson import GRACE, IdleLesson
+from dev_org.core.flow.idle_relief import ReworkRelief
+from dev_org.core.flow.ready_top_blocker import no_relief_reason
+from dev_org.core.flow.top_blocker import top_blocker
+from dev_org.core.labels import NEEDS_SPLIT_LABEL
+from dev_org.core.stall.idle import IdleWatch
+from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch
+from dev_org.loop_wiring.groom_split import split_hold_watch
+
+FIXTURES = Path(__file__).parent / "fixtures" / "flow_replay"
+LIMIT = timedelta(minutes=15)
+#: A personal path or a token that must never be kept in a fixture.
+_PRIVATE = re.compile(r"/home/|/Users/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer ")
+SLICE = (
+    "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
+    "## Expected files\n\n- src/dev_org/core/flow/top_blocker.py\n\n## Depends on\n\n- nothing\n"
+)
+SPLIT = frozenset({"ready", "type:delivery", NEEDS_SPLIT_LABEL, "prio:2"})
+UNREADY_SPLIT = SPLIT - {"ready"}
+#: Each stall's board as (issue, labels, open PR), and the blocking items its reliefs must name.
+STALLS: dict[str, tuple[list[tuple[str, frozenset[str], bool]], list[str]]] = {
+    "3534": (
+        [("863", UNREADY_SPLIT, False)] + [(key, SPLIT, False) for key in ("2198", "3181", "3361", "3437")],
+        ["863"],
+    ),
+    "3541": ([("3303", SPLIT, True), ("3181", SPLIT, True)], ["3345", "3358"]),
+    "3606": (
+        [("3325", frozenset(), False)]
+        + [
+            (key, frozenset({"ready"}), False)
+            for key in ("3454", "3471", "3472", "3489", "3490", "3491", "3492")
+        ],
+        ["3325"],
+    ),
+}
+
+
+def records(issue: str) -> list[dict[str, object]]:
+    """The kept trace excerpt of one stall, in its order."""
+    lines = (FIXTURES / f"stall_{issue}.jsonl").read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def _at(record: dict[str, object]) -> datetime:
+    return datetime.fromisoformat(str(record["occurred_at"]))
+
+
+class Board:
+    """A board double holding one stall's issues, changed only by the reliefs."""
+
+    def __init__(self, issue: str) -> None:
+        self.issues = {
+            key: BoardIssue(
+                external_id=key,
+                title=f"issue {key}",
+                labels=labels,
+                body=SLICE,
+                has_open_pr=pr,
+                ready_by_operator=pr,
+            )
+            for key, labels, pr in STALLS[issue][0]
+        }
+
+    def listed(self) -> list[BoardIssue]:
+        return list(self.issues.values())
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        old = self.issues[external_id]
+        self.issues[external_id] = replace(old, labels=old.labels | {label})
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        old = self.issues[external_id]
+        self.issues[external_id] = replace(old, labels=old.labels - {label})
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id, body
+
+
+class LessonBoard:
+    """A board that only remembers the lesson issues filed and the comments written on them."""
+
+    def __init__(self) -> None:
+        self.filed: list[str] = []
+        self.commented: list[str] = []
+
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        del label
+        return []
+
+    def fetch_changes(self) -> list[dict[str, object]]:
+        return []
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        del body, labels, milestone
+        self.filed.append(title)
+        return str(len(self.filed))
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del body
+        self.commented.append(external_id)
+
+
+@dataclass
+class _Retry:
+    """The loop's sent-back step: each released rework withheld until its pull request is pushed."""
+
+    withheld: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Replay:
+    """One stall on a fake clock, through the idle watch, every relief the loop runs, and the lesson."""
+
+    issue: str
+    trace: Path
+    events: list[tuple[datetime, str, dict[str, object]]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.records = records(self.issue)
+        # The spell begins at the first skip; a send-back before it is already on the trace.
+        self.start = min(_at(r) for r in self.records if r["event_type"] == "loop.skipped")
+        self.now, self.fed = self.start, 0
+        self.skips: dict[str, dict[str, object]] = {}
+        self.board, self.lessons, self.retry = Board(self.issue), LessonBoard(), _Retry()
+        self.lesson = IdleLesson(board=self.lessons)
+        self.trace.write_text("", encoding="utf-8")
+        self.idle = IdleWatch(
+            top_blocker=top_blocker, no_relief=lambda top: no_relief_reason(top, self.board.listed())
+        )
+        self.rework = ReworkRelief(clock=lambda: self.now)
+        listed, board = self.board.listed, lambda: self.board
+        self.watches = (
+            split_hold_watch(self.trace, listed, board, self.emit),
+            split_lift_watch(self.trace, listed, board, self.emit),
+            ready_blocker_watch(self.trace, listed, board, self.emit),
+        )
+
+    def emit(self, kind: str, payload: dict[str, object]) -> None:
+        """Record one event on the trace, and pass it to the idle watch and the lesson, as the loop does."""
+        self.events.append((self.now, kind, payload))
+        self._append({"event_type": kind, "occurred_at": self.now.isoformat(), "payload": payload})
+        self.lesson.on_event(kind, payload, self.now)
+        for follow, more in self.idle.note(kind, payload):
+            self.emit(follow, more)
+
+    def _append(self, record: dict[str, object]) -> None:
+        with self.trace.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(record) + "\n")
+
+    def _feed(self, record: dict[str, object]) -> None:
+        """Hand one kept record on as the loop wrote it, remembering each skip and send-back."""
+        payload = dict(record["payload"])  # type: ignore[call-overload]
+        kind = str(record["event_type"])
+        if kind == "loop.skipped":
+            self.skips[str(payload["external_id"])] = payload
+        if kind == "loop.retry_after_review":
+            why = f"PR #{payload['pr']}'s review was already sent back; it awaits a push"
+            self.retry.withheld[str(payload["external_id"])] = why
+        self._append(record)
+        for follow, more in self.idle.note(kind, payload):
+            self.emit(follow, more)
+
+    def _ready(self) -> set[str]:
+        return {key for key in self.skips if "ready" in self.board.issues[key].labels}
+
+    def minute(self, minute: int) -> None:
+        """One pick pass and one round of every relief, ``minute`` minutes into the spell."""
+        self.now = self.start + timedelta(minutes=minute)
+        due = [r for r in self.records[self.fed :] if _at(r) <= self.now]
+        for record in due:
+            self._feed(record)
+        self.fed += len(due)
+        for payload in self.skips.values():  # each pass skips the same issues again
+            self.idle.note("loop.skipped", payload)
+        for kind, payload in self.idle.pass_ended(minute * 60.0, free_lanes=2, ready=self._ready()):
+            self.emit(kind, payload)
+        for watch in self.watches:
+            watch.step()
+        self.rework(self.board.listed(), self.retry, self.emit)
+
+    def run(self) -> Replay:
+        """Replay the whole limit, then let the loop run on past the lesson's grace."""
+        for minute in range(int(LIMIT.total_seconds() // 60) + 1):
+            self.minute(minute)
+        self.lesson.on_event("", {}, self.now + GRACE)
+        return self
+
+    def relieved(self) -> list[tuple[datetime, dict[str, object]]]:
+        return [(at, payload) for at, kind, payload in self.events if kind == "flow.relieved"]
+
+
+def _names(payload: dict[str, object]) -> set[str]:
+    """The blocking items one relief names, bare of their ``#``."""
+    named = {str(payload.get("item", "")).lstrip("#"), str(payload.get("pr", ""))}
+    return named - {""}
+
+
+@pytest.mark.parametrize("issue", sorted(STALLS))
+def test_each_kept_excerpt_is_private_free(issue: str) -> None:
+    """Acceptance 1: each excerpt holds no token or personal path and stays within the limit."""
+    text = (FIXTURES / f"stall_{issue}.jsonl").read_text(encoding="utf-8")
+    assert _PRIVATE.search(text) is None
+    kept = records(issue)
+    assert all(set(r) == {"event_type", "occurred_at", "payload"} for r in kept)
+    assert max(map(_at, kept)) - min(map(_at, kept)) <= LIMIT + timedelta(minutes=1)
+
+
+@pytest.mark.parametrize("issue", sorted(STALLS))
+def test_each_replayed_stall_is_relieved_within_15_minutes(issue: str, tmp_path: Path) -> None:
+    """Acceptance 2: one ``flow.relieved`` names each blocking item within 15 minutes of the spell."""
+    replay = Replay(issue, tmp_path / "trace.jsonl").run()
+    reliefs = replay.relieved()
+    assert reliefs
+    for item in STALLS[issue][1]:
+        naming = [at for at, payload in reliefs if item in _names(payload)]
+        assert len(naming) == 1, (item, reliefs)
+        assert naming[0] - replay.start <= LIMIT
+
+
+@pytest.mark.parametrize("issue", sorted(STALLS))
+def test_a_replayed_stall_files_no_lesson_once_relieved(issue: str, tmp_path: Path) -> None:
+    """Acceptance 3: a rule explains each stall, so the lesson files and comments on nothing."""
+    replay = Replay(issue, tmp_path / "trace.jsonl").run()
+    assert replay.relieved()
+    assert replay.lessons.filed == []
+    assert replay.lessons.commented == []
