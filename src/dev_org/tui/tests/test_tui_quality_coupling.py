@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from rich.console import Console
 from textual.widgets import DataTable
 
-from dev_org.tui.quality import coupling, coverage, hotspots, jobs
+from dev_org.core.quality.profile import CLEAN
+from dev_org.tui.quality import coupling, coupling_trend, coverage, hotspots, jobs
 from dev_org.tui.quality.screen import LAYERS, Explain, QualityTab
 from dev_org.tui.tests import number_columns
 from dev_org.tui.tests.test_tui_quality_jobs import _open
@@ -120,3 +122,55 @@ def test_numbers_line_up_in_the_other_quality_views() -> None:
     assert {view: wrong for view, (wrong, _) in found.items()} == {view: [] for view in views}
     assert found[hotspots.VIEW][1]  # a coloured and a plain value share a column
     assert found["Modules"][1]
+
+
+def _coupled(day: str, cost: float | None, modules: int) -> dict[str, Any]:
+    system: dict[str, Any] = {"modules": modules, "propagation_cost": cost}
+    return {"measured_at": f"{day}T12:00:00+00:00", "commit": day, "system": system}
+
+
+def test_the_coupling_trend_shows_the_propagation_cost_on_its_own_scale() -> None:
+    """The propagation cost the grade rests on: its own chart, its grade and its table row."""
+    history = [
+        _coupled("2026-12-01", 10.6, 90),
+        _coupled("2026-12-02", 9.8, 100),
+        _coupled("2026-12-03", 9.2, 110),
+        _coupled("2026-12-04", 8.8, 120),
+    ]
+    points = coupling_trend.days(history)
+    chart = coupling_trend.cost_chart(points, 80, 9)
+    # The propagation cost sits on its own chart, with the counts nowhere near it.
+    assert "Propagation cost, last 4 days on main" in chart.plain
+    assert "propagation cost" in chart.plain
+    # The grade line reads the limits from the quality profile: 8.8 is D, 0.8 below C's 8.
+    assert CLEAN.cuts["propagation"] == coupling_trend.PROP_CUTS
+    assert coupling_trend.grade_line(points).plain == " 8.8 %, grade D, 0.8 to C"
+    # The table row gives the value now, the move and the value on the first day, a percent with one decimal.
+    console = Console(width=80, record=True)
+    console.print(coupling_trend.table(points))
+    rows = console.export_text().splitlines()
+    assert any("propagation cost" in row and "8.8%" in row and "10.6%" in row for row in rows)
+
+
+def test_a_day_that_did_not_measure_the_propagation_cost_leaves_a_gap() -> None:
+    """A day without a value is a gap, never a 0: the chart draws no point there."""
+    history = [
+        _coupled("2026-12-01", 10.0, 90),
+        _coupled("2026-12-02", None, 100),
+        _coupled("2026-12-03", 9.5, 110),
+    ]
+    points = coupling_trend.days(history)
+    # The missing day reads None, not 0.
+    assert [p["propagation_cost"] for p in points] == [10.0, None, 9.5]
+    chart = coupling_trend.cost_chart(points, 60, 9)
+    assert "Propagation cost, last 3 days on main" in chart.plain
+    assert "not measured yet" not in chart.plain  # some days did measure it
+
+
+def test_the_grade_line_names_the_next_better_grade_or_the_best() -> None:
+    """A's are best; every other grade names the next better one and how far away it is."""
+    assert coupling_trend.grade_line(coupling_trend.days([_coupled("2026-12-01", 2.5, 90)])).plain == (
+        " 2.5 %, grade A (best)"
+    )
+    points = coupling_trend.days([_coupled("2026-12-01", 13.0, 90)])
+    assert coupling_trend.grade_line(points).plain == " 13.0 %, grade E, 1.0 to D"

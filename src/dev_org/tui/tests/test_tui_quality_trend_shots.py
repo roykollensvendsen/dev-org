@@ -5,23 +5,21 @@ saves the pictures in a temporary folder; ``DEVORG_UPDATE_SHOTS=1`` writes the
 committed ones under ``docs/design/tui-demo/shots/quality/``, named in
 ``coverage-trend.md`` with every difference.
 
-The Coupling trend is held to the draft approved on 22 December,
-``quality_draft.py``: both sides draw ``quality-draft.json``, and the text of
-the chart, the table and the line under it must read the same.
+The Coupling trend, built on the draft approved on 22 December,
+``quality_draft.py``, adds the propagation cost the coupling grade rests on
+(epic #1608): its own chart, its grade line and a table row. Both sides draw
+``quality-draft.json``, so the pictures read the same numbers.
 """
 
 from __future__ import annotations
 
 import asyncio
-import functools
 import html
-import importlib.util
 import json
 import pathlib
 import re
-import sys
 import tempfile
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from textual.widgets import TabbedContent
 
@@ -39,11 +37,6 @@ from dev_org.tui.tests.test_quality_matches_demo import (
 )
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
-
-if TYPE_CHECKING:
-    from types import ModuleType
-
-    import pytest
 
 #: The demo's key for each view, and the real tab's name for it.
 VIEWS = {"coverage": "Coverage", "trend": "Ratchet & trend"}
@@ -106,19 +99,12 @@ def test_the_coverage_and_trend_views_are_pictured_beside_the_demo() -> None:
         assert real.startswith("<svg")
 
 
-@functools.cache
-def _load_draft() -> ModuleType:
-    """The draft approved on 22 December, loaded without leaving its data path or folder behind."""
-    spec = importlib.util.spec_from_file_location("quality_draft_reference", DEMO_DIR / "quality_draft.py")
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+#: The propagation cost the coupling grade rests on, per day, trending down (epic #1608).
+COSTS = (10.6, 10.2, 9.9, 9.6, 9.3, 9.1, 9.0, 8.8)
 
 
 def _drafted() -> dict[str, Any]:
-    """The draft's numbers as the document the tab reads: its day counts as the history keeps them."""
+    """The draft's numbers as the document the tab reads: its day counts and propagation cost."""
     draft: dict[str, Any] = json.loads((DEMO_DIR / "quality-draft.json").read_text())
     history = [
         {
@@ -131,30 +117,20 @@ def _drafted() -> dict[str, Any]:
                 "upward_imports": day["upward"],
                 "modules_in_cycles": day["cycles"],
                 "modules": day["modules"],
+                "propagation_cost": cost,
             },
         }
-        for day in draft["coupling_history"]
+        for day, cost in zip(draft["coupling_history"], COSTS, strict=True)
     ]
     history[-1]["system"]["whole_store"] = draft["wide_store_now"]
     return {**draft, "history": history}
 
 
-async def _draft_view() -> tuple[str, list[str]]:
-    draft = _load_draft()
-    app = draft.Draft()
-    async with app.run_test(size=SIZE) as pilot:
-        app.speed = 0
-        await pilot.pause()
-        app.action_view([key for key, _ in draft.qd.VIEWS].index("ctrend"))
-        svg = await _shoot(app, pilot, "ctrend")
-        return svg, _region_text(svg, app.query_one(draft.qd.Quality).region)
-
-
-def _view_text(rows: list[str]) -> list[str]:
-    """The view alone, from the chart's title to the files that take the whole store, spaces left out."""
-    first = next(i for i, row in enumerate(rows) if "Coupling, last" in row)
+def _view_text(rows: list[str]) -> str:
+    """The view alone, from the propagation chart's title to the files that take the whole store."""
+    first = next(i for i, row in enumerate(rows) if "Propagation cost, last" in row)
     last = next(i for i, row in enumerate(rows) if "Still taking the whole store" in row)
-    return ["".join(row.split()) for row in rows[first : last + 1]]
+    return "".join(rows[first : last + 1])
 
 
 def _line_colours(svg: str) -> list[str]:
@@ -201,18 +177,17 @@ def test_the_coupling_chart_holds_no_stray_marks() -> None:
     assert _strays(built) == []
 
 
-def test_the_coupling_trend_reads_the_same_as_the_approved_draft(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEVORG_QUALITY_JSON", str(DEMO_DIR / "quality-draft.json"))
-    monkeypatch.setattr(sys, "path", [*sys.path])
+def test_the_coupling_trend_shows_the_propagation_cost_beside_the_counts() -> None:
+    """The propagation cost the grade rests on: its own chart, its grade line and its table row."""
     folder = _folder()
-    svg, draft = asyncio.run(_draft_view())
     built, shown, real = asyncio.run(_real(coupling_trend.VIEW, _drafted(), TALLER))
-    (folder / "demo-coupling-trend.svg").write_text(svg)
     (folder / "real-coupling-trend.svg").write_text(built)
     assert shown == coupling_trend.VIEW
-    # Each side has its own line of views and its own words on the bottleneck; the view between them is one.
-    assert _view_text(real) == _view_text(draft)
+    text = _view_text(real)
+    # The propagation cost is on its own chart, and the grade line reads the profile's limits.
+    assert "Propagation cost, last 8 days on main" in text
+    assert "8.8 %, grade D, 0.8 to C" in text
+    assert "8.8%" in text
+    assert any("propagation cost" in row for row in real)
     assert any("files taking the whole store" in row for row in real)
-    assert len(_line_colours(svg)) == len(coupling_trend.LINES)
-    assert _line_colours(built) == _line_colours(svg)
-    assert tuple(_load_draft().qd.VIEW_HELP["ctrend"]) == coupling_trend.HELP
+    assert any("Coupling, last 8 days on main" in row for row in real)

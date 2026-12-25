@@ -1,20 +1,30 @@
-"""The Quality tab's Coupling trend view: how coupled the code is, per day on main (issue #3095).
+"""The Quality tab's Coupling trend view: how coupled the code is, per day on main (issue #3095, epic #1608).
 
 Pure functions, no widget, drawn after the draft the owner approved on
 22 December, ``docs/design/tui-demo/quality_draft.py``: a chart with one
 column per day, over a small table that gives each count now, whether it moved
 since the day before, and its value on the first day. The last line names the
 files that still take the whole record store.
+
+The coupling grade rests on the propagation cost, the average share of all
+modules a change can reach (issue #4150). So above the counts the view draws
+the propagation cost per day on its own scale — the counts are so much larger
+that they would flatten it — and a line that marks the limit of the next
+better grade, read from the quality profile, and how far away it is.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
+from dev_org.core.quality.profile import CLEAN
 from dev_org.tui.quality.trend import NONE, TREND_DAYS, drawn, short, step
 
 VIEW = "Coupling trend"
@@ -28,6 +38,15 @@ ROWS = (
     ("modules in cycles", "modules_in_cycles"),
     ("modules", "modules"),
 )
+#: The propagation cost's field in a system row, the number the coupling grade rests on (issue #4150).
+COST = "propagation_cost"
+#: The propagation cost's table row, a percent with one decimal, not a count.
+COST_ROW = ("propagation cost", COST)
+#: The propagation cost's chart line: its label and the terminal's own colour (5 magenta).
+COST_LINE = "propagation cost"
+COST_COLOUR = 5
+#: The grade limits the propagation cost is graded against, read from the quality profile (epic #1608).
+PROP_CUTS = CLEAN.cuts["propagation"]
 #: The chart's lines: the measure and the terminal's own colour (12 bright blue, 6 cyan, 1 red, 2 green).
 #: The draft's code says yellow for the first, but its picture, which the owner approved, shows bright blue.
 LINES = (("whole_store", 12), ("sdp_clear", 6), ("zone_of_pain", 1), ("upward_imports", 2))
@@ -36,6 +55,8 @@ HELP = (
     ("now", "today's value on main"),
     ("last day", "↓ fell, ↑ rose, = unchanged since the day before"),
     ("first date", "the value on the first day the history covers"),
+    ("propagation cost", "the share of all modules a change can reach; the coupling grade rests on it"),
+    ("grade", "the limit of the next better grade, read from the quality profile, and how far away it is"),
     (
         "whole store",
         "files outside the record store and the entries that take its whole contract (epic #2917)",
@@ -43,10 +64,12 @@ HELP = (
 )
 #: What '?' says about the view.
 EXPLAIN = "\n".join(f"{name}: {meaning}" for name, meaning in HELP)
-#: The empty line under the chart, the table's header and its rows.
-TABLE_LINES = 2 + len(ROWS)
+#: The empty line under the chart, the table's header, its count rows and the propagation cost row.
+TABLE_LINES = 2 + len(ROWS) + 1
 #: The lowest chart that still reads as one.
 LEAST_CHART = 8
+#: The propagation cost's own chart is kept small; the counts take the room left.
+COST_CHART = 9
 
 
 def _count(value: list[str] | int | None) -> int | None:
@@ -55,13 +78,29 @@ def _count(value: list[str] | int | None) -> int | None:
 
 
 def days(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The last measure of each day, oldest first: the day and each row's count."""
+    """The last measure of each day, oldest first: the day, each row's count and the propagation cost."""
     by_day: dict[str, dict[str, Any]] = {}
     for rec in history:
-        day = str(rec.get("measured_at") or "")[:10]
-        system = rec.get("system") or {}
-        by_day[day] = {"day": day, **{key: _count(system.get(key)) for _, key in ROWS}}
+        day = str(rec.get("day") or rec.get("measured_at") or "")[:10]
+        system = rec.get("system") or rec
+        by_day[day] = {
+            "day": day,
+            **{key: _count(system.get(key)) for _, key in ROWS},
+            COST: system.get(COST),
+        }
     return [by_day[day] for day in sorted(by_day)]
+
+
+def cost_chart(points: list[dict[str, Any]], width: int, height: int) -> Text:
+    """The propagation cost per day, on its own scale so the counts do not flatten it."""
+    if not any(p[COST] is not None for p in points):
+        return Text(
+            " Propagation cost is not measured yet; the chart starts with the day it was.", style="dim"
+        )
+    labels = tuple(short(p["day"]) for p in points)
+    line = ((COST_LINE, COST_COLOUR, tuple(p[COST] for p in points)),)
+    title = f"Propagation cost, last {len(points)} days on main"
+    return drawn(title, labels, line, (width, height)).copy()
 
 
 def chart(points: list[dict[str, Any]], width: int, height: int) -> Text:
@@ -74,21 +113,50 @@ def chart(points: list[dict[str, Any]], width: int, height: int) -> Text:
     return drawn(title, tuple(short(p["day"]) for p in points), lines, (width, height)).copy()
 
 
+def _letter(value: float) -> str:
+    """The coupling letter of a propagation cost against the profile's cuts."""
+    for letter, cut in zip("ABCD", PROP_CUTS, strict=True):
+        if value <= cut:
+            return letter
+    return "E"
+
+
+def grade_line(points: list[dict[str, Any]]) -> Text:
+    """The propagation cost now, its grade, and the distance to the next better grade."""
+    last = next((p for p in reversed(points) if p[COST] is not None), None)
+    if last is None:
+        return Text(" Propagation cost is not measured yet.", style="dim")
+    value = last[COST]
+    letter = _letter(value)
+    if letter == "A":
+        return Text(f" {value:.1f} %, grade A (best)", style="green")
+    index = "ABCDE".index(letter)
+    nxt = "ABCDE"[index - 1]
+    limit = PROP_CUTS[index - 1]
+    away = round(value - limit, 1)
+    style = "bold red" if letter == "E" else "yellow" if letter in "CD" else ""
+    return Text(f" {value:.1f} %, grade {letter}, {away:.1f} to {nxt}", style=style)
+
+
 def _number(value: int | None) -> str:
     return NONE if value is None else f"{value:,}"
 
 
-def first_value(points: list[dict[str, Any]], key: str) -> str:
+def _percent(value: float | None) -> str:
+    return NONE if value is None else f"{value:.1f}%"
+
+
+def first_value(points: list[dict[str, Any]], key: str, show: Callable[[Any], str] = _number) -> str:
     """The value on the first day that measured ``key``; a later day than the column's is named."""
     found = next((p for p in points if p[key] is not None), None)
     if found is None:
         return NONE
     late = "" if found is points[0] else f" ({short(found['day'])})"
-    return _number(found[key]) + late
+    return show(found[key]) + late
 
 
 def table(points: list[dict[str, Any]]) -> Table | Text:
-    """Each count now, its move since the day before, and its value on the first day."""
+    """Each count now, its move since the day before, its value on the first day, and the propagation cost."""
     if len(points) < TREND_DAYS:
         return Text(" Only today's value is measured; there is no history yet.")
     prev, last = points[-2], points[-1]
@@ -99,6 +167,8 @@ def table(points: list[dict[str, Any]]) -> Table | Text:
     for label, key in ROWS:
         first = Text(first_value(points, key), style="dim")
         out.add_row(label, _number(last[key]), step(prev[key], last[key]), first)
+    first_cost = Text(first_value(points, COST, _percent), style="dim")
+    out.add_row(COST_ROW[0], _percent(last[COST]), step(prev[COST], last[COST]), first_cost)
     return out
 
 
@@ -112,14 +182,26 @@ def rest(history: list[dict[str, Any]]) -> Text:
 
 
 def body(doc: dict[str, Any], width: int, room: int) -> Group:
-    """The whole view in ``room`` lines: the chart takes what the table and the line under it leave.
+    """The whole view in ``room`` lines: the propagation cost, its grade, the counts chart and the table.
 
-    On a screen too low for both, the table stays and the chart goes: it holds the numbers.
+    On a screen too low for both charts, the counts go and the propagation
+    cost, the number the grade rests on, stays. Too low for that too, the
+    table stays: it holds the numbers.
     """
     history = doc.get("history") or []
     points, under = days(history), rest(history)
     under_lines = 1 + under.cell_len // width
-    height = room - TABLE_LINES - under_lines
-    if height < LEAST_CHART:
-        return Group(table(points), under)
-    return Group(chart(points, width, height), table(points), under)
+    grade = grade_line(points)
+    chart_room = room - TABLE_LINES - under_lines - 1
+    if chart_room < LEAST_CHART:
+        return Group(table(points), grade, under)
+    if chart_room < 2 * LEAST_CHART:
+        return Group(cost_chart(points, width, chart_room), grade, table(points), under)
+    cost_h = min(COST_CHART, chart_room - LEAST_CHART)
+    return Group(
+        cost_chart(points, width, cost_h),
+        grade,
+        chart(points, width, chart_room - cost_h),
+        table(points),
+        under,
+    )

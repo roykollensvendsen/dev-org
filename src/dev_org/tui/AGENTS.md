@@ -24,7 +24,7 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.cli_view` and `dev_org.cli_shell`, for widths, colour and output.
 - `dev_org.commands.status` and `.places`, only to read their `--json` documents.
 - `dev_org.commands.quality`, only `commit_of`, to keep its document per commit.
-- `dev_org.core.quality`: the kept documents and history, the hotspot orders, and whose code was measured; `project_store` and `dev_org.core.cargo_results`, for a Rust project's grades.
+- `dev_org.core.quality`: the kept documents and history, the hotspot orders, and whose code was measured; `project_store` and `dev_org.core.cargo_results`, for a Rust project's grades. `profile`, for the propagation-cost grade cuts the Coupling trend reads.
 - `dev_org.follow.module_work`: which issues work on each module, for Hotspots.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, for the loop's `running_at_once` lanes.

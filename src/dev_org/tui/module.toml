@@ -19,6 +19,7 @@ uses = [
     "dev_org.core.quality.groom",
     "dev_org.core.quality.history",
     "dev_org.core.quality.measure",
+    "dev_org.core.quality.profile",
     "dev_org.core.quality.project_store",
     "dev_org.core.quality.stability",
     "dev_org.follow.module_work",
