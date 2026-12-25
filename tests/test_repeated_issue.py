@@ -10,6 +10,7 @@ from dev_org.core.log import LOG_DIR_ENV
 from dev_org.core.repeated_issue import Repeat, close_repeats, repeats, same_title
 from dev_org.loop_wiring.merge_pass import loop_event_sink
 from dev_org.service import read_trace_records
+from dev_org.sinks.records import log_record_for
 
 #: The four "Needs you" issues of 25 December 2026, with their own epic lines.
 NEEDS_YOU = [
@@ -67,3 +68,16 @@ def test_the_loop_trace_keeps_a_closed_repeat_with_both_numbers(tmp_path, monkey
     assert [(r["event_type"], r["payload"]) for r in records] == [
         ("groom.repeat_closed", {"external_id": "4001", "kept": "3642"})
     ]
+
+
+def test_the_log_store_leaves_out_a_closed_repeat_without_failing() -> None:
+    """The ``dev-org log`` store has no catalogue entry for it yet, so it drops the record quietly."""
+    record = {
+        "event_type": "groom.repeat_closed",
+        "task_id": "t-GH-4001",
+        "title": "",
+        "source": "dev-org-loop",
+        "occurred_at": "2026-12-25T05:41:14+00:00",
+        "payload": {"external_id": "4001", "kept": "3642"},
+    }
+    assert log_record_for(record) is None
