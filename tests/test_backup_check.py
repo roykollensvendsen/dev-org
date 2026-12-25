@@ -17,9 +17,11 @@ from typing import TYPE_CHECKING
 import pytest
 from psycopg import conninfo
 
-from dev_org import cli_shell, settings
+from dev_org import cli, cli_shell, settings
 from dev_org.commands import backup as backup_command
+from dev_org.commands import doctor as doctor_module
 from dev_org.commands import durable_store
+from dev_org.commands import lessons as lessons_module
 from dev_org.commands.doctor import checks as doctor_checks
 from dev_org.state import backup_check, forms
 from dev_org.state.backup import count_copy_rows
@@ -202,3 +204,34 @@ def test_a_newest_dump_older_than_two_days_exits_with_an_error_and_shows_in_doct
     note = doctor_checks.backup_note()
     assert note is not None
     assert "older than two days" in note.found
+
+
+def _hold_doctor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hold every doctor seam but the backup note, so the command runs in a test."""
+    rows = [doctor_checks.Row(name=name, state="ok", found="fine") for name in doctor_checks.CHECK_NAMES]
+    monkeypatch.setattr(doctor_module, "_rows", lambda: rows)
+    monkeypatch.setattr(doctor_module, "_version", lambda: "1.0.0")
+    monkeypatch.setattr(doctor_module, "_loop_running", lambda: False)
+    monkeypatch.setattr(doctor_module, "_check_scratch_disk", lambda: None)
+    monkeypatch.setattr(doctor_module, "_kept_note", lambda: None)
+    monkeypatch.setattr(doctor_module, "_leftover_process_note", lambda: None)
+    monkeypatch.setattr(lessons_module, "doctor_note", lambda _repo, _run: None)
+    monkeypatch.setattr(
+        doctor_module,
+        "generation_report",
+        lambda: (["generation   none", "installed    none"], 0),
+    )
+
+
+def test_the_doctor_command_shows_a_stale_backup_note(
+    dumps: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Running the real doctor names a newest dump older than two days."""
+    _dump(dumps, timedelta(days=3))
+    _hold_doctor(monkeypatch)
+
+    assert cli.main(["doctor"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("  backup "))
+    block = " ".join(lines[start : start + 3]).split()
+    assert "older than two days" in " ".join(block)
