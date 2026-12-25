@@ -14,7 +14,7 @@ import argparse
 
 import pytest
 
-from dev_org import cli, cli_shell, service
+from dev_org import board_wiring, cli, cli_shell
 from dev_org.commands import issue_check
 from dev_org.completion import COMMAND_OPTIONS
 from dev_org.core.board import BoardIssue
@@ -148,7 +148,7 @@ class TestCheckIssue:
     """``issue-check <n>`` judges one open issue with the board's own facts."""
 
     def test_a_valid_issue_is_reported_as_following_the_grammar(self, monkeypatch, capsys) -> None:
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
         code = issue_check.issue_check(_args(issue="13"))
         out = capsys.readouterr().out
         assert code == 0
@@ -161,7 +161,7 @@ class TestCheckIssue:
             labels=frozenset({"type:delivery", "prio:2", "ready"}),
             body=_board_body().replace("## Depends on\n\n- nothing\n", ""),
         )
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [issue_13])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [issue_13])
         code = issue_check.issue_check(_args(issue="13"))
         out = capsys.readouterr().out
         assert code == 1
@@ -169,7 +169,7 @@ class TestCheckIssue:
         assert "no Depends on list" in out
 
     def test_an_unknown_issue_is_no_such_issue(self, monkeypatch) -> None:
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
         with pytest.raises(cli_shell.CliError) as refusal:
             issue_check.issue_check(_args(issue="99"))
         assert refusal.value.code == cli_shell.Code.NO_SUCH_ISSUE
@@ -186,7 +186,7 @@ class TestCheckAll:
             labels=frozenset({"type:delivery", "prio:1", "ready"}),
             body="## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n",
         )
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [broken])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [broken])
         code = issue_check.issue_check(_args(scan_all=True))
         out = capsys.readouterr().out
         assert code == 1
@@ -194,7 +194,7 @@ class TestCheckAll:
         assert "no Depends on list" in out
 
     def test_a_clean_board_exits_zero(self, monkeypatch, capsys) -> None:
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
         code = issue_check.issue_check(_args(scan_all=True))
         out = capsys.readouterr().out
         assert code == 0
@@ -207,7 +207,7 @@ class TestCheckAll:
             labels=frozenset({"type:delivery", "prio:1", "ready"}),
             body="## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n",
         )
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [broken])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [broken])
         code = issue_check.issue_check(_args(scan_all=True, json=True))
         assert code == 1
         assert '"external_id": "17"' in capsys.readouterr().out
@@ -227,7 +227,7 @@ class TestUsageAndRegistration:
         assert refusal.value.exit == cli_shell.Exit.USAGE
 
     def test_the_issue_number_is_typed_as_13_or_quoted_hash(self, monkeypatch) -> None:
-        monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
+        monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: [_valid_board_issue()])
         code = issue_check.issue_check(_args(issue="#13"))
         assert code == 0
 

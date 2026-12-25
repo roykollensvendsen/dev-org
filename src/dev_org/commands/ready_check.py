@@ -6,7 +6,7 @@ import json
 import shutil
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, hub_repo, service
+from dev_org import board_wiring, gh_auth, hub_repo
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable
 from dev_org.core import status_door
 from dev_org.core.slice_check_door import (
@@ -99,8 +99,8 @@ def _read_one_issue(repo: str, number: str) -> BoardIssue | None:
             closed=_closed_issue_states(repo, body, open_numbers=open_numbers),
         ),
         # The loop's board read counts the same experts the same way (issue #2525),
-        # reached through the core's board door with the reader the service chose.
-        expert_lines=status_door.expert_lines(service.expert_lines_reader(), repo, body),
+        # reached through the core's board door with the reader the board wiring chose.
+        expert_lines=status_door.expert_lines(board_wiring.expert_lines_reader(), repo, body),
     )
 
 
@@ -113,13 +113,13 @@ def _closed_issue_states(
     """The state of a body's ``## Depends on`` numbers off the open board.
 
     Matches the loop's one read: a closed issue or a pull request, resolved
-    by the same reader, which the service hands the core's board door. A
+    by the same reader, which the board wiring hands the core's board door. A
     number no read can show is left out, so ``dependency_states`` marks it
     ``unreadable`` and the issue waits for it as for an open one —
     never guessed done (issue #831, issue #1472).
     """
     depends_on = frozenset(str(number) for number in parse_issue(body).depends_on)
-    return status_door.closed_states(service.closed_states_reader(), repo, depends_on - open_numbers)
+    return status_door.closed_states(board_wiring.closed_states_reader(), repo, depends_on - open_numbers)
 
 
 #: The one-issue read, for another command that needs the same facts (``dev-org who``).
