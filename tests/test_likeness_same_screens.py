@@ -15,9 +15,11 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
+from dev_org.core import likeness_screens
 from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
 from dev_org.gateway.pr_shots import GitHubShotsMixin
-from dev_org.tui import shots
+from dev_org.tui import shots, shots_views
+from dev_org.tui.quality.screen import QualityTab
 from dev_org.tui.shots import screen_text
 
 if TYPE_CHECKING:
@@ -76,15 +78,15 @@ def test_a_tui_pr_that_draws_the_same_needs_no_likeness_wait(tmp_path: Path) -> 
     assert "needs@120" not in body
 
 
-def test_a_pr_that_changes_only_a_quality_view_waits_for_likeness(tmp_path: Path) -> None:
+def test_a_pr_that_changes_only_the_stats_tab_waits_for_likeness(tmp_path: Path) -> None:
     same = FakeGitHub({"needs@80": "Needs you\n  stalled", "needs@120": "Needs you   stalled"})
-    same.files = ["src/dev_org/tui/quality/hotspots.py"]
+    same.files = ["src/dev_org/tui/stats.py"]
     held = _pass(same, tmp_path)
     assert held["needs_human"]
     assert held["likeness_wait"]
     assert LIKENESS_LABEL not in held["labels"]  # type: ignore[operator]
     assert same.labels == []
-    assert "src/dev_org/tui/quality/hotspots.py" in same.comments[0][1]
+    assert "src/dev_org/tui/stats.py" in same.comments[0][1]
 
 
 def test_a_pr_that_changes_no_screen_passes_untouched(tmp_path: Path) -> None:
@@ -118,6 +120,8 @@ class RenderingGitHub(GitHubShotsMixin):
     def __init__(self, head_edit: str = "", *, broken: bool = False) -> None:
         self.head_edit = head_edit
         self.broken = broken
+        self.head_texts: dict[str, str] | None = None
+        self.files = ["src/dev_org/tui/needs.py"]
         self.labels: list[tuple[str, str]] = []
         self.comments: list[tuple[str, str]] = []
         RenderingGitHub.git_calls.clear()
@@ -137,13 +141,15 @@ class RenderingGitHub(GitHubShotsMixin):
         if self.broken:
             raise subprocess.TimeoutExpired(cmd, 300)
         texts = _rendered()
+        if cwd.name == "head" and self.head_texts is not None:
+            texts = self.head_texts
         if cwd.name == "head" and self.head_edit:
             texts = {**texts, "needs@80": texts["needs@80"] + self.head_edit}
         Path(cmd[-1]).write_text(json.dumps(texts), encoding="utf-8")
 
     def pr_files(self, pr: str) -> list[str]:
         del pr
-        return ["src/dev_org/tui/needs.py"]
+        return self.files
 
     def add_issue_label(self, external_id: str, label: str) -> None:
         self.labels.append((external_id, label))
@@ -194,3 +200,56 @@ def test_a_render_that_fails_keeps_the_pr_held(tmp_path: Path) -> None:
 def test_screen_text_reads_the_words_of_a_picture() -> None:
     svg = '<svg><text x="0">Needs&#160;you</text><text x="9"> &amp; more</text></svg>'
     assert screen_text(svg) == "Needs you & more"
+
+
+#: The file that draws the Sub-levels view, which PR #3974 only moved (issue #4022).
+SUBLEVELS = "src/dev_org/tui/quality/layers.py"
+
+
+def _quality_views() -> list[str]:
+    return [shots_views.key(view) for view in QualityTab.BUILT]
+
+
+def test_every_quality_view_is_rendered_on_the_drafts_document_on_both_sides(tmp_path: Path) -> None:
+    github = RenderingGitHub()
+    github.files = [SUBLEVELS]
+    assert not _pass(github, tmp_path).get("needs_human")  # type: ignore[arg-type]
+    assert shots_views.DRAFT_DOC.parts[-4:] == ("docs", "design", "tui-demo", "quality-draft.json")
+    assert shots_views.PREFIX == likeness_screens.QUALITY_PREFIX
+    views = _quality_views()
+    assert len(set(views)) == len(QualityTab.BUILT)
+    assert all(_rendered()[view].strip() for view in views)
+    sides = [call[-1] for call in github.git_calls if "worktree" in call]
+    assert sides == ["origin/main", "likeness-head"]
+
+
+def test_a_quality_pr_that_draws_the_same_is_labelled_naming_the_views(tmp_path: Path) -> None:
+    github = RenderingGitHub()
+    github.files = [SUBLEVELS]
+    shaped = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert not shaped.get("needs_human")
+    assert github.labels == [("1762", LIKENESS_LABEL)]
+    [(_, body)] = github.comments
+    assert "Quality views compared" in body
+    assert all(view in body for view in _quality_views())
+
+
+def _one_cell_changed(text: str) -> str:
+    place = next(i for i, char in enumerate(text) if char.isdigit())
+    return text[:place] + ("1" if text[place] != "1" else "2") + text[place + 1 :]
+
+
+def test_a_quality_view_changed_by_one_cell_keeps_the_pr_held_and_names_it(tmp_path: Path) -> None:
+    view = shots_views.key("Sub-levels")
+    texts = _rendered()
+    edited = {**texts, view: _one_cell_changed(texts[view])}
+    assert len(edited[view]) == len(texts[view])
+    github = RenderingGitHub()
+    github.files = [SUBLEVELS]
+    github.head_texts = edited
+    held = _pass(github, tmp_path)  # type: ignore[arg-type]
+    assert held["needs_human"]
+    assert github.labels == []
+    opening = github.comments[0][1].splitlines()[1]
+    assert f"{likeness_screens.DIFFER_TEXT}: {view}. " in opening
+    assert f"### {view}" in github.comments[0][1]

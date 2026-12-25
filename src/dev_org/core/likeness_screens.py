@@ -10,6 +10,10 @@ how the screens are rendered is the caller's job.
 On 23.12 PR #3290 waited two hours, unasked, although it changed only the
 code that takes the pictures (issue #3329). Such a PR is now compared like
 any other, and every hold gets a comment naming the screens to look at.
+
+On 25.12 PR #3974, a pure move of a Quality view, waited two and a half
+hours (issue #4022). Each Quality view is now rendered on the approved
+draft's numbers and compared, so its files no longer hold a PR unasked.
 """
 
 from __future__ import annotations
@@ -35,6 +39,8 @@ _COMMENT_LIMIT = 60_000
 #: The screens a person can be asked to compare, named as the PR's pictures are.
 VIEW_SCREENS = ("org", "places", "needs", "follow", "moves", "versions")
 PROJECT_TABS = ("tab-quality", "tab-stats", "tab-upkeep")
+#: The first part of a Quality view's screen name, ``quality-<view>@<width>`` (issue #4022).
+QUALITY_PREFIX = "quality-"
 
 #: Files that draw one known part of the view; any other file may draw every screen.
 _DRAWN_BY = (
@@ -50,17 +56,15 @@ _DRAWN_BY = (
 #: The code that takes the pictures, ``tui/shots*.py``; no user ever sees what it draws.
 _PICTURE_CODE = "src/dev_org/tui/shots"
 
-#: Files that draw or record a project tab (Quality and its views, Stats, Upkeep).
-#: The comparison renders only the organisation screens, so a change to one of
-#: these could look "identical" while its tab changed (issue #3145, PR #3141).
+#: Files that draw or record a project tab the comparison never renders (Stats, Upkeep).
+#: A change to one of these could look "identical" while its tab changed (issue
+#: #3145, PR #3141). The Quality views are rendered on the approved draft's
+#: numbers (issue #4022), so their files are compared like any other screen.
 _UNRENDERED = (
-    "src/dev_org/tui/quality/",
-    "src/dev_org/tui/quality_head.py",
     "src/dev_org/tui/stats",
     "src/dev_org/tui/upkeep.py",
     "src/dev_org/tui/project_parts.py",
     "src/dev_org/tui/shots_",
-    "docs/design/tui-demo/shots/quality/",
     "docs/design/tui-demo/shots/stats/",
     "docs/design/tui-demo/shots/real/project-",
     "docs/design/tui-demo/shots/real/stats-",
@@ -117,8 +121,17 @@ def compare(gateway: object, number: str) -> tuple[bool, str] | None:
     if main is None or head is None or not main:
         return None
     if main == head:
-        return True, f"{OWN_MARK}\n{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed."
+        return True, _same_comment(main)
     return False, _differ_comment(main, head)
+
+
+def _same_comment(main: Mapping[str, str]) -> str:
+    """The comment on a PR that draws the same: every screen, and the Quality views by name (issue #4022)."""
+    opening = f"{OWN_MARK}\n{SAME_TEXT} ({', '.join(sorted(main))}); no likeness wait is needed."
+    views = sorted(name for name in main if name.startswith(QUALITY_PREFIX))
+    if not views:
+        return opening
+    return f"{opening}\n\nQuality views compared on the approved draft's numbers: {', '.join(views)}."
 
 
 def _side(shots: object, name: str) -> dict[str, str] | None:
