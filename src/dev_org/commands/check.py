@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import board_wiring, cli_shell, settings
 from dev_org.cli_shell import failed
 from dev_org.commands import check_workers
 from dev_org.commands.check_speed import left_out_note, speed_selection
@@ -58,10 +58,10 @@ def check(args: argparse.Namespace) -> int:
     deterministic whether or not a delivery is in flight.
     """
     del args
-    service._install_hooks()
+    board_wiring.install_hooks()
     gates = _gates()
     with (
-        _trace_kept(service.CONFIG_DIR / "follow.jsonl"),
+        _trace_kept(settings.CONFIG_DIR / "follow.jsonl"),
         tempfile.TemporaryDirectory(prefix="dev-org-check-") as home,
     ):
         gate_env = gate_environment(os.environ, pathlib.Path(home))

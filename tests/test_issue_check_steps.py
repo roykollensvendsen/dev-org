@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import board_wiring, cli
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import issue_check
 from dev_org.core.board import BoardIssue
@@ -58,7 +58,7 @@ def _sweep(
     board: list[BoardIssue], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *flags: str
 ) -> tuple[int, str, str]:
     """The exit code, output and error text of the real command over one board."""
-    monkeypatch.setattr(service, "_fetch_open_issues", lambda *_a, **_k: board)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", lambda *_a, **_k: board)
     code = cli.main(["issue-check", "--all", *flags])
     printed = capsys.readouterr()
     return code, printed.out, printed.err
@@ -128,7 +128,7 @@ def test_the_sweep_gives_the_same_json_and_error(
         message = "gh is not signed in"
         raise DeliveryError(message)
 
-    monkeypatch.setattr(service, "_fetch_open_issues", unreadable)
+    monkeypatch.setattr(board_wiring, "fetch_open_issues", unreadable)
     for flags in ([], ["--json"]):
         assert cli.main(["issue-check", "--all", *flags]) == 3
         printed = capsys.readouterr()

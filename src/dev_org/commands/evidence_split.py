@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, service, settings
+from dev_org import board_wiring, settings
 from dev_org.core import board_front, split_evidence
 from dev_org.core.flow_door import DEFAULT_BUDGET_S, issue_durations
 from dev_org.core.limits import split_for_time
@@ -68,7 +68,7 @@ def delivery_ending_evidence(
     size and is skipped, unless it ended on a dev-org step: that ending is
     kept, so a time-out read for the same issue is not made up (issue #2273).
     """
-    records = follow_trace.read_trace_records(trace or service.CONFIG_DIR / "follow.jsonl")
+    records = follow_trace.read_trace_records(trace or settings.CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[split_evidence.AttemptEnding]] = {}
     for record in records:
         external_id = str(record.get("external_id") or "").removeprefix("GH-")
@@ -104,7 +104,7 @@ def time_split_issues(
     The durations are measured the way the flow diagnosis measures them, against
     its time, so the issues the diagnosis calls late are the ones split here.
     """
-    records = read_trace(trace or service.CONFIG_DIR / "follow.jsonl")
+    records = read_trace(trace or settings.CONFIG_DIR / "follow.jsonl")
     durations = {
         external_id: issue_durations(records, int(external_id))
         for external_id in external_ids
