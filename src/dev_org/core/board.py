@@ -41,6 +41,7 @@ from dev_org.core.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
+    STOPPED_LABEL,
     TYPE_EPIC_LABEL,
     priority_label,
     type_labels,
@@ -229,6 +230,12 @@ def _needs_human(issue: BoardIssue) -> str | None:
     return "it needs a human decision" if NEEDS_HUMAN_LABEL in issue.labels else None
 
 
+def _stopped(issue: BoardIssue) -> str | None:
+    """An issue that spent its attempts waits for the groomer, not for a fourth try (issue #4109)."""
+    stopped = STOPPED_LABEL in issue.labels
+    return "it stopped after its last attempt, so the groomer takes it" if stopped else None
+
+
 def _needs_split(issue: BoardIssue) -> str | None:
     """A delivery that ran out of time waits for its split (BOARD-R9, BOARD-R28)."""
     return "it must be split before more work runs" if NEEDS_SPLIT_LABEL in issue.labels else None
@@ -277,7 +284,7 @@ def _overlap_reason(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssu
 
 _POLICY_LABELS = frozenset({"area:policy", "area:mandate", "policy", "mandate"})
 #: The gates that apply to every issue, reported before the readiness gates.
-_CATEGORICAL_GATES = (_changes_policy, _needs_human, _needs_split, _is_epic)
+_CATEGORICAL_GATES = (_changes_policy, _needs_human, _stopped, _needs_split, _is_epic)
 #: The trust gates that qualify ``ready``, then the work already under way.
 _TRUST_AND_WORK_GATES = (_ready_by_other, _edited_by_other, _has_open_pr, _has_branch)
 
@@ -508,7 +515,14 @@ def _split_first(issue: BoardIssue) -> str | None:
 
 
 #: What the labels and later edits say against a slice, in reading order.
-_SLICE_LABEL_AND_EDIT_GATES = (_not_ready, _ready_by_other, _edited_by_other, _needs_human, _split_first)
+_SLICE_LABEL_AND_EDIT_GATES = (
+    _not_ready,
+    _ready_by_other,
+    _edited_by_other,
+    _needs_human,
+    _stopped,
+    _split_first,
+)
 #: The work already under way on a slice, reported last.
 _SLICE_WORK_GATES = (_has_open_pr, _has_branch)
 
