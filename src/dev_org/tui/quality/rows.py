@@ -338,7 +338,9 @@ def explain(doc: dict[str, Any]) -> Group:
     grades.add_column("A", style="green", no_wrap=True)
     grades.add_column("E", style="red", no_wrap=True)
     grades.add_row("complexity", "share of functions with CC > 10", "≤ 2%", "> 12%")
-    grades.add_row("coupling", "imports up the layers, plus modules in a cycle", "none", "> 10")
+    # a module in the zone of pain counts only when it also changes: painful (issue #3652)
+    coupling = "imports up the layers, modules in a cycle, painful modules, clear SDP breaks"
+    grades.add_row("coupling", coupling, "none", "> 10")
     grades.add_row("coverage", "lines and branches the tests run", "≥ 90%", "< 60%")
     grades.add_row("size", "share of lines in files over 800 lines", "none", "≥ 50%")
     where = Text.from_markup(bottleneck(doc) or " Not measured yet.")

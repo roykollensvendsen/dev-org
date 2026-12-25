@@ -69,8 +69,19 @@ Quality is measured in three parts, and the views read only the middle one.
      books' ideal of 20 lines and 3 arguments. The ideal is shown as the
      target, in yellow.
    - Coupling counts imports up the layers, modules in an import cycle,
-     modules in the zone of pain, and imports into a clearly less stable
-     module (an instability gap of 0.25 or more).
+     painful modules, and imports into a clearly less stable module (an
+     instability gap of 0.25 or more).
+   - A painful module is in the zone of pain and also changes: five or more
+     commits on main in the 30 counted days (issue #3652, 25 December 2026).
+     Robert Martin defines the zone of pain as modules that are "highly
+     stable and concrete": rigid, because they "cannot be extended" and are
+     "very difficult to change". He adds that "nonvolatile components are
+     harmless in the (0, 0) zone, since they are not likely to be changed",
+     and gives a string library as the example (Clean Architecture,
+     chapter 14). So a module in the zone that nobody changes costs nothing,
+     and counting it would invite splitting or abstracting code that needs
+     neither. The zone of pain is still listed in full beside the grade.
+     When the changes were not counted, the whole zone counts, as before.
    - Responsibility counts extra jobs. Size is the share of lines in files
      over 800 lines. Coverage is lines and branches run by the tests.
    - Each grade runs from A to E, with cuts of 0, 2, 5 and 10 for counts and

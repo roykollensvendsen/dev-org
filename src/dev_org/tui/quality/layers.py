@@ -189,12 +189,8 @@ def note_rows(doc: dict[str, Any]) -> list[tuple[str, str]]:
     sdp = doc.get("sdp", [])
     rows += [("  ", f"{b['from']} ({b['from_I']:.2f}) → {b['to']} ({b['to_I']:.2f})") for b in sdp[:WORST]]
     pain = s.get("zone_of_pain", [])
-    rows.append(
-        (
-            "zone of pain",
-            f"{len(pain)} modules   [dim](many lean on them, all concrete, and they keep changing)[/dim]",
-        )
-    )
+    why = "many lean on them and all concrete; only the painful ones, which keep changing, count in the grade"
+    rows.append(("zone of pain", f"{len(pain)} modules   [dim]({why})[/dim]"))
     shown = pain[: PER_LINE * PAIN_LINES]
     rows += [("   ", ", ".join(shown[i : i + PER_LINE])) for i in range(0, len(shown), PER_LINE)]
     return rows
