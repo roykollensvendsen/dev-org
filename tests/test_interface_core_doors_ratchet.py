@@ -8,7 +8,8 @@ bar is always the merge-base, so no record file is shared between branches.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import pathlib
+from typing import Any
 
 import pytest
 from tests.test_quality_ratchet import SCOPE, SIMPLE, _commit, _git, base_of, check, measure_at, moved_modules
@@ -16,9 +17,6 @@ from tests.test_quality_ratchet import SCOPE, SIMPLE, _commit, _git, base_of, ch
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import core_doors
 from dev_org.core.quality import measure as quality
-
-if TYPE_CHECKING:
-    import pathlib
 
 #: A command that takes the merge door and one core module past its door.
 ON_MAIN = "from dev_org.core import merge_door\nfrom dev_org.core import board\n"
@@ -104,6 +102,25 @@ def test_every_interface_folder_is_held_to_the_doors(
 def test_the_count_is_one_of_the_measures_ci_refuses_a_rise_of() -> None:
     assert core_doors.COUNT in quality.RATCHET_MEASURES
     assert {"commands", "tui", "voice", "api"} == core_doors.INTERFACES
+
+
+#: The real package, measured as CI's ratchet measures it.
+PACKAGE = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+
+
+@pytest.fixture(scope="module")
+def package_modules() -> list[dict[str, Any]]:
+    """Every module record of the real package, measured once for the folders below."""
+    return list(quality.measure(PACKAGE, adapter=PythonAdapter())["modules"])
+
+
+@pytest.mark.parametrize("folder", ["commands", "tui", "voice", "rest", "mcp"])
+def test_the_real_interface_folders_are_counted(package_modules: list[dict[str, Any]], folder: str) -> None:
+    held = [m for m in package_modules if m["module"].split(".")[0] == folder]
+    assert held, f"no module of {folder} was measured"
+    assert all(m.get(core_doors.COUNT) is not None for m in held)
+    lines = [e["line"] for m in held for e in m.get(core_doors.FIELD) or []]
+    assert all(isinstance(line, int) for line in lines)
 
 
 def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
