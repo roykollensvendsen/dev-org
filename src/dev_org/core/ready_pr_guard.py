@@ -98,13 +98,26 @@ def ready_pr_at(
     issue #1729 was reopened, and its pick at 09.28 UTC was a fresh start. A pull
     request closed without a merge belongs in ``merged`` too, read from
     :data:`GONE_EVENTS` (issue #3677).
+
+    A pick whose own delivery ends "done-elsewhere" found the pull request merged
+    (issue #4172): PR #4156 merged at 09.42 UTC on 25 December, issue #3786 was
+    picked at 09.43, but the trace recorded the merge only at 09.44.
     """
+    ends = list(ends)
+    if _next_end_outcome(ends, at) == "done-elsewhere":
+        return None
     earlier = sorted((end for end in ends if end[0] < at), key=lambda end: end[0])
     if not earlier or earlier[-1][1] != "ready":
         return None
     pr = earlier[-1][2] or "?"
     gone = (merged or {}).get(pr)
     return None if gone is not None and gone < at else pr
+
+
+def _next_end_outcome(ends: Sequence[tuple[datetime, str, str | None]], at: datetime) -> str | None:
+    """How the first end after ``at`` went, or None when none follows."""
+    later = [end for end in ends if end[0] >= at]
+    return min(later, key=lambda end: end[0])[1] if later else None
 
 
 def handed_back(at: datetime, sent_back: Iterable[datetime], turns: Iterable[datetime]) -> bool:
