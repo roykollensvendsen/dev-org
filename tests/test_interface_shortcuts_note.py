@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure as quality
@@ -43,19 +45,23 @@ def _file(path: object) -> str:
     return f"src/dev_org/{tail}"
 
 
-def _measured() -> tuple[int, list[tuple[str, str, str]]]:
-    doc = quality.measure(
+@cache
+def _document() -> dict[str, Any]:
+    """The measure of the checkout, read once for every test in this file."""
+    return quality.measure(
         ROOT / "src" / "dev_org", adapter=PythonAdapter(), profile=quality_profile.load(ROOT)
     )
+
+
+def _measured() -> tuple[int, list[tuple[str, str, str]]]:
+    doc = _document()
     lines = [line for module in doc["modules"] for line in module.get("shortcut_lines") or []]
     found = sorted((_file(line["file"]), str(line["line"]), str(line["name"])) for line in lines)
     return doc["system"]["shortcuts"], found
 
 
 def _fan_out() -> dict[str, int]:
-    doc = quality.measure(
-        ROOT / "src" / "dev_org", adapter=PythonAdapter(), profile=quality_profile.load(ROOT)
-    )
+    doc = _document()
     return {module["module"]: module["fan_out"] for module in doc["modules"]}
 
 
