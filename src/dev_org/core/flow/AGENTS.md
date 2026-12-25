@@ -27,6 +27,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `relief.py`: words that release as one `release-rework` action naming the PR and issue.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
+- `expire_held_split.py`: ends that hold once its six hours run out, so the split is tried again (issue #3972).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `stale_quality.py`: names a quality history two hours and a merge behind main (issue #3748).
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.

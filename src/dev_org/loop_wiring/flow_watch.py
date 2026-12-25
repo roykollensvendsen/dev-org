@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.decision_hold import read_statuses
+from dev_org.core.flow.expire_held_split import EXPIRE_EVENTS, ExpireHeldSplit
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
@@ -54,6 +55,26 @@ def split_lift_watch(
 
     return LiftHeldSplit(
         read=lambda: read_flow_records(trace, LIFT_EVENTS),
+        issues=issues,
+        lift=lift,
+        emit=emit,
+        clock=lambda: datetime.now(UTC),
+    )
+
+
+def split_expiry_watch(
+    trace: Path,
+    issues: Callable[[], Sequence[BoardIssue]],
+    board: Callable[[], LiftBoard],
+    emit: Callable[[str, dict[str, object]], None],
+) -> ExpireHeldSplit:
+    """The flow watch's end of a split hold whose time ran out, on the trace and the board (issue #3972)."""
+
+    def lift(external_id: str) -> None:
+        board().remove_issue_label(external_id, HOLD_LABEL)
+
+    return ExpireHeldSplit(
+        read=lambda: read_flow_records(trace, EXPIRE_EVENTS),
         issues=issues,
         lift=lift,
         emit=emit,
@@ -110,4 +131,10 @@ def stale_quality_watch(
     )
 
 
-__all__ = ["ready_blocker_watch", "rework_relief", "split_lift_watch", "stale_quality_watch"]
+__all__ = [
+    "ready_blocker_watch",
+    "rework_relief",
+    "split_expiry_watch",
+    "split_lift_watch",
+    "stale_quality_watch",
+]

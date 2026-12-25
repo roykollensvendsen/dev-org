@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 #: How many split proposals for one issue may fail in a row before it is held.
 FAILURES_IN_A_ROW = 3
 
+#: How long a hold lasts before ``expire_held_split.py`` lets the groomer try again (issue #3972).
+HOLD_HOURS = 6
+
 #: The label that holds an issue; removing it makes the issue groomable again.
 HOLD_LABEL = NEEDS_HUMAN_LABEL
 
@@ -106,7 +109,8 @@ def hold_comment(run: FailingSplit) -> str:
         f"The split proposal for this issue failed {run.failures} times in a row while other "
         "issues waited for the idle lane, so the flow watch holds it and the lane moves on. "
         f"The last error was:\n\n{quoted}\n\n"
-        f"Remove `{HOLD_LABEL}` to let the idle lane try again."
+        f"The hold ends by itself after {HOLD_HOURS} hours; remove `{HOLD_LABEL}` to let "
+        "the idle lane try again sooner."
     )
 
 
@@ -139,6 +143,7 @@ def relieved_record(
         "failures": run.failures,
         "error": run.error,
         "last_failure": last,
+        "hold_hours": HOLD_HOURS,
     }
     if body:
         evidence["body"] = body_digest(body)
@@ -193,6 +198,7 @@ class HoldFailingSplit:
 __all__ = [
     "FAILURES_IN_A_ROW",
     "HOLD_EVENTS",
+    "HOLD_HOURS",
     "HOLD_LABEL",
     "OLD_RULE",
     "RULE",
