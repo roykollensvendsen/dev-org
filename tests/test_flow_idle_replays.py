@@ -51,6 +51,37 @@ _PRIVATE = re.compile(
     r"/home/|/Users/|/home/.+/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer "
 )
 
+#: An e-mail address, a host address or a machine name that must never be kept either.
+_PEOPLE_AND_HOSTS = re.compile(
+    r"[\w.+-]+@[\w-]+\.[\w.]+|https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b|\.local\b|\.lan\b"
+)
+
+#: The only fields a fixture may carry, so no author, login, host or machine field slips in.
+_KNOWN_KEYS = frozenset(
+    {
+        "blocker",
+        "board",
+        "body",
+        "error",
+        "event_type",
+        "external_id",
+        "has_open_pr",
+        "issue",
+        "kind",
+        "labels",
+        "occurred_at",
+        "payload",
+        "reason",
+        "relief_item",
+        "relief_rule",
+        "sent_back",
+        "start",
+        "story",
+        "title",
+        "trace",
+    }
+)
+
 #: The body every board entry tagged ``"slice"`` stands in for: a well-formed slice.
 SLICE = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n"
@@ -272,11 +303,23 @@ def test_each_december_stall_is_relieved_without_a_person(spec: _Spec, tmp_path:
     assert {kind for _, kind, payload in replay.events} <= WATCH_EVENTS
 
 
-@pytest.mark.parametrize("spec", _specs(), ids=lambda spec: spec.issue)
-def test_each_relief_names_the_correct_rule(spec: _Spec, tmp_path: Path) -> None:
-    """Each stall's relief names the rule that actually lifted that December stall."""
-    replay = _replay(spec, tmp_path)
-    assert replay.first_payload("flow.relieved") is not None
+def _keys(value: object) -> set[str]:
+    """Every field name in a fixture, except the sent-back map whose keys are issue numbers."""
+    if isinstance(value, list):
+        return set().union(*(_keys(item) for item in value))
+    if not isinstance(value, dict):
+        return set()
+    found = {str(key) for key in value if not str(key).isdigit()}
+    return found.union(*(_keys(item) for item in value.values()))
+
+
+@pytest.mark.parametrize("issue", STALLS)
+def test_the_flow_idle_fixtures_keep_no_people_or_hosts(issue: str) -> None:
+    """Acceptance 1: a fixture carries only known fields and no e-mail, host address or machine name."""
+    [path] = FIXTURES.glob(f"{issue}_*.json")
+    text = path.read_text(encoding="utf-8")
+    assert _PEOPLE_AND_HOSTS.search(text) is None
+    assert _keys(json.loads(text)) <= _KNOWN_KEYS
 
 
 def test_each_fixture_names_its_own_blocker() -> None:
