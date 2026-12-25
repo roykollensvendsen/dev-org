@@ -33,8 +33,8 @@ from dev_org.commands.status import show_gather, show_render
 from dev_org.core.board import BoardIssue
 from dev_org.follow import steps as follow_steps
 from dev_org.follow import watch as follow_watch
+from dev_org.loop_wiring.session_wiring import Entry, transcript_entries
 from dev_org.redaction import redact_strict
-from dev_org.service import Entry, transcript_entries
 from dev_org.state.models import Attempt as dev_org_models_Attempt
 from dev_org.state.models import Event as dev_org_models_Event
 from dev_org.state.models import Task as dev_org_models_Task
