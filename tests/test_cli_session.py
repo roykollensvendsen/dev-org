@@ -119,6 +119,35 @@ def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -
     assert "[REDACTED]" in text
 
 
+def test_dev_org_session_reads_the_store_the_wiring_hands_it(monkeypatch, capsys) -> None:
+    """The real ``dev-org session`` command line opens the store the wiring chooses (issue #4035)."""
+    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    asked: list[str] = []
+
+    class _Store:
+        def session_exists(self, session_id: str) -> bool:
+            asked.append(session_id)
+            return True
+
+        def session_title(self, _session_id: str) -> str | None:
+            return "GH-170"
+
+        def messages(self, _session_id: str) -> list[dict[str, object]]:
+            return [{"id": "m1", "type": "user", "data": '{"text": "read through the wiring"}'}]
+
+        def parts(self, _session_id: str) -> list[dict[str, object]]:
+            return []
+
+    monkeypatch.setattr(session_history_wiring, "opencode_session_store", _Store)
+    argv = ["session", "--task", "t-GH-170", "--actor", "roy", "--project", "p-1", "--org", "o-1"]
+
+    code = cli.main([*argv, "--role", "operator"])
+
+    assert code == 0
+    assert "ses_real" in asked
+    assert "read through the wiring" in capsys.readouterr().out
+
+
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, regardless of identity."""
     monkeypatch.setattr(steer, "durable_events", lambda: None)
