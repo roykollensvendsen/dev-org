@@ -33,7 +33,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
 from dev_org.core.labels import READY_LABEL
@@ -470,3 +470,40 @@ def groomed_issue(
     groomed = replace(issue, body=f"{issue.body.rstrip()}\n\n{text}\n", labels=issue.labels | {READY_LABEL})
     board = [groomed if other.external_id == issue.external_id else other for other in issues]
     return None if slice_reasons(groomed, board) else groomed
+
+
+#: The fewest points of propagation cost an edge must save to be drafted (issue #4205).
+MIN_EDGE_GAIN = 0.2
+#: The most coupling issues the groomer drafts in one day.
+EDGE_DRAFTS_A_DAY = 2
+#: The most crossing names a plain move carries; more, and the imported module needs a split.
+MOVE_NAMES = 3
+
+
+def coupling_draft(
+    edges: Sequence[dict[str, Any]], open_text: str, *, idle_lanes: int, drafted_today: int
+) -> tuple[str, str] | None:
+    """The title and body of an issue for the costliest edge no open issue names, or None.
+
+    ``edges`` come from ``dev-org quality --edges``, highest gain first; a draft is
+    made only while lanes lack ready work, at most twice a day, and never under 0.2 points.
+    """
+    if idle_lanes <= 0 or drafted_today >= EDGE_DRAFTS_A_DAY:
+        return None
+    fresh = [e for e in edges if f"{e['importer']} -> {e['imported']}" not in open_text]
+    if not fresh or float(fresh[0]["gain"]) < MIN_EDGE_GAIN:
+        return None
+    return _edge_issue(fresh[0])
+
+
+def _edge_issue(edge: dict[str, Any]) -> tuple[str, str]:
+    names = [str(n) for n in edge["names"]]
+    pair = f"{edge['importer']} -> {edge['imported']}"
+    move = "*" not in names and len(names) <= MOVE_NAMES
+    what = f"Move {', '.join(names)} to the module whose job it is" if move else "Split the imported module"
+    body = (
+        f"## Why\n\nThe import {pair} alone costs {edge['gain']} points of propagation cost.\n\n"
+        f"## Acceptance criteria\n\n- [ ] 1. {what}, so {edge['importer']} no longer imports"
+        f" {edge['imported']}.\n\n## Expected files\n\n- {edge['importer']}\n\n## Depends on\n\n- none\n"
+    )
+    return f"Remove the import {pair}"[:60], body
