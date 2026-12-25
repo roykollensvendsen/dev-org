@@ -4,8 +4,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder measures how fast work merges, notices a fall, finds its cause in what dev-org
-recorded, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
+This folder measures how fast work merges, finds a fall's cause in the trace, and files a lesson (epic #1146); it never edits a check or PR.
 
 ## What is here
 
