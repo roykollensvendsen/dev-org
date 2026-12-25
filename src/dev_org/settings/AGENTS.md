@@ -20,7 +20,8 @@ stops every delivery, as a missing model once did for hours.
 - **The keys**: `read_key` gives one line of `keys.env`, or `None`;
   `platform_key_name` turns a model's provider into the key's name, or `None`;
   `resolve_engine_key` gives an `EngineKey` whose `reason` says when the key is
-  missing, empty or unreadable.
+  missing, empty or unreadable; `redmine_settings` gives `[redmine] url` and
+  `REDMINE_API_KEY`, with a `reason` that names the one missing.
 - **The limits**: `load_limits` gives every default when the file is absent,
   and raises `LimitsError` when it cannot be read or a line does not parse.
 - **The budget**: `claude_code_settings` gives `[claude_code]`, or `{}`;
