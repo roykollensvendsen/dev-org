@@ -283,7 +283,9 @@ class TrajrlAdapter:
         )
         if check and completed.returncode != 0:
             tail = completed.stderr.strip().splitlines()[-1] if completed.stderr.strip() else "no output"
-            msg = f"trajrl {' '.join(args[:2])} refused: {tail}"
+            # "failed", never "refused": the flow diagnosis reads "refused" as a
+            # guard refusal, and a machine that will not start is none (issue #4511).
+            msg = f"trajrl {' '.join(args[:2])} failed: {tail}"
             raise RuntimeError(msg)
         return completed
 
