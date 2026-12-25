@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import deliveries as _deliveries
 from dev_org.core.quality import delivery_effect as _effect
+from dev_org.core.quality import edges as _edges
 from dev_org.core.quality import groom as _groom
 from dev_org.core.quality import history as _history
 from dev_org.core.quality import jobs as _jobs
@@ -47,6 +48,7 @@ __all__ = [
     "change_coupling",
     "check_command",
     "complex_functions",
+    "costly_edges",
     "documents_folder",
     "history_file",
     "history_record",
@@ -95,6 +97,13 @@ def measure(
 ) -> dict[str, Any]:
     """Measure the tree at ``root``; ``coverage`` is coverage.py's map, ``changes`` commits per module."""
     return _measure.measure(root, coverage, adapter=adapter, profile=profile, changes=changes)
+
+
+def costly_edges(
+    root: Path, count: int, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+) -> list[_edges.Edge]:
+    """The ``count`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
+    return _edges.measure_ranked(root, count, adapter=adapter, profile=profile)
 
 
 def module_of(rel: Path, profile: Profile = CLEAN) -> str:
