@@ -459,3 +459,71 @@ def test_the_draft_of_issue_3960_its_delivery_still_continues_is_not_a_stall(
     assert "un-draft/merge flow" in reason  # the pass leaves it, as in the trace
     assert gateway.released == []
     assert [facts for event, facts in records if event == "flow.stalled"] == []
+
+
+#: The trace record of issue #3992, its reason cut to the part about PR #3983.
+STALLED_3983 = """{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",
+"occurred_at": "2026-12-25T00:58:15.057267+00:00", "payload": {"rule": "green-draft-unchanged",
+"subject": "PR #3983", "age_seconds": 0, "reason": "armed auto-merge for PR #3988: risk low,
+ required reviews satisfied, no blocking review finding; passed over #3983 (the draft advanced
+ inside the stale bound and is left for its delivery)"}}""".replace("\n", "")
+
+
+class _ArmingGateway(_ReleasingGateway):
+    """GitHub as the pass of 25 Dec met it: arming took long enough to move the clock on."""
+
+    def __init__(self, clock: list[datetime], took: timedelta) -> None:
+        super().__init__()
+        self.clock, self.took = clock, took
+
+    def arm(self) -> None:
+        self.clock[0] += self.took
+
+
+def test_the_draft_of_issue_3992_left_by_a_slow_pass_is_not_a_stall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay 25 Dec: the pass left PR #3983 inside 30 minutes; the watch judged it after the pass ran."""
+    stalled = json.loads(STALLED_3983)
+    named_at = datetime.fromisoformat(stalled["occurred_at"])
+    draft = stalled["payload"]["subject"].removeprefix("PR #")
+    # GitHub's list showed the draft's last update at 00.28; the pass began 30 minutes later minus 25 s.
+    snapshot = _partial(draft, "devorg/3972-a-failing-split-proposal-is", "2026-12-25T00:28:03Z")
+    snapshot.pop("committed_at")
+    snapshot["updated_at"] = "2026-12-25T00:28:03Z"
+    began = datetime(2026, 12, 25, 0, 57, 38, tzinfo=UTC)
+    assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts([snapshot], named_at)
+    assert green_draft.unchanged_green_drafts([snapshot], began) == []
+
+    clock = [began]
+    gateway = _ArmingGateway(clock, named_at - began)
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz: object = None) -> datetime:  # type: ignore[override]
+            del tz
+            return clock[0]
+
+    monkeypatch.setattr(stall_watch, "datetime", _Clock)
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        state=MergeState(enabled=True, shadow_rounds=0),
+        now=lambda: clock[0],
+        delivery_running=lambda _issue: False,
+    )
+
+    def slow_pass(snapshots: Sequence[object]) -> object:
+        decision = service.run_once(snapshots)  # type: ignore[arg-type]
+        gateway.arm()  # arming three PRs took the pass past the 30 minutes
+        return decision
+
+    records: list[tuple[str, dict[str, object]]] = []
+    live = stall_watch.LiveFacts(lanes=[], delivery_running=lambda _issue: False)
+    reason = stall_watch.watched_pass(
+        [snapshot], gateway, slow_pass, lambda event, facts: records.append((event, facts)), live
+    )
+    assert "left for its delivery" in reason  # the pass leaves it, as in the trace
+    assert gateway.released == []
+    assert [facts for event, facts in records if event == "flow.stalled"] == []

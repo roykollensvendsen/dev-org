@@ -646,6 +646,8 @@ def watched_pass(
     clock when a recorded trace is replayed (issue #2515).
     """
     live = live or LiveFacts()
+    # Judged at the instant the pass began, never after its slow arming (issue #3992).
+    now = live.now or datetime.now(UTC)
     shaped = merge_pass.hold_for_likeness(snapshots, adapter, record)
     # The rules are checked on the queue's own order, so a relief never hides its own stall.
     ordered = relieved(shaped, record or _no_record)
@@ -663,7 +665,7 @@ def watched_pass(
         if event == "flow.stalled":
             stalls.append(payload)
 
-    answer = watch_pass(still_open, merge_pass.waiting_text(reason, shaped), noting, live.now, live.lanes)
+    answer = watch_pass(still_open, merge_pass.waiting_text(reason, shaped), noting, now, live.lanes)
     # each new stall becomes a lesson on the board; best-effort, never fails the pass
     stall_lesson.file_lessons(stalls, adapter, sink)
     return answer
