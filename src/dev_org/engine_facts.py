@@ -28,12 +28,13 @@ from dev_org.agents.engine_settings import (
 )
 from dev_org.agents.groom_proposer import GroomProposer, claude_print
 from dev_org.agents.registry import EngineBuild, lookup, names, opencode_adapter
-from dev_org.follow.engine_spend import opencode_spend, oslo_day, read_events
+from dev_org.follow.engine_spend import SpendTally, opencode_spend, oslo_day, read_events
 
 __all__ = [
     "ClaudeCodeDiagnosis",
     "EngineBuild",
     "GroomProposer",
+    "SpendTally",
     "claude_code_attempts_per_day",
     "claude_print",
     "configured_engine",
