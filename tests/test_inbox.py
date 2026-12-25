@@ -130,9 +130,7 @@ def test_an_outside_issue_waits_until_the_owner_decides() -> None:
     issues = [_SLICE]
     openers = {"7": "a-stranger"}
 
-    waiting = inbox.standings(
-        issues, openers=openers, repo="roy/dev-org", tables=[_TABLE], decisions={}
-    )
+    waiting = inbox.standings(issues, openers=openers, repo="roy/dev-org", tables=[_TABLE], decisions={})
     assert waiting == {"7": inbox.WAITING}
 
     accepted = inbox.standings(
