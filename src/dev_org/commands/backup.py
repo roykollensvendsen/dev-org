@@ -20,14 +20,17 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import psycopg
 
 from dev_org import cli_shell, settings
 from dev_org.commands import durable_store
 from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
 from dev_org.state import BackupError, BackupService, forms
+from dev_org.state.backup_check import check_dump
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -39,6 +42,12 @@ KEEP = 7
 BACKED_UP_EVENT = "store.backed_up"
 #: The event type this command writes (and the watch logs) on a failed backup.
 BACKUP_FAILED_EVENT = "store.backup_failed"
+#: The event type a restore check writes, naming the dump, its time and result.
+BACKUP_CHECKED_EVENT = "store.backup_checked"
+#: The newest dump may be this old before the check calls the backups stale.
+MAX_DUMP_AGE = timedelta(days=2)
+#: The file beside the dumps that keeps the last restore check's facts.
+_LAST_CHECK = "last-check.json"
 #: The organization and project the loop's own bookkeeping events use (A28).
 _ORGANIZATION_ID = "o-1"
 _PROJECT_ID = "p-1"
@@ -67,13 +76,9 @@ def backup(args: argparse.Namespace) -> int:
     carried in a mode 600 password file. Exits 1 on failure and 3 when the
     hub credentials are not believable.
     """
-    del args
-    if not hub_credentialed():
-        raise cli_shell.unreachable(
-            "the durable log cannot be reached",
-            why="backup is a hub operation and these credentials do not reach the store",
-            next_step="run backup on the hub",
-        )
+    _require_hub()
+    if getattr(args, "check", False):
+        return check()
     directory = _backup_dir()
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / datetime.now(UTC).strftime(_DUMP_PATTERN)
@@ -98,6 +103,92 @@ def backup(args: argparse.Namespace) -> int:
     kept = _kept(directory)
     cli_shell.result(f"stored {path.name} ({size} bytes); kept the newest {kept} dump(s)")
     return int(cli_shell.Exit.OK)
+
+
+def check() -> int:
+    """Try the newest dump: restore it into a scratch database and compare rows.
+
+    ``dev-org backup --check`` journals a ``store.backup_checked`` event that
+    names the dump, the seconds the restore took and the result, and keeps
+    the same facts in a small file ``dev-org doctor`` reads. A check that
+    fails, no dump at all, or a newest dump older than two days exits 1.
+    """
+    directory = _backup_dir()
+    newest = next(iter(_kept(directory)), None)
+    if newest is None:
+        _record_check({"file": "", "seconds": 0.0, "ok": False, "detail": "no dump to check"})
+        raise cli_shell.failed(
+            "no dump to check", why=f"{directory} holds no dump", next_step="dev-org backup"
+        )
+    try:
+        found = check_dump(dsn=_dsn(), path=newest, service=BackupService(), pgpass_dir=directory)
+        payload: dict[str, object] = {
+            "file": found.dump,
+            "seconds": found.seconds,
+            "ok": found.ok,
+            "detail": found.detail(),
+        }
+    except (BackupError, OSError, ProfileError, psycopg.Error) as error:
+        payload = {"file": newest.name, "seconds": 0.0, "ok": False, "detail": str(error)}
+    _record_check(payload)
+    problem = check_problem(directory)
+    if problem is not None:
+        raise cli_shell.failed("the backup check failed", why=problem, next_step="dev-org doctor")
+    cli_shell.result(f"restored {payload['file']} in {payload['seconds']} s: {payload['detail']}")
+    return int(cli_shell.Exit.OK)
+
+
+def check_problem(directory: Path | None = None, now: datetime | None = None) -> str | None:
+    """What is wrong with the backups, or None: a failed last check, or a stale dump."""
+    directory = directory or _backup_dir()
+    newest = next(iter(_kept(directory)), None)
+    if newest is None:
+        return "no dump has been stored"
+    taken = datetime.strptime(newest.name, _DUMP_PATTERN).replace(tzinfo=UTC)
+    if (now or datetime.now(UTC)) - taken > MAX_DUMP_AGE:
+        return f"the newest dump, {newest.name}, is older than two days"
+    last = _last_check(directory)
+    if last is not None and not last.get("ok"):
+        return f"the last restore check of {last.get('file')} failed: {last.get('detail')}"
+    return None
+
+
+def kept_backups_problem() -> str | None:
+    """:func:`check_problem` on a machine that keeps dumps; None where none are kept."""
+    directory = _backup_dir()
+    if not directory.is_dir():
+        return None
+    return check_problem(directory)
+
+
+def _last_check(directory: Path) -> dict[str, object] | None:
+    """The facts of the last restore check, or None when none has run."""
+    try:
+        loaded = json.loads((directory / _LAST_CHECK).read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
+def _record_check(payload: dict[str, object]) -> None:
+    """Keep the check's facts for doctor, and journal ``store.backup_checked``."""
+    directory = _backup_dir()
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / _LAST_CHECK).write_text(json.dumps(payload), encoding="utf-8")
+    except OSError:
+        pass
+    _journal(BACKUP_CHECKED_EVENT, payload)
+
+
+def _require_hub() -> None:
+    """Refuse before touching anything when these credentials do not reach the store."""
+    if not hub_credentialed():
+        raise cli_shell.unreachable(
+            "the durable log cannot be reached",
+            why="backup is a hub operation and these credentials do not reach the store",
+            next_step="run backup on the hub",
+        )
 
 
 def _backup_dir(root: Path | None = None) -> Path:
@@ -140,13 +231,18 @@ def _journal_backed_up(*, path: Path, size: int) -> None:
     The event names the file and its size so a report can say the night's
     backup ran and how big it was.
     """
+    _journal(BACKED_UP_EVENT, {"file": path.name, "size": size})
+
+
+def _journal(event_type: str, payload: dict[str, object]) -> None:
+    """Append one event to the trace and the durable store, best effort (A28)."""
     record: dict[str, object] = {
-        "event_type": BACKED_UP_EVENT,
+        "event_type": event_type,
         "task_id": "",
         "title": "",
         "source": "dev-org-backup",
         "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": {"file": path.name, "size": size},
+        "payload": payload,
     }
     _append_trace(record)
     store = durable_store.open_store()
@@ -217,4 +313,14 @@ def _as_event(record: dict[str, object]) -> Event:
     )
 
 
-__all__ = ["BACKED_UP_EVENT", "BACKUP_FAILED_EVENT", "KEEP", "backup"]
+__all__ = [
+    "BACKED_UP_EVENT",
+    "BACKUP_CHECKED_EVENT",
+    "BACKUP_FAILED_EVENT",
+    "KEEP",
+    "MAX_DUMP_AGE",
+    "backup",
+    "check",
+    "check_problem",
+    "kept_backups_problem",
+]

@@ -63,6 +63,7 @@ def doctor(args: argparse.Namespace) -> int:
     # operator should see, never a missing delivery prerequisite.
     found = (
         _check_scratch_disk(),
+        _checks.backup_note(),
         _kept_note(),
         _leftover_process_note(),
         _lessons.doctor_note(REPO, _checks._run),

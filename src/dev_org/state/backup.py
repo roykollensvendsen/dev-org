@@ -134,13 +134,7 @@ class BackupService:
             "--file",
             str(path),
         ]
-        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            _command(command, self._runner, pgpass_file),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=_run_env(pgpass_file),
-        )
+        done = _run_tool(_command(command, self._runner, pgpass_file), pgpass_file)
         if done.returncode != 0:
             msg = f"pg_dump failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
@@ -183,16 +177,9 @@ class BackupService:
         restored, and the verification runs *before* any table is dropped so
         the surviving data is never wiped for a dump that would then fail.
         """
-        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            _command(
-                [*self._runner, self._restore_bin, "--list", str(path)],
-                self._runner,
-                pgpass_file,
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=_run_env(pgpass_file),
+        done = _run_tool(
+            _command([*self._runner, self._restore_bin, "--list", str(path)], self._runner, pgpass_file),
+            pgpass_file,
         )
         listing = done.stdout.strip() if done.returncode == 0 else ""
         if done.returncode != 0 or not listing:
@@ -218,27 +205,32 @@ class BackupService:
         """
         if wipe_tables:
             _drop_tables(dsn)
-        done = subprocess.run(  # noqa: S603 - the database's own tool, our arguments
-            _command(
-                [
-                    *self._runner,
-                    self._restore_bin,
-                    "--no-owner",
-                    "--dbname",
-                    _credentialed_dsn(dsn, pgpass_file),
-                    str(path),
-                ],
-                self._runner,
-                pgpass_file,
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-            env=_run_env(pgpass_file),
-        )
+        command = [
+            *self._runner,
+            self._restore_bin,
+            "--no-owner",
+            "--dbname",
+            _credentialed_dsn(dsn, pgpass_file),
+            str(path),
+        ]
+        done = _run_tool(_command(command, self._runner, pgpass_file), pgpass_file)
         if done.returncode != 0:
             msg = f"pg_restore failed: {done.stderr.strip()[-300:]}"
             raise BackupError(msg)
+
+    def dump_row_counts(self, *, path: Path) -> dict[str, int]:
+        r"""How many rows the dump holds for each table, read without a database.
+
+        ``pg_restore --data-only --file -`` prints the dump's data as ``COPY``
+        blocks, one line per row and ``\.`` at the end, so counting the lines
+        of each block gives the rows the dump carries (issue #4284).
+        """
+        command = [*self._runner, self._restore_bin, "--data-only", "--file", "-", str(path)]
+        done = _run_tool(command, None)
+        if done.returncode != 0:
+            msg = f"pg_restore could not read the dump: {done.stderr.strip()[-300:]}"
+            raise BackupError(msg)
+        return count_copy_rows(done.stdout)
 
     @staticmethod
     def pgpass_entry(dsn: str) -> str:
@@ -276,6 +268,23 @@ class BackupService:
         return str(path)
 
 
+def count_copy_rows(script: str) -> dict[str, int]:
+    """The rows of each ``COPY ... FROM stdin`` block in a plain SQL script."""
+    counts: dict[str, int] = {}
+    table: str | None = None
+    for line in script.splitlines():
+        if table is None:
+            if line.startswith("COPY ") and line.rstrip().endswith("FROM stdin;"):
+                table = line.split()[1].split(".")[-1].strip('"')
+                counts[table] = 0
+            continue
+        if line == "\\.":
+            table = None
+            continue
+        counts[table] += 1
+    return counts
+
+
 def _credentialed_dsn(dsn: str, pgpass_file: str | None) -> str:
     """The command-line connection string, with the password redacted.
 
@@ -290,6 +299,13 @@ def _credentialed_dsn(dsn: str, pgpass_file: str | None) -> str:
     params.pop("password", None)
     kept = cast("dict[str, str]", {key: value for key, value in params.items() if value is not None})
     return conninfo.make_conninfo(**kept)
+
+
+def _run_tool(command: list[str], pgpass_file: str | None) -> subprocess.CompletedProcess[str]:
+    """Run one of the database's own tools, capturing its output."""
+    return subprocess.run(  # noqa: S603 - the database's own tool, our arguments
+        command, capture_output=True, text=True, check=False, env=_run_env(pgpass_file)
+    )
 
 
 def _run_env(pgpass_file: str | None) -> dict[str, str]:
