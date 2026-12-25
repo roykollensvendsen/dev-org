@@ -84,7 +84,9 @@ def idle_lines(spells: list[dict[str, object]]) -> list[str]:
     for spell in spells:
         minutes = spell["age_minutes"]
         age = _waited(minutes if isinstance(minutes, int) else 0)
-        lines.append(f"{spell['blocker']}  lanes idle: {spell['count']} issues wait on your decision, {age}")
+        named = " ".join(str(spell[key]) for key in ("blocker", "title") if spell.get(key))
+        reason = f"{spell['reason']}; " if spell.get("reason") else ""
+        lines.append(f"{named}  {reason}lanes idle: {spell['count']} issues wait on your decision, {age}")
     return lines
 
 

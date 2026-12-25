@@ -65,12 +65,24 @@ def idle_rows(
     return [
         (
             project,
-            str(need["item"]),
-            f"idle: {need['count']} issues wait on it",
+            _subject(str(need["item"]), need),
+            _why(f"idle: {need['count']} issues wait on it", need),
             int(str(need["age_minutes"])),
         )
         for need in idle_needs(records, now, owner)
     ]
+
+
+def _subject(blocker: str, need: dict[str, object]) -> str:
+    """The blocker's number, followed by its title when the spell names one (issue #3642)."""
+    title = need.get("title")
+    return f"{blocker} {title}" if title else blocker
+
+
+def _why(waits: str, need: dict[str, object]) -> str:
+    """How many issues wait, after the reason in plain words when the spell names one (issue #3642)."""
+    reason = need.get("reason")
+    return f"{reason}; {waits}" if reason else waits
 
 
 def trace_stalls(records: list[dict[str, object]], now: datetime) -> list[dict[str, object]]:
@@ -101,12 +113,12 @@ def spell_rows(
     """
     rows = []
     for spell in spells:
-        if str(spell.get("blocker") or "") in shown:
+        subject = _subject(str(spell.get("blocker") or ""), spell)
+        if subject in shown:
             continue
-        count = spell.get("count")
-        why = f"lanes idle: {count} issues wait on your decision"
+        why = _why(f"lanes idle: {spell.get('count')} issues wait on your decision", spell)
         age = spell.get("age_minutes")
-        rows.append((project, str(spell.get("blocker") or ""), why, age if isinstance(age, int) else 0))
+        rows.append((project, subject, why, age if isinstance(age, int) else 0))
     return rows
 
 

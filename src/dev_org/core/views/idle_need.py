@@ -28,11 +28,30 @@ OWNER_WORDS = re.compile(
 #: The records that close an open spell.
 _ENDS = frozenset({"flow.idle_ended", "flow.relieved", "flow.lesson_filed", "flow.lesson_commented"})
 _NUMBER = re.compile(r"#(\d+)")
+#: The ``flow.idle`` field that says yes or no to "only the owner can lift the blocker" (issue #3642).
+OWNER_DECISION = "owner_decision"
+#: The ``flow.idle`` field that says in words why only the owner can lift it (issue #3990).
+OWNER_REASON = "owner_blocker"
 
 
 def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
     payload = record.get("payload")
     return payload if isinstance(payload, dict) else {}
+
+
+def owner_says(payload: Mapping[str, object]) -> bool | None:
+    """The spell's own yes or no on whether only the owner can lift its blocker; None when silent."""
+    said = payload.get(OWNER_DECISION)
+    return said if isinstance(said, bool) else None
+
+
+def described(payload: Mapping[str, object]) -> dict[str, str]:
+    """The blocker's ``title`` and the ``reason`` in plain words, each only when the spell names it."""
+    top = payload.get("top_blocker")
+    title = top.get("title") if isinstance(top, dict) else None
+    reason = payload.get(OWNER_REASON)
+    found = {"title": title, "reason": f"waits on {reason}" if isinstance(reason, str) else None}
+    return {key: str(value) for key, value in found.items() if value}
 
 
 def _number(text: object) -> str | None:
@@ -93,7 +112,10 @@ def waits_on_owner(spell: Mapping[str, object], owner_items: Iterable[str] = ())
     top = _top(spell)
     if top is None:
         return False
-    if _payload(spell).get("owner_blocker"):
+    said = owner_says(_payload(spell))
+    if said is not None:
+        return said
+    if _payload(spell).get(OWNER_REASON):
         return True
     item = str(top["item"])
     if _number(item) in {_number(held) for held in owner_items}:
@@ -128,8 +150,17 @@ def idle_needs(
             "item": str(top.get("item")),
             "count": count if isinstance(count, int) else 0,
             "age_minutes": _age_minutes(spell, read_at),
+            **described(_payload(spell)),
         }
     ]
 
 
-__all__ = ["OWNER_WORDS", "idle_needs", "open_spell", "waits_on_owner"]
+__all__ = [
+    "OWNER_DECISION",
+    "OWNER_WORDS",
+    "described",
+    "idle_needs",
+    "open_spell",
+    "owner_says",
+    "waits_on_owner",
+]
