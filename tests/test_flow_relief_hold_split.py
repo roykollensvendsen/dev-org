@@ -114,6 +114,22 @@ def test_a_hold_that_ran_out_counts_afresh_and_holds_again_at_the_limit(tmp_path
     assert relief["held_until"] == (later + timedelta(hours=HOLD_HOURS)).isoformat()
 
 
+def test_a_rewrite_lifts_the_hold_and_fresh_failures_hold_the_new_body(tmp_path: Path) -> None:
+    trace = _held(tmp_path, Events())
+    rewritten = BODY + "\nRewritten.\n"
+    again = Events()
+    watch = hold_and_move_on_watch(
+        trace, lambda: _board(rewritten), lambda kind, data: again.append((kind, data))
+    )
+    watch.clock = lambda: NOW
+    _write(trace, [*_read(trace), *[_failed_split("863")] * FAILURES_IN_A_ROW])
+
+    assert watch.step() == ["863"]
+    records = _read(trace) + [{"event_type": kind, "payload": data} for kind, data in again]
+    assert held_issues(records, _board(rewritten), NOW) == {"863"}
+    assert held_issues(records, _board(), NOW) == frozenset()
+
+
 def test_a_failing_split_that_is_not_the_top_blocker_is_not_held(tmp_path: Path) -> None:
     trace = tmp_path / "follow.jsonl"
     trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
