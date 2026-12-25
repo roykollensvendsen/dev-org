@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org.agents.quality_python import PythonAdapter
@@ -17,8 +18,6 @@ from dev_org.core.quality import stability
 from dev_org.tui.quality import layers as quality_layers
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 FILES = {
@@ -29,6 +28,7 @@ FILES = {
     "b.py": "from dev_org import base, calm, hub\n",
     "c.py": "from dev_org import base, calm, hub\n",
 }
+ADR_FOLDER = Path(__file__).parents[1] / "decisions"
 #: Commits per module in the counted days: calm never changes.
 CHANGES = {"base": 6, "hub": 10, "a": 9}
 
@@ -129,3 +129,20 @@ def test_the_views_explain_that_only_changing_modules_are_graded(tmp_path: Path)
 def test_a_module_is_painful_from_the_change_threshold() -> None:
     assert not stability.is_changing(stability.PAINFUL_CHANGES - 1)
     assert stability.is_changing(stability.PAINFUL_CHANGES)
+
+
+def test_a_layers_grade_counts_only_its_changing_modules_in_the_zone(tmp_path: Path) -> None:
+    # base and calm, the bottom layer, never change here; hub above them does
+    before, after = _measure(tmp_path, None), _measure(tmp_path, {"hub": 10})
+    assert [layer["in_pain"] for layer in after["layers"]] == [2, 1, 0]
+    assert [layer["grades"]["coupling"] for layer in before["layers"]] == ["B", "B", "A"]
+    assert [layer["grades"]["coupling"] for layer in after["layers"]] == ["A", "B", "A"]
+
+
+def test_the_decision_record_gives_martins_reason_for_the_rule() -> None:
+    adr = ADR_FOLDER / "ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md"
+    text = " ".join(adr.read_text().split())
+    assert "issue #3652" in text
+    assert '"highly stable and concrete"' in text
+    assert "it is only the volatile components that cause pain" in text
+    assert "The views still list the whole zone" in text
