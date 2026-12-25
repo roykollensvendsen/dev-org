@@ -35,6 +35,10 @@ class Board:
     def list_open_prs(self) -> list[dict[str, object]]:
         return []
 
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        del label
+        return []
+
 
 def _filed_mend(tests: Sequence[str]) -> tuple[str, str, tuple[str, ...]]:
     """The issue the running loop's mend files for a main red for an hour on ``tests``."""

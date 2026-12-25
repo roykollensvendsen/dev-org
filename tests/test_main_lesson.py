@@ -89,6 +89,11 @@ class Main:
     def list_open_prs(self) -> list[dict[str, object]]:
         return []
 
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        return [
+            {"number": n, "title": title} for n, (title, _, labels) in self.filed.items() if label in labels
+        ]
+
 
 def _lessons(main: Main) -> list[tuple[str, str, tuple[str, ...]]]:
     return [filed for filed in main.filed.values() if "lesson" in filed[2]]

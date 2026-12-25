@@ -7,6 +7,10 @@ whose brief carries the failing tests and their assertion text. That delivery
 is exempt from the red-main hold, and only one runs until main is green.
 How a delivery is started is the caller's choice (ADR-DEV-012).
 
+An open issue that already names the failing test, such as the watch's own
+"Main is red" issue, is taken as the mend, and nothing more is filed
+(issue #4429): on 25.12 the mend filed a second issue for one red run.
+
 Once the mend has landed and main is green, it files one lesson that says why
 main turned red (issue #4423, :mod:`dev_org.core.main_lesson`).
 """
@@ -29,6 +33,9 @@ MEND_AFTER = dt.timedelta(minutes=5)
 #: The event the start of a mend writes.
 MEND_EVENT = "main.mend_started"
 
+#: The event taking an open issue as the mend writes, instead of filing a second one.
+MEND_TAKEN_EVENT = "main.mend_taken"
+
 #: The event the filing of a lesson writes.
 LESSON_EVENT = "main.lesson_filed"
 
@@ -48,6 +55,11 @@ def named_in_open_pr(tests: Sequence[str], open_prs: Sequence[str]) -> bool:
     return any(test in text or test.split("::")[-1] in text for test in tests for text in open_prs)
 
 
+def naming_issue(tests: Sequence[str], open_issues: Sequence[tuple[str, str]]) -> str | None:
+    """The number of the first open ``(number, title)`` issue whose title names a failing test."""
+    return next((number for number, title in open_issues if named_in_open_pr(tests, [title])), None)
+
+
 class MainMend:
     """Start at most one fix-forward delivery for a red main."""
 
@@ -57,12 +69,15 @@ class MainMend:
         open_prs: Callable[[], Sequence[str]],
         now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
         file_lesson: Callable[[str, str], str] | None = None,
+        open_issues: Callable[[], Sequence[tuple[str, str]]] = tuple,
     ) -> None:
-        """Hold how a delivery starts, how open PRs are read, the clock, and how a lesson is filed."""
+        """Hold how a delivery starts, how open PRs and red-main issues are read, the clock, the lesson."""
         self.start = start
         self.open_prs = open_prs
         self.now = now
         self.file_lesson = file_lesson
+        #: The open red-main issues as ``(number, title)``; one that names the test is the mend.
+        self.open_issues = open_issues
         #: The running mend's issue; set until main is green again.
         self.running: str | None = None
         #: The red stretch the running mend was started for, and the merges in it.
@@ -91,8 +106,14 @@ class MainMend:
             return
         self._stretch = (tuple(red), tuple(merges))
         newest = red[-1]
+        failing = list(newest.failing_tests)
+        taken = naming_issue(failing, self.open_issues())
+        if taken is not None:
+            self.running = taken
+            on_event(MEND_TAKEN_EVENT, {"issue": taken, "failing_tests": failing})
+            return
         self.running = self.start(mend_brief(newest), newest.failing_tests)
-        on_event(MEND_EVENT, {"issue": self.running, "failing_tests": list(newest.failing_tests)})
+        on_event(MEND_EVENT, {"issue": self.running, "failing_tests": failing})
 
     def exempt(self, issue_id: object) -> bool:
         """Whether an issue is the running mend, which the red-main hold lets through."""
