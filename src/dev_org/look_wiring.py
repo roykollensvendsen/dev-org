@@ -12,19 +12,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from dev_org.attempts.finish import advance_checking, finish_attempt
+from dev_org.attempts.records import load_attempts
 from dev_org.attempts.steps import Seams, start_once_seamed
 from dev_org.core.delivery import delivery_identity
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import Clock
 from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
 from dev_org.gateway.github_dir import GitHubDirAdapter, GitHubDirError
+from dev_org.loop_control.start import AttemptParts
 
 if TYPE_CHECKING:
     import argparse
 
     from dev_org.attempts.steps import SeamedLook
 
-__all__ = ["look_seams", "seamed_look"]
+__all__ = ["ATTEMPT_PARTS", "look_seams", "seamed_look"]
 
 
 def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Seams:
@@ -53,3 +55,9 @@ def look_seams(clock: Clock, board_dir: str, github_dir: str, script: str) -> Se
 def seamed_look(args: argparse.Namespace, board_dir: str, github_dir: str, script: str) -> int:
     """One seamed look with the board folder, the GitHub folder and the engine script."""
     return start_once_seamed(args, look_seams(Clock(), board_dir, github_dir, script))
+
+
+#: The attempt parts loop control's start, restart and update run (issue
+#: #2493): the caller hands them in, so loop control never imports attempts.
+#: They sit beside the seamed look they run (issue #4107).
+ATTEMPT_PARTS = AttemptParts(load=load_attempts, look=seamed_look)
