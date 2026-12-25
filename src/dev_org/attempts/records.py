@@ -20,9 +20,8 @@ from datetime import UTC
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import attempt_records
-from dev_org.core.board import BoardIssue
+from dev_org.core.board import UNREADABLE, BoardIssue, dependency_states
 from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import pathlib
@@ -226,7 +225,5 @@ def _dependency_states(body: str, open_numbers: set[str]) -> dict[str, str]:
     A dependency still open holds the issue; a dependency the folder does not
     hold open is closed and counts as done.
     """
-    return {
-        str(dep): ("open" if str(dep) in open_numbers else "completed")
-        for dep in parse_issue(body).depends_on
-    }
+    states = dependency_states(body, open_numbers=open_numbers)
+    return {dep: ("completed" if state == UNREADABLE else state) for dep, state in states.items()}
