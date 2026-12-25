@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.attempts.records import _duration_s
+from dev_org.attempt_records import duration_s
 from dev_org.attempts.steps import _git_in
 from dev_org.core.delivery_error import DeliveryError
 
@@ -206,7 +206,7 @@ def _merge_and_close(
         details=("rule: checks green, complete, not protected, not held",),
     )
     board.update_issue(number, {"state": "CLOSED"})
-    duration = _duration_s(str(state.get("started_at") or ""), now)
+    duration = duration_s(str(state.get("started_at") or ""), now)
     look.emit(
         "issue.closed",
         {

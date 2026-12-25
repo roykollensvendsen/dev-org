@@ -2,10 +2,11 @@
 
 A seamed attempt runs as separate steps, each one picking up where the last
 stopped. Between steps its state lives in the state folder: ``attempts.json``
-holds the attempts in flight, ``created.jsonl`` proves what dev-org created
-(DEL-R36), and the delivery branch of each issue is named the GIT-R1 way.
-These are the GEN-R44 seams: one look with the board folder, the scripted
-engine, the GitHub folder and the clock (CLI-R39, BOARD-R27).
+holds the attempts in flight (loaded and saved by :mod:`dev_org.attempt_records`),
+``created.jsonl`` proves what dev-org created (DEL-R36), and the delivery
+branch of each issue is named the GIT-R1 way. These are the GEN-R44 seams: one
+look with the board folder, the scripted engine, the GitHub folder and the
+clock (CLI-R39, BOARD-R27).
 """
 
 from __future__ import annotations
@@ -15,16 +16,17 @@ import json
 import re
 import shutil
 import subprocess
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Protocol
+from datetime import UTC
+from typing import TYPE_CHECKING, Protocol
 
+from dev_org import attempt_records
 from dev_org.core.board import BoardIssue
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.slice_parser import parse_issue
-from dev_org.state import forms
 
 if TYPE_CHECKING:
     import pathlib
+    from datetime import datetime
 
     from dev_org.core.adapter_contracts.board import BoardAdapter
     from dev_org.core.log import FileLogStore, LogRecord
@@ -40,11 +42,6 @@ class _PrFinder(Protocol):
     def find_pr(self, *, branch: str) -> str | None:
         """The open pull request of a branch, or None."""
         ...
-
-
-def _seam_state_dir() -> pathlib.Path:
-    """The state folder of DEL-R28 (``forms.state_dir``, the one form)."""
-    return forms.state_dir()
 
 
 def issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
@@ -63,37 +60,6 @@ def issue_records(store: FileLogStore, number: int | None) -> list[LogRecord]:
 def _utc_ts(moment: datetime) -> str:
     """One moment as the record's UTC time form, ``YYYY-MM-DDTHH:MM:SSZ``."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _duration_s(started_iso: str, until: datetime) -> int:
-    """Whole seconds from a stored start to a moment; 0 when it cannot be read."""
-    try:
-        started = datetime.fromisoformat(started_iso)
-    except ValueError:
-        return 0
-    if started.tzinfo is None:
-        started = started.replace(tzinfo=UTC)
-    return max(0, int((until - started).total_seconds()))
-
-
-def load_attempts(state_dir: pathlib.Path) -> dict[str, dict[str, Any]]:
-    """The deliveries this state folder says are in flight, by issue number."""
-    path = state_dir / "attempts.json"
-    if not path.is_file():
-        return {}
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
-
-
-def _save_attempts(state_dir: pathlib.Path, attempts: dict[str, dict[str, Any]]) -> None:
-    """Write the in-flight deliveries back; the next look goes on from them."""
-    state_dir.mkdir(parents=True, exist_ok=True)
-    path = state_dir / "attempts.json"
-    text = json.dumps(attempts, indent=2, sort_keys=True, ensure_ascii=True)
-    path.write_text(text + "\n", encoding="utf-8")
 
 
 #: The branch slug's longest run of whole words (GIT-R1).
@@ -173,7 +139,7 @@ class _CreatedStore:
 
 def _seam_created_store() -> _CreatedStore:
     """The state folder's created-records store for a look (DEL-R36)."""
-    return _CreatedStore(_seam_state_dir())
+    return _CreatedStore(attempt_records.state_dir())
 
 
 def _delivery_branch_for(number: str, title: str, body: str) -> str:

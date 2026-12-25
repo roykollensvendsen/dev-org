@@ -47,8 +47,8 @@ class Clock:
     def now(self):
         return datetime(2026, 12, 24, 9, 30, tzinfo=timezone.utc)
 
-state = stop_issue._seam_state_dir()
-stop_issue._save_attempts(state, {"17": {"phase": "running", "attempt": 1, "commits": 2}})
+state = stop_issue.state_dir()
+stop_issue.save_attempts(state, {"17": {"phase": "running", "attempt": 1, "commits": 2}})
 seams = stop_issue.StopSeams(board=Board(), clock=Clock())
 code = stop_issue.stop_issue(None, number=17, seams=seams)
 print(json.dumps({
@@ -56,6 +56,7 @@ print(json.dumps({
     "cards": Board.cards,
     "phase": stop_issue.load_attempts(state)["17"]["phase"],
     "gateway": sorted(m for m in sys.modules if m.startswith("dev_org.gateway")),
+    "attempts": sorted(m for m in sys.modules if m.startswith("dev_org.attempts")),
 }))
 """
 
@@ -80,9 +81,9 @@ def _store(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> dict[str,
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setattr(stop_issue, "_seam_state_dir", lambda: tmp_path)
+    monkeypatch.setattr(stop_issue, "state_dir", lambda: tmp_path)
     monkeypatch.setattr(stop_issue, "load_attempts", lambda _place: attempts)
-    monkeypatch.setattr(stop_issue, "_save_attempts", lambda _place, data: saved.append(data))
+    monkeypatch.setattr(stop_issue, "save_attempts", lambda _place, data: saved.append(data))
     monkeypatch.setattr(stop_issue, "FileLogStore", _FakeLog)
     monkeypatch.delenv(stop_issue_wiring.BOARD_DIR_ENV, raising=False)
     _FakeLog.appended = []
@@ -123,6 +124,17 @@ def test_a_stop_runs_on_a_stand_in_board_and_clock_with_no_gateway_loaded(tmp_pa
     assert seen["cards"] == [[17, "Needs you", "? stopped by you at 09:30"]]
     assert seen["phase"] == "stopped"
     assert seen["gateway"] == []
+    # The stored attempts come from their own module, so no engine run or board loop is loaded (issue #4489).
+    assert seen["attempts"] == []
+
+
+def test_the_stop_command_imports_nothing_from_the_attempts_package() -> None:
+    """The stop names ``dev_org.attempt_records`` for the stored attempts, never ``dev_org.attempts``."""
+    command = _imported_modules(pathlib.Path(stop_issue.__file__))
+    assert "dev_org.attempt_records" in command
+    assert not [
+        name for name in command if name == "dev_org.attempts" or name.startswith("dev_org.attempts.")
+    ]
 
 
 def test_the_wiring_tells_a_board_folder_failure_as_the_core_error(

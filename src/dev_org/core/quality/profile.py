@@ -56,6 +56,8 @@ _CLEAN_MEMBERS = {
     # fell to the bottom layer and its wiring imports counted as upward.
     # Builds a delivery's next attempt time from the flow and its limits.
     "attempt_time": "service",
+    # Loads and saves the stored attempts, so a stop takes no engine run along (issue #4489).
+    "attempt_records": "service",
     # Tells the loop and the doctor whether the running checkout is behind main.
     "checkout_staleness": "service",
     # Chooses the engine a loop delivery runs on, from labels and past attempts.
