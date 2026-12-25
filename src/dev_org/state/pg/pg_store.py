@@ -42,7 +42,7 @@ from dev_org.state.models import (
 from dev_org.state.pg import pg_graph, pg_migrations, pg_operations, pg_sessions
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from decimal import Decimal
 
     from psycopg import Connection
@@ -153,7 +153,13 @@ class PostgresStore:
     idempotent; ``atomic()`` groups several writes into one transaction.
     """
 
-    def __init__(self, conn: Connection[Any], *, read_only: bool = False) -> None:
+    def __init__(
+        self,
+        conn: Connection[Any],
+        *,
+        read_only: bool = False,
+        reconnect: Callable[[], Connection[Any]] | None = None,
+    ) -> None:
         """Bind the store to an open psycopg connection.
 
         A write path (``read_only=False``, the default) owns schema setup: on a
@@ -165,14 +171,35 @@ class PostgresStore:
         writers for the trigger. Schema must exist on the connection before a
         read-only store is used; the durable writer (or the test fixture) owns
         that initialization.
+
+        ``reconnect`` opens a fresh connection; with it, a connection the
+        server closed is replaced at the next use outside a transaction
+        (issue #4119).
         """
-        self.conn = conn
+        self._conn = conn
+        self._reconnect = reconnect
         #: Depth of active atomic() blocks. Individual save_* methods commit
         #: only when this is 0; inside atomic() they join its transaction,
         #: and the outermost block owns the commit/rollback (A73).
         self._tx_depth = 0
         if not read_only:
             self._ensure_schema()
+
+    @property
+    def conn(self) -> Connection[Any]:
+        """The open connection, reopened when the server closed it (issue #4119).
+
+        On 25.12 the database crashed and recovered in a minute, but the loop
+        kept its closed connection and failed every look for 25 minutes. A
+        connection is only replaced between transactions, never inside one.
+        """
+        if self._conn.closed and self._reconnect is not None and self._tx_depth == 0:
+            self._conn = self._reconnect()
+        return self._conn
+
+    @conn.setter
+    def conn(self, value: Connection[Any]) -> None:
+        self._conn = value
 
     # -- schema ------------------------------------------------------------
 
