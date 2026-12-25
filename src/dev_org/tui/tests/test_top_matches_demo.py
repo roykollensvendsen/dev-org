@@ -14,6 +14,7 @@ import asyncio
 import functools
 import html
 import importlib.util
+import json
 import pathlib
 import re
 import sys
@@ -22,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from textual.widgets import DataTable, TabbedContent
 
-from dev_org.tui import detail, screens
+from dev_org.tui import detail, now_flow, screens
 from dev_org.tui.tests import shots as picture_folder
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.world import World
@@ -120,6 +121,32 @@ async def _open(app: Any, group: str, screens: dict[str, Any]) -> dict[str, str]
     return texts
 
 
+#: The demo's names for the five steps, and the core's (issue #1824).
+DEMO_STEPS = {
+    "queued": "queue",
+    "working": "work",
+    "checks": "checks",
+    "merge queue": "merge",
+    "main": "main",
+}
+
+
+def _demo_flows() -> tuple[now_flow.FlowRow, ...]:
+    """The demo's started issues, from the flow.json its Now tab draws, as the view's rows."""
+    rows = json.loads(DEMO.with_name("flow.json").read_text(encoding="utf-8"))["rows"]
+    return tuple(
+        now_flow.FlowRow(
+            r["issue"],
+            r["title"],
+            DEMO_STEPS[r["step"]],
+            {DEMO_STEPS[k]: v for k, v in r["visits"].items()},
+            tuple((DEMO_STEPS[b["from"]], DEMO_STEPS[b["to"]], b["why"], b["times"]) for b in r["backs"]),
+            r["since"],
+        )
+        for r in rows
+    )
+
+
 @functools.cache
 def _screens(group: str) -> tuple[dict[str, str], dict[str, str]]:
     """The text of each view in a group, from the demo and from the moved view.
@@ -130,6 +157,7 @@ def _screens(group: str) -> tuple[dict[str, str], dict[str, str]]:
     """
     demo = _load_demo()
     world = World()
+    world.flows = _demo_flows()
     reference = asyncio.run(
         _open(
             demo.DevOrgTop(),

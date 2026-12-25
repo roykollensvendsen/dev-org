@@ -26,7 +26,7 @@ from dev_org.commands import status as _status
 from dev_org.follow import needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
-from dev_org.tui import app, model, node_lanes, real_world
+from dev_org.tui import app, model, node_lanes, now_flow, real_world
 from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable
 
+    from dev_org.core.issue_flow import FlowReader
     from dev_org.tui.world import World
 
 
@@ -169,10 +170,21 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held, stalls=needs.read_open_stalls))
+    flows = _follow.flow_reader()
+    view = DevOrgTop(
+        world_from({}),
+        refresh=lambda: with_flows(live(read, held=held, stalls=needs.read_open_stalls), flows),
+    )
     view.release_hold = releaser(held)
     view.run()
     return 0
+
+
+def with_flows(world: World, reader: FlowReader, now: datetime | None = None) -> World:
+    """The world with every started issue's flow for the Now tab, read anew (issue #1824)."""
+    moment = now or datetime.now().astimezone()
+    world.flows = tuple(now_flow.row_of(f, moment.tzinfo) for f in reader.read(moment))
+    return world
 
 
 def releaser(
