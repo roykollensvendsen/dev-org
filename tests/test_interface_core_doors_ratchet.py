@@ -135,3 +135,85 @@ def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib
     _commit(repo, {"commands/ship.py": TYPED}, "a direct core import for type checking")
     assert _rises(repo, tmp_path / "cmp") == [("commands.ship", "core_imports", 1, 2)]
     assert "commands/ship.py:6 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
+
+
+# --- the three acceptance criteria through the real measuring flow ---------
+#
+# The seeded repositories above prove the ratchet on a made-up tree. These
+# tests measure a small real package with the same PythonAdapter and measure
+# call the quality command uses, so each acceptance criterion is held on the
+# flow CI actually runs, not only on git history (issue #3941).
+
+
+def _document(root: pathlib.Path) -> dict[str, Any]:
+    """The quality document of ``root``, as CI's ratchet measures a checkout."""
+    return quality.measure(root, adapter=PythonAdapter())
+
+
+def _rows(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The document's module records by module name."""
+    return {m["module"]: m for m in doc["modules"]}
+
+
+@pytest.fixture
+def real(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A real package, measured the way the quality command measures the checkout.
+
+    The package folder is ``dev_org`` so the adapter treats its imports as
+    staying inside the measured package, as it does for the checkout.
+    """
+    pkg = tmp_path / "dev_org"
+    for rel, text in {
+        "core/__init__.py": "",
+        "core/board.py": SIMPLE,
+        "core/merge.py": SIMPLE,
+        "core/merge_door.py": SIMPLE,
+        "commands/__init__.py": "",
+        "commands/ship.py": ON_MAIN,
+    }.items():
+        path = pkg / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return pkg
+
+
+def test_criterion_one_names_the_door_and_line_on_the_real_flow(real: pathlib.Path) -> None:
+    """The refusal names the file, line and door of a new direct core import (criterion 1)."""
+    base = _document(real)
+    (real / "commands/ship.py").write_text(ONE_MORE, encoding="utf-8")
+    head = _document(real)
+    assert quality.worsenings(base, head) == [("commands.ship", "core_imports", 1, 2)]
+    message = quality.describe(base, head)
+    assert "module commands.ship: core_imports rose from 1 to 2" in message
+    assert "commands/ship.py:4 imports dev_org.core.merge.run" in message
+    assert "use dev_org.core.merge_door" in message
+
+
+def test_criterion_two_a_lowered_count_is_the_next_bar_on_the_real_flow(real: pathlib.Path) -> None:
+    """No shared record file: the bar is the prior document, so a lower count passes (criterion 2)."""
+    (real / "core/board.py").unlink()
+    (real / "commands/ship.py").write_text("from dev_org.core import merge_door\n", encoding="utf-8")
+    lowered = _document(real)  # ship now imports nothing past the door
+    rows = _rows(lowered)
+    assert rows["commands.ship"][core_doors.COUNT] == 0
+    (real / "commands/ship.py").write_text(ON_MAIN, encoding="utf-8")
+    restored = _document(real)
+    assert quality.worsenings(lowered, restored) == [("commands.ship", "core_imports", 0, 1)]
+    message = quality.describe(lowered, restored)
+    assert "core_imports rose from 0 to 1" in message
+    assert "imports dev_org.core.board" in message  # the new import is named with its line
+    assert "use dev_org.service" in message  # the board has no door of its own
+
+
+def test_criterion_three_a_type_only_core_import_is_counted_on_the_real_flow(real: pathlib.Path) -> None:
+    """The reader reports a type-only core import with its line in the real document (criterion 3)."""
+    only_typed = "from dev_org.core import merge_door\n"
+    only_typed += "import typing\n\nif typing.TYPE_CHECKING:\n"
+    only_typed += "    from dev_org.core.board import load\n"
+    (real / "commands/ship.py").write_text(only_typed, encoding="utf-8")
+    rows = _rows(_document(real))
+    entry = next(iter(rows["commands.ship"][core_doors.FIELD] or []))
+    assert rows["commands.ship"][core_doors.COUNT] == 1
+    assert entry["name"] == "core.board.load"
+    assert entry["line"] == 5
+    assert entry["door"] == "dev_org.service"
