@@ -10,11 +10,14 @@ demo is `docs/design/tui-demo/quality_demo.py`, approved at fffa1800 on
 | ![demo, Coverage](demo-coverage.svg) | ![built, Coverage](real-coverage.svg) |
 | ![demo, Ratchet & trend](demo-trend.svg) | ![built, Ratchet & trend](real-trend.svg) |
 
-## Coupling trend beside its approved draft (issue #3095)
+## Coupling trend beside its approved draft (issue #3095; epic #1608)
 
 Both sides draw `quality-draft.json`. The draft is
-`docs/design/tui-demo/quality_draft.py`, approved on 22 December. The test
-fails when the chart, the table or the line under it reads differently.
+`docs/design/tui-demo/quality_draft.py`, approved on 22 December. The Coupling
+trend adds the propagation cost the coupling grade rests on (epic #1608): its
+own chart above the counts, a line that marks the limit of the next better
+grade, read from the quality profile, and a table row. The draft's picture
+shows the counts; the built tab's shows the propagation cost too.
 
 | Approved draft | Built tab |
 | --- | --- |
@@ -22,7 +25,9 @@ fails when the chart, the table or the line under it reads differently.
 
 The views above differ: the built tab lists only the views it has, and gives
 each a title with the time it was measured. A count first measured later than
-the history's first day names its own day, as in `3 (03.12)`.
+the history's first day names its own day, as in `3 (03.12)`. The built tab's
+last day of propagation cost, 8.8 percent, is grade D and 0.8 percent short of
+C, the next better grade.
 
 ## Every difference
 
