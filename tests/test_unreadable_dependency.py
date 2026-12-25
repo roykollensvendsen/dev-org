@@ -56,7 +56,7 @@ def _loop_reasons(monkeypatch, closed: tuple[int, str]) -> list[str]:
     body = BODY_HEAD + "- #4\n"
     payload: list[dict[str, object]] = [{"number": 7, "title": "dependent", "labels": [], "body": body}]
     monkeypatch.setattr(cli, "_gh", lambda: "gh")
-    monkeypatch.setattr(cli.subprocess, "run", _fake_gh(payload, closed))
+    monkeypatch.setattr(subprocess, "run", _fake_gh(payload, closed))
     issues = vars(cli)["_fetch_open_issues"]("owner/repo")
     issue = next(item for item in issues if item.external_id == "7")
     assert issue.dependencies == {"4": "unreadable"}

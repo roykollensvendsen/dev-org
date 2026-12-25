@@ -53,8 +53,8 @@ def _record_repositories(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     monkeypatch.setattr(escalation_wiring, "GitHubAdapter", RecordingAdapter)
     monkeypatch.setattr(settings, "PEM_FILE", pem)
     monkeypatch.setattr(settings, "read_key", lambda name: "1" if name == "GITHUB_APP_ID" else None)
-    monkeypatch.setattr("dev_org.service.shutil.which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr("dev_org.service.subprocess.run", fake_run)
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("subprocess.run", fake_run)
     return seen
 
 
