@@ -12,8 +12,8 @@ import contextlib
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org.core.branches import GENERATED_FILES, KEYWISE_MERGED_FILES
-from dev_org.gateway.github.client import JSON, rebase_taking_main
+from dev_org.core.branches import GENERATED_FILES, KEYWISE_MERGED_FILES, MEND_TITLE_MARK
+from dev_org.gateway.github.client import JSON, MendSide, rebase_taking_main
 from dev_org.gateway.github.pulls import GitHubPullsMixin
 from dev_org.gateway.github.shapes import base_ref, compared_files, head_sha, is_dirty, merge_base, tree_files
 
@@ -31,6 +31,9 @@ class GitHubConflictsMixin(GitHubPullsMixin):
 
         def add_issue_comment(self, external_id: str, body: str) -> None:
             """Comment on an issue or pull request; the adapter's board half carries it."""
+
+        def read_issue(self, external_id: str) -> dict[str, object]:
+            """Read one issue; the adapter's board half carries it."""
 
     # -- merge-conflict resolution (t-GH-868) -------------------------------
 
@@ -190,23 +193,42 @@ class GitHubConflictsMixin(GitHubPullsMixin):
         a key-wise merged file (``.test_durations``, issue #3639) and taking
         main's side of a generated file, whose script then runs again. A stop in
         a hand-written file, or a merged file that is not valid JSON, aborts the
-        rebase, nothing is pushed, and the PR goes back to its engine as before.
+        rebase, nothing is pushed, and the PR goes back to its engine as before,
+        unless only a mend changed that file on main: then the hunks keep main's
+        side, and ``mend_sides_kept`` names them for the trace (issue #4243).
         """
         found = next((p for p in self.list_open_prs() if str(p.get("number")) == str(pr)), None)
         branch = str((found or {}).get("branch") or "")
         if not branch:
             return False
+        mend = MendSide(is_mend=self._is_mend_issue)
         try:
-            self._rebase_and_push(branch)
+            self._rebase_and_push(branch, mend)
         except RuntimeError, OSError:
             return False
+        self._mend_kept = {str(pr): tuple(mend.kept)}
         return True
 
-    def _rebase_and_push(self, branch: str) -> None:
+    def mend_sides_kept(self, *, pr: str) -> tuple[str, ...]:
+        """The hunks the last resolve of PR ``pr`` took from a mend on main (issue #4243)."""
+        kept: dict[str, tuple[str, ...]] = getattr(self, "_mend_kept", {})
+        return kept.get(str(pr), ())
+
+    def _is_mend_issue(self, number: str) -> bool:
+        """True when issue ``number`` is a mend's "Main is red" issue; False when it cannot be read."""
+        try:
+            title = str(self.read_issue(number).get("title") or "")
+        except RuntimeError, OSError:
+            return False
+        return title.startswith(MEND_TITLE_MARK)
+
+    def _rebase_and_push(self, branch: str, mend: MendSide | None = None) -> None:
         """Rebase ``branch`` onto main in a temporary clone, repairing what needs no judgement, and push."""
         with tempfile.TemporaryDirectory(prefix="dev-org-resolve-") as folder:
             self._clone_branch(folder, branch)
-            taken = rebase_taking_main(folder, self._generated_files(), merged=KEYWISE_MERGED_FILES)
+            taken = rebase_taking_main(
+                folder, self._generated_files(), merged=KEYWISE_MERGED_FILES, mend=mend
+            )
             for command in dict.fromkeys(GENERATED_FILES[path] for path in sorted(taken)):
                 self._run_shell_in(folder, command)
             if self._git_dirty_in(folder):

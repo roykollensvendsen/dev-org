@@ -24,6 +24,8 @@ GitHub's REST and GraphQL APIs, `git` and `gh`. The core never imports it
   release of a partial pull request.
 - `conflicts.py`: a pull request's conflict with main, regenerating the
   generated files on it, and closing one whose code main removed.
+- `mend_side.py`: during the conflict rebase, keeping main's side of a
+  hand-written hunk that only a mend ("Main is red" fix) changed on main.
 - `already_on_main.py`: GitHub's side of stopping an issue whose work is
   already on main.
 - `rework_comments.py`: the comments and reviews a rework reads on its pull
