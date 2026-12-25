@@ -14,12 +14,19 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import GroomRefusedError, SplitProposalRefusedError, title_faults
-from dev_org.core.slice_parser import parse_slice
+from dev_org.core.backlog_groom import (
+    GroomRefusedError,
+    IssueKeptWholeError,
+    SplitProposalRefusedError,
+    split_limit_faults,
+    title_faults,
+)
+from dev_org.core.slice_parser import parse_body, parse_slice
 from dev_org.core.split.proposal import (
     MAX_CRITERIA,
     MIN_CRITERIA,
     SplitError,
+    is_one_whole_part,
     proposal_from_dict,
     validate_proposal,
 )
@@ -86,8 +93,29 @@ def join_thin_parts(proposal: SplitProposal) -> SplitProposal:
     return replace(proposal, parts=_renumbered(parts, joined))
 
 
+def check_one_part(proposal: SplitProposal, *, body: str) -> None:
+    """Decide an answer of one part that takes every criterion; return quietly for any other answer.
+
+    The issue then passes the issue check and breaks no size limit, and
+    stays whole (:class:`IssueKeptWholeError`), or it breaks one, and the
+    refusal names each limit and its count (issue #4495).
+    """
+    form = parse_body(body)
+    if not is_one_whole_part(proposal, total_criteria=len(form.criteria)):
+        return
+    faults = [fault.words for fault in form.faults] + split_limit_faults(body)
+    if not faults:
+        raise IssueKeptWholeError
+    reasons = [f"one part is not enough, for the issue breaks a limit: {fault}" for fault in faults]
+    raise SplitProposalRefusedError(reasons)
+
+
 def check_fits(proposal: SplitProposal, *, issue: int, body: str) -> None:
-    """Raise :class:`SplitProposalRefusedError` when ``dev-org approve`` would refuse the proposal."""
+    """Raise :class:`SplitProposalRefusedError` when ``dev-org approve`` would refuse the proposal.
+
+    One part that takes every criterion is decided first (:func:`check_one_part`).
+    """
+    check_one_part(proposal, body=body)
     total = len(parse_slice(body).criteria)
     try:
         validate_proposal(proposal, issue=issue, total_criteria=total)

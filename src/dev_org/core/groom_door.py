@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dev_org.core.backlog_groom import (
     HUMAN_LABEL,
+    KEPT_WHOLE_COMMENT,
     GroomNeed,
     SplitProposalRefusedError,
     groomed_issue,
@@ -25,12 +26,14 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.flow_door import LabelBoard, ReadyMarks
 from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.guide_trim import file_guide_trims
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.repeated_issue import close_repeats
 from dev_org.core.split import SplitBoard, SplitError, carry_out_split
 
 __all__ = [
     "HUMAN_LABEL",
+    "KEPT_WHOLE_COMMENT",
+    "NEEDS_SPLIT_LABEL",
     "READY_LABEL",
     "BoardIssue",
     "FailedProposals",

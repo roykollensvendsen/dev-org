@@ -314,6 +314,13 @@ def _kept_part(proposal: SplitProposal, issue: int) -> int | None:
     return next((p.part for p in proposal.parts if p.issue == issue), None)
 
 
+def is_one_whole_part(proposal: SplitProposal, *, total_criteria: int) -> bool:
+    """Whether the proposal is one part that takes every criterion: the issue as it stands (issue #4495)."""
+    if len(proposal.parts) != 1:
+        return False
+    return sorted(proposal.parts[0].criteria) == list(range(1, total_criteria + 1))
+
+
 def _rule_known_kind(proposal: SplitProposal, _check: _Check) -> list[str]:
     if proposal.kind in {"split", "finish"}:
         return []
