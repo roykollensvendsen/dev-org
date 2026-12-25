@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from dev_org import cli_shell, settings
+from dev_org import cli_shell, service, settings
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
 from dev_org.core.flow import hourly as flow_hourly
@@ -141,6 +141,23 @@ def test_flow_hourly_prints_rows_with_a_bar(
     out = capsys.readouterr().out
     assert "merged  ready  draft  other" in out
     assert any(line.endswith("  #") for line in out.splitlines())
+
+
+def test_flow_hourly_follows_the_settings_folder_not_the_services_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The service's copy of the folder no longer steers the hourly view (issue #4084)."""
+    read, empty = tmp_path / "read", tmp_path / "empty"
+    read.mkdir()
+    empty.mkdir()
+    recent = datetime.now(UTC) - timedelta(minutes=5)
+    (read / "follow.jsonl").write_text(json.dumps(_merged(recent.isoformat())) + "\n", encoding="utf-8")
+    monkeypatch.setattr(settings, "CONFIG_DIR", read)
+    monkeypatch.setattr(service, "CONFIG_DIR", empty)
+    args = SimpleNamespace(json=True, hourly=True, since="3h", bucket="30m", mark=[], stages=False)
+    assert flow_command.flow(args) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert sum(row["merged"] for row in doc["hourly"]["buckets"]) == 1
 
 
 def test_a_mark_that_does_not_read_is_a_usage_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
