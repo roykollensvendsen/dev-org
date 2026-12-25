@@ -157,6 +157,19 @@ def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib
     assert "commands/ship.py:6 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
 
 
+def test_a_type_only_import_under_a_bare_guard_is_refused_with_its_door(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    guarded = (
+        ON_MAIN + "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    import dev_org.core.merge\n"
+    )
+    _git(repo, "checkout", "-q", "-b", "bare-guard")
+    _commit(repo, {"commands/ship.py": guarded}, "a type-only core import under a bare guard")
+    assert _rises(repo, tmp_path / "cmp") == [("commands.ship", "core_imports", 1, 2)]
+    message = _refusal(repo, tmp_path / "refused")
+    assert "commands/ship.py:6 imports dev_org.core.merge; use dev_org.core.merge_door" in message
+
+
 # --- the three acceptance criteria through the real measuring flow ---------
 #
 # The seeded repositories above prove the ratchet on a made-up tree. These
