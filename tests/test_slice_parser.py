@@ -268,3 +268,45 @@ def test_the_grammar_and_the_view_demo_read_the_same_demo_marks():
     assert slice_parser.demo_faults is demo_marks.demo_faults
     for name in demo_marks.__all__:
         assert getattr(view_demo, name) is getattr(demo_marks, name)
+
+
+@pytest.mark.parametrize(
+    ("text", "is_key"),
+    [
+        ("with their limits per key and the keys they press unchanged", False),
+        ("the walk presses on until the end", False),
+        ("A test presses Enter and sees the page.", True),
+        ("press Q to quit", True),
+        ("pressing esc closes the pane", True),
+    ],
+)
+def test_only_a_key_name_after_press_counts_as_a_key_press(text, is_key):
+    """The word press before an ordinary word is no key (issue #4110, from issue #2713)."""
+    assert demo_marks.adds_surface(text) is is_key
+
+
+ISSUE_2713 = """Short name: view-tests-faster
+
+## Why
+
+Two tests of the terminal view take 141 s.
+
+## Acceptance criteria
+
+- [ ] 1. The two tests take at most 40 s, with their limits per key and the keys they press unchanged.
+
+## Expected files
+
+- src/dev_org/tui/tests/test_top_key_timing.py
+
+## Depends on
+
+- nothing
+"""
+
+
+def test_the_body_of_issue_2713_is_not_refused_for_naming_no_demo():
+    """The body issue #2713 was parked on reads as a slice (issue #4110)."""
+    parsed = parse_issue(ISSUE_2713, labels=("type:delivery", "prio:1", "ready"))
+    assert "no_demo" not in codes(parsed)[0]
+    assert parsed.is_slice
