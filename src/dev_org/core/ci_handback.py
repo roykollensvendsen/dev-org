@@ -68,6 +68,9 @@ _CARGO_FAILED_TEST = re.compile(r"(?:^|\s)test (\S+)(?: - should panic)? \.\.\. 
 RERUN_EVENT = "ci.rerun"
 MAIN_FAILURE_EVENT = "ci.main_failure"
 FAILED_AGAIN_EVENT = "ci.failed_again"
+#: A hand-back whose log says FAILED but names no test, counted by the flow watch (issue #4195).
+UNNAMED_EVENT = "ci.handback_unnamed"
+_FAILED_WORD = re.compile(r"\bFAILED\b")
 
 #: The events of a PR red from main, brought up to date once main is fixed, or refused (issue #3346).
 MAIN_FIXED_EVENT = "ci.main_fixed"
@@ -106,6 +109,12 @@ def failed_tests_in(logs: Iterable[str]) -> list[str]:
 def main_failures_from(logs: Callable[[], Iterable[str]]) -> Callable[[], list[str]]:
     """The tests main's latest run failed, read from the logs a gateway hands back (issue #1895)."""
     return lambda: failed_tests_in(logs())
+
+
+def unnamed(log: str) -> bool:
+    """Whether a log says ``FAILED`` yet names no failed test, so its hand-back names none (issue #4195)."""
+    clean = _COLOUR.sub("", log)
+    return not failing_tests(clean) and _FAILED_WORD.search(clean) is not None
 
 
 def log_tail(log: str, lines: int = TAIL_LINES) -> str:
@@ -310,6 +319,8 @@ class CiHandback:
             lead = f"PR #{red.pr} failed the check {red.check} in CI ({turn}). Its log ends:"
             written = self.comments(red, issue) if self.comments is not None else ""
             sent = _sent(red, CI_EVENT, lead, written)
+            if unnamed(red.log):
+                self._trace(UNNAMED_EVENT, red, reason="the log has a FAILED line but no test was named")
             self._handed[(red.pr, red.head_sha, red.run_id, red.attempt)] = sent
             return sent
         self.gave_up.add(red.pr)
@@ -528,6 +539,7 @@ __all__ = [
     "RERUN_EVENT",
     "RERUN_HEADS",
     "TAIL_LINES",
+    "UNNAMED_EVENT",
     "CiHandback",
     "Continuation",
     "RedRun",
@@ -545,4 +557,5 @@ __all__ = [
     "review_or_ci",
     "running_continuation",
     "stop_after_merge",
+    "unnamed",
 ]
