@@ -152,7 +152,7 @@ class MainWatchStep:
         payload["issue"] = self.watch_issue
         self.on_event("main.red", payload)
         if self.mend is not None:
-            self.mend.look(red, self.on_event)
+            self.mend.look(red, self.on_event, since)
         return True
 
     def _green(self, last_green: main_watch.MainRun | None, *, was_red: bool) -> bool:
@@ -163,7 +163,7 @@ class MainWatchStep:
             extra = {"reverts_closed": reverts} if reverts else {}
             self.on_event("main.green", {"held": False, "closed": closed, **extra})
         if self.mend is not None:
-            self.mend.green()
+            self.mend.green(self.on_event)
         return False
 
     def _unproven(self, last_green: main_watch.MainRun | None, red: Sequence[main_watch.MainRun]) -> bool:

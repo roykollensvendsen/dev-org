@@ -31,6 +31,9 @@ class MendBoard(Protocol):
 #: The title mark of a mend issue; it differs from the watch's own mark, so the two never mix.
 MEND_MARK = "Mend red main"
 
+#: The labels of the lesson filed once a mend has landed (issue #4423): a ready lesson delivery.
+LESSON_LABELS = ("lesson", "type:delivery", "engine:claude-code", "ready")
+
 
 #: Where a mend starts when no failing test names a Python file, such as a bare workflow name.
 _NO_TEST_FILE = "tests/"
@@ -85,4 +88,7 @@ def main_mend(adapter: MendBoard) -> MainMend:
             )
         )
 
-    return MainMend(start, lambda: open_pr_texts(adapter))
+    def file_lesson(title: str, body: str) -> str:
+        return str(adapter.file_main_issue(title=title, body=body, labels=LESSON_LABELS))
+
+    return MainMend(start, lambda: open_pr_texts(adapter), file_lesson=file_lesson)
