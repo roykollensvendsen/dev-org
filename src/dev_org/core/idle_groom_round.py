@@ -55,6 +55,7 @@ def groom_after_empty_look(
     """
     _file_trims(candidates, propose, emit)
     _close_repeats(candidates, propose, emit)
+    _draft_coupling(candidates, propose, emit)
     regroom_stopped(candidates, propose, emit)
     reason = _why_not(candidates, propose, lane_free=lane_free)
     if reason == NO_LANE:
@@ -110,6 +111,20 @@ def _close_repeats(candidates: Sequence[BoardIssue], propose: Propose | None, em
         repeats(candidates, emit)
     except (RuntimeError, OSError, ValueError) as error:  # a failed close must not stop the loop
         emit("groom.repeat_failed", {"error": str(error)})
+
+
+def _draft_coupling(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:
+    """Draft one issue for the costliest import no open issue names (issue #4205).
+
+    The step's ``coupling`` callable decides and files it; a failing one is journaled and the round goes on.
+    """
+    coupling: Trim | None = getattr(propose, "coupling", None)
+    if coupling is None:
+        return
+    try:
+        coupling(candidates, emit)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed draft must not stop the loop
+        emit("backlog.coupling_failed", {"error": str(error)})
 
 
 def _why_not(candidates: Sequence[BoardIssue], propose: Propose | None, *, lane_free: bool) -> str:
