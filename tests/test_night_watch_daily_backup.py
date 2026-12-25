@@ -101,3 +101,34 @@ def test_a_failed_backup_still_records_today(tmp_path: pathlib.Path) -> None:
     assert result["runs"] == "1"
     assert result["marker_after"] == TODAY
     assert "store backup failed" in result["log"]
+
+
+def _drive_weekly_check(tmp_path: pathlib.Path, marker_contents: str | None) -> tuple[int, str]:
+    """Run ``run_weekly_backup_check`` once; return (runs of the check, marker after)."""
+    marker = tmp_path / "backup-check-last-run"
+    counter = tmp_path / "checks.count"
+    counter.write_text("0", encoding="utf-8")
+    if marker_contents is not None:
+        marker.write_text(marker_contents, encoding="utf-8")
+    harness = tmp_path / "weekly.sh"
+    harness.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -u\n"
+        f"{WATCH_FUNCS}\n"
+        f'LOG="{tmp_path / "watch.log"}"\n'
+        'DEV_ORG_HOME="."\n'
+        f'BACKUP_CHECK_LAST_RUN="{marker}"\n'
+        'BACKUP_WEEK_CMD="echo 2026-W52"\n'
+        f"BACKUP_CHECK_CMD='echo $(( $(cat {counter}) + 1 )) > {counter}'\n"
+        "run_weekly_backup_check\n",
+        encoding="utf-8",
+    )
+    harness.chmod(0o700)
+    subprocess.run([str(harness)], check=True, capture_output=True)
+    return int(counter.read_text(encoding="utf-8")), marker.read_text(encoding="utf-8").strip()
+
+
+def test_the_backup_check_runs_once_a_week(tmp_path: pathlib.Path) -> None:
+    """A new week runs the restore check and records the week; the same week does not rerun it."""
+    assert _drive_weekly_check(tmp_path, marker_contents="2026-W51") == (1, "2026-W52")
+    assert _drive_weekly_check(tmp_path, marker_contents="2026-W52") == (0, "2026-W52")
