@@ -23,13 +23,12 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org import cli_shell, cli_view, gh_auth, service
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
-from dev_org.core import board as board_core
-from dev_org.core import log as log_core
-from dev_org.core.branches import delivery_branch
+from dev_org.core import show_door
+from dev_org.core.show_door import delivery_branch
 from dev_org.state.store import AttemptStore, EventStore, TaskStore
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.show_door import BoardIssue
     from dev_org.state.models import Attempt, Event, Task
 
 
@@ -249,7 +248,7 @@ def _end_facts(events: list[Event], newest: Attempt) -> tuple[str | None, str | 
         ended = _ended_from_status(newest)
     used_text: str | None = None
     if reports:
-        line = log_core.used_line(reports)
+        line = show_door.used_line(reports)
         used_text = "unknown" if line == "unknown" else cli_view.claimed(line)
     return ended, used_text
 
@@ -331,7 +330,7 @@ def _issue_cost_line(events: list[Event]) -> str | None:
         known += 1
     if not totals:
         return "unknown"
-    line = log_core.format_money(totals)
+    line = show_door.format_money(totals)
     return line if known == len(usage) else f"at least {line}"
 
 
@@ -342,7 +341,7 @@ def _sign_facts(events: list[Event]) -> tuple[str | None, datetime | None]:
     newest_event = max(events, key=lambda event: event.occurred_at)
     last_sign = newest_event.occurred_at
     payload = newest_event.payload if isinstance(newest_event.payload, dict) else {}
-    word = log_core.word_for(newest_event.event_type, payload)
+    word = show_door.word_for(newest_event.event_type, payload)
     text = payload.get("files") or payload.get("text") or payload.get("message") or ""
     latest = f"{cli_view.clock(newest_event.occurred_at)} {word}"
     if text:
@@ -360,7 +359,7 @@ def _issue_of(number: str) -> BoardIssue | None:
 
 def _blank_issue(number: str) -> BoardIssue:
     """An issue shell, for the needs-you reading when the board is lost."""
-    return board_core.BoardIssue(external_id=number, title="", labels=frozenset())
+    return show_door.BoardIssue(external_id=number, title="", labels=frozenset())
 
 
 def _question_of(store: EventStore, task_id: str) -> tuple[str, datetime] | None:
@@ -449,7 +448,7 @@ def _facts(store: ShownRecords | None, number: str) -> Facts:
 
 def _state_of_gate(issue: BoardIssue) -> str:
     """The state of an issue the log does not know: ready, or what holds it."""
-    return "ready" if board_core.eligible(issue) is None else "waiting"
+    return "ready" if show_door.eligible(issue) is None else "waiting"
 
 
 def _state_of_attempt(issue: BoardIssue, attempt: Attempt, facts: Facts, page: Page) -> str:
@@ -489,7 +488,7 @@ def _blocker(issue: BoardIssue, state: str, store: ShownRecords | None, page: Pa
     """The issue a waiting issue waits for, read only while it waits."""
     if state != "waiting":
         return None
-    blockers = board_core.open_dependencies(issue)
+    blockers = show_door.open_dependencies(issue)
     if not blockers:
         return None
     number = min(blockers, key=int)
