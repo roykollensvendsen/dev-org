@@ -108,12 +108,15 @@ def test_the_weight_counts_painful_and_keeps_the_stability_breaks() -> None:
     assert (calm.weight(), hub.weight()) == (5, 6)
 
 
-def test_the_systems_coupling_grade_before_and_after_on_one_tree(tmp_path: Path) -> None:
-    # three modules in the zone count under the old rule: a sum of 3, a C
-    before = _measure(tmp_path, None)["system"]["grades"]["coupling"]
-    # calm never changes, so only base and hub count: a sum of 2, a B
-    after = _measure(tmp_path, CHANGES)["system"]["grades"]["coupling"]
-    assert (before, after) == ("C", "B")
+def test_the_coupling_grades_before_and_after_on_one_tree(tmp_path: Path) -> None:
+    before, after = _measure(tmp_path, None), _measure(tmp_path, CHANGES)
+    # calm never changes: under the old rule it paid for the zone, now it does not
+    calm = (_row(before, "calm"), _row(after, "calm"))
+    assert [row["grades"]["coupling"] for row in calm] == ["B", "A"]
+    # the system's grade comes from how far a change can spread (issue #4150), so it stays
+    assert before["system"]["grades"]["coupling"] == after["system"]["grades"]["coupling"]
+    # the old score, kept for the history, still counts the whole zone
+    assert after["system"]["coupling_points"] == before["system"]["coupling_points"] == 3
 
 
 def test_the_views_explain_that_only_changing_modules_are_graded(tmp_path: Path) -> None:
