@@ -118,6 +118,27 @@ def test_a_new_whole_store_in_the_follow_folder_is_found(tmp_path: pathlib.Path)
     assert _whole_store_lines(tmp_path) == {"wide.py": [3]}
 
 
+#: The follow files issue #4452 names, each of which must stay off the whole contract.
+_NAMED_FILES = ("watch.py", "steps.py", "trace.py", "needs.py")
+#: A type-only import of the whole contract, which the measure counts too.
+_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+
+
+def test_the_measure_refuses_a_type_only_whole_store_in_each_follow_file(tmp_path: pathlib.Path) -> None:
+    """The real follow files pass the measure as they are, and each fails it with a type-only ``Store``."""
+    copied = tmp_path / "dev_org"
+    (copied / "follow").mkdir(parents=True)
+    for name in _NAMED_FILES:
+        (copied / "follow" / name).write_text((FOLDER / name).read_text(encoding="utf-8"), encoding="utf-8")
+    assert new_holders(copied, allowed=()) == []
+
+    for name in _NAMED_FILES:
+        path = copied / "follow" / name
+        path.write_text(path.read_text(encoding="utf-8") + _TYPED_WHOLE_STORE, encoding="utf-8")
+    refused = new_holders(copied, allowed=())
+    assert [line.split(":")[0] for line in refused] == sorted(f"follow/{name}" for name in _NAMED_FILES)
+
+
 def test_the_follow_files_import_only_the_record_contracts_they_use() -> None:
     """No follow file imports the whole store; each takes only issue, attempt or event contracts."""
     for module in (trace, watch):
