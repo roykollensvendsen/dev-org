@@ -21,7 +21,7 @@ import sys
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell, service, settings
 from dev_org.commands.status.gather import AT_ONCE as AT_ONCE
 from dev_org.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
 from dev_org.commands.status.gather import MAX_SHOWN as MAX_SHOWN
@@ -97,7 +97,7 @@ def status(args: argparse.Namespace) -> int:
         overview = read_overview([], getattr(args, "repo", None))
         cli_shell.result(json.dumps(overview_document(overview)))
         return 0
-    records = service.read_trace_records(service.CONFIG_DIR / "follow.jsonl")
+    records = service.read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
     lines, show_hint = _overview_lines(records, getattr(args, "repo", ""))
     if show_hint:
         cli_shell.hint("nothing runs and nothing is ready: mark an issue ready on the board")
@@ -127,7 +127,7 @@ def _watch() -> int:
     never starts a fresh ``dev-org status`` — each restart re-loading the whole
     program, the whole trace and the database (t-GH-769).
     """
-    tail = service.RawTraceTail(service.CONFIG_DIR / "follow.jsonl")
+    tail = service.RawTraceTail(settings.CONFIG_DIR / "follow.jsonl")
     first = True
 
     def refresh() -> bool:
