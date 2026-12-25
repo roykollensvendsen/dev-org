@@ -18,6 +18,7 @@ import pytest
 from test_redmine_http import PLANTED_KEY, FakeRedmine, _handler
 
 from dev_org import settings
+from dev_org.gateway.redmine import RedmineAdapter
 from dev_org.gateway.redmine_http import RedmineError, RedmineHttpClient
 
 if TYPE_CHECKING:
@@ -71,6 +72,21 @@ def test_criterion_2_the_address_and_key_come_from_the_settings_and_never_leak(
         client.get_issue("404")
     texts += [str(caught.value), repr(caught.value)]
     assert not [text for text in texts if PLANTED_KEY in text]
+
+
+def test_a_board_built_from_the_settings_reads_the_server(redmine, tmp_path, monkeypatch):
+    """The address and key the settings give are the ones the board reaches the server with."""
+    fake, url = redmine
+    fake.seed(1)
+    (tmp_path / "config.toml").write_text(f'[redmine]\nurl = "{url}"\n')
+    (tmp_path / "keys.env").write_text(f"REDMINE_API_KEY={PLANTED_KEY}\n")
+    monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", tmp_path / "config.toml")
+    monkeypatch.setattr(settings, "KEYS_FILE", tmp_path / "keys.env")
+    found = settings.redmine_settings()
+    board = RedmineAdapter(client=RedmineHttpClient(url=str(found.url), key=str(found.key)))
+    [change] = board.fetch_changes()
+    assert change["title"] == "Fix the title helper"
+    assert PLANTED_KEY not in repr(found)
 
 
 def test_criterion_3_a_silent_or_erroring_server_raises_the_gateway_error(redmine):
