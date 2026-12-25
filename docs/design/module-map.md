@@ -385,7 +385,7 @@ it may lag main by one upkeep pull request (issue #4315):
 <!-- not run: redrawn on main by the upkeep, so a delivery never compares it (issue #4315) -->
 ```text
 $ dev-org modules
-MODULES 37
+MODULES 38
 dev_org.agents
   provides engine@1 (protocol): dev_org.core.adapter_contracts.engine
   provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
@@ -450,6 +450,10 @@ dev_org.attempts
   -> dev_org.state.models [module]
 dev_org.backlog
   -> dev_org.state.forms [module]
+dev_org.core.backlog_graph
+  -> dev_org.graph [module]
+  -> dev_org.state.models [module]
+  -> dev_org.state.store [module]
 dev_org.core.board_loop
   -> dev_org.core.already_on_main [module]
   -> dev_org.core.attempt_count [module]
