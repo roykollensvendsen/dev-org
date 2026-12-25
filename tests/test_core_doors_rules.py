@@ -7,6 +7,10 @@ matched against main's.
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
+from dev_org.agents.quality_python import facts
 from dev_org.core.adapter_contracts.language import FileFacts
 from dev_org.core.quality import core_doors
 
@@ -40,6 +44,15 @@ def test_a_type_only_import_is_listed_with_its_own_line() -> None:
     )
     found = core_doors.found_in(facts, "commands.ship", LAYERS, KNOWN)
     assert found == [{"file": "x.py", "line": 6, "name": "core.merge.run", "door": "dev_org.core.merge_door"}]
+
+
+def test_each_core_import_around_a_type_checking_guard_is_counted_once() -> None:
+    """The typed import and the runtime one in its ``else`` are each listed once, on their own line."""
+    source = "import typing\nif typing.TYPE_CHECKING:\n    from dev_org.core.merge import run\n"
+    source += "else:\n    from dev_org.core.board import load\n"
+    read = facts(ast.parse(source), Path("commands/ship.py"), "dev_org", 5)
+    found = core_doors.found_in(read, "commands.ship", LAYERS, KNOWN)
+    assert sorted((e["name"], e["line"]) for e in found) == [("core.board.load", 5), ("core.merge.run", 3)]
 
 
 def test_a_door_import_is_not_past_the_door() -> None:
