@@ -17,7 +17,6 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
 - `module_work.py`: which issues already work on each module, for Hotspots.
 - `needs.py`: the Needs you rows, held pull requests and stalled work; releases a hold.
 - `steps.py`: folds repeated events into distinct steps and writes their lines.
-- `text_fit.py`: fits lines to the screen; writes clock times and warnings.
 - `trace.py`: reads the trace and turns its records into tasks and events.
 - `trace_tail.py`: keeps the trace records `dev-org top` draws from.
 - `watch.py`: the durable log's new steps; only `durable_events` is called today.

@@ -164,7 +164,8 @@ it names a `src/dev_org` path that is missing.
   engine choice and the attempts ledger in `src/dev_org/engine_choice.py`.
 - **follow** sits in `src/dev_org/follow/`: `watch.py` (watch state and
   cursor), `steps.py`, `trace.py` and `trace_tail.py` (trace ingest),
-  `needs.py` and `text_fit.py`.
+  and `needs.py`. The line-fitting helpers it shares with the command
+  line sit apart, in `src/dev_org/text_fit.py`.
 - **steer** sits in `src/dev_org/steer/__init__.py`.
 - **board-read** sits in `src/dev_org/gateway/board_read/`: `reads.py`
   reads the open issues, pull requests and dependency states.
@@ -585,6 +586,7 @@ dev_org.follow
   -> dev_org.state.forms [module]
   -> dev_org.state.models [module]
   -> dev_org.state.store [module]
+  -> dev_org.text_fit [module]
 dev_org.gateway
   provides gateway@1 (protocol): dev_org.core.adapter_contracts.gateway, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
   provides folder-seams@1 (settings): dev_org.gateway.board_dir.BOARD_DIR_ENV, dev_org.gateway.engine_script.SCRIPT_ENV, dev_org.gateway.github_dir.GITHUB_DIR_ENV

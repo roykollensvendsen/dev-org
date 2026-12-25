@@ -17,8 +17,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from dev_org import text_fit
 from dev_org.follow import steps as follow_steps
-from dev_org.follow import text_fit
 from dev_org.follow.steps import _render_follow_lines as render_follow_lines
 from dev_org.state.models import Event
 

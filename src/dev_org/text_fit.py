@@ -1,11 +1,12 @@
-"""How the follow view fits its lines to the screen and writes a clock.
+"""How a printed view fits its lines to the screen and writes a clock.
 
-The follow view sits below the command line, so it must not borrow the
-command line's printing module to measure, wrap and cut a line, to write a
-clock time, or to open with the degraded-log banner (issue #2160). These
-helpers live here, owned by the follow folder, and the command line's
-printing module imports them back under their old names, so every command
-prints exactly as before (CLI-R14 to CLI-R16).
+These helpers measure, wrap and cut a line, write a clock time, and open
+with the degraded-log banner. The follow view and the command line's
+printing module both use them (issue #2160), so they import nothing from
+dev-org: a module that needs a line width does not come to depend on the
+follow view and, through it, most of the core (issue #4203). The printing
+module offers them under their old names, so every command prints exactly
+as before (CLI-R14 to CLI-R16).
 """
 
 from __future__ import annotations

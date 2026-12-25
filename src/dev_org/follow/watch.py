@@ -16,9 +16,8 @@ from typing import TYPE_CHECKING, Protocol
 
 import psycopg
 
-from dev_org import settings
+from dev_org import settings, text_fit
 from dev_org.core.work_view import WorkView
-from dev_org.follow import text_fit
 from dev_org.follow.context import ENDS, told_by
 from dev_org.follow.steps import _collapse_steps, _fitted_lines, _read_note, _render_follow_lines
 from dev_org.follow.trace import _parse_ts, load_trace, read_trace_records

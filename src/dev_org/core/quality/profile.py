@@ -24,6 +24,8 @@ _CLEAN_MEMBERS = {
     "state": "state",
     # Runs one plain git command; imports nothing from dev-org (issue #3382).
     "git_run": "support",
+    # Fits a printed line to the screen; imports nothing from dev-org (issue #4203).
+    "text_fit": "support",
     "policy": "policy",
     "agents": "agents",
     "gateway": "gateway",
