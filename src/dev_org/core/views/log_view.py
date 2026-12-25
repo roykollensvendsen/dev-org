@@ -123,6 +123,44 @@ OLDER_HIDDEN_LINE = "older events not shown: use --since"
 _SUBJECT_SUFFIX = re.compile(r" \(\d+ files?(?:, by dev-org)?\)$")
 
 
+@dataclasses.dataclass(frozen=True)
+class LogView:
+    """One page as the caller sets it: the question and the form (LOG-R10).
+
+    The page's question is the issue and the time window; the form is the
+    project, the moment of reading, the width, the colour and the marks.
+    ``project`` and ``read_at`` are the two a caller must set; everything
+    else has a default that reads the whole log as its newest events.
+    """
+
+    project: str
+    read_at: datetime
+    issue: int | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+    narrow: bool = False
+    color: bool = False
+    utf8: bool = True
+    kept_pending: int = 0
+
+
+@dataclasses.dataclass(frozen=True)
+class EventForm:
+    """One event line's fitted form: the columns, the room and the marks.
+
+    A whole page builds one for all its events; a ``--follow`` view builds
+    one at the page's width and lays every new event out in it.
+    """
+
+    read_at: datetime
+    issue_width: int
+    room: int
+    indent: str
+    narrow: bool = False
+    color: bool = False
+    utf8: bool = True
+
+
 def selection(
     records: Sequence[LogRecord],
     *,
@@ -163,68 +201,48 @@ def _in_window(record: LogRecord, *, since: datetime | None, until: datetime | N
     return not (until is not None and moment >= until)
 
 
-def render(  # noqa: PLR0913 - one argument per input the caller owns
-    records: Sequence[LogRecord],
-    *,
-    project: str,
-    read_at: datetime,
-    issue: int | None = None,
-    since: datetime | None = None,
-    until: datetime | None = None,
-    narrow: bool = False,
-    color: bool = False,
-    utf8: bool = True,
-    kept_pending: int = 0,
-) -> list[str]:
+def render(records: Sequence[LogRecord], view: LogView) -> list[str]:
     """The page for one question: the whole log, or one issue's events.
 
     Returns the lines for stdout, in order: the two opening lines, the
     line that names older events left out when the limit hid them, then
     the day lines and one event per line, oldest first, with neighbouring
-    repeats folded (LOG-R17). ``read_at`` is the moment of reading in the
-    zone the page names; every event time is shown in that zone.
-    ``narrow`` gives the 40-column form, and ``kept_pending`` the number
-    of events kept on the hub that are not in the log yet (LOG-R8).
+    repeats folded (LOG-R17). :data:`LogView.read_at` is the moment of
+    reading in the zone the page names and every event time is shown in
+    that zone; the view's ``narrow`` gives the 40-column form, and its
+    ``kept_pending`` the number of events kept on the hub that are not in
+    the log yet (LOG-R8).
     """
-    rows, hidden = selection(records, issue=issue, since=since, until=until)
-    form_width = NARROW_WIDTH if narrow else STANDARD_WIDTH
-    lines = _opening_lines(
-        records,
-        rows,
-        project=project,
-        read_at=read_at,
-        issue=issue,
-        form_width=form_width,
-        utf8=utf8,
-        kept_pending=kept_pending,
-    )
+    rows, hidden = selection(records, issue=view.issue, since=view.since, until=view.until)
+    form_width = NARROW_WIDTH if view.narrow else STANDARD_WIDTH
+    lines = _opening_lines(records, rows, view)
     if hidden:
         lines.append(OLDER_HIDDEN_LINE)
     if not rows:
-        lines.append(_nothing(records, issue=issue, since=since, until=until, read_at=read_at))
+        lines.append(
+            _nothing(records, issue=view.issue, since=view.since, until=view.until, read_at=view.read_at)
+        )
         return [line.rstrip() for line in lines]
     columns = issue_width(rows)
     text_column = TIME_WIDTH + len(GAP) + columns + len(GAP) + WORD_WIDTH + len(GAP)
     room = max(form_width - text_column, 1)
     indent = " " * text_column
+    form = EventForm(
+        read_at=view.read_at,
+        issue_width=columns,
+        room=room,
+        indent=indent,
+        narrow=view.narrow,
+        color=view.color,
+        utf8=view.utf8,
+    )
     day: date | None = None
-    for record in fold(rows, read_at):
-        local = local_time(record.occurred_at, read_at.tzinfo)
+    for record in fold(rows, view.read_at):
+        local = local_time(record.occurred_at, view.read_at.tzinfo)
         if local is not None and (day is None or local.date() != day):
             lines.append(day_line(local))
             day = local.date()
-        lines.extend(
-            event_lines(
-                record,
-                read_at=read_at,
-                issue_width=columns,
-                room=room,
-                indent=indent,
-                narrow=narrow,
-                color=color,
-                utf8=utf8,
-            )
-        )
+        lines.extend(event_lines(record, form))
     return [line.rstrip() for line in lines]
 
 
@@ -378,27 +396,22 @@ def first_line(records: Sequence[LogRecord]) -> str:
     return f"{held} {counted}" if held else counted
 
 
-def _opening_lines(  # noqa: PLR0913 - one argument per input the caller owns
+def _opening_lines(
     records: Sequence[LogRecord],
     rows: Sequence[LogRecord],
-    *,
-    project: str,
-    read_at: datetime,
-    issue: int | None,
-    form_width: int,
-    utf8: bool,
-    kept_pending: int = 0,
+    view: LogView,
 ) -> list[str]:
     """The two opening lines: line 1 names the question, line 2 the reading."""
-    if issue is None:
+    if view.issue is None:
         line1 = first_line(records)
     else:
-        line1 = f"{issue_mark(rows, read_at=read_at, utf8=utf8)} #{issue} {_title(rows)}"
-    zone = read_at.tzname() or "UTC"
-    line2 = f"{project}, read {read_at:%H:%M} {zone}"
-    if kept_pending:
-        line2 = f"{line2}; {_counted(kept_pending, 'event')} not yet in the log"
-    return [_cut_title(line1, form_width, utf8=utf8), _cut_title(line2, form_width, utf8=utf8)]
+        line1 = f"{issue_mark(rows, read_at=view.read_at, utf8=view.utf8)} #{view.issue} {_title(rows)}"
+    zone = view.read_at.tzname() or "UTC"
+    line2 = f"{view.project}, read {view.read_at:%H:%M} {zone}"
+    if view.kept_pending:
+        line2 = f"{line2}; {_counted(view.kept_pending, 'event')} not yet in the log"
+    form_width = NARROW_WIDTH if view.narrow else STANDARD_WIDTH
+    return [_cut_title(line1, form_width, utf8=view.utf8), _cut_title(line2, form_width, utf8=view.utf8)]
 
 
 def _title(rows: Sequence[LogRecord]) -> str:
@@ -412,42 +425,32 @@ def _title(rows: Sequence[LogRecord]) -> str:
     return title
 
 
-def event_lines(  # noqa: PLR0913 - one argument per input the form owns
-    record: LogRecord,
-    *,
-    read_at: datetime,
-    issue_width: int,
-    room: int,
-    indent: str,
-    narrow: bool,
-    color: bool,
-    utf8: bool,
-) -> list[str]:
+def event_lines(record: LogRecord, form: EventForm) -> list[str]:
     """One event's lines: the event line and its detail lines, fitted.
 
     A ``--follow`` view appends one event at a time with the same fitting
     the whole page uses, so this is public.
     """
     word = word_for(record.event_type, record.payload)
-    prefix = _prefix(record, read_at=read_at, issue_width=issue_width, word=word, color=color)
+    prefix = _prefix(record, read_at=form.read_at, issue_width=form.issue_width, word=word, color=form.color)
     text = _claimed_text(record)
     details = _details(record)
-    if narrow:
+    if form.narrow:
         # The first line holds time, issue and word; the text and every
         # detail line follow below it, two columns in (LOG-R11).
         lines = [prefix]
         room_narrow = NARROW_WIDTH - len(NARROW_INDENT)
         if text:
-            parts = _fit(text, room_narrow, record=record, utf8=utf8)
+            parts = _fit(text, room_narrow, record=record, utf8=form.utf8)
             lines.extend(f"{NARROW_INDENT}{part}" for part in parts)
         for detail in details:
             lines.extend(_detail_lines(detail, room_narrow, indent=NARROW_INDENT))
         return lines
-    parts = _fit(text, room, record=record, utf8=utf8)
+    parts = _fit(text, form.room, record=record, utf8=form.utf8)
     lines = [f"{prefix}{GAP}{parts[0]}"]
-    lines.extend(f"{indent}{part}" for part in parts[1:])
+    lines.extend(f"{form.indent}{part}" for part in parts[1:])
     for detail in details:
-        lines.extend(_detail_lines(detail, room, indent=indent))
+        lines.extend(_detail_lines(detail, form.room, indent=form.indent))
     return lines
 
 
@@ -649,6 +652,8 @@ __all__ = [
     "STANDARD_WIDTH",
     "VIEW_LIMIT",
     "WORD_COLOURS",
+    "EventForm",
+    "LogView",
     "alarm",
     "day_line",
     "event_lines",
