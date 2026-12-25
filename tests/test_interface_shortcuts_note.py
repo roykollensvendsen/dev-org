@@ -70,6 +70,19 @@ def test_the_area_table_counts_every_listed_shortcut_of_23_december() -> None:
     assert sum(areas.values()) == 61
 
 
+def test_every_listed_shortcut_names_its_owner_or_why_it_stays() -> None:
+    rows = _rows("The 61 shortcuts of 23 December, by area")
+    unowned = [row for row in rows if not row[5].startswith(("`", "stays"))]
+    assert not unowned, unowned
+
+
+def test_every_area_gives_its_fan_out_before_after_and_now() -> None:
+    rows = _rows("Fan-out before and after, by area")
+    assert rows, "the note has no fan-out table"
+    for row in rows:
+        assert all(cell.isdigit() for cell in row[4:7]), row[0]
+
+
 def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> None:
     for row in _rows("Fan-out before and after, by area"):
         passes = row[7].startswith("yes")
