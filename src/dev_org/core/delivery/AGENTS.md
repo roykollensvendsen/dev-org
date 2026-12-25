@@ -38,7 +38,6 @@ responsibility at a time out of `__init__.py` into a small file of its own.
 - `on_main.py`: a branch with nothing ahead of main after the rebase asks for
   no pull request: its issue closes, naming the merged one, on proof the work
   is on main (own commits or the engine's word); else the attempt fails.
-- `live_session.py`: the trace's live engine session the night watch must not end.
 - `merge_event.py`: the `pr.merged` record a merge leaves, the delivery's
   author identity, and the mandate text a review asking for changes adds.
 

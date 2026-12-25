@@ -35,7 +35,6 @@ from dev_org.core.delivery.checks import last_check_time_from as last_check_time
 from dev_org.core.delivery.checks import run_check as run_check
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.live_session import live_engine_session_from_trace
 from dev_org.core.delivery.merge_event import pr_merged_event, review_mandate_amendment
 from dev_org.core.delivery.messages import (
     TRAILER_KEYS,
@@ -643,7 +642,6 @@ __all__ = [
     "delivery_trailers",
     "is_delivery_branch",
     "issue_slug",
-    "live_engine_session_from_trace",
     "make_policy",
     "message_faults",
     "new_attempt_id",
