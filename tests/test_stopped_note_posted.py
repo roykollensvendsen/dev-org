@@ -119,7 +119,7 @@ WAITS = "Skipped here: `tests/test_pg.py::test_store` needs PostgreSQL; CI decid
 CHECKED = "Checked: `tests/test_x.py::test_y` passed."
 
 
-def test_the_third_failure_writes_one_stopped_note_and_asks_for_a_person(rig: _Rig) -> None:
+def test_the_third_failure_writes_one_stopped_note_and_labels_it_stopped(rig: _Rig) -> None:
     """AC1: through the gateway a live delivery uses; a fourth failure adds no second note."""
     board = cast("Any", rig.board)
     rig.gateway = GatewayService(board=board, git=board, policy=make_policy())
