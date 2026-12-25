@@ -157,7 +157,7 @@ def test_three_undone_attempts_leave_one_stopped_note(rig: _Rig) -> None:
     assert rig.board.state == "open"
     assert len(rig.board.notes()) == 1
     assert rig.board.comments == rig.board.notes()
-    assert rig.board.labels() == ["needs:human"]
+    assert rig.board.labels() == ["stopped"]
     guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
     assert "reports the case as `merged`" not in guide
     assert "The `never-succeeds` case reaches that note after three attempts." in guide
