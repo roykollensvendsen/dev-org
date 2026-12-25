@@ -204,3 +204,28 @@ def test_the_day_file_counts_only_today(tmp_path: Path) -> None:
     days.add("2026-12-25", "3", "c -> d")
     assert days.drafted("2026-12-24") == []
     assert days.drafted("2026-12-25") == ["a -> b", "c -> d"]
+
+
+def test_the_loop_drafts_two_a_day_and_never_under_a_fifth_of_a_point(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Criterion 3 of issue #4205, on the loop's own wiring and day file."""
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path))
+    board = Board()
+    monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
+    ranked = [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "rest", "service", ("EntryService",)), SMALL_EDGE]
+    monkeypatch.setattr(coupling_wiring, "kept_ranking", lambda: Ranking(ranked, FILES))
+    loop = BoardLoop(fetch=list, deliver=lambda _issue: None)
+    work.wire_steps(loop, "owner/repo")
+    for _round in range(4):
+        groom_after_empty_look([], loop.idle_groom, lambda *_: None, lane_free=False)
+    assert len(board.filed) == coupling_drafts.PER_DAY == 2
+    assert not any("core.a" in body for _title, body, _labels in board.filed)
+    monkeypatch.setattr(coupling_wiring, "kept_ranking", lambda: Ranking([SMALL_EDGE], FILES))
+    monkeypatch.setattr(coupling_wiring, "today", lambda: "2999-01-01")
+    work.wire_steps(loop, "owner/repo")  # a new day: only the gain stops a third draft
+    events: Events = []
+    groom_after_empty_look([], loop.idle_groom, lambda k, p: events.append((k, p)), lane_free=False)
+    assert len(board.filed) == 2
+    reasons = [str(p["reason"]) for k, p in events if k == coupling_drafts.SKIPPED]
+    assert reasons == [f"no import gains {coupling_drafts.MIN_GAIN} points that no open issue names"]
