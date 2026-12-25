@@ -9,6 +9,7 @@ server raises the gateway's error with the status within the time bound.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from http.server import ThreadingHTTPServer
@@ -72,6 +73,21 @@ def test_criterion_2_the_address_and_key_come_from_the_settings_and_never_leak(
         client.get_issue("404")
     texts += [str(caught.value), repr(caught.value)]
     assert not [text for text in texts if PLANTED_KEY in text]
+
+
+def test_criterion_2_the_planted_key_never_reaches_a_log_line(redmine, caplog):
+    """Criterion 2: a failing and a silent request log nothing that holds the key."""
+    fake, url = redmine
+    caplog.set_level(logging.DEBUG)
+    fake.fail_with = 500
+    with pytest.raises(RedmineError):
+        RedmineHttpClient(url=url, key=PLANTED_KEY).list_issues()
+    fake.fail_with = None
+    fake.seed(1)
+    fake.delay = 1.0
+    with pytest.raises(RedmineError):
+        RedmineHttpClient(url=url, key=PLANTED_KEY, timeout=0.2).get_issue("1")
+    assert PLANTED_KEY not in caplog.text
 
 
 def test_a_board_built_from_the_settings_reads_the_server(redmine, tmp_path, monkeypatch):
