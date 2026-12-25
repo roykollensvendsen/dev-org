@@ -7,19 +7,19 @@ places, so what the view reads must come from the folder in settings.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
+import pathlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
 from dev_org import service, settings
 from dev_org.commands import health, tmux
-from dev_org.commands.status import gather
+from dev_org.commands.status import gather, health_gather
 from dev_org.core import status_door
 
 if TYPE_CHECKING:
-    import pathlib
-
     import pytest
 
 
@@ -92,3 +92,18 @@ def test_tmux_lists_the_deliveries_in_the_settings_folder_trace(
     (read / "follow.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
     assert tmux.tmux(argparse.Namespace(apply=False)) == 0
     assert "devorg-t-GH-13" in capsys.readouterr().out
+
+
+def test_the_health_heartbeat_is_built_from_the_settings_folder() -> None:
+    """The night watch's heartbeat path is bound at import, so pin how it is built.
+
+    The suite moves the settings folder only after the module is imported, so the
+    bound path cannot be compared at run time; its assignment in the source can.
+    """
+    tree = ast.parse(pathlib.Path(health_gather.__file__).read_text(encoding="utf-8"))
+    (value,) = [
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "MERGE_PASS_HEARTBEAT"
+    ]
+    assert ast.unparse(value) == "settings.CONFIG_DIR / 'night-watch-heartbeat'"
