@@ -78,6 +78,7 @@ from dev_org.loop_wiring.flow_watch import (
 )
 from dev_org.loop_wiring.groom_split import SPLIT_STEPS, split_hold_watch
 from dev_org.loop_wiring.kept_partial import GitKeptPartial
+from dev_org.loop_wiring.stopped_step import BoardStopped
 from dev_org.sinks import loop_journal
 from dev_org.state import forms
 
@@ -623,6 +624,9 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
+    # A stopped issue goes back to the groomer, not to the owner (issue #4109).
+    stopped = BoardStopped(lambda: _groom_board(repo), Path.cwd())
+    propose.read_stopped, propose.write_stopped = stopped.read_stopped, stopped.write_stopped  # type: ignore[attr-defined]
     return propose
 
 
