@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import _pg
 import psycopg
 import pytest
+from pydantic import ValidationError
 
 from dev_org.state import InMemoryStore, PostgresStore
 from dev_org.state.backlog_history import graph_at, tasks_at
@@ -102,6 +103,18 @@ def test_the_graph_of_an_earlier_day_is_rebuilt_from_the_changes(store: BacklogS
     assert graph_at(changes, DAY + timedelta(days=2)) == {"a": (), "b": (), "c": ("b",)}
     assert graph_at(changes, DAY - timedelta(days=1)) == {}
     assert tasks_at(changes, DAY + timedelta(days=2)) == {t.id: t for t in store.all_backlog_tasks()}
+
+
+def test_no_caller_can_alter_a_kept_change_in_either_store(store: BacklogStore) -> None:
+    """A change row refuses a new value, and editing a copy leaves the kept row as it was."""
+    returned = store.save_backlog_task(_task(), by="owner", at=DAY)
+    assert returned is not None
+    with pytest.raises(ValidationError):
+        returned.changed_by = "someone"
+    returned.changed["title"] = "rewritten"
+    store.backlog_changes()[0].changed["status"] = "rewritten"
+    kept = store.backlog_changes()[0]
+    assert (kept.changed["title"], kept.changed["status"], kept.changed_by) == ("Task t-1", "open", "owner")
 
 
 def test_a_kept_change_row_can_never_be_changed_or_deleted(pg_test_dsn: str | None) -> None:
