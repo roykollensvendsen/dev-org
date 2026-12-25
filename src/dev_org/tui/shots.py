@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-from dev_org.tui import shots_tabs
+from dev_org.tui import shots_tabs, shots_views
 from dev_org.tui.top import DevOrgTop
 from dev_org.tui.widgets import Base
 from dev_org.tui.world import World
@@ -97,11 +97,15 @@ def screen_text(svg: str) -> str:
 
 
 def take_texts(world: World | None = None) -> dict[str, str]:
-    """The text of each screen at each width of :data:`LIKENESS_WIDTHS`, keyed ``<screen>@<width>``."""
+    """The text of each screen at each width of :data:`LIKENESS_WIDTHS`, keyed ``<screen>@<width>``.
+
+    Each Quality view is added on the approved draft's numbers, as ``quality-<view>@160`` (issue #4022).
+    """
     texts: dict[str, str] = {}
     for width in LIKENESS_WIDTHS:
         shots = asyncio.run(_take(world if world is not None else World(seed=SEED), (width, SIZE[1])))
         texts.update({f"{name}@{width}": screen_text(svg) for name, svg in shots.items()})
+    texts.update({name: screen_text(svg) for name, svg in shots_views.take().items()})
     return texts
 
 
