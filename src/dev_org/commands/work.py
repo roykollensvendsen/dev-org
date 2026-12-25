@@ -213,7 +213,7 @@ def deliver_on_chosen_engine(
 #: closed one means the engine has returned and the delivery has only its local
 #: checks or its push left, which a graceful restart adopts through the new
 #: loop rather than waiting for (issue #406 and the durable lease protect it).
-#: Mirrors the fatal-lifecycle reading in :func:`delivery.live_engine_session_from_trace`.
+#: Mirrors the fatal-lifecycle reading in :func:`live_sessions.live_engine_session_from_trace`.
 _RESTART_CLOSE_MARKERS = frozenset({"session.ended", "loop.delivered", "loop.failed", "delivery.finished"})
 
 

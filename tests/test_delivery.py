@@ -43,13 +43,13 @@ from dev_org.core.delivery import (
     delivery_trailers,
     is_delivery_branch,
     issue_slug,
-    live_engine_session_from_trace,
     message_faults,
     review_mandate_amendment,
 )
 from dev_org.core.delivery import pr_body as pr_body_module
 from dev_org.core.delivery.issue_text import issue_why as _why
 from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.core.live_sessions import live_engine_session_from_trace
 from dev_org.core.workspace import rebase
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
