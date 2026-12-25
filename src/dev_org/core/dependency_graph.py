@@ -1,13 +1,13 @@
-"""The backlog's dependency graph: one place that builds, orders and checks it.
+"""The backlog's dependency graph: reads issues and keeps them in the store.
 
 dev-org's issues wait on each other through their ``## Depends on`` lists,
 and an epic waits on the slices whose body says ``Part of epic #N``. These
 links must form a graph with no circle (post-mortem #540, where two issues
-waited on each other and nothing moved). This module builds that graph from
-the open board issues, gives an order the issues can be done in, names a
-circle as ``#a -> #b -> #a`` when there is one, and says whether one new
-link would close a circle. The grammar's ``circle`` check and the split
-proposal's part check both ask this module, so the links are walked one way.
+waited on each other and nothing moved). This module reads the open board
+issues into a graph, keeps that graph in the store, and refuses a link that
+would close a circle. The circle and order questions are the shared graph
+library's (docs/design/graph-library.md); only the reading, the refusing and
+the keeping live here.
 
 An edge ``a -> b`` means "a waits on b": b must be done before a.
 """
@@ -15,9 +15,11 @@ An edge ``a -> b`` means "a waits on b": b must be done before a.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from dev_org.core.slice_parser import parse_slice
+from dev_org.graph import Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -49,7 +51,11 @@ def _issue_number(issue: BoardIssue) -> int | None:
 
 @dataclass(frozen=True)
 class DependencyGraph:
-    """Issues as nodes, each with the issues it waits on."""
+    """Issues as nodes, each with the issues it waits on.
+
+    The links are read here from the board; the circle, path and order
+    answers are the shared graph library's, asked through ``self._graph``.
+    """
 
     edges: Mapping[int, tuple[int, ...]]
 
@@ -79,28 +85,23 @@ class DependencyGraph:
                     parts.append(number)
         return cls.from_edges(edges)
 
+    @cached_property
+    def _graph(self) -> Digraph[int]:
+        return Digraph.of(self.edges)
+
     def nodes(self) -> tuple[int, ...]:
         """Every node, those named only as a target included, in first-seen order."""
-        seen: dict[int, None] = {}
-        for node, targets in self.edges.items():
-            seen.setdefault(node, None)
-            for target in targets:
-                seen.setdefault(target, None)
-        return tuple(seen)
+        return tuple(self._graph.arrows)
 
-    def path(self, start: int, goal: int) -> tuple[int, ...] | None:
-        """The first path of waits from ``start`` to ``goal``, both included."""
-        stack: list[tuple[int, tuple[int, ...]]] = [(start, (start,))]
-        seen: set[int] = set()
-        while stack:
-            node, trail = stack.pop()
-            for target in self.edges.get(node, ()):
-                if target == goal:
-                    return (*trail, target)
-                if target not in seen:
-                    seen.add(target)
-                    stack.append((target, (*trail, target)))
-        return None
+    def cycles(self) -> list[tuple[int, ...]]:
+        """Every circle, each written from its first node back to it."""
+        out: list[tuple[int, ...]] = []
+        for ring in self._graph.cycles():
+            first = ring[0]
+            back = next(target for target in self._graph.arrows[first] if target in ring)
+            circle = self._graph.closing_cycle(first, back) or ring
+            out.append(circle)
+        return out
 
     def closing_circle(self, source: int, target: int) -> tuple[int, ...] | None:
         """The circle that the new edge ``source -> target`` would close, or None.
@@ -111,37 +112,21 @@ class DependencyGraph:
         """
         if source == target:
             return (source, source)
-        back = self.path(target, source)
-        return None if back is None else (source, *back)
+        if source not in self._graph.arrows or target not in self._graph.arrows:
+            return None
+        return self._graph.closing_cycle(source, target)
 
     def find_circle(self) -> tuple[int, ...] | None:
         """One circle in the graph, written from its first node back to it, or None."""
-        for node in self.nodes():
-            for target in self.edges.get(node, ()):
-                if target == node:
-                    return (node, node)
-                back = self.path(target, node)
-                if back is not None:
-                    return (node, *back)
-        return None
+        circles = self.cycles()
+        return circles[0] if circles else None
 
     def order(self) -> tuple[int, ...]:
         """Every node, each after all it waits on; raises CircleError on a circle."""
         circle = self.find_circle()
         if circle is not None:
             raise CircleError(circle)
-        done: dict[int, None] = {}
-
-        def visit(node: int) -> None:
-            if node in done:
-                return
-            for target in self.edges.get(node, ()):
-                visit(target)
-            done[node] = None
-
-        for node in self.nodes():
-            visit(node)
-        return tuple(done)
+        return self._graph.order()
 
 
 #: The event a refused board change writes: the edge and the circle it would close.
