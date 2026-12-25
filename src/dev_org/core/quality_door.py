@@ -49,11 +49,13 @@ __all__ = [
     "check_command",
     "complex_functions",
     "costly_edges",
+    "costly_edges_section",
     "documents_folder",
     "history_file",
     "history_record",
     "hotspots",
     "keep_document",
+    "kept_costly_edges",
     "kept_document",
     "latest_document",
     "layers_of",
@@ -104,6 +106,16 @@ def costly_edges(
 ) -> list[_edges.Edge]:
     """The ``count`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
     return _edges.measure_ranked(root, count, adapter=adapter, profile=profile)
+
+
+def costly_edges_section(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, Any]:
+    """The document's section of the costliest import edges and each module's own file."""
+    return _edges.section(facts, profile)
+
+
+def kept_costly_edges(doc: Mapping[str, Any]) -> tuple[list[_edges.Edge], dict[str, str]]:
+    """The costliest import edges and module files a kept document holds; none when it predates them."""
+    return _edges.kept(doc)
 
 
 def module_of(rel: Path, profile: Profile = CLEAN) -> str:
