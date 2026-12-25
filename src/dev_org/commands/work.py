@@ -498,8 +498,17 @@ def _build_loop(
         args, on_event, _groom_board, _pr_gateway, hold
     )
     fetch = hold.picking(fetch)
+    graph_keep = board_keeper(graph_store, on_event)
+    # The store also holds whole tasks, filled from the open issues at each look (issue #4439).
+    backlog_keep = loop_merge_pass.loop_backlog_fill(graph_store, on_event)
+
+    def _keep_board(issues: list[service.BoardIssue]) -> None:
+        if graph_keep is not None:
+            graph_keep(issues)
+        backlog_keep(issues)
+
     loop = service.BoardLoop(
-        keep_board=board_keeper(graph_store, on_event),
+        keep_board=_keep_board,
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
         deliver=lanes.deliver,

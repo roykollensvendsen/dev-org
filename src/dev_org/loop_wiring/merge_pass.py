@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
+from dev_org.backlog.fill import StoredIssue
+from dev_org.backlog.fill import fill as fill_backlog
 from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.labels import label_names
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
     from dev_org.core.board import BoardIssue
     from dev_org.core.merge import MergeGateway
     from dev_org.reconcilers import LockRecords
+    from dev_org.state.store import BacklogStore
 
 
 def loop_event_sink(
@@ -289,6 +292,56 @@ def merge_event_sink() -> Callable[[str, dict[str, object]], None]:
         log(record)
 
     return sink
+
+
+def loop_backlog_fill(
+    store: BacklogStore | None, on_event: Callable[[str, dict[str, object]], None]
+) -> Callable[[Sequence[BoardIssue]], None]:
+    """The loop's backlog-fill step: keep each look's open issues as whole tasks.
+
+    Step 2 of the own-backlog plan (epic #4283, docs/design/own-backlog.md):
+    the store holds whole tasks, filled from GitHub at each look while GitHub
+    still decides. This step turns the open issues of a look into stored
+    ``BacklogTask`` records, so the store is never empty and a change on
+    GitHub becomes one kept change (issue #4286). ``store`` is the caller's
+    backlog store, or None when it cannot be reached; ``on_event`` is the
+    loop's event sink. Best-effort: a store that cannot be reached, or a save
+    that fails, writes one ``backlog.fill_failed`` event and never stops the
+    look or changes which issue the loop picks (issue #4439, criterion 3).
+    """
+
+    def _keep(issues: Sequence[BoardIssue]) -> None:
+        if store is None:
+            on_event("backlog.fill_failed", {"reason": "the backlog store is unreachable"})
+            return
+        stored: list[StoredIssue] = []
+        for issue in issues:
+            record = _stored(issue)
+            if record is not None:
+                stored.append(record)
+        if not stored:
+            return
+        try:
+            fill_backlog(store, stored, at=datetime.now(UTC))
+        except Exception as error:  # noqa: BLE001 - a fill failure never stops the loop
+            on_event("backlog.fill_failed", {"error": str(error)})
+
+    return _keep
+
+
+def _stored(issue: BoardIssue) -> StoredIssue | None:
+    """One open issue as the backlog fill stores it, or None for a non-numbered one."""
+    try:
+        number = int(issue.external_id.removeprefix("GH-"))
+    except ValueError:
+        return None
+    return StoredIssue(
+        number=number,
+        title=issue.title,
+        text=issue.body,
+        labels=tuple(issue.labels),
+        dependencies=tuple(f"t-GH-{dependency}" for dependency in issue.dependencies),
+    )
 
 
 def loop_blockage_check(repo: str) -> Callable[[], bool]:
