@@ -11,6 +11,9 @@ knows only the engine's name, never how it works (ADR-DEV-012).
 engine, in the order the counts name them (issue #2545). ``may_start`` lets
 the caller close an engine for now, for example at a daily dollar cap, and
 ``on_assign`` tells the caller which engine a started issue got.
+``suits`` lets the caller refuse an engine for an issue that is not pinned,
+for example one too important or too large for it (issue #4472); the
+refused issue waits for a lane of another engine.
 
 The gate's answer depends on the engine and the moment, never on the issue,
 and it can be slow to reach. :meth:`EngineLanes.for_look` gives one look a
@@ -38,6 +41,10 @@ def _never(_engine: str) -> bool:
     return False
 
 
+def _suits_any(_issue: BoardIssue, _engine: str) -> bool:
+    return True
+
+
 @dataclass(frozen=True)
 class EngineLanes:
     """The lane count per engine name, and the caller's choice of engine per issue."""
@@ -46,6 +53,7 @@ class EngineLanes:
     engine_for: Callable[[BoardIssue], str | None]
     may_start: Callable[[str], bool] = _always
     on_assign: Callable[[BoardIssue, str], None] | None = None
+    suits: Callable[[BoardIssue, str], bool] = _suits_any
 
     def total(self) -> int:
         """Every engine's lanes together: the most deliveries that run at once."""
@@ -55,11 +63,12 @@ class EngineLanes:
         """The engine ``issue`` would start on now, or None when none has a free lane.
 
         ``running`` names the engine of every delivery in flight. An engine
-        the settings give no count has no lane, so its issue waits.
+        the settings give no count has no lane, so its issue waits. An issue
+        that is not pinned takes only an engine ``suits`` allows.
         """
         busy = list(running)
         pinned = self.engine_for(issue)
-        engines = list(self.counts) if pinned is None else [pinned]
+        engines = [e for e in self.counts if self.suits(issue, e)] if pinned is None else [pinned]
         for engine in engines:
             if busy.count(engine) < self.counts.get(engine, 0) and self.may_start(engine):
                 return engine
