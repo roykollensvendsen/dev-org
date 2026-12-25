@@ -9,27 +9,11 @@ knows its other steps only as plain callables. This folder builds those
 callables around the real GitHub adapter, trace, settings and tmux. The rules
 stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 
-## What is here
+## Its files
 
-- `__init__.py`: the package's one-line description; it exports nothing.
-- `merge_pass.py`: the loop's event sink, the merge pass with the pull request
-  snapshots it reads, the blockage check, the step that flags issues too large
-  for one delivery, and the start-up clean-up.
-- `merge_step.py`: the loop's merge step and its two-minute timer: the red-PR
-  sweep, the drafts' hand-on and the merge pass, around the work after each merge.
-- `merge_gateway.py`: the GitHub adapter and gateway for merges and lessons.
-- `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
-- `stall_facts.py`: the stall watch's checks, conflicts, holds, running attempts and idle-lesson sink.
-- `escalation.py`: whether dev-org is stuck, read from its own log, with its state and
-  limits; a stuck dev-org's repair start is written to the trace, no live session yet.
-- `flow_watch.py`: the flow watch's rework relief, split-hold lift, same-test hold and stale quality check.
-- `flow_lesson.py`: the flow watch's lesson decision, filed on the board.
-- `groom_split.py`: the idle lane's split steps, and the hold of a split that keeps failing.
-- `kept_partial.py`: a kept partial tried on main, opened as a PR when its tests pass.
-- `main_mend.py`: the red main's fix-forward mend, started as a ready board issue.
-- `stopped_step.py`: the idle groomer's reader and writer for stopped issues.
-- `refill_step.py`: the idle lane's refill step on the engine and the GitHub board.
-- `tmux.py`: the `devorg` windows and their commands: tick, delivery start, `dev-org tmux`.
+This guide keeps no list of files. Each file opens with a sentence that says
+what it does; a delivery's brief and `dev-org modules src/dev_org/loop_wiring`
+list the files with those sentences. A new file needs only that sentence.
 
 ## The order they are used in one pass
 
