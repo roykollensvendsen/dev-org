@@ -70,6 +70,8 @@ _CLEAN_MEMBERS = {
     "hub_facts": "service",
     # Picks the log store a hub writes from its settings: plain or copied.
     "hub_log": "service",
+    # Opens the hub's durable record store for every caller (issue #4219).
+    "hub_store": "service",
     # Rebuilds the quality history from main's past commits, for the quality command.
     "quality_backfill": "service",
     # Picks the language reader the quality command measures a checkout with (issue #3600).
