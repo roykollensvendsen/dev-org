@@ -11,6 +11,7 @@ reads them without GitHub (epic #4283).
 
 - `__init__.py`: what the folder is for.
 - `lookup.py`: finds one issue or pull request in the newest backlog backup by its number.
+- `fill.py`: turns the open issues the loop read into whole stored tasks, filling the store from the tracker at each look.
 
 ## Rules
 
