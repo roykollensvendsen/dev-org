@@ -210,6 +210,7 @@ def document(checkout: Path) -> dict[str, Any]:
     doc = quality.measure(root, _coverage(checkout), adapter=adapter, profile=profile, changes=changes)
     quality.attach_jobs(doc, quality.module_jobs(inputs, profile), profile)
     doc["big_functions"] = quality.big_functions(inputs.facts, profile)
+    doc["costly_edges"] = quality.costly_edges_section(inputs.facts, profile)
     doc["system"][quality.WHOLE_STORE] = quality.whole_store(inputs.facts)
     _attach_changes(doc, changes)
     doc["changes_from"] = changes_from(checkout)
