@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import ast
 import pathlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from dev_org.agents.quality_python import complexity
 from dev_org.core import junit_results, red_runs
+from dev_org.core.board import BoardIssue
+from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, CiHandback, failing_tests
 from dev_org.core.red_runs import RedRun, red_run
+from dev_org.gateway.github.ci import GitHubCiMixin
+from dev_org.gateway.github_ci_handback import red_run_source
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -57,6 +61,81 @@ def test_the_job_id_stands_in_for_a_missing_run_id() -> None:
     found = red_run(pr="7", head_sha=HEAD, jobs=[{"head_sha": HEAD, "job_id": 34}], in_progress=False)
     assert found is not None
     assert found.run_id == "34"
+
+
+_GATE_LOG = "Error: one of the test groups failed\nError: Process completed with exit code 1.\n"
+_GROUP_LOG = (
+    "2026-12-25T06:00:00.0Z tests/test_x.py F\n"
+    "2026-12-25T06:00:01.0Z FAILED tests/test_x.py::test_y - AssertionError\n"
+)
+
+
+class _RecordedRun(GitHubCiMixin):
+    """GitHub answers recorded from a run like PR #3952's: the gate listed first, then its test group."""
+
+    repo = "o/r"
+
+    def __init__(self, required: frozenset[str]) -> None:
+        self.required = required
+
+    def _required_check_names(self) -> frozenset[str]:
+        return self.required
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": 3952, "branch": "devorg/3800-a-slice", "head_sha": HEAD}]
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        raise AssertionError((external_id, label))
+
+    def _api(self, method: str, path: str, *, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        del method, body
+        if path == "/repos/o/r/pulls/3952":
+            return {"head": {"sha": HEAD}}
+        if "/check-runs" in path:
+            return {
+                "check_runs": [
+                    {"id": 2, "name": "checks (3.14)", "status": "completed", "conclusion": "failure"},
+                    {"id": 1, "name": "checks (3.14, 1)", "status": "completed", "conclusion": "failure"},
+                    {"id": 3, "name": "commits", "status": "completed", "conclusion": "success"},
+                ]
+            }
+        ident = int(path.rsplit("/", 1)[1])
+        return {"id": ident, "run_id": 900, "run_attempt": 2, "steps": []}
+
+    def _raw(self, method: str, path: str) -> str:
+        del method
+        return _GROUP_LOG if path == "/repos/o/r/actions/jobs/1/logs" else _GATE_LOG
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
+        pytest.param(frozenset(), id="branch protection unreadable"),
+        pytest.param(frozenset({"checks (3.14)", "commits"}), id="branch protection read"),
+    ],
+)
+def test_a_red_gate_names_the_test_its_failed_group_names(required: frozenset[str]) -> None:
+    """The gate's log only says a group failed; the group's ``FAILED`` line names the test (issue #4103)."""
+    github = _RecordedRun(required)
+    red = red_run(pr="3952", head_sha=HEAD, jobs=github.failed_check_jobs(pr="3952"), in_progress=False)
+    assert red is not None
+    assert red.check == "checks (3.14)"
+    assert failing_tests(red.log) == ("tests/test_x.py::test_y",)
+
+
+def test_a_failed_again_event_carries_the_named_test() -> None:
+    """The loop's red-CI step traces ``ci.failed_again`` with the test the group names (issue #4103)."""
+    github = _RecordedRun(frozenset())
+    events: list[tuple[str, dict[str, object]]] = []
+    step = CiHandback(
+        source=red_run_source(lambda: github),
+        give_up=lambda _red: None,
+        rerun=lambda _red: None,
+        emit=lambda event, payload: events.append((event, payload)),
+    )
+    step(BoardIssue(external_id="GH-3800", title="", has_open_pr=True))
+    failed_again = [payload for event, payload in events if event == FAILED_AGAIN_EVENT]
+    assert [payload["tests"] for payload in failed_again] == [["tests/test_x.py::test_y"]]
 
 
 @pytest.mark.parametrize(("module", "reader"), [(red_runs, "red_run"), (junit_results, "failed_cases")])

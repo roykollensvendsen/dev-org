@@ -65,8 +65,15 @@ def red_run(
 
 
 def _joined_log(gate: Mapping[str, object], on_head: Iterable[Mapping[str, object]]) -> str:
-    """The logs of the failed jobs no rule requires, then the gate's own log."""
-    logs = [_text(job, "log") for job in on_head if not _required(job)] + [_text(gate, "log")]
+    """The logs of the head's other failed jobs, then the gate's own log.
+
+    Every other failed job counts, required or not (issue #4103): when the
+    loop's token cannot read the branch protection, no check is known as
+    required, so the test groups come marked required too. Reading only the
+    unrequired ones then left the gate's log alone, and 360 hand-backs
+    named no test.
+    """
+    logs = [_text(job, "log") for job in on_head if job is not gate] + [_text(gate, "log")]
     return "\n".join(filter(None, logs))
 
 
