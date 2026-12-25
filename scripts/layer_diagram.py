@@ -3,9 +3,11 @@
 
 The page is drawn from the import graph the quality measure reads, so it is
 true for the code it was made from. Its stamp names that commit and the date.
-Run with no arguments to rewrite the page; ``--check`` only says whether a
-branch that changes imports left its diagram unlike its code, the stamp left
-out. An import merged by another branch never makes it fail (issue #4174).
+Run with no arguments to rewrite the page when a branch changes imports and its
+drawing is stale; ``--check`` only says whether that branch left its diagram
+unlike its code, the stamp left out. Either way a branch that changes no import
+is left untouched. An import merged by another branch never makes it fail
+(issue #4174).
 """
 
 from __future__ import annotations
@@ -134,8 +136,22 @@ def redraw_main(checkout: pathlib.Path = ROOT, git: Git = run_git, gh: Gh = _gh)
             git(checkout, ("worktree", "remove", "--force", str(work)))
 
 
+def rewrite(root: pathlib.Path = ROOT, base: str = BASE) -> bool:
+    """Rewrite the page when the branch changes imports and its drawing is stale; True when it wrote.
+
+    A branch that changes no import, or whose drawing is already current, is
+    left untouched, so a delivery that adds no generator output gets no commit.
+    """
+    if fresh_enough(root, base):
+        return False
+    page = root / PAGE.relative_to(ROOT)
+    source = root / SOURCE.relative_to(ROOT)
+    page.write_text(quality_reading.layer_diagram(source, stamp(root)))
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Rewrite the page, or with ``--check`` exit 1 and name the rewrite when it is stale."""
+    """Rewrite the page when imports changed, or with ``--check`` exit 1 and name the rewrite when stale."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="only report a stale page, change nothing")
     parser.add_argument("--upkeep", action="store_true", help="redraw main's page in one pull request")
@@ -148,8 +164,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         sys.stdout.write(f"this branch changes imports and {PAGE.name} is out of date: run `{REWRITE}`\n")
         return 1
-    PAGE.write_text(quality_reading.layer_diagram(SOURCE, stamp()))
-    sys.stdout.write(f"wrote {PAGE.relative_to(ROOT)}\n")
+    if rewrite():
+        sys.stdout.write(f"wrote {PAGE.relative_to(ROOT)}\n")
     return 0
 
 
