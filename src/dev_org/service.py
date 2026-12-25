@@ -27,6 +27,7 @@ from dev_org import look_wiring as _look_wiring
 from dev_org import settings
 from dev_org.attempts import run as _run
 from dev_org.attempts.records import issue_records
+from dev_org.core import attempt_claim
 from dev_org.core.board import (
     BoardIssue,
     eligible,
@@ -74,7 +75,7 @@ from dev_org.settings import load_limits as _load_limits
 from dev_org.settings import scratch_dir as _scratch_dir
 from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.sinks.records import log_store
-from dev_org.state import PostgresOperationJournal
+from dev_org.state import PostgresOperationJournal, forms
 from dev_org.state import trace_file as _trace_file
 from dev_org.state.models import Event
 from dev_org.state.pg.pg_store import PostgresStore
@@ -420,6 +421,11 @@ def _follow_lookback(*, task: str | None, since: str | None, until: str | None) 
 def _verb(args: argparse.Namespace) -> str:
     """The dispatch verb (deliver or work) for a diagnostic message."""
     return getattr(args, "command", "deliver") or "deliver"
+
+
+def _issue_held_here(external_id: str) -> bool:
+    """Whether a live attempt on this machine holds the issue's claim file (issue #4119)."""
+    return attempt_claim.live_holder(forms.claims_dir(), external_id) is not None
 
 
 def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
