@@ -8,7 +8,9 @@ import breaks the stable-dependencies principle (SDP) when it points to a
 module with a higher I, and the break is clear when the gap is at least
 ``CLEAR_SDP``. A module is in the zone of pain when it is stable, concrete
 and leaned on by several others. It is painful when it also changes often:
-a module nobody touches costs nothing there (issue #2914).
+a module nobody touches costs nothing there (issue #2914). Only a painful
+module adds to the coupling grade, as Martin's zone of pain is about the
+cost of change (issue #3652).
 """
 
 from __future__ import annotations
@@ -49,14 +51,20 @@ class Stability:
     sdp_violations: int | None = None
     sdp_clear: int = 0
     in_pain: bool = False
+    #: In the zone of pain and changing often; None when the changes were not counted.
+    painful: bool | None = None
     noqa: int | None = None
     #: The modules it imports, the dependencies its SDP breaks are a share of.
     dependencies: int = 0
     breaks: list[dict[str, Any]] = field(default_factory=list)
 
     def weight(self) -> int:
-        """What it adds to its coupling grade: one if in the zone of pain, plus its clear SDP break share."""
-        return int(self.in_pain) + sdp_points(self.sdp_clear, self.dependencies)
+        """What it adds to its coupling grade: one if painful, plus its clear SDP break share."""
+        return int(self.counted_pain()) + sdp_points(self.sdp_clear, self.dependencies)
+
+    def counted_pain(self) -> bool:
+        """Whether its zone of pain counts in the grade: when painful, or in it with changes not counted."""
+        return self.in_pain if self.painful is None else self.painful
 
     def record(self) -> dict[str, Any]:
         """The fields a module row of the quality document carries."""
@@ -71,6 +79,11 @@ class Stability:
             "in_pain": self.in_pain,
             "noqa": self.noqa,
         }
+
+
+def is_painful(changes: int, *, in_pain: bool) -> bool:
+    """In the zone of pain and changed at least ``PAINFUL_CHANGES`` times in the counted days."""
+    return in_pain and changes >= PAINFUL_CHANGES
 
 
 def sdp_points(clear: int, dependencies: int) -> int:
@@ -105,8 +118,13 @@ def measure(
     adjacency: Mapping[str, set[str]],
     edges: Mapping[tuple[str, str], int],
     blind: set[str],
+    changes: Mapping[str, int] | None = None,
 ) -> dict[str, Stability]:
-    """Each module's stability; ``blind`` are the modules whose imports were not measured."""
+    """Each module's stability; ``blind`` are the modules whose imports were not measured.
+
+    ``changes`` are each module's commits on main in the counted days; without
+    them nobody is marked painful, and the whole zone of pain counts.
+    """
     fan_in = dict.fromkeys(read, 0)
     for targets in adjacency.values():
         for target in targets:
@@ -121,6 +139,8 @@ def measure(
         if item.instability is not None and item.abstractness is not None:
             item.distance = round(abs(item.abstractness + item.instability - 1), 2)
         item.in_pain = _in_pain(item, fan_in[name])
+        if changes is not None:
+            item.painful = is_painful(changes.get(name, 0), in_pain=item.in_pain)
         out[name] = item
     _breaks(out, edges, blind)
     return out
@@ -141,7 +161,7 @@ def mark_painful(doc: dict[str, Any]) -> None:
     """
     rows = doc.get("modules", [])
     for row in rows:
-        row["painful"] = bool(row.get("in_pain")) and int(row.get("changes") or 0) >= PAINFUL_CHANGES
+        row["painful"] = is_painful(int(row.get("changes") or 0), in_pain=bool(row.get("in_pain")))
     worst = sorted((r for r in rows if r["painful"]), key=lambda r: (-r["changes"], r["module"]))
     system = doc.get("system")
     if isinstance(system, dict):
