@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from dev_org.core import green_draft, merge_pass
 from dev_org.core.merge import MergeService, MergeState
 from dev_org.core.merge.model import MergeStateStore, _updated_at_from
+from dev_org.core.ready_on_ci_round import WaitingDrafts
+from dev_org.core.red_pr_sweep import RedPrSweep
 from dev_org.core.stall import watch as stall_watch
+from dev_org.gateway.github_ci_handback import still_red_drafted_on
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 
 if TYPE_CHECKING:
@@ -17,6 +20,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
+
+    from dev_org.gateway.github_ci_handback import CiReader
 
 NOW = datetime(2026, 12, 18, 18, 0, tzinfo=UTC)
 
@@ -527,3 +532,75 @@ def test_the_draft_of_issue_3992_left_by_a_slow_pass_is_not_a_stall(
     assert "left for its delivery" in reason  # the pass leaves it, as in the trace
     assert gateway.released == []
     assert [facts for event, facts in records if event == "flow.stalled"] == []
+
+
+STALLED_4232 = (
+    '{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",'
+    ' "occurred_at": "2026-12-25T14:06:37.662767+00:00", "payload": {"rule": "green-draft-unchanged",'
+    ' "subject": "PR #4232", "age_seconds": 0, "reason": "PR #4257 is armed and waits for its checks;'
+    " PR #4183 changes CI's workflow files and waits for the operator\"}}"
+)
+_OLD_HEAD_4232 = "23a80b937963d3957a23f8d72c5d0527d3bd21df"
+_NEW_HEAD_4232 = "f80dbf88a4cfef749c6781bd38143b8f310fb085"
+
+
+class _Github4232:
+    """PR #4232 on GitHub: red on its old head, then a new head whose checks run and pass."""
+
+    def __init__(self) -> None:
+        self.head = _OLD_HEAD_4232
+        self.running = False
+        self.drafted: list[str] = []
+
+    def list_open_prs(self) -> list[dict[str, object]]:
+        return [{"number": "4232", "branch": "devorg/4228-lesson-attempts-run-out-of", "head_sha": self.head}]
+
+    def checks_in_progress(self, *, pr: str) -> bool:
+        del pr
+        return self.running
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        del pr
+        return [{"name": "checks (3.14)", "head_sha": _OLD_HEAD_4232, "run_id": "51786978145"}]
+
+    def mark_pr_draft(self, pr: str) -> None:
+        self.drafted.append(pr)
+
+
+def _swept_4232(github: _Github4232, *, pushed: bool) -> list[str]:
+    """Replay the sweep: red first seen at 12.52 UTC, drafted 2167 s later at 13.28 UTC."""
+    drafted_at = datetime(2026, 12, 25, 13, 28, 31, tzinfo=UTC)
+    now = [drafted_at - timedelta(seconds=2167)]
+    sweep = RedPrSweep(
+        lambda: [("4228", "4232")],  # the verdict the sweep read before the new head landed
+        lambda _event, _payload: None,
+        register=WaitingDrafts(),
+        clock=lambda: float(now[0].timestamp()),
+        draft=still_red_drafted_on(lambda: cast("CiReader", github)),
+    )
+    sweep()
+    if pushed:  # the delivery pushed at 13.24 UTC; one test group still ran at 13.28
+        github.head, github.running = _NEW_HEAD_4232, True
+    now[0] = drafted_at
+    sweep()
+    return github.drafted
+
+
+def test_the_pr_of_issue_4228_given_a_green_head_is_never_drafted_so_never_a_stall() -> None:
+    """Replay 25 Dec: PR #4232 went green on a new head; the sweep no longer drafts it."""
+    stalled = json.loads(STALLED_4232)
+    named_at = datetime.fromisoformat(stalled["occurred_at"])
+    assert _swept_4232(_Github4232(), pushed=False) == ["4232"]  # still red on its head: drafted
+    assert _swept_4232(_Github4232(), pushed=True) == []
+    snapshot: dict[str, object] = {
+        "number": "4232",
+        "branch": "devorg/4228-lesson-attempts-run-out-of",
+        "draft": False,
+        "checks": "success",
+        "committed_at": "2026-12-25T13:23:40Z",
+    }
+    as_drafted = {**snapshot, "draft": True}
+    assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts([as_drafted], named_at)
+    broken = stall_watch.broken_rules([snapshot], now=named_at)
+    rule = stalled["payload"]["rule"]
+    assert [b for b in broken if b.rule == rule] == []
