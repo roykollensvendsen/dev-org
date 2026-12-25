@@ -17,6 +17,7 @@ import shutil
 import subprocess
 
 from dev_org import checkout_staleness, hub_facts, loop_control, profile, settings
+from dev_org.commands import backup as backup_command
 from dev_org.commands import durable_store
 from dev_org.core import delivery_door as delivery_core
 from dev_org.core import hub_checks, keep, machine_door
@@ -192,6 +193,24 @@ def _check_scratch_disk() -> Row | None:
     if warning is None:
         return None
     return Row("scratch", "note", f"{warning}; the loop pauses when it has less than 2 GB free")
+
+
+def backup_note() -> Row | None:
+    """The backup note: a failed restore check, or a newest dump older than two days.
+
+    Only a machine that keeps dumps (the hub) has the folder, so a node
+    without it draws no line (issue #4284).
+    """
+    problem = backup_command.kept_backups_problem()
+    if problem is None:
+        return None
+    return Row(
+        "backup",
+        "note",
+        problem,
+        fix="take and try a backup:",
+        command="dev-org backup && dev-org backup --check",
+    )
 
 
 def _check_github() -> Row:

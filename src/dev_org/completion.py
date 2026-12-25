@@ -175,7 +175,13 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
-    "backup": (),
+    "backup": (
+        Option(
+            ("--check",),
+            "restore the newest dump into a scratch database and compare its rows",
+            action="store_true",
+        ),
+    ),
     "check": (),
     "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),
     "compare": (
