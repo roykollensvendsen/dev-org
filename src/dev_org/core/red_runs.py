@@ -87,6 +87,37 @@ def _text(job: Mapping[str, object], field: str) -> str:
     return str(job.get(field) or "")
 
 
+#: The checks' key naming the failed tests that main's latest run fails too (issue #4491).
+MAIN_RED = "red_on_main"
+
+
+def known_red(failing: Iterable[str], on_main: Iterable[str]) -> tuple[str, ...]:
+    """The failing tests when main fails every one of them too; empty when any is the change's own.
+
+    On 23 December main was red for an hour from a test no pull request had
+    touched, and every delivery tested then was closed or handed back for it.
+    A test main fails is known-red; any other failing test stays the change's.
+    """
+    tests = tuple(dict.fromkeys(failing))
+    if not tests or not set(on_main).issuperset(tests):
+        return ()
+    return tests
+
+
+def waits_for_main(verification: Mapping[str, object]) -> bool:
+    """Whether the checks failed only main's known-red tests (issue #4491)."""
+    return bool(verification.get(MAIN_RED))
+
+
+def waits_for_main_lines(verification: Mapping[str, object]) -> list[str]:
+    """The pull request's note that it fails only main's tests and waits for main; empty otherwise."""
+    tests = verification.get(MAIN_RED)
+    if not tests or not isinstance(tests, list):
+        return []
+    named = ", ".join(f"`{test}`" for test in tests)
+    return [f"- Waits for main: the only failing tests ({named}) fail on main too, not from this change."]
+
+
 def give_up_comment(red: RedRun) -> str:
     """The comment a PR gets when its CI turns are spent."""
     return (

@@ -39,6 +39,7 @@ from dev_org.core.delivery.unwired import (
     wired_in_line,
 )
 from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
+from dev_org.core.red_runs import waits_for_main_lines
 from dev_org.core.slice_parser import TRY_HEADING, try_command
 from dev_org.core.verdicts import ci_waiting_line
 
@@ -621,7 +622,7 @@ def _checked_text(verification: dict[str, object], verified_head: str) -> str:
     budget = verification.get("budget_s")
     if budget:
         lines.append(_bound_line(budget, _last_elapsed(items)))
-    lines.extend(narrowed_lines(verification))
+    lines.extend(narrowed_lines(verification) + waits_for_main_lines(verification))
     return "\n".join(lines)
 
 

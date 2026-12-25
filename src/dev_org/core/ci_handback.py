@@ -36,7 +36,7 @@ from dev_org.core.ci_unreachable import (
     stuck_comment,
     unreachable,
 )
-from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, red_run
+from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, known_red, red_run
 from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, signature
 from dev_org.core.sent_back import Review, SentBack
 
@@ -264,7 +264,7 @@ class CiHandback:
         tests = failing_tests(red.log)
         if self.main_failures is None or not tests:
             return False
-        return set(self.main_failures()).issuperset(tests)
+        return bool(known_red(tests, self.main_failures()))
 
     def _mains(self, red: RedRun) -> bool:
         """Whether every test the red run failed also failed on main's latest run."""
