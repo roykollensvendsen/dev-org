@@ -88,6 +88,13 @@ def test_a_removed_core_import_lowers_the_bar(repo: pathlib.Path, tmp_path: path
     assert "use dev_org.service" in _refusal(repo, tmp_path / "refused")  # the board has no door
 
 
+def test_a_new_import_through_a_door_is_not_counted(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "door")
+    through = ON_MAIN + "from dev_org.core.merge_door import run\n"
+    _commit(repo, {"commands/ship.py": through}, "one more import, through the door")
+    assert _rises(repo, tmp_path / "cmp") == []
+
+
 @pytest.mark.parametrize("folder", ["tui", "voice", "rest", "mcp"])
 def test_every_interface_folder_is_held_to_the_doors(
     repo: pathlib.Path, tmp_path: pathlib.Path, folder: str
