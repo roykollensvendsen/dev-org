@@ -193,7 +193,8 @@ class PostgresStore:
         kept its closed connection and failed every look for 25 minutes. A
         connection is only replaced between transactions, never inside one.
         """
-        if self._conn.closed and self._reconnect is not None and self._tx_depth == 0:
+        # Only a store that can reconnect asks; a stand-in connection may not say (issue #4119).
+        if self._reconnect is not None and self._tx_depth == 0 and self._conn.closed:
             self._conn = self._reconnect()
         return self._conn
 
