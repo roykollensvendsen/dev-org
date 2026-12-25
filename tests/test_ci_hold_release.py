@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core import ci_hold
+from dev_org.core import ci_hold, ci_hold_text
 from dev_org.follow import needs
 
 if TYPE_CHECKING:
@@ -99,9 +99,9 @@ def test_the_reason_names_the_release(tmp_path: Path) -> None:
     _pass(github, tmp_path)
     github.labels.clear()
     released = _pass(github, tmp_path)
-    text = ci_hold.waiting_text("nothing to merge", [released])
+    text = ci_hold_text.waiting_text("nothing to merge", [released])
     assert "PR #1529 changes CI's workflow files; released by the owner at aaa111" in text
-    assert ci_hold.WAITS_TEXT not in text
+    assert ci_hold_text.WAITS_TEXT not in text
 
 
 def test_dev_org_needs_does_not_list_a_released_pull_request(tmp_path: Path) -> None:

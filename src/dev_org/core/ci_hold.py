@@ -36,12 +36,6 @@ if TYPE_CHECKING:
 #: The paths of CI's own workflow files, in the protected-class pattern form.
 CI_WORKFLOW_PATHS: tuple[str, ...] = (".github/workflows/**",)
 
-#: Why a held pull request waits, in the merge pass's own words.
-WAITS_TEXT = "changes CI's workflow files and waits for the operator"
-
-#: How a released pull request is named, before the commit it was released at.
-RELEASED_TEXT = "changes CI's workflow files; released by the owner at"
-
 
 class HoldMemory:
     """Which head commit of each pull request was held, and which the owner released.
@@ -180,17 +174,6 @@ def _approves(review: object, owner: str, head: str) -> bool:
     )
 
 
-def waiting_text(reason: str, snapshots: Sequence[Mapping[str, object]]) -> str:
-    """The pass's reason, followed by each pull request held or released for a CI change."""
-    held = [f"PR #{s.get('number') or s.get('pr')} {WAITS_TEXT}" for s in snapshots if s.get("ci_hold")]
-    released = [
-        f"PR #{s.get('number') or s.get('pr')} {RELEASED_TEXT} {str(s['ci_released'])[:12]}"
-        for s in snapshots
-        if s.get("ci_released")
-    ]
-    return "; ".join([reason, *held, *released]) if held or released else reason
-
-
 def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
     method = getattr(gateway, name, None)
     if callable(method):
@@ -200,10 +183,7 @@ def _call(gateway: object, name: str, *args: object, **kwargs: object) -> None:
 
 __all__ = [
     "CI_WORKFLOW_PATHS",
-    "RELEASED_TEXT",
-    "WAITS_TEXT",
     "HoldMemory",
     "changes_ci",
     "hold",
-    "waiting_text",
 ]

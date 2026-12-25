@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ci_hold
+from dev_org.core import ci_hold_text
 from dev_org.core.merge import MergeService, MergeStateStore, make_merge_policy
 from dev_org.core.pr_risk import decided_risk
 from dev_org.gateway.service import GatewayService
@@ -110,5 +110,5 @@ def test_a_green_approved_workflow_change_stays_unarmed(tmp_path: Path) -> None:
     decision = merge.run_once(snapshots)
     assert decision.action != "arm"
     assert adapter.armed == []
-    text = ci_hold.waiting_text(decision.reason, snapshots)
+    text = ci_hold_text.waiting_text(decision.reason, snapshots)
     assert "PR #1467 changes CI's workflow files and waits for the operator" in text
