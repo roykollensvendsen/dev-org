@@ -16,8 +16,7 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING, Protocol, cast
 
-from dev_org.core.merge import higher_risk, risk_from_declaration, risk_from_labels
-from dev_org.core.risk import RiskClassifier
+from dev_org.core.risk import RiskClassifier, higher_risk, risk_from_declaration, risk_from_labels
 from dev_org.core.type_only import first_real_change
 
 if TYPE_CHECKING:
