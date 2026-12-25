@@ -29,10 +29,10 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-# The width, locale, clock and degraded-banner helpers live with the follow
-# view, which sits below the command line and must not import it (issue #2160);
-# they are offered here under their old names.
-from dev_org.follow.text_fit import (
+# The width, locale, clock and degraded-banner helpers live in a module of
+# their own that imports nothing from dev-org, shared with the follow view
+# (issue #2160, issue #4203); they are offered here under their old names.
+from dev_org.text_fit import (
     NARROW_WIDTH,
     STANDARD_WIDTH,
     ascii_marks,

@@ -1,15 +1,22 @@
-"""The follow view fits its lines without the command line (issue #2160)."""
+"""The line-fitting helpers stand alone, below both the follow view and the command line.
+
+The follow view must not import the command line (issue #2160), and the
+command line must not depend on the follow view just to measure a line
+(issue #4203): both take the helpers from a module that imports nothing
+from dev-org.
+"""
 
 from __future__ import annotations
 
 import ast
 from pathlib import Path
 
-from dev_org import cli_view
-from dev_org.follow import text_fit
+from dev_org import cli_view, text_fit
+from dev_org.core.quality.profile import CLEAN
 from dev_org.follow.steps import _fitted_lines
 
-FOLLOW = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "follow"
+SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
+FOLLOW = SRC / "follow"
 
 MOVED = (
     "display_width",
@@ -38,6 +45,18 @@ def _imported_modules(path: Path) -> set[str]:
 def test_the_follow_view_does_not_import_the_command_line() -> None:
     imports = {path.name: _imported_modules(path) for path in sorted(FOLLOW.glob("*.py"))}
     assert [name for name, modules in imports.items() if "dev_org.cli_view" in modules] == []
+
+
+def test_the_text_helpers_import_nothing_from_dev_org() -> None:
+    imports = _imported_modules(SRC / "text_fit.py")
+    assert [name for name in imports if name.startswith("dev_org")] == []
+    assert not (FOLLOW / "text_fit.py").exists()
+    assert CLEAN.members["text_fit"] == "support"
+
+
+def test_the_command_view_does_not_depend_on_the_follow_view() -> None:
+    imports = _imported_modules(SRC / "cli_view.py")
+    assert [name for name in imports if name.startswith("dev_org.follow")] == []
 
 
 def test_a_long_line_is_fitted_as_before() -> None:

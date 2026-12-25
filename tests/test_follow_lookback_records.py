@@ -51,7 +51,7 @@ def two_deliveries(monkeypatch: pytest.MonkeyPatch) -> _OnlyEventReads:
     monkeypatch.setenv("COLUMNS", "80")
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     monkeypatch.setattr(watch, "_read_note", lambda: ", read now")
-    monkeypatch.setattr("dev_org.follow.text_fit.local", lambda moment: moment.astimezone(UTC))
+    monkeypatch.setattr("dev_org.text_fit.local", lambda moment: moment.astimezone(UTC))
     progress: dict[str, object] = {"files": ["a.py"], "files_changed": 1}
     return _OnlyEventReads(
         [
