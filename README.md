@@ -931,6 +931,19 @@ error: #4372 is not in the backlog backup
   next: dev-org show 4372 reads it from GitHub
 ```
 
+`dev-org lookup issue <number>` and `dev-org lookup pr <number>` read the
+same copy, but ask for one kind of task (issue #4377). They print its title,
+state, links and body, and `--json` prints the same task as one document. A
+number the copy does not hold, or one of the other kind, exits 1 and says
+when the copy was last refreshed:
+
+```console
+$ DEVORG_STATE_DIR=/nonexistent dev-org lookup pr 4390
+error: #4390 is not in dev-org's own copy
+  why:  dev-org's own copy has never been refreshed: /nonexistent/backlog-backups holds no backup
+  next: dev-org show 4390 reads it from GitHub
+```
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
