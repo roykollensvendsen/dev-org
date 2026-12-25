@@ -811,10 +811,10 @@ The example above is the command's output on main of 18 Dec 2026, with the
 folder that issue #1834 declared the same day; the quality command adds
 no `module.toml`, so the graph above is unchanged by it.
 
-The block above is written by a script, never by hand: after a change to
-any `module.toml`, run `uv run python scripts/sync_documented_output.py` to
-rewrite it from the real output. `dev-org check` refuses a stale block and
-names that command (issue #2129).
+The block above is written by a script, never by hand. A delivery that
+changes a `module.toml` leaves it alone: the loop's upkeep rewrites it on
+main with `uv run python scripts/layer_diagram.py --upkeep` (issue #4315,
+which withdraws the rule of issue #2129).
 
 A folder inside a module that provides contracts counts as part of that
 module: `agents.acp` may use the small helpers of `dev_org.agents`, which
