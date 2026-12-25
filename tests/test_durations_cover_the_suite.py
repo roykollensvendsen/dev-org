@@ -223,7 +223,7 @@ def test_a_case_whose_file_is_gone_is_left_out(tmp_path: Path) -> None:
 
 
 def test_a_green_main_run_refreshes_the_times_through_one_pull_request() -> None:
-    """The workflow joins the groups' files after main is green, over the 10% share."""
+    """The workflow joins the groups' files after main is green, from the 20% share."""
     workflow = (ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
     job = workflow.split("\n  durations:\n", 1)[1].split("\n\n  # ", 1)[0]
     assert "github.event_name == 'push'" in job
@@ -231,8 +231,36 @@ def test_a_green_main_run_refreshes_the_times_through_one_pull_request() -> None
     assert "python scripts/ci_durations.py" in job
     assert "steps.join.outputs.needed == 'true'" in job
     assert "git push --force" in job
-    assert _ci_durations.REFRESH_SHARE == 0.10
+    assert _ci_durations.REFRESH_SHARE == 0.20
     assert "junit-${{ matrix.group }}" in workflow
+
+
+def test_a_share_of_20_percent_starts_the_measuring_and_19_does_not() -> None:
+    """Issue #4425: the refresh starts well before the 25% limit turns main red."""
+    assert _ci_durations.refresh_needed(220 / 1100, 0.0)
+    assert not _ci_durations.refresh_needed(19 / 100, 0.0)
+    # Nothing measured lowered the share, so there is nothing to commit.
+    assert not _ci_durations.refresh_needed(0.20, 0.20)
+    assert _ci_durations.REFRESH_SHARE < LIMIT_SHARE
+
+
+def test_main_commits_the_times_once_a_fifth_of_the_files_has_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Four of 20 files without a time make the main run open its refresh."""
+    (tmp_path / "suite").mkdir()
+    root = _made_up_suite(tmp_path / "suite", measured=16)
+    groups, texts, output = tmp_path / "junit", tmp_path / "texts", tmp_path / "output"
+    groups.mkdir()
+    texts.mkdir()
+    case = [("src.view.tests.test_m6", "test_a")]
+    (groups / "junit.xml").write_text(_junit(case, 1.0), encoding="utf-8")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    assert _ci_durations.main(["ci_durations.py", str(groups), str(texts)]) == 0
+    assert output.read_text(encoding="utf-8") == "needed=true\n"
+    assert "20.0%" in (texts / "commit.txt").read_text(encoding="utf-8")
 
 
 def test_the_refresh_job_runs_after_a_skipped_job_and_never_reddens_main() -> None:

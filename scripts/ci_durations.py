@@ -22,8 +22,9 @@ import tomllib
 from pathlib import Path
 from xml.etree.ElementTree import Element, XMLPullParser
 
-#: A refresh is opened only when more than this share of test files has no time.
-REFRESH_SHARE = 0.10
+#: A refresh is opened once this share of test files has no time, well before
+#: the 25% limit of ``tests/test_durations_cover_the_suite.py`` (issue #4425).
+REFRESH_SHARE = 0.20
 DURATIONS = ".test_durations"
 VIEW_MODULE = "src/dev_org/tui/module.toml"
 
@@ -96,6 +97,11 @@ def view_test_prefixes(root: Path) -> tuple[str, ...]:
     return tuple(declared.get("module", {}).get("tests", []))
 
 
+def refresh_needed(before: float, after: float) -> bool:
+    """Whether the joined times should be committed: the share reached the line and fell."""
+    return before >= REFRESH_SHARE and after < before
+
+
 def refresh(root: Path, junit_files: list[Path]) -> tuple[float, float]:
     """Write the joined times to ``root``'s durations file; the share before and after."""
     path = root / DURATIONS
@@ -165,7 +171,7 @@ def main(argv: list[str]) -> int:
     """Refresh the durations from the junit files under ``argv[1]``; write the texts to ``argv[2]``."""
     junit_files = sorted(Path(argv[1]).rglob("*.xml"))
     before, after = refresh(Path.cwd(), junit_files)
-    needed = before > REFRESH_SHARE and after < before
+    needed = refresh_needed(before, after)
     line = (
         f"{len(junit_files)} junit files; test files without a time: "
         f"{before:.1%} before, {after:.1%} after; refresh needed: {needed}"
