@@ -105,6 +105,8 @@ class ReworkRelief:
     relieved: set[str] = field(default_factory=set)
     #: The releases taken back; they are not released again this run.
     undone: set[str] = field(default_factory=set)
+    #: Whether this spell's one ``flow.idle`` has already named its waiting reworks.
+    _spell_named: bool = False
 
     def __call__(
         self,
@@ -140,11 +142,16 @@ class ReworkRelief:
     def _name_spell(
         self, waiting: set[str], prs: Mapping[str, int], emit: Callable[[str, dict[str, object]], None]
     ) -> None:
-        """Write one ``flow.idle`` naming the sent-back pull requests about to be released (issue #4002)."""
+        """Write the spell's one ``flow.idle`` naming every held rework, when the first is due."""
         now = self.clock()
-        due = sorted(key for key in waiting if self._due(key, now))
-        if due:
-            emit("flow.idle", idle_record(due, prs, now - min(self.since.get(key, now) for key in due)))
+        if not waiting or self._spell_named:
+            return
+        first = min(self.since.get(key, now) for key in waiting)
+        if now - first < self.idle_after:
+            return
+        self._spell_named = True
+        order = sorted(waiting)
+        emit("flow.idle", idle_record(order, prs, now - first))
 
     def undo(self, external_id: str) -> None:
         """Take a release back: the issue waits for its split again, and is not released again."""
@@ -166,6 +173,8 @@ class ReworkRelief:
             self.since.pop(key)
             self.relieved.discard(key)
         self.undone &= waiting
+        if not waiting:
+            self._spell_named = False
 
     def _released(
         self, issue: BoardIssue, prs: Mapping[str, int], emit: Callable[[str, dict[str, object]], None]
