@@ -17,20 +17,17 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org import cli_view, service
-from dev_org.core import board as board_core
 from dev_org.core import status_door
-from dev_org.core.work_view import STALE_AFTER, WorkRecords
-from dev_org.core.work_view import WorkView as _WorkView
 from dev_org.follow.trace import TraceRecords
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.status_door import BoardIssue
 
 
-class HealthRecords(TraceRecords, WorkRecords, Protocol):
+class HealthRecords(TraceRecords, status_door.WorkRecords, Protocol):
     """The issues, attempts and events the trace is loaded into and the work rows are read from."""
 
 
@@ -40,7 +37,7 @@ REPO = "roykollensvendsen/dev-org"
 #: A session whose last real event is older than this is a stale view; a
 #: stale view with a live process names that process (the work view's own
 #: freshness window, so the command and the work view agree on "stale").
-STALE_AFTER_VIEW = STALE_AFTER
+STALE_AFTER_VIEW = status_door.STALE_AFTER
 
 #: A delivery that ended longer than this ago is history, not a session the
 #: tilsyn watches: only an in-flight run, or one that ended within this
@@ -87,7 +84,7 @@ def _trace_rows() -> list[dict[str, object]]:
 def _work_rows(records: HealthRecords, trace: Path, *, now: datetime) -> list[dict[str, object]]:
     """The work view's rows over ``trace``, loaded into ``records``, which offer only these operations."""
     service.load_trace(trace, records)
-    return _WorkView(store=records, now=now).snapshot()
+    return status_door.WorkView(store=records, now=now).snapshot()
 
 
 def _live_issues() -> set[str]:
@@ -397,7 +394,7 @@ def _session_of(
     if not number:
         return None
     age = _age_since(row.get("data_updated_at"), now=now)
-    recent = age is not None and age < STALE_AFTER.total_seconds()
+    recent = age is not None and age < status_door.STALE_AFTER.total_seconds()
     proc_live = number in live
     if not (proc_live or recent or _open_and_in_window(number, by_number, age)):
         # A row with no live process, no recent sign of life, and an issue
@@ -489,7 +486,7 @@ def holding_claims(issues: list[BoardIssue], live: set[str]) -> list[HoldingClai
             continue
         if not issue.has_open_pr and not issue.has_branch:
             continue
-        files = board_core.expected_files(issue.body)
+        files = status_door.expected_files(issue.body)
         if not files:
             continue
         holder = f"PR #{issue.external_id}" if issue.has_open_pr else f"branch #{issue.external_id}"
@@ -517,28 +514,28 @@ def next_pick(issues: list[BoardIssue], live: set[str]) -> NextPick | None:
     blocker bends the next pick is named with why it is held (a holding pull
     request or branch, an open dependency).
     """
-    candidates = [issue for issue in issues if board_core.eligible(issue) is None]
+    candidates = [issue for issue in issues if status_door.eligible(issue) is None]
     if candidates:
-        chosen = board_core.select(issues, running_files=())
+        chosen = status_door.select(issues, running_files=())
         if chosen is not None and any(issue.external_id == chosen.external_id for issue in candidates):
             return NextPick(
                 number=chosen.external_id,
-                priority=board_core.priority_of(chosen),
+                priority=status_door.priority_of(chosen),
                 ready=True,
-                why=f"ready, priority {board_core.priority_of(chosen)}",
+                why=f"ready, priority {status_door.priority_of(chosen)}",
             )
     # Nothing ready: name the issue the loop would reach first and why it waits.
     ordered = sorted(
         issues,
-        key=lambda i: (board_core.priority_of(i), int(i.external_id) if i.external_id.isdigit() else 0),
+        key=lambda i: (status_door.priority_of(i), int(i.external_id) if i.external_id.isdigit() else 0),
     )
     for issue in ordered:
-        reason = board_core.eligible(issue)
+        reason = status_door.eligible(issue)
         if reason is None:
             continue
         return NextPick(
             number=issue.external_id,
-            priority=board_core.priority_of(issue),
+            priority=status_door.priority_of(issue),
             ready=False,
             why=_hold_why(issue, reason, live),
         )
@@ -553,7 +550,7 @@ def _hold_why(issue: BoardIssue, reason: str | None, live: set[str]) -> str:
         return f"held by its own open PR #{issue.external_id}"
     if issue.has_branch:
         return f"held by its own branch (#{issue.external_id})"
-    blockers = board_core.open_dependencies(issue)
+    blockers = status_door.open_dependencies(issue)
     if blockers:
         return f"blocks on #{min(blockers, key=int)}, still open"
     return reason or "not marked ready"
@@ -596,7 +593,7 @@ def _chain_links(issues: list[BoardIssue]) -> list[str]:
         issue = by_number.get(number)
         if issue is None:
             return
-        for dep in sorted(board_core.open_dependencies(issue), key=int):
+        for dep in sorted(status_door.open_dependencies(issue), key=int):
             if dep in open_numbers:
                 walk(dep)
         if number not in ordered:
@@ -633,7 +630,7 @@ def chain_status(issues: list[BoardIssue], live: set[str], *, loop_running: bool
             continue
         if number in live:
             continue
-        reason = board_core.eligible(issue)
+        reason = status_door.eligible(issue)
         if reason is None:
             # The next dependency in delivery order is ready: the chain moves.
             return ChainStatus(

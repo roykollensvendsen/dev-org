@@ -8,16 +8,89 @@ states of an issue's dependencies and the size of the experts it names
 through the same door (issue #3531). It knows only the contract of a reader,
 never which board stands behind it. A failure to read is the caller's to
 name, because each view says it in its own words.
+
+The two commands take everything else they read of the core here too
+(issue #4038): the selector's rules for one issue, the loop's process
+lines, the FLOW figures and the work view. Each is handed on unchanged, so
+the commands no longer know which core module holds it.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-if TYPE_CHECKING:
-    from collections.abc import Set as AbstractSet
+from dev_org.core import board as _board
+from dev_org.core import loop_handover as _loop_handover
+from dev_org.core.board import BoardIssue
+from dev_org.core.flow import rate as _flow_rate
+from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
 
-    from dev_org.core.board import BoardIssue
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from collections.abc import Set as AbstractSet
+    from datetime import datetime
+    from pathlib import Path
+
+__all__ = [
+    "STALE_AFTER",
+    "BoardIssue",
+    "ClosedStateReads",
+    "ExpertLineReads",
+    "OpenIssueReads",
+    "WorkRecords",
+    "WorkView",
+    "closed_states",
+    "eligible",
+    "expected_files",
+    "expert_lines",
+    "flow_document",
+    "flow_lines",
+    "loop_lines",
+    "open_dependencies",
+    "open_issues",
+    "priority_of",
+    "select",
+]
+
+
+def eligible(issue: BoardIssue) -> str | None:
+    """Why the selector would skip ``issue``, or None when it may be picked."""
+    return _board.eligible(issue)
+
+
+def priority_of(issue: BoardIssue) -> int:
+    """The selector's priority of ``issue``; a lower number goes first."""
+    return _board.priority_of(issue)
+
+
+def select(issues: list[BoardIssue], *, running_files: Iterable[frozenset[str]] = ()) -> BoardIssue | None:
+    """The issue the selector would pick next, or None when nothing is ready."""
+    return _board.select(issues, running_files=running_files)
+
+
+def open_dependencies(issue: BoardIssue) -> frozenset[str]:
+    """The issue numbers ``issue`` still waits on."""
+    return _board.open_dependencies(issue)
+
+
+def expected_files(body: str) -> frozenset[str]:
+    """The files an issue body names under its expected files."""
+    return _board.expected_files(body)
+
+
+def loop_lines() -> list[str]:
+    """One line per loop process this machine runs."""
+    return _loop_handover.status_lines()
+
+
+def flow_lines(trace: Path, now: datetime | None = None) -> list[str]:
+    """The FLOW row of ``dev-org status``, read from ``trace``."""
+    return _flow_rate.status_lines(trace, now)
+
+
+def flow_document(trace: Path, now: datetime | None = None) -> dict[str, object]:
+    """The FLOW figures of the status document, read from ``trace``."""
+    return _flow_rate.status_document(trace, now)
 
 
 class OpenIssueReads(Protocol):
