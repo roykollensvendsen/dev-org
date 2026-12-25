@@ -12,7 +12,7 @@ import pytest
 from dev_org import loop_control, quality_refresh
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import merge_step_wiring, workspace_round
-from dev_org.core import hub_checks, ready_on_ci_round, stranded_drafts, waiting_conflicts
+from dev_org.core import hub_checks, merge_pass_clock, ready_on_ci_round, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality import measure
@@ -101,6 +101,42 @@ def test_the_parts_run_in_order_and_only_a_continuous_loop_gets_a_timer(ran: lis
     kind, timed = events[1]
     assert kind == "merge.pass_timed"
     assert set(cast("dict[str, float]", timed["steps"])) == {"hand_back", "arm"}  # the wired kinds report
+
+
+def test_the_wired_rerun_and_conflict_repair_report_their_own_kinds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The loop's CI rerun and conflict repair count on the pass clock as their own kinds (issue #4404)."""
+    monkeypatch.setattr(loop_merge_step, "first_rerun_on", lambda _board, _emit: lambda _issue: True)
+    monkeypatch.setattr(
+        loop_merge_step, "conflict_step_on", lambda _board, _emit: lambda pr: f"handed on {pr}"
+    )
+    monkeypatch.setattr(merge_pass, "loop_merge_pass", lambda *_a, **_k: lambda: "merged #1")
+    handed: list[Callable[[str], str]] = []
+    real_handing_on = waiting_conflicts.handing_on
+
+    def emit(_kind: str, _payload: dict[str, object]) -> None:
+        return None
+
+    def keeping(
+        sweep: Callable[[], object],
+        gateway: Callable[[], object],
+        _emit: object,
+        hand_on: Callable[[str], str],
+    ) -> object:
+        handed.append(hand_on)
+        return real_handing_on(sweep, gateway, emit, hand_on)
+
+    monkeypatch.setattr(waiting_conflicts, "handing_on", keeping)
+    loop_merge_step.merge_step("owner/repo", emit, _board, _board, lambda step, _repo, _emit: step)
+    sweep = loop_merge_step.loop_red_sweep(lambda: _board("owner/repo"), emit)
+    assert sweep.rerun is not None
+    pass_clock = merge_pass_clock.PassClock()
+    token = merge_pass_clock.opened(pass_clock)
+    try:
+        sweep.rerun("4404")
+        assert handed[0]("2905") == "handed on 2905"
+    finally:
+        merge_pass_clock.closed(token)
+    assert set(pass_clock.seconds) == {"ci_rerun", "conflict_repair"}
 
 
 class _ConflictingDraft(ConflictReturnMixin):
