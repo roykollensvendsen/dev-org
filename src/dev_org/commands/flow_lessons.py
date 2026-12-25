@@ -19,7 +19,10 @@ from dev_org import service
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow_door import DROPPED, FlowResponse, IdleLesson, LessonBoard
 from dev_org.core.issue_diagnosis import IssueDiagnosis
+from dev_org.core.stall.lesson import FAILURES as IDLE_FAILURES
+from dev_org.core.stall.lesson import record_safely
 from dev_org.loop_wiring import merge_gateway
+from dev_org.loop_wiring.flow_lesson import RULE as IDLE_RULE
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -84,6 +87,8 @@ def idle_lesson_sink(
     """The event sink, plus a lesson issue for each idle spell no relief explains (issue #3637).
 
     The board is built at the first spell, so a loop that never idles never reads the GitHub App key.
+    Each lesson records ``flow.lesson_filed`` or ``flow.lesson_commented``; a failed one records
+    one ``flow.lesson_failed`` and never stops the loop (issue #3989).
     """
     lesson: list[IdleLesson] = []
 
@@ -94,9 +99,15 @@ def idle_lesson_sink(
         try:
             if not lesson:
                 lesson.append(IdleLesson(board=board()))
-            lesson[0].on_event(kind if kind in _IDLE_EVENTS else "", payload, clock())
-        except (OSError, RuntimeError, ValueError, KeyError) as error:
-            emit("flow.idle_lesson_failed", {"error": str(error)[:300]})
+            number = lesson[0].on_event(kind if kind in _IDLE_EVENTS else "", payload, clock())
+        except IDLE_FAILURES as error:
+            facts = {"rule": IDLE_RULE, "subject": payload.get("blocker"), "error": str(error)[:300]}
+            record_safely(emit, "flow.lesson_failed", facts)
+            return
+        if number is not None:
+            done = lesson[0].last
+            facts = {"rule": IDLE_RULE, "subject": done["subject"], "issue": f"issue #{number}"}
+            record_safely(emit, f"flow.lesson_{done['action']}", facts)
 
     return sink
 
