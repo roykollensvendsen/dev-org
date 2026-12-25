@@ -162,6 +162,12 @@ def test_a_pr_on_the_named_branch_passes_the_merge_own_branch_rule() -> None:
     assert not mergeable_branch("fix/keep-tag-collision")
 
 
+def test_the_diagnosis_branch_rule_agrees_with_the_merge_model() -> None:
+    # The diagnosis asks the branch rule directly (issue #4485); it must answer as the merge model does.
+    for branch in ("devorg/diagnosis-4485-own", "roy/person-branch", ""):
+        assert mergeable_branch(branch) == pull_request_from_mapping({"branch": branch}).is_own
+
+
 def test_a_fix_on_a_branch_dev_org_would_not_merge_is_journaled() -> None:
     answer = 'DIAGNOSIS: {"result": "pr", "ref": "2051", "branch": "fix/keep-tag-collision", "cause": "c"}'
     guard, _, events = _guard(answer)
