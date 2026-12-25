@@ -8,8 +8,10 @@ import pytest
 
 from dev_org.core.flow.same_test_hold import (
     ATTEMPTS_IN_A_ROW,
+    HOLD_LABEL,
     RULE,
     SameTestHold,
+    SameTestRelief,
     relieved_record,
     same_test_holds,
 )
@@ -132,3 +134,40 @@ def test_a_run_continues_until_the_same_test_stops_naming_it() -> None:
 
     hold = one(same_test_holds(records))
     assert hold.attempts == ("1", "2", "3", "4")
+
+
+def test_the_relief_holds_and_emits_for_one_issue() -> None:
+    """AC4: a relief step that reads a due run calls its hold and emits a relief."""
+    held: list[str] = []
+    comments: list[str] = []
+    emitted: list[tuple[str, dict[str, object]]] = []
+
+    relief = SameTestRelief(
+        read=lambda: fails("3377"),
+        hold=lambda item, body: (held.append(item), comments.append(body)),
+        emit=lambda kind, payload: emitted.append((kind, payload)),
+    )
+
+    assert relief.step() == ["3377"]
+    assert held == ["3377"]
+    assert HOLD_LABEL in comments[0]
+    assert TEST in comments[0]
+    assert emitted == [("flow.relieved", relieved_record(SameTestHold("3377", TEST, ("1", "2", "3"))))]
+
+
+def test_a_failed_hold_emits_the_failure_and_holds_nothing() -> None:
+    """AC4: a board refusal does not stop the loop and is reported on the trace."""
+    emitted: list[tuple[str, dict[str, object]]] = []
+
+    def refuse(_item: str, _body: str) -> None:
+        message = "board down"
+        raise RuntimeError(message)
+
+    relief = SameTestRelief(
+        read=lambda: fails("3377"),
+        hold=refuse,
+        emit=lambda kind, payload: emitted.append((kind, payload)),
+    )
+
+    assert relief.step() == []
+    assert emitted[0][0] == "backlog.groom_hold_failed"

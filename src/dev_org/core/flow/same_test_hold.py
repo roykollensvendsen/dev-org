@@ -5,9 +5,10 @@ never pass, as PR #3457 did seven times before it was held by hand (issue
 #3526, epic #3611). Each retry takes a lane a ready issue was waiting for.
 This is the rule half of the relief: a pure function that reads the trace
 and names, for each issue, the test that its most recent attempts failed
-and which attempt ids did so. It performs no action; writing the label and
-the comment, and recording ``flow.relieved``, is a caller's job
-(ADR-DEV-012), as it is for ``hold_failing_split.py``.
+and which attempt ids did so. ``SameTestRelief`` wraps that read with the
+caller's ``hold`` and ``emit`` to write the label, the comment and the
+``flow.relieved`` record; the concrete board and trace stay the caller's
+choice (ADR-DEV-012), as they are for ``hold_failing_split.py``.
 
 A run of failing attempts names one test when ``delivery.ended`` records its
 ``failing_tests``. An attempt that names no failing test, or a different
@@ -21,14 +22,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dev_org.core.labels import NEEDS_HUMAN_LABEL
+
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
 #: How many attempts may name the same test in a row before the issue is held.
 ATTEMPTS_IN_A_ROW = 3
 
+#: The label that holds the issue; removing it lets deliveries try again.
+HOLD_LABEL = NEEDS_HUMAN_LABEL
+
 #: The rule ``flow.relieved`` names for this relief.
 RULE = "same-test-keeps-failing"
+
+#: The trace kinds this relief reads: each ended attempt and a written relief.
+SAME_TEST_EVENTS = ("delivery.ended", "flow.relieved")
 
 #: The trace kind whose records end each attempt and carry its failing tests.
 _ENDED = "delivery.ended"
@@ -134,4 +143,48 @@ def relieved_record(hold: SameTestHold) -> dict[str, object]:
     }
 
 
-__all__ = ["ATTEMPTS_IN_A_ROW", "RULE", "SameTestHold", "relieved_record", "same_test_holds"]
+def hold_comment(hold: SameTestHold) -> str:
+    """The comment that tells a person why the issue is held, quoting the failing test."""
+    quoted = "\n".join(f"> {line}" for line in hold.test.splitlines() or [""])
+    return (
+        f"This issue's last {len(hold.attempts)} attempts failed the same test in a row, "
+        "so the flow watch holds it and spends the lane on a ready issue. "
+        f"The test was:\n\n{quoted}\n\n"
+        f"Remove `{HOLD_LABEL}` to let deliveries try again."
+    )
+
+
+@dataclass
+class SameTestRelief:
+    """Once per watch pass: hold each issue whose attempts keep failing the same test."""
+
+    read: Callable[[], list[dict[str, object]]]
+    hold: Callable[[str, str], None]
+    emit: Callable[[str, dict[str, object]], None]
+    limit: int = ATTEMPTS_IN_A_ROW
+
+    def step(self) -> list[str]:
+        """Hold what is due this pass, and return the issues held."""
+        return [item.external_id for item in same_test_holds(self.read(), self.limit) if self._held(item)]
+
+    def _held(self, item: SameTestHold) -> bool:
+        try:
+            self.hold(item.external_id, hold_comment(item))
+        except (RuntimeError, OSError, ValueError) as error:  # a failed hold must not stop the loop
+            self.emit("backlog.groom_hold_failed", {"external_id": item.external_id, "error": str(error)})
+            return False
+        self.emit("flow.relieved", relieved_record(item))
+        return True
+
+
+__all__ = [
+    "ATTEMPTS_IN_A_ROW",
+    "HOLD_LABEL",
+    "RULE",
+    "SAME_TEST_EVENTS",
+    "SameTestHold",
+    "SameTestRelief",
+    "hold_comment",
+    "relieved_record",
+    "same_test_holds",
+]
