@@ -195,7 +195,7 @@ def test_the_layer_diagram_is_drawn_on_main_and_not_checked_in_a_delivery():
 
 
 def test_every_script_naming_its_rewrite_command_is_a_generator():
-    """A script that names its own rewrite is run by a delivery or by main, or its page goes stale (issue #4220)."""
+    """A script naming its own rewrite runs in a delivery or on main, or its page goes stale (issue #4220)."""
     listed = {generator.script for generator in (*GENERATORS, *DRAWN_ON_MAIN)}
     rewriters = {
         f"scripts/{path.name}"
