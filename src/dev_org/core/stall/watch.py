@@ -9,7 +9,7 @@ is named too (issue #2723), and so is one left in conflict with main (issue
 pass, over the snapshots the pass already holds, never changes a PR, and
 writes ``flow.stalled`` once when a rule stays broken past its limit and
 ``flow.unstalled`` when it holds again. The open stalls are kept in a small
-JSON memory, in ``memory.py``, that ``dev-org needs`` reads (issue #4259).
+JSON memory, in ``dev_org.core.stall_memory``, that ``dev-org needs`` reads (issue #4259).
 """
 
 from __future__ import annotations
