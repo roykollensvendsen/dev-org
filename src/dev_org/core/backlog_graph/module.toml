@@ -1,0 +1,18 @@
+# The backlog's one graph reader (epic #4283, docs/design/own-backlog.md): it
+# reads the whole tasks the store keeps, makes each a node and each dependency
+# an arrow, and answers which tasks are open, what comes first, and what each
+# waits for. It takes the store's narrow task reader, never the whole Store.
+# tests/test_architecture.py refuses an import from this folder's code into any
+# dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.backlog_graph"
+uses = [
+    "dev_org.state",
+    "dev_org.graph",
+]
+tests = ["tests/test_backlog_graph.py"]
+
+# Who looks after the backlog graph reader: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
