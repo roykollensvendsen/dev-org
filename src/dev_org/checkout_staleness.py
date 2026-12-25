@@ -12,7 +12,7 @@ import shutil
 import subprocess
 
 from dev_org import settings
-from dev_org.core.board_loop import CheckoutStatus
+from dev_org.core.checkout_status import CheckoutStatus
 
 
 def _pin_startup_line() -> str:

@@ -116,6 +116,8 @@ _CLEAN_MEMBERS = {
         # The issues the open pull requests hold, moved out of the board (issue #4075).
         "board_holds",
         "board_states",
+        # The checkout's position the loop and the staleness probes share (t-GH-4278).
+        "checkout_status",
         "lifecycle",
         "slice_parser",
         # The demo a view issue follows (issue #3245), and the marks it shares
