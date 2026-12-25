@@ -8,7 +8,8 @@
 # files a lesson with from dev_org.core.labels (issue #2657). watch.py asks
 # dev_org.core.branches whether dev-org opened a branch, as the merge gate does
 # (issue #3122). watch.py asks dev_org.core.red_pr_sweep whether a red head
-# already went back to its engine (issue #3450).
+# already went back to its engine (issue #3450). idle_sent_back.py reads the
+# send-back event names from dev_org.core.sent_back (issue #4006).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
@@ -21,6 +22,7 @@ uses = [
     "dev_org.core.labels",
     "dev_org.core.merge_pass",
     "dev_org.core.red_pr_sweep",
+    "dev_org.core.sent_back",
     "dev_org.state.forms",
 ]
 

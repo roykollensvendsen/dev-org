@@ -35,6 +35,7 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
   recorded trace, such as a conflict at the head of the queue.
 - `idle.py`: names an idle spell, when lanes stand free while ready issues
   wait, grouped by the item they wait on, largest first (issue #3613).
+- `idle_sent_back.py`: keeps the sent-back pull requests an idle spell names.
 - `idle_relief.py`: records one `flow.relieved` for a relief of an idle spell (issue #3622).
 - `module.toml`: the module's name and the modules its code may import.
 
