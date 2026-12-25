@@ -12,7 +12,7 @@ import json
 import pathlib
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -319,6 +319,36 @@ def settings_table(name: str) -> dict[str, object]:
         return {}
     section = data.get(name)
     return dict(section) if isinstance(section, dict) else {}
+
+
+#: The name of the Redmine server's API key in ``keys.env`` (issue #4329).
+REDMINE_KEY_NAME = "REDMINE_API_KEY"
+
+
+@dataclass(frozen=True)
+class RedmineSettings:
+    """The Redmine server's address and key, or why they are not usable (issue #4329).
+
+    ``url`` is ``[redmine] url`` of the project settings and ``key`` is the
+    ``REDMINE_API_KEY`` line of ``keys.env``. ``reason`` names the missing
+    setting and its file, and is None when both are in place. The key is never
+    part of ``reason`` or of the printed form.
+    """
+
+    url: str | None = None
+    key: str | None = field(default=None, repr=False)
+    reason: str | None = None
+
+
+def redmine_settings() -> RedmineSettings:
+    """The Redmine server's address and key from the operator's settings (issue #4329)."""
+    url = settings_table("redmine").get("url")
+    if not isinstance(url, str) or not url.strip():
+        return RedmineSettings(reason=f"[redmine] url is missing from {PROJECT_SETTINGS_FILE}")
+    key = read_key(REDMINE_KEY_NAME)
+    if not key:
+        return RedmineSettings(url=url, reason=f"{REDMINE_KEY_NAME} is missing or empty in {KEYS_FILE}")
+    return RedmineSettings(url=url, key=key)
 
 
 def project_check_commands(repo: str) -> tuple[str, ...]:
