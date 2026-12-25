@@ -28,10 +28,10 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.flow.ends import End, end_of, issue_of, moment_of, payload_of
 from dev_org.core.flow.merge_findings import merge_findings
+from dev_org.core.flow.merge_stalls import stall_lines
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import GONE_EVENTS, READY_RELEASES, handed_back, ready_pr_at
-from dev_org.core.stall.merge_side import stall_lines
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
