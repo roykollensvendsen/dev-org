@@ -156,16 +156,21 @@ class FlowBook:
             self._pr_move(kind, at, str(payload.get("pr") or ""))
             return
         number = _issue(record, payload)
-        if number is None:
-            return
+        if number is not None:
+            self._issue_event(kind, number, at, {"title": record.get("title"), **payload})
+
+    def _issue_event(self, kind: str, number: int, at: str, payload: dict[str, object]) -> None:
         if kind == "loop.picked":
-            flow = self.flows.setdefault(number, IssueFlow(number))
-            flow.title = str(payload.get("title") or record.get("title") or flow.title)
-            flow.go(WORK, at)
+            self._picked(number, at, str(payload.get("title") or ""))
         elif kind == "delivery.ended":
             self._ended(number, at, payload)
         elif kind == "issue.closed" and number in self.flows:
             self.flows[number].closed = True
+
+    def _picked(self, number: int, at: str, title: str) -> None:
+        flow = self.flows.setdefault(number, IssueFlow(number))
+        flow.title = title or flow.title
+        flow.go(WORK, at)
 
     def _ended(self, number: int, at: str, payload: dict[str, object]) -> None:
         flow = self.flows.setdefault(number, IssueFlow(number))
