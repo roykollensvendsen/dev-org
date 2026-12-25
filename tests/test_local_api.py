@@ -18,8 +18,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import issued_tokens, profile, service
+from dev_org import issued_tokens, profile
 from dev_org.commands import api as api_command
+from dev_org.commands import durable_store
 from dev_org.policy.engine import PolicyEngine
 from dev_org.rest.service import RestService
 from dev_org.rest.socket_server import LocalApiServer, request
@@ -84,7 +85,7 @@ def test_api_serve_is_refused_outside_the_hub(monkeypatch: pytest.MonkeyPatch, t
     monkeypatch.delenv("DEVORG_CTRL_TOKEN", raising=False)
     monkeypatch.delenv("DEVORG_NODE_TOKEN", raising=False)
     monkeypatch.setenv("DEVORG_SESSION_TOKEN", issued_tokens.issue("session", "s-1", path=ledger))
-    monkeypatch.setattr(service, "_durable_store", _store_forbidden)
+    monkeypatch.setattr(durable_store, "open_store", _store_forbidden)
 
     code = api_command.api(argparse.Namespace(action="serve", socket=str(tmp_path / "a.sock")))
 
@@ -142,7 +143,7 @@ def test_a_session_reads_and_sends_with_no_database_address(
     monkeypatch.delenv("DEVORG_CTRL_TOKEN", raising=False)
     monkeypatch.delenv("DEVORG_NODE_TOKEN", raising=False)
     monkeypatch.setenv("DEVORG_SESSION_TOKEN", token)
-    monkeypatch.setattr(service, "_durable_store", _store_forbidden)
+    monkeypatch.setattr(durable_store, "open_store", _store_forbidden)
     assert profile.resolve_profile() == "session"
     assert not profile.hub_credentialed()
 

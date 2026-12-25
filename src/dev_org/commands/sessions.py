@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, issued_tokens, service
+from dev_org import cli_errors, cli_shell, issued_tokens, service
+from dev_org.commands import durable_store
 from dev_org.commands.help import old_option_warning
 
 if TYPE_CHECKING:
@@ -46,9 +47,9 @@ def _chosen_action(args: argparse.Namespace) -> str:
 
 def _open_registry() -> service.SessionRegistry:
     """The session registry on the durable log; raises when the log cannot be read."""
-    store = service._durable_store()
+    store = durable_store.open_store()
     if store is None:
-        raise service._log_unreadable()
+        raise cli_errors.log_unreadable()
     return service.SessionRegistry(store=store)
 
 

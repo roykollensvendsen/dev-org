@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_errors
+from dev_org.commands import durable_store
+from dev_org.core.comm import SessionComms
 
 if TYPE_CHECKING:
     import argparse
@@ -21,19 +23,19 @@ def cooperate(args: argparse.Namespace) -> int:
     message ids, delivery statuses, the thread, and the shared knowledge —
     lets the whole cooperation be reproduced and verified, not assumed.
     """
-    store = service._durable_store()
+    store = durable_store.open_store()
     if store is None:
-        raise service._log_unreadable()
+        raise cli_errors.log_unreadable()
     task_id = args.task_id or ""
     task = store.get_task(task_id)
     if task is None:
         print(f"dev-org cooperate: no task {task_id} in the durable log.")  # noqa: T201
         return 0
-    _print_evidence(_run_recipe(service.SessionComms(store=store), task, args))
+    _print_evidence(_run_recipe(SessionComms(store=store), task, args))
     return 0
 
 
-def _run_recipe(comm: service.SessionComms, task: Task, args: argparse.Namespace) -> dict[str, object]:
+def _run_recipe(comm: SessionComms, task: Task, args: argparse.Namespace) -> dict[str, object]:
     """Run the recipe on ``task`` with the typed options, each left-out one filled in."""
     return comm.cooperate(
         task=task,

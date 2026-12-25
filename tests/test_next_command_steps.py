@@ -19,6 +19,7 @@ import pytest
 
 from dev_org import cli, loop_control, service
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import durable_store
 from dev_org.commands import next as next_module
 from dev_org.core import loop_handover
 from dev_org.core.board import BoardIssue
@@ -272,7 +273,7 @@ def test_each_branch_keeps_its_text_and_exit_code(
 ) -> None:
     """An answer goes to stdout and an error to stderr, with the other stream empty."""
     monkeypatch.setattr(service, "_fetch_open_issues", world.open_issues)
-    monkeypatch.setattr(service, "_durable_store", world.store)
+    monkeypatch.setattr(durable_store, "open_store", world.store)
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: world.stopped))
     monkeypatch.setattr(next_module, "_running_loop", lambda: world.running_loop)
 
@@ -286,7 +287,7 @@ def test_each_branch_keeps_its_text_and_exit_code(
 def _printed(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], world: _World) -> list[str]:
     """What the command prints for one board and log, with the loop read from its own files."""
     monkeypatch.setattr(service, "_fetch_open_issues", world.open_issues)
-    monkeypatch.setattr(service, "_durable_store", world.store)
+    monkeypatch.setattr(durable_store, "open_store", world.store)
     assert cli.main(["next", "--repo", "acme/shop"]) == 0
     return capsys.readouterr().out.splitlines()
 

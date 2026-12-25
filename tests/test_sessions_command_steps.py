@@ -13,7 +13,7 @@ import pytest
 
 from dev_org import cli, cli_errors, issued_tokens, service
 from dev_org.agents.quality_python import complexity
-from dev_org.commands import sessions
+from dev_org.commands import durable_store, sessions
 from dev_org.core import session_registry
 from dev_org.state.store import InMemoryStore
 
@@ -25,7 +25,7 @@ def store(monkeypatch: pytest.MonkeyPatch) -> InMemoryStore:
     """One shared log for every call, with predictable session ids and token."""
     shared = InMemoryStore()
     ids = iter(("ses-1", "ses-2"))
-    monkeypatch.setattr(service, "_durable_store", lambda: shared)
+    monkeypatch.setattr(durable_store, "open_store", lambda: shared)
     monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
     monkeypatch.setattr(session_registry, "_new_id", lambda: next(ids))
     monkeypatch.setattr(issued_tokens, "issue", lambda *_args, **_fields: _TOKEN)
@@ -84,7 +84,7 @@ def test_revoke_withdraws_both_the_session_and_its_token(
 ) -> None:
     """A real token works until its session is revoked; then neither is live (issue #2756)."""
     shared = InMemoryStore()
-    monkeypatch.setattr(service, "_durable_store", lambda: shared)
+    monkeypatch.setattr(durable_store, "open_store", lambda: shared)
     registry = session_registry.SessionRegistry(store=shared)
 
     code, out, _err = _run(capsys, "register", "--actor", "roy")
@@ -115,7 +115,7 @@ def test_the_privilege_check_runs_before_the_store_is_opened(
         steps.append("open store")
 
     monkeypatch.setattr(service, "_gate_privileged", gate)
-    monkeypatch.setattr(service, "_durable_store", open_store)
+    monkeypatch.setattr(durable_store, "open_store", open_store)
 
     expected = (4, ["check sessions"]) if refused else (3, ["check sessions", "open store"])
     assert (cli.main(["sessions", action]), steps) == expected

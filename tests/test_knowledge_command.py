@@ -7,8 +7,9 @@ from typing import NamedTuple
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import durable_store
 from dev_org.commands import knowledge as knowledge_command
 from dev_org.state.models import KnowledgeRecord
 from dev_org.state.store import InMemoryStore
@@ -57,7 +58,7 @@ def _filled_store() -> InMemoryStore:
 
 def _use(monkeypatch: pytest.MonkeyPatch, store: InMemoryStore | None) -> None:
     """Let the command read and write ``store``; None is a log that cannot be read."""
-    monkeypatch.setattr(service, "_durable_store", lambda: store)
+    monkeypatch.setattr(durable_store, "open_store", lambda: store)
 
 
 class _Case(NamedTuple):

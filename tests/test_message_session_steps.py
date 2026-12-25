@@ -10,7 +10,7 @@ import pytest
 from dev_org import cli, issued_tokens, service, steer
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_shell import CliError, Exit
-from dev_org.commands import message, message_wiring, session
+from dev_org.commands import durable_store, message, message_wiring, session
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.quality import measure as quality
 from dev_org.state.models import Task
@@ -86,7 +86,7 @@ def test_the_message_command_refuses_a_handover_before_the_send_step(
     """A handover is refused with exit 1, and nothing is written to the log."""
     store = InMemoryStore()
     store.save_task(_task())
-    monkeypatch.setattr(service, "_durable_store", lambda: store)
+    monkeypatch.setattr(durable_store, "open_store", lambda: store)
     monkeypatch.setattr(message_wiring, "delivery_sink", _Sink)
 
     assert cli.main(["message", "--task", TASK, "--kind", "handover"]) == 1

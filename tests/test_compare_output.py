@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import compare as compare_module
+from dev_org.commands import durable_store
 from dev_org.commands.compare import compare
 
 if TYPE_CHECKING:
@@ -53,8 +53,8 @@ def printed(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str])
             def compare(self) -> list[dict[str, object]]:
                 return rows
 
-        monkeypatch.setattr(service, "_durable_store", lambda **_: object())
-        monkeypatch.setattr(service, "WorkView", View)
+        monkeypatch.setattr(durable_store, "open_store", lambda **_: object())
+        monkeypatch.setattr(compare_module, "WorkView", View)
         assert compare(argparse.Namespace(hide=hide, json=False)) == 0
         return capsys.readouterr().out
 

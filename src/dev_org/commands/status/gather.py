@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from dev_org import cli_view, hub_repo, loop_control, service
 from dev_org.attempts import settle
+from dev_org.commands import durable_store
 from dev_org.core import status_door
 
 if TYPE_CHECKING:
@@ -103,7 +104,7 @@ def _board(repo: str) -> list[BoardIssue]:
 def _store() -> StatusRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
-        return service._durable_store(read_only=True)
+        return durable_store.open_store(read_only=True)
     except Exception:  # noqa: BLE001 - any failure here is one answer: the log is down
         return None
 

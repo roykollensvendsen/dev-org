@@ -195,7 +195,7 @@ def test_flow_with_the_durable_log_down_refuses_and_never_shows_a_ghost(monkeypa
     def no_store(*, read_only: bool):
         del read_only
 
-    monkeypatch.setattr(flow_cmd.service, "_durable_store", no_store)
+    monkeypatch.setattr(flow_cmd.durable_store, "open_store", no_store)
     args = type("A", (), {"__getitem__": (lambda *_: None), "json": False, "since": None})
     with pytest.raises(cli_shell.CliError) as raised:
         flow_cmd.flow(args)
