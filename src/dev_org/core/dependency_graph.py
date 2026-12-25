@@ -15,9 +15,11 @@ An edge ``a -> b`` means "a waits on b": b must be done before a.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from functools import cached_property
+from typing import TYPE_CHECKING, cast
 
 from dev_org.core.slice_parser import parse_slice
+from dev_org.graph import CycleError, Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -88,19 +90,17 @@ class DependencyGraph:
                 seen.setdefault(target, None)
         return tuple(seen)
 
+    @cached_property
+    def _digraph(self) -> Digraph[int]:
+        """The same links as a value graph; circles, paths and order come from it."""
+        return Digraph.of(self.edges)
+
     def path(self, start: int, goal: int) -> tuple[int, ...] | None:
         """The first path of waits from ``start`` to ``goal``, both included."""
-        stack: list[tuple[int, tuple[int, ...]]] = [(start, (start,))]
-        seen: set[int] = set()
-        while stack:
-            node, trail = stack.pop()
-            for target in self.edges.get(node, ()):
-                if target == goal:
-                    return (*trail, target)
-                if target not in seen:
-                    seen.add(target)
-                    stack.append((target, (*trail, target)))
-        return None
+        if start not in self._digraph.arrows or goal not in self._digraph.arrows:
+            return None
+        circle = self._digraph.closing_cycle(goal, start)
+        return None if circle is None else circle[1:]
 
     def closing_circle(self, source: int, target: int) -> tuple[int, ...] | None:
         """The circle that the new edge ``source -> target`` would close, or None.
@@ -111,37 +111,24 @@ class DependencyGraph:
         """
         if source == target:
             return (source, source)
-        back = self.path(target, source)
-        return None if back is None else (source, *back)
+        if source not in self._digraph.arrows or target not in self._digraph.arrows:
+            return None
+        return self._digraph.closing_cycle(source, target)
 
     def find_circle(self) -> tuple[int, ...] | None:
         """One circle in the graph, written from its first node back to it, or None."""
-        for node in self.nodes():
-            for target in self.edges.get(node, ()):
-                if target == node:
-                    return (node, node)
-                back = self.path(target, node)
-                if back is not None:
-                    return (node, *back)
+        for ring in self._digraph.cycles():
+            first = ring[0]
+            back = next(t for t in self.edges[first] if t in ring)
+            return self._digraph.closing_cycle(first, back) or (*ring, ring[0])
         return None
 
     def order(self) -> tuple[int, ...]:
         """Every node, each after all it waits on; raises CircleError on a circle."""
-        circle = self.find_circle()
-        if circle is not None:
-            raise CircleError(circle)
-        done: dict[int, None] = {}
-
-        def visit(node: int) -> None:
-            if node in done:
-                return
-            for target in self.edges.get(node, ()):
-                visit(target)
-            done[node] = None
-
-        for node in self.nodes():
-            visit(node)
-        return tuple(done)
+        try:
+            return self._digraph.order()
+        except CycleError as error:
+            raise CircleError(cast("tuple[int, ...]", error.ring)) from None
 
 
 #: The event a refused board change writes: the edge and the circle it would close.
