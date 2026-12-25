@@ -27,15 +27,6 @@ import psycopg
 from dev_org import board_wiring as _board_wiring
 from dev_org import look_wiring as _look_wiring
 from dev_org import settings
-from dev_org.agents.session_history import (
-    Entry,
-    SessionHistory,
-    claude_code_folder,
-    claude_code_projects_path,
-    transcript_entries,
-    transcript_supported,
-)
-from dev_org.agents.session_store import opencode_session_store
 from dev_org.attempts import run as _run
 from dev_org.attempts.records import issue_records
 from dev_org.core.board import (
@@ -577,7 +568,6 @@ __all__ = [
     "CheckoutStatus",
     "DeliveryError",
     "DeliveryRefusedError",
-    "Entry",
     "EntryRecords",
     "EntryService",
     "InMemoryStore",
@@ -588,23 +578,17 @@ __all__ = [
     "RawTraceTail",
     "ScopeRefusedError",
     "SessionComms",
-    "SessionHistory",
     "SessionRegistry",
     "TmuxSessions",
     "UnknownRoleError",
     "WorkView",
     "board_stamp",
-    "claude_code_folder",
-    "claude_code_projects_path",
     "durable_events",
     "eligible",
     "hub_credentialed",
     "load_trace",
-    "opencode_session_store",
     "psycopg",
     "read_trace_records",
     "start_loop",
     "stop_loop",
-    "transcript_entries",
-    "transcript_supported",
 ]
