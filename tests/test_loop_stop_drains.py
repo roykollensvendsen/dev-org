@@ -11,11 +11,13 @@ fresh loop on every code advance, a second one during draining included.
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import subprocess
 import threading
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from tests.test_loop_restart_adopts import Recorded, issue
@@ -23,8 +25,14 @@ from tests.test_loop_restart_adopts import Recorded, issue
 from dev_org.commands import loop_drain
 from dev_org.core import restart_handoff
 from dev_org.core.board_loop import BoardLoop
+from dev_org.core.places import Places
+from dev_org.state import forms
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    import pytest
+
     from dev_org.core.board import BoardIssue
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -111,6 +119,86 @@ def test_two_draining_loops_keep_each_others_issues(tmp_path: pathlib.Path) -> N
     finally:
         sleeper.kill()
         sleeper.wait()
+
+
+def _end_on_trace(trace: pathlib.Path, external_id: str) -> None:
+    record = {
+        "event_type": "loop.delivered",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"external_id": external_id},
+    }
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record) + "\n")
+
+
+def _fresh_loop_beside_a_drain(tmp_path: pathlib.Path, asks: list[int]) -> BoardLoop:
+    """A fresh loop wired like ``dev-org work``: every hand-off question goes to the run's trace."""
+
+    def held() -> Mapping[str, str]:
+        asks.append(1)
+        return restart_handoff.held(root=tmp_path, ended=loop_drain.trace_ended)
+
+    def deliver(chosen: BoardIssue) -> str:
+        if chosen.external_id == "3":  # the draining loop's issue 1 ends during this look
+            _end_on_trace(tmp_path / "follow.jsonl", "1")
+        return f"PR-{chosen.external_id}"
+
+    return BoardLoop(
+        fetch=lambda: [_distinct(str(number)) for number in range(1, 33)],
+        deliver=deliver,
+        on_event=lambda _kind, _payload: None,
+        max_concurrent=4,
+        places=lambda: Places(count=40 - len(held()), short="memory", free="plenty"),
+        held_issues=held,
+        held_lanes=lambda: restart_handoff.held_lanes(root=tmp_path, ended=loop_drain.trace_ended),
+    )
+
+
+def test_a_look_beside_a_drain_reads_the_trace_tail_once_for_30_issues(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #4015 AC1-3: 30 candidates, many questions, one tail read; an end frees its lane next look."""
+    monkeypatch.setenv(forms.CONFIG_DIR_ENV, str(tmp_path))
+    tallies: dict[pathlib.Path, loop_drain.EndedTally] = {}
+    monkeypatch.setattr(loop_drain, "_TALLIES", tallies)
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("x" * (loop_drain.TRACE_TAIL_BYTES + 1000) + "\n", encoding="utf-8")
+    restart_handoff.announce(["1", "2"], root=tmp_path, lanes=["a", "b"])
+    asks: list[int] = []
+    loop = _fresh_loop_beside_a_drain(tmp_path, asks)
+
+    loop.run(max_cycles=1, interval_s=0, sleep=lambda _s: None)
+    tally = tallies[trace]
+    assert len(asks) > 1  # the look asked the hand-off reader more than once
+    assert tally.tail_reads == 1
+
+    loop.run(max_cycles=1, interval_s=0, sleep=lambda _s: None)
+    assert tally.tail_reads == 1  # the next look folds in only the lines added since
+    held = restart_handoff.held(root=tmp_path, ended=loop_drain.trace_ended)
+    assert held == {"2": f"draining loop {os.getpid()}"}
+    assert restart_handoff.held_lanes(root=tmp_path, ended=loop_drain.trace_ended) == {"b"}
+    restart_handoff.announce([], root=tmp_path)
+
+
+def test_the_ended_tally_waits_for_a_whole_line_and_restarts_on_a_short_trace(tmp_path: pathlib.Path) -> None:
+    """Issue #4015: a half-written end counts once whole, and a new, shorter trace is read afresh."""
+    trace = tmp_path / "follow.jsonl"
+    _end_on_trace(trace, "7")
+    tally = loop_drain.EndedTally(trace)
+    assert set(tally()) == {"7"}
+    line = json.dumps({"event_type": "loop.failed", "occurred_at": "t", "payload": {"external_id": "8"}})
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write(line[:20])
+    assert set(tally()) == {"7"}
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write(line[20:] + "\n")
+    assert set(tally()) == {"7", "8"}
+    assert tally.tail_reads == 1
+    trace.write_text("", encoding="utf-8")
+    _end_on_trace(trace, "9")
+    trace.write_text(trace.read_text(encoding="utf-8")[:40], encoding="utf-8")
+    assert tally() == {}
+    assert tally.tail_reads == 2
 
 
 def _watch_round(tmp_path: pathlib.Path, rig: pathlib.Path, picker_pid: int | None) -> str:
