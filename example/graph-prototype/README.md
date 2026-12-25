@@ -53,6 +53,21 @@ than one issue. Three of them are lessons, each about its own failures. The
 three issues called "The Quality tab shows what decoupling did for deliveries"
 do ask for the same thing.
 
+**The engine can stay simple for now.** Times in milliseconds, Python 3.14, the
+best of five runs (one run for the largest graph):
+
+| Graph | Question | This library | networkx | rustworkx |
+|---|---|---|---|---|
+| dev-org's code, 361 modules | order | 0.74 | 0.27 | 0.01 |
+| dev-org's code, 361 modules | reach of every node | 0.67 | 6.21 | 1.26 |
+| made up, 20,000 nodes | order | 45 | 28 | 1 |
+| made up, 20,000 nodes | reach of every node | 87 | not run | 21,590 |
+
+The question asked most, the reach of every node, is fastest here. This library
+answers it in one pass; the others were asked once per node, as they offer it.
+For the plain questions rustworkx is much faster. Callers see only `Digraph`,
+so it can take over inside if a graph grows large enough for that to be felt.
+
 ## What it does not show
 
 - Whether a cut is possible in the code, or makes it easier to read.

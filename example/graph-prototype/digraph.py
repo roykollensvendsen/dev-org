@@ -1,3 +1,4 @@
+# ruff: noqa: E501, EM102, INP001, TRY003 - a prototype, not for main
 """A prototype of the general graph library: nodes, arrows and answers, nothing about dev-org.
 
 An arrow ``a -> b`` means "a depends on b". A graph never changes; each

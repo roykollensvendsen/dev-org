@@ -1,3 +1,4 @@
+# ruff: noqa: EM101, INP001, PLR2004, S101, S311, TRY003 - a prototype, not for main
 """Compare the prototype library with slow, obvious answers on random graphs.
 
 ``uv run python example/graph-prototype/check_digraph.py``

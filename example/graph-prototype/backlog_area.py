@@ -1,3 +1,4 @@
+# ruff: noqa: C901, E501, INP001, N818, PLR0915 - a prototype, not for main
 """The backlog area: issues and what they wait for, on top of the general graph (prototype).
 
 Run from the repository root with a file of open issues, one JSON object a line
@@ -75,7 +76,7 @@ def main() -> None:
         n: int(m[1])
         for n, i in issues.items()
         if n not in parts
-        and (m := re.search(r"^(?:## )?Part of epic #(\d+)", i["b"], re.M))
+        and (m := re.search(r"^(?:## )?Part of epic #(\d+)", i["b"], re.MULTILINE))
         and int(m[1]) in epics
     }
     say(f"  epic lines the parser does not read: {len(written)}  {sorted(written)}\n")

@@ -1,3 +1,4 @@
+# ruff: noqa: E501, INP001, PLR2004 - a prototype, not for main
 """The code area: modules and imports on top of the general graph (prototype).
 
 Run from the repository root: ``uv run python example/graph-prototype/code_area.py``.
@@ -140,7 +141,7 @@ def main() -> None:
         say(f"  {gain:5.2f}  {m}  ({len(flipped.arrows[m])} callers, {len(graph.arrows[m])} imports)\n")
 
     say("\nJoin two modules\n")
-    joined = [((o := join(graph, a, b)).new_cycles and 1) or 0 for a, b in graph.edges()]
+    joined = [bool(join(graph, a, b).new_cycles) for a, b in graph.edges()]
     say(f"  {sum(joined)} of {len(joined)} joins of importer and imported would make a cycle\n")
     two = Digraph.of({"a": ("b",), "b": (), "c": ()})
     say(
