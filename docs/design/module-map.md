@@ -430,6 +430,7 @@ dev_org.core.board_loop
   -> dev_org.core.attempt_count [module]
   -> dev_org.core.board [module]
   -> dev_org.core.board_states [module]
+  -> dev_org.core.checkout_status [module]
   -> dev_org.core.decision_hold [module]
   -> dev_org.core.delivery_error [module]
   -> dev_org.core.flow.owner_blocker [module]
