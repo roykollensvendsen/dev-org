@@ -1,0 +1,95 @@
+"""The coupling grade counts a zone-of-pain module only when it changes (issue #3652).
+
+On a small made-up tree, base, calm and hub are all in the zone of pain: used by
+three or more, concrete and stable. Only base and hub change, so only they count.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from typing import TYPE_CHECKING, Any
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import quality as command
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import stability
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
+
+FILES = {
+    "base.py": "class Base:\n    pass\n",
+    "calm.py": "class Calm:\n    pass\n",
+    "hub.py": "from dev_org import base\n",
+    "a.py": "from dev_org import base, calm, hub\n",
+    "b.py": "from dev_org import base, calm, hub\n",
+    "c.py": "from dev_org import base, calm, hub\n",
+}
+#: Commits per module in the counted days: calm never changes.
+CHANGES = {"base": 6, "hub": 10, "a": 9}
+
+
+def _measure(tmp_path: Path, changes: dict[str, int] | None) -> dict[str, Any]:
+    root = tmp_path / "dev_org"
+    root.mkdir(exist_ok=True)
+    for name, text in FILES.items():
+        (root / name).write_text(text)
+    doc: dict[str, Any] = quality.measure(root, adapter=PythonAdapter(), changes=changes)
+    return doc
+
+
+def _row(doc: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(r for r in doc["modules"] if r["module"] == name)
+
+
+def test_only_a_changing_module_in_the_zone_of_pain_adds_to_coupling(tmp_path: Path) -> None:
+    held = _measure(tmp_path, CHANGES)
+    calm, base = _row(held, "calm"), _row(held, "base")
+    assert calm["in_pain"]
+    assert base["in_pain"]
+    # calm sits in the zone but never changes: nothing to pay, so an A.
+    assert calm["grades"]["coupling"] == "A"
+    assert base["grades"]["coupling"] == "B"
+    unknown = _row(_measure(tmp_path, None), "calm")
+    # with no change history, every module in the zone still counts, as before.
+    assert unknown["grades"]["coupling"] == "B"
+
+
+def test_the_zone_of_pain_is_still_listed_in_full(tmp_path: Path) -> None:
+    doc = _measure(tmp_path, CHANGES)
+    assert doc["system"]["zone_of_pain"] == ["base", "calm", "hub"]
+    assert sum(layer["in_pain"] for layer in doc["layers"]) == 3
+
+
+def test_the_quality_command_grades_coupling_from_mains_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "src" / "dev_org"
+    root.mkdir(parents=True)
+    for name, text in FILES.items():
+        (root / name).write_text(text)
+    commits = [{f"{name}.py"} for name, times in CHANGES.items() for _ in range(times)]
+    monkeypatch.setattr(command, "main_commits", lambda _checkout: commits)
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.chdir(tmp_path)
+    assert command.quality_command(argparse.Namespace(json=True)) == 0
+    doc = json.loads(capsys.readouterr().out)
+    rows = {m["module"]: m for m in doc["modules"]}
+    assert rows["calm"]["in_pain"]
+    assert not rows["calm"]["painful"]
+    assert rows["calm"]["grades"]["coupling"] == "A"
+    assert rows["hub"]["grades"]["coupling"] == "B"
+
+
+def test_the_weight_counts_painful_and_keeps_the_stability_breaks() -> None:
+    calm = stability.Stability(in_pain=True, painful=False, sdp_clear=1, dependencies=2)
+    hub = stability.Stability(in_pain=True, painful=True, sdp_clear=1, dependencies=2)
+    assert (calm.weight(), hub.weight()) == (5, 6)
+
+
+def test_a_module_is_painful_from_the_change_threshold() -> None:
+    assert not stability.is_changing(stability.PAINFUL_CHANGES - 1)
+    assert stability.is_changing(stability.PAINFUL_CHANGES)
