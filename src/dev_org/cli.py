@@ -24,6 +24,7 @@ from dev_org.commands import api as _api
 from dev_org.commands import approve as _approve
 from dev_org.commands import attach as _attach
 from dev_org.commands import audit as _audit
+from dev_org.commands import backlog as _backlog
 from dev_org.commands import backup as _backup
 from dev_org.commands import check as _check
 from dev_org.commands import commands as _commands
@@ -98,6 +99,7 @@ COMMANDS: tuple[str, ...] = (
     "attach",
     "audit",
     "backup",
+    "backlog",
     "check",
     "commands",
     "compare",
@@ -165,6 +167,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "attach": _attach.attach,
     "audit": _audit.audit,
     "backup": _backup.backup,
+    "backlog": _backlog.backlog,
     "check": _check.check,
     "commands": _commands.commands_cmd,
     "compare": _compare.compare,
@@ -422,6 +425,18 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "help": "share a record or query the memory (default query)",
         },
     ),
+    "backlog": [
+        (
+            "action",
+            {
+                "nargs": "?",
+                "choices": ("show",),
+                "default": "show",
+                "help": "show: print one entry from the newest backlog backup",
+            },
+        ),
+        ("number", {"nargs": "?", "help": "the number of the issue or pull request to show"}),
+    ],
     "sandbox": (
         "action",
         {

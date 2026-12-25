@@ -45,6 +45,7 @@ COMMAND_HELP: dict[str, str] = {
     "attach": "go to dev-org's tmux session, or to one delivery",
     "audit": "one always-on detect-and-repair pass over the board",
     "backup": "store the durable log's history and keep the newest seven dumps",
+    "backlog": "show an old issue or pull request from the backlog backup, without GitHub",
     "check": "run the repository's fast checks (the same lines CI runs)",
     "commands": "list every command and its options, as JSON for an agent with --json",
     "compare": "compare actors by workload measures, with the data basis stated",
@@ -176,6 +177,9 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "backup": (),
+    "backlog": (
+        Option(("--json",), "print the entry as one document, as the backup stores it", action="store_true"),
+    ),
     "check": (),
     "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),
     "compare": (

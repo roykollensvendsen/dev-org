@@ -915,6 +915,22 @@ $ DEVORG_PAID_RUNS=on dev-org sandbox run --provider cathedral
 dev-org sandbox: no adapter for provider 'cathedral' (adapters: none yet); no room was made and nothing runs locally instead.
 ```
 
+## Looking up an old issue without GitHub
+
+`dev-org backlog show <number>` prints one issue or pull request from the
+newest backlog backup in the state folder, and says which of the two it is
+(issue #4372, epic #4283). It reads the disk only, so it answers while GitHub
+is down. `--json` prints the entry as one document, in the shape the backup
+stores it. A number the backup does not hold exits 1, and the message names
+the date of the newest backup, or says that none has been taken yet:
+
+```console
+$ DEVORG_STATE_DIR=/nonexistent dev-org backlog show 4372
+error: #4372 is not in the backlog backup
+  why:  there is no backlog backup in /nonexistent/backlog-backups yet
+  next: dev-org show 4372 reads it from GitHub
+```
+
 ## A day of work
 
 The everyday loop is *pick → watch → steer → review → merge*. Each stage is a
