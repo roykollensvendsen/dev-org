@@ -1,0 +1,119 @@
+"""The loop fills the store with whole tasks from the open issues it read (issue #4439).
+
+Step 2 of the own-backlog plan (epic #4283): the store holds whole tasks,
+filled from GitHub at each look while GitHub still decides. The fill in
+``dev_org.backlog.fill`` turns the open issues into ``BacklogTask`` records
+and saves each with its tracker number; ``loop_backlog_fill`` in the loop
+wiring runs it at each look, best-effort, without ever stopping the look.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+from dev_org.backlog.fill import AUTHOR, DEFAULT_PRIORITY, StoredIssue, fill, task_for
+from dev_org.core.board import BoardIssue
+from dev_org.loop_wiring import merge_pass
+from dev_org.state import InMemoryStore
+
+if TYPE_CHECKING:
+    from dev_org.state.store import BacklogStore
+
+DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
+NUMBER = 4439
+
+
+def _issue(number: int = NUMBER, **overrides: Any) -> BoardIssue:
+    fields: dict[str, Any] = {
+        "external_id": str(number),
+        "title": "Fill the store",
+        "body": "The whole text.",
+        "labels": frozenset({"prio:2", "type:delivery"}),
+        "dependencies": {"1": "open", "2": "closed"},
+    }
+    fields.update(overrides)
+    return BoardIssue(**fields)
+
+
+def test_one_issue_becomes_a_whole_task_with_its_tracker_number() -> None:
+    """A stored task carries title, text, priority, status, labels, dependencies and the GitHub number."""
+    stored = StoredIssue(number=NUMBER, title="Fill", text="Body.", labels=("prio:2", "type:delivery"))
+    task = task_for(stored)
+    assert task.title == "Fill"
+    assert task.text == "Body."
+    assert task.priority == "P1"
+    assert task.status == "open"
+    assert task.labels == ["prio:2", "type:delivery"]
+    assert task.tracker_numbers == {"github": NUMBER}
+    assert task.id == "t-GH-4439"
+
+
+def test_fill_saves_every_open_issue_the_loop_read() -> None:
+    """After one look every open issue is a stored task."""
+    store: BacklogStore = InMemoryStore()
+    changes = fill(
+        store,
+        [StoredIssue(number=1, title="a"), StoredIssue(number=2, title="b")],
+        at=DAY,
+    )
+    assert [t.id for t in store.all_backlog_tasks()] == ["t-GH-1", "t-GH-2"]
+    assert len(changes) == 2
+
+
+def test_filling_the_same_issues_twice_adds_no_task_and_no_change() -> None:
+    """A second fill of unchanged issues keeps neither a task nor a change row."""
+    store: BacklogStore = InMemoryStore()
+    fill(store, [StoredIssue(number=1, title="a")], at=DAY)
+    changes = fill(store, [StoredIssue(number=1, title="a")], at=DAY)
+    assert len(store.all_backlog_tasks()) == 1
+    assert changes == []
+    assert len(store.backlog_changes()) == 1
+
+
+def test_a_text_change_on_github_keeps_exactly_one_change_by_the_filler() -> None:
+    """An issue whose text changed on GitHub adds one kept change naming the filler."""
+    store: BacklogStore = InMemoryStore()
+    fill(store, [StoredIssue(number=1, title="a", text="old")], at=DAY)
+    changes = fill(store, [StoredIssue(number=1, title="a", text="new")], at=DAY + timedelta(minutes=1))
+    assert len(changes) == 1
+    assert changes[0].changed == {"text": "new"}
+    assert changes[0].changed_by == AUTHOR
+    assert changes[0].task_id == "t-GH-1"
+
+
+def test_the_fill_defaults_to_the_lowest_priority_without_a_prio_label() -> None:
+    """An issue with no ``prio:`` label is stored at the lowest priority."""
+    assert task_for(StoredIssue(number=1, title="a")).priority == DEFAULT_PRIORITY
+
+
+def test_loop_backlog_fill_saves_the_open_issues_of_a_look() -> None:
+    """The loop's fill step keeps each open issue of a look as a whole task."""
+    store: BacklogStore = InMemoryStore()
+    events: list[tuple[str, dict[str, object]]] = []
+    keep = merge_pass.loop_backlog_fill(store, lambda kind, payload: events.append((kind, payload)))
+    keep([_issue(1), _issue(2)])
+    assert [t.id for t in store.all_backlog_tasks()] == ["t-GH-1", "t-GH-2"]
+    assert events == []
+
+
+def test_an_unreachable_store_is_written_to_the_trace_and_never_stops_the_look() -> None:
+    """A store that cannot be reached writes a fill_failed event and the look goes on."""
+    events: list[tuple[str, dict[str, object]]] = []
+    keep = merge_pass.loop_backlog_fill(None, lambda kind, payload: events.append((kind, payload)))
+    keep([_issue()])
+    assert events == [("backlog.fill_failed", {"reason": "the backlog store is unreachable"})]
+
+
+def test_a_failed_save_is_written_to_the_trace_and_never_stops_the_look() -> None:
+    """A store that raises on save writes a fill_failed event and the look goes on."""
+    events: list[tuple[str, dict[str, object]]] = []
+
+    class Broken:
+        def save_backlog_task(self, *_args: object, **_kwargs: object) -> None:
+            message = "disk full"
+            raise RuntimeError(message)
+
+    keep = merge_pass.loop_backlog_fill(Broken(), lambda kind, payload: events.append((kind, payload)))  # type: ignore[arg-type]
+    keep([_issue()])
+    assert events == [("backlog.fill_failed", {"error": "disk full"})]
