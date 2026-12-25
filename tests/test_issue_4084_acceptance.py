@@ -48,8 +48,9 @@ CONFIG_VIEWS = (
 #: lowers the service's fan-in by one for each.
 FOLDER_ONLY_VIEWS = ("stats", "flow_pace", "flow_hourly")
 
-#: The service's fan-in in the quality measure before issue #4084.
-FAN_IN_BEFORE = 37
+#: The service's fan-in in the quality measure before issue #4084, measured
+#: on the branch's base commit with the same ``quality.measure`` call.
+FAN_IN_BEFORE = 17
 
 
 def test_the_eight_views_read_the_settings_folder_not_the_services_copy() -> None:
