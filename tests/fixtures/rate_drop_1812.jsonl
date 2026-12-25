@@ -1,0 +1,12 @@
+{"event_type": "session.started", "task_id": "t-GH-1590", "attempt_id": "a-t-GH-1590-1", "occurred_at": "2026-12-18T10:40:00+00:00", "payload": {}}
+{"event_type": "delivery.ended", "task_id": "t-GH-1590", "attempt_id": "a-t-GH-1590-1", "occurred_at": "2026-12-18T10:52:00+00:00", "payload": {"issue": "GH-1590", "pr_opened": true, "draft": true, "reason": "left as a draft", "pr": "1597"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T10:39:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1580 (required checks failed)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T10:54:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1597 (green, waits behind the head); #1580 (required checks failed)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:09:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1597 (green, waits behind the head); #1580 (required checks failed)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:24:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1597 (green, waits behind the head); #1580 (required checks failed)"}}
+{"event_type": "flow.stalled", "occurred_at": "2026-12-18T11:25:00+00:00", "payload": {"rule": "conflict-left", "subject": "PR #1599", "age_seconds": 2760, "reason": "merge conflict with main at the head of the queue"}}
+{"event_type": "flow.stalled", "occurred_at": "2026-12-18T11:30:00+00:00", "payload": {"rule": "red-ready-pr", "subject": "PR #1580", "age_seconds": 7560, "reason": "required checks failed"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:39:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1597 (green, waits behind the head); #1580 (required checks failed)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T11:54:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1597 (green, waits behind the head); #1580 (required checks failed)"}}
+{"event_type": "loop.merge", "occurred_at": "2026-12-18T12:09:00+00:00", "payload": {"pass": "passed over #1599 (merge conflict with main); #1597 (green, waits behind the head); #1580 (required checks failed)"}}
+{"event_type": "flow.rate_dropped", "occurred_at": "2026-12-18T12:24:00+00:00", "payload": {}}
