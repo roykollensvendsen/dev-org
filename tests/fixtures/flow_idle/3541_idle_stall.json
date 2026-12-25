@@ -1,0 +1,170 @@
+{
+  "issue": "3541",
+  "story": "Pull request #3345 was sent back for rework while issue #3303 waited for a split, so the pick skipped it for over fifteen minutes.",
+  "start": "2026-12-23T12:23:00+00:00",
+  "blocker": "it must be split first",
+  "relief_rule": "sent_back_waits_on_split",
+  "relief_item": "3303",
+  "sent_back": {
+    "3303": "3345"
+  },
+  "trace": [
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:23:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:24:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:25:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:26:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:27:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:28:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:29:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:30:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:31:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:32:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:33:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:34:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:35:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:36:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:37:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:38:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:39:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    },
+    {
+      "event_type": "loop.skipped",
+      "occurred_at": "2026-12-23T12:40:00+00:00",
+      "payload": {
+        "external_id": "3303",
+        "reason": "it must be split first"
+      }
+    }
+  ],
+  "board": [
+    {
+      "external_id": "3303",
+      "labels": [
+        "needs:split",
+        "ready",
+        "prio:2",
+        "type:delivery"
+      ],
+      "body": "slice",
+      "has_open_pr": true
+    }
+  ]
+}
