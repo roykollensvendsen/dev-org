@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, settings
+from dev_org import settings
 from dev_org.core.split import size
 from dev_org.follow.trace import read_trace_records
 from dev_org.gateway.gh_run import run_gh
@@ -117,18 +117,18 @@ def size_advice(body: str, history: Sequence[size.Delivery], reach: Mapping[str,
     return lines + [f"  size warning: {reason}" for reason in size.size_warnings(facts, history, reach)]
 
 
-def issue_size(args: argparse.Namespace) -> int:
-    """Print, for each candidate trait, how often deliveries with it ended unfinished."""
-    repo = str(args.repo)
-    history = load_history(repo)
+def measure_lines(args: argparse.Namespace) -> list[str]:
+    """The ``issue-size`` output: for each trait, how often deliveries with it ended unfinished.
+
+    It returns lines rather than printing them, so the shell stays with the
+    issue check that prints them (the stable shell gains no new dependent).
+    """
+    history = load_history(str(args.repo))
     figures = size.measure(history, module_reach(Path.cwd()))
     if bool(getattr(args, "json", False)):
-        cli_shell.json_result({"deliveries": len(history), "traits": [f.__dict__ for f in figures]})
-        return 0
-    cli_shell.result(f"dev-org issue-size: {len(history)} deliveries in the last {WINDOW.days} days")
-    for line in render(figures):
-        cli_shell.result(f"  {line}")
-    return 0
+        return [json.dumps({"deliveries": len(history), "traits": [f.__dict__ for f in figures]})]
+    head = f"dev-org issue-size: {len(history)} deliveries in the last {WINDOW.days} days"
+    return [head, *(f"  {line}" for line in render(figures))]
 
 
-__all__ = ["deliveries", "issue_size", "module_reach", "render", "size_advice"]
+__all__ = ["deliveries", "measure_lines", "module_reach", "render", "size_advice"]
