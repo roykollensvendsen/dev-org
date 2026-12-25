@@ -36,6 +36,7 @@ uses = [
     "dev_org.core.main_mend",
     "dev_org.core.main_watch",
     "dev_org.core.merge",
+    "dev_org.core.merge_pass_clock",
     "dev_org.core.merge_timer",
     "dev_org.core.pr_risk",
     "dev_org.core.processes",

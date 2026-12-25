@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
-from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
+from dev_org.core import ci_hold, merge_pass_clock, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
 from dev_org.core.labels import label_names
 from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
@@ -135,6 +135,7 @@ def loop_merge_pass(
             snapshots = stale_review.ask_again(loop_merge_snapshots(adapter), adapter, service.on_event)
         except Exception as error:  # noqa: BLE001 - a read failure must not arm anything or stop the loop
             return f"merge skipped: the pull requests cannot be read: {error}"
+        merge_pass_clock.note_open_prs(len(snapshots))
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         snapshots = stall_facts.with_stall_facts(snapshots, adapter)
