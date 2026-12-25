@@ -34,9 +34,16 @@ DEMO_NONE_WORDS = "no demo shows it, so it needs needs:human and no ready"
 _DEMO_LINE = re.compile(r"^\s*(?:[-*]\s*)?Demo:\s*(\S.*)$", re.MULTILINE | re.IGNORECASE)
 _NONE = re.compile(r"^none\b", re.IGNORECASE)
 _SURFACE = "screen|page|key|column|view|panel|pane|tab|grid|window|shortcut"
+#: The key words a key press may name in any case (issue #4110).
+#: Words that are also plain English after "press" ("press down on") are left
+#: out; written with a capital they still count.
+_KEY_WORDS = r"enter|esc|escape|tab|space|backspace|f\d{1,2}"
+#: A pressed key: a name in capitals kept case-sensitive under IGNORECASE, or a
+#: known key word, so "the keys they press unchanged" is no key press.
+_KEY_PRESS = rf"\bpress(?:es|ing)?\s+[`'\"]?(?:(?-i:[A-Z])|(?:{_KEY_WORDS})\b)"
 _NEW_SURFACE = re.compile(
     rf"\b(?:new|add|adds|added|another|extra)\s+(?:[\w-]+\s+){{0,2}}(?:{_SURFACE})s?\b"
-    r"|\bopen(?:s|ed)?\s+with\b|\bpress(?:es|ing)?\s+[A-Z]",
+    rf"|\bopen(?:s|ed)?\s+with\b|{_KEY_PRESS}",
     re.IGNORECASE,
 )
 
