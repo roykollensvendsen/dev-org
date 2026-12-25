@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
+from dev_org import board_wiring, cli_shell, cli_view, hub_repo, loop_control
 from dev_org.commands import durable_store
 from dev_org.core import board as board_core
 from dev_org.core import loop_handover
@@ -34,7 +34,7 @@ def _now() -> datetime:
 
 def _board(repo: str) -> list[BoardIssue]:
     """Every open issue, as the selector sees it."""
-    return service._fetch_open_issues(repo)
+    return board_wiring.fetch_open_issues(repo)
 
 
 def _store() -> IssueRecords | None:
