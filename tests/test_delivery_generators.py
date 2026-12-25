@@ -168,7 +168,7 @@ def test_the_layer_diagram_is_a_generator_and_runs_its_check():
     assert scripts[DIAGRAM_SCRIPT].check in check.GENERATOR_GATES
 
 
-def test_every_script_with_a_rewrite_mode_is_a_generator():
+def test_every_script_that_names_its_own_rewrite_is_a_generator():
     """A script that names its own rewrite is run by a delivery, or its page goes stale (issue #4220)."""
     listed = {generator.script for generator in GENERATORS}
     rewriters = {
