@@ -37,6 +37,42 @@ the configured engine instead. Each choice is traced as `loop.engine_chosen`,
 naming the engine and why it was chosen. The attempts and their endings are
 kept in `engine-attempts.jsonl` in the state folder.
 
+## Which issues an engine's lane may take
+
+When `[lanes]` counts lanes for more than one engine, an issue without the
+label `engine:claude-code` takes a free lane of any engine, in the order the
+table names them. A written rule can keep an engine to the work that suits it
+(issue #4472). `[lane_rules.<engine>]` sets two limits for one engine:
+
+- `highest_priority`: the most important priority it may take. `prio:0` is the
+  most important, and an issue without a priority label counts as 9.
+- `max_expected_files`: the most files an issue may name under its expected
+  files. An issue that names none is of unknown size, so it is refused too.
+
+This project gives `opencode` only priority 2 and lower, with at most 3
+expected files:
+
+```toml
+[lanes]
+claude-code = 4
+opencode = 2
+
+[lane_rules.opencode]
+highest_priority = 2
+max_expected_files = 3
+```
+
+An issue outside an engine's limits waits for a lane of another engine. An
+engine whose own attempt at an issue ended unfinished or with failed checks
+does not get that issue again while another engine that has not failed it has
+lanes. A fault shared with other deliveries is not counted, as above. Without
+`[lane_rules]` every engine may take every issue, as before.
+
+The trace says `loop.engine_refused` once for each issue, engine and rule that
+refused it, and `loop.engine_rule` names the rule that let the chosen engine
+take the issue. The limits are a first guess from a small number of pull
+requests, so change them here when the merge counts per engine say otherwise.
+
 ## Lanes on a rented place
 
 A lane runs one delivery at a time. `[lanes]` counts the hub's own lanes per
