@@ -6,8 +6,9 @@ such items are dev-org's own work and stay out of Needs you, which means
 "you are the blocker". A spell shows as one Needs you line only when its top
 blocker waits on a decision only the owner makes: a decision record not yet
 accepted, an issue labelled ``needs:human``, or a protected pull request.
-The line leaves once ``flow.idle_ended`` ends the spell or a
-``flow.relieved`` acts on its blocker.
+The line leaves once ``flow.idle_ended`` ends the spell, or a
+``flow.relieved`` or a lesson record (``flow.lesson_filed``,
+``flow.lesson_commented``) acts on its blocker: the watch has taken it on.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ OWNER_WORDS = re.compile(
     re.IGNORECASE,
 )
 #: The records that close an open spell.
-_ENDS = frozenset({"flow.idle_ended", "flow.relieved"})
+_ENDS = frozenset({"flow.idle_ended", "flow.relieved", "flow.lesson_filed", "flow.lesson_commented"})
 _NUMBER = re.compile(r"#(\d+)")
 
 
@@ -41,10 +42,11 @@ def _number(text: object) -> str | None:
 
 
 def _relieves(payload: Mapping[str, object], blocker: str | None) -> bool:
-    """True when a ``flow.relieved`` acts on the spell's blocker."""
+    """True when a ``flow.relieved`` or a lesson record acts on the spell's blocker."""
     spell = payload.get("spell")
     named = spell.get("blocker") if isinstance(spell, dict) else None
-    return blocker is not None and blocker in {_number(payload.get("item")), _number(named)}
+    acted = (payload.get("item"), payload.get("subject"), named)
+    return blocker is not None and blocker in {_number(item) for item in acted}
 
 
 def open_spell(records: Iterable[Mapping[str, object]]) -> Mapping[str, object] | None:
