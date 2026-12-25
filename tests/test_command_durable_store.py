@@ -124,3 +124,26 @@ def test_the_quality_measure_counts_fifteen_fewer_modules_on_the_service() -> No
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     (service,) = [m for m in doc["modules"] if m["module"] == "service"]
     assert service["fan_in"] <= FAN_IN_BEFORE - 15
+
+
+#: The views that read the trace and the settings folder directly (issue #4084).
+#: Each may keep an import of the loop service for its other seams, but none of
+#: them may name its copy of the folder.
+CONFIG_VIEWS = (
+    "commands/status/__init__.py",
+    "commands/status/gather.py",
+    "commands/status/health_gather.py",
+    "commands/health.py",
+    "commands/tmux.py",
+    "commands/stats.py",
+    "commands/flow_pace.py",
+    "commands/flow_hourly.py",
+)
+
+
+def test_the_views_read_the_settings_folder_not_the_services_copy() -> None:
+    """The status, health, tmux, stats and flow views read the folder straight from settings."""
+    for name in CONFIG_VIEWS:
+        source = (SOURCE / name).read_text(encoding="utf-8")
+        assert "service.CONFIG_DIR" not in source, name
+        assert "settings.CONFIG_DIR" in source, name
