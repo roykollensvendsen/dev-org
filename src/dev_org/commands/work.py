@@ -63,6 +63,7 @@ from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
 from dev_org.loop_wiring import handback as loop_handback
+from dev_org.loop_wiring import main_mend as loop_main_mend
 from dev_org.loop_wiring import merge_gateway
 from dev_org.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.loop_wiring import refill_step as loop_refill
@@ -414,7 +415,9 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
     """The running loop's board read, holding back what a red main or a red draft holds."""
     # A red main holds every pick but the watch's own issue (t-GH-1310).
     # A kept draft gone red stays in front of the CI hand-back (issue #1485).
-    return MainWatchStep(main_watch_gateway(repo), on_event).guard(
+    # A main red for five minutes starts one fix-forward mend (issue #4176).
+    mend = loop_main_mend.main_mend(merge_gateway.board_adapter(repo))
+    return MainWatchStep(main_watch_gateway(repo), on_event, mend=mend).guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
         loop_handback.red_draft_hold(fetch, lambda: _groom_board(repo), on_event)
     )
