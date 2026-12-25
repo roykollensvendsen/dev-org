@@ -964,6 +964,31 @@ run_daily_backup() {
     printf '%s\n' "$today" >"$BACKUP_LAST_RUN"
 }
 
+#: Where the watch records the last week it tried a restore of the newest
+#: dump, and the command and week seams a test repoints (issue #4284).
+BACKUP_CHECK_LAST_RUN="${BACKUP_CHECK_LAST_RUN:-$HOME/.config/dev-org/backup-check-last-run}"
+BACKUP_CHECK_CMD="${BACKUP_CHECK_CMD:-env -u OPENAI_API_KEY uv run dev-org backup --check}"
+BACKUP_WEEK_CMD="${BACKUP_WEEK_CMD:-date -u '+%G-W%V'}"
+
+#: Try a restore of the newest dump once a week (issue #4284). ``dev-org
+#: backup --check`` restores it into a scratch database, compares the rows and
+#: journals a store.backup_checked event; doctor shows a failed check. The
+#: week marker is written either way, so a dead store is not retried each
+#: round. Return 0.
+run_weekly_backup_check() {
+    local week last
+    week=$($BACKUP_WEEK_CMD 2>/dev/null || true)
+    [ -n "$week" ] || return 0
+    last=$(cat "$BACKUP_CHECK_LAST_RUN" 2>/dev/null || true)
+    [ "$week" = "$last" ] && return 0   # this week's check is already done
+    if (cd "$DEV_ORG_HOME" && timeout 600 bash -c "$BACKUP_CHECK_CMD" >>"$LOG" 2>&1); then
+        log "store backup check passed"
+    else
+        log "store backup check failed (see dev-org doctor)"
+    fi
+    printf '%s\n' "$week" >"$BACKUP_CHECK_LAST_RUN"
+}
+
 #: Keep ``gh`` reachable before any board read or merge: probe within a bound, and
 #: on a hang self-heal once (write oauth_token from git-credentials), then retry.
 #: Only an answered ``gh`` lets the loop's board fetch and the watch's merge loop
@@ -1482,6 +1507,7 @@ if [ "${1:-}" = "--health" ]; then
     # only the cron-driven check is up still backs the store up once a day
     # (t-GH-276); the date marker keeps it to once per calendar day.
     run_daily_backup
+    run_weekly_backup_check
 
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
@@ -1542,5 +1568,7 @@ while true; do
     # The store's daily backup: once a day, guarded by its date marker so a
     # restarted watch does not rerun it the same day (t-GH-276).
     run_daily_backup
+    # Once a week the newest dump is restored and its rows counted (issue #4284).
+    run_weekly_backup_check
     sleep "$INTERVAL"
 done
