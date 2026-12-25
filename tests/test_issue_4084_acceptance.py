@@ -14,6 +14,8 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -160,6 +162,16 @@ def test_the_views_that_only_needed_the_folder_drop_the_service() -> None:
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
     (service,) = [m for m in doc["modules"] if m["module"] == "service"]
     assert service["fan_in"] <= FAN_IN_BEFORE - len(FOLDER_ONLY_VIEWS)
+
+
+def test_the_quality_command_reports_the_services_lower_fan_in() -> None:
+    """``dev-org quality --json``, the command the criterion names, shows the drop."""
+    command = [str(pathlib.Path(sys.executable).parent / "dev-org"), "quality", "--json"]
+    done = subprocess.run(
+        command, cwd=SOURCE.parents[1], capture_output=True, text=True, check=True, timeout=600
+    )
+    (service_row,) = [m for m in json.loads(done.stdout)["modules"] if m["module"] == "service"]
+    assert service_row["fan_in"] <= FAN_IN_BEFORE - len(FOLDER_ONLY_VIEWS)
 
 
 def test_service_keeps_the_settings_folder_as_an_alias() -> None:
