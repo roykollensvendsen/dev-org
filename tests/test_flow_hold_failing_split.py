@@ -10,6 +10,7 @@ from dev_org.core.backlog_groom import groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_failing_split import (
     FAILURES_IN_A_ROW,
+    HOLD_HOURS,
     HoldFailingSplit,
     body_digest,
     failing_splits,
@@ -112,6 +113,7 @@ def test_a_split_failing_in_a_row_while_others_wait_is_held_with_its_evidence(
         "failures": FAILURES_IN_A_ROW,
         "error": ERROR,
         "last_failure": {"error": ERROR, "at": last},
+        "hold_hours": HOLD_HOURS,
         "body": body_digest(BODY),
         "labels": labels_digest(split_issue("863", prio="prio:1").labels),
     }
