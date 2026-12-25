@@ -47,8 +47,11 @@ def _from_dev_org(path: pathlib.Path) -> set[str]:
 
 
 def test_the_status_gatherers_take_github_through_the_service() -> None:
-    for name in ("gather.py", "health_gather.py", "show_gather.py"):
+    for name in ("gather.py", "health_gather.py"):
         assert "service" in _from_dev_org(STATUS / name), name
+    # The show gatherer opens the log through its own door (issue #4060) and
+    # asks GitHub through the service layer's gh_auth wiring.
+    assert "gh_auth" in _from_dev_org(STATUS / "show_gather.py")
 
 
 def _shortcut_lines() -> list[dict[str, object]]:

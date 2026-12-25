@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_errors
+from dev_org.commands import durable_store
+from dev_org.core.comm import SessionComms
 
 if TYPE_CHECKING:
     import argparse
@@ -19,10 +21,10 @@ def thread(args: argparse.Namespace) -> int:
     """
     thread_id = args.thread_id or ""
     del args
-    store = service._durable_store(read_only=True)
+    store = durable_store.open_store(read_only=True)
     if store is None:
-        raise service._log_unreadable()
-    comm = service.SessionComms(store=store)
+        raise cli_errors.log_unreadable()
+    comm = SessionComms(store=store)
     chain = comm.thread(thread_id=thread_id)
     if not chain:
         print(f"dev-org thread: no messages in thread {thread_id}.")  # noqa: T201

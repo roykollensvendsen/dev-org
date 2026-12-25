@@ -14,8 +14,9 @@ from datetime import UTC, datetime
 import pytest
 
 import dev_org
-from dev_org import checkout_staleness, service
+from dev_org import checkout_staleness
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import durable_store
 from dev_org.commands.doctor import checks, report
 from dev_org.commands.doctor.checks import _check_engine, _check_log
 from dev_org.core import machine_door
@@ -46,7 +47,7 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(checks.shutil, "which", lambda _name: None)
     monkeypatch.setattr(checks, "_run", lambda *_a, **_k: None)
     monkeypatch.setattr(checkout_staleness, "checkout_staleness", lambda: None)
-    monkeypatch.setattr(service, "_durable_store", lambda **_k: None)
+    monkeypatch.setattr(durable_store, "open_store", lambda **_k: None)
     monkeypatch.setattr(tmux_sessions, "tmux_available", lambda: False)
 
 
@@ -129,7 +130,7 @@ def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_p
 
 def test_the_log_check_needs_only_an_answer_from_the_log(monkeypatch: pytest.MonkeyPatch) -> None:
     """A double with no record operation at all is enough for the doctor to find the log in place."""
-    monkeypatch.setattr(service, "_durable_store", lambda **_k: object())
+    monkeypatch.setattr(durable_store, "open_store", lambda **_k: object())
     row = _check_log()
     assert (row.name, row.state) == ("log", "ok")
     rows = [checks.Row(name=name, state="ok", found="fine") for name in checks.CHECK_NAMES if name != "log"]

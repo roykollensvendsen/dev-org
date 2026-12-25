@@ -444,24 +444,13 @@ def _resolved_context() -> str:
     return f"{profile}"
 
 
-def _log_unreadable() -> cli_errors.CliError:
-    """The one answer when the durable log cannot be read (CLI-R18, exit 3).
-
-    Every command that needs the log says the same three lines, so "could not
-    be read" never looks like "there is nothing" (CLI-R8).
-    """
-    return cli_errors.unreachable(
-        "the log cannot be read",
-        why="the durable log store is unreachable",
-        next_step="dev-org doctor",
-    )
-
-
 def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     """A PostgresStore on the durable log; None when it is unreachable.
 
-    ``read_only`` (true for the pure observer commands ``workload`` and
-    ``compare``) constructs a store that performs no DDL, so the read path
+    The service's own door, for its follow lookback; commands open the store
+    through :mod:`dev_org.commands.durable_store` (issue #4060).
+
+    ``read_only`` constructs a store that performs no DDL, so the read path
     never creates tables or recreates the append-only trigger — reads do not
     mutate the schema (issue #169). A write path keeps the default and owns
     schema initialization on its fresh connection.

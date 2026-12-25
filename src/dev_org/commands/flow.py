@@ -21,8 +21,8 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service, settings
-from dev_org.commands import flow_hourly, flow_pace
+from dev_org import cli_errors, cli_shell, cli_view, settings
+from dev_org.commands import durable_store, flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
 from dev_org.core.flow_door import FlowView
 from dev_org.core.limits import LimitsError, lanes_line
@@ -59,9 +59,9 @@ def flow(args: argparse.Namespace) -> int:
         return flow_pace.show(args)  # Little's law beside the lanes running (issue #3376)
     as_json = bool(getattr(args, "json", False))
     as_stages = bool(getattr(args, "stages", False))
-    store = service._durable_store(read_only=True)
+    store = durable_store.open_store(read_only=True)
     if store is None:
-        error = service._log_unreadable()
+        error = cli_errors.log_unreadable()
         if as_json:
             return cli_shell.json_error(error)
         raise error

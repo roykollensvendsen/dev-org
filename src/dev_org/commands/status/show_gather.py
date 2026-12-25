@@ -20,7 +20,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_shell, cli_view, gh_auth, service
+from dev_org import cli_shell, cli_view, gh_auth
+from dev_org.commands import durable_store
 from dev_org.commands.ready_check import _read_one_issue
 from dev_org.commands.status.gather import _ended_today, _issue_number, _needs_you_kind
 from dev_org.core import show_door
@@ -187,7 +188,7 @@ def _issue_is_known(repo: str, number: str) -> bool:
 def _store() -> ShownRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
-        return service._durable_store(read_only=True)
+        return durable_store.open_store(read_only=True)
     except Exception:  # noqa: BLE001 - any failure here is one answer: no log facts
         return None
 

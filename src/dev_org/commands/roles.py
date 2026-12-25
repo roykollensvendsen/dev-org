@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_errors
+from dev_org.commands import durable_store
+from dev_org.core.comm import SessionComms
 
 if TYPE_CHECKING:
     import argparse
@@ -19,10 +21,10 @@ def roles_cmd(args: argparse.Namespace) -> int:
     """
     role = args.role or ""
     del args
-    store = service._durable_store(read_only=True)
+    store = durable_store.open_store(read_only=True)
     if store is None:
-        raise service._log_unreadable()
-    comm = service.SessionComms(store=store)
+        raise cli_errors.log_unreadable()
+    comm = SessionComms(store=store)
     sessions = comm.resolve(role=role)
     if not sessions:
         print(f"dev-org roles: no live session holds role {role}.")  # noqa: T201

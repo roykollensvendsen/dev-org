@@ -25,6 +25,7 @@ from dev_org import (
 from dev_org.commands import (
     diagnosis_wiring,
     dry_run,
+    durable_store,
     engine_lanes_wiring,
     evidence_split,
     flow_lessons,
@@ -456,7 +457,7 @@ def _build_loop(
 ) -> tuple[service.BoardLoop, MergeTimer | None]:
     """The loop with every step it is built with, and the timer that merges beside a running one."""
     # The store keeps the dependency graph; each look's board only proposes (issue #1249).
-    graph_store = service._durable_store()
+    graph_store = durable_store.open_store()
     # A single look merges in its cycle; the running loop merges on its own timer (issue #1572).
     # A stored stop holds merging and picking, also in a loop the watch restarted (issue #3543).
     hold = loop_control.StoppedHold(on_event)
@@ -474,7 +475,7 @@ def _build_loop(
         select_fn=loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
         on_event=flow_lessons.idle_lesson_sink(on_event, lambda: flow_lessons._adapter(args.repo)),
         stop_requested=loop_handover.guarded_stop(hub.wrap(loop_control._loop_stop_marker())),
-        reconcile=loop_merge_pass.reconcile_hook(args.repo, service._durable_store(read_only=True)),
+        reconcile=loop_merge_pass.reconcile_hook(args.repo, durable_store.open_store(read_only=True)),
         check_checkout=checkout_staleness.checkout_staleness,
         max_concurrent=lanes.at_once,
         engine_lanes=lanes.wired.lanes,

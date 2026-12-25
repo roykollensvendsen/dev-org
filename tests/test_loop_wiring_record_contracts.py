@@ -90,4 +90,4 @@ def test_the_composition_root_hands_its_one_store_to_the_lock_clean_up() -> None
     assert isinstance(repair, StoreLockReconciler)
     assert [leftover.id for leftover in repair.list_leftover()] == ["lock-a-1"]
     source = Path(work.__file__).read_text(encoding="utf-8")
-    assert "reconcile_hook(args.repo, service._durable_store(read_only=True))" in source
+    assert "reconcile_hook(args.repo, durable_store.open_store(read_only=True))" in source

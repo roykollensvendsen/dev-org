@@ -20,16 +20,15 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_shell, service
+from dev_org import cli_errors, cli_shell
 from dev_org.cli_shell import Exit, issue_arg, text_arg
-from dev_org.commands import message_wiring
-from dev_org.core.message_channel import MessageEvents
+from dev_org.commands import durable_store, message_wiring
+from dev_org.core.message_channel import MessageChannel, MessageEvents
 from dev_org.state.store import TaskStore
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.message_channel import MessageChannel
     from dev_org.state.models import Event, Task
 
 
@@ -49,7 +48,7 @@ def _now() -> datetime:
 def _store() -> AnswerRecords | None:
     """The durable log, or None when it cannot be reached (CLI-R18)."""
     try:
-        return service._durable_store()
+        return durable_store.open_store()
     except Exception:  # noqa: BLE001 - any failure here is one answer: the log is down
         return None
 
@@ -161,7 +160,7 @@ def answer(args: argparse.Namespace) -> int:
 
     store = _store()
     if store is None:
-        raise service._log_unreadable()
+        raise cli_errors.log_unreadable()
     task = _task_of(store, number)
     if task is None:
         raise cli_shell.no_such_issue(
@@ -170,7 +169,7 @@ def answer(args: argparse.Namespace) -> int:
             next_step=f"dev-org show {number}",
         )
 
-    channel = service.MessageChannel(store=store, sink=message_wiring.delivery_sink())
+    channel = MessageChannel(store=store, sink=message_wiring.delivery_sink())
     question = _open_question(channel, task.id)
 
     if dry_run:

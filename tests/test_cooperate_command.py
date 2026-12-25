@@ -9,6 +9,7 @@ import pytest
 from dev_org import cli, service
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import cooperate as cooperate_command
+from dev_org.commands import durable_store
 from dev_org.state.models import ClientSession, Task
 from dev_org.state.store import InMemoryStore
 
@@ -70,7 +71,7 @@ def store(monkeypatch: pytest.MonkeyPatch) -> InMemoryStore:
     filled.save_task(_TASK)
     filled.save_session(_session("ses-a", "worker"))
     filled.save_session(_session("ses-b", "maintainer"))
-    monkeypatch.setattr(service, "_durable_store", lambda: filled)
+    monkeypatch.setattr(durable_store, "open_store", lambda: filled)
     return filled
 
 
@@ -106,7 +107,7 @@ def test_an_unreadable_log_is_an_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A log that cannot be read is never mistaken for a task that is not there."""
-    monkeypatch.setattr(service, "_durable_store", lambda: None)
+    monkeypatch.setattr(durable_store, "open_store", lambda: None)
     code = cli.main(["cooperate", "--task", _TASK.id])
     printed = capsys.readouterr()
     assert (code, printed.out, printed.err) == (3, "", _UNREADABLE)

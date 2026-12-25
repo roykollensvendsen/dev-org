@@ -16,7 +16,8 @@ import pathlib
 import shutil
 import subprocess
 
-from dev_org import checkout_staleness, hub_facts, loop_control, profile, service
+from dev_org import checkout_staleness, hub_facts, loop_control, profile, settings
+from dev_org.commands import durable_store
 from dev_org.core import delivery_door as delivery_core
 from dev_org.core import hub_checks, keep, machine_door
 from dev_org.core import processes as proc
@@ -158,7 +159,7 @@ def _home_path(folder: pathlib.Path) -> str:
 
 def _check_folders() -> Row:
     """The two folders: dev-org's settings and its state, yours only (DEL-R28)."""
-    config = service.CONFIG_DIR
+    config = settings.CONFIG_DIR
     state = generations.state_dir()
     missing: list[str] = []
     for folder in (config, state):
@@ -297,7 +298,7 @@ def _check_engine(machine: machine_door.Machine | None = None) -> Row:
 
 def _check_log() -> Row:
     """The log: the durable store answers."""
-    if service._durable_store(read_only=True) is not None:
+    if durable_store.open_store(read_only=True) is not None:
         return Row("log", "ok", "the log store answers")
     problem, fix, command = profile.log_store_advice()  # a missing file names its fix (issue #270)
     return Row("log", "MISSING", problem, fix=fix, command=command)

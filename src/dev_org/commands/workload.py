@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_errors, cli_shell
+from dev_org.commands import durable_store
+from dev_org.core.work_view import WorkView
 
 if TYPE_CHECKING:
     import argparse
@@ -25,13 +27,13 @@ def workload(args: argparse.Namespace) -> int:
     ``dev-org.error.v1`` object on stderr (CLI-R35).
     """
     as_json = bool(getattr(args, "json", False))
-    store = service._durable_store(read_only=True)
+    store = durable_store.open_store(read_only=True)
     if store is None:
-        error = service._log_unreadable()
+        error = cli_errors.log_unreadable()
         if as_json:
             return cli_shell.json_error(error)
         raise error
-    rows = service.WorkView(store=store).workload()
+    rows = WorkView(store=store).workload()
     read_at = datetime.now(UTC)
     if as_json:
         cli_shell.json_result(

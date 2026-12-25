@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, hub_repo, loop_control, service
+from dev_org.commands import durable_store
 from dev_org.core import board as board_core
 from dev_org.core import loop_handover
 
@@ -39,7 +40,7 @@ def _board(repo: str) -> list[BoardIssue]:
 def _store() -> IssueRecords | None:
     """The durable log, read-only, or None when it cannot be reached."""
     try:
-        return service._durable_store(read_only=True)
+        return durable_store.open_store(read_only=True)
     except Exception:  # noqa: BLE001 - any failure here is one answer: no log facts
         return None
 
