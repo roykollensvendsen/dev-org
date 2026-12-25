@@ -77,9 +77,7 @@ class TestReadEpics:
 class TestDryRun:
     """Without --yes the command only prints what it would file."""
 
-    def test_dry_run_changes_nothing_and_names_the_plan(
-        self, tmp_path: pathlib.Path, capsys: object
-    ) -> None:
+    def test_dry_run_changes_nothing_and_names_the_plan(self, tmp_path: pathlib.Path, capsys: object) -> None:
         epics = _write_epics(tmp_path)
         board_dir = tmp_path / "board"
         args = _args(file=str(epics), repo=f"local:{board_dir}")
@@ -89,9 +87,7 @@ class TestDryRun:
         assert "A borrower takes and returns a tool" in out
         assert not list(board_dir.glob("*.json"))
 
-    def test_dry_run_names_an_open_epic_as_skipped(
-        self, tmp_path: pathlib.Path, capsys: object
-    ) -> None:
+    def test_dry_run_names_an_open_epic_as_skipped(self, tmp_path: pathlib.Path, capsys: object) -> None:
         board_dir = tmp_path / "board"
         _board(board_dir).create_issue(  # type: ignore[attr-defined]
             title="The keeper sees what is late", body="already filed", labels=("type:epic",), milestone=None
@@ -132,9 +128,7 @@ class TestFileOnYes:
         assert epics_file.epics_file(second) == 0
         assert len(board.fetch_changes()) == 2  # type: ignore[attr-defined]
 
-    def test_an_open_epic_is_skipped_and_named(
-        self, tmp_path: pathlib.Path, capsys: object
-    ) -> None:
+    def test_an_open_epic_is_skipped_and_named(self, tmp_path: pathlib.Path, capsys: object) -> None:
         board_dir = tmp_path / "board"
         _board(board_dir).create_issue(  # type: ignore[attr-defined]
             title="The keeper sees what is late", body="already filed", labels=("type:epic",), milestone=None
