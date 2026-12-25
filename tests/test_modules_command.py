@@ -13,6 +13,7 @@ from dev_org.commands import modules as module_map
 from dev_org.core import maintainers
 
 TUI_FILE = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "tui" / "module.toml"
+MODULE_MAP_PAGE = pathlib.Path(__file__).parent.parent / "docs" / "design" / "module-map.md"
 
 
 def test_the_graph_for_the_terminal_view_matches_its_module_file(capsys: pytest.CaptureFixture[str]) -> None:
@@ -85,6 +86,19 @@ def test_a_folder_lists_the_same_files_the_brief_gives(capsys: pytest.CaptureFix
 
 def test_a_folder_that_does_not_exist_is_refused(tmp_path: pathlib.Path) -> None:
     assert cli.main(["modules", str(tmp_path / "missing")]) == 1
+
+
+def test_the_module_map_page_copies_the_usage_the_command_prints(capsys: pytest.CaptureFixture[str]) -> None:
+    """The page's copy of the help names the folder argument (issue #4420).
+
+    The page fell behind when the command learned the folder, and main went red.
+    This in-process check names the page, so the same drift is quick to find.
+    """
+    with pytest.raises(SystemExit):
+        cli.main(["modules", "--help"])
+    usage = capsys.readouterr().out.splitlines()[0]
+    assert "[folder]" in usage
+    assert usage in MODULE_MAP_PAGE.read_text(encoding="utf-8").splitlines()
 
 
 def test_a_contract_use_without_its_version_is_refused() -> None:
