@@ -172,6 +172,31 @@ def test_the_hold_tells_the_watch_where_it_held_the_pr_before(tmp_path: Path) ->
     assert hold_put_back.put_back([first, again]) == []
 
 
+def test_the_hold_as_it_was_on_18_dec_is_named_by_the_watch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real CI hold, without its release, feeds the watch a hold put back it names at once."""
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    monkeypatch.setattr(stall_lesson, "trace_path", lambda: FIXTURES / HOLD.fixture)
+    monkeypatch.setattr(ci_hold, "_released", lambda *_: False)
+    memory = ci_hold.HoldMemory(tmp_path / "ci-hold.json")
+    raw = {"number": 1584, "head_sha": "9f3c1e2", "changed_paths": [".github/workflows/checks.yml"]}
+    events: list[Event] = []
+    for minute, labels in ((0, ["needs:human"]), (6, [])):
+        now = HOLD.began + timedelta(minutes=minute - 6)
+        shaped = [ci_hold.hold({**raw, "labels": labels}, memory=memory)]
+
+        def record(event: str, payload: dict[str, object], at: datetime = now) -> None:
+            events.append((at, event, payload))
+
+        stall_watch.watched_pass(
+            shaped, FakeBoard(), _no_merge, record, stall_watch.LiveFacts(lanes=[], now=now)
+        )
+    at, payload = _caught(HOLD, events)
+    assert (at, payload["subject"]) == (HOLD.began, "PR #1584")
+
+
 def test_todays_hold_lets_the_owners_removal_go(tmp_path: Path) -> None:
     """Replayed through today's CI hold, the owner's removal releases the head: nothing is put back."""
     memory = ci_hold.HoldMemory(tmp_path / "ci-hold.json")
