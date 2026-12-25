@@ -57,6 +57,7 @@ uses = [
     "dev_org.core.split",
     "dev_org.core.stale_review",
     "dev_org.core.stall",
+    "dev_org.core.stall_memory",
     "dev_org.core.stopped_groom",
     "dev_org.core.stranded_drafts",
     "dev_org.core.tmux",

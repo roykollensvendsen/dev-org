@@ -132,7 +132,7 @@ def test_the_stalled_draft_of_issue_2770_is_released_while_another_pr_merges(
     # Before the pass acts, the replayed facts do break the rule.
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
@@ -181,7 +181,7 @@ def test_the_draft_of_issue_3258_left_for_its_running_delivery_is_not_a_stall(
     # Without the lanes the replayed facts break the rule, as the watch saw them.
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
@@ -226,7 +226,7 @@ def test_the_draft_of_issue_3287_released_a_pass_earlier_is_not_a_stall(
     ]
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
@@ -273,7 +273,7 @@ def test_the_draft_of_issue_3314_held_by_a_claim_but_not_in_the_attempt_log_is_n
     # With no lane for issue #3280 the replayed facts break the rule, as the watch saw them.
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
@@ -330,7 +330,7 @@ def test_the_draft_of_issue_3436_waiting_for_the_next_release_is_not_a_stall(
     # Before the pass acts, the replayed facts break the rule for both drafts.
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
@@ -390,7 +390,7 @@ def test_the_draft_of_issue_3707_released_while_the_next_pass_read_github_is_not
     ]
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts(snapshots, now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     store = MergeStateStore(tmp_path / "merge-state.json")
     store.save(MergeState(enabled=True, shadow_rounds=0, armed_pr="3704"))
@@ -443,7 +443,7 @@ def test_the_draft_of_issue_3960_its_delivery_still_continues_is_not_a_stall(
     }
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts([snapshot], now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
@@ -510,7 +510,7 @@ def test_the_draft_of_issue_3992_left_by_a_slow_pass_is_not_a_stall(
             return clock[0]
 
     monkeypatch.setattr(stall_watch, "datetime", _Clock)
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     service = MergeService(
         gateway=gateway,  # type: ignore[arg-type]

@@ -15,7 +15,7 @@ uses = [
     "dev_org.core.log",
     "dev_org.core.quality.measure",
     "dev_org.core.slice_parser",
-    "dev_org.core.stall.watch",
+    "dev_org.core.stall_memory",
     "dev_org.core.views:views@1",
     "dev_org.core.work_view",
     "dev_org.gh_auth",

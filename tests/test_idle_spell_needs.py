@@ -120,7 +120,7 @@ def test_idle_spells_and_stalls_are_read_in_one_pass() -> None:
 
 
 def test_dev_org_needs_prints_an_idle_spell_on_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("dev_org.core.stall.watch.open_stalls", lambda _now: [])
+    monkeypatch.setattr("dev_org.core.stall_memory.open_stalls", lambda _now: [])
     monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
 
     def printed(records: list[dict[str, object]]) -> list[str]:
