@@ -78,13 +78,21 @@ class _RerunFailsGitHub:
         return {"number": "3952", "head_sha": _HEAD, "auto_merge_armed": True, **verdict}
 
 
+class _RerunPassesGitHub(_RerunFailsGitHub):
+    """The same PR #3952, but its one rerun turns ``checks (3.14)`` green."""
+
+    def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+        return [] if self.reruns else super().failed_check_jobs(pr=pr)
+
+
 def _replayed(
     monkeypatch: pytest.MonkeyPatch,
+    fake: type[_RerunFailsGitHub] = _RerunFailsGitHub,
 ) -> tuple[_RerunFailsGitHub, list[tuple[str, dict[str, object]]]]:
     """The loop's sweep and the stall watch every two minutes, from the trace's first pass to the stall."""
     monkeypatch.setattr(loop_merge_step, "RERUN_HEADS", set())
     now = {"at": datetime.fromisoformat(_EVENTS[0]["occurred_at"])}
-    github = _RerunFailsGitHub(now)
+    github = fake(now)
     events: list[tuple[str, dict[str, object]]] = []
 
     def emit(name: str, payload: dict[str, object]) -> None:
@@ -137,3 +145,12 @@ def test_a_failed_again_note_does_not_cover_a_newer_head() -> None:
     WAITING.note_red("3952@head", _HEAD)
     assert red_pr_sweep.handed_back("3952", _HEAD)
     assert not red_pr_sweep.handed_back("3952", "a-newer-head")
+
+
+def test_a_rerun_that_goes_green_is_not_noted_as_failed_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second look after the rerun leaves a green PR alone: no failed-again note and no draft."""
+    WAITING.note_red("3952", "")
+    github, _events = _replayed(monkeypatch, _RerunPassesGitHub)
+    assert len(github.reruns) == 1
+    assert WAITING.red_note("3952") != FAILED_AGAIN
+    assert github.drafted == []
