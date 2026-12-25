@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit cb1079027 on 2026-12-25.
+Made from commit 40992eccc on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -254,7 +254,7 @@ flowchart BT
   n_service_loop_wiring -->|3| n_agents_agents
   n_service_loop_wiring -->|93| n_core_core
   n_service_loop_wiring -->|16| n_core_common_core
-  n_service_loop_wiring -->|18| n_gateway_gateway
+  n_service_loop_wiring -->|19| n_gateway_gateway
   n_service_loop_wiring -->|2| n_service_follow
   n_service_loop_wiring -->|2| n_service_loop_control
   n_service_loop_wiring -->|7| n_service_reconcilers
