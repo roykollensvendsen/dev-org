@@ -260,6 +260,16 @@ def quality_project_dir(project: str, root: Path | str | None = None) -> Path:
     return _root(root) / "quality-projects" / project
 
 
+def project_starts_dir(root: Path | str | None = None) -> Path:
+    """The folder of a project's start answers, kept so a paused start resumes (epic #4310).
+
+    Each project's answers live in ``<start_id>.json`` here, beside dev-org's
+    other records under the state folder of DEL-R28 (GEN-R37), so a new session
+    reads the next unanswered question and never asks an answered one again.
+    """
+    return _root(root) / "project-starts"
+
+
 def quality_lock_file(root: Path | str | None = None) -> Path:
     """The lock a quality measurement holds, so two never run at once (issues #1791, #1720)."""
     return _root(root) / "quality-refresh.lock"
@@ -369,6 +379,7 @@ __all__ = [
     "log_dir",
     "loop_lock_path",
     "loop_stop_path",
+    "project_starts_dir",
     "repos_dir",
     "sandbox_key_path",
     "scratch_dir",
