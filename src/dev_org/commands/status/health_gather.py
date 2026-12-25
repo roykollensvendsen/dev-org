@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_view, service
+from dev_org import cli_view, service, settings
 from dev_org.core import status_door
 from dev_org.follow.trace import TraceRecords
 
@@ -77,7 +77,7 @@ def _trace_rows() -> list[dict[str, object]]:
     the engine's own last reported progress. An unreadable or absent trace
     yields no rows, never a fabricated answer.
     """
-    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace = settings.CONFIG_DIR / "follow.jsonl"
     return _work_rows(service.InMemoryStore(), trace, now=datetime.now(UTC))
 
 
@@ -148,7 +148,7 @@ def _blocked() -> str | None:
     existence, never its contents, to put the same broken state in red on
     line 1 that the watch and the morning report already show.
     """
-    blocked = service.CONFIG_DIR / "BLOCKED.md"
+    blocked = settings.CONFIG_DIR / "BLOCKED.md"
     return str(blocked) if blocked.exists() else None
 
 
@@ -156,7 +156,7 @@ def _blocked() -> str | None:
 #: per line into ``night-watch-heartbeat`` after every merge pass, the twin of
 #: ``loop-code-state``). Health and the tilsyn read the same file, so "when did
 #: the watch's merge pass last run?" is one command or one file (issue #580 AC3).
-MERGE_PASS_HEARTBEAT = service.CONFIG_DIR / "night-watch-heartbeat"
+MERGE_PASS_HEARTBEAT = settings.CONFIG_DIR / "night-watch-heartbeat"
 
 
 # --------------------------------------------------------------------------

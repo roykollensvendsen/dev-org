@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view, service
+from dev_org import cli_view, service, settings
 from dev_org.core.tmux_door import tmux_available
 from dev_org.follow import trace as follow_trace
 from dev_org.loop_wiring import tmux as loop_tmux
@@ -116,7 +116,7 @@ def tmux(args: argparse.Namespace) -> int:
         # plain line, like ready-check gives for gh, never a traceback.
         print(TMUX_MISSING_LINE, file=sys.stderr)  # noqa: T201
         return 1
-    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace = settings.CONFIG_DIR / "follow.jsonl"
     store = service.InMemoryStore()
     loaded = follow_trace.load_trace(trace, store)
     if not loaded:
