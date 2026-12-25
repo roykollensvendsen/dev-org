@@ -242,7 +242,8 @@ def quality_command(args: argparse.Namespace) -> int:
 
     ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
     ranking, worst first; ``--sublevels LAYER`` prints the inner order of one
-    layer, from the bottom up; ``--record`` appends this commit's record to the
+    layer, from the bottom up; ``--edges N`` prints the N import edges whose
+    removal alone lowers propagation cost most; ``--record`` appends this commit's record to the
     history once; ``--history`` prints the history.
     """
     if getattr(args, "history", False):
@@ -250,11 +251,7 @@ def quality_command(args: argparse.Namespace) -> int:
         return 0
     if getattr(args, "backfill", False):
         return _backfill(getattr(args, "days", None))
-    if getattr(args, "hotspots", False):
-        _print_hotspots(args)
-        return 0
-    if getattr(args, "sublevels", None):
-        _print_sublevels(args)
+    if _printed_a_view(args):
         return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(as_the_tab_sees_it(Path.cwd()), indent=2))
@@ -265,6 +262,19 @@ def quality_command(args: argparse.Namespace) -> int:
     else:
         print_lines(doc)
     return 0
+
+
+def _printed_a_view(args: argparse.Namespace) -> bool:
+    """Print the one view ``args`` asks for, the hotspots, sub-levels or edges; False when none."""
+    if getattr(args, "hotspots", False):
+        _print_hotspots(args)
+    elif getattr(args, "sublevels", None):
+        _print_sublevels(args)
+    elif getattr(args, "edges", None):
+        _print_edges(args.edges)
+    else:
+        return False
+    return True
 
 
 def _record(doc: dict[str, Any]) -> None:
@@ -416,6 +426,21 @@ def _print_sublevels(args: argparse.Namespace) -> None:
         return
     for line in sublevel_lines(found):
         cli_shell.result(line)
+
+
+def _print_edges(count: str) -> None:
+    """Print the ``count`` import edges whose removal alone lowers propagation cost most."""
+    if not count.isdigit():
+        raise cli_shell.usage(
+            f"--edges takes a count, not {count!r}",
+            why="it prints that many import edges, the costliest first",
+            next_step="run dev-org quality --edges 10",
+        )
+    checkout = Path.cwd()
+    adapter = quality_reading.adapter_for(checkout)
+    root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
+    for edge in quality.costliest_edges(root, int(count), adapter=adapter, profile=profile):
+        cli_shell.result(edge.line())
 
 
 def print_lines(doc: dict[str, Any]) -> None:

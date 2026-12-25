@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import deliveries as _deliveries
 from dev_org.core.quality import delivery_effect as _effect
+from dev_org.core.quality import edges as _edges
 from dev_org.core.quality import groom as _groom
 from dev_org.core.quality import history as _history
 from dev_org.core.quality import jobs as _jobs
@@ -46,6 +47,7 @@ __all__ = [
     "change_coupling",
     "check_command",
     "complex_functions",
+    "costliest_edges",
     "documents_folder",
     "history_file",
     "history_record",
@@ -259,3 +261,10 @@ def upward_imports_created(
 ) -> list[str]:
     """Each upward import of ``after`` that ``before`` did not hold."""
     return _moved_upward.created(before, after, known, profile)
+
+
+def costliest_edges(
+    root: Path, count: int, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+) -> list[_edges.EdgeGain]:
+    """The ``count`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
+    return _edges.costliest(root, count, adapter=adapter, profile=profile)
