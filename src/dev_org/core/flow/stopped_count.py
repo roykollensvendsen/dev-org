@@ -2,8 +2,9 @@
 
 A ``stopped`` issue belongs to dev-org's groomer. When their number grows
 for two hours in a row the groomer is not keeping up, so the watch writes
-one ``flow.stopped_growing`` with a lesson's title and body. Every cycle
-it writes ``flow.stopped_count`` with the count, so the trace names it.
+one ``flow.stopped_growing`` with a lesson's title and body. Each count
+writes ``flow.stopped_count``, so the trace names it. The count reads the
+board, so it runs once per ``every`` (a quarter hour), not every cycle.
 """
 
 from __future__ import annotations
@@ -22,19 +23,24 @@ COUNTED = "flow.stopped_count"
 GROWING = "flow.stopped_growing"
 #: The span the count must grow over, hour after hour.
 HOUR = timedelta(hours=1)
+#: How often the board is read for the count.
+EVERY = timedelta(minutes=15)
 
 
 class StoppedCountWatch:
-    """Once per cycle: count the ``stopped`` issues; one lesson per growing spell."""
+    """Once per ``every``: count the ``stopped`` issues; one lesson per growing spell."""
 
     def __init__(
         self,
         issues: Callable[[], Sequence[BoardIssue]],
         emit: Callable[[str, dict[str, object]], None],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        every: timedelta = EVERY,
     ) -> None:
-        """Bind the watch to the board's open issues, the event sink and the clock."""
+        """Bind the watch to the board's open issues, the event sink, the clock and its pace."""
         self._issues = issues
+        self._every = every
+        self._due = now() + every
         self._emit = emit
         self._now = now
         self._samples: list[tuple[datetime, int]] = []
@@ -53,9 +59,12 @@ class StoppedCountWatch:
             return False
         return count > hour_ago > two_ago
 
-    def step(self) -> int:
-        """Count this cycle, and raise the lesson once while the count keeps growing."""
+    def step(self) -> int | None:
+        """Count when due, and raise the lesson once while the count keeps growing."""
         now = self._now()
+        if now < self._due:
+            return None
+        self._due = now + self._every
         count = sum(1 for issue in self._issues() if STOPPED_LABEL in issue.labels)
         self._emit(COUNTED, {"stopped": count})
         grew = self.growing(now, count)
@@ -79,4 +88,4 @@ def _lesson(count: int) -> dict[str, object]:
     }
 
 
-__all__ = ["COUNTED", "GROWING", "StoppedCountWatch"]
+__all__ = ["COUNTED", "EVERY", "GROWING", "StoppedCountWatch"]
