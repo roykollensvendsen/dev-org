@@ -40,6 +40,10 @@ GENERATED_FILES: Mapping[str, str] = {
 #: wins where both have one.
 KEYWISE_MERGED_FILES: frozenset[str] = frozenset({".test_durations"})
 
+#: How a mend's issue title begins: the main watch writes it, and the conflict
+#: step reads it to keep main's side of the lines a mend fixed (issue #4243).
+MEND_TITLE_MARK = "Main is red"
+
 
 def merge_json_maps(main_text: str, branch_text: str) -> str:
     """Join two JSON maps key by key: every key of both, main's value where both have one.
