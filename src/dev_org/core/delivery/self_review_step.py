@@ -68,7 +68,8 @@ def self_review(
     given: dict[str, str],
 ) -> Round:
     """Run one round for the opening delivery; ``given`` holds its ``diff``, ``issue`` and ``branch``."""
-    where = {key: given[key] for key in ("task_id", "attempt_id", "external_id") if key in given}
+    keys: tuple[str, ...] = ("task_id", "attempt_id", "external_id")
+    where = {key: given[key] for key in keys if key in given}
     expected = expected_files(given["issue"])
     round_input = SelfReviewInput(given["diff"], facts_of(given["diff"]), expected, str(folder))
     hooks = git_hooks(git, folder, given["branch"])
