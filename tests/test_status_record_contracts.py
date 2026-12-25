@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from tests.narrow_records import IssueRecordsOnly
 
-from dev_org import service
+from dev_org import service, settings
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import health
 from dev_org.commands.status import gather, health_gather, show_gather
@@ -52,7 +52,8 @@ def _hold_health_still(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) ->
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
     monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
-    monkeypatch.setattr(service, "CONFIG_DIR", folder)
+    # The work rows read the trace from the settings' folder (issue #4490).
+    monkeypatch.setattr(settings, "CONFIG_DIR", folder)
     seen = now - timedelta(minutes=10, seconds=30)
     record = {
         "task_id": "t-GH-13",
@@ -70,7 +71,7 @@ def test_the_health_screen_is_the_same_from_only_the_records_it_reads(
     _hold_health_still(monkeypatch, tmp_path)
     assert health.health(argparse.Namespace()) == 0
     whole = capsys.readouterr().out
-    monkeypatch.setattr(service, "InMemoryStore", IssueRecordsOnly)
+    monkeypatch.setattr(health_gather, "InMemoryStore", IssueRecordsOnly)
     assert health.health(argparse.Namespace()) == 0
     assert capsys.readouterr().out == whole
     assert "#13 t-GH-13" in whole
