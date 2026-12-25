@@ -1,4 +1,4 @@
-"""The flow watch's reliefs, built for the board loop (issue #3620).
+"""The flow watch's reliefs and holds, built for the board loop (issue #3620).
 
 The rules live in ``core/flow/``; this file only chooses them and the clock,
 so ``commands/work.py`` hands the loop a finished step.
@@ -17,6 +17,9 @@ from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
 from dev_org.core.flow.rate import read_flow_records
 from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
 from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
+from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
+from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
+from dev_org.core.flow.same_test_hold import HoldSameTest
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.quality import history as quality_history
@@ -90,6 +93,31 @@ def ready_blocker_watch(
     )
 
 
+class SameTestBoard(Protocol):
+    """The board surface holding an issue needs: one comment and one label (issue #3794)."""
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        """Write one comment on the issue."""
+        ...
+
+    def add_issue_label(self, external_id: str, label: str) -> None:
+        """Add one label to the issue."""
+        ...
+
+
+def same_test_hold_watch(
+    trace: Path, board: Callable[[], SameTestBoard], emit: Callable[[str, dict[str, object]], None]
+) -> HoldSameTest:
+    """The flow watch's hold of an issue whose last three attempts failed one test (issue #3794)."""
+
+    def hold(external_id: str, comment: str) -> None:
+        opened = board()
+        opened.add_issue_comment(external_id, comment)
+        opened.add_issue_label(external_id, SAME_TEST_LABEL)
+
+    return HoldSameTest(read=lambda: read_flow_records(trace, SAME_TEST_EVENTS), hold=hold, emit=emit)
+
+
 def _merge_moments(trace: Path) -> list[datetime]:
     moments = (moment(r.get("occurred_at")) for r in read_flow_records(trace, ("pr.merged",)))
     return [m for m in moments if m is not None]
@@ -110,4 +138,10 @@ def stale_quality_watch(
     )
 
 
-__all__ = ["ready_blocker_watch", "rework_relief", "split_lift_watch", "stale_quality_watch"]
+__all__ = [
+    "ready_blocker_watch",
+    "rework_relief",
+    "same_test_hold_watch",
+    "split_lift_watch",
+    "stale_quality_watch",
+]

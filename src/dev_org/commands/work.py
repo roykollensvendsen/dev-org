@@ -69,6 +69,7 @@ from dev_org.loop_wiring import tmux as loop_tmux
 from dev_org.loop_wiring.flow_watch import (
     ready_blocker_watch,
     rework_relief,
+    same_test_hold_watch,
     split_lift_watch,
     stale_quality_watch,
 )
@@ -437,6 +438,8 @@ def _blockage_check(
         )
     # A quality history behind main's merges is named with its fix (issue #3748).
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
+    # An issue whose last three attempts failed one test is held for a person (issue #3794).
+    check = flow_rate.watched(check, same_test_hold_watch(trace, lambda: _groom_board(repo), on_event))
     return flow_rate.watched(
         check,
         flow_rate.FlowWatch(
