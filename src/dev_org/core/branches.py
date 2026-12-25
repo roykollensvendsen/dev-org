@@ -106,6 +106,8 @@ def merge_guide_edits(main_text: str, branch_text: str, base_text: str) -> str |
     branch_removed, branch_ops = _guide_ops(base, branch_text.splitlines())
     if main_removed & branch_removed:
         return None
+    if _inserts_inside(main_ops, branch_removed) or _inserts_inside(branch_ops, main_removed):
+        return None
     merged = _apply_guide_ops(base, main_ops + branch_ops)
     return "\n".join(merged) + ("\n" if base_text.endswith("\n") else "")
 
@@ -126,6 +128,16 @@ def _guide_ops(base: list[str], side: list[str]) -> tuple[set[int], list[tuple[i
         removed.update(range(i1, i2))
         ops.append((i1, i2, side[j1:j2]))
     return removed, ops
+
+
+def _inserts_inside(ops: list[tuple[int, int, list[str]]], removed: set[int]) -> bool:
+    """Whether a pure insertion in ``ops`` lands between two base lines the other side replaced.
+
+    Such an insertion sits inside the other side's rewrite, so where it belongs
+    needs judgement, like an overlapping base line.
+    """
+    inserts = [anchor for anchor, end, _lines in ops if anchor == end]
+    return any({anchor - 1, anchor} <= removed for anchor in inserts)
 
 
 def _apply_guide_ops(base: list[str], ops: list[tuple[int, int, list[str]]]) -> list[str]:
