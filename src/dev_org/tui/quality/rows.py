@@ -286,7 +286,8 @@ def coupling_words(s: dict[str, Any]) -> str:
     return (
         f"{_painful_words(s)}{s.get('upward_imports', 0)} imports up the layers, "
         f"{s.get('modules_in_cycles', 0)} modules in cycles, "
-        f"{pain_count} in the zone of pain, {s.get('sdp_clear', 0)} leaning on a less stable module"
+        f"{pain_count} in the zone of pain (graded only when painful), "
+        f"{s.get('sdp_clear', 0)} leaning on a less stable module"
     )
 
 
