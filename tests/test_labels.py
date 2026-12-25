@@ -19,6 +19,9 @@ from pathlib import Path
 from dev_org import cli
 from dev_org.core import pr_risk
 from dev_org.core.labels import LABELS, ensure, label_names, missing, priority_label, type_labels
+from dev_org.core.quality.measure import measure
+from dev_org.core.quality.profile import load
+from dev_org.quality_reading import python_adapter
 
 ROOT = Path(__file__).parent.parent
 SPEC_PAGE = ROOT / "spec" / "surfaces" / "board-and-issues.md"
@@ -143,3 +146,11 @@ def test_the_hold_on_red_ci_reads_label_names_without_the_merge_risk():
 
     assert "dev_org.core.labels" in imported
     assert "dev_org.core.pr_risk" not in imported
+
+
+def test_a_change_to_the_merge_pass_no_longer_reaches_the_hold_on_red_ci():
+    """The coupling measure counts what the hold needs: the label rules, never the merge (issue #4204)."""
+    doc = measure(ROOT / "src" / "dev_org", adapter=python_adapter(), profile=load(ROOT))
+    row = next(row for row in doc["modules"] if row["module"] == "core.ci_hold")
+
+    assert row["reach"] <= 4
