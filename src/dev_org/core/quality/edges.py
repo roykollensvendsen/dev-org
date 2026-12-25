@@ -33,10 +33,11 @@ _Succ = dict[str, set[str]]
 
 @dataclass
 class Crossing:
-    """What crosses one import edge: the names imported and the files that import them."""
+    """What crosses one import edge: the names, the files that import them, and the files that hold them."""
 
     names: set[str] = field(default_factory=set)
     files: set[str] = field(default_factory=set)
+    to_files: set[str] = field(default_factory=set)
 
 
 def crossing_name(name: str, target: str) -> str:
@@ -45,21 +46,38 @@ def crossing_name(name: str, target: str) -> str:
     return name.removeprefix(prefix) if name.startswith(prefix) else name
 
 
+def _dotted(path: str) -> str:
+    return path.removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+
+
+def holder(name: str, paths: Iterable[str]) -> str | None:
+    """The file of ``paths`` a dotted import name comes from: the longest whose dotted form it starts with."""
+    found = [p for p in paths if name == _dotted(p) or name.startswith(_dotted(p) + ".")]
+    return max(found, key=lambda p: len(_dotted(p)), default=None)
+
+
 def crossings(
     read: Mapping[str, list[FileFacts]], profile: Profile = CLEAN
 ) -> dict[tuple[str, str], Crossing]:
     """Each import edge between the modules of ``read``, with what crosses it."""
     known = set(read)
+    paths = {mod: [facts.path for facts in items] for mod, items in read.items()}
     found: dict[tuple[str, str], Crossing] = defaultdict(Crossing)
     for mod, items in read.items():
         for facts in items:
             for name in facts.imports or ():
                 target = target_module(name, known, profile)
                 if target and target != mod:
-                    edge = found[(mod, target)]
-                    edge.names.add(crossing_name(name, target))
-                    edge.files.add(facts.path)
+                    _add(found[(mod, target)], name, facts.path, paths[target])
     return dict(found)
+
+
+def _add(edge: Crossing, name: str, importer: str, target_paths: list[str]) -> None:
+    edge.files.add(importer)
+    target = holder(name, target_paths)
+    edge.names.add(crossing_name(name, _dotted(target)) if target else name)
+    if target:
+        edge.to_files.add(target)
 
 
 def _settle(bits: dict[str, int], succ: _Succ, nodes: list[str], index: dict[str, int]) -> None:
@@ -136,6 +154,7 @@ def _row(edge: tuple[str, str], gain: float, crossed: Crossing) -> dict[str, Any
         "to": edge[1],
         "names": sorted(crossed.names),
         "files": sorted(crossed.files),
+        "to_files": sorted(crossed.to_files),
     }
 
 
