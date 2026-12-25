@@ -7,7 +7,7 @@ import pathlib
 
 import pytest
 
-from dev_org import cli, issued_tokens, service, steer
+from dev_org import cli, issued_tokens, service, session_history_wiring, steer
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.cli_shell import CliError, Exit
 from dev_org.commands import message, message_wiring, session
@@ -151,8 +151,8 @@ def test_the_print_step_prints_the_session_line_by_line(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Every rendered line of the asked-for session reaches stdout, in order."""
-    monkeypatch.setattr(service, "opencode_session_store", object)
-    monkeypatch.setattr(service, "SessionHistory", _History)
+    monkeypatch.setattr(session_history_wiring, "opencode_session_store", object)
+    monkeypatch.setattr(session_history_wiring, "SessionHistory", _History)
 
     session.print_transcript("ses-1")
 

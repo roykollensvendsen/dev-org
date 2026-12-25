@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli, issued_tokens, steer
+from dev_org import cli, issued_tokens, session_history_wiring, steer
 from dev_org.cli_shell import CliError, Exit
 from dev_org.state.models import Event
 
@@ -109,7 +109,7 @@ def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -
         def parts(self, _session_id: str) -> list[dict[str, object]]:
             return []
 
-    monkeypatch.setattr(cli, "opencode_session_store", _Store)
+    monkeypatch.setattr(session_history_wiring, "opencode_session_store", _Store)
 
     code = cli.session(_args())
 
