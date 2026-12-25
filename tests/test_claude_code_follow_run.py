@@ -10,8 +10,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org.agents import claude_code
 from dev_org.agents.claude_code import CLAUDE_CODE_VERSION, ClaudeCodeAdapter
+from dev_org.agents.claude_code import adapter as claude_code
 from dev_org.state.models import Attempt
 
 if TYPE_CHECKING:

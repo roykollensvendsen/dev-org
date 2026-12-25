@@ -79,8 +79,8 @@ def test_every_engine_adapter_fulfils_the_core_engine_contract(adapter):
 
 #: The model engines that read the engine contract at the core's address (issue #3491).
 MODEL_ENGINES = (
-    "claude_code.py",
-    "claude_code_window.py",
+    "claude_code/adapter.py",
+    "claude_code/window.py",
     "claude_stderr.py",
     "codex_adapter.py",
     "http_adapter.py",

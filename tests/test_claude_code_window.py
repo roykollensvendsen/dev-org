@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.agents import claude_code
+from dev_org.agents.claude_code import adapter as claude_code_adapter
 from dev_org.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
 from dev_org.agents.protocol import EngineError
 
@@ -30,7 +30,7 @@ def _line(hours_ago: float, usd: float) -> str:
 
 def test_the_adapter_holds_no_ledger_code() -> None:
     """The adapter only calls the window; it never reads, sums or writes the ledger itself."""
-    source = pathlib.Path(claude_code.__file__).read_text(encoding="utf-8")
+    source = pathlib.Path(claude_code_adapter.__file__).read_text(encoding="utf-8")
     for ledger_code in ("read_text(", '.open("a"', "fromisoformat", "timedelta", "budget for this"):
         assert ledger_code not in source, ledger_code
     assert "SpendingWindow(" in source
