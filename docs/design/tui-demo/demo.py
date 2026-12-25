@@ -11,8 +11,10 @@ Run:  uv run ~/dev-org-tui-demo/demo.py
 """
 from __future__ import annotations
 
+import json
 import random
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from rich.text import Text
 from textual import on
@@ -509,6 +511,126 @@ class Base(Screen):
         self.app.push_screen(Help())
 
 
+FLOW = Path(__file__).with_name("flow.json")
+STEP_WORD = {"queued": "waits for a lane", "working": "working", "checks": "checks running",
+             "merge queue": "in merge queue", "main": "in main ✓"}
+
+
+def flow_rows() -> tuple[list[str], list[dict]]:
+    d = json.loads(FLOW.read_text()) if FLOW.exists() else {"steps": [], "rows": []}
+    return d["steps"], d["rows"]
+
+
+def tries(r: dict) -> int:
+    return r["visits"].get("working", 0)
+
+
+LABELS = ["queue", "work", "checks", "merge", "main"]
+
+
+def flow_marks(steps: list[str], r: dict, wide: bool) -> Text:
+    """One mark per step, under the step's name; the step the issue is at now is filled."""
+    t = Text()
+    bad = tries(r) >= 3
+    here = steps.index(r["step"])
+    for i, label in enumerate(LABELS):
+        width = len(label) if wide else 1
+        if i:
+            t.append("──" if wide else "─", style="grey35")
+        if i == here:
+            m, st = "●", f"bold {GREEN if r['step'] == 'main' else RED if bad else BLUE}"
+        elif i < here:
+            m, st = "●", "grey50"
+        else:
+            m, st = "○", "grey35"
+        t.append(m.center(width), style=st)
+    return t
+
+
+def flow_now(table: DataTable, note: Static, w: int) -> None:
+    """Now: every started issue until its work is in main, and where it stands."""
+    steps, rows_in = flow_rows()
+    wide = w >= 100
+    # The title takes all the width the flow marks and the state leave over (owner, 19 Dec).
+    nw = 40 if wide else 28
+    tw = max(22, w - (32 if wide else 9) - nw - 12)
+    cols = [("issue", tw), ("  ".join(LABELS) if wide else "flow", 32 if wide else 9), ("now", nw)]
+    rows = []
+    for r in rows_in:
+        bad = tries(r) >= 3
+        title = Text(f"#{r['issue']} ", style=CYAN) + Text(r["title"][: tw - 7], style="grey85")
+        now = Text(STEP_WORD.get(r["step"], r["step"]), style=GREEN if r["step"] == "main" else "grey85")
+        now.append(f"  since {r['since']}", style="grey50")
+        if bad:
+            now.append(f"  try {tries(r)}", style=f"bold {RED}")
+        marks = flow_marks(steps, r, wide)
+        rows.append((f"f{r['issue']}", [title, marks, now]))
+    fill(table, cols, rows)
+    note.update(Text(f"  {len(rows_in)} started, not yet in main · red after 3 tries · Enter shows the flow",
+                     style="grey50"))
+
+
+class FlowScreen(ModalScreen):
+    """One issue's way through the flow: where it is now and how often it has been at each step."""
+
+    BINDINGS = [Binding("escape,enter,q", "close", "close")]
+
+    def __init__(self, issue: int) -> None:
+        super().__init__()
+        self.issue = issue
+
+    def compose(self) -> ComposeResult:
+        steps, rows = flow_rows()
+        r = next(x for x in rows if x["issue"] == self.issue)
+        t = Text()
+        t.append(f"#{r['issue']} ", style=f"bold {CYAN}")
+        t.append(r["title"] + "\n\n", style="bold")
+        # Boxes in a row, forward arrows between them, and how often the issue was at each.
+        names = ["queue", "work", "checks", "merge", "main"]
+        boxes, counts, centre, x = Text("  "), Text("  "), {}, 2
+        for i, step in enumerate(steps):
+            label = f"[ {names[i]} ]"
+            here, seen = step == r["step"], r["visits"].get(step, 0)
+            style = f"bold reverse {GREEN if step == 'main' else RED if tries(r) >= 3 else BLUE}" if here else (
+                "grey85" if seen else "grey42")
+            boxes.append(label, style=style)
+            centre[step] = x + len(label) // 2
+            cnt = f"×{seen}" if seen else ""
+            counts.append(cnt.center(len(label)), style=RED if step == "working" and seen >= 3 else "grey70")
+            x += len(label)
+            if i < len(steps) - 1:
+                boxes.append(" ──▶ ", style="grey50")
+                counts.append("     ")
+                x += 5
+        t.append_text(boxes); t.append("\n"); t.append_text(counts); t.append("\n")
+        # One arrow back for each way something went wrong: from the step where it happened
+        # to the step the issue went back to, with how often and why.
+        edges: dict[tuple[str, str], list[dict]] = {}
+        for bk in r["backs"]:
+            edges.setdefault((bk["from"], bk["to"]), []).append(bk)
+        for (frm, to), why in sorted(edges.items(), key=lambda e: -sum(b["times"] for b in e[1])):
+            a, z = centre[to], centre[frm]
+            total = sum(b["times"] for b in why)
+            up = [" "] * (z + 1)
+            up[a], up[z] = "▲", "│"
+            t.append("".join(up) + "\n", style=AMBER)
+            mid = f" ×{total} "
+            run = z - a - 1
+            line = "└" + mid.center(run, "─") + "┘" if run >= len(mid) else "└" + "─" * run + "┘"
+            t.append(" " * a + line, style=AMBER)
+            t.append("  " + " · ".join(f"{b['why']} ×{b['times']}" for b in why), style="grey85")
+            if run < len(mid):
+                t.append(f"  (×{total})", style=AMBER)
+            t.append("\n")
+        t.append(f"\n  now: {STEP_WORD.get(r['step'], r['step'])} since {r['since']}", style="grey85")
+        t.append("\n  the real view follows the issue live while this is open · Esc closes", style="grey50")
+        with Vertical(id="dlg"):
+            yield Static(t)
+
+    def action_close(self) -> None:
+        self.app.pop_screen()
+
+
 def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[str, list]]) -> None:
     """Rebuild a table, keeping the cursor on the same row key if it still exists."""
     keep = None
@@ -517,7 +639,8 @@ def fill(table: DataTable, cols: list[tuple[str, int | None]], rows: list[tuple[
             keep = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
         except Exception:
             keep = None
-    names = tuple(c for c, _ in cols)
+    # Names and widths both: a wider terminal must give a column its new width (owner, 19 Dec).
+    names = tuple(cols)
     if getattr(table, "_cols", None) != names:
         table.clear(columns=True)
         for c, wdt in cols:
@@ -775,26 +898,7 @@ class ProjectScreen(Base):
             mk("up", False), (" " + p, "bold"), (" on ", "grey70"), at(h.place, h.machine),
             (f" · dev-org {h.version} · ${h.spent:.2f} of ${h.cap:.0f} today · {h.autonomy}", "grey70"),
             ("\n ",), hub_health(h)))
-        ss = attention_first([s for s in W.sessions if s.project == p])
-        if self.app.place_filter:
-            ss = [s for s in ss if s.place == self.app.place_filter]
-        if self.app.attention_only:
-            ss = [s for s in ss if session_state(s) != "running" or s.minutes >= 27]
-        cols = [("issue", 34 if w >= 100 else (24 if w >= 70 else 18)), ("state", 10 if w >= 70 else 2)] + ([("where", 24)] if w >= 70 else [])
-        if w >= 100:
-            cols += [("time of 30m", 18), ("engine", 18)]
-        rows = []
-        for s in ss[:30]:
-            iss = W.issue(s.project, s.issue)
-            st = session_state(s)
-            cells = [ref(p, s.issue) + Text(" " + iss.title, style="grey85"), mk(st, w >= 70)] + ([at(s.place, s.machine, s.lane)] if w >= 70 else [])
-            if w >= 100:
-                cells += [bar(s.minutes / 30, 10, RED if s.minutes >= 27 else BLUE) + Text(f" {int(s.minutes)}m", style="grey70"),
-                          Text(s.engine, style="grey70")]
-            rows.append((f"s{s.issue}", cells))
-        fill(self.query_one("#now_t", DataTable), cols, rows)
-        self.query_one("#now_more", Static).update(Text(
-            f"  {len(ss)} running · attention first · Enter opens the session", style="grey50"))
+        flow_now(self.query_one("#now_t", DataTable), self.query_one("#now_more", Static), w)
         # board
         q = [i for i in W.issues if i.project == p and i.state in ("ready", "waiting", "needs you", "failed")]
         # Only the issues the loop picks next are numbered; the rest follow by reason (issue #1388).
@@ -893,6 +997,8 @@ class ProjectScreen(Base):
             self.app.push_screen(MachinesScreen(W.hub(self.project).place))
         elif k in W.places:
             self.app.push_screen(MachinesScreen(k))
+        elif k.startswith("f") and num.isdigit():
+            self.app.push_screen(FlowScreen(int(num)))
         elif k.startswith("s") and num.isdigit():
             self.app.push_screen(SessionScreen(self.project, int(num)))
         elif k.startswith(("i", "h")) and num.isdigit():
@@ -1608,6 +1714,7 @@ class DevOrgTop(App):
     DataTable > .datatable--cursor { background: #1f3a5f; }
     DataTable:blur > .datatable--cursor { background: #161b22; }
     #now_t, #board_t { max-height: 100%; }
+
     #nd { max-height: 12; }
     #mt { max-height: 100%; }
     #logbox, #fbox { height: 1fr; padding: 0 1; }
