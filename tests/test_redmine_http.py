@@ -40,6 +40,7 @@ class FakeRedmine:
         self.keys_seen: list[str | None] = []
         self.fail_with: int | None = None
         self.delay = 0.0
+        self.raw_answer: bytes | None = None
 
     def seed(self, issue_id: int, *, state: str = "In progress") -> None:
         status = next(s for s in STATUSES if s["name"] == state)
@@ -89,6 +90,7 @@ def _handler(fake: FakeRedmine) -> type[BaseHTTPRequestHandler]:
                 (fake.fail_with, {}) if fake.fail_with else fake.answer(self.command, self.path, body)
             )
             data = json.dumps(answer).encode() if status != 204 else b""
+            data = fake.raw_answer if fake.raw_answer is not None else data
             self.send_response(status)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -242,6 +244,33 @@ def test_a_silent_server_raises_within_the_time_bound(server):
         RedmineHttpClient(url=url, key=PLANTED_KEY, timeout=0.3).get_issue("1")
     assert time.monotonic() - started < 1.5
     assert caught.value.status is None
+
+
+def test_an_answer_that_is_not_json_raises_the_gateway_error(server):
+    fake, url = server
+    fake.seed(1)
+    fake.raw_answer = b"<html>Bad gateway page from a proxy</html>"
+    with pytest.raises(RedmineError, match="not a JSON object") as caught:
+        RedmineHttpClient(url=url, key=PLANTED_KEY).get_issue("1")
+    assert caught.value.status == 200
+
+
+def test_an_error_answer_to_an_update_raises_with_the_status(server):
+    fake, url = server
+    fake.seed(1)
+    client = RedmineHttpClient(url=url, key=PLANTED_KEY)
+    fake.fail_with = 422
+    with pytest.raises(RedmineError, match="422") as caught:
+        client.update_issue("1", {"title": "Orders export"})
+    assert caught.value.status == 422
+
+
+def test_a_state_the_server_does_not_know_raises_the_gateway_error(server):
+    fake, url = server
+    fake.seed(1)
+    with pytest.raises(RedmineError, match="no status called 'Shipped'"):
+        RedmineHttpClient(url=url, key=PLANTED_KEY).update_issue("1", {"state": "Shipped"})
+    assert fake.issues[1]["status"]["name"] == "In progress"
 
 
 def test_an_address_that_is_not_http_is_refused():
