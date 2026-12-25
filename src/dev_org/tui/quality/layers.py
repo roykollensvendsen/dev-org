@@ -192,7 +192,10 @@ def note_rows(doc: dict[str, Any]) -> list[tuple[str, str]]:
     rows.append(
         (
             "zone of pain",
-            f"{len(pain)} modules   [dim](many lean on them, all concrete, and they keep changing)[/dim]",
+            (
+                f"{len(pain)} modules   [dim](many lean on them and all concrete;"
+                " the grade counts only those that keep changing)[/dim]"
+            ),
         )
     )
     shown = pain[: PER_LINE * PAIN_LINES]
