@@ -9,24 +9,27 @@ Researched on 25 December 2026. dev-org was read at commit `0a08d59`.
 
 ## Summary
 
-1. **Checking is the bottleneck, not writing.** Almost every first-hand
+1. **dev-org does several hard things well.** It merges up to 236 changes a
+   day, 78 percent of its issues need only one pull request, and code quality
+   is not allowed to fall.
+2. **Checking is the bottleneck, not writing.** Almost every first-hand
    account says so. Whoever merges fast has strong automatic checks.
-2. **A reviewer that did not write the code finds faults the writer missed.**
-   dev-org has no such reviewer. A change below high risk merges on its tests
-   alone.
-3. **One writer per change, and many independent changes at once.** dev-org
-   already works this way. Teams of role-playing agents did not pay off.
-4. **Merge counts mislead.** They say nothing about what had to be repaired
-   later. dev-org measures its merge rate well and its later repairs poorly.
-5. **Learning is easy to claim and hard to show.** Lessons that agents write
-   for themselves often give nothing. dev-org filed 138 lesson issues in eight
-   days, and one title came back 23 times.
-6. **Systems that improve themselves tend to work mostly on themselves.** The
+3. **A reviewer that did not write the code finds faults the tests miss.**
+   A supervising session read 24 of dev-org's pull requests and sent 8 of them
+   back. Most changes get no such reading.
+4. **dev-org seldom needs the owner's judgement.** Of 179 waits for the owner,
+   127 were machinery that gave up. Written rules can take over most of the
+   rest, once wrong choices are noticed and undone.
+5. **Merge counts mislead.** They say nothing about what had to be repaired
+   later, and dev-org does not count that.
+6. **Learning is easy to claim and hard to show.** dev-org filed 138 lesson
+   issues in eight days, and one title came back 23 times.
+7. **Systems that improve themselves tend to work mostly on themselves.** The
    best-known example ended that way.
 
 Three changes should come first. Count what survives after a merge. Try an
-independent reviewer that cannot block yet. Keep one record for each kind of
-lesson.
+independent reviewer that cannot block yet. Let written rules make the routine
+choices, starting with the mechanical failures.
 
 ## How to read this note
 
@@ -84,12 +87,15 @@ its specification and compared with the old one.
 
 Nothing was found in the code or on the board that does any of these:
 
-- an agent that reviews another agent's code before the merge (a short session
-  does read each change, but only to mend the pull request's text);
+- an agent that routinely reviews another agent's code before the merge;
 - a count of later repairs traced back to the change that caused them;
 - a shown cost for each merged change, failed attempts included;
 - a check that a bug fix's new test fails on the old code;
 - a check that notices when a delivery weakens an existing test.
+
+Two things come close to the first point. A short session reads each change, but
+only to mend the pull request's text. A supervising session outside the loop
+reads a few changes by hand.
 
 ### Measured on GitHub
 
@@ -154,8 +160,8 @@ only then removes approvals. Stripe keeps a person on every change.
 
 **Concluded.** dev-org has removed most of the common stops. What remains is
 its own flow: attempts that run out of time, and red pull requests nobody
-picks up. The owner's time is best spent on goals, structure and high-risk
-changes, not on reading ordinary ones.
+picks up. The section on
+waiting for the owner goes through every point.
 
 ### 2. Organization: many roles or one agent?
 
@@ -390,30 +396,163 @@ So a candidate that is clearly worse can pass four times in ten.
 **Concluded.** Two of these can happen here: working mostly on oneself, and
 adding supervision faster than it is removed.
 
-## Where dev-org is ahead, or rightly different
+## What dev-org does well
 
-- **No language model decides what runs next.** Others arrived there after
-  failures.
-- **Overlapping files wait.** Research on parallel agents supports this, and
-  few projects do it.
-- **It rechecks before starting.** Closed issues, work already on main and
-  unmet dependencies are looked for again. This is the cheapest gain in the
-  151-day study.
-- **It runs only the affected tests locally and the whole suite before the
-  merge.** INNOMIZE ended up with the same split.
-- **Quality may not fall.** Grades, structure tests and recurring cleanup are
-  what OpenAI ended up with.
-- **A failure is diagnosed before a retry**, and an engine may end with a
-  question. An accepted way to stop reduces cheating.
-- **A new dev-org version proves itself on one delivery first**
-  ([ADR-DEV-034](../../decisions/ADR-DEV-034-pinned-known-good-delivery.md)).
-- **The generation plan has a hidden part and a parent that keeps the score.**
-  No public project was found that does this for a whole system.
-- **No merge queue and no cast of roles.** Both choices fit the evidence at
-  this size.
+Each point gives dev-org's own evidence first and the outside view second.
+"Thin" marks a point the numbers cannot yet carry.
+
+| Strength | Evidence here | Beside the others |
+|---|---|---|
+| It keeps working, day and night | Merges rose from about 20 to about 180 a day in a month. dev-org's own account merged 1,376 of the 1,590 pull requests merged since 11 December | The two factories reached about 35 a day, and CloudThinker about 95. Sizes and tasks differ |
+| Issues are small enough | 78 percent of 1,644 issues needed one pull request, and 80 percent since 19 December. The median issue closes about an hour after it was opened | Every fast project says small changes matter |
+| It rarely has to undo | Three merged pull requests since 11 December are reverts by title. **Thin:** faults repaired in another way are not counted | .NET reverted 0.6 percent, CloudThinker 2 of 2,901 |
+| No language model decides what runs next | The loop's rules pick, hold and recheck issues | Gas City and others moved to this after failures |
+| Clashing work waits | Issues that share files are held apart (ADR-DEV-038) | Research supports it, and few projects do it |
+| Main is seldom red for long | 5 of the last 300 runs on main failed. **Thin:** 147 more were cancelled by newer runs | OpenAI and Cursor accept some red to go faster |
+| It rechecks before it starts | Closed issues, work already on main and unmet dependencies are looked for again | The cheapest gain in the 151-day study |
+| Quality may not fall | Grades, structure tests and recurring cleanup. 21 percent of merges since 19 December are refactorings | What OpenAI ended up with |
+| It repairs its own stops | "Pull request unreadable" stopped 30 issues, until issue #1822 ended that kind of stop | Others describe the aim. Few show a case |
+| It protects itself from itself | A new version must deliver one issue before the rest use it (ADR-DEV-034) | Not found elsewhere |
+
+Three design choices also fit the evidence. An engine may end with a question,
+and an accepted way to stop reduces cheating. The generation plan has a hidden
+part and a parent that keeps the score. There is no merge queue and no cast of
+roles, and neither would pay off at this size.
+
+## What can be improved
+
+| Weakness | Evidence here | Beside the others |
+|---|---|---|
+| Nobody independent reads most changes | A supervising session left reviews on 24 of the 314 pull requests most likely to have one. It asked for changes 9 times, on 8 of them | INNOMIZE's reviewers sent back 11 of 30 |
+| Nobody counts later repairs | No figure exists. 21 percent of merges since 19 December are typed `fix`, but that does not say what they fix | The two factories found at least 5.6 percent wrong fixes, none reopened |
+| Lessons return | 138 lesson issues in eight days. One lesson came 38 times under two titles | Learned rules often give no gain |
+| Splitting work fails often | 248 times an issue was marked for a split. The median wait was 12 hours, and 55 still wait | The 151-day pipeline splits into 2 to 5 parts at the start |
+| Main turns red in new ways | 24 issues titled "Main is red" in eight days | Anthropic saw [one bad merge fail everybody's tests](https://claude.com/resources/articles/agentic-coding-is-straining-ci-heres-how-we-scaled-test-impact-analysis-at-anthropic) (Sep 2026) [vendor] |
+| Mechanical trouble lands on the owner | 127 of 179 waits, as the next section shows | Symphony tells its agents never to ask for routine help |
+| Work is mostly on dev-org itself | One small outside project is planned (issue #3152) | Gas Town's end |
+| Cost is not shown for each merge | Tokens are recorded (issue #528). No sum for each merge was found | 7.5 to 41 dollars elsewhere |
+
+The first row matters most. In PR #1486 the reviewer saw that a new check could
+fail without stopping a merge. In PR #3022 two gaps would have let a change in
+behaviour pass as harmless. In PR #3375 a new job could never have finished its
+work. A reader found these, not a test. The reviewed changes were not picked at
+random, so the share says nothing about all merges.
+
+## Where dev-org waits for the owner
+
+The owner wants to decide as little as possible, and does not want development
+to depend on personal judgement. The specification already agrees. Section 9.1
+says that people set the frame, and "must not have to approve each individual
+change".
+
+### How often it really waited
+
+The figures come from GitHub's event log from 11 to 25 December 2026. They have
+one clear limit. Supervising agent sessions use the owner's GitHub account. Of
+the account's 471 comments since 12 December, 241 name the supervisor. So a
+count for "the owner" is the most it can be, and the owner's true share is
+unknown.
+
+The label `needs:human` means that an issue or a pull request waits for the
+owner. It was set 179 times, 74 of them on 25 December alone:
+
+| Why it waited | Times | Still waiting | Median wait |
+|---|---|---|---|
+| dev-org could not write a valid split | 52 | 23 | 3.6 hours |
+| dev-org could not read a pull request | 30 | 0 | 2.2 hours |
+| The same test failed in several attempts | 16 | 15 | too few ended |
+| A conflict no step could solve | 13 | 7 | 3.4 hours |
+| Attempts ended with nothing ready | 8 | 2 | 37 hours |
+| The issue's text broke the form | 8 | 2 | 23 hours |
+| High risk, needs a review | 10 | 2 | 0.3 hours |
+| Set through the owner's account | 17 | 0 | 2 hours |
+| No reason found beside the label | 25 | 1 | about half an hour |
+
+**The first six rows are 127 of 179, or 71 percent. None of them is a question
+of judgement.** They are machinery that gave up. Issue #3173 waited for a person
+partly because a proposed title had 62 characters and the limit is 60.
+
+Other waits do not use that label:
+
+| Point | How often | How often the answer was no |
+|---|---|---|
+| Compare a terminal view with its demo (`likeness:ok`) | 110 pull requests, median wait 0.3 hours | 4 of them |
+| Merge by hand | 214 of 1,590 merges, falling from 39 a day to about 13 | Not recorded |
+| Mark an issue `ready` | 700 of 1,684 times by the owner's account | 46 marks removed |
+| Hand an issue to the stronger engine | 413 of 524 times by the owner's account | Not recorded |
+| Specification changes | 13 pull requests with the label `spec-change` | None seen |
+| Open decisions | 53 wait, and 24 are settled | Each has a written default |
+| Switch to a new generation | Never yet | Never yet |
+
+An approval that is almost always yes protects little. In one trial,
+[people caught 14 percent](https://claude.com/resources/articles/auto-mode-default-in-claude-code)
+of dangerous commands and an automatic check caught 89 percent (Oct 2026)
+[vendor]. In another, analysts
+[followed the agent's suggestion](https://www.anthropic.com/research/agents-judgment-calls)
+86 percent of the time (Oct 2026) [vendor].
+
+### What could decide instead
+
+**Auto** means decide and move on. **Auto with undo** means decide, report it
+the same day, and reverse it if a named sign appears. **Keep** means the owner.
+
+| Point | What others do | Proposal | The rule that decides | The sign that it was wrong, and the undo |
+|---|---|---|---|---|
+| A split that fails | The 151-day pipeline splits without asking | **Auto** | Mend the form by program first. Then use the stronger engine once. Then park the issue and go on | Parts end `partial` more often than other issues. Close the unstarted parts and restore the issue |
+| The same failure again, or nothing ready | Stripe and the 151-day pipeline stop after two rounds, then ask a person | **Auto** | Two failures, then a fresh start with the stronger engine, then park | Parked issues grow for three days. The report lists them with one cause each |
+| A conflict nobody can solve | Cursor uses a neutral agent. Symphony starts afresh | **Auto** | One try by a separate session, then a new attempt from main | The new attempt also conflicts. Hold the issue until the other work has merged |
+| An issue with a faulty form | The parser already finds the fault | **Auto** | Mend the form without changing a criterion. Otherwise send it back to whoever filed it | The criteria differ after the mend. Restore the old text |
+| Choice of engine | Cursor and Anthropic choose by role | **Auto** | Failed attempts, size and risk, from recorded results | Cost for each merge rises without fewer failures. Go back to the last setting |
+| Marking `ready` | In the two factories agents file 95 percent of the issues | **Auto with undo** | The form is valid, the issue names an accepted rule or goal, and it repeats nothing. A daily limit holds | Issues later closed as not planned, or work reverted. Take the mark away and lower the limit |
+| Terminal view beside its demo | CloudThinker asks for pictures as proof | **Auto with undo** | A picture comparison, then a separate reviewer, both against the approved demo | The owner says no in the daily picture report, or a walk-through finds a fault. Revert |
+| High-risk code | Anthropic sorts by risk, and some low-risk changes need nobody | **Auto with undo**, except the cases below | Narrow the path rule, which today matches any path with "secret" in it. Then a reviewer on another model, and all tests | Red main, a later repair, or a stall. Revert, and raise the class again |
+| CI workflow files | Anthropic always asks a person | **Keep** when a check is removed or loosened, or rights change. Otherwise **auto with undo** | A program compares the required checks before and after. A change known to be bad must still turn red | The known-bad change passes. Revert, and hold merges until it is red again |
+| Specification wording | OpenAI's agents keep documents current | **Auto with undo** | No rule, number or status changes. A second session finds the same meaning | A builder or test reads it differently. Revert |
+| A new or changed rule | Symphony and Stripe keep a person | **Auto with undo** if it can be reversed and lies within the frame | The written default wins after a set time. It names its own measurement and an end date | The measurement misses its goal by that date. Go back to the old rule |
+| A new generation | No comparison was found | **Auto with undo**, once the scorecard can see a fall | The scorecard passes, with more than three passes | More failures or stops in the first days. Switch back to the parent, which is kept |
+
+### What no rule or measurement can decide
+
+These should stay with the owner. The reason is the same each time: the answer
+is a wish, or the mistake cannot be undone.
+
+- **What dev-org is for.** Which goals and projects come first is a wish. A
+  measurement can say how well a goal is reached, never that it was the right
+  goal.
+- **What looks good the first time.** The first demo of a new view is taste.
+  Once it is approved, comparing with it needs no owner.
+- **How much money and risk is acceptable.** A rule can keep to a limit. It
+  cannot choose the limit.
+- **The outer frame itself:** who may merge, what an agent may reach, secrets
+  and identity. Something must not be able to widen its own limits. A revert
+  does not undo a leak.
+- **Deleting what cannot be restored**, and new kinds of action outside the
+  repository.
+
+These can be asked rarely, in one batch, and always with a default. The owner
+then answers about direction a few times a month, not about single changes.
+
+### What makes each step safe
+
+1. **Order.** Safeguards come first, then fewer approvals. Mechanical failures
+   can move at once, because no judgement is lost. Everything marked "with
+   undo" waits for proposals 1 and 2.
+2. **Shadow first.** The rule writes down what it would have decided for two
+   weeks. It takes over when it agrees with the recorded answers, and when the
+   disagreements have been looked at.
+3. **Start narrow, and fall back by itself.** If later repairs or reverts pass
+   a limit written in advance, the old approval returns without anybody asking.
+4. **Undo must work.** dev-org can already open a revert when main is red. It
+   has also blamed the wrong change, in PR #3632. Test the undo before relying
+   on it.
+5. **One report a day** lists what was decided, by which rule, and how to
+   reverse it. Silence is not counted as proof that a choice was right.
+6. **Tell the owner and the supervisor apart** in the record. Otherwise nobody
+   can see whether the owner's work really falls.
 
 ## Proposals, in order
 
+The list builds on the three sections above.
 "First size" below is a guess at the scope, not a promise.
 
 ### 1. Count what survives, and what each merge costs
@@ -426,7 +565,7 @@ adding supervision faster than it is removed.
   [disagree](https://arxiv.org/abs/2611.21784) on whether agent code lasts,
   partly because they count differently (abstract).
 - **Gain:** The owner can see whether speed costs quality. Every proposal
-  below needs this number.
+  below needs this number, above all proposal 3.
 - **Cost and risk:** Small. Linking a fix to its cause is uncertain, so check
   a sample by hand and show the unknown share.
 - **Measure:** In a sample of 50 fixes, a person agrees with the link at least
@@ -441,7 +580,8 @@ adding supervision faster than it is removed.
   faults, each with a way to show it. For two weeks it only writes them down.
   Give it power to block only if it earns it. Test it on past changes that
   later needed a fix.
-- **Evidence:** See question 3. Anthropic starts new reviewers this way and
+- **Evidence:** See question 3. In dev-org's own reviews, 8 of 24 pull requests
+  were sent back at least once. Anthropic starts new reviewers this way and
   scores them on past incidents.
 - **Gain:** Catches wrong code that its own tests accept. This is dev-org's
   largest gap.
@@ -454,7 +594,26 @@ adding supervision faster than it is removed.
 - **Touches:** issue #1443; issue #4282, where it could replace the self-review; DEL-R21;
   ADR-DEV-033; the required reviews for each risk class.
 
-### 3. Keep one record for each kind of lesson, and close it on proof
+### 3. Let written rules make the routine choices
+
+- **Do:** Follow the table in "Where dev-org waits for the owner". Begin with
+  the six mechanical causes. Mend by program, then try the stronger engine once
+  after two failures. Then park the issue with one line in a daily report. Move
+  the other points one at a time, in shadow first.
+- **Evidence:** 127 of 179 waits for the owner were machinery that gave up.
+  The likeness check said no to 4 of 110 pull requests.
+- **Gain:** Development no longer stops while the owner is away. The owner
+  chooses direction and limits.
+- **Cost and risk:** Medium. Parked issues can pile up unseen, so the report
+  must show their number. The likeness check did find real faults, so replace
+  the reader before removing the approval.
+- **Measure:** Waits for the owner in a week and their length, parked issues,
+  and later repairs at each point that was moved.
+- **Touches:** DEL-R14, DEL-R22, DEL-R67, BOARD-R13, OD-BOARD-3, OD-BOARD-10,
+  OD-DEL-12, GEN-R34, issue #941 and issue #3955. The settled decisions need
+  the owner's word once.
+
+### 4. Keep one record for each kind of lesson, and close it on proof
 
 - **Do:** Stop opening a new issue each time a known problem returns. Reopen
   the same record and raise its count. Close it only when a test replays the
@@ -472,7 +631,7 @@ adding supervision faster than it is removed.
 - **Touches:** issue #1605, issue #3611, specification section 9.4, and
   `docs/lessons/`.
 
-### 4. Make the proving test show that it can fail
+### 5. Make the proving test show that it can fail
 
 - **Do:** For a bug fix, run the new test on the old code and expect it to
   fail. When a delivery removes or loosens an existing check, say so in the
@@ -489,7 +648,7 @@ adding supervision faster than it is removed.
 - **Touches:** BOARD-R25, GIT-R14 and issue #1689. The tool
   `scripts/mutate.py` does a similar job by hand.
 
-### 5. Do fewer things to dev-org, and more with it
+### 6. Do fewer things to dev-org, and more with it
 
 - **Do:** Give work on other projects a fixed share of the lanes, for example
   a quarter. List every watch, hold and stall rule with the number of times it
@@ -506,7 +665,7 @@ adding supervision faster than it is removed.
   rules, and stalled hours.
 - **Touches:** issue #3152, issue #776, issue #481 and issue #1345.
 
-### 6. Compare versions on a fixed set of past issues
+### 7. Compare versions on a fixed set of past issues
 
 - **Do:** Pick 20 to 50 finished issues, with failures among them. Run them
   before changing the engine, the model or the instructions. Always run the
@@ -520,7 +679,7 @@ adding supervision faster than it is removed.
 - **Measure:** The spread between two runs of the same version.
 - **Touches:** GEN-R22, GEN-R26, GEN-R28 and issue #1345.
 
-### 7. Shorten what every session must read
+### 8. Shorten what every session must read
 
 - **Do:** Turn the root `AGENTS.md` into a map of about 100 lines. Move the
   detail to the pages it points to, and drop prose that a check already
@@ -534,7 +693,7 @@ adding supervision faster than it is removed.
   succeed, with and without the guides.
 - **Touches:** MOD-R7, MOD-R8, issue #4160 and issue #3913.
 
-### 8. Keep working when main is red for a known reason
+### 9. Keep working when main is red for a known reason
 
 - **Do:** Finish issue #3361, which already says how. While main fails one
   known test, the lanes go on, up to a limit. Pull requests that fail only
@@ -547,20 +706,6 @@ adding supervision faster than it is removed.
   the first, so the exception must name one test and end by itself.
 - **Measure:** Merges, and pull requests closed without cause, in red periods.
 - **Touches:** issue #3361 and ADR-DEV-033.
-
-### 9. Change the approach after the second failed attempt
-
-- **Do:** Lower the limit from three attempts to two. After that, start afresh
-  with the stronger engine or split the issue. Do not repair the same branch a
-  third time.
-- **Evidence:** Stripe and the 151-day pipeline both stop at two. Symphony
-  starts rework afresh.
-- **Gain:** Limited, as only 100 of 1,644 issues needed three or more pull
-  requests. Those hold lanes for a long time.
-- **Cost and risk:** Small. The strong engine is used more, within its daily
-  limit.
-- **Measure:** Lane time and cost for issues that fail twice.
-- **Touches:** DEL-R14, DEL-E12 and issue #941.
 
 ### 10. Let the tests say which rules are built
 
@@ -583,7 +728,8 @@ adding supervision faster than it is removed.
 - Do not add role-playing agents such as a manager or an architect.
 - Do not raise the number of lanes until proposal 1 shows what the present
   pace costs.
-- Do not remove the owner from high-risk changes.
+- Do not remove an approval before its safeguard works.
+- Do not let dev-org widen its own limits.
 
 ## What this note could not settle
 
