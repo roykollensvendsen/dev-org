@@ -1,7 +1,7 @@
-"""The health view follows the settings folder, not the service's copy (issue #4084).
+"""The health, overview and tmux views follow the settings folder (issue #4084).
 
-The test points the two names at different folders and runs ``dev-org health``,
-so the screen must come from the folder in settings, as it did before.
+Each test points the settings folder and the service's copy at different
+places, so what the view reads must come from the folder in settings.
 """
 
 from __future__ import annotations
@@ -9,10 +9,13 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 from dev_org import service, settings
 from dev_org.commands import health, tmux
+from dev_org.commands.status import gather
+from dev_org.core import status_door
 
 if TYPE_CHECKING:
     import pathlib
@@ -52,6 +55,24 @@ def test_health_reads_the_trace_and_notice_in_the_settings_folder(
     out = capsys.readouterr().out
     assert "#13 t-GH-13" in out
     assert "BLOCKED:" in out
+
+
+def test_the_overview_flow_row_reads_the_settings_folder_trace(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    read, other = tmp_path / "read", tmp_path / "other"
+    monkeypatch.setattr(settings, "CONFIG_DIR", read)
+    monkeypatch.setattr(service, "CONFIG_DIR", other)
+    seen: list[object] = []
+
+    def _flow_lines(trace: object, _now: object) -> list[str]:
+        seen.append(trace)
+        return []
+
+    monkeypatch.setattr(status_door, "flow_lines", _flow_lines)
+    overview = cast("gather.Overview", SimpleNamespace(now=datetime.now(UTC)))
+    gather.Overview.flow_lines(overview)
+    assert seen == [read / "follow.jsonl"]
 
 
 def test_tmux_lists_the_deliveries_in_the_settings_folder_trace(
