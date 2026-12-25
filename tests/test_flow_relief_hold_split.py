@@ -74,6 +74,28 @@ def test_a_top_blocker_failing_its_split_three_times_is_held_for_six_hours(tmp_p
     assert HOLD_HOURS == 6
 
 
+def test_a_standing_hold_is_not_recorded_twice(tmp_path: Path) -> None:
+    trace = _held(tmp_path, Events())
+    again = Events()
+    watch = hold_and_move_on_watch(trace, _board, lambda kind, data: again.append((kind, data)))
+    watch.clock = lambda: NOW + timedelta(hours=1)
+
+    assert watch.step() == []
+    assert again == []
+
+
+def test_fewer_failures_than_the_setting_hold_nothing(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
+    events = Events()
+    watch = hold_and_move_on_watch(trace, _board, lambda kind, data: events.append((kind, data)))
+    watch.clock = lambda: NOW
+    watch.limit = 6
+
+    assert watch.step() == []
+    assert events == []
+
+
 def _read(trace: Path) -> list[dict[str, object]]:
     return [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
 
