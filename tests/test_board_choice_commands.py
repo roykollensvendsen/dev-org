@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-COMMANDS = ("iteration.py", "evidence_split.py", "approve.py")
+COMMANDS = ("iteration.py", "evidence_split.py", "approve.py", "project.py")
 
 
 def _imports(path: pathlib.Path) -> list[str]:
@@ -42,8 +42,14 @@ def _imports(path: pathlib.Path) -> list[str]:
     return names
 
 
-#: The four commands that read a board, each of which takes it from the board wiring.
-BOARD_READERS = ("approve.py", "evidence_split.py", "iteration_wiring.py", "status/show_object.py")
+#: The commands that read a board, each of which takes it from the board wiring.
+BOARD_READERS = (
+    "approve.py",
+    "evidence_split.py",
+    "iteration_wiring.py",
+    "status/show_object.py",
+    "project.py",
+)
 
 
 @pytest.mark.parametrize("name", BOARD_READERS)
