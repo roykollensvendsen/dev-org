@@ -8,6 +8,7 @@ and delivered issue #844 a second time. These tests pin the three cases.
 from __future__ import annotations
 
 import json
+import subprocess
 
 from dev_org import service as cli
 from dev_org.core.board import BoardIssue, closed_by_body, issues_held_by_open_prs, wait_reasons
@@ -60,7 +61,7 @@ def test_the_loop_skips_an_issue_another_branch_closes(monkeypatch) -> None:
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", lambda: "gh")
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     by_number = {issue.external_id: issue for issue in cli._fetch_open_issues("owner/repo")}  # noqa: SLF001
     assert by_number["844"].has_open_pr is True

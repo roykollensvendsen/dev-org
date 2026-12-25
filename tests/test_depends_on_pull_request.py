@@ -10,6 +10,7 @@ pull request waits with a reason that says it was not found.
 from __future__ import annotations
 
 import json
+import subprocess
 
 import pytest
 
@@ -52,7 +53,7 @@ def _fake_gh(pr_view: tuple[int, str, str]):
 
 def _loop_issue(monkeypatch, pr_view: tuple[int, str, str]) -> BoardIssue:
     monkeypatch.setattr(cli, "_gh", lambda: "gh")
-    monkeypatch.setattr(cli.subprocess, "run", _fake_gh(pr_view))
+    monkeypatch.setattr(subprocess, "run", _fake_gh(pr_view))
     issues = vars(cli)["_fetch_open_issues"]("owner/repo")
     return next(item for item in issues if item.external_id == "7")
 
