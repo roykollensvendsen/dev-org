@@ -604,3 +604,48 @@ def test_the_pr_of_issue_4228_given_a_green_head_is_never_drafted_so_never_a_sta
     broken = stall_watch.broken_rules([snapshot], now=named_at)
     rule = stalled["payload"]["rule"]
     assert [b for b in broken if b.rule == rule] == []
+
+
+#: The trace record of 25 Dec, its reason cut to the part about PR #4232: a ready draft
+#: that the merge pass leaves for its own un-draft/merge flow and never releases (GIT-R20).
+STALLED_4232_READY = """{"event_type": "flow.stalled", "task_id": "", "source": "dev-org-merge",
+"occurred_at": "2026-12-25T17:07:46.667894+00:00", "payload": {"rule": "green-draft-unchanged",
+"subject": "PR #4232", "age_seconds": 0, "reason": "PR #4350 is armed and waits for its checks;
+ no mergeable PR; passed over #4232 (a ready draft waits for its own un-draft/merge flow
+ and is never released)"}}""".replace("\n", "")
+
+
+def test_the_ready_draft_left_for_its_own_un_draft_flow_is_not_a_stall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Replay 25 Dec: PR #4232, a ready draft, is left for its own un-draft/merge flow, never named."""
+    stalled = json.loads(STALLED_4232_READY)
+    now = datetime.fromisoformat(stalled["occurred_at"])
+    draft = stalled["payload"]["subject"].removeprefix("PR #")
+    snapshot = {
+        "number": draft,
+        "branch": "devorg/4228-lesson-attempts-run-out-of",
+        "draft": True,
+        "checks": "success",
+        "committed_at": "2026-12-25T16:35:00Z",
+    }
+    # Without the ready-draft relief the replayed facts break the rule, as the watch saw them.
+    assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts([snapshot], now)
+
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
+    records: list[tuple[str, dict[str, object]]] = []
+    gateway = _ReleasingGateway()
+    service = MergeService(
+        gateway=gateway,  # type: ignore[arg-type]
+        state=MergeState(enabled=True, shadow_rounds=0),
+        now=lambda: now,
+        delivery_running=lambda _issue: False,
+    )
+    live = stall_watch.LiveFacts(lanes=[], now=now, delivery_running=lambda _issue: False)
+    reason = stall_watch.watched_pass(
+        [snapshot], gateway, service.run_once, lambda event, facts: records.append((event, facts)), live
+    )
+    assert "un-draft/merge flow" in reason  # the pass leaves it, as in the trace
+    assert gateway.released == []  # a ready draft is never released
+    assert [facts for event, facts in records if event == "flow.stalled"] == []
