@@ -21,7 +21,7 @@ from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as core_quality
 from dev_org.follow import module_work
 from dev_org.tui import quality_head, screens
-from dev_org.tui.quality import hotspots
+from dev_org.tui.quality import effect, hotspots
 from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import Explain, QualityTab
@@ -536,3 +536,57 @@ def test_each_hotspot_shows_who_works_on_its_module_once_the_board_answers(monke
     assert [cell.plain for cell in before] == ["?"] * len(names)  # unknown, which is not "nobody"
     assert [cell.plain for cell in after] == ["▶#5 ▶#4 +1", "PR #60 #7", "#8", "✓#9", "\N{EN DASH}"]
     assert [str(cell.spans[0].style) for cell in after[:4]] == ["bold yellow", "cyan", "white", "green"]
+
+
+def _effect_week(modules: float | None, red: float | None, attempts: float | None, n: int) -> dict[str, Any]:
+    def one(value: float | None) -> dict[str, Any]:
+        return {"value": value, "deliveries": n if value is not None else 0}
+
+    return {
+        "modules_per_merged_delivery": one(modules),
+        "first_ci_red_share": one(red),
+        "attempts_per_merged_issue": one(attempts),
+    }
+
+
+def _effect_doc() -> dict[str, Any]:
+    doc = _doc()
+    doc["delivery_effect"] = {
+        "last_7_days": _effect_week(2, 0.25, 1.5, 4),
+        "7_days_before": _effect_week(3, 0.1, 1.5, 6),
+    }
+    return doc
+
+
+def test_the_summary_shows_what_decoupling_did_for_deliveries_in_both_weeks() -> None:
+    def check(tab: QualityTab, _table: QualityTable) -> None:
+        shown = tab.query_one("#quality_effect")
+        assert shown.display
+        lines = str(shown.render()).splitlines()
+        assert "last 7 days" in lines[0]
+        assert "7 days before" in lines[0]
+        assert "2 from 4" in lines[1]
+        assert "3 from 6" in lines[1]
+        assert "↓ better" in lines[1]
+        assert "25% from 4" in lines[2]
+        assert "10% from 6" in lines[2]
+        assert "↑ worse" in lines[2]
+        assert "1.5 from 4" in lines[3]
+        assert "= same" in lines[3]
+        tab.action_view(1)  # another view hides the lines
+        assert not shown.display
+
+    _shown(_effect_doc(), (140, 40), check)
+
+
+def test_a_week_without_deliveries_shows_a_dash_and_never_zero() -> None:
+    doc = {"delivery_effect": {"last_7_days": None, "7_days_before": _effect_week(None, None, None, 0)}}
+    lines = str(effect.lines(doc)).splitlines()[1:]
+    assert len(lines) == len(effect.MEASURES)
+    for line in lines:
+        cells = line.split()
+        assert cells.count(effect.NONE) == 2
+        assert "0" not in cells
+        assert "better" not in line
+        assert "worse" not in line
+    assert effect.lines({}) is None  # a document without the block draws no lines
