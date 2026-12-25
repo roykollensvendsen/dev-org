@@ -16,9 +16,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import cli_view, service
+from dev_org import board_wiring, cli_view, settings
 from dev_org.core import status_door
-from dev_org.follow.trace import TraceRecords
+from dev_org.follow.trace import TraceRecords, load_trace
+from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -65,7 +66,7 @@ def _now() -> datetime:
 
 def _board(repo: str) -> list[BoardIssue]:
     """Every open issue, as the selector sees it."""
-    return status_door.open_issues(service.status_board(), repo)
+    return status_door.open_issues(board_wiring.fetch_open_issues, repo)
 
 
 def _trace_rows() -> list[dict[str, object]]:
@@ -77,13 +78,13 @@ def _trace_rows() -> list[dict[str, object]]:
     the engine's own last reported progress. An unreadable or absent trace
     yields no rows, never a fabricated answer.
     """
-    trace = service.CONFIG_DIR / "follow.jsonl"
-    return _work_rows(service.InMemoryStore(), trace, now=datetime.now(UTC))
+    trace = settings.CONFIG_DIR / "follow.jsonl"
+    return _work_rows(InMemoryStore(), trace, now=datetime.now(UTC))
 
 
 def _work_rows(records: HealthRecords, trace: Path, *, now: datetime) -> list[dict[str, object]]:
     """The work view's rows over ``trace``, loaded into ``records``, which offer only these operations."""
-    service.load_trace(trace, records)
+    load_trace(trace, records)
     return status_door.WorkView(store=records, now=now).snapshot()
 
 
@@ -148,7 +149,7 @@ def _blocked() -> str | None:
     existence, never its contents, to put the same broken state in red on
     line 1 that the watch and the morning report already show.
     """
-    blocked = service.CONFIG_DIR / "BLOCKED.md"
+    blocked = settings.CONFIG_DIR / "BLOCKED.md"
     return str(blocked) if blocked.exists() else None
 
 
@@ -156,7 +157,7 @@ def _blocked() -> str | None:
 #: per line into ``night-watch-heartbeat`` after every merge pass, the twin of
 #: ``loop-code-state``). Health and the tilsyn read the same file, so "when did
 #: the watch's merge pass last run?" is one command or one file (issue #580 AC3).
-MERGE_PASS_HEARTBEAT = service.CONFIG_DIR / "night-watch-heartbeat"
+MERGE_PASS_HEARTBEAT = settings.CONFIG_DIR / "night-watch-heartbeat"
 
 
 # --------------------------------------------------------------------------
