@@ -80,10 +80,14 @@ def save(file: Path, memory: Mapping[str, object]) -> None:
 
 
 def open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
-    """The open stalls for ``dev-org needs``: rule, subject and age in minutes."""
+    """The open stalls for ``dev-org needs``: rule, subject and age in minutes.
+
+    A stall the merge pass has relieved is left out: dev-org acted on it, so it
+    no longer waits on the owner (issue #4384).
+    """
     stalls: list[dict[str, object]] = []
     for entry in load(path(state_path)).values():
-        if entry.get("stalled"):
+        if entry.get("stalled") and not entry.get("relieved"):
             since = datetime.fromisoformat(str(entry["since"]))
             minutes = int((now - since).total_seconds() // 60)
             stalls.append({"rule": entry["rule"], "subject": entry["subject"], "age_minutes": minutes})
