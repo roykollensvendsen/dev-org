@@ -8,10 +8,36 @@ one delivery became two work-view rows. The sink must build the same id.
 from __future__ import annotations
 
 import json
+from typing import get_protocol_members
 
 from dev_org import cli, settings
 from dev_org.loop_wiring.merge_pass import loop_event_sink as _loop_event_sink
 from dev_org.service import read_trace_records
+from dev_org.sinks import records as sink_records
+from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+
+
+def _only_record_contracts(kept: InMemoryStore) -> object:
+    """A stand-in over ``kept`` offering the issue, attempt and event stores, nothing else."""
+    contracts = (TaskStore, AttemptStore, EventStore)
+    names = {name for contract in contracts for name in get_protocol_members(contract)}
+    operations = {name: staticmethod(getattr(kept, name)) for name in names}
+    return type("OnlyRecordContracts", (), operations)()
+
+
+def test_the_durable_sink_needs_only_the_issue_attempt_and_event_stores() -> None:
+    """The durable sink saves the issue, the attempt and the event through the small contracts alone."""
+    kept = InMemoryStore()
+    sink = sink_records.event_store_sink(_only_record_contracts(kept))  # type: ignore[arg-type]
+
+    sink({"event_type": "task.started", "task_id": "t-GH-7", "attempt_id": "a-1", "title": "Seven"})
+
+    assert kept.get_task("t-GH-7").title == "Seven"  # type: ignore[union-attr]
+    assert kept.get_attempt("a-1").task_id == "t-GH-7"  # type: ignore[union-attr]
+    assert [event.event_type for event in kept.events_for_attempt("a-1")] == ["task.started"]
+    assert get_protocol_members(sink_records.EventRecordStore) == {
+        name for contract in (TaskStore, AttemptStore, EventStore) for name in get_protocol_members(contract)
+    }
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
