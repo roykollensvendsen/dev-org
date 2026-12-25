@@ -131,7 +131,7 @@ def test_the_third_failure_writes_one_stopped_note_and_asks_for_a_person(rig: _R
     assert note.rstrip().splitlines()[-1] == "<!-- devorg:stopped -->"
     assert "while the engine was working" in " ".join(note.split())
     assert "secret" not in note
-    assert rig.board.labels() == ["needs:human"]
+    assert rig.board.labels() == ["stopped"]
     assert rig.event_types()[-2:] == ["delivery.ended", "delivery.stopped_noted"]
 
     rig.crash()
@@ -145,7 +145,8 @@ def test_a_third_failed_draft_that_was_closed_gets_the_note(rig: _Rig) -> None:
 
     assert rig.board.prs == {}
     assert len(rig.board.notes()) == 1
-    assert rig.board.labels().count("needs:human") == 1
+    assert rig.board.labels().count("stopped") == 1
+    assert "needs:human" not in rig.board.labels()
 
 
 def test_a_first_or_second_failure_writes_no_note(rig: _Rig) -> None:
@@ -214,3 +215,12 @@ def test_the_guide_says_the_delivery_writes_the_note() -> None:
     guide = " ".join(GUIDE.read_text(encoding="utf-8").split())
     assert "does not write the `stopped` note" not in guide
     assert "The delivery writes the `stopped` note itself" in guide
+
+
+def test_the_attempts_failed_path_never_asks_the_owner(rig: _Rig) -> None:
+    """Issue #4109 AC2: a stop after failed attempts is dev-org's work, so it never adds ``needs:human``."""
+    for _ in range(3):
+        rig.crash()
+    assert len(rig.board.notes()) == 1
+    assert "needs:human" not in rig.board.labels()
+    assert "stopped" in rig.board.labels()
