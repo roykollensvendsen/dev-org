@@ -18,11 +18,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from dev_org.state import backlog_history
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
     from dev_org.state.models import (
         Attempt,
+        BacklogChange,
+        BacklogTask,
         CiWaitCondition,
         ClientSession,
         Event,
@@ -226,6 +231,31 @@ class GraphStore(Protocol):
 
 
 @runtime_checkable
+class BacklogStore(Protocol):
+    """Where dev-org's own backlog is kept: whole tasks and every change to them.
+
+    Kept apart from :class:`Store`, as the graph is, so the store doubles need
+    not grow (issue #4286). A change row is only ever added, never changed.
+    """
+
+    def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
+        """Save a task and add a row for what changed; None when nothing did."""
+        ...
+
+    def get_backlog_task(self, task_id: str) -> BacklogTask | None:
+        """The task with that ID as it stands now, or None."""
+        ...
+
+    def all_backlog_tasks(self) -> list[BacklogTask]:
+        """Every task in the backlog, ordered by ID."""
+        ...
+
+    def backlog_changes(self) -> list[BacklogChange]:
+        """Every kept change, in the order it was added."""
+        ...
+
+
+@runtime_checkable
 class JournalStore(Protocol):
     """Where the operations journal is kept (issue #291).
 
@@ -269,6 +299,30 @@ class InMemoryStore:
     events: list[Event] = field(default_factory=list)
     dependency_edges: dict[int, tuple[int, ...]] = field(default_factory=dict)
     operations: dict[str, dict[str, object]] = field(default_factory=dict)
+    backlog_tasks: dict[str, BacklogTask] = field(default_factory=dict)
+    backlog_change_rows: tuple[BacklogChange, ...] = ()
+
+    def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
+        """Save a task and add a row for what changed; the caller gets a copy (issue #4286)."""
+        change = backlog_history.change_for(self.backlog_tasks.get(task.id), task, by=by, at=at)
+        if change is None:
+            return None
+        self.backlog_tasks[task.id] = task.model_copy(deep=True)
+        self.backlog_change_rows = (*self.backlog_change_rows, change)
+        return change.model_copy(deep=True)
+
+    def get_backlog_task(self, task_id: str) -> BacklogTask | None:
+        """The task as it stands now (a copy), or None."""
+        found = self.backlog_tasks.get(task_id)
+        return found.model_copy(deep=True) if found is not None else None
+
+    def all_backlog_tasks(self) -> list[BacklogTask]:
+        """Every task in the backlog, ordered by ID (copies)."""
+        return [self.backlog_tasks[key].model_copy(deep=True) for key in sorted(self.backlog_tasks)]
+
+    def backlog_changes(self) -> list[BacklogChange]:
+        """Every kept change, in the order it was added (copies)."""
+        return [change.model_copy(deep=True) for change in self.backlog_change_rows]
 
     def save_operation(self, operation: dict[str, object]) -> None:
         """Record an operation under its key, as the PostgreSQL journal does."""

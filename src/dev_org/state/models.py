@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 UTCNOW = lambda: datetime.now(UTC)  # noqa: E731 - a callable default
 
@@ -213,3 +213,37 @@ class ClientSession(DomainModel):
     revoked: bool = False
     created_at: datetime = Field(default_factory=UTCNOW)
     revoked_at: datetime | None = None
+
+
+class BacklogTask(DomainModel):
+    """A whole task in dev-org's own backlog (ADR-DEV-046, issue #4286).
+
+    It carries everything the task says, so no tracker is needed to read it.
+    ``tracker_numbers`` holds its one number in each tracker, keyed by the
+    tracker's name, such as ``{"github": 4286}``.
+    """
+
+    title: str
+    text: str = ""
+    priority: Literal["P0", "P1", "P2"] = "P2"
+    status: str = "open"
+    labels: list[str] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+    author: str
+    tracker_numbers: dict[str, int] = Field(default_factory=dict)
+
+
+class BacklogChange(BaseModel):
+    """One kept change to a backlog task: what changed, when, and who did it.
+
+    ``changed`` maps each changed field to its new value; the first change
+    of a task holds every field. A change is only ever added, never edited:
+    the model is frozen, so a kept row refuses a new value in any store.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    task_id: str = Field(min_length=1)
+    changed_at: datetime
+    changed_by: str = Field(min_length=1)
+    changed: dict[str, Any]

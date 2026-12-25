@@ -345,7 +345,7 @@ def test_migrate_brings_version_n_to_n_plus_one(store: PostgresStore) -> None:
         row = cur.fetchone()
     assert row is not None
     assert row[0] is not None
-    assert pg_migrations.migrate(store.conn) == []  # nothing left to apply
+    assert pg_migrations.migrate(store.conn, target=2) == []  # nothing left to apply up to 2
 
 
 # -- where the store's files live (issue #3880) ---------------------------
