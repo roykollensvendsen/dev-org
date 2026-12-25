@@ -4,9 +4,8 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder grades every module, layer and the whole system for code quality, keeps the history
-of those grades, and turns the worst finding into a cleanup issue. Its numbers decide whether a
-change is refused and which cleanup comes next, so the measure, the history and the grooming all live here.
+This folder grades every module, layer and the whole system for code quality, keeps the history of those grades,
+and turns the worst finding into a cleanup issue. Its numbers decide whether a change is refused and which cleanup comes next, so the measure, the history and the grooming all live here.
 
 ## What is here
 
@@ -24,6 +23,7 @@ change is refused and which cleanup comes next, so the measure, the history and 
 - `diagram.py`: draws the layers, their packages and the imports between them, rule breaks apart, as a Mermaid page.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
+- `edges.py`: the import edges whose removal alone lowers the propagation cost most, with the names that cross them.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `delivery_effect.py`: for the whole system, modules touched, first CI red and attempts per merged delivery, this week and last.
