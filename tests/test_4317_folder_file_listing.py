@@ -8,10 +8,13 @@ change; the other folders' guides follow later and are out of scope.
 
 from __future__ import annotations
 
-import pathlib
+from typing import TYPE_CHECKING
 
 from dev_org import cli
 from dev_org.core import folder_files, maintainers
+
+if TYPE_CHECKING:
+    import pathlib
 
 ROOT = maintainers.default_root()
 FOLDER = ROOT / "src" / "dev_org" / "loop_wiring"
