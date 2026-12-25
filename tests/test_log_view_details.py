@@ -99,3 +99,16 @@ def test_no_detail_printer_is_over_ten() -> None:
     functions = _functions()
     over = {name: complexity(functions[name]) for name in PRINTERS if complexity(functions[name]) > 10}
     assert over == {}
+
+
+def _argument_count(function: ast.FunctionDef) -> int:
+    arguments = function.args
+    return len(arguments.posonlyargs) + len(arguments.args) + len(arguments.kwonlyargs)
+
+
+def test_the_three_renderers_take_at_most_five_arguments_without_a_noqa() -> None:
+    """The page, its opening lines and one event's lines each take an input object (issue #4128)."""
+    functions = _functions()
+    counts = {name: _argument_count(functions[name]) for name in ("render", "_opening_lines", "event_lines")}
+    assert max(counts.values()) <= 5, counts
+    assert "PLR0913" not in SOURCE.read_text(encoding="utf-8")
