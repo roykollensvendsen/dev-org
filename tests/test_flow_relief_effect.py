@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.commands.flow_lessons import idle_lesson_sink
-from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.flow.relief_effect import ReliefEffect, relief_marker
+from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
+from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 ROUND = timedelta(minutes=15)
@@ -117,7 +117,7 @@ def test_the_work_sink_records_the_ineffective_relief_and_its_lesson() -> None:
     board = _Board()
     events: list[tuple[str, dict[str, object]]] = []
     times = iter([T0, T0, T0 + ROUND])
-    sink = idle_lesson_sink(
+    sink = unexplained_idle_sink(
         lambda kind, payload: events.append((kind, payload)), lambda: board, lambda: next(times)
     )
     sink("flow.idle", _idle())

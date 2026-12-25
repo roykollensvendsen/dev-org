@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.commands.flow_lessons import idle_lesson_sink
 from dev_org.core.stall.idle import IdleWatch
+from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
 REASON = "waits on #7"
@@ -42,7 +42,9 @@ def _loop(board: _Board, minutes: list[float], *, relief_at: float | None = None
     """Run the loop's sink over passes at the given minutes; return the event kinds it passed on."""
     seen: list[str] = []
     now = [T0]
-    sink = idle_lesson_sink(lambda kind, _payload: seen.append(kind), lambda: board, clock=lambda: now[0])
+    sink = unexplained_idle_sink(
+        lambda kind, _payload: seen.append(kind), lambda: board, clock=lambda: now[0]
+    )
     watch = IdleWatch()
     for minute in minutes:
         now[0] = T0 + timedelta(minutes=minute)

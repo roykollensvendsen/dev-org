@@ -12,10 +12,9 @@ from __future__ import annotations
 
 from dev_org.core.flow import FlowView, hourly, merge_side, pace, rate
 from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose, issue_durations
-from dev_org.core.flow.idle_lesson import IdleLesson
 from dev_org.core.flow.rate import DROPPED
 from dev_org.core.flow.ready_blocker_relief import LabelBoard, ReadyMarks
-from dev_org.core.flow.response import FlowResponse, LessonBoard
+from dev_org.core.flow.response import FlowResponse
 
 __all__ = [
     "DEFAULT_BUDGET_S",
@@ -23,9 +22,7 @@ __all__ = [
     "Diagnosis",
     "FlowResponse",
     "FlowView",
-    "IdleLesson",
     "LabelBoard",
-    "LessonBoard",
     "ReadyMarks",
     "Transcripts",
     "diagnose",

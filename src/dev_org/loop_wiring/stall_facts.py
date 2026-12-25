@@ -17,6 +17,10 @@ The watch also names an attempt still recorded as running after its issue was
 closed. The attempts are read from the loop's own trace, and each one's issue
 state from the board. When either cannot be read the answer is None, never an
 empty list, so the watch does not take a failed read for work that has ended.
+
+The unexplained-idle lesson also builds here: the event sink that carries one
+``prio:1`` lesson per idle spell no flow rule explains (epic #3611), on the
+board contract the core's ``UnexplainedIdle`` reads.
 """
 
 from __future__ import annotations
@@ -31,16 +35,24 @@ from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from typing import TYPE_CHECKING, Protocol
 
+from dev_org.core.flow.unexplained_idle import UnexplainedIdle
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
+from dev_org.core.stall.lesson import FAILURES as LESSON_FAILURES
+from dev_org.core.stall.lesson import record_safely
 from dev_org.follow.trace import _DELIVERY_ENDS
+from dev_org.loop_wiring.flow_lesson import RULE as IDLE_RULE
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
+    from dev_org.core.flow.response import LessonBoard
     from dev_org.gateway.github import GitHubAdapter
 
 _LOG = logging.getLogger(__name__)
+
+#: The events the unexplained-idle lesson reads; any other event only moves its clock on.
+_IDLE_EVENTS = frozenset({"flow.idle", "flow.relieved", "flow.idle_ended", "loop.picked"})
 
 #: The conclusions of a check that has finished; any other word means it still runs.
 _FINISHED = frozenset(
@@ -138,6 +150,45 @@ def _check_facts(status: Mapping[str, object], conclusions: Mapping[str, str]) -
         return {"checks": "FAILURE", "check_runs": runs}
     # Green counts as able to merge, so it is not said while the conflict is unknown.
     return {"checks": "SUCCESS"} if _known(status) else {}
+
+
+def unexplained_idle_sink(
+    emit: Callable[[str, dict[str, object]], None],
+    board: Callable[[], LessonBoard],
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> Callable[[str, dict[str, object]], None]:
+    """The event sink, plus one lesson issue for each idle spell no rule explains (epic #3611).
+
+    The board is built at the first spell, so a loop that never idles never
+    reads the GitHub App key. Each lesson records ``flow.lesson_filed`` or
+    ``flow.lesson_commented``; a failed one records one ``flow.lesson_failed``
+    and never stops the loop (issue #3989). The core decides what is due; the
+    caller chooses the board adapter (ADR-DEV-012).
+    """
+    watch: list[UnexplainedIdle] = []
+
+    def sink(kind: str, payload: dict[str, object]) -> None:
+        emit(kind, payload)
+        if not watch and kind != "flow.idle":
+            return
+        try:
+            if not watch:
+                watch.append(UnexplainedIdle(board=board()))
+            number = watch[0].on_event(kind if kind in _IDLE_EVENTS else "", payload, clock())
+        except LESSON_FAILURES as error:
+            facts = {"rule": IDLE_RULE, "subject": payload.get("blocker"), "error": str(error)[:300]}
+            record_safely(emit, "flow.lesson_failed", facts)
+            return
+        for record_kind, record in watch[0].records:
+            record_safely(emit, record_kind, record)
+        watch[0].records.clear()
+        if number is not None:
+            done = watch[0].last
+            rule = done.get("rule", IDLE_RULE)
+            facts = {"rule": rule, "subject": done["subject"], "issue": f"issue #{number}"}
+            record_safely(emit, f"flow.lesson_{done['action']}", facts)
+
+    return sink
 
 
 #: How far back an attempt may have started. The trace keeps attempts from
@@ -270,4 +321,12 @@ def _issue_state(board: IssueReader, issue: int) -> str:
     return state
 
 
-__all__ = ["WINDOW", "Attempt", "IssueReader", "RunningAttempts", "running_lanes", "with_stall_facts"]
+__all__ = [
+    "WINDOW",
+    "Attempt",
+    "IssueReader",
+    "RunningAttempts",
+    "running_lanes",
+    "unexplained_idle_sink",
+    "with_stall_facts",
+]

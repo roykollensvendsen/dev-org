@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.commands.flow_lessons import idle_lesson_sink
 from dev_org.core.flow.owner_blocker import owner_blocker
 from dev_org.core.flow.unexplained import OWNER_RULE, RELIEF_RULE, explaining_rule, skip_reasons
 from dev_org.core.stall.idle import IdleWatch
+from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
 UNEXPLAINED = "waits on #7"
@@ -49,7 +49,7 @@ class _Replay:
     def __init__(self, board: _Board) -> None:
         self.now = T0
         self.seen: list[str] = []
-        self.sink = idle_lesson_sink(
+        self.sink = unexplained_idle_sink(
             lambda kind, _p: self.seen.append(kind), lambda: board, clock=lambda: self.now
         )
         self.watch = IdleWatch(top_blocker=_top, owner_blocker=owner_blocker)

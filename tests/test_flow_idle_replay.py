@@ -30,7 +30,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.flow.idle_lesson import GRACE, IdleLesson
+from dev_org.core.flow.unexplained_idle import GRACE
+from dev_org.core.flow.unexplained_idle import UnexplainedIdle as IdleLesson
 from dev_org.core.stall.idle import IdleWatch
 from dev_org.core.stall.idle_relief import RULES
 
