@@ -369,6 +369,10 @@ def _loop_events(args: argparse.Namespace) -> tuple[Sink, repeat_wiring.LoopGuar
             engine_facts.ClaudeCodeDiagnosis(checkout=default_workspace(), on_event=journal),
             # A filed issue the loop would never pick is journaled with the reasons (issue #2133).
             readiness=lambda number: ready_check.issue_reasons(args.repo, number),
+            # An issue already being delivered gets the cause as a comment, never a second PR (issue #4237).
+            delivering=diagnosis_wiring.delivery_holder(
+                lambda: merge_gateway.board_adapter(args.repo), forms.claims_dir()
+            ),
         ),
         service.CONFIG_DIR / "follow.jsonl",
     )
