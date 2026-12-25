@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli
 from dev_org.backlog import lookup
 from dev_org.core import spec_touches
 
@@ -195,17 +195,19 @@ def test_spec_check_with_no_requirement_exits_2(capsys: pytest.CaptureFixture[st
 def test_criterion_1_names_each_covering_epic_and_open_issue(
     board: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _write_trace(service.CONFIG_DIR, [{"event_type": "loop.picked", "task_id": "t-GH-13"}])
+    _write_trace(board / "config", [{"event_type": "loop.picked", "task_id": "t-GH-13"}])
     assert cli.main(["spec-check", "--touches", "R3"]) == 0
     out = capsys.readouterr().out
-    assert "  epics:" in out and "#10 A borrower takes and returns a tool" in out
-    assert "  issues:" in out and "#12 (not begun) Mark one tool as taken" in out
+    assert "  epics:" in out
+    assert "#10 A borrower takes and returns a tool" in out
+    assert "  issues:" in out
+    assert "#12 (not begun) Mark one tool as taken" in out
 
 
 def test_criterion_2_each_issue_names_how_far_it_stands(
     board: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _write_trace(service.CONFIG_DIR, [{"event_type": "loop.picked", "task_id": "t-GH-13"}])
+    _write_trace(board / "config", [{"event_type": "loop.picked", "task_id": "t-GH-13"}])
     assert cli.main(["spec-check", "--touches", "R3", "--touches", "R4"]) == 0
     out = capsys.readouterr().out
     assert "#12 (not begun)" in out
