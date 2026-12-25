@@ -299,6 +299,12 @@ def test_no_follow_module_names_the_whole_store() -> None:
     assert _store_names(ast.parse("from dev_org.state import store\nstore.Store()\n")) == 1
 
 
+def test_the_follow_command_names_no_whole_store() -> None:
+    """The command that builds the follow view passes no whole ``Store`` either (issue #4256)."""
+    command = Path(follow_watch.__file__).parent.parent / "commands" / "follow.py"
+    assert _store_names(ast.parse(command.read_text())) == 0
+
+
 def _store_names(tree: ast.Module) -> int:
     """How often the tree names ``Store``: an imported alias, a bare name or an attribute."""
     return sum(1 for node in ast.walk(tree) if _says_store(node))
