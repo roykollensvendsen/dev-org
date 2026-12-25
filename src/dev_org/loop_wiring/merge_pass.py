@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import pathlib
 import shutil
+import sqlite3
 import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -294,6 +295,11 @@ def merge_event_sink() -> Callable[[str, dict[str, object]], None]:
     return sink
 
 
+#: What a backlog store raises when it cannot keep a task: a lost disk or file
+#: (OSError), a database error, a refused record (ValueError) or a closed store.
+_STORE_FAILURES = (OSError, RuntimeError, ValueError, sqlite3.Error)
+
+
 def loop_backlog_fill(
     store: BacklogStore | None, on_event: Callable[[str, dict[str, object]], None]
 ) -> Callable[[Sequence[BoardIssue]], None]:
@@ -323,7 +329,7 @@ def loop_backlog_fill(
             return
         try:
             fill_backlog(store, stored, at=datetime.now(UTC))
-        except Exception as error:  # noqa: BLE001 - a fill failure never stops the loop
+        except _STORE_FAILURES as error:
             on_event("backlog.fill_failed", {"error": str(error)})
 
     return _keep
