@@ -286,6 +286,25 @@ $ dev-org issue-check --file example/issue-body.md
 dev-org issue-check: issue-body.md follows the grammar
 ```
 
+`dev-org issue-size` measures which traits of an issue made its deliveries
+end unfinished (issue #4441). It reads the trace and the pull requests of the
+last 14 days and prints, for each trait, the unfinished share, the median
+minutes and how many issues each figure rests on, with and without the trait.
+The issue check uses the same history to estimate a new issue's minutes and
+warn when it looks too big. A file-based board keeps no pull requests, so the
+example has no history to measure:
+
+```console
+$ dev-org issue-size --repo local:example/show-board
+dev-org issue-size: 0 deliveries in the last 14 days
+  more than 4 expected files: with 0% unfinished, 0 min, 0 issues; without 0% unfinished, 0 min, 0 issues
+  3 or more criteria: with 0% unfinished, 0 min, 0 issues; without 0% unfinished, 0 min, 0 issues
+  more than one module touched: with 0% unfinished, 0 min, 0 issues; without 0% unfinished, 0 min, 0 issues
+  a change reaching over 20 modules: with 0% unfinished, 0 min, 0 issues; without 0% unfinished, 0 min, 0 issues
+  a contract changed: with 0% unfinished, 0 min, 0 issues; without 0% unfinished, 0 min, 0 issues
+  a hotspot file named: with 0% unfinished, 0 min, 0 issues; without 0% unfinished, 0 min, 0 issues
+```
+
 `dev-org show <n>` shows one issue as the board holds it: its type,
 labels, priority, epic, milestone, closed state, form, board card, the
 newest split proposal and, on an epic, its children and progress.
