@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     import argparse
 
     from dev_org.core.adapter_contracts.language import LanguageAdapter
+    from dev_org.core.quality_door import EdgeGain
 
 #: The history file's name in the state folder: one JSON line per main commit.
 HISTORY_FILE = quality.HISTORY_FILE
@@ -436,11 +437,15 @@ def _print_edges(count: str) -> None:
             why="it prints that many import edges, the costliest first",
             next_step="run dev-org quality --edges 10",
         )
-    checkout = Path.cwd()
+    for edge in ranked_edges(Path.cwd(), int(count)):
+        cli_shell.result(edge.line())
+
+
+def ranked_edges(checkout: Path, count: int) -> list[EdgeGain]:
+    """The ``count`` import edges of ``checkout`` whose removal alone lowers propagation cost most."""
     adapter = quality_reading.adapter_for(checkout)
     root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
-    for edge in quality.costliest_edges(root, int(count), adapter=adapter, profile=profile):
-        cli_shell.result(edge.line())
+    return quality.costliest_edges(root, count, adapter=adapter, profile=profile)
 
 
 def print_lines(doc: dict[str, Any]) -> None:

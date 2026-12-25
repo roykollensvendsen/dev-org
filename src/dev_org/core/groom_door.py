@@ -22,6 +22,7 @@ from dev_org.core.backlog_groom import (
     groomed_issue,
 )
 from dev_org.core.board import BoardIssue
+from dev_org.core.coupling_drafts import CouplingDrafter, DraftLedger
 from dev_org.core.flow_door import LabelBoard, ReadyMarks
 from dev_org.core.groom_hold import FailedProposals
 from dev_org.core.guide_trim import file_guide_trims
@@ -33,6 +34,8 @@ __all__ = [
     "HUMAN_LABEL",
     "READY_LABEL",
     "BoardIssue",
+    "CouplingDrafter",
+    "DraftLedger",
     "FailedProposals",
     "GroomNeed",
     "LabelBoard",

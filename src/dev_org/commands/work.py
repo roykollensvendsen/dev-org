@@ -42,6 +42,7 @@ from dev_org.commands import (
 )
 from dev_org.commands.already_on_main import already_on_main
 from dev_org.commands.groom_apply import holder, standing_applier
+from dev_org.commands.quality import ranked_edges
 from dev_org.core.delivery_door import (
     DeliveryError,
     GraphKeeper,
@@ -58,7 +59,13 @@ from dev_org.core.delivery_door import (
     sweep_old_trace_copies,
 )
 from dev_org.core.flow_door import rate as flow_rate
-from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
+from dev_org.core.groom_door import (
+    CouplingDrafter,
+    DraftLedger,
+    FailedProposals,
+    close_repeats,
+    file_guide_trims,
+)
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -622,6 +629,12 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A newer issue that repeats an older one under its epic is closed (issue #4083).
     propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
+    # Lanes short of work get a cleanup issue from the costliest import edge (issue #4205).
+    ledger = DraftLedger(
+        forms.state_dir() / "coupling-drafts.json", lambda: datetime.now().astimezone().date()
+    )
+    drafter = CouplingDrafter(lambda: ranked_edges(Path.cwd(), 10), lambda: _groom_board(repo), ledger)
+    propose.coupling = drafter  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     # A stopped issue goes back to the groomer, not to the owner (issue #4109).

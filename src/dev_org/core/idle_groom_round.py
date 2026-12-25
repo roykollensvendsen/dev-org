@@ -73,6 +73,7 @@ def groom_free_lanes(
     The first lane journals why it did not groom, as before; each further
     lane takes the next need the round has not served yet.
     """
+    _draft_coupling(candidates, propose, emit, lanes)
     first = groom_after_empty_look(candidates, propose, emit, lane_free=True)
     served = [] if first is None else [first]
     while propose is not None and served and len(served) < lanes:
@@ -96,6 +97,22 @@ def _file_trims(candidates: Sequence[BoardIssue], propose: Propose | None, emit:
         trim(candidates, emit)
     except (RuntimeError, OSError, ValueError) as error:  # a failed filing must not stop the loop
         emit("backlog.trim_failed", {"error": str(error)})
+
+
+def _draft_coupling(
+    candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit, lanes: int
+) -> None:
+    """Draft a cleanup issue from the costliest import edge when lanes lack work (issue #4205).
+
+    The step's ``coupling`` callable drafts it; a failing one is journaled and the round goes on.
+    """
+    coupling: Callable[[Sequence[BoardIssue], int, Emit], object] | None = getattr(propose, "coupling", None)
+    if coupling is None:
+        return
+    try:
+        coupling(candidates, lanes, emit)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed draft must not stop the loop
+        emit("backlog.coupling_failed", {"error": str(error)})
 
 
 def _close_repeats(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:

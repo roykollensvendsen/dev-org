@@ -24,6 +24,7 @@ from dev_org.core.quality import profile as _profile
 from dev_org.core.quality import project_store as _project_store
 from dev_org.core.quality import stability as _stability
 from dev_org.core.quality import sublevels as _sublevels
+from dev_org.core.quality.edges import EdgeGain
 from dev_org.core.quality.jobs import CHANGE_DAYS, JobInputs
 from dev_org.core.quality.profile import CLEAN, Profile
 
@@ -39,6 +40,7 @@ __all__ = [
     "DOCUMENTS_DIR",
     "HISTORY_FILE",
     "WHOLE_STORE",
+    "EdgeGain",
     "JobInputs",
     "Profile",
     "append_history",
@@ -265,6 +267,6 @@ def upward_imports_created(
 
 def costliest_edges(
     root: Path, count: int, *, adapter: LanguageAdapter, profile: Profile = CLEAN
-) -> list[_edges.EdgeGain]:
+) -> list[EdgeGain]:
     """The ``count`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
     return _edges.costliest(root, count, adapter=adapter, profile=profile)
