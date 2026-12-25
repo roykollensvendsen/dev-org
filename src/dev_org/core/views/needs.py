@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core.views.idle_need import described, owner_says
 from dev_org.core.views.issue_state import local_time
 from dev_org.core.views.needs_facts import _facts, _issue_records, _last_of, _payload_str
 from dev_org.core.views.text import clean_text
@@ -514,6 +515,15 @@ def _waits_on_owner(group: Mapping[str, object]) -> bool:
     return any(word in words for word in OWNER_WORDS)
 
 
+def _owner(payload: Mapping[str, object], group: Mapping[str, object]) -> bool:
+    """True when only the owner can lift the blocker: the spell's own ``owner_decision`` decides first."""
+    said = owner_says(payload)
+    if said is not None:
+        return said
+    # The flow watch names an owner-only blocker itself (issue #3990); older records by their words.
+    return bool(payload.get(OWNER_BLOCKER)) or _waits_on_owner(group)
+
+
 def _spell_start(record: Mapping[str, object]) -> object:
     """When the spell began: the record's time less the idle seconds it names."""
     idle_s = _payload(record).get("idle_s")
@@ -537,9 +547,9 @@ def _opened_spell(record: Mapping[str, object], spell: dict[str, object] | None)
     return {
         "blocker": blocker,
         "count": count,
-        # The flow watch names an owner-only blocker itself (issue #3990); older records by their words.
-        "owner": bool(payload.get(OWNER_BLOCKER)) or _waits_on_owner(group),
+        "owner": _owner(payload, group),
         "since": _spell_start(record),
+        "named": described(payload),
     }
 
 
@@ -597,4 +607,5 @@ def open_needs(
     if spell is None or not spell["owner"] or spell.get("acted"):
         return stalls, []
     age = _age_minutes(spell["since"], read_at)
-    return stalls, [{"blocker": spell["blocker"], "count": spell["count"], "age_minutes": age}]
+    named = spell["named"] if isinstance(spell["named"], dict) else {}
+    return stalls, [{"blocker": spell["blocker"], "count": spell["count"], "age_minutes": age, **named}]
