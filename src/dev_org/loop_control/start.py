@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org import board_wiring, delivery_work_wiring, settings, workspace_wiring
 from dev_org.core import loop_lock as _loop_lock
-from dev_org.core.delivery import live_engine_session_from_trace
 from dev_org.core.limits import LimitsError
+from dev_org.core.live_sessions import live_engine_session_from_trace
 from dev_org.gateway.board_dir import BOARD_DIR_ENV
 from dev_org.gateway.engine_script import SCRIPT_ENV
 from dev_org.gateway.github_dir import GITHUB_DIR_ENV

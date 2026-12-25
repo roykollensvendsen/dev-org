@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_delivery import FakeBoard, FakeEngine, FakeGateway, FakeGit
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, live_engine_session_from_trace
+from dev_org.core.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.live_sessions import live_engine_session_from_trace
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
