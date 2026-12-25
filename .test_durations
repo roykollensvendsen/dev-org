@@ -26,6 +26,7 @@
     "src/dev_org/tui/tests/test_real_view_walk.py::test_every_key_on_the_real_view_opens_without_a_crash[one-of-each]": 9.95,
     "src/dev_org/tui/tests/test_refresh_while_closing.py::test_refresh_with_no_screen_on_the_stack_does_nothing": 0.007709885016083717,
     "src/dev_org/tui/tests/test_shots_tabs.py::test_a_change_to_the_quality_rows_text_changes_the_quality_picture": 6.77683712169528,
+    "src/dev_org/tui/tests/test_shots_tabs.py::test_the_quality_picture_shows_what_decoupling_did_for_deliveries": 3.826096541713923,
     "src/dev_org/tui/tests/test_shots_tabs.py::test_the_quality_stats_and_upkeep_tabs_are_drawn_at_the_fixed_size_each_time": 6.573956895619631,
     "src/dev_org/tui/tests/test_stats_bottleneck.py::test_an_actionable_kind_is_named_before_a_larger_dependency_count": 0.0007410249672830105,
     "src/dev_org/tui/tests/test_stats_bottleneck.py::test_box_colours_the_figure_and_greys_the_span_before": 0.0234719212166965,
