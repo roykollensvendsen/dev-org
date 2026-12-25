@@ -17,10 +17,31 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import PARTIAL_LABEL
+from dev_org.core.labels import ACCEPTED_LABEL, PARTIAL_LABEL
 
 if TYPE_CHECKING:
     import collections.abc
+
+
+#: The logins dev-org's own GitHub App writes under: as a REST author, and
+#: as ``gh issue list --json author`` names it.
+DEVORG_LOGINS = frozenset({"dev-org-app[bot]", "app/dev-org-app", "dev-org-app"})
+
+#: The skip reason of an issue from outside that the owner has not accepted.
+INBOX_REASON = "waits in the inbox for the owner"
+
+
+def waits_in_inbox(author: str, labels: collections.abc.Iterable[str], *, owner: str) -> bool:
+    """Whether an issue from outside still waits for the owner's acceptance.
+
+    An issue written by neither the owner nor dev-org is not a task until
+    the owner accepts it, by adding ``accepted`` (epic #4283, issue #4453).
+    An unknown author ("") is the board's own copy or a local board, and
+    is trusted as before.
+    """
+    if not author or author == owner or author in DEVORG_LOGINS:
+        return False
+    return ACCEPTED_LABEL not in set(labels)
 
 
 #: GitHub's closing keywords followed by a bare ``#N`` in the same

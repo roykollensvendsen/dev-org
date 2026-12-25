@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from dev_org.core.board import BoardIssue, dependency_states
-from dev_org.core.board_holds import pr_claims
+from dev_org.core.board_holds import pr_claims, waits_in_inbox
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.labels import ensure as ensure_labels
 from dev_org.core.slice_parser import parse_issue
@@ -125,7 +125,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     # are invisible to the loop (HANDOVER §0.3, issue #254). The call runs as
     # the app, so a hub with no gh login reads the board too (issue #1335).
     command = [gh_path, "issue", "list", "-R", repo, "--state", "open", "--limit", "500"]
-    probe = run([*command, "--json", "number,title,labels,body"], repo=repo)
+    probe = run([*command, "--json", "number,title,labels,body,author"], repo=repo)
     if probe.returncode != 0:
         message = f"dev-org work: cannot read the board: {probe.stderr.strip()[-200:]}"
         raise DeliveryError(message)
@@ -136,6 +136,8 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     closed = closed_dependency_states(gh_path, repo, needed - open_numbers, run=run)
     held, ready = pr_claims(open_prs(gh_path, repo, run=run), branch_issue=branch_issue_number)
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
+    owner = repo.split("/", maxsplit=1)[0]
+    board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
     return [replace(issue, expert_lines=expert_lines(gh_path, repo, issue.body, run=run)) for issue in board]
 
 
@@ -158,6 +160,13 @@ def _board_issue(
         body=body,
         dependencies=dependency_states(body, open_numbers=open_numbers, closed=closed),
     )
+
+
+def _with_inbox(issue: BoardIssue, raw: dict[str, Any], *, owner: str) -> BoardIssue:
+    """The issue, marked as waiting in the inbox when a stranger wrote it (issue #4453)."""
+    author = raw.get("author")
+    login = str(author.get("login") or "") if isinstance(author, dict) else ""
+    return replace(issue, in_inbox=waits_in_inbox(login, issue.labels, owner=owner))
 
 
 def open_prs(gh_path: str, repo: str, *, run: GhRunner) -> list[dict[str, object]]:
