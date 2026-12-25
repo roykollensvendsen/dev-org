@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli_shell, settings
+from dev_org import cli_shell, service, settings
 from dev_org.cli import build_parser
 from dev_org.commands import flow as flow_command
 from dev_org.commands import flow_pace
@@ -174,6 +174,21 @@ def test_json_carries_the_same_figures(
     assert document["schema"] == "dev-org.flow.v1"
     assert document["pace"]["total"]["lead_time_median_seconds"] == 3600
     assert sum(hour["prs_merged"] for hour in document["pace"]["hours"]) == 1
+
+
+def test_the_pace_follows_the_settings_folder_not_the_services_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The service's copy of the folder no longer steers the view (issue #4084)."""
+    read, empty = tmp_path / "read", tmp_path / "empty"
+    read.mkdir()
+    empty.mkdir()
+    _live_trace(read)
+    monkeypatch.setattr(settings, "CONFIG_DIR", read)
+    monkeypatch.setattr(service, "CONFIG_DIR", empty)
+    assert flow_command.flow(build_parser().parse_args(["flow", "--pace", "--since", "4h"])) == 0
+    out = capsys.readouterr().out
+    assert "over 4.0 h: 1 started, 1 merged, 0 waiting now, median lead 1h 00m, load unknown" in out
 
 
 def test_a_span_that_starts_in_the_future_is_a_usage_error() -> None:
