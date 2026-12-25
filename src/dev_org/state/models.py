@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 UTCNOW = lambda: datetime.now(UTC)  # noqa: E731 - a callable default
 
@@ -237,8 +237,11 @@ class BacklogChange(BaseModel):
     """One kept change to a backlog task: what changed, when, and who did it.
 
     ``changed`` maps each changed field to its new value; the first change
-    of a task holds every field. A change is only ever added, never edited.
+    of a task holds every field. A change is only ever added, never edited:
+    the model is frozen, so a kept row refuses a new value in any store.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     task_id: str = Field(min_length=1)
     changed_at: datetime

@@ -300,15 +300,16 @@ class InMemoryStore:
     dependency_edges: dict[int, tuple[int, ...]] = field(default_factory=dict)
     operations: dict[str, dict[str, object]] = field(default_factory=dict)
     backlog_tasks: dict[str, BacklogTask] = field(default_factory=dict)
-    backlog_change_rows: list[BacklogChange] = field(default_factory=list)
+    backlog_change_rows: tuple[BacklogChange, ...] = ()
 
     def save_backlog_task(self, task: BacklogTask, *, by: str, at: datetime) -> BacklogChange | None:
-        """Save a task and add a row for what changed (issue #4286)."""
+        """Save a task and add a row for what changed; the caller gets a copy (issue #4286)."""
         change = backlog_history.change_for(self.backlog_tasks.get(task.id), task, by=by, at=at)
-        if change is not None:
-            self.backlog_tasks[task.id] = task.model_copy(deep=True)
-            self.backlog_change_rows.append(change)
-        return change
+        if change is None:
+            return None
+        self.backlog_tasks[task.id] = task.model_copy(deep=True)
+        self.backlog_change_rows = (*self.backlog_change_rows, change)
+        return change.model_copy(deep=True)
 
     def get_backlog_task(self, task_id: str) -> BacklogTask | None:
         """The task as it stands now (a copy), or None."""
