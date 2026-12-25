@@ -390,6 +390,8 @@ Each step is useful by itself, and the order can stop after any of them.
 4. **`dev-org epics-file`**, with a first look before anything is filed, and
    the order between epics. It must let one draft wait for another by a name
    until both have numbers. *Useful alone: no more copying by hand.*
+   Without `--yes` it only prints what it would file; with `--yes` it files
+   each epic and skips the ones already open.
 5. **Plain `dev-org init` for an empty project.** It makes the board, the
    form, CI and the first running function, and can be run again safely.
    *Useful alone: it keeps a promise the specification already makes.*
@@ -398,6 +400,17 @@ Each step is useful by itself, and the order can stop after any of them.
 
 Step 3 comes before 4 for a reason. Filing epics that refill then splits
 blindly would make poor work faster.
+
+A worked example of `dev-org epics-file`. It reads a file board, so its
+output is the same every run:
+
+```console
+$ dev-org epics-file docs/example/epics-file/epics.md --repo local:docs/example/epics-file/board
+dev-org epics-file: would file 1 epic:
+  A borrower takes and returns a tool
+dev-org epics-file: 1 already open, skipped:
+  The keeper sees what is late
+```
 
 Before step 2 the specification of dev-org needs a section on how a project
 starts, with acceptance tests. That is a pull request the owner merges.
