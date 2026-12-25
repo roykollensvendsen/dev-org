@@ -63,6 +63,16 @@ def test_the_engine_tests_read_the_contract_from_the_core() -> None:
     assert readers == []
 
 
+CORE_ADDRESS = re.compile(r"^from dev_org\.core\.adapter_contracts\.(?:engine|language) import", re.MULTILINE)
+
+
+def test_each_engine_test_takes_its_contract_names_from_the_core() -> None:
+    """Each moved test still imports the names, now from the core address (issue #3784)."""
+    tests = pathlib.Path(__file__).parent
+    missing = [name for name in MOVED_ENGINE_TESTS if not CORE_ADDRESS.search((tests / name).read_text())]
+    assert missing == []
+
+
 def test_the_guard_recognizes_each_form_of_the_old_import():
     """Pin the pattern so a loosening cannot silently let a reader through."""
     for line in (
