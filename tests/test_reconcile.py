@@ -14,6 +14,8 @@ from datetime import UTC, datetime, timedelta
 
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.reconcile import KINDS, Leftover, ReconcileOperation
+from dev_org.core.stall import watch as stall_watch
+from dev_org.loop_wiring import merge_pass
 from dev_org.reconcilers import (
     AttemptOnClosedIssueReconciler,
     BranchWithoutPrReconciler,
@@ -327,6 +329,48 @@ def test_unread_attempts_end_nothing():
     """When the attempts or the board cannot be read, no engine is ended."""
     reconciler = AttemptOnClosedIssueReconciler(lanes=None, processes=lambda _a: [1], kill=lambda _p: None)
     assert reconciler.list_leftover() == []
+
+
+#: Issue #3987's trace excerpt: the stall that named issue #3975 at 00.45 UTC on 25 December.
+STALLED_3975 = {
+    "rule": "lane-on-closed-issue",
+    "subject": "issue #3975",
+    "age_seconds": 1099,
+    "attempt": "a-t-GH-3975-506943d4ed5a",
+    "attempt_age_seconds": 1411,
+}
+NAMED_AT = datetime(2026, 12, 25, 0, 45, 31, 458567, tzinfo=UTC)
+
+
+def _replay_3975(tmp_path, monkeypatch, engines: dict[str, list[int]]) -> list[tuple[str, dict]]:
+    """Each merge pass from the issue's close to the stall: end what runs, mark the lanes, watch."""
+    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stalls.json")
+    attempt = STALLED_3975["attempt"]
+    started = NAMED_AT - timedelta(seconds=STALLED_3975["attempt_age_seconds"])
+    lane = {"issue": 3975, "attempt": attempt, "state": "running", "issue_state": "closed"}
+    lanes = [lane | {"started_at": started.isoformat()}]
+    events: list[tuple[str, dict]] = []
+    closed_at = NAMED_AT - timedelta(seconds=STALLED_3975["age_seconds"])
+    for minutes in range(0, 19, 3):
+        now = closed_at + timedelta(minutes=minutes)
+        merge_pass.end_closed_attempts(lanes, lambda e, p: events.append((e, p)))
+        marked = merge_pass.with_working(lanes, lambda a: engines.get(a, []))
+        stall_watch.watch_pass([], "replay", lambda e, p: events.append((e, p)), now, marked)
+    return events
+
+
+def test_issue_3975_trace_names_no_stall_when_nothing_is_left_to_end(tmp_path, monkeypatch):
+    """The attempt had no engine or check left after the close, so the watch names no stall (issue #3987)."""
+    events = _replay_3975(tmp_path, monkeypatch, {})
+    assert [p for e, p in events if e == "flow.stalled"] == []
+    assert stall_watch.open_stalls(NAMED_AT) == []
+
+
+def test_issue_3975_attempt_with_a_process_left_is_still_named(tmp_path, monkeypatch):
+    """A closed issue's attempt whose engine cannot be ended stays a stall, as before."""
+    monkeypatch.setattr(merge_pass.processes, "attempt_processes", lambda _a: [])
+    events = _replay_3975(tmp_path, monkeypatch, {STALLED_3975["attempt"]: [4242]})
+    assert [p["subject"] for e, p in events if e == "flow.stalled"] == ["issue #3975"]
 
 
 def test_the_loop_runs_reconcile_once_before_the_first_cycle():
