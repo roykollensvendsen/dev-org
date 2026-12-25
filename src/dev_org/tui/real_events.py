@@ -37,6 +37,7 @@ SHOWN: dict[str, tuple[str, str]] = {
     "loop.failed": ("failed", "failed"),
     "attempt.died": ("failed", "attempt died"),
     "loop.skipped": ("waiting", "not picked"),
+    "loop.lane_held": ("waiting", "lane held"),
 }
 
 
@@ -77,6 +78,7 @@ def _what(event_type: str, words: str, payload: dict[str, object]) -> str:
         "pr.opened": f"#{pr}" if pr else None,
         "pr.merged": f"PR #{pr}" if pr else None,
         "loop.skipped": payload.get("reason"),
+        "loop.lane_held": payload.get("reason"),
         "loop.failed": str(payload.get("error") or "").splitlines()[0] if payload.get("error") else None,
     }.get(event_type)
     return f"{words}: {detail}" if detail else words
