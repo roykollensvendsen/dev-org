@@ -1,0 +1,16 @@
+# The backlog module (epic #4283, docs/design/own-backlog.md): dev-org's own
+# records of its issues and pull requests, read without GitHub. Today it finds
+# one entry in the newest backlog backup by its number (issue #4372).
+# tests/test_architecture.py refuses an import from this folder's code into any
+# dev_org module not listed under uses.
+
+[module]
+name = "dev_org.backlog"
+uses = [
+    "dev_org.state.forms",
+]
+tests = ["tests/test_backlog_lookup.py"]
+
+# Who looks after the backlog module: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

@@ -22,6 +22,8 @@ SETTINGS_FILE = ".devorg/quality.toml"
 _CLEAN_MEMBERS = {
     # The store of records, and the generation record's shape (issue #2229).
     "state": "state",
+    # Reads dev-org's own backup of old issues and pull requests (issue #4372).
+    "backlog": "state",
     # Runs one plain git command; imports nothing from dev-org (issue #3382).
     "git_run": "support",
     # Fits a printed line to the screen; imports nothing from dev-org (issue #4203).
