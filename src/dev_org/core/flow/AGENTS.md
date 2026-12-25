@@ -34,6 +34,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `same_test_hold.py`: holds an issue whose last three attempts or red CI runs failed one test (issues #3794, #4030).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `owner_blocker.py`: says when an idle spell's top blocker waits on the owner alone (issue #3990).
+- `stopped_count.py`: counts the `stopped` issues, and raises a lesson when they grow two hours (issue #4109).
 - `stale_quality.py`: names a quality history two hours and a merge behind main (issue #3748).
 - `ready_blocker_relief.py`: a groomer's `ready` on a blocker as a relief, and its undo.
 - `ready_top_blocker.py`: labels an idle spell's top blocker `ready` when it is a clean slice (issue #3889).
