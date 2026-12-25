@@ -403,6 +403,8 @@ dev_org.attempts
   -> dev_org.providers.spend [module]
   -> dev_org.providers.trajrl [module]
   -> dev_org.attempt_time [module]
+  -> dev_org.cli_errors [module]
+  -> dev_org.profile [module]
   -> dev_org.engine_facts [module]
   -> dev_org.gh_auth [module]
   -> dev_org.hub_facts [module]
