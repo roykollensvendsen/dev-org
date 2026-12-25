@@ -8,6 +8,7 @@ import pathlib
 import threading
 from datetime import UTC, datetime, timedelta
 
+from dev_org.commands import self_review_line
 from dev_org.core.delivery import self_review_step
 from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
 from dev_org.core.delivery.self_review import (
@@ -151,3 +152,22 @@ def test_outcome_counts_cover_the_last_fourteen_days() -> None:
     assert counts["nothing"] == 2
     assert counts["fix"] == 1
     assert counts["failed"] == 0
+
+
+def test_dev_org_quality_prints_the_self_review_outcomes_of_fourteen_days(tmp_path: pathlib.Path) -> None:
+    now = datetime(2026, 12, 25, tzinfo=UTC)
+    recent = {
+        "event_type": EVENT,
+        "occurred_at": (now - timedelta(days=2)).isoformat(),
+        "payload": {"outcome": "fix"},
+    }
+    old = {**recent, "occurred_at": (now - timedelta(days=30)).isoformat()}
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(
+        "\n".join([json.dumps(recent), json.dumps(old), "not json", '{"event_type": "x"}']) + "\n"
+    )
+    line = self_review_line.self_review_line(self_review_line.read_rounds(trace), now)
+    assert line.startswith("self-review 14d")
+    assert "fix 1" in line
+    assert "nothing 0" in line
+    assert self_review_line.read_rounds(tmp_path / "missing.jsonl") == []
