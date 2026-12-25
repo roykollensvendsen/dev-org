@@ -86,8 +86,8 @@ def decide(
     """Journal one change of an issue's inbox state, naming who decided and when.
 
     ``decision`` is ``accepted`` or ``turned_down``; ``decided_by`` names who
-    decided (the owner). The record's ``occurred_at`` is when the decision was
-    made, so the journal holds the issue, who decided and when in one record.
+    decided (the owner). ``occurred_at`` is when the decision was made, so the
+    journal holds the issue, who decided and when in one record.
     """
     word = _DECISION_WORDS.get(decision, decision)
     record = make_record(
