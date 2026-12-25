@@ -65,7 +65,7 @@ def test_the_service_builds_no_merge_gateway() -> None:
 def test_the_merge_command_merges_a_green_pull_request(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     adapter = FakeAdapter([_pr("5")])

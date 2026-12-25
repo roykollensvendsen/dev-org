@@ -362,7 +362,7 @@ def test_the_approve_command_needs_an_issue_number():
 def test_the_approve_command_carries_out_the_split(capsys, monkeypatch):
     board = _timeout_board()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
-    monkeypatch.setattr("dev_org.service._gate_privileged", lambda _command: False)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
     code = approve_command.approve(argparse.Namespace(issue="16", repo="owner/repo", dry_run=False))
     assert code == 0
     assert "split #16 into #23" in capsys.readouterr().out

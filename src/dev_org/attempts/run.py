@@ -20,12 +20,13 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from dev_org import attempt_time, engine_facts, gh_auth, hub_facts, settings
+from dev_org import attempt_time, cli_errors, engine_facts, gh_auth, hub_facts, settings
 from dev_org.attempts import dispatch, trajrl_checks, trajrl_place
 from dev_org.attempts.records import issue_records
 from dev_org.core import delivery_hooks, tmux_ending
 from dev_org.core.delivery_error import DeliveryError
 from dev_org.core.limits import LimitsError
+from dev_org.profile import mandate_refusal
 from dev_org.runtime.check_box import CheckBox
 from dev_org.settings import claude_code_budget as _claude_code_budget
 from dev_org.settings import claude_spend_ledger as _claude_spend_ledger
@@ -460,7 +461,9 @@ def run_delivery(
 ) -> int:
     """Shared delivery setup and run; the exit code."""
     # The delivery surface is the operator's hub mandate (issue #211): refused before any writing.
-    seams._gate_privileged("deliver")
+    refusal = mandate_refusal("deliver")
+    if refusal is not None:
+        raise cli_errors.not_allowed(refusal, next_step="dev-org --help")
     try:
         run = _Run(seams, args, external_id, _delivered, _checkout(seams, args, external_id))
         _choose_engine(run)
