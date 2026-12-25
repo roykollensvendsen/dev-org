@@ -173,6 +173,14 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     rather than risk a second owner (issue #406). It is optional so an
     embedder that tracks no live sessions keeps the old surface.
 
+    ``inbox`` is the caller's answer to which open issues wait in the
+    owner's inbox and what was decided about them, external id to
+    ``waiting``, ``accepted`` or ``turned_down`` (epic #4283). When given,
+    the loop skips each waiting issue before a pick, with the reason
+    ``waits for the owner in the inbox``, and never picks one the owner
+    turned down; an accepted issue is eligible like any other. It is
+    optional so an embedder that tracks no inbox keeps the old surface.
+
     ``check_checkout`` is the refuse-at-start guard (t-GH-441): a callable
     asked once before the first cycle whether the checkout the loop runs
     from is behind ``origin/main``. It returns a
@@ -291,6 +299,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         log: LoopLog | None = None,
         keep_board: Callable[[list[BoardIssue]], None] | None = None,
         held_issues: Callable[[], Mapping[str, str]] | None = None,
+        inbox: Callable[[], Mapping[str, str]] | None = None,
         check_checkout: Callable[[], CheckoutStatus | None] | None = None,
         max_concurrent: int = 2,
         places: Callable[[], Places] | None = None,
@@ -317,6 +326,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         self.log = log
         self.keep_board = keep_board
         self.held_issues = held_issues
+        self.inbox = inbox
         self.check_checkout = check_checkout
         self.max_concurrent, self.places = max_concurrent, places
         self.post_delivery = post_delivery
