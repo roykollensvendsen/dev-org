@@ -7,7 +7,9 @@ one delivery became two work-view rows. The sink must build the same id.
 
 from __future__ import annotations
 
+import ast
 import json
+import pathlib
 from typing import get_protocol_members
 
 from dev_org import cli, settings
@@ -38,6 +40,17 @@ def test_the_durable_sink_needs_only_the_issue_attempt_and_event_stores() -> Non
     assert get_protocol_members(sink_records.EventRecordStore) == {
         name for contract in (TaskStore, AttemptStore, EventStore) for name in get_protocol_members(contract)
     }
+
+
+def test_no_file_of_the_sinks_names_the_whole_store() -> None:
+    """The sinks take no ``Store``, by import, annotation or attribute (issue #4198)."""
+    files = sorted(pathlib.Path(str(sink_records.__file__)).parent.glob("*.py"))
+    assert "records.py" in {path.name for path in files}
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                assert "Store" not in [alias.name for alias in node.names], path.name
+            assert "Store" not in (getattr(node, "id", None), getattr(node, "attr", None)), path.name
 
 
 def test_the_loop_sink_writes_the_runners_task_id(tmp_path, monkeypatch) -> None:
