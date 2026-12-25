@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
+from dev_org import cli_shell
 from dev_org.commands import stop_continuation, stop_issue_wiring
+from dev_org.loop_control import stop_loop
 
 if TYPE_CHECKING:
     import argparse
@@ -29,7 +30,7 @@ def stop(args: argparse.Namespace) -> int:
     """
     raw = getattr(args, "issue", None) or ""
     if not str(raw).strip():
-        return service.stop_loop(args)
+        return stop_loop(args)
     number = cli_shell.issue_arg(str(raw).strip(), command="stop")
     # A hand-back continuation is running work too (issue #1377).
     stop_continuation.record_running_continuation(number)
