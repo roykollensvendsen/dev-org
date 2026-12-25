@@ -11,7 +11,6 @@ import fcntl
 import json
 import logging
 import os
-import re
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -23,11 +22,42 @@ from dev_org.core import green_draft
 from dev_org.core.branches import is_own_branch
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 from dev_org.core.merge import model_fields as fields
+from dev_org.core.risk import HIGH_RISK_LABELS, higher_risk, risk_from_declaration, risk_from_labels
 from dev_org.policy.engine import MERGE, PolicyEngine, Rule
 from dev_org.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+#: The names the merge package re-exports from this module (dev_org.core.merge.__init__).
+__all__ = [
+    "DEFAULT_SHADOW_ROUNDS",
+    "DEFAULT_STATE_PATH",
+    "HELD_BY_HAND",
+    "HELD_FOR_LIKENESS",
+    "HIGH_RISK_LABELS",
+    "IMPLEMENTER_IDENTITIES",
+    "MERGE_IDENTITY",
+    "PARTIAL_LABELS",
+    "RISK_ORDER",
+    "MergeDecision",
+    "MergeGateway",
+    "MergePolicy",
+    "MergeState",
+    "MergeStateStore",
+    "MergeStatus",
+    "MergedPullRequest",
+    "PullRequest",
+    "RiskClass",
+    "autonomous_classes_from_env",
+    "default_merge_policy",
+    "higher_risk",
+    "make_merge_policy",
+    "pull_request_from_mapping",
+    "risk_from_declaration",
+    "risk_from_labels",
+    "stale_draft_bound_from_env",
+]
 
 _LOG = logging.getLogger("dev_org.core.merge")
 
@@ -56,11 +86,6 @@ RISK_ORDER: dict[str, int] = {"low": 0, "medium": 1, "high": 2}
 DecisionAction = Literal[
     "arm", "would_arm", "wait", "skip", "release", "disabled", "regenerate", "close_removed", "merge"
 ]
-
-#: Labels that mark a change high risk when the risk classifier (t-GH-262) is
-#: not available to the caller. This is a fallback for the merge input, not a
-#: competing classifier: the caller may supply any decided class.
-HIGH_RISK_LABELS = ("identity", "secret", "policy", "migration", "ci", "activation")
 
 #: Where the durable on/off and shadow state lives.
 DEFAULT_STATE_PATH = forms.config_dir() / "merge-state.json"
@@ -542,41 +567,6 @@ def make_merge_policy() -> PolicyEngine:
             )
         ],
     )
-
-
-def risk_from_labels(labels: Sequence[str]) -> RiskClass:
-    """A conservative fallback risk class from labels alone.
-
-    The real classifier (t-GH-262) reads paths and labels; this fallback lets
-    the merge service stay safe when that module is not wired. Explicit
-    ``risk:high``/``risk:medium``/``risk:low`` labels win, then the high-risk
-    area labels.
-    """
-    lowered = [str(label).lower() for label in labels]
-    for wanted in ("high", "medium", "low"):
-        if any(f"risk:{wanted}" in label or f"risk={wanted}" in label for label in lowered):
-            return wanted
-    if any(token in label for label in lowered for token in HIGH_RISK_LABELS):
-        return "high"
-    return "low"
-
-
-def risk_from_declaration(*texts: str) -> RiskClass | None:
-    """Read a ``Risk class: HIGH`` declaration from PR/issue text, if any."""
-    for text in texts:
-        match = re.search(r"risk(?:\s+class)?\s*[:\-]?\s*\**\s*(low|medium|high)\b", text, re.IGNORECASE)
-        if match:
-            return match.group(1).lower()  # type: ignore[return-value]
-    return None
-
-
-def higher_risk(first: str, second: str) -> RiskClass:
-    """The higher of two risk classes, defaulting unknown values to low."""
-    left = first if first in ("low", "medium", "high") else "low"
-    right = second if second in ("low", "medium", "high") else "low"
-    chosen = left if RISK_ORDER[left] >= RISK_ORDER[right] else right
-    result: RiskClass = cast("RiskClass", chosen)
-    return result
 
 
 def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
