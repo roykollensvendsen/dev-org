@@ -71,7 +71,6 @@ from dev_org.core.loop_cycle import (
     guarded_cycle,
     sleep_with_tick,
 )
-from dev_org.core.stall.idle_lesson import file_idle_lesson
 from dev_org.core.waiting_blockers import no_eligible_payload
 
 if TYPE_CHECKING:
@@ -296,7 +295,6 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     disk_low: Callable[[], Mapping[str, object] | None] | None = None  # a full disk: no start (issue #1882)
     upkeep_poll_s: float = WATCH_POLL_S  # how often a running upkeep checks for a freed lane (issue #2542)
     look_dump_path: Path | None = None  # the state-folder file an overdue look's stacks go to (issue #3274)
-    lesson_board: Callable[[], object] | None = None  # opens the board for an idle lesson (issue #3645)
 
     def __init__(  # noqa: PLR0913 - fetch/deliver/select/on_event/stop/reconcile/log: distinct, caller-owned inputs
         self,
@@ -584,7 +582,10 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         return started
 
     def _cycle_pick(self) -> int:
-        """Fill the free lanes once, then close the pass for the idle watch (issue #3613)."""
+        """Fill the free lanes once, then close the pass for the idle watch (issue #3613).
+
+        The idle watch's events go to the event sink, whose idle lesson files any lesson (issue #3989).
+        """
         try:
             return self._cycle_pick_pass()
         finally:
@@ -594,8 +595,6 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
                 self._clock(), free_lanes=free_lanes, ready=ready
             ):
                 self.on_event(event_type, payload)
-                if event_type == "flow.idle" and self.lesson_board is not None:
-                    file_idle_lesson(payload, self.lesson_board, self.on_event)
 
     def _cycle_pick_pass(self) -> int:
         """Fill the free lanes once and return how many deliveries started."""

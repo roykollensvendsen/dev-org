@@ -36,7 +36,6 @@ It moved into this folder in issue #2021 (ADR-DEV-036).
 - `idle.py`: names an idle spell, when lanes stand free while ready issues
   wait, grouped by the item they wait on, largest first (issue #3613).
 - `idle_relief.py`: records one `flow.relieved` for a relief of an idle spell (issue #3622).
-- `idle_lesson.py`: files one lesson for an idle spell no relief rule explains (issue #3645).
 - `module.toml`: the module's name and the modules its code may import.
 
 ## What it may use

@@ -5,8 +5,8 @@ kept failing and held the groomer (issue #3534), sent-back pull requests that
 waited on a split (issue #3541), and ready issues waiting on issue #3325, never
 labelled ready (issue #3606). Short excerpts of the loop's trace from those days
 are kept in ``tests/data/idle_spells/``. Each is replayed through the idle watch
-the board loop runs (``IdleWatch``), with the lesson filing the loop calls on
-every ``flow.idle`` and the lesson sink of the work command behind it.
+the board loop runs (``IdleWatch``), with the idle lesson of the work command's
+sink behind it, the one path that files a lesson (issue #3989).
 
 The excerpts hold no lane count, so one lane is taken to stand free at the end
 of each pick pass; an issue counts as ready unless its skip says it is not
@@ -30,9 +30,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.flow.idle_lesson import IdleLesson
+from dev_org.core.flow.idle_lesson import GRACE, IdleLesson
 from dev_org.core.stall.idle import IdleWatch
-from dev_org.core.stall.idle_lesson import file_idle_lesson
 from dev_org.core.stall.idle_relief import RULES
 
 SPELLS = Path(__file__).parent / "data" / "idle_spells"
@@ -115,8 +114,8 @@ def _replay(name: str, board: _Board) -> Replayed:
         for event, sent in events:
             out.append((at, event, sent))
             lesson.on_event(event, sent, at)
-            if event == "flow.idle":
-                file_idle_lesson(sent, lambda: board, lambda *_: None)
+    # The loop runs on past the excerpt's end, so a spell still unrelieved outlasts the grace.
+    lesson.on_event("", {}, at + GRACE)
     return out
 
 
@@ -178,9 +177,7 @@ def test_each_december_idle_spell_is_relieved_without_a_person(name: str) -> Non
     assert relieved == []
     if name == "3534_split_keeps_failing.jsonl":
         # Its mis-named blocker has no relief rule, so the loop files one lesson issue.
-        assert board.filed == [
-            "Lesson: lanes stood idle on a it must be split first blocker no relief rule covers"
-        ]
+        assert board.filed == ["Lesson: lanes idle, no relief rule explains"]
     else:
         assert board.filed == []
     assert board.commented == []
