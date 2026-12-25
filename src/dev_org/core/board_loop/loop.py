@@ -38,7 +38,6 @@ so the loop's work is auditable (A28).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -64,6 +63,7 @@ from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.stopping import StopRequests
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
+from dev_org.core.checkout_status import CheckoutStatus
 from dev_org.core.limits import Places, grooms_after_pick, lanes_for
 from dev_org.core.loop_cycle import (
     CycleBackoff,
@@ -92,23 +92,6 @@ DEFAULT_INTERVAL_S = 60
 #: gone within 5 s, so the ordering tick must run at least every 5 seconds even
 #: while the loop sleeps 60 s between selection cycles.
 DEFAULT_TICK_S = 5
-
-
-@dataclass(frozen=True)
-class CheckoutStatus:
-    """The running checkout's position against ``origin/main`` (t-GH-441).
-
-    The loop refuses to start when the checkout it runs from is behind the
-    remote's main branch: it would deliver what the operator marked ready
-    under rules it no longer has (the 2026-12-05 night, when a resurrected
-    loop picked non-``ready`` issues from a checkout 45 commits behind).
-    ``head`` is the commit the checkout has and ``needed`` the one the
-    remote's main branch now is; both are short shas for the operator.
-    """
-
-    head: str
-    needed: str
-    behind: bool
 
 
 class CheckoutStaleError(Exception):
