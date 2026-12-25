@@ -2,7 +2,8 @@
 
 The core decides when a mend is due; this module chooses how one starts
 (ADR-DEV-012). A mend starts as a ready delivery issue on the board, and the
-open pull requests are read from the same adapter.
+open pull requests and the open watch and mend issues are read from the same
+adapter, so one red main gets one mend issue (issue #4429).
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.main_mend import MainMend
-from dev_org.core.main_watch import ISSUE_LABELS
+from dev_org.core.main_watch import ISSUE_LABELS, TITLE_MARK
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -25,6 +26,10 @@ class MendBoard(Protocol):
 
     def list_open_prs(self) -> list[dict[str, object]]:
         """The open pull requests, each with its title and body."""
+        ...
+
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        """The open issues that carry one label, each with its number and title."""
         ...
 
 
@@ -78,6 +83,15 @@ def open_pr_texts(adapter: MendBoard) -> list[str]:
     return [f"{pr.get('title') or ''}\n{pr.get('body') or ''}" for pr in adapter.list_open_prs()]
 
 
+def red_main_issues(adapter: MendBoard) -> list[tuple[str, str]]:
+    """The open watch and mend issues as ``(number, title)``; both carry the watch's priority label."""
+    return [
+        (str(issue.get("number")), str(issue.get("title") or ""))
+        for issue in adapter.open_issues_labelled(ISSUE_LABELS[0])
+        if str(issue.get("title") or "").startswith((TITLE_MARK, MEND_MARK))
+    ]
+
+
 def main_mend(adapter: MendBoard) -> MainMend:
     """The mend the running loop's main watch uses, starting its delivery as a board issue."""
 
@@ -91,4 +105,9 @@ def main_mend(adapter: MendBoard) -> MainMend:
     def file_lesson(title: str, body: str) -> str:
         return str(adapter.file_main_issue(title=title, body=body, labels=LESSON_LABELS))
 
-    return MainMend(start, lambda: open_pr_texts(adapter), file_lesson=file_lesson)
+    return MainMend(
+        start,
+        lambda: open_pr_texts(adapter),
+        file_lesson=file_lesson,
+        open_issues=lambda: red_main_issues(adapter),
+    )
