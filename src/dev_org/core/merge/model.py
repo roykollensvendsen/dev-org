@@ -369,6 +369,8 @@ class MergeState:
     conflict_returns: dict[str, str] = field(default_factory=dict)
     #: Which PRs the owner was asked to review, as ``<head>:<mark>`` (issue #2679).
     review_asked: dict[str, str] = field(default_factory=dict)
+    #: Every PR this service armed that has not yet left the open list, to the rule it carries (issue #4380).
+    armed_open: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -394,6 +396,7 @@ class MergeState:
             "clean_since": self.clean_since,
             "conflict_returns": self.conflict_returns,
             "review_asked": self.review_asked,
+            "armed_open": self.armed_open,
         }
 
     @classmethod
@@ -412,6 +415,7 @@ class MergeState:
             clean_since=_string_map(data.get("clean_since")),
             conflict_returns=_string_map(data.get("conflict_returns")),
             review_asked=_string_map(data.get("review_asked")),
+            armed_open=_string_map(data.get("armed_open")),
         )
 
 
