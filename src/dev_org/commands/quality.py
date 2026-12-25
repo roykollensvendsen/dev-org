@@ -242,7 +242,8 @@ def quality_command(args: argparse.Namespace) -> int:
 
     ``--json`` prints the whole document; ``--hotspots`` prints the Hotspots
     ranking, worst first; ``--sublevels LAYER`` prints the inner order of one
-    layer, from the bottom up; ``--record`` appends this commit's record to the
+    layer, from the bottom up; ``--edges N`` prints the N import edges whose
+    removal alone lowers propagation cost most; ``--record`` appends this commit's record to the
     history once; ``--history`` prints the history.
     """
     if getattr(args, "history", False):
@@ -250,11 +251,7 @@ def quality_command(args: argparse.Namespace) -> int:
         return 0
     if getattr(args, "backfill", False):
         return _backfill(getattr(args, "days", None))
-    if getattr(args, "hotspots", False):
-        _print_hotspots(args)
-        return 0
-    if getattr(args, "sublevels", None):
-        _print_sublevels(args)
+    if _printed_view(args):
         return 0
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(as_the_tab_sees_it(Path.cwd()), indent=2))
@@ -265,6 +262,19 @@ def quality_command(args: argparse.Namespace) -> int:
     else:
         print_lines(doc)
     return 0
+
+
+def _printed_view(args: argparse.Namespace) -> bool:
+    """Print the one ranking ``args`` asks for: hotspots, a layer's sub-levels or costly edges."""
+    for option, show in (
+        ("hotspots", _print_hotspots),
+        ("sublevels", _print_sublevels),
+        ("edges", _print_edges),
+    ):
+        if getattr(args, option, None):
+            show(args)
+            return True
+    return False
 
 
 def _record(doc: dict[str, Any]) -> None:
@@ -383,6 +393,18 @@ def _print_hotspots(args: argparse.Namespace) -> None:
         return
     for i, row in enumerate(rows, 1):
         cli_shell.result(hotspot_line(i, row))
+
+
+def _print_edges(args: argparse.Namespace) -> None:
+    checkout = Path.cwd()
+    adapter = quality_reading.adapter_for(checkout)
+    root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
+    rows = quality.costly_edges(root, int(args.edges), adapter=adapter, profile=profile)
+    if getattr(args, "json", False):
+        cli_shell.result(json.dumps(rows, indent=2))
+        return
+    for row in rows:
+        cli_shell.result(quality.edge_line(row))
 
 
 def sublevel_lines(found: dict[str, Any]) -> list[str]:
