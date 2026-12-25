@@ -1,0 +1,19 @@
+# The backlog graph (epic #4283, issue #4295): dev-org's own stored tasks read
+# as one graph, the layer of backlog rules on top of the graph library in
+# dev_org.graph, which stores nothing and knows nothing about tasks. It reads
+# the tasks through the store's narrow backlog contract in dev_org.state.store
+# and their shape from dev_org.state.models, both for types only.
+# tests/test_architecture.py refuses an import from this folder's code into
+# any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.core.backlog_graph"
+uses = [
+    "dev_org.graph",
+    "dev_org.state.models",
+    "dev_org.state.store",
+]
+tests = ["tests/test_backlog_graph.py"]
+
+[maintainers]
+module_expert = "AGENTS.md"
