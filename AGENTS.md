@@ -2,6 +2,15 @@
 
 These are short, repository-specific working rules. The requirements on architecture, mandates, and delivery are in the [system specification](dev-org-specification.md); the practical workflow is in the [work protocol](docs/development/work-protocol.md).
 
+## The aim behind every change
+
+Over time the code should get easier to read and easier to change. The owner set this as the overall aim on 25.12. Every delivery, review and cleanup is judged by it, and the quality grades only measure it.
+
+- **Easy to change** means a change stays local: few modules can be reached from the one you edit, and code that changes often is not something many others lean on.
+- **Easy to read** means short functions with few branches, files small enough to keep in your head, names that say what the code does, and diagrams that match the code.
+- A change that improves a number but makes the code no easier to read or change is not an improvement. The doors of 24.12 were an example: they moved imports through pass-through modules, and the system got harder to follow. Leave such a change out, or say plainly in the PR what it costs.
+- A change that makes code clearly easier to understand is worth making, even when no grade moves.
+
 - Write all content in English: documentation, commit messages, code comments, and replies. English never needs the joined a-e, the slashed o, or the ringed a, and `tests/test_english_only.py` fails a commit that brings one of them into a tracked file. Do not leave a Norwegian phrase behind in a file you touch, even one you did not write.
 
 - Name the thing you mean, always. A bare `#447` is ambiguous, so write `issue #447` or `PR #447` (or `GH-447` for the issue) on every reference in chat, commit messages, PR bodies, and reports. When a delivery connects the two, name both: `PR #449 (issue #450)`. States have fixed verbs too: an issue is `open`/`closed`, a pull request is `open`/`draft`/`merged`/`closed` — never say "merged" about an issue or "issue" about a pull request. If you are not sure whether something is an issue or a PR, check with `gh` before writing it, and say so when it matters to the reader (for example, "the PR's checks" vs "the issue's labels").
