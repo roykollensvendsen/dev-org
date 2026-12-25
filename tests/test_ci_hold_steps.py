@@ -127,7 +127,9 @@ def test_the_hold_answers_remembers_and_calls_the_same(case: _Case, tmp_path: pa
 
     answer = ci_hold.hold(snapshot, github, memory=memory)
 
-    assert answer == {**before, **case.added}
+    # a held answer names the head it was held at before, for the stall watch (issue #4200)
+    told = {"ci_held_at": case.held_before} if case.added is HELD else {}
+    assert answer == {**before, **case.added, **told}
     assert snapshot == before
     assert (memory.held_at("1529"), memory.released_at("1529")) == (case.held, case.released)
     assert github.calls == case.calls
