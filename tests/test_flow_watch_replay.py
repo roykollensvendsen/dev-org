@@ -286,15 +286,26 @@ def _idle_spells(replay: Replay) -> list[datetime]:
 
 @pytest.mark.parametrize("issue", sorted(EXCERPTS))
 def test_each_excerpt_records_a_spell_and_one_relief_per_blocker(issue: str, tmp_path: Path) -> None:
-    """Issue #3805, criterion 1: the spell is named and each blocker relieved once, within 15 minutes."""
+    """Issue #3805, criterion 1: one spell, each blocker relieved once within 15 minutes of its opening."""
     replay = Replay(issue, tmp_path / "trace.jsonl").run()
-    spells = _idle_spells(replay)
-    assert spells
-    assert spells[0] - replay.start <= LIMIT
+    opened = _spell_openings(replay)
+    assert len(opened) == 1, opened
     for item in STALLS[issue][1]:
         naming = [at for at, payload in replay.relieved() if item in _names(payload)]
         assert len(naming) == 1, (item, replay.relieved())
-        assert naming[0] - replay.start <= LIMIT
+        assert timedelta(0) <= naming[0] - min(opened) <= LIMIT
+
+
+def _spell_openings(replay: Replay) -> set[datetime]:
+    """When each recorded spell opened: its record's time less the idle time it reports.
+
+    The idle watch and the rework relief may each record the same spell, so equal openings count once.
+    """
+    return {
+        at - timedelta(seconds=float(str(payload["idle_s"])))
+        for at, kind, payload in replay.events
+        if kind == "flow.idle"
+    }
 
 
 @pytest.mark.parametrize("issue", sorted(EXCERPTS))
