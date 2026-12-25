@@ -5,6 +5,8 @@ which imports the merge pass and most of the core, so everything that reads
 ``follow`` reached all of that. The memory now lives in a module of its own
 beside the watch's folder. These tests read the import graph the quality
 measure reads, so the edge the propagation cost counts is the one checked.
+The flow diagnosis read merge stalls from the trace through the same folder,
+so that reader moved beside the diagnosis too.
 """
 
 from __future__ import annotations
@@ -74,6 +76,13 @@ def test_follow_no_longer_reaches_the_stall_folder_through_its_imports() -> None
     edges = _edges("follow", "core.stall", "core.stall_memory")
     assert ("follow", "core.stall") not in edges
     assert ("follow", "core.stall_memory") in edges
+
+
+def test_neither_follow_nor_the_flow_diagnosis_reaches_the_stall_watch() -> None:
+    """The two edges whose removal lowers the propagation cost by 0.35 points stay gone."""
+    edges = _edges("follow", "core.flow", "core.stall", "core.stall_memory")
+    assert [src for src, dst in edges if dst == "core.stall"] == []
+    assert ("core.flow", "core.stall_memory") not in edges
 
 
 def test_a_stall_the_watch_tends_is_read_back_from_the_memory(tmp_path: Path) -> None:
