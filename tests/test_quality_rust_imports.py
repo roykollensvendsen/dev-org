@@ -61,3 +61,11 @@ def test_unreadable_text_gives_none_never_an_empty_tuple() -> None:
     empty = rust_imports("fn main() {}\n", ())
     assert empty is not None
     assert empty.imports == ()
+
+
+def test_a_string_that_goes_on_after_a_backslash_keeps_the_imports() -> None:
+    text = 'use crate::a;\nconst S: &str = "one \\\n    two";\nuse crate::b;\n'
+    found = rust_imports(text, ())
+    assert found is not None
+    assert found.imports == ("a", "b")
+    assert found.import_lines == (1, 4)
