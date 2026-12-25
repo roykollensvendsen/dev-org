@@ -14,6 +14,8 @@ from dev_org.core.decision_hold import read_statuses
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL
 from dev_org.core.flow.idle_relief import ReworkRelief
 from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit
+from dev_org.core.flow.losses_daily import DailyLosses
+from dev_org.core.flow.losses_daily import read_records as read_losses_records
 from dev_org.core.flow.rate import read_flow_records
 from dev_org.core.flow.ready_top_blocker import EVENTS as READY_EVENTS
 from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
@@ -185,7 +187,18 @@ def silent_rule_watch(
     return SilentRuleWatch(read=lambda: read_flow_records(trace, SILENT_EVENTS), emit=emit_and_file, now=now)
 
 
+def daily_losses_watch(
+    trace: Path,
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> DailyLosses:
+    """The flow watch's daily sum of what stopped work, by cause, as ``flow.losses`` (issue #4500)."""
+    return DailyLosses(read=lambda: read_losses_records(trace), emit=emit, now=now)
+
+
 __all__ = [
+    "daily_losses_watch",
     "ready_blocker_watch",
     "rework_relief",
     "same_test_hold_watch",
