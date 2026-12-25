@@ -200,6 +200,8 @@ _CLEAN_LIMITS = {"big_file": 800, "long_function": 80, "complex": 10}
 _CLEAN_CUTS = {
     "complexity": (2.0, 4.0, 7.0, 12.0),
     "coupling": (0.0, 2.0, 5.0, 10.0),
+    # the system's coupling, in percent propagation cost (issue #4150)
+    "propagation": (3.0, 5.0, 8.0, 12.0),
     "coverage": (90.0, 80.0, 70.0, 60.0),
     "size": (0.0, 10.0, 25.0, 50.0),
 }
