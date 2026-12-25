@@ -23,10 +23,13 @@ from dev_org.core.board import BoardIssue, eligible, select
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.spec_surface import SpecRule, SpecSurface
 from dev_org.core.split import (
+    AnsweredFields,
     PartGroup,
+    SliceBodyFields,
     SplitError,
     SplitPart,
     SplitProposal,
+    TimeoutNoteFields,
     build_surface_proposal,
     flag_split_needs,
     labels_for_new_slice,
@@ -236,17 +239,19 @@ def test_render_slice_body_matches_the_board_template_shape():
         expected_files=("shop/export.py", "tests/test_export.py"),
     )
     body = render_slice_body(
-        issue=16,
-        total_criteria=4,
-        epic=None,
-        part=part,
-        criteria_texts={
-            3: "The file has one row for each order line.",
-            4: "The rows of one order add up to that order's total.",
-        },
-        depends_on=((16, "Orders can be exported as a spreadsheet"),),
-        expected_files=part.expected_files,
-        when=WHEN,
+        SliceBodyFields(
+            issue=16,
+            total_criteria=4,
+            epic=None,
+            part=part,
+            criteria_texts={
+                3: "The file has one row for each order line.",
+                4: "The rows of one order add up to that order's total.",
+            },
+            depends_on=((16, "Orders can be exported as a spreadsheet"),),
+            expected_files=part.expected_files,
+            when=WHEN,
+        )
     )
     assert body.startswith("## Why\n\nSplit from #16 on 2 Dec, with the operator's approval.")
     assert "- [ ] The file has one row for each order line." in body
@@ -285,7 +290,7 @@ def test_the_answered_comment_says_what_the_split_did():
         SplitPart(part=2, criteria=(3, 4), title="Rows", depends_on=(16,)),
     )
     comment = render_answered_comment(
-        issue=16, proposal=proposal, created={2: 23}, kept_part=1, pr=19, when=WHEN
+        AnsweredFields(issue=16, proposal=proposal, created={2: 23}, kept_part=1, pr=19, when=WHEN)
     )
     assert comment.startswith("**Answered.** The operator approved the split of #16 on 2 Dec at 09:31 UTC.")
     assert "#16 keeps criteria 1 and 2, and the new #23 takes criteria 3 and 4." in comment
@@ -419,14 +424,16 @@ def test_the_timeout_reaction_writes_board_e8_and_starts_nothing_more():
     proposal = _e8_proposal()
     result = post_timeout_split_note(
         board,
-        issue=16,
-        verdicts=_e8_verdicts(),
-        proposal=proposal,
-        pr=19,
-        priority=3,
-        attempt=1,
-        when=TIMEOUT_AT,
-        checks_note="Its local checks fail, so the work is not finished.",
+        TimeoutNoteFields(
+            issue=16,
+            verdicts=_e8_verdicts(),
+            proposal=proposal,
+            pr=19,
+            priority=3,
+            attempt=1,
+            when=TIMEOUT_AT,
+            checks_note="Its local checks fail, so the work is not finished.",
+        ),
     )
 
     assert result.posted
@@ -471,13 +478,15 @@ def test_a_timeout_with_no_proposal_says_to_split_by_hand():
     older = render_proposal_comment(_e8_proposal(), first_paragraph="**Needs you: a split.** Old.")
     result = post_timeout_split_note(
         board,
-        issue=16,
-        verdicts=_e8_verdicts(),
-        proposal=None,
-        pr=19,
-        priority=3,
-        attempt=1,
-        when=TIMEOUT_AT,
+        TimeoutNoteFields(
+            issue=16,
+            verdicts=_e8_verdicts(),
+            proposal=None,
+            pr=19,
+            priority=3,
+            attempt=1,
+            when=TIMEOUT_AT,
+        ),
     )
 
     assert result.posted
@@ -500,7 +509,9 @@ def test_a_proposal_that_misses_a_criterion_writes_nothing():
         ),
     )
     with pytest.raises(SplitError, match="criterion 4 is in no part"):
-        post_timeout_split_note(board, issue=16, verdicts=_e8_verdicts(), proposal=broken, pr=19)
+        post_timeout_split_note(
+            board, TimeoutNoteFields(issue=16, verdicts=_e8_verdicts(), proposal=broken, pr=19)
+        )
     assert board.writes == []
     assert board.comments[16] == []
     assert "needs:split" not in board.issues[16]["labels"]  # type: ignore[operator]

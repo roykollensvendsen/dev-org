@@ -30,7 +30,12 @@ from dev_org.core.split import (
     splits_to_offer,
 )
 from dev_org.core.split.proposal import proposal_to_dict
-from dev_org.core.split.render import render_answered_comment, render_timeout_split_note
+from dev_org.core.split.render import (
+    AnsweredFields,
+    TimeoutNoteFields,
+    render_answered_comment,
+    render_timeout_split_note,
+)
 from dev_org.core.verdicts import CriterionVerdict
 from dev_org.state import Store
 
@@ -469,7 +474,7 @@ def test_answered_comment_text_is_pinned_for_two_and_three_parts(
 ) -> None:
     """The answered comment of a two- and a three-part split stays word for word."""
     text = render_answered_comment(
-        issue=17, proposal=proposal, created=created, kept_part=1, pr=30, when=PINNED_WHEN
+        AnsweredFields(issue=17, proposal=proposal, created=created, kept_part=1, pr=30, when=PINNED_WHEN)
     )
     assert text == expected
 
@@ -478,17 +483,19 @@ def _pinned_timeout_note(proposal: SplitProposal) -> str:
     """The time-out note of a pinned proposal, with the facts each case uses."""
     if proposal is TWO_PARTS:
         return render_timeout_split_note(
-            issue=17,
-            verdicts=PINNED_VERDICTS[:3],
-            proposal=proposal,
-            pr=30,
-            priority=2,
-            attempt=3,
-            when=PINNED_WHEN,
-            checks_note="CI was red",
+            TimeoutNoteFields(
+                issue=17,
+                verdicts=PINNED_VERDICTS[:3],
+                proposal=proposal,
+                pr=30,
+                priority=2,
+                attempt=3,
+                when=PINNED_WHEN,
+                checks_note="CI was red",
+            )
         )
     return render_timeout_split_note(
-        issue=17, verdicts=PINNED_VERDICTS, proposal=proposal, pr=30, when=PINNED_WHEN
+        TimeoutNoteFields(issue=17, verdicts=PINNED_VERDICTS, proposal=proposal, pr=30, when=PINNED_WHEN)
     )
 
 
