@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
 from dev_org.core.flow.lanes import SUPPLY_KIND, with_supply
+from dev_org.core.flow.merge_side_findings import merge_side_explains
 from dev_org.core.flow.rate import DROPPED, RECENT, _moment
 from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
@@ -324,9 +325,11 @@ def comment_body(finding: Finding, diagnosis: Diagnosis) -> str:
 
 
 def explained(diagnosis: Diagnosis) -> bool:
-    """Whether one finding kind covers at least half the window's drafts."""
+    """Whether one finding kind covers half the drafts, or the merge side alone explains the drop."""
     if not diagnosis.findings:
         return False
+    if merge_side_explains(diagnosis):  # no engine to blame (issue #4131)
+        return True
     drafts = diagnosis.ends.get("draft", 0) + diagnosis.ends.get("no-pr", 0)
     if drafts == 0:
         return True
