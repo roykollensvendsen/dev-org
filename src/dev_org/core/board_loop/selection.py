@@ -83,7 +83,10 @@ class IssueSelection:
         except Exception as error:  # noqa: BLE001 - an unreadable source is one answer: pick nothing
             self._emit("loop.held_unknown", {"error": str(error)})
             return None
-        return dict(mapping) if mapping else {}
+        held = dict(mapping) if mapping else {}
+        if self.review_retry is not None:
+            self.review_retry.drop_held(held)  # a live session answers its release (issue #4067)
+        return held
 
     def _filter_held(self, candidates: list[BoardIssue], held: Mapping[str, str]) -> list[BoardIssue]:
         """Skip every candidate a live delivery session holds.
@@ -339,6 +342,11 @@ class IssueSelection:
             payload["lane"] = lane
         self._emit("loop.picked", payload)
         return number, files
+
+    def _spend_releases(self, chosen: BoardIssue, result: object) -> None:
+        """Drop a release given while ``chosen`` ran, once it ended on a ready PR (issue #4067)."""
+        if self.review_retry is not None:
+            self.review_retry.spend(result, chosen.external_id, self._started)
 
 
 def issue_number(issue: BoardIssue) -> int | None:

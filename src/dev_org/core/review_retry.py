@@ -25,8 +25,10 @@ from dev_org.core.burst_limit import MIN_WAIT, burst_wait, refusal, refused
 from dev_org.core.ready_pr_guard import (
     READY_RELEASES,
     conflict_already_tried,
+    drop_held_releases,
     holds_ready_pr,
     ready_withheld,
+    spend_releases,
 )
 from dev_org.core.rebase_wait import rebase_due
 from dev_org.core.released_split import for_rework
@@ -182,6 +184,14 @@ class ReviewRetry:
             with suppress(OSError, RuntimeError, ValueError):
                 self.hold(key, note)
                 self.held.add(key)
+
+    def spend(self, result: object, key: str, started: set[str]) -> None:
+        """Use up ``key``'s release once its delivery ended on a ready pull request (issue #4067)."""
+        spend_releases(result, key, started, self.answered)
+
+    def drop_held(self, held: Iterable[str]) -> None:
+        """Drop the release of every issue a live session holds (issue #4067)."""
+        drop_held_releases(held, self.answered)
 
     def reopen(
         self,
