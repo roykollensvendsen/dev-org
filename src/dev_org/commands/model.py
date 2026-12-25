@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
 from dev_org.attempts import dispatch
+from dev_org.core.delivery_door import DeliveryError
 
 if TYPE_CHECKING:
     import argparse
@@ -26,7 +26,7 @@ def model(args: argparse.Namespace) -> int:
     if target:
         try:
             dispatch._validate_dispatch(target, None)
-        except service.DeliveryError as error:
+        except DeliveryError as error:
             print(f"dev-org model: {error}")  # noqa: T201
             return 1
     print("dev-org model: how a delivery's engine model is chosen")  # noqa: T201
