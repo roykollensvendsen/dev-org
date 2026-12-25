@@ -2,6 +2,8 @@
 
 These diagrams show the MVP architecture described in [the system specification](../../dev-org-specification.md). They are architectural views, not a replacement for the module contracts or the operational configuration. Update the diagrams together with the spec when responsibilities or data flows change.
 
+The drawings on this page are made by hand. [The layer and import diagram](layers-and-imports.md) is written from the code by `uv run python scripts/layer_diagram.py`: the layers of the quality profile, the packages in each, and the imports between them, with the imports that break a layer rule drawn apart. A test fails when the committed diagram differs from the code.
+
 ## Components and responsibilities
 
 ![UML component overview with ports on the control service boundary](system-overview.svg)
