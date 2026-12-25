@@ -21,11 +21,11 @@ from dev_org.core.board_loop.loop import (
     TRANSIENT_FAILURE_REASONS,
     BoardLoop,
     CheckoutStaleError,
-    CheckoutStatus,
     failure_engine,
     failure_failed_test,
     failure_reason,
 )
+from dev_org.core.checkout_status import CheckoutStatus
 
 __all__ = [
     "CHECKS_BROKEN_AFTER",
