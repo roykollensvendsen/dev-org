@@ -13,7 +13,7 @@ name = "dev_org.attempts"
 uses = [
     "dev_org.agents:engine@1",
     "dev_org.agents:remote-engine@1",
-    "dev_org.agents:sandbox-engine@1",
+    "dev_org.agents:sandbox-engine@2",
     "dev_org.providers.job_request",
     "dev_org.providers.jobs",
     "dev_org.providers.sandbox_io",

@@ -368,7 +368,7 @@ dev_org.agents
   provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
   provides remote-engine@1 (python): dev_org.agents.remote_engine
   provides session-steer@1 (python): dev_org.agents.session_steer
-  provides sandbox-engine@1 (python): dev_org.agents.sandbox.engine, dev_org.agents.sandbox.room, dev_org.agents.sandbox.trajrl_adapter
+  provides sandbox-engine@2 (python): dev_org.agents.sandbox.engine, dev_org.agents.sandbox.room, dev_org.agents.sandbox.trajrl_adapter
   -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.backlog_groom [module]
   -> dev_org.core.backlog_refill [module]
@@ -397,7 +397,7 @@ dev_org.agents.acp
 dev_org.attempts
   -> dev_org.agents [engine@1]
   -> dev_org.agents [remote-engine@1]
-  -> dev_org.agents [sandbox-engine@1]
+  -> dev_org.agents [sandbox-engine@2]
   -> dev_org.providers.job_request [module]
   -> dev_org.providers.jobs [module]
   -> dev_org.providers.sandbox_io [module]
