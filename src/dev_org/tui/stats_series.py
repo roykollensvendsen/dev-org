@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.tui import stats_bottleneck, stats_checks
+from dev_org.tui import stats_bottleneck, stats_checks, stats_models
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 #: The event types the four charts are drawn from.
 WANTED = (
     "loop.picked",
+    "session.started",
     "delivery.ended",
     "pr.opened",
     "pr.merged",
@@ -379,6 +380,7 @@ def series(
         "diagnosed": diagnoses(events, start, hours),
         "summary": summary(events, prs, start),
         "before": before(events, prs, start, hours),
+        "models": stats_models.models(events, prs, runs, start=start, hours=hours),
     }
 
 
