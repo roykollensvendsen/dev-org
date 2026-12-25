@@ -84,6 +84,23 @@ def test_the_quality_command_grades_coupling_from_mains_changes(
     assert rows["hub"]["grades"]["coupling"] == "B"
 
 
+def test_cycles_upward_imports_and_stability_breaks_count_as_before(tmp_path: Path) -> None:
+    root = tmp_path / "dev_org"
+    root.mkdir()
+    for name, text in {**FILES, "x.py": "from dev_org import y\n", "y.py": "from dev_org import x\n"}.items():
+        (root / name).write_text(text)
+    old = quality.measure(root, adapter=PythonAdapter())
+    new = quality.measure(root, adapter=PythonAdapter(), changes=CHANGES)
+    kept = ("upward_imports", "modules_in_cycles", "sdp_clear", "zone_of_pain")
+    assert {k: new["system"][k] for k in kept} == {k: old["system"][k] for k in kept}
+    assert new["system"]["modules_in_cycles"] == 2
+    # only calm, in the zone and never changing, grades differently
+    moved = [
+        a["module"] for b, a in zip(old["modules"], new["modules"], strict=True) if a["grades"] != b["grades"]
+    ]
+    assert moved == ["calm"]
+
+
 def test_the_weight_counts_painful_and_keeps_the_stability_breaks() -> None:
     calm = stability.Stability(in_pain=True, painful=False, sdp_clear=1, dependencies=2)
     hub = stability.Stability(in_pain=True, painful=True, sdp_clear=1, dependencies=2)
