@@ -8,6 +8,8 @@ measures the checkout and the merge-base with main the same way, with
 :func:`dev_org.core.quality.measure`, and fails when any of those numbers
 rose. The bar is always the merge-base, so no record file is shared between
 branches (the reasoning of ADR-DEV-035); an improvement is the next bar.
+The whole system is held as well (issue #4104): its SDP breaks may not rise,
+and a new module may not bring a function over complexity 10.
 """
 
 from __future__ import annotations
@@ -93,6 +95,53 @@ def check(base: dict[str, object], head: dict[str, object], moved: dict[str, str
     """Fail when a module's ratchet measure rose from ``base`` to ``head``, naming the functions to split."""
     found = quality.worsenings(base, head, moved)
     assert not found, "a module got worse than on main:\n" + quality.describe(base, head, moved)
+
+
+# --- the whole system (issue #4104) ----------------------------------------
+
+
+def sdp_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
+    """The rise of the system's SDP breaks, with each break ``base`` did not hold; empty when none rose."""
+    was, now = base["system"].get("sdp_breaks"), head["system"].get("sdp_breaks")
+    if was is None or now is None or now <= was:
+        return []
+    held = {(e["from"], e["to"]) for e in base.get("sdp", ())}
+    new = [e for e in head.get("sdp", ()) if (e["from"], e["to"]) not in held]
+    return [f"system: sdp_breaks rose from {was} to {now}", *map(_sdp_line, new)]
+
+
+def _sdp_line(e: dict[str, Any]) -> str:
+    return f"  new break: {e['from']} (instability {e['from_I']}) imports {e['to']} (instability {e['to_I']})"
+
+
+def _held(entry: dict[str, Any]) -> tuple[str, int]:
+    """A function's name without its path, and its complexity: what a moved or copied function keeps."""
+    return str(entry["function"]).rsplit(":", 1)[-1], int(entry["complexity"])
+
+
+def new_module_complexity(
+    base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None
+) -> list[str]:
+    """Each function over complexity 10 in a module ``base`` did not have and no file moved into.
+
+    A function main already held over 10 somewhere, with the same name and
+    complexity, is left out, so carrying a file into a new module is no rise.
+    """
+    known = {m["module"] for m in base["modules"]} | set((moved or {}).values())
+    held = {_held(e) for m in base["modules"] for e in m.get("complex", {}).get("over_10", [])}
+    fresh = [m for m in head["modules"] if m["module"] not in known]
+    return [
+        f"new module {m['module']}: {e['function']} has complexity {e['complexity']}, over 10"
+        for m in fresh
+        for e in m.get("complex", {}).get("over_10", [])
+        if _held(e) not in held
+    ]
+
+
+def check_system(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> None:
+    """Fail when the system got worse than ``base``: more SDP breaks, or a new module's complex function."""
+    found = sdp_rise(base, head) + new_module_complexity(base, head, moved)
+    assert not found, "the system got worse than on main:\n" + "\n".join(found)
 
 
 # --- a seeded repository --------------------------------------------------
@@ -373,6 +422,69 @@ def test_keeping_or_lowering_the_inner_order_count_passes(repo: pathlib.Path, tm
     _inner_order(repo, tmp_path / "lowered")
 
 
+# --- the whole system: SDP breaks and new modules (issue #4104) ------------
+
+#: ``core.a``, used by ``core.c`` and ``core.d``, imports ``core.b``, which imports ``core.e``.
+CHAIN = {
+    "core/e.py": SIMPLE,
+    "core/b.py": "from dev_org.core import e\n",
+    "core/c.py": "from dev_org.core import a\n",
+    "core/d.py": "from dev_org.core import a\n",
+}
+
+
+def _system(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    base = base_of(repo, ("main",))
+    assert base
+    head = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+    check_system(measure_at(repo, base, tmp_path / "base"), head, moved_modules(repo, base))
+
+
+def _system_refusal(repo: pathlib.Path, tmp_path: pathlib.Path) -> str:
+    with pytest.raises(AssertionError) as refused:
+        _system(repo, tmp_path)
+    return str(refused.value)
+
+
+def test_a_new_sdp_break_is_refused_naming_both_modules_and_their_instability(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _commit(repo, CHAIN, "main holds the chain, with no break")
+    _git(repo, "checkout", "-q", "-b", "sdp")
+    _commit(repo, {"core/a.py": "from dev_org.core import b\n"}, "the stable a imports the less stable b")
+    message = _system_refusal(repo, tmp_path)
+    assert "system: sdp_breaks rose from 0 to 1" in message
+    assert "new break: core.a (instability 0.33) imports core.b (instability 0.5)" in message
+
+
+def test_a_new_module_with_a_function_over_ten_is_refused_naming_it(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(repo, "checkout", "-q", "-b", "fresh")
+    _commit(repo, {"core/fresh.py": COMPLEX}, "a new module brings a complex function")
+    assert _compare(repo, tmp_path / "modules") == []  # the module bar alone lets it in
+    message = _system_refusal(repo, tmp_path / "system")
+    assert "new module core.fresh: core/fresh.py:f has complexity 13, over 10" in message
+
+
+def test_keeping_or_lowering_both_system_measures_passes(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _commit(repo, {**CHAIN, "core/a.py": "from dev_org.core import b\n"}, "main holds one break")
+    _commit(repo, {"core/old.py": COMPLEX}, "and one complex function")
+    _git(repo, "checkout", "-q", "-b", "same")
+    _git(repo, "mv", f"{SCOPE}/core/old.py", f"{SCOPE}/core/kept.py")
+    _commit(repo, {"core/fresh.py": SIMPLE}, "a moved file and a simple new module")
+    _system(repo, tmp_path / "kept")
+    _commit(repo, {"core/a.py": SIMPLE}, "the break is gone")
+    _system(repo, tmp_path / "lowered")
+
+
+def test_the_module_map_names_the_system_measures_the_ratchet_holds() -> None:
+    note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
+    section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
+    assert "`sdp_breaks`" in section
+    assert "a new module may not bring a function over complexity 10" in " ".join(section.split())
+
+
 # --- the real checkout ----------------------------------------------------
 
 
@@ -382,14 +494,29 @@ def head() -> dict[str, Any]:
     return quality.measure(ROOT / SCOPE, adapter=PythonAdapter())
 
 
-def test_no_module_is_worse_than_on_the_main_it_started_from(
-    head: dict[str, Any], tmp_path: pathlib.Path
-) -> None:
-    """The guard on this repository: CI runs it in the normal suite (acceptance A87)."""
+@pytest.fixture(scope="module")
+def mainline(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], dict[str, str]]:
+    """The quality document at the merge-base with main, and the modules moved since, measured once."""
     base = base_of(ROOT)
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
-    check(measure_at(ROOT, base, tmp_path), head, moved_modules(ROOT, base))
+    return measure_at(ROOT, base, tmp_path_factory.mktemp("base")), moved_modules(ROOT, base)
+
+
+def test_no_module_is_worse_than_on_the_main_it_started_from(
+    head: dict[str, Any], mainline: tuple[dict[str, Any], dict[str, str]]
+) -> None:
+    """The guard on this repository: CI runs it in the normal suite (acceptance A87)."""
+    base, moved = mainline
+    check(base, head, moved)
+
+
+def test_the_system_is_no_worse_than_on_the_main_it_started_from(
+    head: dict[str, Any], mainline: tuple[dict[str, Any], dict[str, str]]
+) -> None:
+    """No new SDP break, and no new module with a function over complexity 10 (issue #4104)."""
+    base, moved = mainline
+    check_system(base, head, moved)
 
 
 def test_no_layer_gains_an_import_up_its_inner_order(tmp_path: pathlib.Path) -> None:
