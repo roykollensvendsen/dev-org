@@ -32,6 +32,8 @@ from pydantic import BaseModel
 
 from dev_org.state.models import (
     Attempt,
+    BacklogChange,
+    BacklogTask,
     CiWaitCondition,
     ClientSession,
     Event,
@@ -47,8 +49,6 @@ if TYPE_CHECKING:
     from decimal import Decimal
 
     from psycopg import Connection
-
-    from dev_org.state.models import BacklogChange, BacklogTask
 
 #: The name of the database-wide lock that schema setup holds, so stores that
 #: open at the same moment set the schema up one at a time (issue #964).
