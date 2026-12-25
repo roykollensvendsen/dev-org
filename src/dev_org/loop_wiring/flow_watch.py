@@ -21,6 +21,7 @@ from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
 from dev_org.core.flow.same_test_hold import HoldSameTest
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
+from dev_org.core.flow.stopped_count import StoppedCountWatch
 from dev_org.core.labels import READY_LABEL
 from dev_org.core.quality import history as quality_history
 from dev_org.core.quality import measure as quality_measure
@@ -138,10 +139,18 @@ def stale_quality_watch(
     )
 
 
+def stopped_count_watch(
+    issues: Callable[[], Sequence[BoardIssue]], emit: Callable[[str, dict[str, object]], None]
+) -> StoppedCountWatch:
+    """The flow watch's count of ``stopped`` issues, and its lesson when they grow (issue #4109)."""
+    return StoppedCountWatch(issues=issues, emit=emit)
+
+
 __all__ = [
     "ready_blocker_watch",
     "rework_relief",
     "same_test_hold_watch",
     "split_lift_watch",
     "stale_quality_watch",
+    "stopped_count_watch",
 ]
