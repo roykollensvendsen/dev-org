@@ -25,6 +25,7 @@ EXPECTED_STEPS = (
     "CREATE TABLE IF NOT EXISTS devorg_operations (",
     "CREATE TABLE IF NOT EXISTS devorg_sessions (",
     "CREATE TABLE IF NOT EXISTS devorg_dependency_edges (",
+    "CREATE TABLE IF NOT EXISTS devorg_backlog_tasks (",
     "CREATE TABLE IF NOT EXISTS devorg_schema_version (",
     "INSERT INTO devorg_schema_version (",
     "COMMIT",
