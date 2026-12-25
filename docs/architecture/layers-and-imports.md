@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 6721e6c52 on 2026-12-25.
+Made from commit c58140a45 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 45 of 216 package edges (164 module pairs break a rule).
+Rule-breaking edges: 45 of 220 package edges (164 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -72,6 +72,7 @@ flowchart BT
       n_service_host_choice["host_choice"]
       n_service_hub_facts["hub_facts"]
       n_service_hub_log["hub_log"]
+      n_service_hub_store["hub_store"]
       n_service_look_wiring["look_wiring"]
       n_service_loop_control["loop_control"]
       n_service_loop_wiring["loop_wiring"]
@@ -149,6 +150,7 @@ flowchart BT
   n_commands_commands -->|1| n_service_host_choice
   n_commands_commands -->|2| n_service_hub_facts
   n_commands_commands -->|1| n_service_hub_log
+  n_commands_commands -.->|1| n_service_hub_store
   n_commands_commands -->|3| n_service_look_wiring
   n_commands_commands -->|19| n_service_loop_control
   n_commands_commands -.->|23| n_service_loop_wiring
@@ -162,14 +164,14 @@ flowchart BT
   n_commands_commands -->|5| n_service_sinks
   n_commands_commands -->|3| n_service_steer
   n_commands_commands -->|3| n_service_workspace_wiring
-  n_commands_commands -->|29| n_state_state
+  n_commands_commands -->|28| n_state_state
   n_commands_commands -->|2| n_support_git_run
   n_commands_commands -->|1| n_support_hub_init
   n_commands_commands -->|10| n_support_hub_repo
   n_commands_commands -->|2| n_support_identity
   n_commands_commands -->|1| n_support_issued_tokens
   n_commands_commands -->|2| n_support_knowledge
-  n_commands_commands -.->|11| n_support_profile
+  n_commands_commands -->|8| n_support_profile
   n_commands_commands -->|1| n_support_redaction
   n_commands_commands -.->|3| n_tui_tui
   n_commands_completion -->|1| n_support_hub_repo
@@ -232,6 +234,8 @@ flowchart BT
   n_service_hub_facts -->|1| n_service_settings
   n_service_hub_log -->|2| n_core_core
   n_service_hub_log -->|1| n_state_state
+  n_service_hub_store -->|1| n_state_state
+  n_service_hub_store -->|3| n_support_profile
   n_service_look_wiring -.->|1| n_core_core
   n_service_look_wiring -.->|7| n_gateway_gateway
   n_service_look_wiring -.->|5| n_service_attempts
@@ -277,6 +281,7 @@ flowchart BT
   n_service_service -.->|2| n_service_attempts
   n_service_service -->|1| n_service_board_wiring
   n_service_service -->|5| n_service_follow
+  n_service_service -->|1| n_service_hub_store
   n_service_service -->|1| n_service_look_wiring
   n_service_service -->|2| n_service_loop_control
   n_service_service -.->|3| n_service_loop_wiring
@@ -285,24 +290,24 @@ flowchart BT
   n_service_service -->|6| n_state_state
   n_service_service -->|1| n_support_identity
   n_service_service -->|2| n_support_knowledge
-  n_service_service -->|4| n_support_profile
+  n_service_service -->|3| n_support_profile
   n_service_session_history_wiring -.->|7| n_agents_agents
   n_service_settings -.->|3| n_core_core
   n_service_settings -->|1| n_state_state
   n_service_sinks -->|5| n_core_core
   n_service_sinks -.->|1| n_service_follow
   n_service_sinks -.->|1| n_service_hub_log
+  n_service_sinks -->|1| n_service_hub_store
   n_service_sinks -->|2| n_service_settings
-  n_service_sinks -->|6| n_state_state
-  n_service_sinks -->|2| n_support_profile
+  n_service_sinks -->|5| n_state_state
   n_service_steer -->|2| n_agents_agents
   n_service_steer -->|1| n_service_cli_errors
   n_service_steer -->|1| n_service_follow
-  n_service_steer -->|2| n_state_state
+  n_service_steer -->|1| n_service_hub_store
+  n_service_steer -->|1| n_state_state
   n_service_steer -->|2| n_support_access_levels
   n_service_steer -->|3| n_support_identity
   n_service_steer -->|1| n_support_issued_tokens
-  n_service_steer -->|2| n_support_profile
   n_service_workspace_wiring -.->|1| n_core_core
   n_service_workspace_wiring -->|2| n_core_common_core
   n_service_workspace_wiring -.->|4| n_gateway_gateway
@@ -324,5 +329,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,21,25,26,29,43,45,48,61,63,66,68,83,87,96,100,106,107,108,109,117,124,125,126,128,129,133,136,155,164,166,171,178,179,182,183,195,197,205,206,207,208,209 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,84,88,97,101,107,108,109,110,118,127,128,129,131,132,136,139,158,167,169,175,182,183,186,187,199,201,209,210,211,212,213 stroke:#d33,stroke-width:2px
 ```
