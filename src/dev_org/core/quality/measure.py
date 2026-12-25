@@ -36,7 +36,7 @@ from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
@@ -328,8 +328,9 @@ def measure(
     *,
     adapter: LanguageAdapter,
     profile: Profile = CLEAN,
+    changes: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
-    """Measure the tree at ``root`` with ``adapter``; ``coverage`` is coverage.py's ``files`` map."""
+    """Measure the tree at ``root``; ``coverage`` is coverage.py's map, ``changes`` commits per module."""
     tallies: dict[str, _Tally] = {}
     read: dict[str, list[FileFacts]] = defaultdict(list)
     for path in adapter.files(root):
@@ -341,7 +342,9 @@ def measure(
         read[mod].append(facts)
     graph = _Graph(import_edges(read, profile))
     known = set(tallies)
-    doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile, read)
+    # stability, abstractness and SDP breaks (issue #2085); painful by changes (issue #3652)
+    held = stability.measure(dict(read), graph.adjacency(), graph.edges, _blind(tallies), changes)
+    doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile, _Read(read, held))
     return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
 
 
@@ -362,10 +365,10 @@ def _document(
     graph: _Graph,
     place: _Placement,
     profile: Profile,
-    read: dict[str, list[FileFacts]],
+    facts: _Read,
 ) -> dict[str, Any]:
+    read, held = facts.files, facts.held
     adjacency = graph.adjacency()
-    held = _stability(tallies, graph, read)
     module_cycles = cycles(adjacency)
     in_cycle = {m for c in module_cycles for m in c}
     upward = graph.upward(place.rank())
@@ -463,12 +466,12 @@ def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str,
     return {"layer_edges": edges, "upward": upward}
 
 
-def _stability(
-    tallies: dict[str, _Tally], graph: _Graph, read: dict[str, list[FileFacts]]
-) -> dict[str, stability.Stability]:
-    """Each module's stability, abstractness and SDP breaks (issue #2085)."""
-    blind = _blind(tallies)
-    return stability.measure({n: read.get(n, []) for n in tallies}, graph.adjacency(), graph.edges, blind)
+@dataclass
+class _Read:
+    """Each module's file facts, and its stability with the painful ones marked by their changes."""
+
+    files: dict[str, list[FileFacts]]
+    held: dict[str, stability.Stability]
 
 
 def _blind(tallies: dict[str, _Tally]) -> set[str]:
@@ -520,7 +523,7 @@ def _layer_links(names: list[str], links: _Links) -> dict[str, Any]:
         "in_pain": pain,
         "sdp_clear": sdp,
         "noqa": _total(links.held[n].noqa for n in names),
-        "_coupling": ups + cyc + pain + stability.sdp_points(sdp, deps),
+        "_coupling": ups + cyc + _counted_pain(links.held, names) + stability.sdp_points(sdp, deps),
     }
 
 
@@ -540,12 +543,17 @@ def _system(
     extra["noqa"] = _total(s.noqa for s in held.values())
     deps = sum(s.dependencies for s in held.values())
     # the score before issue #4150, kept beside the new grade so the history can be compared
-    extra["coupling_points"] = ups + cyc + len(pain) + stability.sdp_points(sdp, deps)
+    extra["coupling_points"] = ups + cyc + _counted_pain(held, held) + stability.sdp_points(sdp, deps)
     extra[propagation.COST] = propagation.cost(links.reach.values(), len(tallies))
     if "imports" in tally.unmeasured:
         extra |= {"coupling_points": None, propagation.COST: None}
     coupling = _propagation_grade(extra[propagation.COST], ups + cyc, profile)
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
+
+
+def _counted_pain(held: dict[str, stability.Stability], names: Iterable[str]) -> int:
+    """The modules of ``names`` whose zone of pain counts in the coupling sum (issue #3652)."""
+    return sum(held[n].counted_pain() for n in names)
 
 
 def _propagation_grade(cost: float | None, breaks: int, profile: Profile) -> str | None:
