@@ -3,8 +3,9 @@
 # lesson issue for a stall that stayed broken, and the reading of merge-side
 # stalls from a trace. watch.py takes the unchanged green draft rule from
 # dev_org.core.green_draft, and the likeness hold and waiting text from
-# dev_org.core.merge_pass and dev_org.core.ci_hold; watch.py and lesson.py take their folders from
-# dev_org.state.forms (issue #2141). lesson.py takes the names of the labels it
+# dev_org.core.merge_pass and dev_org.core.ci_hold; lesson.py takes its folder from
+# dev_org.state.forms (issue #2141). watch.py keeps its memory and rule names in
+# dev_org.core.stall_memory, which needs nothing else (issue #4259). lesson.py takes the names of the labels it
 # files a lesson with from dev_org.core.labels (issue #2657). watch.py asks
 # dev_org.core.branches whether dev-org opened a branch, as the merge gate does
 # (issue #3122). watch.py asks dev_org.core.red_pr_sweep whether a red head
@@ -23,6 +24,7 @@ uses = [
     "dev_org.core.merge_pass",
     "dev_org.core.red_pr_sweep",
     "dev_org.core.sent_back",
+    "dev_org.core.stall_memory",
     "dev_org.state.forms",
 ]
 

@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import settings
-from dev_org.core import ready_on_ci_round, stranded_drafts, waiting_conflicts
+from dev_org.core import ready_on_ci_round, stall_memory, stranded_drafts, waiting_conflicts
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import RERUN_HEADS, CiHandback, main_failures_from
 from dev_org.core.ci_rerun_skip import local_failures_on
@@ -25,7 +25,6 @@ from dev_org.core.merge.conflict_resolve import hand_on_any
 from dev_org.core.merge_timer import MergeTimer
 from dev_org.core.quality.deliveries import read_trace
 from dev_org.core.red_pr_sweep import RedPrSweep, noting
-from dev_org.core.stall import watch as stall_watch
 from dev_org.gateway.github_ci_handback import (
     main_logs_on,
     red_partials_released_on,
@@ -126,7 +125,7 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         rerun=first_rerun_on(board, on_event),
         # A stall the watch opened for a red PR makes the sweep look at once (issue #2645),
         # and so does a PR it has just seen red, before that is a stall (issue #3078).
-        stalls=lambda: [*stall_watch.open_stalls(datetime.now(UTC)), *stall_watch.seen_red()],
+        stalls=lambda: [*stall_memory.open_stalls(datetime.now(UTC)), *stall_memory.seen_red()],
         # A PR still red 30 minutes after the sweep first saw it is drafted (issue #3676).
         draft=lambda pr: board().mark_pr_draft(pr),
     )
