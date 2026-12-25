@@ -16,6 +16,8 @@ how to read the log or talk to tmux. That is the caller's job.
   the operator, and the alarm in front of it, from the events alone.
 - `needs.py`: one delivery's facts, its needs block, its next row, and the
   window options a need sets (TMUX-R6, TMUX-R17 to TMUX-R19).
+- `idle_spell.py`: the idle spell `needs.py` follows, one record at a time,
+  and whether its blocker waits on the owner (issue #4157).
 - `idle_need.py`: the open idle spell as one Needs you line, only when its
   blocker waits on the owner's own decision (issue #3831).
 - `text.py`: how outside text and clock times are drawn on a pane.
