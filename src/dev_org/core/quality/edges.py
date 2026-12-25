@@ -11,17 +11,22 @@ to move.
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality.measure import import_edges, module_of, target_module
 from dev_org.core.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
-    from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+
+#: The document's field that keeps the costliest edges, so a reader never measures again.
+FIELD = "costly_edges"
+#: How many edges the document keeps.
+KEPT = 20
 
 
 @dataclass(frozen=True)
@@ -90,10 +95,42 @@ def measure_ranked(
     root: Path, count: int, *, adapter: LanguageAdapter, profile: Profile = CLEAN
 ) -> list[Edge]:
     """Read the tree at ``root`` with ``adapter`` and rank its edges as :func:`ranked` does."""
+    return ranked(_by_module(adapter.read(root, path) for path in adapter.files(root)), count, profile)
+
+
+def _by_module(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, list[FileFacts]]:
     read: dict[str, list[FileFacts]] = defaultdict(list)
-    for path in adapter.files(root):
-        read[module_of(path.relative_to(root), profile)].append(adapter.read(root, path))
-    return ranked(read, count, profile)
+    for item in facts:
+        read[module_of(Path(item.path), profile)].append(item)
+    return read
+
+
+def section(facts: Iterable[FileFacts], profile: Profile = CLEAN) -> dict[str, Any]:
+    """The document's :data:`FIELD`: the costliest :data:`KEPT` edges, and each module's own file."""
+    read = _by_module(facts, profile)
+    rows = [asdict(edge) | {"names": list(edge.names)} for edge in ranked(read, KEPT, profile)]
+    return {"edges": rows, "files": _own_files(read)}
+
+
+def _own_files(read: Mapping[str, list[FileFacts]]) -> dict[str, str]:
+    """Each module's own file under the measured root: its file, or its package's ``__init__``."""
+    files: dict[str, str] = {}
+    for module, items in read.items():
+        for item in items:
+            dotted = ".".join(Path(item.path).with_suffix("").parts).removesuffix(".__init__")
+            if dotted == module or module not in files:
+                files[module] = item.path
+    return files
+
+
+def kept(doc: Mapping[str, Any]) -> tuple[list[Edge], dict[str, str]]:
+    """The edges and module files a kept document holds; none when it was kept before them."""
+    held = doc.get(FIELD) or {}
+    edges = [
+        Edge(float(r["gain"]), str(r["importer"]), str(r["imported"]), tuple(r["names"]))
+        for r in held.get("edges", [])
+    ]
+    return edges, dict(held.get("files", {}))
 
 
 @dataclass
