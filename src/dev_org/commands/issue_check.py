@@ -27,6 +27,7 @@ from dev_org import board_wiring, cli_shell
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
 from dev_org.commands import issue_size as issue_size_lines
 from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice
+from dev_org.core.split import size
 
 if TYPE_CHECKING:
     import argparse
@@ -103,7 +104,7 @@ def _report_size(body: str, repo: str) -> None:
     """Print the issue's estimated minutes and size warnings; they never refuse it (issue #4441)."""
     history = issue_size_lines.load_history(repo)
     reach = issue_size_lines.module_reach(Path.cwd())
-    for line in issue_size_lines.size_advice(body, history, reach):
+    for line in size.advice(body, history, reach):
         cli_shell.result(line)
 
 

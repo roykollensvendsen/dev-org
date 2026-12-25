@@ -16,10 +16,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import settings
+from dev_org import gh_auth, settings
 from dev_org.core.split import size
 from dev_org.follow.trace import read_trace_records
-from dev_org.gateway.gh_run import run_gh
 from dev_org.graph import Digraph
 
 if TYPE_CHECKING:
@@ -43,10 +42,10 @@ def module_reach(root: Path) -> dict[str, int]:
     return {name: len(graph.reached_by(name)) for name in arrows}
 
 
-def _gh_json(args: Sequence[str]) -> list[dict[str, object]]:
+def _gh_json(repo: str, args: Sequence[str]) -> list[dict[str, object]]:
     """One ``gh`` list as JSON, or an empty list when gh cannot answer."""
     try:
-        done = run_gh([shutil.which("gh") or "gh", *args], timeout=60)
+        done = gh_auth.run_gh([shutil.which("gh") or "gh", *args], repo=repo, timeout=60)
     except OSError, subprocess.SubprocessError:
         return []
     if done.returncode != 0:
@@ -56,11 +55,16 @@ def _gh_json(args: Sequence[str]) -> list[dict[str, object]]:
 
 
 def github_history(repo: str, since: datetime) -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
-    """Each recent pull request's touched files, and each recent issue's body."""
+    """Each recent pull request's touched files, and each recent issue's body.
+
+    A file-based board (``local:<dir>``) keeps no pull requests, so it has no history.
+    """
+    if repo.startswith("local:"):
+        return {}, {}
     day = since.date().isoformat()
-    prs = _gh_json(["pr", "list", "-R", repo, "--state", "all", "--limit", "600",
+    prs = _gh_json(repo, ["pr", "list", "-R", repo, "--state", "all", "--limit", "600",
                     "--search", f"created:>={day}", "--json", "number,files"])  # fmt: skip
-    issues = _gh_json(["issue", "list", "-R", repo, "--state", "all", "--limit", "600",
+    issues = _gh_json(repo, ["issue", "list", "-R", repo, "--state", "all", "--limit", "600",
                        "--search", f"created:>={day}", "--json", "number,body"])  # fmt: skip
     files = {str(pr["number"]): _paths(pr.get("files")) for pr in prs}
     bodies = {str(issue["number"]): str(issue.get("body") or "") for issue in issues}
@@ -109,14 +113,6 @@ def render(figures: Sequence[size.Figure]) -> list[str]:
     ]
 
 
-def size_advice(body: str, history: Sequence[size.Delivery], reach: Mapping[str, int]) -> list[str]:
-    """The issue check's size lines for one body: the estimate and any warnings."""
-    facts = size.issue_of_body(body)
-    guess = size.estimate(facts, history)
-    lines = [f"  size: estimated {guess[0]:.0f} minutes from {guess[1]} past issues"] if guess else []
-    return lines + [f"  size warning: {reason}" for reason in size.size_warnings(facts, history, reach)]
-
-
 def measure_lines(args: argparse.Namespace) -> list[str]:
     """The ``issue-size`` output: for each trait, how often deliveries with it ended unfinished.
 
@@ -131,4 +127,4 @@ def measure_lines(args: argparse.Namespace) -> list[str]:
     return [head, *(f"  {line}" for line in render(figures))]
 
 
-__all__ = ["deliveries", "measure_lines", "module_reach", "render", "size_advice"]
+__all__ = ["deliveries", "measure_lines", "module_reach", "render"]
