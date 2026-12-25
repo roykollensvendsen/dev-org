@@ -632,7 +632,7 @@ def test_the_ready_draft_left_for_its_own_un_draft_flow_is_not_a_stall(
     # Without the ready-draft relief the replayed facts break the rule, as the watch saw them.
     assert stalled["payload"]["subject"] in green_draft.unchanged_green_drafts([snapshot], now)
 
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stall-watch.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stall-watch.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     records: list[tuple[str, dict[str, object]]] = []
     gateway = _ReleasingGateway()
