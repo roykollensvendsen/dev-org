@@ -72,7 +72,7 @@ def test_a_delivery_that_adds_a_use_leaves_both_printed_pages_alone(tmp_path, mo
     assert rewrite_generated(repo, git) == []
     assert git("rev-parse", "HEAD") == head
     drawn = {generator.script for generator in DRAWN_ON_MAIN}
-    assert drawn == {SCRIPT, DIAGRAM_SCRIPT}
+    assert drawn == {SCRIPT, DIAGRAM_SCRIPT, "scripts/sync_help_copies.py"}
     assert not drawn & {generator.script for generator in GENERATORS}
     assert not [gate for gate in check.GENERATOR_GATES if SCRIPT in gate or DIAGRAM_SCRIPT in gate]
 
