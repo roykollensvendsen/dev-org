@@ -1047,7 +1047,7 @@ def _closed11():
 
 def test_each_event_is_one_line_of_four_columns_at_80() -> None:
     """Each event is one line of at most 80 columns in four columns (LOG-R10)."""
-    lines = log_view.render(_story(), project="example/shop", read_at=READ_AT)
+    lines = log_view.render(_story(), log_view.LogView(project="example/shop", read_at=READ_AT))
     assert all(len(line) <= 80 for line in lines)
     # The page's own lines, character for character (LOG-E1, LOG-E3).
     assert "09:00:05  #11  picked         The cart total includes shipping" in lines
@@ -1071,7 +1071,7 @@ def test_each_event_is_one_line_of_four_columns_at_80() -> None:
 
 def test_the_narrow_form_fits_40_and_holds_time_issue_and_word() -> None:
     """The narrow form fits 40 columns; text and details follow two columns in (LOG-R11)."""
-    lines = log_view.render(_story(), project="example/shop", read_at=READ_AT, narrow=True)
+    lines = log_view.render(_story(), log_view.LogView(project="example/shop", read_at=READ_AT, narrow=True))
     assert all(len(line) <= 40 for line in lines)
     # The page's own narrow lines, character for character (LOG-E2).
     assert "09:00:05  #11  picked" in lines
@@ -1101,7 +1101,7 @@ def test_every_view_opens_with_two_lines() -> None:
         _asked(16, "split", "the local checks fail, so the work is not finished"),
     ]
     records = _story() + asked
-    lines = log_view.render(records, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(records, log_view.LogView(project="example/shop", read_at=READ_AT))
     # Line 1 of the whole-log view is the first line of `dev-org status`.
     assert lines[0] == "2 need you"
     # Line 2 names the project, the time of reading and the zone, once.
@@ -1127,10 +1127,12 @@ def test_every_view_opens_with_two_lines() -> None:
     assert log_view.first_line(records) == "2 need you"
     # Line 1 of a one-issue view is the issue as `dev-org show` names it:
     # mark, number and title, with the mark of the state the log shows.
-    one = log_view.render(records + _closed11(), project="example/shop", read_at=READ_AT, issue=11)
+    one = log_view.render(
+        records + _closed11(), log_view.LogView(project="example/shop", read_at=READ_AT, issue=11)
+    )
     assert one[0] == "✓ #11 The cart total includes shipping"
     assert one[1] == "example/shop, read 09:31 CET"
-    running = log_view.render(records, project="example/shop", read_at=READ_AT, issue=13)
+    running = log_view.render(records, log_view.LogView(project="example/shop", read_at=READ_AT, issue=13))
     assert running[0] == "● #13 Prices show two decimals everywhere"
     quiet = [
         *records,
@@ -1148,7 +1150,9 @@ def test_every_view_opens_with_two_lines() -> None:
             text="no sign of life for 10m 20s; the engine still runs",
         ),
     ]
-    assert log_view.render(quiet, project="example/shop", read_at=READ_AT, issue=13)[0].startswith("‖ #13 ")
+    assert log_view.render(quiet, log_view.LogView(project="example/shop", read_at=READ_AT, issue=13))[
+        0
+    ].startswith("‖ #13 ")
     needs = [
         *records,
         _rec(
@@ -1163,7 +1167,7 @@ def test_every_view_opens_with_two_lines() -> None:
             text="Choose between card and invoice at checkout",
         ),
     ]
-    assert log_view.render(needs, project="example/shop", read_at=READ_AT, issue=15)[0] == (
+    assert log_view.render(needs, log_view.LogView(project="example/shop", read_at=READ_AT, issue=15))[0] == (
         "? #15 Choose between card and invoice at checkout"
     )
     partial = [
@@ -1192,9 +1196,9 @@ def test_every_view_opens_with_two_lines() -> None:
             text="attempt 1 after 30m 54s: out of time, 2 of 4 criteria met",
         ),
     ]
-    assert log_view.render(partial, project="example/shop", read_at=READ_AT, issue=16)[0] == (
-        "◐ #16 Orders can be exported as a spreadsheet"
-    )
+    assert log_view.render(partial, log_view.LogView(project="example/shop", read_at=READ_AT, issue=16))[
+        0
+    ] == ("◐ #16 Orders can be exported as a spreadsheet")
     refused = [
         _rec(
             "delivery.picked",
@@ -1215,9 +1219,9 @@ def test_every_view_opens_with_two_lines() -> None:
             text="it depends on #12, which is still open",
         ),
     ]
-    assert log_view.render(refused, project="example/shop", read_at=READ_AT, issue=14)[0] == (
-        "… #14 Checkout keeps the cart when the connection drops"
-    )
+    assert log_view.render(refused, log_view.LogView(project="example/shop", read_at=READ_AT, issue=14))[
+        0
+    ] == ("… #14 Checkout keeps the cart when the connection drops")
 
 
 def test_times_are_local_and_the_zone_is_named_once() -> None:
@@ -1244,7 +1248,7 @@ def test_times_are_local_and_the_zone_is_named_once() -> None:
             text="The cart total includes shipping",
         ),
     ]
-    lines = log_view.render(records, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(records, log_view.LogView(project="example/shop", read_at=READ_AT))
     # Line 2 gives the reading at HH:MM and the zone once.
     assert lines[1] == "example/shop, read 09:31 CET"
     # 22:00:00Z is 23:00 on Tuesday in the zone; the day line stands before
@@ -1283,7 +1287,7 @@ def test_the_word_column_holds_only_the_catalogue_words() -> None:
             "source": "dev-org",
         }
     )
-    lines = log_view.render([unknown], project="example/shop", read_at=READ_AT)
+    lines = log_view.render([unknown], log_view.LogView(project="example/shop", read_at=READ_AT))
     assert "09:00:00  #11  unknown event  task.handover" in lines
     # A record carrying a word the catalogue does not give it prints the
     # catalogue's word instead.
@@ -1302,7 +1306,7 @@ def test_the_word_column_holds_only_the_catalogue_words() -> None:
             "source": "dev-org",
         }
     )
-    lines = log_view.render([bogus], project="example/shop", read_at=READ_AT)
+    lines = log_view.render([bogus], log_view.LogView(project="example/shop", read_at=READ_AT))
     assert "09:00:05  #11  picked         The cart total includes shipping" in lines
 
 
@@ -1331,7 +1335,9 @@ def test_a_title_that_does_not_fit_is_cut_after_a_whole_word() -> None:
         when="2026-12-02T08:10:15Z",
         text="test: Cover a cart that qualifies for free shipping (1 file)",
     )
-    wide = log_view.render([picked_long, committed_long], project="example/shop", read_at=READ_AT)
+    wide = log_view.render(
+        [picked_long, committed_long], log_view.LogView(project="example/shop", read_at=READ_AT)
+    )
     # The page's own cuts at 80: the title cut after its last whole word,
     # and the subject cut while its file count stays (LOG-E1, LOG-E3).
     assert "09:12:05  #12  picked         An empty cart says so instead of showing a blank…" in wide
@@ -1351,7 +1357,7 @@ def test_a_title_that_does_not_fit_is_cut_after_a_whole_word() -> None:
         text="feat: Add shipping to the cart total (3 files)",
     )
     narrow = log_view.render(
-        [picked_long, committed_short], project="example/shop", read_at=READ_AT, narrow=True
+        [picked_long, committed_short], log_view.LogView(project="example/shop", read_at=READ_AT, narrow=True)
     )
     assert all(len(line) <= 40 for line in narrow)
     assert "09:12:05  #12  picked" in narrow
@@ -1360,7 +1366,9 @@ def test_a_title_that_does_not_fit_is_cut_after_a_whole_word() -> None:
     assert "  feat: Add shipping to the… (3 files)" in narrow
     # Line 1 is cut at the width even inside a word (LOG-E4).
     story = _story()
-    first = log_view.render(story, project="example/shop", read_at=READ_AT, narrow=True, issue=13)
+    first = log_view.render(
+        story, log_view.LogView(project="example/shop", read_at=READ_AT, narrow=True, issue=13)
+    )
     assert first[0] == "● #13 Prices show two decimals everywhe…"
     # A word longer than the room is broken at the edge.
     edited = _rec(
@@ -1373,7 +1381,7 @@ def test_a_title_that_does_not_fit_is_cut_after_a_whole_word() -> None:
         when="2026-12-02T08:01:30Z",
         text="shop/" + "long" * 10 + ".py",
     )
-    broken = log_view.render([edited], project="example/shop", read_at=READ_AT, narrow=True)
+    broken = log_view.render([edited], log_view.LogView(project="example/shop", read_at=READ_AT, narrow=True))
     assert all(len(line) <= 40 for line in broken)
     event_at = next(i for i, line in enumerate(broken) if re.match(r"^\d{2}:\d{2}:\d{2}  ", line))
     parts = broken[event_at + 1 :]
@@ -1382,7 +1390,8 @@ def test_a_title_that_does_not_fit_is_cut_after_a_whole_word() -> None:
     assert "".join(part[2:] for part in parts) == "shop/" + "long" * 10 + ".py (claimed)"
     # Where the locale does not name UTF-8, the cut ends in three dots.
     ascii_lines = log_view.render(
-        [picked_long], project="example/shop", read_at=READ_AT, narrow=True, utf8=False, issue=12
+        [picked_long],
+        log_view.LogView(project="example/shop", read_at=READ_AT, narrow=True, utf8=False, issue=12),
     )
     assert ascii_lines[0] == "* #12 An empty cart says so instead o..."
     assert "  An empty cart says so instead of..." in ascii_lines
@@ -1400,13 +1409,13 @@ def test_a_claimed_field_ends_its_line_in_claimed() -> None:
         when="2026-12-02T08:01:30Z",
         text="shop/cart.py",
     )
-    lines = log_view.render([edited], project="example/shop", read_at=READ_AT, issue=11)
+    lines = log_view.render([edited], log_view.LogView(project="example/shop", read_at=READ_AT, issue=11))
     # An edit claims its files, so the text ends in (claimed) (LOG-E1).
     assert "09:01:30  #11  edited         shop/cart.py (claimed)" in lines
     # A closed delivery claims what the engine used: the used: line ends
     # in it, and the event line itself carries no mark (LOG-R23).
     closed = _closed11()[1]
-    lines = log_view.render([closed], project="example/shop", read_at=READ_AT, issue=11)
+    lines = log_view.render([closed], log_view.LogView(project="example/shop", read_at=READ_AT, issue=11))
     assert any(line.endswith("used: 10m 43s, 41k tokens, USD 0.12 (claimed)") for line in lines)
     assert not any("(claimed)" in line for line in lines if "used:" not in line)
     # When the engine reported nothing, the line reads used: unknown and
@@ -1428,7 +1437,7 @@ def test_a_claimed_field_ends_its_line_in_claimed() -> None:
         text="attempt 1 after 4m 03s: the loop went down",
         details=["used: unknown", "kept: 2 files not committed"],
     )
-    lines = log_view.render([silent], project="example/shop", read_at=READ_AT, issue=11)
+    lines = log_view.render([silent], log_view.LogView(project="example/shop", read_at=READ_AT, issue=11))
     assert not any("(claimed)" in line for line in lines)
     assert any(line.endswith("used: unknown") for line in lines)
 
@@ -1436,9 +1445,9 @@ def test_a_claimed_field_ends_its_line_in_claimed() -> None:
 def test_colour_is_added_only_on_a_terminal() -> None:
     """Colour only adds, only on a terminal, and never with NO_COLOR (LOG-R14)."""
     records = _story() + _closed11()
-    plain = log_view.render(records, project="example/shop", read_at=READ_AT)
+    plain = log_view.render(records, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert not any("\033" in line for line in plain)
-    coloured = log_view.render(records, project="example/shop", read_at=READ_AT, color=True)
+    coloured = log_view.render(records, log_view.LogView(project="example/shop", read_at=READ_AT, color=True))
     # started is blue and closed is green; the codes wrap the word only.
     assert any("\033[34mstarted\033[0m" in line for line in coloured)
     assert any("\033[32mclosed\033[0m" in line for line in coloured)
@@ -1463,7 +1472,7 @@ def test_a_wider_issue_column_moves_the_word_and_text_right() -> None:
         when="2026-12-02T08:00:06Z",
         text="Prices show two decimals everywhere",
     )
-    lines = log_view.render([small, big], project="example/shop", read_at=READ_AT)
+    lines = log_view.render([small, big], log_view.LogView(project="example/shop", read_at=READ_AT))
     # #4102 is five columns wide, so the word and the text move right by two.
     big_line = next(line for line in lines if "#4102" in line)
     assert big_line[10:15] == "#4102"
@@ -1480,11 +1489,11 @@ def test_a_wider_issue_column_moves_the_word_and_text_right() -> None:
 
 def test_a_log_that_holds_nothing_for_the_question_says_so() -> None:
     """A read log that holds nothing for the question says so, and is never an error (LOG-R8)."""
-    lines = log_view.render([], project="example/shop", read_at=READ_AT)
+    lines = log_view.render([], log_view.LogView(project="example/shop", read_at=READ_AT))
     assert lines == ["0 need you", "example/shop, read 09:31 CET", "no events yet"]
     # An issue the log holds nothing of: the header and the one line that
     # says so, not a refusal — the log was read and it holds nothing yet.
-    lines = log_view.render([], project="example/shop", read_at=READ_AT, issue=99)
+    lines = log_view.render([], log_view.LogView(project="example/shop", read_at=READ_AT, issue=99))
     assert lines == ["○ #99", "example/shop, read 09:31 CET", "no events for #99 yet"]
 
 
@@ -1574,7 +1583,9 @@ def test_a_step_that_took_time_says_so_on_the_line_that_ends_it() -> None:
         when="2026-12-02T08:20:02Z",
         text="done in 19m 57s, 1 attempt; the board shows done",
     )
-    lines = log_view.render([checks, engine, closed], project="example/shop", read_at=READ_AT)
+    lines = log_view.render(
+        [checks, engine, closed], log_view.LogView(project="example/shop", read_at=READ_AT)
+    )
     assert any("local checks, in 38s" in line for line in lines)
     assert any("turn ended after 10m 43s; 2 commits" in line for line in lines)
     assert any("done in 19m 57s, 1 attempt; the board shows done" in line for line in lines)
@@ -1585,7 +1596,7 @@ def test_a_step_that_took_time_says_so_on_the_line_that_ends_it() -> None:
 def test_the_view_shows_the_newest_200_and_since_lifts_the_limit() -> None:
     """Without --since the newest 200 events are shown, counted before folding (LOG-R18)."""
     distinct = [_idle(f"line {i}", minutes=i) for i in range(250)]
-    lines = log_view.render(distinct, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(distinct, log_view.LogView(project="example/shop", read_at=READ_AT))
     # The limit leaves older events out, and the view says so on line 3.
     assert lines[2] == "older events not shown: use --since"
     shown = _event_lines(lines)
@@ -1594,13 +1605,15 @@ def test_the_view_shows_the_newest_200_and_since_lifts_the_limit() -> None:
     first = (_LIMIT_BASE + timedelta(minutes=50)).astimezone(READ_AT.tzinfo)
     assert shown[0].startswith(f"{first:%H:%M:%S}")
     # --since lifts the limit: every event is shown, and no line 3.
-    lines = log_view.render(distinct, project="example/shop", read_at=READ_AT, since=_LIMIT_BASE)
+    lines = log_view.render(
+        distinct, log_view.LogView(project="example/shop", read_at=READ_AT, since=_LIMIT_BASE)
+    )
     assert "older events not shown: use --since" not in lines
     assert len(_event_lines(lines)) == 250
     # The count is before folding: 250 identical idles fold to one line,
     # but the fold covers the newest 200, not all 250.
     same = [_idle("no issue is ready", minutes=i, repeat=i > 0) for i in range(250)]
-    lines = log_view.render(same, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(same, log_view.LogView(project="example/shop", read_at=READ_AT))
     shown = _event_lines(lines)
     assert len(shown) == 1
     first = (_LIMIT_BASE + timedelta(minutes=50)).astimezone(READ_AT.tzinfo)
@@ -1612,7 +1625,7 @@ def test_the_view_shows_the_newest_200_and_since_lifts_the_limit() -> None:
 def test_one_issue_view_shows_that_issue_only_with_it_as_line_one() -> None:
     """dev-org log 13 shows the events of #13 only, with #13 as line 1 (LOG-R18)."""
     records = [*_story(), *_closed11()]
-    lines = log_view.render(records, project="example/shop", read_at=READ_AT, issue=13)
+    lines = log_view.render(records, log_view.LogView(project="example/shop", read_at=READ_AT, issue=13))
     assert lines[0] == "● #13 Prices show two decimals everywhere"
     assert lines[1] == "example/shop, read 09:31 CET"
     for line in _event_lines(lines):
@@ -1724,7 +1737,7 @@ def test_neighbouring_repeats_fold_showing_time_never_a_count() -> None:
             text="tests/test_cart.py",
         ),
     ]
-    lines = log_view.render(edits, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(edits, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert lines == [
         "0 need you",
         "example/shop, read 09:31 CET",
@@ -1733,7 +1746,7 @@ def test_neighbouring_repeats_fold_showing_time_never_a_count() -> None:
     ]
     # One file reads 1 file.
     pair = [_edit(["shop/cart.py"], minutes=1), _edit(["shop/cart.py"], minutes=2)]
-    lines = log_view.render(pair, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(pair, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert "2 edits in 1 file, last at" in _event_lines(lines)[0]
     # Four idle repeats with the same words fold, ending in again at (LOG-E9).
     idles = [
@@ -1745,7 +1758,7 @@ def test_neighbouring_repeats_fold_showing_time_never_a_count() -> None:
         )
         for i, minute in enumerate((0, 10, 20, 30))
     ]
-    lines = log_view.render(idles, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(idles, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert _event_lines(lines) == ["09:00:05       idle           no issue is ready; again at 09:30:05"]
     # Any other line between them ends the fold.
     committed = _rec(
@@ -1762,15 +1775,15 @@ def test_neighbouring_repeats_fold_showing_time_never_a_count() -> None:
         text="fix: one (1 file)",
     )
     mixed = [_edit(["a.py"], minutes=1), committed, _edit(["b.py"], minutes=3)]
-    lines = log_view.render(mixed, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(mixed, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert len(_event_lines(lines)) == 3
     # Edits of different attempts do not fold.
     attempts = [_edit(["a.py"], minutes=1, attempt=1), _edit(["b.py"], minutes=2, attempt=2)]
-    lines = log_view.render(attempts, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(attempts, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert len(_event_lines(lines)) == 2
     # Idle lines with different words do not fold.
     different = [_idle("no issue is ready", minutes=0), _idle("paused: no credit", minutes=10)]
-    lines = log_view.render(different, project="example/shop", read_at=READ_AT)
+    lines = log_view.render(different, log_view.LogView(project="example/shop", read_at=READ_AT))
     assert len(_event_lines(lines)) == 2
 
 
@@ -1951,7 +1964,7 @@ def test_a_pipe_gets_the_same_lines_as_a_look_back(tmp_path, capsys) -> None:
     out = capsys.readouterr().out
     # No live line, and no colour: the pipe gets the same lines as a look back.
     assert "now " not in out
-    expected = log_view.render([*records, *fed], project="example/shop", read_at=READ_AT)
+    expected = log_view.render([*records, *fed], log_view.LogView(project="example/shop", read_at=READ_AT))
     assert out.splitlines() == expected
 
 
@@ -2164,7 +2177,7 @@ def test_used_is_shown_as_reported_and_summed_over_turns() -> None:
         when="2026-12-02T08:28:30Z",
         text="attempt 1 after 16m 23s: checks failed on PR #22",
     )
-    lines = log_view.render([failed], project="example/shop", read_at=READ_AT, issue=12)
+    lines = log_view.render([failed], log_view.LogView(project="example/shop", read_at=READ_AT, issue=12))
     assert any(line.endswith("used: 7m 56s, 30k tokens, USD 0.09 (claimed)") for line in lines)
     closed = _rec(
         "issue.closed",
@@ -2182,7 +2195,7 @@ def test_used_is_shown_as_reported_and_summed_over_turns() -> None:
         when="2026-12-02T08:43:05Z",
         text="done in 31m 00s, 2 attempts; the board shows done",
     )
-    lines = log_view.render([closed], project="example/shop", read_at=READ_AT, issue=12)
+    lines = log_view.render([closed], log_view.LogView(project="example/shop", read_at=READ_AT, issue=12))
     assert any(line.endswith("used: 12m 46s, 49k tokens, USD 0.15 (claimed)") for line in lines)
     # An engine done record keeps the engine's report for its turn, and shows no line.
     turn = _rec(
@@ -2200,7 +2213,7 @@ def test_used_is_shown_as_reported_and_summed_over_turns() -> None:
         when="2026-12-02T08:20:03Z",
         text="turn ended after 7m 56s; 1 commit",
     )
-    lines = log_view.render([turn], project="example/shop", read_at=READ_AT, issue=12)
+    lines = log_view.render([turn], log_view.LogView(project="example/shop", read_at=READ_AT, issue=12))
     assert not any("used:" in line for line in lines)
     assert json.loads(turn.to_json_line())["payload"]["used"]["tokens"] == 30410
 
@@ -2256,21 +2269,22 @@ def test_a_window_that_holds_nothing_names_the_newest() -> None:
     story = _story()  # #11's newest is its started at 09:00:07 CET.
     lines = log_view.render(
         story,
-        project="example/shop",
-        read_at=READ_AT,
-        issue=11,
-        since=datetime(2026, 12, 2, 9, 10, tzinfo=CET),
+        log_view.LogView(
+            project="example/shop", read_at=READ_AT, issue=11, since=datetime(2026, 12, 2, 9, 10, tzinfo=CET)
+        ),
     )
     assert lines[2] == "no events for #11 since 09:10:00; the newest is from 09:00:07"
     # Equal times give an empty view: --since includes its moment and
     # --until leaves it out (LOG-R20).
     lines = log_view.render(
         story,
-        project="example/shop",
-        read_at=READ_AT,
-        issue=11,
-        since=datetime(2026, 12, 2, 9, 0, 6, tzinfo=CET),
-        until=datetime(2026, 12, 2, 9, 0, 6, tzinfo=CET),
+        log_view.LogView(
+            project="example/shop",
+            read_at=READ_AT,
+            issue=11,
+            since=datetime(2026, 12, 2, 9, 0, 6, tzinfo=CET),
+            until=datetime(2026, 12, 2, 9, 0, 6, tzinfo=CET),
+        ),
     )
     assert lines[2] == "no events for #11 since 09:00:06; the newest is from 09:00:07"
     # The day stands with the time when the newest is not today.
@@ -2285,10 +2299,9 @@ def test_a_window_that_holds_nothing_names_the_newest() -> None:
     ]
     lines = log_view.render(
         yesterday,
-        project="example/shop",
-        read_at=READ_AT,
-        issue=11,
-        since=datetime(2026, 12, 2, 0, 0, tzinfo=CET),
+        log_view.LogView(
+            project="example/shop", read_at=READ_AT, issue=11, since=datetime(2026, 12, 2, 0, 0, tzinfo=CET)
+        ),
     )
     assert lines[2] == "no events for #11 since 00:00:00; the newest is from 2026-12-01 09:00:05"
 
@@ -2434,7 +2447,7 @@ def test_session_usage_renders_a_usage_detail_line_in_the_log_view() -> None:
         claimed=("model", "provider", "tokens_in", "tokens_out", "request_id"),
         text="engy deepseek-v4-flash",
     )
-    lines = log_view.render([usage], project="example/shop", read_at=READ_AT, issue=11)
+    lines = log_view.render([usage], log_view.LogView(project="example/shop", read_at=READ_AT, issue=11))
     # Details wrap, so gather the usage line and its continuation lines together.
     usage_lines = []
     started = False

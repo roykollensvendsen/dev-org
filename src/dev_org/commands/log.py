@@ -100,15 +100,17 @@ def _log(args: argparse.Namespace) -> int:
         return log_follow.follow_view(store, records, settings)
     for line in log_view.render(
         records,
-        project=settings.project,
-        read_at=settings.read_at,
-        issue=window.issue,
-        since=window.since,
-        until=window.until,
-        narrow=settings.narrow,
-        color=settings.color,
-        utf8=settings.utf8,
-        kept_pending=log_follow.kept_pending(store),
+        log_view.LogView(
+            project=settings.project,
+            read_at=settings.read_at,
+            issue=window.issue,
+            since=window.since,
+            until=window.until,
+            narrow=settings.narrow,
+            color=settings.color,
+            utf8=settings.utf8,
+            kept_pending=log_follow.kept_pending(store),
+        ),
     ):
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
