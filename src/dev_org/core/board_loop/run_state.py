@@ -86,6 +86,8 @@ class RunState:
         self._sent_back_board: list[BoardIssue] | None = None
         #: True once ``run`` has an upkeep beside its looks.
         self._upkeep_reads_sent_back = False
+        #: When the last merge pass began, so a long upkeep runs one between its steps (issue #3977).
+        self._last_merge: float | None = None
         #: When the slow split proposal is due again (t-GH-1070).
         self._split_cadence = SplitCadence(self._clock)
         #: The split proposal's bounded run, so a cut-short one is not started twice (issue #3174).

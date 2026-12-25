@@ -180,7 +180,8 @@ def test_a_free_lane_is_filled_before_the_slow_upkeep_runs():
     )
     assert loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0) == 1
     upkeep = [step for step in order if step in {"merge", "split", "escalate"}]
-    assert upkeep == ["merge", "split", "escalate"]
+    # Each slow step leaves the last merge pass three minutes old, so one follows it (issue #3977).
+    assert upkeep == ["merge", "split", "merge", "escalate", "merge"]
     assert order.index("picked") < order.index("merge")
     first = [payload for kind, payload in events if kind == "loop.first_pick"]
     assert first == [{"seconds": 0.0, "started": 1}]
