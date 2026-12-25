@@ -1,0 +1,88 @@
+"""A diagnosis opens no PR for an issue that a delivery already holds (issue #4237)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from dev_org.commands.diagnosis_wiring import delivery_holder, diagnosing_sink, diagnosis_for
+from dev_org.core import attempt_claim
+from dev_org.core.failure_diagnosis import DEFERRED, DIAGNOSED
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_Events = list[tuple[str, dict[str, object]]]
+
+
+class _Board:
+    """A board holding open delivery PRs by issue, and the PRs a diagnosis opened on it."""
+
+    def __init__(self, delivering: dict[str, int]) -> None:
+        self.delivering = delivering
+        self.opened: list[str] = []
+
+    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
+        number = self.delivering.get(external_id.removeprefix("GH-"))
+        return None if number is None else {"number": number, "draft": False}
+
+
+class _Engine:
+    """A session that opens a PR on the board unless its prompt forbids one, else comments."""
+
+    def __init__(self, board: _Board) -> None:
+        self.board = board
+
+    def diagnose(self, prompt: str) -> str:
+        if "Do not open a pull request" in prompt:
+            return 'DIAGNOSIS: {"result": "comment", "ref": "4220", "cause": "the same test twice"}'
+        self.board.opened.append("devorg/diagnosis-4220-layer-diagram")
+        return (
+            'DIAGNOSIS: {"result": "pr", "ref": "4226", '
+            '"branch": "devorg/diagnosis-4220-layer-diagram", "cause": "the same test twice"}'
+        )
+
+
+def _ci_red(issue: str = "4220") -> tuple[str, dict[str, object]]:
+    return "delivery.ci_red", {"issue": issue, "error": "F811 redefinition of test_layers"}
+
+
+def _run(board: _Board, claims: Path, trace: Path) -> _Events:
+    events: _Events = []
+    diagnosis = diagnosis_for(
+        lambda name, payload: events.append((name, payload)),
+        _Engine(board),
+        delivering=delivery_holder(lambda: board, claims),
+    )
+    sink = diagnosing_sink(diagnosis, trace, run=lambda job: job())
+    sink(*_ci_red())
+    return events
+
+
+def test_an_open_delivery_pr_keeps_the_diagnosis_from_opening_one(tmp_path: Path) -> None:
+    board = _Board({"4220": 4222})
+    events = _run(board, tmp_path / "claims", tmp_path / "follow.jsonl")
+    assert board.opened == []
+    diagnosed = next(payload for name, payload in events if name == DIAGNOSED)
+    assert diagnosed["result"] == "comment"
+
+
+def test_the_deferral_is_recorded_with_the_issue_and_the_pr(tmp_path: Path) -> None:
+    events = _run(_Board({"4220": 4222}), tmp_path / "claims", tmp_path / "follow.jsonl")
+    assert (DEFERRED, {"issue": "4220", "deferred_to": "PR #4222", "step": "delivery.ci_red"}) in events
+
+
+def test_a_live_claim_defers_the_diagnosis_too(tmp_path: Path) -> None:
+    claims = tmp_path / "claims"
+    attempt_claim.take(claims, external_id="GH-4220", attempt_id="a-1")
+    board = _Board({})
+    events = _run(board, claims, tmp_path / "follow.jsonl")
+    assert board.opened == []
+    deferred = next(payload for name, payload in events if name == DEFERRED)
+    assert deferred["deferred_to"] == "the live claim of attempt a-1"
+
+
+def test_an_issue_no_delivery_holds_still_gets_its_fix(tmp_path: Path) -> None:
+    board = _Board({})
+    events = _run(board, tmp_path / "claims", tmp_path / "follow.jsonl")
+    assert board.opened == ["devorg/diagnosis-4220-layer-diagram"]
+    assert all(name != DEFERRED for name, _ in events)
