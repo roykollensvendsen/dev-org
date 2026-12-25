@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import re
+import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, service, settings
@@ -87,6 +88,23 @@ def test_what_the_wiring_hands_the_service_fits_the_core_gateway_contract(
     board = service.delivery_board("owner/repo")
     for contract in (gateway_contract.GitPrAdapter, gateway_contract.MergeAdapter):
         assert isinstance(board, contract), f"the delivery board does not fit {contract.__name__}"
+
+
+def test_the_ready_check_reads_dependency_states_through_the_wiring(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The service's dependency reader is the wiring's: it asks gh for the closed issues of the repo."""
+    calls: list[tuple[list[str], str]] = []
+
+    def run_gh(command: list[str], *, repo: str) -> subprocess.CompletedProcess[str]:
+        calls.append((command, repo))
+        return subprocess.CompletedProcess(command, 0, stdout='[{"number": 7, "stateReason": "COMPLETED"}]')
+
+    monkeypatch.setattr(board_wiring.gh_auth, "run_gh", run_gh)
+    states = service.closed_states_reader()("owner/repo", {"7"})
+    assert set(states) == {"7"}
+    assert calls[0][1] == "owner/repo"
+    assert calls[0][0][1:4] == ["issue", "list", "-R"]
 
 
 def test_the_fallback_journal_and_clock_come_from_the_wiring() -> None:
