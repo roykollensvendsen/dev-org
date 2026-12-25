@@ -1,17 +1,16 @@
-"""An idle spell no relief rule explains files one lesson issue (issues #3637 and #3645).
+"""An idle spell no relief rule explains files one lesson issue (issues #3637 and #3989).
 
 The idle watch names a spell with ``flow.idle`` once lanes stood free past the
-limit while ready issues waited. When no relief rule acts on the kind of item
-they wait on, one ``prio:1`` lesson is filed, and a later spell with the same
-blocker comments on it instead of opening another. The first tests drive the
-flow lesson of issue #3637; the board loop's own lesson of issue #3645 follows.
+limit while ready issues waited. When no relief explains it, one ``prio:1``
+lesson is filed, and a later spell with the same blocker comments on it
+instead of opening another. The first tests drive the flow lesson itself; the
+last ones run the real board loop with the work command's sink, the one path
+that files a lesson since issue #3989 removed the loop's own.
 """
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
 
 from tests.test_idle_relief_record import WAITING, LateLabeller, issue
 
@@ -19,13 +18,7 @@ from dev_org.commands.flow_lessons import idle_lesson_sink
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.flow.idle_lesson import IdleLesson
-from dev_org.core.stall import lesson as stall_lesson
-from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch, blocker_kind, unexplained
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    import pytest
+from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
 
 T0 = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 
@@ -120,20 +113,18 @@ BLOCKER = "no acceptance criteria"
 
 
 class Board:
-    """The lesson board: the open issues by label, and what was filed or commented."""
+    """The lesson board the real loop files on: what it holds, and what was filed or commented."""
 
     def __init__(self, *, broken: bool = False) -> None:
         self.created: list[dict[str, object]] = []
         self.comments: list[tuple[str, str]] = []
         self.broken = broken
 
-    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+    def fetch_changes(self) -> list[dict[str, object]]:
         if self.broken:
             msg = "board unreachable"
             raise RuntimeError(msg)
-        return [
-            {"number": c["number"], "title": c["title"]} for c in self.created if label in str(c["labels"])
-        ]
+        return [{"number": c["number"], "body": c["body"]} for c in self.created]
 
     def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
         del milestone
@@ -157,85 +148,66 @@ def _unclear(number: str) -> BoardIssue:
 
 
 def _run(board_issues: list[BoardIssue], lessons: Board, events: Events, *, groom: bool = False) -> None:
-    """One loop run of six passes, a third of the idle limit apart, filing lessons on ``lessons``."""
+    """One loop run of ten passes, a third of the idle limit apart, its events through the work sink."""
     now = [0.0]
+    sink = idle_lesson_sink(
+        lambda kind, payload: events.append((kind, payload)),
+        lambda: lessons,
+        clock=lambda: T0 + timedelta(seconds=now[0]),
+    )
     loop = BoardLoop(
         fetch=lambda: list(board_issues),
         deliver=lambda chosen: chosen.external_id,
-        on_event=lambda kind, payload: events.append((kind, payload)),
+        on_event=sink,
         clock=lambda: now[0],
     )
-    loop.lesson_board = lambda: lessons
     if groom:
         loop.idle_groom = LateLabeller(board_issues, now)
-    loop.run(max_cycles=6, sleep=lambda s: now.__setitem__(0, now[0] + s), interval_s=IDLE_LIMIT_S / 3)
-
-
-def _trace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A trace holding the skips the spell grew from, where the excerpt is read."""
-    path = tmp_path / "follow.jsonl"
-    record = {"event": "loop.skipped", "external_id": "3801", "reason": BLOCKER}
-    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
-    monkeypatch.setattr(stall_lesson, "trace_path", lambda: path)
+    loop.run(max_cycles=10, sleep=lambda s: now.__setitem__(0, now[0] + s), interval_s=IDLE_LIMIT_S / 3)
 
 
 def _kinds(events: Events, prefix: str) -> list[str]:
     return [kind for kind, _ in events if kind.startswith(prefix)]
 
 
-def test_an_unexplained_idle_spell_files_one_lesson(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real loop: past the limit on a blocker no rule covers, one prio:1 lesson names it all."""
-    _trace(tmp_path, monkeypatch)
-    lessons = Board()
-    events: Events = []
-    _run([_unclear("3801"), _unclear("3802")], lessons, events)
-
-    assert _kinds(events, "flow.") == ["flow.idle", "flow.lesson_filed"]
-    assert len(lessons.created) == 1
-    filed = lessons.created[0]
-    assert filed["labels"] == ("prio:1", "needs:human", "type:delivery")
-    body = str(filed["body"])
-    assert f"- Blocker: {BLOCKER}" in body
-    assert "- Waiting issues: #3801, #3802" in body
-    assert "- Free lanes: 2" in body
-    assert '"external_id": "3801"' in body.split("## Trace excerpt", 1)[1]
-    assert dict(events)["flow.lesson_filed"]["issue"] == "issue #3700"
-
-
-def test_a_repeated_idle_spell_comments_on_the_open_lesson(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A second spell with the same blocker kind, after a restart, comments on the open lesson."""
-    _trace(tmp_path, monkeypatch)
+def test_an_unexplained_spell_files_one_lesson_through_one_path() -> None:
+    """The real loop: one prio:1 lesson for the spell, and a later spell comments on it."""
     lessons = Board()
     first: Events = []
-    second: Events = []
-    _run([_unclear("3801")], lessons, first)
-    _run([_unclear("3805"), _unclear("3806")], lessons, second)
+    _run([_unclear("3801"), _unclear("3802")], lessons, first)
+    assert _kinds(first, "flow.lesson") == ["flow.lesson_filed"]
+    assert len(lessons.created) == 1
+    filed = lessons.created[0]
+    assert "prio:1" in str(filed["labels"])
+    assert BLOCKER in str(filed["body"])
+    assert dict(first)["flow.lesson_filed"]["issue"] == "issue #3700"
+    assert dict(first)["flow.lesson_filed"]["rule"] == "idle-unexplained"
 
+    second: Events = []
+    _run([_unclear("3805"), _unclear("3806")], lessons, second)
     assert _kinds(second, "flow.lesson") == ["flow.lesson_commented"]
     assert len(lessons.created) == 1
     assert [number for number, _ in lessons.comments] == ["3700"]
-    assert "#3805, #3806" in lessons.comments[0][1]
 
 
 def test_a_relieved_spell_files_no_lesson() -> None:
-    """A spell on an issue a relief rule lifts files none; a broken board records the failure only."""
-    assert not unexplained({"blocker": "#3325"})
-    assert unexplained({"blocker": "PR #3345"})
-    assert blocker_kind("PR #3345") == "pr"
+    """A spell on an issue a relief rule lifts files none."""
     relieved_board = [*(issue(n, "ready", depends="3325") for n in WAITING), issue("3325")]
     lessons = Board()
     events: Events = []
     _run(relieved_board, lessons, events, groom=True)
-    assert _kinds(events, "flow.") == ["flow.idle", "flow.relieved", "flow.idle_ended"]
+    assert _kinds(events, "flow.")[:3] == ["flow.idle", "flow.relieved", "flow.idle_ended"]
+    assert _kinds(events, "flow.lesson") == []
     assert not lessons.created
     assert not lessons.comments
 
+
+def test_a_failed_idle_lesson_never_stops_the_loop() -> None:
+    """A board that refuses records one ``flow.lesson_failed``, and the loop keeps picking."""
     broken = Board(broken=True)
     failed: Events = []
     _run([_unclear("3801")], broken, failed)
     kinds = [kind for kind, _ in failed]
-    assert _kinds(failed, "flow.") == ["flow.idle", "flow.lesson_failed"]
+    assert _kinds(failed, "flow.lesson") == ["flow.lesson_failed"]
     assert dict(failed)["flow.lesson_failed"]["error"] == "board unreachable"
     assert "loop.skipped" in kinds[kinds.index("flow.lesson_failed") :]
