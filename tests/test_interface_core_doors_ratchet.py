@@ -88,6 +88,18 @@ def test_a_removed_core_import_lowers_the_bar(repo: pathlib.Path, tmp_path: path
     assert "use dev_org.service" in _refusal(repo, tmp_path / "refused")  # the board has no door
 
 
+def test_a_sibling_branch_keeps_its_own_bar(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    """A lower count on one branch never moves another branch's bar, and no record file is written."""
+    _git(repo, "checkout", "-q", "-b", "lowers")
+    _commit(repo, {"commands/ship.py": "from dev_org.core import merge_door\n"}, "through the door")
+    assert _rises(repo, tmp_path / "lowers") == []
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "checkout", "-q", "-b", "sibling")
+    _commit(repo, {"commands/ship.py": ON_MAIN + "# unchanged imports\n"}, "keeps main's one import")
+    assert _rises(repo, tmp_path / "sibling") == []
+    assert _git(repo, "status", "--porcelain").stdout == b""
+
+
 def test_a_new_import_through_a_door_is_not_counted(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(repo, "checkout", "-q", "-b", "door")
     through = ON_MAIN + "from dev_org.core.merge_door import run\n"
