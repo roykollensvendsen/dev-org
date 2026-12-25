@@ -157,12 +157,25 @@ def test_a_trace_loads_the_same_through_only_the_contracts_it_uses(tmp_path: pat
         "\n".join(
             json.dumps(line)
             for line in (
-                {"event_type": "loop.picked", "task_id": "t-1", "title": "Fix the title",
-                 "occurred_at": "2026-12-22T08:00:00+00:00"},
-                {"event_type": "task.progress", "task_id": "t-1", "attempt_id": "a-1",
-                 "occurred_at": "2026-12-22T08:01:00+00:00", "payload": {"step": "tests"}},
-                {"event_type": "delivery.ended", "task_id": "t-1", "attempt_id": "a-1",
-                 "occurred_at": "2026-12-22T08:02:00+00:00"},
+                {
+                    "event_type": "loop.picked",
+                    "task_id": "t-1",
+                    "title": "Fix the title",
+                    "occurred_at": "2026-12-22T08:00:00+00:00",
+                },
+                {
+                    "event_type": "task.progress",
+                    "task_id": "t-1",
+                    "attempt_id": "a-1",
+                    "occurred_at": "2026-12-22T08:01:00+00:00",
+                    "payload": {"step": "tests"},
+                },
+                {
+                    "event_type": "delivery.ended",
+                    "task_id": "t-1",
+                    "attempt_id": "a-1",
+                    "occurred_at": "2026-12-22T08:02:00+00:00",
+                },
             )
         )
         + "\n",
@@ -193,10 +206,21 @@ def test_a_trace_loads_the_same_through_only_the_contracts_it_uses(tmp_path: pat
 def test_the_durable_log_offers_only_events() -> None:
     """The durable log follow opens is handed over as its events alone (issue #3167)."""
     store = InMemoryStore()
-    store.append_event(Event(id="e-1", event_type="loop.picked", organization_id="o",
-                             project_id="p", task_id="t-1", source="s"))
-    store.append_event(Event(id="e-2", event_type="task.progress", organization_id="o",
-                             project_id="p", task_id="t-1", source="s"))
+    store.append_event(
+        Event(
+            id="e-1", event_type="loop.picked", organization_id="o", project_id="p", task_id="t-1", source="s"
+        )
+    )
+    store.append_event(
+        Event(
+            id="e-2",
+            event_type="task.progress",
+            organization_id="o",
+            project_id="p",
+            task_id="t-1",
+            source="s",
+        )
+    )
     events = _only(store, EventStore)
     assert [event.event_type for event in events.all_events()] == ["loop.picked", "task.progress"]
     # A caller that holds the event contract can reach no other kind of record.
