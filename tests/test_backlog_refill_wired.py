@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import board_wiring, engine_facts, service
 from dev_org.agents import groom_proposer
 from dev_org.agents.refill_source import Drafted, RefillSource, RefillStep
-from dev_org.commands import refill_wiring, work
+from dev_org.commands import coupling_wiring, refill_wiring, work
 from dev_org.core import loop_handover
 from dev_org.core.backlog_refill import REFILL_EVENT, Candidate, DraftMend
 from dev_org.core.board import BoardIssue
@@ -221,6 +221,8 @@ def test_dev_org_work_loop_reaches_the_refill_when_a_look_picks_nothing(
     monkeypatch.setattr(service, "BoardLoop", loop_from_the_command)
     monkeypatch.setattr(work, "_ready_limits", lambda: parse_limits(""))
     monkeypatch.setattr(work, "_groom_board", lambda _repo: Board())
+    # The coupling draft would measure this checkout's own source (issue #4205).
+    monkeypatch.setattr(coupling_wiring.CommitRanking, "__call__", lambda _self: [])
     monkeypatch.setattr(groom_proposer, "claude_print", ask)
     monkeypatch.setattr(engine_facts, "claude_print", lambda _p: "")
     monkeypatch.setattr(work, "_run_loop", one_cycle)
