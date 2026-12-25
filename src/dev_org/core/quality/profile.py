@@ -133,6 +133,9 @@ _CLEAN_MEMBERS = {
         "generation_lock",
         "main_runs",
         "delivery_error",
+        # The delivery author's identity (GIT-R9), read by the look wiring and
+        # the worktree helpers without leaning on the delivery runner.
+        "delivery_identity",
         # Backlog rules that read only core-common, so the agents' adapters
         # may follow them without importing upward (issue #1976).
         "backlog_refill",

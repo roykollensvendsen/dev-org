@@ -8,13 +8,19 @@ imports none of them, and ``ATTEMPT_PARTS.look`` still runs the look end to end.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
+import pathlib
 from typing import TYPE_CHECKING
 
 from tests.test_architecture_service_adapters import SRC, adapter_imports
 from tests.test_seams import cet, issue_records, seam
 
 from dev_org import look_wiring, service
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.delivery_identity import delivery_identity
+from dev_org.core.quality import measure as quality_measure
+from dev_org.core.workspace import worktrees
 from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
 from dev_org.gateway.clock import CLOCK_ENV, Clock
 from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
@@ -37,6 +43,25 @@ def test_the_service_imports_no_folder_adapter() -> None:
     assert [module for module in FOLDER_ADAPTERS if module in found] == []
 
 
+def test_the_look_imports_the_identity_from_the_core_not_the_runner() -> None:
+    """AC1: the look wiring reads the identity pair from the core's common part."""
+    source = pathlib.Path(look_wiring.__file__).read_text(encoding="utf-8")
+    imported = {
+        node.module
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
+    assert "dev_org.core.delivery" not in imported
+    assert "dev_org.core.delivery_identity" in imported
+
+
+def test_the_look_has_no_stability_break_to_the_runner() -> None:
+    """AC2: ``dev-org quality`` no longer lists a look-to-runner SDP break."""
+    doc = quality_measure.measure(SRC / "dev_org", adapter=PythonAdapter())
+    breaks = [e for e in doc["sdp"] if e["from"] == "look_wiring" and e["to"] == "core.delivery"]
+    assert breaks == []
+
+
 def test_the_wiring_builds_the_folder_seams(seam: types.SimpleNamespace) -> None:
     """AC1: the seams hold the board folder, the GitHub folder, the script and the three stops."""
     seams = look_wiring.look_seams(
@@ -46,6 +71,29 @@ def test_the_wiring_builds_the_folder_seams(seam: types.SimpleNamespace) -> None
     assert isinstance(seams.github, GitHubDirAdapter)
     assert isinstance(seams.engine, ScriptedEngine)
     assert seams.stops == (ScriptError, BoardDirError, GitHubDirError)
+
+
+def test_the_look_and_the_delivery_commit_as_the_same_author(seam: types.SimpleNamespace) -> None:
+    """AC3: the look's seams and the delivery worktree helper carry the same author.
+
+    The one identity pair is read from the core's common part by both the look
+    wiring (through the seams it builds) and the worktree helper that configures
+    a delivery tree's git, so a look and a delivery commit never disagree.
+    """
+    name, email = delivery_identity()
+    assert (name, email) == ("dev-org", "dev-org@users.noreply.github.com")
+    seams = look_wiring.look_seams(
+        Clock(), str(seam.board_dir), str(seam.github_dir), str(seam.engine_dir / "script.jsonl")
+    )
+    assert seams.identity == (name, email)
+    applied: list[tuple[str, ...]] = []
+
+    def record(*args: str) -> str:
+        applied.append(args)
+        return ""
+
+    worktrees.apply_delivery_identity(record)
+    assert applied == [("config", "user.name", name), ("config", "user.email", email)]
 
 
 def test_a_seamed_look_runs_through_the_wiring(

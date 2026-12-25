@@ -21,6 +21,7 @@ uses = [
     "dev_org.core.ci_handback",
     "dev_org.core.comments",
     "dev_org.core.delivery_error",
+    "dev_org.core.delivery_identity",
     "dev_org.core.doc_criteria",
     "dev_org.core.draft_body",
     "dev_org.core.draft_end",

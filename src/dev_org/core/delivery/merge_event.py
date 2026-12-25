@@ -16,13 +16,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-#: The GitHub identity every delivery commit and every merge carries
-#: (GIT-R9, GIT-R21). dev-org is a GitHub App installation whose token
-#: performs the push and the merge; the commits it creates must carry the
-#: same identity, never whatever ``user.name``/``user.email`` the host
-#: machine happens to have configured (an operator shell, for example).
-DELIVERY_AUTHOR_NAME = "dev-org"
-DELIVERY_AUTHOR_EMAIL = "dev-org@users.noreply.github.com"
+#: The delivery author's identity (GIT-R9, GIT-R21) lives in the core's
+#: common part, so the look wiring and the worktree helpers read the one pair
+#: without leaning on this runner; the merge record names that author here.
+from dev_org.core.delivery_identity import DELIVERY_AUTHOR_NAME
 
 
 def pr_merged_event(

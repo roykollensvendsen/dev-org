@@ -36,8 +36,6 @@ from dev_org.core.delivery.checks import run_check as run_check
 from dev_org.core.delivery.claim import AttemptClaimMixin
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.delivery.live_session import live_engine_session_from_trace
-from dev_org.core.delivery.merge_event import DELIVERY_AUTHOR_EMAIL as DELIVERY_AUTHOR_EMAIL
-from dev_org.core.delivery.merge_event import DELIVERY_AUTHOR_NAME as DELIVERY_AUTHOR_NAME
 from dev_org.core.delivery.merge_event import pr_merged_event, review_mandate_amendment
 from dev_org.core.delivery.messages import (
     TRAILER_KEYS,
@@ -67,6 +65,9 @@ from dev_org.core.delivery.scratch import scratch_pause_reason as scratch_pause_
 from dev_org.core.delivery.scratch import scratch_warning as scratch_warning
 from dev_org.core.delivery_error import DeliveryRefusal as DeliveryRefusal
 from dev_org.core.delivery_error import DeliveryRefusedError as DeliveryRefusedError
+from dev_org.core.delivery_identity import DELIVERY_AUTHOR_EMAIL as DELIVERY_AUTHOR_EMAIL
+from dev_org.core.delivery_identity import DELIVERY_AUTHOR_NAME as DELIVERY_AUTHOR_NAME
+from dev_org.core.delivery_identity import delivery_identity as delivery_identity
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
 from dev_org.core.workspace import worktrees
@@ -177,11 +178,6 @@ def ensure_delivery_workspace(workspace: pathlib.Path, remote: str) -> bool:
 #: needs:split); 30 min covers the measured M range with headroom for a
 #: slow session start, so a delivery finishes instead of timing out.
 ENGINE_BUDGET_S = 30 * 60
-
-
-def delivery_identity() -> tuple[str, str]:
-    """The name and email every delivery commit is authored and committed by."""
-    return (DELIVERY_AUTHOR_NAME, DELIVERY_AUTHOR_EMAIL)
 
 
 # The draft PR labels stand in dev_org.core.labels (imported above as
@@ -603,7 +599,7 @@ class DeliveryRunner(AttemptClaimMixin, AttemptMixin):
 
     def _apply_delivery_identity(self) -> None:
         """Configure this tree's git identity to dev-org's (GIT-R9)."""
-        worktrees.apply_delivery_identity(self._git, delivery_identity())
+        worktrees.apply_delivery_identity(self._git)
 
 
 def make_policy() -> PolicyEngine:

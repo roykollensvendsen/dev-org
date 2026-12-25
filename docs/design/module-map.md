@@ -467,6 +467,7 @@ dev_org.core.delivery
   -> dev_org.core.ci_handback [module]
   -> dev_org.core.comments [module]
   -> dev_org.core.delivery_error [module]
+  -> dev_org.core.delivery_identity [module]
   -> dev_org.core.doc_criteria [module]
   -> dev_org.core.draft_body [module]
   -> dev_org.core.draft_end [module]
@@ -560,6 +561,7 @@ dev_org.core.views
 dev_org.core.workspace
   -> dev_org.core.branches [module]
   -> dev_org.core.delivery_error [module]
+  -> dev_org.core.delivery_identity [module]
   -> dev_org.core.draft_retry [module]
   -> dev_org.core.adapter_contracts [module]
   -> dev_org.core.fetch_retry [module]
