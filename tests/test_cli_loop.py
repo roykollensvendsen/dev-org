@@ -22,8 +22,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, loop_control
-from dev_org.attempts import records
+from dev_org import attempt_records, board_wiring, cli, loop_control
 from dev_org.cli_shell import CliError, Code
 from dev_org.commands import deliver_guard, stop_issue, stop_issue_wiring
 from dev_org.core.board import BoardIssue
@@ -163,13 +162,13 @@ def test_stop_issue_ends_a_running_attempt(
     """``dev-org stop <issue>`` ends the running attempt and keeps the work."""
     state = _clear_repo_state(monkeypatch, tmp_path)
     state.mkdir(parents=True, exist_ok=True)
-    records._save_attempts(state, {"17": _attempt(17)})  # noqa: SLF001 - the test writes the store
+    attempt_records.save_attempts(state, {"17": _attempt(17)})
     assert cli.main(["stop", "17"]) == 0
     out = capsys.readouterr().out
     assert "stopped" in out
     assert "the work stays on its branch" in out
     assert "dev-org deliver 17" in out
-    attempts = records.load_attempts(state)
+    attempts = attempt_records.load_attempts(state)
     assert attempts["17"]["phase"] == "stopped"
 
 
@@ -195,7 +194,7 @@ def test_stop_issue_of_a_stopped_attempt_refuses(
     """An already-stopped attempt is not running, so stop <issue> refuses again."""
     state = _clear_repo_state(monkeypatch, tmp_path)
     state.mkdir(parents=True, exist_ok=True)
-    records._save_attempts(state, {"17": _attempt(17, phase="stopped")})  # noqa: SLF001
+    attempt_records.save_attempts(state, {"17": _attempt(17, phase="stopped")})
     assert cli.main(["stop", "17"]) == 1
     assert "has no attempt running" in capsys.readouterr().err
 
@@ -204,13 +203,13 @@ def test_deliver_releases_a_stopped_attempt(monkeypatch: pytest.MonkeyPatch, tmp
     """``dev-org deliver <issue>`` takes the stopped hold off the issue (CLI-R37)."""
     state = _clear_repo_state(monkeypatch, tmp_path)
     state.mkdir(parents=True, exist_ok=True)
-    records._save_attempts(state, {"17": _attempt(17, phase="stopped")})  # noqa: SLF001
+    attempt_records.save_attempts(state, {"17": _attempt(17, phase="stopped")})
     stop_issue.deliver_restart_stopped(17)
-    assert records.load_attempts(state) == {}
+    assert attempt_records.load_attempts(state) == {}
     # An issue with no stopped attempt is left untouched.
-    records._save_attempts(state, {"18": _attempt(18, phase="running")})  # noqa: SLF001
+    attempt_records.save_attempts(state, {"18": _attempt(18, phase="running")})
     stop_issue.deliver_restart_stopped(18)
-    assert "18" in records.load_attempts(state)
+    assert "18" in attempt_records.load_attempts(state)
 
 
 # -- AC3: deliver answers first with the DEL-R33 checks and refuses clearly -----

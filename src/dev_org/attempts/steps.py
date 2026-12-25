@@ -19,18 +19,15 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict, Unpack
 
+from dev_org.attempt_records import duration_s, load_attempts, save_attempts, state_dir
 from dev_org.attempts.records import (
     _CreatedStore,
     _delivery_branch_for,
-    _duration_s,
     _git_bin,
     _PrFinder,
-    _save_attempts,
     _seam_created_store,
-    _seam_state_dir,
     _seamed_issues,
     _utc_ts,
-    load_attempts,
 )
 from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.board_loop import BoardLoop
@@ -124,12 +121,12 @@ class SeamedLook:
 def start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
     """One look through the seams: the story's whole, end to end (BOARD-R27)."""
     now = seams.clock()
-    state_dir = _seam_state_dir()
-    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(state_dir / "log")
+    place = state_dir()
+    log_place = os.environ.get("DEVORG_LOG_DIR", "").strip() or str(place / "log")
     log = FileLogStore(log_place, clock=seams.clock)
     project = seams.board.project_name() or "example/shop"
     workspace = pathlib.Path(args.workspace).expanduser() if getattr(args, "workspace", None) else None
-    attempts = load_attempts(state_dir)
+    attempts = load_attempts(place)
 
     def emit(
         event_type: str,
@@ -169,7 +166,7 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams) -> int:
     finally:
         # The state the look left is what the next call with a later clock
         # goes on from (GEN-R44): it is saved whatever the look did.
-        _save_attempts(state_dir, attempts)
+        save_attempts(place, attempts)
 
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
     for line in look.found:
@@ -405,7 +402,7 @@ def _write_die(played: _Played) -> None:
         {
             "outcome": "failed",
             "reason": "engine_died",
-            "duration_s": _duration_s(str(played.state.get("started_at") or ""), step.at),
+            "duration_s": duration_s(str(played.state.get("started_at") or ""), step.at),
             "used": {"engine_s": None, "tokens": None, "money": None},
             "kept": None,
             "next": None,
@@ -421,7 +418,7 @@ def _write_die(played: _Played) -> None:
 def _write_end(played: _Played) -> None:
     step = played.result.step
     state = played.state
-    duration = _duration_s(str(state.get("started_at") or ""), step.at)
+    duration = duration_s(str(state.get("started_at") or ""), step.at)
     played.look.emit(
         "session.ended",
         {
