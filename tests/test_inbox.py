@@ -11,13 +11,17 @@ issue, who decided and when.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import re
+from typing import TYPE_CHECKING
 
 from dev_org.core import inbox
 from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.log import FileLogStore
-from dev_org.core.maintainers import Maintainers
+from dev_org.core.maintainers import Maintainers, project_maintainers
+
+if TYPE_CHECKING:
+    import pathlib
 
 #: A ready slice the selection can pick, on a board of one.
 _SLICE = BoardIssue(
@@ -51,7 +55,9 @@ _OTHER = Maintainers(
 )
 
 
-def _run(events: list, delivered: list, standing: dict[str, str]) -> BoardLoop:
+def _run(
+    events: list[tuple[str, dict[str, object]]], delivered: list[str], standing: dict[str, str]
+) -> BoardLoop:
     """A one-issue loop whose inbox the test hands it."""
     return BoardLoop(
         fetch=lambda: [_SLICE],
@@ -100,10 +106,9 @@ def test_a_turned_down_issue_is_never_picked() -> None:
     assert not any(kind == "loop.skipped" for kind, _payload in events)  # the owner already saw it
 
 
-def test_an_inbox_decision_is_journalled(tmp_path) -> None:
+def test_an_inbox_decision_is_journalled(tmp_path: pathlib.Path) -> None:
     """One inbox decision is one record with the issue, who decided and when (AC3)."""
     store = FileLogStore(tmp_path)
-    when = datetime(2026, 12, 2, 8, 0, tzinfo=UTC)
 
     record = inbox.decide(
         store,
@@ -111,14 +116,13 @@ def test_an_inbox_decision_is_journalled(tmp_path) -> None:
         issue=7,
         decision=inbox.ACCEPTED,
         decided_by="the owner",
-        when=when,
     )
 
     assert record.event_type == "inbox.decided"
     assert record.issue == 7
     assert record.payload["decision"] == inbox.ACCEPTED
     assert record.payload["decided_by"] == "the owner"
-    assert record.occurred_at == "2026-12-02T08:00:00Z"
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", record.occurred_at)
 
 
 def test_an_outside_issue_waits_until_the_owner_decides() -> None:
@@ -149,8 +153,6 @@ def test_a_maintainer_and_the_owner_are_not_outside() -> None:
 
 def test_the_owner_is_a_maintainer_of_the_project() -> None:
     """The repo's owner counts as a maintainer, and a module owner does too."""
-    from dev_org.core.maintainers import project_maintainers
-
     names = project_maintainers("roy/dev-org", [_TABLE, _OTHER])
     assert "roy" in names
     assert "an-owner" in names

@@ -187,6 +187,21 @@ def _conditional(event_type: str) -> dict[str, tuple[str, ...]]:
     }
 
 
+def _outcome_word(event_type: str, payload: Mapping[str, object], words: tuple[str, ...]) -> str:
+    """The word of a multi-word event, from its payload's outcome (LOG-R14)."""
+    outcome = payload.get("outcome")
+    if event_type in {"checks.local", "pr.checks"}:
+        chosen = "CHECKS FAILED" if outcome == "failed" else "checks passed"
+        return chosen if chosen in words else words[0]
+    if event_type == "delivery.finished" and isinstance(outcome, str):
+        finished_word = {"partial": "PARTIAL", "failed": "FAILED", "stopped": "stopped"}.get(outcome)
+        return finished_word if finished_word in words else words[0]
+    if event_type == "inbox.decided":
+        inbox_word = {"accepted": "accepted", "turned_down": "turned down"}.get(str(payload.get("decision")))
+        return inbox_word if inbox_word in words else words[0]
+    return words[0]
+
+
 def word_for(event_type: str, payload: Mapping[str, object]) -> str:
     """The word for people one record carries, from the catalogue.
 
@@ -197,17 +212,7 @@ def word_for(event_type: str, payload: Mapping[str, object]) -> str:
     words = _words(event_type)
     if event_type not in EVENT_CATALOGUE or not words:
         return "unknown event"
-    outcome = payload.get("outcome")
-    if event_type in {"checks.local", "pr.checks"}:
-        chosen = "CHECKS FAILED" if outcome == "failed" else "checks passed"
-        return chosen if chosen in words else words[0]
-    if event_type == "delivery.finished" and isinstance(outcome, str):
-        finished_word = {"partial": "PARTIAL", "failed": "FAILED", "stopped": "stopped"}.get(outcome)
-        return finished_word if finished_word in words else words[0]
-    if event_type == "inbox.decided":
-        chosen = {"accepted": "accepted", "turned_down": "turned down"}.get(str(payload.get("decision")))
-        return chosen if chosen in words else words[0]
-    return words[0]
+    return _outcome_word(event_type, payload, words)
 
 
 def _numbers(numbers: Sequence[int]) -> str:
