@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 0b265e21a on 2026-12-25.
+Made from commit 1c45a1ce0 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 46 of 215 package edges (165 module pairs break a rule).
+Rule-breaking edges: 45 of 216 package edges (164 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -29,6 +29,7 @@ flowchart BT
       n_support_knowledge["knowledge"]
       n_support_profile["profile"]
       n_support_redaction["redaction"]
+      n_support_text_fit["text_fit"]
     end
   end
   subgraph r1["Layer 1: core-common, policy"]
@@ -127,7 +128,7 @@ flowchart BT
   n_commands_cli_shell -->|1| n_commands_cli_view
   n_commands_cli_shell -->|1| n_core_common_core
   n_commands_cli_shell -->|1| n_service_cli_errors
-  n_commands_cli_view -.->|14| n_service_follow
+  n_commands_cli_view -->|14| n_support_text_fit
   n_commands_commands -.->|2| n_api_rest
   n_commands_commands -->|78| n_commands_cli_shell
   n_commands_commands -->|20| n_commands_cli_view
@@ -223,6 +224,7 @@ flowchart BT
   n_service_follow -->|8| n_state_state
   n_service_follow -->|2| n_support_hub_repo
   n_service_follow -->|2| n_support_profile
+  n_service_follow -->|2| n_support_text_fit
   n_service_gh_auth -.->|1| n_gateway_gateway
   n_service_gh_auth -->|1| n_service_settings
   n_service_hub_facts -->|1| n_core_core
@@ -322,5 +324,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,20,21,25,26,29,43,45,48,61,63,66,68,83,87,96,100,106,107,108,109,116,123,124,125,127,128,132,135,154,163,165,170,177,178,181,182,194,196,204,205,206,207,208 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,21,25,26,29,43,45,48,61,63,66,68,83,87,96,100,106,107,108,109,117,124,125,126,128,129,133,136,155,164,166,171,178,179,182,183,195,197,205,206,207,208,209 stroke:#d33,stroke-width:2px
 ```
