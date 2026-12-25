@@ -22,11 +22,13 @@ docstrings and comments do not make the pull request high risk.
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.core import merge, pr_risk, risk
 from dev_org.core.merge import PullRequest
 from dev_org.core.merge.review_ask import review_comment
 from dev_org.core.pr_risk import risk_facts
@@ -360,3 +362,32 @@ def test_the_risk_section_names_the_file_and_the_first_changed_line() -> None:
         f"## Risk\n\nRisk class: **HIGH** (rules {DEFAULT_RISK_RULES.version}). The rule that set it: "
         f"the path `{ACTIVATION}` contains `activation`, and its first changed line that counts is 15."
     ) in review_comment(pr, "no review exists")
+
+
+def test_the_risk_helpers_live_in_core_risk_and_merge_still_re_exports_them() -> None:
+    """Issue #4279: the label, declaration and ordering helpers are risk policy, kept in ``core.risk``."""
+    for name in ("risk_from_labels", "risk_from_declaration", "higher_risk"):
+        helper = getattr(risk, name)
+        assert helper.__module__ == "dev_org.core.risk"
+        assert getattr(merge, name) is helper
+    assert merge.higher_risk("medium", merge.risk_from_labels(["risk:high"])) == "high"
+
+
+def _imports(source: str) -> set[str]:
+    """The ``dev_org`` modules one source file imports, read from its syntax tree."""
+    tree = ast.parse(Path(source).read_text(encoding="utf-8"))
+    found = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+    found |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    return {name for name in found if name.startswith("dev_org")}
+
+
+def test_the_pull_request_risk_reads_core_risk_never_the_merge_package() -> None:
+    """Issue #4279: ``core.pr_risk`` no longer leans on the less stable merge package."""
+    imported = _imports(pr_risk.__file__)
+    assert "dev_org.core.risk" in imported
+    assert not any(name.startswith("dev_org.core.merge") for name in imported)
+
+
+def test_core_risk_imports_nothing_from_the_merge_package() -> None:
+    """Issue #4279: the merge package imports ``core.risk``, so the reverse edge would close a cycle."""
+    assert not any(name.startswith("dev_org.core.merge") for name in _imports(risk.__file__))
