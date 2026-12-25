@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 14fc766e6 on 2026-12-25.
+Made from commit d830609f3 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 43 of 221 package edges (162 module pairs break a rule).
+Rule-breaking edges: 43 of 221 package edges (159 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -137,7 +137,7 @@ flowchart BT
   n_commands_commands -->|1| n_commands_completion
   n_commands_commands -.->|1| n_commands_quality_refresh
   n_commands_commands -.->|207| n_core_core
-  n_commands_commands -->|11| n_core_common_core
+  n_commands_commands -->|12| n_core_common_core
   n_commands_commands -->|1| n_policy_policy
   n_commands_commands -.->|20| n_service_attempts
   n_commands_commands -->|13| n_service_board_wiring
@@ -179,14 +179,14 @@ flowchart BT
   n_commands_quality_refresh -->|3| n_commands_commands
   n_commands_quality_refresh -.->|3| n_core_core
   n_commands_quality_refresh -->|1| n_state_state
-  n_core_core -.->|303| n_core_common_core
+  n_core_core -.->|305| n_core_common_core
   n_core_core -->|7| n_policy_policy
   n_core_core -->|45| n_state_state
   n_core_core -->|4| n_support_identity
   n_core_core -->|4| n_support_knowledge
   n_core_common_core -->|10| n_state_state
   n_core_common_core -->|1| n_support_graph
-  n_gateway_gateway -->|58| n_core_common_core
+  n_gateway_gateway -->|60| n_core_common_core
   n_gateway_gateway -->|3| n_policy_policy
   n_gateway_gateway -->|1| n_state_state
   n_machines_providers -->|4| n_core_common_core
