@@ -6,10 +6,10 @@ instead of passing silently:
 1. Concrete adapters live in gateway/ or agents/, never in core/ (the A2A
    adapter that started this guard was written into core/extensions.py as
    a delivery convenience).
-2. core/ may import adapter *protocols* (core.adapter_contracts, gateway.protocol)
-   but never a concrete adapter module (agents.acp, gateway.github,
-   ...). Choosing an engine or adapter is a caller's job; the core only
-   knows the contracts (section 4.1, ADR-DEV-012).
+2. The core and the entry service import no adapter layer at all, protocols
+   included: ``agents/``, ``gateway/`` and ``machines/``. The core owns the
+   contracts its adapters fulfil in ``core/adapter_contracts/`` (ADR-DEV-043,
+   section 4.1, ADR-DEV-012), and choosing an engine or adapter is a caller's job.
 3. The module graph has no import cycles: each module depends only on
    layers below it (state <- policy/agents/gateway <- core), so a change
    in one module cannot ripple backward.
@@ -57,23 +57,58 @@ CORE = SRC / "core"
 #: line so we can decide from the full declaration whether it is a Protocol.
 ADAPTER_CLASS = re.compile(r"^class ([A-Za-z0-9_]+(?:Adapter|Client))\b(.*)$", re.MULTILINE)
 
-#: Concrete adapter modules the core must never import (rule 2).
-CONCRETE_MODULES = (
-    "dev_org.agents.acp",
-    "dev_org.agents.acp.adapter",
-    "dev_org.gateway.github",
-    "dev_org.gateway.redmine",
-)
-#: The adapter protocol modules the core may still import (rule 2). Each one
-#: leaves this list when it moves into ``core/adapter_contracts/`` (ADR-DEV-043).
-#: ``dev_org.gateway.protocol`` left with the conflict hand-off (issue #3691).
-PROTOCOL_MODULES: tuple[str, ...] = ()
+#: The adapter layers the core and the entry service own no import into at all,
+#: protocols included (ADR-DEV-043): the core defines the contracts they fulfil.
+ADAPTER_LAYERS = ("agents", "gateway", "machines")
+#: The contract in ``core/adapter_contracts/`` that now carries each moved module,
+#: where a move has a single home (ADR-DEV-043). ``agents.protocol`` spans the
+#: engine and language contracts, so the engine one stands in for its folder.
+CONTRACT_FOR_IMPORT: dict[str, str] = {
+    "dev_org.agents.protocol": "dev_org.core.adapter_contracts.engine",
+    "dev_org.gateway.protocol": "dev_org.core.adapter_contracts.gateway",
+    "dev_org.gateway.scenario_contract": "dev_org.core.adapter_contracts.scenario",
+}
 
 
 def _imports(path: pathlib.Path) -> list[str]:
     """Every ``from dev_org...`` / ``import dev_org...`` target in a module."""
     text = path.read_text()
     return re.findall(r"^(?:from|import) (dev_org\.[a-z_.]+)", text, re.MULTILINE)
+
+
+def _contract_recommendation(module: str) -> str:
+    """The contract in ``core/adapter_contracts/`` the caller should import instead."""
+    for old, new in CONTRACT_FOR_IMPORT.items():
+        if _within(module, old):
+            return new
+    # A concrete adapter or a layer root has no single contract yet; point at the
+    # folder the core's contracts live in, never invent one that does not exist.
+    return "dev_org.core.adapter_contracts"
+
+
+def adapter_import_lines(source: str, name: str) -> list[str]:
+    """Every import in ``source`` of an adapter layer, each naming the contract to use instead.
+
+    An adapter layer is ``agents/``, ``gateway/`` or ``machines/`` (ADR-DEV-043).
+    Only the installed modules are special-cased; a local protocol may still
+    sit under one of these names, so the rule refuses it by layer alone.
+    """
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names if alias.name.startswith("dev_org.")]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules = [f"{node.module}.{alias.name}" for alias in node.names]
+        else:
+            continue
+        for module in modules:
+            layer = module.split(".")[1] if module.startswith("dev_org.") else ""
+            if layer not in ADAPTER_LAYERS:
+                continue
+            found.append(
+                f"{name}:{node.lineno}: imports {module} -> use {_contract_recommendation(module)} instead"
+            )
+    return found
 
 
 def test_no_concrete_adapter_classes_live_in_the_core_module():
@@ -102,27 +137,44 @@ def test_the_guard_recognizes_real_adapter_names():
     assert ADAPTER_CLASS.match(f"class {ExtensionLifecycle.__name__}") is None
 
 
-def test_core_imports_only_adapter_protocols_never_concretes():
-    """The core depends on contracts, not on any engine or adapter.
+def test_the_core_and_the_service_import_no_adapter_layer() -> None:
+    """The core imports no adapter layer, protocols included (ADR-DEV-043, epic #3322).
 
-    Choosing which engine or board adapter to run is a caller's job (the
-    CLI, a config, a factory). If core/ imports a concrete adapter module,
-    it leaks knowledge of that adapter into the core and makes engines
-    non-interchangeable (section 4.1, ADR-DEV-012).
+    The core owns the contracts its adapters fulfil in ``core/adapter_contracts/``,
+    and ``service.py`` only passes adapters from the board wiring (issue #3920).
+    Choosing an engine or board adapter is a caller's job, so a core or service
+    import of ``agents/``, ``gateway/`` or ``machines/`` both leaks that adapter
+    into the core and names the wrong address for its contract.
     """
-    offenders: list[str] = []
-    for path in CORE.rglob("*.py"):
-        for target in _imports(path):
-            if target in CONCRETE_MODULES:
-                offenders.append(f"{path.name}: imports {target}")
-                continue
-            if target.startswith(("dev_org.agents.", "dev_org.gateway.")) and not any(
-                target == proto or target.startswith(proto + ".") for proto in PROTOCOL_MODULES
-            ):
-                offenders.append(f"{path.name}: imports {target} (not a protocol)")
-    assert not offenders, "core/ may import adapter protocols only, never concrete adapters: " + ", ".join(
-        offenders
+    offences: list[str] = []
+    for path in sorted(CORE.rglob("*.py")):
+        offences.extend(adapter_import_lines(path.read_text(encoding="utf-8"), str(path.relative_to(CORE))))
+    offences.extend(adapter_import_lines((SRC / "service.py").read_text(encoding="utf-8"), "service.py"))
+    assert not offences, (
+        "import the contract from core/adapter_contracts, never the adapter layer: " + ", ".join(offences)
     )
+
+
+def test_a_core_import_of_an_adapter_protocol_names_the_contract_to_use(tmp_path: pathlib.Path) -> None:
+    """A planted protocol import is refused with the file, the line and the contract to import instead."""
+    core = tmp_path / "core"
+    (core / "delivery").mkdir(parents=True)
+    planted = core / "delivery" / "board.py"
+    planted.write_text(
+        "from dev_org.agents.protocol import AgentAdapter\n"
+        "from dev_org.gateway.scenario_contract import CaseObservation\n",
+        encoding="utf-8",
+    )
+    assert adapter_import_lines(planted.read_text(encoding="utf-8"), "delivery/board.py") == [
+        (
+            "delivery/board.py:1: imports dev_org.agents.protocol.AgentAdapter"
+            " -> use dev_org.core.adapter_contracts.engine instead"
+        ),
+        (
+            "delivery/board.py:2: imports dev_org.gateway.scenario_contract.CaseObservation"
+            " -> use dev_org.core.adapter_contracts.scenario instead"
+        ),
+    ]
 
 
 def test_the_core_imports_no_gateway_module() -> None:
