@@ -25,8 +25,7 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.pr_risk import label_names
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
 from dev_org.core.protected_paths import pattern_matches
 from dev_org.state import forms
 

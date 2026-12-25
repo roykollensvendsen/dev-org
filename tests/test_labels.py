@@ -16,7 +16,8 @@ import subprocess
 from pathlib import Path
 
 from dev_org import cli
-from dev_org.core.labels import LABELS, ensure, missing, priority_label, type_labels
+from dev_org.core import pr_risk
+from dev_org.core.labels import LABELS, ensure, label_names, missing, priority_label, type_labels
 
 ROOT = Path(__file__).parent.parent
 SPEC_PAGE = ROOT / "spec" / "surfaces" / "board-and-issues.md"
@@ -123,3 +124,12 @@ def test_the_loop_start_leaves_the_labels_alone_when_the_board_is_unreadable(mon
 
     assert cli._ensure_loop_labels("owner/repo") == ()  # noqa: SLF001
     assert cli._ensure_loop_labels("local:/tmp/board") == ()  # noqa: SLF001
+
+
+def test_label_names_live_in_the_labels_module_and_nowhere_in_the_merge_risk():
+    """Label data becomes names in the labels module; the merge risk no longer offers it (issue #4204)."""
+    raw = [{"name": "ready"}, "needs:human", {"name": ""}, {"color": "red"}]
+
+    assert label_names(raw) == ["ready", "needs:human"]
+    assert label_names(None) == []
+    assert not hasattr(pr_risk, "label_names")
