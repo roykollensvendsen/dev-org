@@ -81,7 +81,7 @@ def test_a_picture_code_only_pr_with_the_same_screens_is_not_held(tmp_path: Path
     [
         (["src/dev_org/tui/needs.py"], {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
         (PICTURE_CODE, {**SAME, "needs@80": "New row"}, "needs@80", "org@80"),
-        (["src/dev_org/tui/quality/hotspots.py"], SAME, "tab-quality", "tab-stats"),
+        (["src/dev_org/tui/upkeep.py"], SAME, "tab-upkeep", "tab-stats"),
         ([*PICTURE_CODE, "src/dev_org/tui/stats.py"], SAME, "tab-stats", "versions"),
         ([*PICTURE_CODE, "src/dev_org/tui/shots_stats.json"], SAME, "tab-stats", "versions"),
         (["src/dev_org/tui/needs.py"], None, "needs, follow", "@80"),
@@ -115,7 +115,7 @@ def test_a_comment_too_long_for_github_still_names_the_screens(tmp_path: Path) -
 
 
 def test_the_wait_comment_is_never_read_as_the_persons_words(tmp_path: Path) -> None:
-    github = RecordedGitHub(["src/dev_org/tui/quality/hotspots.py"], SAME)
+    github = RecordedGitHub(["src/dev_org/tui/upkeep.py"], SAME)
     _pass(github, tmp_path)
 
     class Comments:
