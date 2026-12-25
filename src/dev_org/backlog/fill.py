@@ -13,7 +13,7 @@ and the store's own ``save_backlog_task`` records the change (issue #4286).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from dev_org.state.models import BacklogTask
 
@@ -29,10 +29,12 @@ TRACKER = "github"
 #: The author a task filled from the tracker is attributed to, since the
 #: open-issue read the loop makes carries no author (issue #4439).
 AUTHOR = "github"
+#: The store's one priority level, checked by the model (BOARD-R36).
+Priority = Literal["P0", "P1", "P2"]
 #: A GitHub ``prio:N`` label's store-level priority (BOARD-R36: 1 is highest).
-_PRIORITY = {"prio:1": "P0", "prio:2": "P1", "prio:3": "P2"}
+_PRIORITY: dict[str, Priority] = {"prio:1": "P0", "prio:2": "P1", "prio:3": "P2"}
 #: The store's lowest priority, used when the issue has no ``prio:`` label.
-DEFAULT_PRIORITY = "P2"
+DEFAULT_PRIORITY: Priority = "P2"
 
 
 @dataclass(frozen=True)
@@ -88,7 +90,7 @@ def fill(
     return changes
 
 
-def _priority_of(labels: Iterable[str]) -> str:
+def _priority_of(labels: Iterable[str]) -> Priority:
     """The issue's priority from its one ``prio:N`` label, or the default."""
     for label in labels:
         level = _PRIORITY.get(label)
