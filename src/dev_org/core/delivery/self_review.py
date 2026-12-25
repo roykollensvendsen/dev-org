@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.delivery.pr_review import cut_diff
 
 if TYPE_CHECKING:
+    import pathlib
     from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.delivery.pr_review import ReviewEngine
@@ -294,6 +295,30 @@ def outcome_counts(
         outcome = str(payload.get("outcome")) if isinstance(payload, dict) else ""
         counts[outcome] = counts.get(outcome, 0) + 1
     return counts
+
+
+def read_rounds(trace: pathlib.Path) -> list[dict[str, object]]:
+    """The trace's ``delivery.self_review`` events; none when the trace cannot be read."""
+    try:
+        handle = trace.open("rb")
+    except OSError:
+        return []
+    with handle:
+        return [event for event in (_record(line) for line in handle if EVENT.encode() in line) if event]
+
+
+def _record(line: bytes) -> dict[str, object] | None:
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def outcome_line(events: Iterable[Mapping[str, object]], now: datetime) -> str:
+    """``self-review 14d  nothing 3  fix 1 ...``: each outcome's count, as ``dev-org quality`` prints it."""
+    shown = "  ".join(f"{outcome} {count}" for outcome, count in outcome_counts(events, now).items())
+    return f"self-review {WINDOW_DAYS}d  {shown}"
 
 
 def _when(event: Mapping[str, object]) -> datetime:
