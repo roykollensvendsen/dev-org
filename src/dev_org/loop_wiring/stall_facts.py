@@ -162,7 +162,9 @@ def unexplained_idle_sink(
     The board is built at the first spell, so a loop that never idles never
     reads the GitHub App key. Each lesson records ``flow.lesson_filed`` or
     ``flow.lesson_commented``; a failed one records one ``flow.lesson_failed``
-    and never stops the loop (issue #3989). The core decides what is due; the
+    and never stops the loop (issue #3989). The watch's own records, such as one
+    ``flow.unexplained`` per spell no rule explains (issue #4347), are written
+    before the lesson's. The core decides what is due; the
     caller chooses the board adapter (ADR-DEV-012).
     """
     watch: list[UnexplainedIdle] = []

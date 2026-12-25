@@ -4,7 +4,8 @@ When free lanes and startable issues stand side by side past the watch's
 limit and no flow rule names a blocker, one ``prio:1`` lesson is filed whose
 body holds the skip reasons and the ``flow.idle`` trace excerpt of the spell.
 While that issue stays open a later unexplained spell comments on it instead
-of filing a second; a spell a rule explains files nothing. These tests drive
+of filing a second; a spell a rule explains files nothing. Each unexplained
+spell also writes one ``flow.unexplained`` record (issue #4347). These tests drive
 the wired sink of ``dev-org work`` with the real idle watch against a stand-in
 board, so no network call is made.
 """
@@ -52,10 +53,14 @@ class _Replay:
     def __init__(self, board: _Board) -> None:
         self.now = T0
         self.seen: list[str] = []
-        self.sink = unexplained_idle_sink(
-            lambda kind, _p: self.seen.append(kind), lambda: board, clock=lambda: self.now
-        )
+        self.written: list[dict[str, object]] = []
+        self.sink = unexplained_idle_sink(self._write, lambda: board, clock=lambda: self.now)
         self.watch = IdleWatch(top_blocker=_top, owner_blocker=owner_blocker)
+
+    def _write(self, kind: str, payload: dict[str, object]) -> None:
+        self.seen.append(kind)
+        if kind == "flow.unexplained":
+            self.written.append(payload)
 
     def _pass(self, reason: str, *, relieve: bool, ready: set[str]) -> None:
         skip: dict[str, object] = {"external_id": "GH-12", "reason": reason}
@@ -117,3 +122,38 @@ def test_a_spell_a_rule_explains_files_nothing() -> None:
     assert board.created == []
     assert board.comments == []
     assert "flow.lesson_filed" not in replay.seen
+
+
+def test_a_spell_a_relief_rule_matches_writes_no_unexplained_record() -> None:
+    """Issue #4347, criterion 3: a replayed spell a relief acts on writes no ``flow.unexplained``."""
+    replay = _Replay(_Board())
+    replay.spell(UNEXPLAINED, relieve_at=20)
+    assert "flow.relieved" in replay.seen
+    assert replay.written == []
+
+
+def test_a_spell_no_rule_matches_writes_exactly_one_unexplained_record() -> None:
+    """Issue #4347, criteria 1 and 3: one record with start, free lanes, waiting issues and skip reasons."""
+    replay = _Replay(_Board())
+    replay.spell(UNEXPLAINED)
+    assert len(replay.written) == 1
+    record = replay.written[0]
+    assert record["started_at"] == T0.isoformat()
+    assert record["free_lanes"] == 2
+    assert record["waiting"] == ["GH-12"]
+    assert record["skip_reasons"] == [UNEXPLAINED]
+
+
+def test_the_same_spell_writes_no_second_record_until_the_lanes_were_busy() -> None:
+    """Issue #4347, criterion 2: a repeated ``flow.idle`` adds nothing; a spell after busy lanes adds one."""
+    replay = _Replay(_Board())
+    start = replay.now
+    for minute in (0, 16, 35, 52):
+        replay.now = start + timedelta(minutes=minute)
+        replay.sink("flow.idle", {"blocker": "#7", "free_lanes": 2, "waiting": ["GH-12"], "idle_s": 600})
+        replay.now += timedelta(minutes=16)
+        replay.sink("loop.skipped", {})
+    assert len(replay.written) == 1
+    replay.sink("flow.idle_ended", {"blocker": "#7", "ended_by": "picked"})
+    replay.spell(UNEXPLAINED)
+    assert len(replay.written) == 2

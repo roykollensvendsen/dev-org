@@ -21,6 +21,8 @@ LESSON_LABEL = "lesson"
 RELIEF_RULE = "relief"
 #: The rule that names a spell waiting on the owner alone.
 OWNER_RULE = "owner-blocker"
+#: The record one idle spell no rule explains writes, once per spell (issue #4347).
+UNEXPLAINED = "flow.unexplained"
 
 
 def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
@@ -61,4 +63,27 @@ def skip_reasons(idle: Sequence[Mapping[str, object]]) -> list[str]:
     return found
 
 
-__all__ = ["LESSON_LABEL", "OWNER_RULE", "RELIEF_RULE", "explaining_rule", "skip_reasons"]
+def unexplained_payload(
+    blocker: str, started_at: str, idle: Sequence[Mapping[str, object]]
+) -> dict[str, object]:
+    """The ``flow.unexplained`` evidence: start, free lanes, waiting issues and skip reasons (issue #4347)."""
+    last = _payload(idle[-1]) if idle else {}
+    waiting = last.get("waiting")
+    return {
+        "blocker": blocker,
+        "started_at": started_at,
+        "free_lanes": last.get("free_lanes"),
+        "waiting": list(waiting) if isinstance(waiting, list) else [],
+        "skip_reasons": skip_reasons(idle),
+    }
+
+
+__all__ = [
+    "LESSON_LABEL",
+    "OWNER_RULE",
+    "RELIEF_RULE",
+    "UNEXPLAINED",
+    "explaining_rule",
+    "skip_reasons",
+    "unexplained_payload",
+]

@@ -11,6 +11,11 @@ on the lesson already open for the same item, or nothing for a spell a rule
 explains or one too short. A spell is acted on once, however many passes see
 it, so a new variant of a stall becomes a known rule.
 
+Before that decision, a spell no rule explains also keeps its evidence as one
+``flow.unexplained`` record in :attr:`UnexplainedIdle.records` (issue #4347):
+its start, free lanes, waiting issues and skip reasons. A second comes only
+after a ``flow.idle_ended`` says the lanes were busy again.
+
 It files through the board contract of ``response.py``; the caller chooses the
 adapter (ADR-DEV-012). The loop wiring in ``stall_facts.py`` builds it around
 the board and hands its events on.
@@ -25,7 +30,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.flow.lesson import GRACE, decide, open_idle_lessons
 from dev_org.core.flow.relief_effect import INEFFECTIVE, ReliefEffect, relief_lesson
 from dev_org.core.flow.response import LESSON_LABELS
-from dev_org.core.flow.unexplained import LESSON_LABEL
+from dev_org.core.flow.unexplained import LESSON_LABEL, UNEXPLAINED, explaining_rule, unexplained_payload
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -101,9 +106,17 @@ class UnexplainedIdle:
         self.effect = ReliefEffect()
         #: Records for the caller to write, such as ``flow.relief_ineffective``.
         self.records: list[tuple[str, dict[str, object]]] = []
+        #: Whether this spell's ``flow.unexplained`` is written; cleared once the lanes are busy again.
+        self._noted = False
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> str | None:
         """Read one loop event at ``at``; return the issue filed or commented on, if any."""
+        number = self._read(kind, payload, at)
+        if kind == "flow.idle_ended":
+            self._noted = False  # the lanes are busy again, so a new spell may be recorded
+        return number
+
+    def _read(self, kind: str, payload: Mapping[str, object], at: datetime) -> str | None:
         ineffective = self.effect.on_event(kind, payload, at)
         if ineffective is not None:
             self.records.append((INEFFECTIVE, ineffective))
@@ -144,6 +157,7 @@ class UnexplainedIdle:
         key = f"{spell.item}@{spell.start.isoformat()}"
         if key in self.acted:
             return self.acted[key]
+        self._note_unexplained(spell)
         decision = decide(spell.records, self._board.fetch_changes(), self._grace, at)
         if decision is None:
             return None
@@ -159,6 +173,15 @@ class UnexplainedIdle:
         self.acted[key] = number
         self.last = {"action": action, "subject": spell.item, "issue": str(number)}
         return number
+
+    def _note_unexplained(self, spell: _Spell) -> None:
+        """Keep one ``flow.unexplained`` for a spell no rule explains, once until the lanes are busy."""
+        if self._noted or explaining_rule(spell.records, spell.item) is not None:
+            return
+        self._noted = True
+        self.records.append(
+            (UNEXPLAINED, unexplained_payload(spell.item, spell.start.isoformat(), spell.records))
+        )
 
 
 __all__ = ["GRACE", "UnexplainedIdle", "open_idle_lessons"]
