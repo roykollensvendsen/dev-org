@@ -104,11 +104,14 @@ class RedPrSweep:
     _drafted: set[str] = field(default_factory=set, init=False)
     #: The red stalls the last call saw, by rule and subject, so each causes a single early look.
     _seen: frozenset[tuple[str, str]] = field(default=frozenset(), init=False)
+    #: When the sweep asked each pull request's rerun, so it looks again once that ends (issue #3975).
+    _asked: dict[str, float] = field(default_factory=dict, init=False)
 
     def __call__(self) -> list[tuple[str, str]]:
         """Hold each red pull request not held yet; answer the ones held now."""
         now = self.clock()
         stalled = self._newly_stalled()
+        self._asked = {pr: at for pr, at in self._asked.items() if now - at < self.limit_s}
         if not self._due(now, stalled):
             return []
         self._last = now
@@ -134,9 +137,13 @@ class RedPrSweep:
         return held_now
 
     def _due(self, now: float, stalled: frozenset[str]) -> bool:
-        """Whether to look now: first call, the hour is up, a new stall, or a red PR passed the limit."""
+        """Whether to look now: first call, the hour up, a new stall, a rerun asked, or a red PR overdue."""
         if self._last is None or now - self._last >= self.every_s or stalled:
             return True
+        return bool(self._asked) or self._overdue(now)
+
+    def _overdue(self, now: float) -> bool:
+        """Whether a red PR the sweep has not drafted yet passed the limit (issue #3676)."""
         return self.draft is not None and any(
             now - since >= self.limit_s for pr, since in self._red_since.items() if pr not in self._drafted
         )
@@ -198,8 +205,13 @@ class RedPrSweep:
         On 23 December PR #3390 had already gone back to its engine when
         red-ready-pr stalled at 17.55 UTC, and this look rewrote its note to
         "waits to go back" (issue #3498). A hand-back stays noted.
+
+        On 24 December the sweep reran PR #3952 at 23:34 UTC. The rerun failed
+        at 23:38, but the stall was already seen, so nothing looked again, and
+        the watch named it after 23 minutes (issue #3975). A rerun the sweep
+        asked brings it back, so the PR is noted as failed again.
         """
-        if pr not in stalled:
+        if pr not in stalled and self._asked.pop(pr, None) is None:
             return
         self._note(pr, asked=self._ask_rerun(issue, pr), otherwise=FAILED_AGAIN)
 
@@ -211,10 +223,13 @@ class RedPrSweep:
         if self.rerun is None:
             return False
         try:
-            return bool(self.rerun(issue))
+            asked = bool(self.rerun(issue))
         except (RuntimeError, OSError, ValueError) as error:
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
             return False
+        if asked:
+            self._asked[pr] = self.clock()
+        return asked
 
     def _updated_from_main(self, issue: str, pr: str) -> bool:
         """Bring a PR red only from main up to date, answering whether it was (issue #1816)."""
@@ -250,10 +265,10 @@ def noting(
 
     def _emit(event: str, payload: dict[str, object]) -> None:
         pr = str(payload.get("pr") or "")
-        if pr and event == RERUN_EVENT:
-            register.note_red(pr, WAITING_RERUN)
-        elif pr and event == FAILED_AGAIN_EVENT:
-            register.note_red(pr, HANDED_BACK)
+        notes = {RERUN_EVENT: WAITING_RERUN, FAILED_AGAIN_EVENT: HANDED_BACK}
+        if pr and event in notes:
+            # the head rerun is kept too, so its failed-again note covers that head alone (issue #3975)
+            register.note_red(pr, notes[event])
             register.note_red(_head_key(pr), str(payload.get("head_sha") or ""))
         emit(event, payload)
 
@@ -276,9 +291,12 @@ def handed_back(pr: str, head: str, register: WaitingDrafts = WAITING) -> bool:
     the restarted watch called it stalled at 16:37 (issue #3482). A hand-back
     noted without a head counts for the head it finds; a new red head gets its
     rerun first, and that rewrites the note.
+
+    A head whose one rerun failed again has nothing left but the hand-back,
+    which waits for a lane like PR #3427's did (issue #3975), so it counts too.
     """
     kept = register.red_note(_head_key(pr))
-    noted = register.red_note(pr) == HANDED_BACK
+    noted = register.red_note(pr) in {HANDED_BACK, FAILED_AGAIN}
     return noted and bool(head) and kept in {head, ""}
 
 
