@@ -64,7 +64,7 @@ from dev_org.core.board_loop.selection import IssueSelection, issue_number
 from dev_org.core.board_loop.stopping import StopRequests
 from dev_org.core.board_loop.transit import TransitSteps
 from dev_org.core.board_loop.upkeep_watch import WATCH_POLL_S, UpkeepWatch, run_upkeep_watching
-from dev_org.core.limits import Places, grooms_after_pick, lane_refusal, lanes_for
+from dev_org.core.limits import Places, grooms_after_pick, lanes_for
 from dev_org.core.loop_cycle import (
     CycleBackoff,
     fill_free_lanes,
@@ -619,9 +619,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             return 0
         places = None if self.places is None else self.places()  # measured before each pick (issue #352)
         named = {"external_id": chosen.external_id, "title": chosen.title}
-        refusal = lane_refusal(places, named, running=len(self._threads), running_at_once=self.max_concurrent)
-        if refusal is not None:
-            self._emit(*refusal)
+        if self._lane_refused(places, named):  # no lane, or the machine is full (issue #4114)
             return 0
         started = fill_free_lanes(
             chosen,
