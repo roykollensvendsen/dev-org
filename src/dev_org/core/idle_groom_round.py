@@ -32,6 +32,8 @@ if TYPE_CHECKING:
 
     #: Files the trim issues full guides need, given the round's issues (issue #3845).
     Trim = Callable[[Sequence[BoardIssue], Emit], object]
+    #: Drafts a coupling cleanup, given the round's issues and its free lanes (issue #4205).
+    Coupling = Callable[[Sequence[BoardIssue], Emit, int], object]
 
 __all__ = ["NOTHING_TO_GROOM", "NO_LANE", "NO_STEP", "Propose", "groom_after_empty_look", "groom_free_lanes"]
 
@@ -71,7 +73,8 @@ def groom_free_lanes(
     """Groom one issue per free lane, not one a round (issue #3673).
 
     The first lane journals why it did not groom, as before; each further
-    lane takes the next need the round has not served yet.
+    lane takes the next need the round has not served yet. A lane the
+    groom leaves free may then draft a coupling cleanup (issue #4205).
     """
     first = groom_after_empty_look(candidates, propose, emit, lane_free=True)
     served = [] if first is None else [first]
@@ -81,6 +84,8 @@ def groom_free_lanes(
         if need is None:
             break
         served.append(need)
+    if len(served) < lanes:
+        _draft_coupling(candidates, propose, emit, lanes - len(served))
     return served
 
 
@@ -96,6 +101,22 @@ def _file_trims(candidates: Sequence[BoardIssue], propose: Propose | None, emit:
         trim(candidates, emit)
     except (RuntimeError, OSError, ValueError) as error:  # a failed filing must not stop the loop
         emit("backlog.trim_failed", {"error": str(error)})
+
+
+def _draft_coupling(
+    candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit, lanes: int
+) -> None:
+    """Draft a cleanup for the costliest import when ready work is short of the free lanes (issue #4205).
+
+    The step's ``coupling`` callable drafts it; a failing one is journaled and the round goes on.
+    """
+    coupling: Coupling | None = getattr(propose, "coupling", None)
+    if coupling is None:
+        return
+    try:
+        coupling(candidates, emit, lanes)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed draft must not stop the loop
+        emit("backlog.coupling_failed", {"error": str(error)})
 
 
 def _close_repeats(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:
