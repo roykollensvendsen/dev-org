@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.runtime.capacity import InFlight, machine_places, with_draining
 from dev_org.runtime.disk_guard import disk_guard
+from dev_org.runtime.machine_load import machine_guard
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.limits import Limits, Places
 
-__all__ = ["InFlight", "low_disk_check", "places", "with_draining"]
+__all__ = ["InFlight", "low_disk_check", "machine_full_check", "places", "with_draining"]
 
 
 def places(limits: Limits | None = None, in_flight: Callable[[], int] = lambda: 0) -> Callable[[], Places]:
@@ -29,3 +30,8 @@ def places(limits: Limits | None = None, in_flight: Callable[[], int] = lambda: 
 def low_disk_check() -> Callable[[], dict[str, object] | None]:
     """A hook that gives the ``disk.low`` payload when the work or temporary disk runs low."""
     return disk_guard(forms.work_dir())
+
+
+def machine_full_check(limits: Limits) -> Callable[[], dict[str, object] | None]:
+    """A hook that gives the ``loop.lane_held`` payload while memory is short or the load high."""
+    return machine_guard(limits)

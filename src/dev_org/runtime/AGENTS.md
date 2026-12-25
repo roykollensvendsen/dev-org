@@ -20,6 +20,8 @@ and `attempts/run.py` put it to use.
   that fit on this machine.
 - `disk_guard.py`: names the work or temporary folder whose disk is too full,
   so that the loop starts nothing.
+- `machine_load.py`: reads free memory and the one-minute load, so that a
+  lane waits while the machine is full.
 - `podman.py`: `limit_args`, the limits every container gets, and
   `PodmanBackend`, which so far only tests use.
 - `check_box.py`: `CheckBox` runs one local check in a container without
