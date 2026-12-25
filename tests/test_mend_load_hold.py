@@ -74,6 +74,13 @@ def test_an_ordinary_issue_alone_is_held_at_the_same_load() -> None:
     assert _held_titles(events) == ["Add a button"]
 
 
+def test_a_mend_alone_is_never_held_by_load() -> None:
+    """AC1: with no other mend running, load above the limit holds no mend."""
+    started, events = _run([_titled("1", MEND)], BUSY)
+    assert started == [MEND]
+    assert not _held_titles(events)
+
+
 def test_the_memory_floor_still_holds_a_mend() -> None:
     """AC1: a mend waits while free memory is under the floor."""
     started, events = _run([_titled("1", MEND)], BUSY_AND_SHORT)
