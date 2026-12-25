@@ -44,7 +44,9 @@ __all__ = [
     "SIZE_KEYS",
     "Limits",
     "LimitsError",
+    "MachineLoad",
     "Places",
+    "lane_hold",
     "parse_duration",
     "parse_limits",
 ]
@@ -65,6 +67,8 @@ _LIMIT_KEYS: tuple[str, ...] = (
     "disk_per_delivery",
     "temp_per_delivery",
     "cores_per_delivery",
+    "free_memory_floor",
+    "load_per_core",
 )
 
 #: Which keys are durations (a whole number above zero plus ``s``/``m``/``h``)
@@ -72,9 +76,13 @@ _LIMIT_KEYS: tuple[str, ...] = (
 DURATION_KEYS: frozenset[str] = frozenset(
     {"look_every", "attempt_time", "quiet_after", "local_checks_time", "checks_time"}
 )
-_COUNT_KEYS: frozenset[str] = frozenset({"attempts_per_issue", "running_at_once", "cores_per_delivery"})
+_COUNT_KEYS: frozenset[str] = frozenset(
+    {"attempts_per_issue", "running_at_once", "cores_per_delivery", "load_per_core"}
+)
 #: Sizes: the room one delivery needs, a whole number above zero plus ``M`` or ``G`` (issue #1102).
-SIZE_KEYS: frozenset[str] = frozenset({"memory_per_delivery", "disk_per_delivery", "temp_per_delivery"})
+SIZE_KEYS: frozenset[str] = frozenset(
+    {"memory_per_delivery", "disk_per_delivery", "temp_per_delivery", "free_memory_floor"}
+)
 
 #: The DEL-R11 default for each absent line, in the settings' own words. A
 #: duration's default parses to the seconds the running code already uses.
@@ -96,6 +104,10 @@ DEFAULT_LITERALS: dict[str, str] = {
     # tests, so 4 cores each left 12-core machines with idle lanes (issue #1479),
     # and 2 each still held a small machine below running_at_once (issue #1563).
     "cores_per_delivery": "1",
+    # A lane waits while less memory than this is free, or while the one-minute
+    # load is above this many times the cores (issue #4114).
+    "free_memory_floor": "3G",
+    "load_per_core": "1",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -170,6 +182,8 @@ class Limits:
     disk_per_delivery: int = 1024**3
     temp_per_delivery: int = 2 * 1024**3
     cores_per_delivery: int = 1
+    free_memory_floor: int = 3 * 1024**3
+    load_per_core: int = 1
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:
@@ -311,6 +325,8 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
         disk_per_delivery=resolve("disk_per_delivery", values["disk_per_delivery"]),
         temp_per_delivery=resolve("temp_per_delivery", values["temp_per_delivery"]),
         cores_per_delivery=resolve("cores_per_delivery", values["cores_per_delivery"]),
+        free_memory_floor=resolve("free_memory_floor", values["free_memory_floor"]),
+        load_per_core=resolve("load_per_core", values["load_per_core"]),
     )
 
 
@@ -353,3 +369,35 @@ class Places:
     count: int
     short: str
     free: str
+
+
+@dataclass(frozen=True)
+class MachineLoad:
+    """One reading of the machine: free memory in bytes, the one-minute load and the cores."""
+
+    free_memory: int
+    load_1m: float
+    cores: int
+
+
+def lane_hold(reading: MachineLoad, limits: Limits) -> dict[str, object] | None:
+    """The ``loop.lane_held`` payload while the machine is too full to start a delivery, else None.
+
+    On 25 December four lanes left 10 of 31 GB free at a load of 26 on 12
+    cores, and the lane limits allowed ten (issue #4114).
+    """
+    max_load = reading.cores * limits.load_per_core
+    reasons = []
+    if reading.free_memory < limits.free_memory_floor:
+        reasons.append(f"free memory {reading.free_memory / 1024**3:.1f} GiB is under the floor")
+    if reading.load_1m > max_load:
+        reasons.append(f"load {reading.load_1m:.1f} is above {max_load} on {reading.cores} cores")
+    if not reasons:
+        return None
+    return {
+        "reason": "; ".join(reasons),
+        "free_memory": reading.free_memory,
+        "free_memory_floor": limits.free_memory_floor,
+        "load_1m": reading.load_1m,
+        "max_load": max_load,
+    }
