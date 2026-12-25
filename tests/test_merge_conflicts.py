@@ -29,6 +29,7 @@ from typing import Any
 import pytest
 
 from dev_org.core.delivery import DeliveryRunner, history_rewrite, message_faults
+from dev_org.core.delivery.generators import Generator
 from dev_org.core.delivery.messages import _CHANGELOG_EXPUNGE_SUBJECT, _is_changelog_expunge
 from dev_org.core.merge import (
     GENERATED_FILES,
@@ -113,6 +114,16 @@ class FakeConflictGateway:
 
 def test_generated_files_registry_names_the_rule_counts_and_its_script() -> None:
     assert GENERATED_FILES["spec/README.md"] == "python scripts/spec_pages.py --write"
+
+
+def test_a_layer_diagram_clash_is_drawn_again_not_handed_back() -> None:
+    # PR #4224 went back to its engine over the diagram's stamp line alone
+    # (issue #4231): the page was missing from the registry, so it looked hand-written.
+    page = "docs/architecture/layers-and-imports.md"
+    assert GENERATED_FILES[page] == Generator("scripts/layer_diagram.py").rewrite
+    generated = tuple(path for path in (page,) if path in GENERATED_FILES)
+    kind = classify_conflict(conflicting=(page,), generated=generated)
+    assert kind.action == "regenerate"
 
 
 def test_classify_regenerates_a_conflict_only_in_generated_files() -> None:

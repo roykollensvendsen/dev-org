@@ -25,10 +25,13 @@ SLUG_LIMIT = 30
 #: The files a script generates and the command that regenerates them, so a
 #: conflict in one can be repaired by taking main's version and running the
 #: script again instead of resolving by hand (t-GH-868 AC1). ``spec/README.md``
-#: holds the rule counts that ``scripts/spec_pages.py`` rewrites. A file
-#: listed here is machine-owned: a person's resolution of it is never needed.
+#: holds the rule counts that ``scripts/spec_pages.py`` rewrites. The layer
+#: diagram's stamp names the commit it was drawn on, so two branches that redraw
+#: it always clash there (issue #4231). A file listed here is machine-owned:
+#: a person's resolution of it is never needed.
 GENERATED_FILES: Mapping[str, str] = {
     "spec/README.md": "python scripts/spec_pages.py --write",
+    "docs/architecture/layers-and-imports.md": "uv run python scripts/layer_diagram.py",
 }
 
 #: The files that are a JSON map whose clash is repaired key by key (issue
