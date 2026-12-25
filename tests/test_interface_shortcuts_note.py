@@ -52,6 +52,13 @@ def _measured() -> tuple[int, list[tuple[str, str, str]]]:
     return doc["system"]["shortcuts"], found
 
 
+def _fan_out() -> dict[str, int]:
+    doc = quality.measure(
+        ROOT / "src" / "dev_org", adapter=PythonAdapter(), profile=quality_profile.load(ROOT)
+    )
+    return {module["module"]: module["fan_out"] for module in doc["modules"]}
+
+
 def test_the_notes_total_is_what_the_measure_finds_on_the_checkout() -> None:
     total, found = _measured()
     noted = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
@@ -99,6 +106,15 @@ def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> 
     for row in _rows("Fan-out before and after, by area"):
         passes = row[7].startswith("yes")
         assert row[8] == ("not worth doing" if passes else "worth doing"), row[0]
+
+
+def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> None:
+    fan_out = _fan_out()
+    for row in _rows("Fan-out before and after, by area"):
+        commands = [c.strip().strip("`") for c in row[2].split(",") if c.strip()]
+        missing = [c for c in commands if c not in fan_out]
+        assert not missing, missing
+        assert sum(fan_out[c] for c in commands) == int(row[6]), row[0]
 
 
 def test_each_acceptance_criterion_is_pinned_on_this_checkout() -> None:
