@@ -99,3 +99,18 @@ def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> 
     for row in _rows("Fan-out before and after, by area"):
         passes = row[7].startswith("yes")
         assert row[8] == ("not worth doing" if passes else "worth doing"), row[0]
+
+
+def test_each_acceptance_criterion_is_pinned_on_this_checkout() -> None:
+    """All three issue #4258 criteria hold on this checkout at once."""
+    shortcuts, found = _measured()
+    total = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
+    assert total is not None and int(total.group(1)) == shortcuts  # criterion 3
+    owned = _rows("The 61 shortcuts of 23 December, by area")
+    assert all(
+        row[5].startswith(("`", "stays")) and (row[5].startswith("stays") or _is_module(row[5].strip("`")))
+        for row in owned
+    ), "every listed shortcut lacks a real owner"  # criterion 1
+    assert sum(1 for row in _rows("Fan-out before and after, by area") if row[8] == "worth doing") >= 1
+    for row in _rows("Fan-out before and after, by area"):
+        assert all(cell.isdigit() for cell in row[4:7]), row[0]  # criterion 2
