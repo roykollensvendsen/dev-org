@@ -15,7 +15,9 @@ import psycopg
 import pytest
 
 from dev_org import cli_errors
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import durable_store
+from dev_org.core.quality import measure as quality
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "dev_org"
@@ -111,3 +113,14 @@ def test_the_commands_that_only_open_the_store_do_not_import_the_service() -> No
         if service_import.search((SOURCE / "commands" / f"{name}.py").read_text(encoding="utf-8"))
     ]
     assert found == []
+
+
+#: The service's fan-in in the quality measure before issue #4060 moved the door.
+FAN_IN_BEFORE = 52
+
+
+def test_the_quality_measure_counts_fifteen_fewer_modules_on_the_service() -> None:
+    """The number `dev-org quality --json` reports fell by at least fifteen."""
+    doc = quality.measure(SOURCE, adapter=PythonAdapter())
+    (service,) = [m for m in doc["modules"] if m["module"] == "service"]
+    assert service["fan_in"] <= FAN_IN_BEFORE - 15
