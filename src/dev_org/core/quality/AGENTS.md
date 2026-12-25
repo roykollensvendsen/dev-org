@@ -23,6 +23,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 - `diagram.py`: draws the layers, their packages and the imports between them, rule breaks apart, as a Mermaid page.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
+- `edges.py`: the import edges whose removal alone lowers the propagation cost most, with the names that cross them.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `self_reviews.py`: how the deliveries' self-reviews of the last 14 days ended, from the trace.
