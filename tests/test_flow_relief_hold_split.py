@@ -223,6 +223,22 @@ def test_the_loops_own_groom_step_skips_the_issue_the_watch_held(
     assert not failures.is_held(GroomNeed(_issue(WAITING[0]), "split"))
 
 
+def test_the_loops_own_groom_step_takes_the_issue_back_once_its_hold_lifts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trace = _held(tmp_path, Events())
+    monkeypatch.setattr(service, "CONFIG_DIR", trace.parent)
+    failures = work.idle_groom_step("owner/repo").failures  # type: ignore[attr-defined]
+    held = GroomNeed(_issue("863", "prio:1"), "split")
+    rewritten = GroomNeed(_issue("863", "prio:1", BODY + "\nRewritten.\n"), "split")
+
+    failures.clock = lambda: NOW + timedelta(hours=HOLD_HOURS)
+    assert not failures.is_held(held)
+    failures.clock = lambda: NOW
+    assert not failures.is_held(rewritten)
+    assert failures.is_held(held)
+
+
 def _nothing(*_given: object) -> None:
     """Accept anything and do nothing."""
 
