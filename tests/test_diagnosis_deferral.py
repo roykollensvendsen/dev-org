@@ -81,6 +81,32 @@ def test_a_live_claim_defers_the_diagnosis_too(tmp_path: Path) -> None:
     assert deferred["deferred_to"] == "the live claim of attempt a-1"
 
 
+class _Recorder:
+    """A session that keeps the prompt it was given and answers with a comment."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def diagnose(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        return 'DIAGNOSIS: {"result": "comment", "ref": "4220", "cause": "the same test twice"}'
+
+
+def test_a_deferred_session_is_told_to_comment_on_the_issue_and_open_no_pr(tmp_path: Path) -> None:
+    engine = _Recorder()
+    events: _Events = []
+    diagnosis = diagnosis_for(
+        lambda name, payload: events.append((name, payload)),
+        engine,
+        delivering=delivery_holder(lambda: _Board({"4220": 4222}), tmp_path),
+    )
+    diagnosing_sink(diagnosis, tmp_path / "follow.jsonl", run=lambda job: job())(*_ci_red())
+    (sent,) = engine.prompts
+    assert "gh issue comment 4220" in sent
+    assert "Do not open a pull request" in sent
+    assert "PR #4222" in sent
+
+
 def test_an_issue_no_delivery_holds_still_gets_its_fix(tmp_path: Path) -> None:
     board = _Board({})
     events = _run(board, tmp_path / "claims", tmp_path / "follow.jsonl")
