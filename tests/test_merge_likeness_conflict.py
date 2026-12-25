@@ -8,13 +8,24 @@ back and nobody was told, from about 14.35 to 15.10 UTC.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from tests.test_merge_gates import _pr, _StatusGateway
 
+from dev_org import settings
 from dev_org.core.merge import MergePolicy, MergeService, PullRequest
 from dev_org.core.merge.likeness_hold import RULE
 from dev_org.core.views.needs import open_needs
+from dev_org.follow import needs as follow_needs
+from dev_org.loop_wiring import merge_pass
+from dev_org.sinks import records as _sinks
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    import pytest
 
 _VIEW = "src/dev_org/tui/sections.py"
 #: PR #3771's state at 14.38 UTC on 24 December.
@@ -120,3 +131,27 @@ def test_the_needs_line_goes_once_the_likeness_wait_ends() -> None:
     stalls, _ = open_needs(_trace(records, _AT), _AT + timedelta(minutes=30))
     assert stalls == []
     assert service.state.likeness_since == {}
+
+
+def test_the_loop_trace_carries_the_likeness_wait_to_the_needs_you_screen(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The loop's real merge sink writes the record; the Needs you screen's own reading shows it."""
+    monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(_sinks, "log_store_writer", lambda: lambda _record: None)
+    service = _Clocked(
+        gateway=_ConflictGateway(),  # type: ignore[arg-type]
+        policy=MergePolicy(require_branch_protection=False),
+        shadow_rounds=0,
+        on_event=merge_pass.merge_event_sink(),
+    )
+    service.run_once([_held_3771()])
+    service.now = _AT + timedelta(minutes=21)
+    service.run_once([_held_3771()])
+
+    lines = (tmp_path / "follow.jsonl").read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines]
+    from_trace, _ = follow_needs.trace_needs(records, datetime.now(UTC))
+    rows = follow_needs.stall_rows(from_trace, project="dev-org")
+
+    assert [row[1] for row in rows] == [f"PR #3771 ({_VIEW})"]
