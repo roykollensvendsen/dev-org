@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
-from typing import TYPE_CHECKING, Any, TypeGuard
+from typing import IO, TYPE_CHECKING, Any, TypeGuard, override
 
 from dev_org.gateway import pr_ready
 from dev_org.gateway.github.ci_checks import GitHubCiChecksMixin
@@ -24,6 +25,7 @@ from dev_org.gateway.pr_shots import GitHubShotsMixin
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from http.client import HTTPMessage
 
     JSON = dict[str, Any]
 
@@ -110,6 +112,34 @@ def _counts_as_failed(run: object, required: frozenset[str]) -> bool:
 def _unrequired_failures(runs: list[JSON], required_failures: list[JSON]) -> list[JSON]:
     """The failed check runs no rule requires, such as the test groups behind CI's gate (issue #3483)."""
     return [run for run in runs if _failed(run) and run not in required_failures]
+
+
+class _NoAuthAcrossHosts(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect, but never carry the GitHub token to another host (issue #4195).
+
+    A job log answers with a redirect to blob storage, which refuses a
+    request that brings a bearer token along; urllib would forward it.
+    """
+
+    @override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and _host(newurl) != _host(req.full_url):
+            new.remove_header("Authorization")
+        return new
+
+
+def _host(url: str) -> str:
+    """The host and port of a URL."""
+    return urllib.parse.urlsplit(url).netloc
 
 
 def _failed_step_names(job: JSON) -> list[str]:
@@ -308,5 +338,5 @@ class GitHubCiMixin(
         """Call the GitHub API and return the plain text of the answer."""
         token = self.installation_token()
         req = self._request(method, path, headers={"Authorization": f"Bearer {token}"})
-        with urllib.request.build_opener().open(req, timeout=30) as resp:
+        with urllib.request.build_opener(_NoAuthAcrossHosts()).open(req, timeout=30) as resp:
             return str(resp.read().decode(errors="replace"))
