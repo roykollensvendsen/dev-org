@@ -9,7 +9,8 @@ measures the checkout and the merge-base with main the same way, with
 rose. The bar is always the merge-base, so no record file is shared between
 branches (the reasoning of ADR-DEV-035); an improvement is the next bar.
 The whole system is held as well (issue #4104): its SDP breaks may not rise,
-and a new module may not bring a function over complexity 10.
+and a new module may not bring a function over complexity 10. Nor may more
+files take the whole record store, ``Store`` (issue #4369, epic #2917).
 """
 
 from __future__ import annotations
@@ -22,10 +23,11 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import history, sublevels
 from dev_org.core.quality import measure as quality
-from dev_org.core.quality import sublevels
 from dev_org.core.quality.profile import CLEAN, Profile
 
 #: The repository root: the folder above this test file.
@@ -141,6 +143,37 @@ def new_module_complexity(
 def check_system(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> None:
     """Fail when the system got worse than ``base``: more SDP breaks, or a new module's complex function."""
     found = sdp_rise(base, head) + new_module_complexity(base, head, moved)
+    assert not found, "the system got worse than on main:\n" + "\n".join(found)
+
+
+# --- the files that take the whole Store (issue #4369, epic #2917) ---------
+
+
+def whole_store_holders(src: pathlib.Path) -> list[str]:
+    """The ``whole_store`` list of ``dev-org quality --json`` for a tree, the joining files left out."""
+    adapter = PythonAdapter()
+    found = history.whole_store([adapter.read(src, path) for path in adapter.files(src)])
+    assert found is not None, "the language adapter could not tell a file's imports"
+    return found
+
+
+def whole_store_rise(base: pathlib.Path, head: pathlib.Path) -> list[str]:
+    """The rise of the system's ``whole_store`` count, naming each new holder by file and line."""
+    was, now = whole_store_holders(base), whole_store_holders(head)
+    if len(now) <= len(was):
+        return []
+    new = [name for name in now if name not in was]
+    named = ", ".join(f"{SCOPE}/{name}:{_store_line(head / name)} takes Store" for name in new)
+    return [f"whole_store rose from {len(was)} to {len(now)} ({named})"]
+
+
+def _store_line(path: pathlib.Path) -> int | None:
+    return _line_taking_the_whole_store(path.read_text(encoding="utf-8"))
+
+
+def check_whole_store(base: pathlib.Path, head: pathlib.Path) -> None:
+    """Fail when more files take the whole ``Store`` on ``head`` than on ``base``."""
+    found = whole_store_rise(base, head)
     assert not found, "the system got worse than on main:\n" + "\n".join(found)
 
 
@@ -485,6 +518,47 @@ def test_the_module_map_names_the_system_measures_the_ratchet_holds() -> None:
     assert "a new module may not bring a function over complexity 10" in " ".join(section.split())
 
 
+# --- the whole Store (issue #4369) ------------------------------------------
+
+WIDE = '"""Takes it all."""\n\nfrom dev_org.state.store import Store\n'
+NARROW = "from dev_org.state.store import TaskStore\n"
+
+
+def _whole_store(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    base = base_of(repo, ("main",))
+    assert base
+    check_whole_store(tree_at(repo, base, tmp_path), repo / SCOPE)
+
+
+def test_a_new_whole_store_holder_is_refused_naming_its_file_and_line(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _commit(repo, {"core/old.py": WIDE}, "main holds one holder")
+    _git(repo, "checkout", "-q", "-b", "wider")
+    _commit(repo, {"core/x.py": WIDE}, "a second file takes the whole store")
+    with pytest.raises(AssertionError) as refused:
+        _whole_store(repo, tmp_path)
+    assert "whole_store rose from 1 to 2 (src/dev_org/core/x.py:3 takes Store)" in str(refused.value)
+
+
+def test_keeping_or_lowering_the_whole_store_count_passes(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _commit(repo, {"core/old.py": WIDE}, "main holds one holder")
+    _git(repo, "checkout", "-q", "-b", "same")
+    # The files that join dev-org's parts together, and the store's own, are not counted.
+    joins = {"service.py": WIDE, "rest/service.py": WIDE, "mcp/service.py": WIDE, "state/inner.py": WIDE}
+    _commit(repo, {**joins, "core/narrow.py": NARROW}, "composition roots and a narrow file")
+    _whole_store(repo, tmp_path / "kept")
+    _commit(repo, {"core/old.py": NARROW}, "the holder narrowed")
+    _whole_store(repo, tmp_path / "lowered")
+
+
+def test_the_module_map_says_the_ratchet_holds_whole_store() -> None:
+    note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
+    section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
+    assert "`whole_store`" in section
+    assert "issue #4369" in section
+
+
 # --- the real checkout ----------------------------------------------------
 
 
@@ -517,6 +591,14 @@ def test_the_system_is_no_worse_than_on_the_main_it_started_from(
     """No new SDP break, and no new module with a function over complexity 10 (issue #4104)."""
     base, moved = mainline
     check_system(base, head, moved)
+
+
+def test_no_more_files_take_the_whole_store_than_on_main(tmp_path: pathlib.Path) -> None:
+    """The system's ``whole_store`` count may not rise while epic #2917 narrows it (issue #4369)."""
+    base = base_of(ROOT)
+    if base is None:
+        pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
+    check_whole_store(tree_at(ROOT, base, tmp_path), ROOT / SCOPE)
 
 
 def test_no_layer_gains_an_import_up_its_inner_order(tmp_path: pathlib.Path) -> None:
