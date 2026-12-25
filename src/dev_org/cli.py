@@ -49,6 +49,7 @@ from dev_org.commands import knowledge as _knowledge
 from dev_org.commands import lessons as _lessons
 from dev_org.commands import log as _log
 from dev_org.commands import login as _login
+from dev_org.commands import lookup as _lookup
 from dev_org.commands import merge as _merge
 from dev_org.commands import message as _message
 from dev_org.commands import model as _model
@@ -123,6 +124,7 @@ COMMANDS: tuple[str, ...] = (
     "lessons",
     "log",
     "login",
+    "lookup",
     "merge",
     "message",
     "model",
@@ -191,6 +193,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "lessons": _lessons.lessons,
     "log": _log.log,
     "login": _login.login,
+    "lookup": _lookup.lookup,
     "merge": _merge.merge,
     "message": _message.message,
     "model": _model.model,
@@ -487,6 +490,18 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         "issue",
         {"nargs": "?", "help": "the issue number whose events to show (the whole log when absent)"},
     ),
+    "lookup": [
+        (
+            "kind",
+            {
+                "nargs": "?",
+                "choices": ("issue", "pr"),
+                "default": "issue",
+                "help": "issue or pr: which kind of task to read from dev-org's own copy",
+            },
+        ),
+        ("number", {"nargs": "?", "help": "the number of the issue or pull request to read"}),
+    ],
     "login": (
         "client",
         {

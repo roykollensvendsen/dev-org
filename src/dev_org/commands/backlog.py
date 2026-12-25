@@ -10,13 +10,17 @@ one document, in the shape the backup stores it.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell
 from dev_org.backlog import lookup
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
+
+    #: Finds the entry for a number, or raises the command's error for it.
+    Finder = Callable[[int], tuple[dict[str, Any], lookup.Backup]]
 
 
 def backlog(args: argparse.Namespace) -> int:
@@ -27,21 +31,37 @@ def backlog(args: argparse.Namespace) -> int:
     backup stores it. Nothing is asked of GitHub. A number the newest backup
     does not hold exits 1 and names that backup's date.
     """
-    number = cli_shell.issue_arg(getattr(args, "number", None), command="backlog show")
+    return print_entry(args, command="backlog show", find=_find)
+
+
+def print_entry(args: argparse.Namespace, *, command: str, find: Finder) -> int:
+    """Print the entry ``find`` gives for the typed number, or the error it raises.
+
+    Shared with ``dev-org lookup`` (issue #4377), which brings its own
+    ``find`` that also checks the kind of task.
+    """
+    number = cli_shell.issue_arg(getattr(args, "number", None), command=command)
     as_json = bool(getattr(args, "json", False))
     try:
-        entry, backup = lookup.find(number)
-    except lookup.NotInBackupError as missing:
-        error = _missing(missing)
+        entry, backup = find(number)
+    except cli_shell.CliError as error:
         if as_json:
             return cli_shell.json_error(error)
-        raise error from None
+        raise
     if as_json:
         cli_shell.result(json.dumps(entry, ensure_ascii=False))
     else:
         for line in lookup.describe(entry, backup):
             cli_shell.result(line)
     return int(cli_shell.Exit.OK)
+
+
+def _find(number: int) -> tuple[dict[str, Any], lookup.Backup]:
+    """The entry with ``number`` in the newest backup, or the error naming that backup."""
+    try:
+        return lookup.find(number)
+    except lookup.NotInBackupError as missing:
+        raise _missing(missing) from None
 
 
 def _missing(missing: lookup.NotInBackupError) -> cli_shell.CliError:
