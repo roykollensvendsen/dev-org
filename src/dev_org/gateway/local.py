@@ -130,6 +130,26 @@ class LocalBoardAdapter:
         owned.update({k: v for k, v in fields.items() if k in owned_names})
         self.board.save_issue(external_id, owned)
 
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        """Create one issue and return its external id (the next number)."""
+        existing = [
+            int(str(issue["external_id"]))
+            for issue in self.board.list_issues()
+            if str(issue["external_id"]).isdigit()
+        ]
+        number = str(max(existing, default=0) + 1)
+        fields: dict[str, object] = {
+            "external_id": number,
+            "title": title,
+            "body": body,
+            "labels": list(labels),
+            "state": "open",
+        }
+        if milestone:
+            fields["milestone"] = milestone
+        self.board.save_issue(number, fields)
+        return number
+
     # -- MilestoneBoard contract (BOARD-R26) -------------------------------
 
     def milestone_issues(self, title: str) -> list[dict[str, object]]:
