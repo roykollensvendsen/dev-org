@@ -1,0 +1,76 @@
+"""The note on each interface shortcut agrees with the measure (issue #4258).
+
+``docs/design/interface-shortcuts.md`` states how many shortcuts the checkout
+holds, lists them, and sorts the 61 of 23 December by area with a fan-out
+verdict per area. These tests measure the source the way ``dev-org quality
+--json`` does and fail when the note's total or its rows differ, so the note
+cannot go stale silently.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from pathlib import Path
+
+from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import measure as quality
+from dev_org.core.quality import profile as quality_profile
+
+ROOT = Path(__file__).resolve().parent.parent
+NOTE = ROOT / "docs" / "design" / "interface-shortcuts.md"
+
+
+def _text() -> str:
+    return NOTE.read_text(encoding="utf-8")
+
+
+def _rows(heading: str) -> list[list[str]]:
+    """The body rows of the table under the level-two ``heading``."""
+    lines = _text().splitlines()
+    start = lines.index(f"## {heading}")
+    rows: list[list[str]] = []
+    for line in lines[start + 1 :]:
+        if line.startswith("## "):
+            break
+        if line.startswith("|"):
+            rows.append([cell.strip() for cell in line.strip("|").split("|")])
+    return rows[2:]
+
+
+def _file(path: object) -> str:
+    tail = Path(str(path)).as_posix().split("src/dev_org/")[-1]
+    return f"src/dev_org/{tail}"
+
+
+def _measured() -> tuple[int, list[tuple[str, str, str]]]:
+    doc = quality.measure(
+        ROOT / "src" / "dev_org", adapter=PythonAdapter(), profile=quality_profile.load(ROOT)
+    )
+    lines = [line for module in doc["modules"] for line in module.get("shortcut_lines") or []]
+    found = sorted((_file(line["file"]), str(line["line"]), str(line["name"])) for line in lines)
+    return doc["system"]["shortcuts"], found
+
+
+def test_the_notes_total_is_what_the_measure_finds_on_the_checkout() -> None:
+    total, found = _measured()
+    noted = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
+    assert noted is not None, "the note does not state the checkout's total"
+    assert int(noted.group(1)) == total, "the note's total differs from the measure"
+    rows = sorted(
+        (row[2].strip("`"), row[3], row[4].strip("`")) for row in _rows("Shortcuts on this checkout")
+    )
+    assert rows == found, "the note's current shortcuts differ from the measure"
+
+
+def test_the_area_table_counts_every_listed_shortcut_of_23_december() -> None:
+    listed = Counter(row[0] for row in _rows("The 61 shortcuts of 23 December, by area"))
+    areas = {row[0]: int(row[1]) for row in _rows("Fan-out before and after, by area")}
+    assert dict(listed) == areas
+    assert sum(areas.values()) == 61
+
+
+def test_an_area_whose_owner_imports_the_adapter_is_marked_not_worth_doing() -> None:
+    for row in _rows("Fan-out before and after, by area"):
+        passes = row[7].startswith("yes")
+        assert row[8] == ("not worth doing" if passes else "worth doing"), row[0]
