@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import importlib.util
 import pathlib
+import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org import quality_reading
 from dev_org.core.quality import diagram
 
 if TYPE_CHECKING:
@@ -61,4 +63,58 @@ def test_the_diagram_names_its_commit_date_and_rule_breaking_edges() -> None:
 def test_the_committed_layer_diagram_matches_the_code_and_is_linked() -> None:
     script = _script()
     assert "(layers-and-imports.md)" in SYSTEM_DIAGRAMS.read_text()
-    assert script.current(), f"the layer diagram is out of date: run `{script.REWRITE}`"
+    assert script.fresh_enough(), f"this branch changes imports: run `{script.REWRITE}`"
+
+
+def _git(root: pathlib.Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def _commit_import(root: pathlib.Path, name: str) -> None:
+    """Add an import on the branch and commit it with the page redrawn from the branch's own code."""
+    (root / "src" / "dev_org" / f"{name}.py").write_text(f"from dev_org import base as {name}\n")
+    page = root / "docs" / "architecture" / "layers-and-imports.md"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(quality_reading.layer_diagram(root / "src" / "dev_org", diagram.STAMP))
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", name)
+
+
+def _two_branches(root: pathlib.Path) -> None:
+    """A main with a diagram, and branches ``a`` and ``b`` that each add one import."""
+    (root / "src" / "dev_org").mkdir(parents=True)
+    (root / "src" / "dev_org" / "base.py").write_text("X = 1\n")
+    _git(root, "init", "-qb", "main")
+    _git(root, "config", "user.email", "t@example.invalid")
+    _git(root, "config", "user.name", "t")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    for name in ("a", "b"):
+        _git(root, "checkout", "-qb", name, "main")
+        _commit_import(root, name)
+    _git(root, "checkout", "-q", "main")
+    _git(root, "merge", "-q", "--ff-only", "a")
+
+
+def test_an_import_merged_elsewhere_does_not_refuse_another_branch(tmp_path: pathlib.Path) -> None:
+    script = _script()
+    _two_branches(tmp_path)
+    _git(tmp_path, "checkout", "-q", "b")
+    assert script.changes_imports(tmp_path, "main")
+    _git(tmp_path, "checkout", "-q", "main")
+    assert not script.changes_imports(tmp_path, "main"), "main after a merge is never asked to redraw"
+    _git(tmp_path, "checkout", "-q", "-b", "c", "main")
+    (tmp_path / "src" / "dev_org" / "base.py").write_text("X = 2\n")
+    assert not script.changes_imports(tmp_path, "main"), "a branch without import changes passes a stale page"
+    assert script.changes_imports(tmp_path, "no-such-base"), "without a base the check stays strict"
+
+
+def test_two_branches_that_each_add_an_import_both_pass(tmp_path: pathlib.Path) -> None:
+    script = _script()
+    _two_branches(tmp_path)
+    for branch in ("b", "main"):  # b left before a merged; main now holds a
+        _git(tmp_path, "checkout", "-q", branch)
+        assert script.fresh_enough(tmp_path, "main"), branch
+    _git(tmp_path, "checkout", "-q", "b")
+    (tmp_path / "src" / "dev_org" / "b.py").write_text("from dev_org import a as b\n")
+    assert not script.fresh_enough(tmp_path, "main"), "b's own change, not redrawn, is still refused"
