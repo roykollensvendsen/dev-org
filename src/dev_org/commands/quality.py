@@ -424,7 +424,12 @@ def costliest_edges(checkout: Path, count: int) -> list[dict[str, Any]]:
     """The ``count`` import edges of ``checkout`` whose removal alone lowers propagation cost most."""
     adapter = quality_reading.adapter_for(checkout)
     root, profile = _measured_root(checkout, adapter), quality.load_profile(checkout)
-    return quality.costliest_edges(root, count, adapter=adapter, profile=profile)
+    rows = quality.costliest_edges(root, count, adapter=adapter, profile=profile)
+    base = root.relative_to(checkout).as_posix()
+    for row in rows:
+        row["files"] = [f"{base}/{path}" for path in row["files"]]
+        row["to_files"] = [f"{base}/{path}" for path in row["to_files"]]
+    return rows
 
 
 def _print_edges(args: argparse.Namespace) -> None:
