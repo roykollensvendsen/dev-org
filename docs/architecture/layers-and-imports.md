@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 1c45a1ce0 on 2026-12-25.
+Made from commit 8b90c793a on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -176,7 +176,7 @@ flowchart BT
   n_commands_quality_refresh -->|3| n_commands_commands
   n_commands_quality_refresh -.->|3| n_core_core
   n_commands_quality_refresh -->|1| n_state_state
-  n_core_core -.->|290| n_core_common_core
+  n_core_core -.->|291| n_core_common_core
   n_core_core -->|7| n_policy_policy
   n_core_core -->|44| n_state_state
   n_core_core -->|4| n_support_identity
