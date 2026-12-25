@@ -37,9 +37,14 @@ PREFIX = "quality-"
 _NOT_A_LETTER = re.compile(r"[^a-z0-9]+")
 
 
+def picture(view: str) -> str:
+    """A view's picture name on a pull request: ``Layers & cycles`` becomes ``quality-layers-cycles``."""
+    return f"{PREFIX}{_NOT_A_LETTER.sub('-', view.lower()).strip('-')}"
+
+
 def key(view: str) -> str:
     """The gate's name for a view: ``Layers & cycles`` becomes ``quality-layers-cycles@160``."""
-    return f"{PREFIX}{_NOT_A_LETTER.sub('-', view.lower()).strip('-')}@{SIZE[0]}"
+    return f"{picture(view)}@{SIZE[0]}"
 
 
 async def _draw(doc: dict[str, Any]) -> dict[str, str]:
@@ -75,3 +80,12 @@ def take(doc_path: Path = DRAFT_DOC) -> dict[str, str]:
     """An SVG picture of each Quality view on the document at ``doc_path``, keyed by :func:`key`."""
     doc: dict[str, Any] = json.loads(doc_path.read_text(encoding="utf-8"))
     return asyncio.run(_draw(doc))
+
+
+def take_pictures(doc_path: Path = DRAFT_DOC) -> dict[str, str]:
+    """The same pictures keyed by :func:`picture`, for a pull request's before and after (issue #3395).
+
+    Every view is drawn, so a change to any view's code changes that view's picture.
+    """
+    by_key = take(doc_path)
+    return {picture(view): by_key[key(view)] for view in QualityTab.BUILT}
