@@ -5,7 +5,8 @@ measures read from the durable event log stand in :mod:`.events`, the
 falling-rate watch in :mod:`.rate`, the per-hour count in
 :mod:`.hourly`, the cause-finding replay of the trace in
 :mod:`.diagnosis`, its merge side read back per pull request in
-:mod:`.merge_side` (issue #2418), the lesson issues it files in :mod:`.response`,
+:mod:`.merge_side` (issue #2418), which side a finding blames in
+:mod:`.merge_side_findings` (issue #4131), the lesson issues it files in :mod:`.response`,
 and the one item an idle spell waits on most in :mod:`.top_blocker` (issue #3695).
 The event-log names stay importable from ``dev_org.core.flow`` as before.
 """
