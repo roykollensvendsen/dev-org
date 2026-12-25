@@ -74,6 +74,17 @@ def test_the_delivery_entry_gives_issue_4200_more_time_after_a_second_late_run(
     assert budgets == [1800, 3600]
 
 
+def test_issue_4200_today_keeps_the_30_minutes_its_late_run_fitted_in(
+    budgets: list[object], tmp_path: pathlib.Path
+) -> None:
+    """With only the lesson's one run of 1195 s, issue #4200 is not split and keeps 1800 s."""
+    trace = _write(tmp_path, _attempt_events(4200, *_LATE, pr=False))
+    assert evidence_split.time_split_issues(limits.parse_limits(""), ["4200"], trace) == ()
+    args = argparse.Namespace(workspace=str(tmp_path), repo="owner/repo")
+    assert run.run_delivery(service, args, external_id="GH-4200") == 0
+    assert budgets == [1800]
+
+
 def test_the_loop_split_step_asks_to_split_issue_4200_after_more_time_failed(tmp_path: pathlib.Path) -> None:
     """Two late attempts ask for no split yet; a third out of the doubled time does."""
     default = limits.parse_limits("")
