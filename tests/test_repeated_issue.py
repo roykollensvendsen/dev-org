@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
 
 from dev_org import cli, settings
+from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.board import BoardIssue
 from dev_org.core.log import LOG_DIR_ENV
+from dev_org.core.quality import measure as quality
 from dev_org.core.repeated_issue import Repeat, close_repeats, repeats, same_title
 from dev_org.loop_wiring.merge_pass import loop_event_sink
 from dev_org.service import read_trace_records
@@ -90,3 +96,28 @@ def test_the_log_store_leaves_out_a_closed_repeat_without_failing() -> None:
         "payload": {"external_id": "4001", "kept": "3642"},
     }
     assert log_record_for(record) is None
+
+
+@pytest.fixture(scope="module")
+def measured() -> dict[str, Any]:
+    """The package measured as ``dev-org quality --json`` measures it."""
+    return quality.measure(Path(__file__).parent.parent / "src" / "dev_org", adapter=PythonAdapter())
+
+
+def _grouping_row(measured: dict[str, Any]) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = [m for m in measured["modules"] if m["module"] == "core.repeated_issue"]
+    (row,) = rows
+    return row
+
+
+def test_the_quality_report_counts_no_function_over_ten(measured: dict[str, Any]) -> None:
+    """Issue #4112: the grouping was the last function over ten, so the module and the system are 0."""
+    assert _grouping_row(measured)["over_10"] == 0
+    assert measured["system"]["over_10"] == 0
+
+
+def test_no_grouping_function_is_over_complexity_ten_or_eighty_lines(measured: dict[str, Any]) -> None:
+    row = _grouping_row(measured)
+    assert row["functions"] > 0
+    assert row["complex"]["over_10"] == []
+    assert row["functions_over_80"] == 0
