@@ -26,7 +26,7 @@ from dev_org.commands import status as _status
 from dev_org.follow import needs
 from dev_org.settings import load_limits
 from dev_org.state import forms
-from dev_org.tui import app, model, node_lanes, real_world
+from dev_org.tui import app, model, node_lanes, real_world, unchanged
 from dev_org.tui.top import DevOrgTop
 
 if TYPE_CHECKING:
@@ -169,7 +169,9 @@ def top(args: argparse.Namespace) -> int:
     # view starts empty and the first refresh, begun at once, fills it (issue #1391).
     read = _follow.follow_reader()
     held = needs.reused(needs.read_held_prs)
-    view = DevOrgTop(world_from({}), refresh=lambda: live(read, held=held, stalls=needs.read_open_stalls))
+    # The world is built again only when what it is read from changed (issue #4455).
+    refresh = unchanged.ReusedWorld(read, world_from, held=held, stalls=needs.read_open_stalls)
+    view = DevOrgTop(world_from({}), refresh=refresh)
     view.release_hold = releaser(held)
     view.run()
     return 0
