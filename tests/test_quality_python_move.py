@@ -20,6 +20,8 @@ from dev_org.commands import quality as quality_cmd
 KEPT = Path(__file__).resolve().parent / "fixtures" / "quality_python_move.json"
 #: The fields that change with the time of the run or this machine's delivery trace.
 UNSTABLE = ("measured_at", "deliveries", "delivery_effect")
+#: The sections added to the document after the move, which the kept copy predates (issue #4205).
+ADDED_SINCE = ("costly_edges",)
 
 FILES = {
     "__init__.py": '"""A small package to measure."""\n',
@@ -57,7 +59,7 @@ def printed_document(checkout: Path) -> dict[str, Any]:
     with contextlib.chdir(checkout), contextlib.redirect_stdout(out):
         assert quality_cmd.quality_command(argparse.Namespace(json=True)) == 0
     doc = json.loads(out.getvalue())
-    return {key: value for key, value in doc.items() if key not in UNSTABLE}
+    return {key: value for key, value in doc.items() if key not in (*UNSTABLE, *ADDED_SINCE)}
 
 
 def test_the_python_reader_lives_in_one_folder_and_nothing_names_its_old_files() -> None:
