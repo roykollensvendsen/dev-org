@@ -59,6 +59,7 @@ from dev_org.commands import needs as _needs
 from dev_org.commands import next as _next
 from dev_org.commands import node as _node
 from dev_org.commands import places as _places
+from dev_org.commands import project as _project
 from dev_org.commands import quality as _quality
 from dev_org.commands import ready_check as _ready_check
 from dev_org.commands import reconstruct as _reconstruct
@@ -135,6 +136,7 @@ COMMANDS: tuple[str, ...] = (
     "next",
     "node",
     "places",
+    "project",
     "quality",
     "stats",
     "reconstruct",
@@ -204,6 +206,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "next": _next.next_cmd,
     "node": _node.node,
     "places": _places.places,
+    "project": _project.project,
     "quality": _quality.quality_command,
     "stats": _stats.stats,
     "reconstruct": _reconstruct.reconstruct,
@@ -532,6 +535,15 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         ),
         ("number", {"nargs": "?", "help": "the iteration's number, as in its milestone Iteration <n>"}),
     ],
+    "project": (
+        "verb",
+        {
+            "nargs": "?",
+            "choices": ("requirements",),
+            "default": "requirements",
+            "help": "requirements: list each requirement of the specification no epic names",
+        },
+    ),
 }
 
 
