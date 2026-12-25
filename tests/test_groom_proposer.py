@@ -17,7 +17,7 @@ import pytest
 from tests.test_approve import FakeBoard
 
 from dev_org.agents.groom_proposer import GroomProposer
-from dev_org.core.backlog_groom import GroomNeed, SplitProposalRefusedError, groom_idle_lane
+from dev_org.core.backlog_groom import GroomNeed, IssueKeptWholeError, groom_idle_lane
 from dev_org.core.board import BoardIssue
 from dev_org.core.split import carry_out_split
 from dev_org.core.split.fit import join_thin_parts
@@ -113,17 +113,16 @@ def test_one_criterion_parts_are_joined_and_approve_dry_run_accepts_them():
     assert result.planned_parts == (1, 2)
 
 
-def test_issue_1824_three_criteria_never_gets_a_proposal_approve_refuses():
+def test_issue_1824_three_criteria_in_one_part_is_kept_whole_not_refused():
+    """Issue #4495: three criteria joined into one part fit one delivery, so no split is posted."""
     board, issue = seeded(CRITERIA_1824)
 
     events = run_idle_lane(board, issue, answer(ANSWER_1824))
 
     assert board.comments[1824] == []
     [(kind, data)] = events
-    assert kind == "split.proposal_refused"
+    assert kind == "split.kept_whole"
     assert data["external_id"] == "1824"
-    [reason] = data["reasons"]
-    assert "the proposal has 1 parts, not between 2 and 6" in reason
 
 
 def test_a_proposal_that_already_fits_is_left_as_it_is():
@@ -146,10 +145,11 @@ def test_a_thin_first_part_joins_the_part_after_it():
     assert joined.parts[0].expected_files == ("a.py", "b.py")
 
 
-def test_a_proposal_approve_refuses_is_not_posted_even_on_a_direct_call():
+def test_a_proposal_joined_into_one_part_keeps_a_fitting_issue_whole():
+    """Issue #4495: joined into one part, the answer says the issue is one piece of work."""
     board, issue = seeded(CRITERIA_1824)
     proposer = GroomProposer(board, lambda _prompt: answer(ANSWER_1824), split=SPLIT_STEPS)
-    with pytest.raises(SplitProposalRefusedError, match="not between 2 and 6"):
+    with pytest.raises(IssueKeptWholeError):
         proposer(GroomNeed(issue, "split"))
     assert board.comments[1824] == []
 

@@ -116,6 +116,47 @@ class SplitProposalRefusedError(GroomRefusedError):
     """A split proposal ``dev-org approve`` would refuse, so it is not posted (issue #2097)."""
 
 
+class IssueKeptWholeError(Exception):
+    """The engine answered one part that takes every criterion of a fitting issue (issue #4495).
+
+    No failure: the issue is one piece of work, so it stays whole and may be picked again.
+    """
+
+
+#: The one comment an issue kept whole gets (issue #4495).
+KEPT_WHOLE_COMMENT = (
+    "The engine asked to split this issue answered that it is one piece of work, and the issue "
+    "breaks no size limit, so it stays whole. `needs:split` is taken off and it may be picked again.\n"
+)
+
+#: The most files one delivery is expected to touch (BOARD-R5).
+MAX_FILES = 8
+#: The file lists whose length is a limit, and what each one counts.
+_FILE_SECTIONS = (("Expected files", "expected files"), ("Actual files", "files the last attempt touched"))
+
+
+def _section_paths(body: str, heading: str) -> list[str]:
+    """The ``- `` lines under one ``## heading`` of the body."""
+    match = re.search(rf"^##\s+{re.escape(heading)}\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
+    if match is None:
+        return []
+    return [line for line in match.group(1).splitlines() if line.strip().startswith("- ")]
+
+
+def split_limit_faults(body: str) -> list[str]:
+    """Each size limit the issue's body breaks, with its count; empty when one delivery may hold it.
+
+    The limits are at most 3 criteria, at most 8 expected files, and at most 8
+    files touched by the last attempt, read from ``## Actual files`` (issue #4495).
+    """
+    faults = criteria_count_faults(len(_CRITERION.findall(body)))
+    for heading, what in _FILE_SECTIONS:
+        count = len(_section_paths(body, heading))
+        if count > MAX_FILES:
+            faults.append(f"{count} {what}, more than {MAX_FILES}")
+    return faults
+
+
 def title_faults(title: str) -> list[str]:
     """Why a title would get an issue skipped; empty when it may stand."""
     if len(title) > MAX_TITLE:
@@ -346,6 +387,9 @@ def _propose(
     """Whether the engine wrote a proposal; None when it failed or was refused, journaled."""
     try:
         wrote = propose(need)
+    except IssueKeptWholeError:  # one piece of work: no failure, the issue stays whole
+        _keep_whole(need, named, propose, emit, failures)
+        return None
     except SplitProposalRefusedError as refused:  # approve would refuse it: nothing is posted
         emit("split.proposal_refused", {**named, "reasons": list(refused.reasons)})
         _count_refused(need, refused.reasons, emit, failures)
@@ -359,6 +403,17 @@ def _propose(
         return None
     _forget(need, failures)
     return wrote
+
+
+def _keep_whole(
+    need: GroomNeed, named: dict[str, object], propose: Propose, emit: Emit, failures: FailedProposals | None
+) -> None:
+    """Keep the issue whole through the caller's ``keep_whole``, journal it, and count no failure."""
+    keep: Callable[[GroomNeed], None] | None = getattr(propose, "keep_whole", None)
+    if keep is not None:
+        keep(need)
+    emit("split.kept_whole", named)
+    _forget(need, failures)
 
 
 def _failed(

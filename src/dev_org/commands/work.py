@@ -41,7 +41,7 @@ from dev_org.commands import (
     upgrade,
 )
 from dev_org.commands.already_on_main import already_on_main
-from dev_org.commands.groom_apply import holder, standing_applier
+from dev_org.commands.groom_apply import holder, standing_applier, whole_keeper
 from dev_org.core.delivery_door import (
     DeliveryError,
     GraphKeeper,
@@ -626,6 +626,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.apply = standing_applier(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     # Two failed proposals hand the issue to a person (issue #3534).
     propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
+    # One part that takes every criterion of a fitting issue keeps it whole (issue #4495).
+    propose.keep_whole = whole_keeper(lambda: _groom_board(repo))  # type: ignore[attr-defined]
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A newer issue that repeats an older one under its epic is closed (issue #4083).

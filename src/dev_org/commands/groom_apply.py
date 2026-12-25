@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.groom_door import (
     HUMAN_LABEL,
+    KEPT_WHOLE_COMMENT,
+    NEEDS_SPLIT_LABEL,
     READY_LABEL,
     LabelBoard,
     ReadyMarks,
@@ -92,6 +94,27 @@ def holder(board: Callable[[], HoldBoard]) -> Callable[[GroomNeed, str], None]:
         opened.add_issue_label(need.issue.external_id, HUMAN_LABEL)
 
     return hold
+
+
+class WholeBoard(HoldBoard, Protocol):
+    """The board surface keeping an issue whole needs: a comment and two labels (issue #4495)."""
+
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        """Take one label off the issue."""
+        ...
+
+
+def whole_keeper(board: Callable[[], WholeBoard]) -> Callable[[GroomNeed], None]:
+    """The ``keep_whole`` callable: one comment, ``needs:split`` off and ``ready`` on (issue #4495)."""
+
+    def keep_whole(need: GroomNeed) -> None:
+        opened = board()
+        external_id = need.issue.external_id
+        opened.add_issue_comment(external_id, KEPT_WHOLE_COMMENT)
+        opened.remove_issue_label(external_id, NEEDS_SPLIT_LABEL)
+        opened.add_issue_label(external_id, READY_LABEL)
+
+    return keep_whole
 
 
 def standing_applier(board: Callable[[], StandingBoard]) -> Callable[[GroomNeed], bool]:
