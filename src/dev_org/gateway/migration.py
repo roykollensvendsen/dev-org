@@ -19,14 +19,22 @@ or adapted.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
     from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.state.models import BacklogTask
+    from dev_org.state.store import BacklogStore
 
 
 #: The versioned export format for board migration (section 4).
 WORK_V1 = "dev-org.work.v1"
+
+#: The versioned export format for dev-org's own backlog (docs/design/own-backlog.md).
+#: It adds to ``dev-org.work.v1`` what that lacks: the task's own ID, its text,
+#: its dependencies, its author, and one number per tracker.
+WORK_V2 = "dev-org.work.v2"
 
 #: Source export fields that map onto a target board's owned fields, with the
 #: target-side name each one is written as. Source fields absent from this map
@@ -69,6 +77,33 @@ class WorkExport(TypedDict, total=False):
     issues: list[ExportedIssue]
 
 
+class ExportedTask(TypedDict, total=False):
+    """One task in the dev-org.work.v2 export format.
+
+    Every field is read from the stored backlog task through the store's
+    narrow task contract (:meth:`BacklogStore.all_backlog_tasks`), so the
+    export holds every task the store does, closed ones too.
+    """
+
+    id: str
+    title: str
+    text: str
+    priority: str
+    status: str
+    labels: list[str]
+    dependencies: list[str]
+    author: str
+    tracker_numbers: dict[str, int]
+
+
+class WorkExportV2(TypedDict, total=False):
+    """The dev-org.work.v2 export format (docs/design/own-backlog.md)."""
+
+    schema: str
+    exported_at: str
+    tasks: list[ExportedTask]
+
+
 @dataclass
 class MigrationReport:
     """What an import did or would do: created, changed, conflicts, lost fields."""
@@ -91,6 +126,40 @@ class MigrationReport:
             "conflicts": self.conflicts,
             "lost_fields": self.lost_fields,
         }
+
+
+def export_work_v2(store: BacklogStore) -> WorkExportV2:
+    """Shape every stored backlog task into the dev-org.work.v2 format.
+
+    Reads the tasks through the store's narrow task contract
+    (:meth:`BacklogStore.all_backlog_tasks`), so every task the store holds is
+    exported, closed ones too. The export carries only what a task itself says:
+    its own ID, title, text, priority, status, labels, dependencies, author and
+    one number per tracker. It never reads the settings, so a key, token or
+    password cannot leak into the file. Writing the file is separate; a later
+    slice reads it back (issue in epic #4283).
+    """
+    tasks = [_exported_task(task) for task in store.all_backlog_tasks()]
+    return {
+        "schema": WORK_V2,
+        "exported_at": datetime.now(UTC).isoformat(),
+        "tasks": tasks,
+    }
+
+
+def _exported_task(task: BacklogTask) -> ExportedTask:
+    """One task as its v2 export row, from the stored model's fields."""
+    return {
+        "id": task.id,
+        "title": task.title,
+        "text": task.text,
+        "priority": task.priority,
+        "status": task.status,
+        "labels": list(task.labels),
+        "dependencies": list(task.dependencies),
+        "author": task.author,
+        "tracker_numbers": dict(task.tracker_numbers),
+    }
 
 
 class BoardMigration:
@@ -195,4 +264,14 @@ class BoardMigration:
             return True
 
 
-__all__ = ["WORK_V1", "BoardMigration", "ExportedIssue", "MigrationReport", "WorkExport"]
+__all__ = [
+    "WORK_V1",
+    "WORK_V2",
+    "BoardMigration",
+    "ExportedIssue",
+    "ExportedTask",
+    "MigrationReport",
+    "WorkExport",
+    "WorkExportV2",
+    "export_work_v2",
+]
