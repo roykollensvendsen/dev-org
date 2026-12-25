@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, settings
+from dev_org import gh_auth
 from dev_org.core.split import size
 from dev_org.follow.trace import read_trace_records
 from dev_org.graph import Digraph
@@ -94,12 +94,13 @@ def deliveries(
 
 def load_history(
     repo: str,
+    trace: Path,
     *,
     gh: Callable[[str, datetime], tuple[dict[str, tuple[str, ...]], dict[str, str]]] = github_history,
 ) -> list[size.Delivery]:
-    """The last 14 days of deliveries, read from the trace and GitHub."""
+    """The last 14 days of deliveries, read from the trace the caller names and GitHub."""
     since = datetime.now(UTC) - WINDOW
-    records = read_trace_records(settings.CONFIG_DIR / "follow.jsonl")
+    records = read_trace_records(trace)
     files, bodies = gh(repo, since)
     return deliveries(records, files, bodies, since)
 
@@ -113,13 +114,13 @@ def render(figures: Sequence[size.Figure]) -> list[str]:
     ]
 
 
-def measure_lines(args: argparse.Namespace) -> list[str]:
+def measure_lines(args: argparse.Namespace, trace: Path) -> list[str]:
     """The ``issue-size`` output: for each trait, how often deliveries with it ended unfinished.
 
     It returns lines rather than printing them, so the shell stays with the
     issue check that prints them (the stable shell gains no new dependent).
     """
-    history = load_history(str(args.repo))
+    history = load_history(str(args.repo), trace)
     figures = size.measure(history, module_reach(Path.cwd()))
     if bool(getattr(args, "json", False)):
         return [json.dumps({"deliveries": len(history), "traits": [f.__dict__ for f in figures]})]

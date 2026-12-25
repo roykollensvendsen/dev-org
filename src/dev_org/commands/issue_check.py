@@ -13,7 +13,7 @@ board.
 ``dev-org issue-check <n>`` checks one open issue on the board; ``--file
 <path>`` checks a body kept in a file (so a new issue can be proven valid
 before it is created); ``--all`` scans every open issue and lists the
-grammar-broken ones machine-readably, so the watch and the org-tilsyn can
+grammar-broken ones machine-readably, so the watch and the organisation's audit can
 sweep the historical tail. Reading is read-only: nothing here writes to the
 board.
 """
@@ -23,11 +23,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell
+from dev_org import board_wiring, cli_shell, settings
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
 from dev_org.commands import issue_size as issue_size_lines
-from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice
-from dev_org.core.split import size
+from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice, size_advice
 
 if TYPE_CHECKING:
     import argparse
@@ -102,15 +101,20 @@ def _check_issue(number: str, repo: str, *, as_json: bool) -> int:
 
 def _report_size(body: str, repo: str) -> None:
     """Print the issue's estimated minutes and size warnings; they never refuse it (issue #4441)."""
-    history = issue_size_lines.load_history(repo)
+    history = issue_size_lines.load_history(repo, _trace_path())
     reach = issue_size_lines.module_reach(Path.cwd())
-    for line in size.advice(body, history, reach):
+    for line in size_advice(body, history, reach):
         cli_shell.result(line)
+
+
+def _trace_path() -> Path:
+    """Where the trace of past deliveries is kept."""
+    return settings.CONFIG_DIR / "follow.jsonl"
 
 
 def issue_size(args: argparse.Namespace) -> int:
     """The ``issue-size`` command: print which issue traits ended deliveries unfinished (issue #4441)."""
-    for line in issue_size_lines.measure_lines(args):
+    for line in issue_size_lines.measure_lines(args, _trace_path()):
         cli_shell.result(line)
     return 0
 
