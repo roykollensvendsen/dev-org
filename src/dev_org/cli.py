@@ -44,6 +44,7 @@ from dev_org.commands import inbox as _inbox
 from dev_org.commands import init as _init
 from dev_org.commands import interrupt as _interrupt
 from dev_org.commands import issue_check as _issue_check
+from dev_org.commands import issue_size as _issue_size
 from dev_org.commands import iteration_wiring as _iteration_wiring
 from dev_org.commands import knowledge as _knowledge
 from dev_org.commands import lessons as _lessons
@@ -119,6 +120,7 @@ COMMANDS: tuple[str, ...] = (
     "inbox",
     "interrupt",
     "issue-check",
+    "issue-size",
     "iteration",
     "knowledge",
     "lessons",
@@ -188,6 +190,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "inbox": _inbox.inbox,
     "interrupt": _interrupt.interrupt,
     "issue-check": _issue_check.issue_check,
+    "issue-size": _issue_size.issue_size,
     "iteration": _iteration_wiring.iteration,
     "knowledge": _knowledge.knowledge,
     "lessons": _lessons.lessons,
