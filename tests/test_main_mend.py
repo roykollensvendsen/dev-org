@@ -7,7 +7,9 @@ import datetime as dt
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.main_mend import MEND_EVENT, MainMend
+import pytest
+
+from dev_org.core.main_mend import MEND_EVENT, MEND_TAKEN_EVENT, MainMend
 from dev_org.core.main_watch import MainRun
 from dev_org.core.main_watch_step import MainWatchStep
 
@@ -117,3 +119,24 @@ def test_the_running_mend_passes_the_red_main_hold_and_only_one_runs() -> None:
     assert [i.external_id for i in offered] == ["900", "4200"]
     assert [i.external_id for i in offered_again] == ["900", "4200"]
     assert len(starts) == 1
+
+
+@pytest.mark.parametrize("mark", ["Main is red", "Mend red main"])
+def test_an_open_watch_or_mend_issue_naming_the_test_is_taken_and_nothing_is_filed(mark: str) -> None:
+    starts: list[str] = []
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def start(brief: str, tests: Sequence[str]) -> str:
+        del tests
+        starts.append(brief)
+        return "4411"
+
+    issues = [("4409", f"{mark}: {TEST}")]
+    mend = MainMend(start, list, now=lambda: T0 + dt.timedelta(minutes=6), open_issues=lambda: issues)
+    mend.look(
+        [MainRun("r" * 40, T0, green=False, failing_tests=(TEST,))],
+        lambda name, payload: events.append((name, payload)),
+    )
+    assert starts == []
+    assert mend.exempt("4409")
+    assert (MEND_TAKEN_EVENT, {"issue": "4409", "failing_tests": [TEST]}) in events
