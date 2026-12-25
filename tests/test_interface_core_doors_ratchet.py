@@ -305,3 +305,36 @@ def test_criterion_three_type_only_import_gets_a_line_on_the_branch(tmp_path: pa
     assert entry["name"] == "core.board.load"
     assert entry["line"] == 5
     assert entry["door"] == "dev_org.service"
+
+
+#: The workspace root, where main and this branch live for the guard below.
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def _real_document() -> dict[str, Any]:
+    """The quality document of this branch's own package, as CI's guard measures it."""
+    return quality.measure(ROOT / SCOPE, adapter=PythonAdapter())
+
+
+def test_the_real_package_holds_every_interface_at_or_below_main_s_bar(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The whole branch passes the core-door ratchet against its own merge-base.
+
+    This replays exactly what the quality guard runs on this delivery: it
+    measures ``src/dev_org`` on main's merge-base and on the branch, and
+    asserts no interface module's direct core import count rose. It pins
+    criterion 1 on the delivered code itself, not on a made-up tree, so a
+    reviewer sees the feature working in the real flow of delivered code.
+    """
+    base = base_of(ROOT)
+    if base is None:
+        pytest.skip("no main to find the branch's base; fetch main to run the guard")
+    moved = moved_modules(ROOT, base)
+    before = measure_at(ROOT, base, tmp_path / "base")
+    head_doc = _real_document()
+    for module, name, old, new in quality.worsenings(before, head_doc, moved):
+        assert name != core_doors.COUNT, (
+            f"{module}: {name} rose from {old} to {new} on this branch (fix with the door)"
+        )
+    check(before, head_doc, moved)
