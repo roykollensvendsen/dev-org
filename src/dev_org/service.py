@@ -15,8 +15,6 @@ from __future__ import annotations
 
 import functools
 import os
-import shutil
-import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
@@ -278,30 +276,8 @@ class EntryService:
 CONFIG_DIR = settings.CONFIG_DIR
 
 
-def _install_hooks() -> None:
-    """Point the checkout's ``core.hooksPath`` at the repository's own hooks.
-
-    This is how ``dev-org check`` installs the ``pre-commit`` hook that
-    refuses a commit in the main checkout (t-GH-260), so the discipline is
-    armed wherever a delivery runs the check instead of depending on a
-    developer setting it by hand. It only acts when no hooks path is chosen
-    yet: a value a user already set is respected, never clobbered, and an
-    unset value is set to the repository's ``.githooks``, which is idempotent.
-    A checkout that is not a git repository is left untouched.
-    """
-    git = shutil.which("git")  # S607: an absolute path, not a partial one
-    if git is None:
-        return  # git is not on this machine; nothing to configure
-    try:
-        got = subprocess.run(  # noqa: S603 - our own literal arguments
-            [git, "config", "--get", "core.hooksPath"], capture_output=True, text=True, check=False
-        )
-    except OSError:
-        return  # git is not available on this machine; nothing to configure
-    if got.returncode == 0:
-        return  # a hooks path is already chosen; respect the caller's choice
-    subprocess.run([git, "config", "core.hooksPath", ".githooks"], check=False)  # noqa: S603 - our own literal arguments
-
+#: The check's hook installer, built by the board wiring (issue #4108).
+_install_hooks = _board_wiring.install_hooks
 
 _merge_trace_back = _trace_file.merge_back  # the check's merge-back (issue #2076)
 
