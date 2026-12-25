@@ -9,6 +9,7 @@ name = "dev_org.core.workspace"
 uses = [
     "dev_org.core.branches",
     "dev_org.core.delivery_error",
+    "dev_org.core.delivery_identity",
     "dev_org.core.draft_retry",
     "dev_org.core.adapter_contracts",
     "dev_org.core.fetch_retry",
