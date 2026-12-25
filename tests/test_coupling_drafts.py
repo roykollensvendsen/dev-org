@@ -156,6 +156,19 @@ def test_an_edge_under_a_fifth_of_a_point_is_never_drafted(tmp_path: Path) -> No
     assert events == [("backlog.coupling_skipped", {"reason": "no unclaimed edge saves 0.2 points"})]
 
 
+def test_an_edge_of_exactly_a_fifth_of_a_point_is_drafted(tmp_path: Path) -> None:
+    source = _source(tmp_path, [{**SMALL, "gain": drafts.MIN_GAIN}])
+    assert drafts.draft_coupling([], 1, source, lambda _k, _p: None, DAY) == "100"
+
+
+def test_the_daily_limit_holds_after_a_restart(tmp_path: Path) -> None:
+    edges = [MOVE, SPLIT, {**MOVE, "gain": 0.5, "from": "rest", "to": "service"}]
+    board = FakeBoard()
+    for _restart in range(3):
+        drafts.draft_coupling([], 1, _source(tmp_path, edges, board), lambda _k, _p: None, DAY)
+    assert len(board.filed) == drafts.DAILY_LIMIT
+
+
 def test_a_long_module_pair_keeps_the_title_within_the_limit() -> None:
     edge = {**MOVE, "from": "commands.a_rather_long_command_name", "to": "core.another_long_module"}
     assert len(drafts.edge_title(edge)) <= 60
