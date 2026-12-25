@@ -4,10 +4,10 @@ A supervisor found these stalls by hand on 21 to 24 December: issue #3534 (a
 split proposal that failed again and again), issue #3541 (rework skipped on
 sent-back PRs) and issue #3606 (ready issues waiting on an issue never
 labelled ready). Their trimmed trace excerpts are kept under
-``tests/fixtures/flow_replay/``. Each is replayed minute by minute on a fake
-clock through the idle watch, the split hold, the hold lift, the ready relief,
-the rework relief and the idle lesson together, so a later change to any one
-rule that lets a stall come back turns this test red.
+``tests/fixtures/flow_watch_replay/``, each naming its issue on its first line.
+Each is replayed minute by minute on a fake clock through the idle watch, the
+split hold, the hold lift, the ready relief, the rework relief and the idle
+lesson together, so a later change to any one rule that lets a stall come back turns this test red.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 
@@ -31,7 +32,14 @@ from dev_org.core.stall.idle import IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
-FIXTURES = Path(__file__).parent / "fixtures" / "flow_replay"
+FIXTURES = Path(__file__).parent / "fixtures" / "flow_watch_replay"
+#: Each stall's kept excerpt, and the relief rules that lift it (issue #3805). Without the
+#: split hold, the ready relief labels issue #863 ready, so stall #3534 loses both.
+EXCERPTS: dict[str, tuple[str, frozenset[str]]] = {
+    "3534": ("split_proposal_3534.jsonl", frozenset({"split_hold", "ready_blocker"})),
+    "3541": ("rework_3541.jsonl", frozenset({"rework"})),
+    "3606": ("ready_blocker_3606.jsonl", frozenset({"ready_blocker"})),
+}
 LIMIT = timedelta(minutes=15)
 #: A personal path or a token that must never be kept in a fixture.
 _PRIVATE = re.compile(r"/home/|/Users/|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer ")
@@ -60,9 +68,13 @@ STALLS: dict[str, tuple[list[tuple[str, frozenset[str], bool]], list[str]]] = {
 
 
 def records(issue: str) -> list[dict[str, object]]:
-    """The kept trace excerpt of one stall, in its order."""
-    lines = (FIXTURES / f"stall_{issue}.jsonl").read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    """The kept trace excerpt of one stall, in its order, without its header line."""
+    lines = _excerpt(issue).splitlines()
+    return [json.loads(line) for line in lines if line.strip() and not line.startswith("#")]
+
+
+def _excerpt(issue: str) -> str:
+    return (FIXTURES / EXCERPTS[issue][0]).read_text(encoding="utf-8")
 
 
 def _at(record: dict[str, object]) -> datetime:
@@ -124,6 +136,12 @@ class LessonBoard:
         self.commented.append(external_id)
 
 
+class _Watch(Protocol):
+    """One relief the loop steps once a pass."""
+
+    def step(self) -> object: ...
+
+
 @dataclass
 class _Retry:
     """The loop's sent-back step: each released rework withheld until its pull request is pushed."""
@@ -137,6 +155,8 @@ class Replay:
 
     issue: str
     trace: Path
+    #: The relief rules taken out of this replay, if any (issue #3805).
+    without: frozenset[str] = frozenset()
     events: list[tuple[datetime, str, dict[str, object]]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -153,11 +173,12 @@ class Replay:
         )
         self.rework = ReworkRelief(clock=lambda: self.now)
         listed, board = self.board.listed, lambda: self.board
-        self.watches = (
-            split_hold_watch(self.trace, listed, board, self.emit),
-            split_lift_watch(self.trace, listed, board, self.emit),
-            ready_blocker_watch(self.trace, listed, board, self.emit),
-        )
+        watches: dict[str, _Watch] = {
+            "split_hold": split_hold_watch(self.trace, listed, board, self.emit),
+            "split_lift": split_lift_watch(self.trace, listed, board, self.emit),
+            "ready_blocker": ready_blocker_watch(self.trace, listed, board, self.emit),
+        }
+        self.watches = tuple(watch for name, watch in watches.items() if name not in self.without)
 
     def emit(self, kind: str, payload: dict[str, object]) -> None:
         """Record one event on the trace, and pass it to the idle watch and the lesson, as the loop does."""
@@ -200,7 +221,8 @@ class Replay:
             self.emit(kind, payload)
         for watch in self.watches:
             watch.step()
-        self.rework(self.board.listed(), self.retry, self.emit)
+        if "rework" not in self.without:
+            self.rework(self.board.listed(), self.retry, self.emit)
 
     def run(self) -> Replay:
         """Replay the whole limit, then let the loop run on past the lesson's grace."""
@@ -222,7 +244,7 @@ def _names(payload: dict[str, object]) -> set[str]:
 @pytest.mark.parametrize("issue", sorted(STALLS))
 def test_each_kept_excerpt_is_private_free(issue: str) -> None:
     """Acceptance 1: each excerpt holds no token or personal path and stays within the limit."""
-    text = (FIXTURES / f"stall_{issue}.jsonl").read_text(encoding="utf-8")
+    text = _excerpt(issue)
     assert _PRIVATE.search(text) is None
     kept = records(issue)
     assert all(set(r) == {"event_type", "occurred_at", "payload"} for r in kept)
@@ -248,3 +270,36 @@ def test_a_replayed_stall_files_no_lesson_once_relieved(issue: str, tmp_path: Pa
     assert replay.relieved()
     assert replay.lessons.filed == []
     assert replay.lessons.commented == []
+
+
+@pytest.mark.parametrize("issue", sorted(EXCERPTS))
+def test_each_excerpt_names_its_issue_at_the_top(issue: str) -> None:
+    """Issue #3805, criterion 2: each excerpt's first line names the issue it was cut for."""
+    first = _excerpt(issue).splitlines()[0]
+    assert first.startswith(f"# From issue #{issue}:")
+    assert records(issue)
+
+
+def _idle_spells(replay: Replay) -> list[datetime]:
+    return [at for at, kind, _ in replay.events if kind == "flow.idle"]
+
+
+@pytest.mark.parametrize("issue", sorted(EXCERPTS))
+def test_each_excerpt_records_a_spell_and_one_relief_per_blocker(issue: str, tmp_path: Path) -> None:
+    """Issue #3805, criterion 1: the spell is named and each blocker relieved once, within 15 minutes."""
+    replay = Replay(issue, tmp_path / "trace.jsonl").run()
+    spells = _idle_spells(replay)
+    assert spells
+    assert spells[0] - replay.start <= LIMIT
+    for item in STALLS[issue][1]:
+        naming = [at for at, payload in replay.relieved() if item in _names(payload)]
+        assert len(naming) == 1, (item, replay.relieved())
+        assert naming[0] - replay.start <= LIMIT
+
+
+@pytest.mark.parametrize("issue", sorted(EXCERPTS))
+def test_without_its_relief_rule_the_spell_stays_unrelieved(issue: str, tmp_path: Path) -> None:
+    """Issue #3805, criterion 3: with the rule taken out, the spell is recorded and nothing relieves it."""
+    replay = Replay(issue, tmp_path / "trace.jsonl", without=EXCERPTS[issue][1]).run()
+    assert _idle_spells(replay)
+    assert replay.relieved() == []
