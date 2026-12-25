@@ -124,6 +124,18 @@ def test_a_hand_written_clash_with_no_mend_on_main_still_goes_to_its_engine(
     assert _git(tmp_path / "origin.git", "rev-parse", "work") == before
 
 
+def test_a_mend_clash_with_no_mend_recognized_still_returns_to_its_engine(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before the mend rule, the same clash returned, so a wrong is_mend must not change that."""
+    repo = _two_renames(tmp_path, MEND_ISSUE)
+    adapter = _adapter(tmp_path, repo, monkeypatch)
+    monkeypatch.setattr(adapter, "read_issue", lambda number: {"title": ""})
+    before = _git(tmp_path / "origin.git", "rev-parse", "work")
+    assert hand_on(adapter, "4238", _Recorder()) == ENGINE_STEP
+    assert _git(tmp_path / "origin.git", "rev-parse", "work") == before
+
+
 def test_the_trace_names_the_pr_and_the_hunk_that_kept_the_mends_side(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
