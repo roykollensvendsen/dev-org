@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.core.quality import deliveries as _deliveries
 from dev_org.core.quality import delivery_effect as _effect
+from dev_org.core.quality import edges as _edges
 from dev_org.core.quality import groom as _groom
 from dev_org.core.quality import history as _history
 from dev_org.core.quality import jobs as _jobs
@@ -46,7 +47,9 @@ __all__ = [
     "change_coupling",
     "check_command",
     "complex_functions",
+    "costly_edges",
     "documents_folder",
+    "edge_line",
     "history_file",
     "history_record",
     "hotspots",
@@ -224,6 +227,18 @@ def sublevels(
 def tab_sublevels(root: Path, *, adapter: LanguageAdapter, profile: Profile = CLEAN) -> list[dict[str, Any]]:
     """The sub-levels of core, commands and service, as the Quality tab shows them (issue #3097)."""
     return _sublevels.for_the_tab(root, adapter=adapter, profile=profile)
+
+
+def costly_edges(
+    root: Path, top: int, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+) -> list[dict[str, Any]]:
+    """The ``top`` import edges whose removal alone lowers propagation cost most (issue #4205)."""
+    return _edges.costly(root, top, adapter=adapter, profile=profile)
+
+
+def edge_line(row: Mapping[str, Any]) -> str:
+    """One costly edge as ``dev-org quality --edges`` prints it."""
+    return _edges.line(row)
 
 
 # Deliveries and jobs.
