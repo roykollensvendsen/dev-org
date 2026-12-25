@@ -194,6 +194,18 @@ def test_the_layer_diagram_is_drawn_on_main_and_not_checked_in_a_delivery():
     assert scripts[DIAGRAM_SCRIPT].check not in check.GENERATOR_GATES
 
 
+def test_the_rule_that_a_delivery_rewrites_the_module_list_is_withdrawn():
+    """Criterion 3 of issue #4315: the guides and the generator list no longer ask a delivery to redraw."""
+    guide = (ROOT / "AGENTS.md").read_text()
+    assert "A changed `module.toml` rewrites the printed module list" not in guide
+    assert "redrawn on main, never by a delivery" in guide
+    skill = (ROOT / "skills" / "dev-org-narrow-contract" / "SKILL.md").read_text()
+    assert "never `docs/design/module-map.md`" in skill
+    assert "redrawn on main by the upkeep" in (ROOT / "docs" / "design" / "module-map.md").read_text()
+    assert SCRIPT not in {generator.script for generator in GENERATORS}
+    assert SCRIPT in {generator.script for generator in DRAWN_ON_MAIN}
+
+
 def test_every_script_naming_its_rewrite_command_is_a_generator():
     """A script naming its own rewrite runs in a delivery or on main, or its page goes stale (issue #4220)."""
     listed = {generator.script for generator in (*GENERATORS, *DRAWN_ON_MAIN)}
