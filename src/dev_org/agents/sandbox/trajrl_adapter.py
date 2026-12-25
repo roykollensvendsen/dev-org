@@ -46,7 +46,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.sandbox_room import NO_INTERNET
+from dev_org.agents.sandbox.room import NO_INTERNET
 from dev_org.providers.contracts import CapabilityReport
 from dev_org.providers.sandbox_io import (
     CAPABILITIES,

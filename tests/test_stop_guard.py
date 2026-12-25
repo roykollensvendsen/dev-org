@@ -694,7 +694,7 @@ def test_a_second_early_stop_saying_the_branch_holds_it_ends_with_a_commit_not_a
 ENGINE_GUARDS = (
     "credential_guard.py",
     "stop_guard.py",
-    "sandbox_engine.py",
+    "sandbox/engine.py",
     "sandbox_quarantine.py",
     "scripted_engine.py",
     "report_place.py",

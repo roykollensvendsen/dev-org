@@ -19,8 +19,9 @@ from tests.test_limits import _wire_delivery_entry
 from tests.test_sandbox_engine import _Board, _engine, _Git
 
 from dev_org import board_wiring, cli, hub_facts, service, settings
-from dev_org.agents import sandbox_room, trajrl_adapter
-from dev_org.agents.sandbox_engine import RoomFiles
+from dev_org.agents.sandbox import room as sandbox_room
+from dev_org.agents.sandbox import trajrl_adapter
+from dev_org.agents.sandbox.engine import RoomFiles
 from dev_org.attempts import trajrl_place
 from dev_org.commands import deliver_guard
 from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy

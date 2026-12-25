@@ -7,7 +7,7 @@ Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
 This folder holds the contract for a rented machine (a "room"), runs a job in
 one, checks proof of what runs there, and guards the spending. A mistake can
 cost money or leave a machine running. The adapter that rents a real machine
-is `src/dev_org/agents/trajrl_adapter.py`, not a file here.
+is `src/dev_org/agents/sandbox/trajrl_adapter.py`, not a file here.
 
 ## What is here
 
