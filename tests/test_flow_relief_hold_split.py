@@ -16,7 +16,13 @@ from dev_org import service
 from dev_org.commands import flow_lessons, work
 from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_HOURS, RULE, held_issues
+from dev_org.core.flow.hold_and_move_on import (
+    FAILURES_IN_A_ROW,
+    HOLD_HOURS,
+    RULE,
+    HoldAndMoveOn,
+    held_issues,
+)
 from dev_org.core.stall.idle_relief import check_relieved
 from dev_org.loop_wiring import merge_pass
 from dev_org.loop_wiring.groom_split import TimedHoldProposals, hold_and_move_on_watch
@@ -132,6 +138,20 @@ def test_fewer_failures_than_the_setting_hold_nothing(tmp_path: Path) -> None:
 
     assert watch.step() == []
     assert events == []
+
+
+def test_the_watchs_named_settings_default_to_three_failures_and_six_hours() -> None:
+    """A plain watch holds default limits: 3 failures in a row and a 6 h hold (criterion 1)."""
+    watch = HoldAndMoveOn(
+        read=list,
+        issues=list,
+        waiting=list,
+        emit=lambda _kind, _data: None,
+        clock=lambda: NOW,
+    )
+
+    assert watch.limit == FAILURES_IN_A_ROW == 3
+    assert watch.hours == HOLD_HOURS == 6
 
 
 def _read(trace: Path) -> list[dict[str, object]]:
