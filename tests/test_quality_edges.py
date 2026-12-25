@@ -6,6 +6,9 @@ import argparse
 import itertools
 from typing import TYPE_CHECKING
 
+import pytest
+
+from dev_org.cli_errors import CliError, Exit
 from dev_org.commands import quality as quality_command
 from dev_org.core import quality_door
 from dev_org.core.adapter_contracts.language import FileFacts
@@ -13,8 +16,6 @@ from dev_org.core.quality import edges, propagation
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 #: Seven modules: ``app`` reaches the heavy ``engine`` subsystem through one name of ``tools``.
 IMPORTS = {
@@ -94,3 +95,17 @@ def test_the_command_prints_the_edges_it_is_asked_for(
     assert quality_command.quality_command(argparse.Namespace(edges="2")) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[1:] == ["16.33  tools -> engine  run", "10.20  app -> tools  slug"]
+
+
+@pytest.mark.parametrize("count", ["0", "-3", "ten", "2.5"])
+def test_a_count_that_is_not_a_whole_number_of_edges_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, count: str
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    measured: list[int] = []
+    monkeypatch.setattr(quality_door, "costly_edges", lambda _root, n, **_: measured.append(n))
+    with pytest.raises(CliError) as refused:
+        quality_command.quality_command(argparse.Namespace(edges=count))
+    assert refused.value.exit == Exit.USAGE
+    assert "--edges" in str(refused.value)
+    assert measured == []  # refused before any file is read
