@@ -31,15 +31,13 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, gh_auth, service, workspace_wiring
 from dev_org.cli_shell import unreachable
-from dev_org.core import audit as audit_core
-from dev_org.core import workspace
-from dev_org.core.work_view import WorkView as _WorkView
+from dev_org.core import audit_door as audit_core
 from dev_org.follow import trace as follow_trace
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.audit_door import BoardIssue
 
 #: The GitHub repository the command reads, as the other board commands do.
 _REPO_DEFAULT = "roykollensvendsen/dev-org"
@@ -150,7 +148,7 @@ def _trace_rows() -> list[audit_core.TraceRow]:
     """
     store = service.InMemoryStore()
     follow_trace.load_trace(service.CONFIG_DIR / "follow.jsonl", store)
-    rows = _WorkView(store=store, now=datetime.now(UTC)).snapshot()
+    rows = audit_core.WorkView(store=store, now=datetime.now(UTC)).snapshot()
     result: list[audit_core.TraceRow] = []
     for record in rows:
         number = str(record.get("external_id") or "")
@@ -192,7 +190,7 @@ class _GhAuditSource:
     def open_holds(self) -> list[audit_core.OpenHold]:
         try:
             prs = _gh_open_prs(self.repo)
-            branches = workspace.delivery_branches(self.repo)
+            branches = audit_core.delivery_branches(self.repo)
         except Exception:  # noqa: BLE001 - a broken PR source is best-effort, not fatal
             return []
         holds: list[audit_core.OpenHold] = []
@@ -350,7 +348,7 @@ class _Repairer:
         if branch:
             # Best-effort branch deletion; the audit only ever names dev-org's
             # own delivery branches (GIT-R2), so this cannot touch a person's.
-            workspace.discard_branch(self.repo, branch)
+            audit_core.discard_branch(self.repo, branch)
 
     def comment(self, issue: str, body: str) -> None:
         """Leave a comment on an issue, for a reading human."""
