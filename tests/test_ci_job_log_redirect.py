@@ -9,6 +9,7 @@ in: one redirects like GitHub, the other refuses any request with a token.
 from __future__ import annotations
 
 import http.server
+import logging
 import threading
 import urllib.request
 from pathlib import Path
@@ -19,6 +20,7 @@ import pytest
 from dev_org.core import ci_handback
 from dev_org.core.board import BoardIssue
 from dev_org.core.ci_handback import CiHandback
+from dev_org.gateway.github import ci
 from dev_org.gateway.github.ci import GitHubCiMixin
 
 if TYPE_CHECKING:
@@ -126,3 +128,14 @@ def test_a_redirected_job_log_arrives_with_its_failed_test(github: str) -> None:
     log = str(job["log"])
     assert log.endswith(_LOG[-16_000:])
     assert _TEST in log
+
+
+def test_a_refused_log_download_is_logged_with_its_status(
+    github: str, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A log storage refuses is no longer dropped silently: the warning names the job and status."""
+    monkeypatch.setattr(ci, "_NoAuthAcrossHosts", urllib.request.HTTPRedirectHandler)
+    with caplog.at_level(logging.WARNING, logger=ci.__name__):
+        (job,) = _Pr4178(github).failed_check_jobs(pr="4178")
+    assert job["log"] == ""
+    assert "ci.log_unavailable job=160071494075 status=403" in caplog.text
