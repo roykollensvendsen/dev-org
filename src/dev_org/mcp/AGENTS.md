@@ -22,7 +22,7 @@ folder lists the tools, checks who calls, and passes the work on (ADR-DEV-013).
 1. **List**: `McpServer.list_tools_for` shows a caller the tools of its level.
 2. **Identity**: each tool method in `McpServer` first verifies the caller's claims.
 3. **Hand over**: it calls the `McpService` method of the same name.
-4. **Shared service**: `EntryService` in `dev_org.service` checks the project
+4. **Shared service**: `EntryService` in `dev_org.entry_service` checks the project
    for `queue_delay` and `perform_action`; an action also needs the policy's yes.
 
 Views and `act.` tools skip step 4: they run a dev-org command in this process.
@@ -49,8 +49,8 @@ The list is in `dev_org.policy.owner_only`. Grants and requests live in memory.
 
 ## What it may use
 
-Only `dev_org.access_levels`, `dev_org.core.session_registry`, `dev_org.identity`,
-`dev_org.policy.engine`, `dev_org.policy.owner_only` and `dev_org.service`.
+Only `dev_org.access_levels`, `dev_org.core.session_registry`, `dev_org.entry_service`,
+`dev_org.identity`, `dev_org.policy.engine` and `dev_org.policy.owner_only`.
 `dev_org.cli` is loaded by name, only when a command runs.
 Never use `dev_org.rest`, the REST entry for local programs.
 

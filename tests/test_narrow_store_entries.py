@@ -12,15 +12,15 @@ from annotationlib import Format, get_annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast, get_protocol_members
 
-from dev_org import issued_tokens, service
+from dev_org import entry_service, issued_tokens
 from dev_org.core.comm import CommsRecords
+from dev_org.entry_service import EntryRecords
 from dev_org.identity import verify_identity
 from dev_org.mcp import service as mcp_service
 from dev_org.mcp.service import McpService
 from dev_org.policy import PolicyEngine
 from dev_org.rest import service as rest_service
 from dev_org.rest.service import RestRecords, RestService
-from dev_org.service import EntryRecords
 from dev_org.state.models import Attempt, CiWaitCondition, ClientSession, Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -115,11 +115,11 @@ def _check_delay_and_refusal(delay: dict[str, Any], refusal: dict[str, Any]) -> 
 
 def test_no_entry_names_the_whole_store() -> None:
     """Each entry takes a contract holding just its own operations and those of what it calls."""
-    for module in (service, mcp_service, rest_service):
+    for module in (entry_service, mcp_service, rest_service):
         assert not _names_the_whole_store(module), f"{module.__name__} names the whole Store"
 
     # The contract's name is read as text, since two of the files import it for types only.
-    takes = [service.EntryService.__init__, McpService.__init__, RestService.__init__]
+    takes = [entry_service.EntryService.__init__, McpService.__init__, RestService.__init__]
     contracts = [get_annotations(entry, format=Format.STRING)["store"] for entry in takes]
     assert contracts == ["EntryRecords", "EntryRecords", "RestRecords"]
 
