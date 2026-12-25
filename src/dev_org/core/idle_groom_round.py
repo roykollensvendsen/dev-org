@@ -23,6 +23,7 @@ from dev_org.core.backlog_groom import (
     held_back_candidates,
     serve_groom_needs,
 )
+from dev_org.core.stopped_groom import regroom_stopped
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -54,6 +55,7 @@ def groom_after_empty_look(
     """
     _file_trims(candidates, propose, emit)
     _close_repeats(candidates, propose, emit)
+    regroom_stopped(candidates, propose, emit)
     reason = _why_not(candidates, propose, lane_free=lane_free)
     if reason == NO_LANE:
         reason = no_lane or NO_LANE
