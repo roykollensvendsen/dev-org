@@ -32,7 +32,7 @@ import subprocess
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.agents.groom_rules import SKILL_PATH, with_rules
-from dev_org.core.backlog_groom import GROOM_MARKER, check_issue_text
+from dev_org.core.backlog_groom import GROOM_MARKER, check_issue_text, split_limit_faults
 from dev_org.core.released_split import saved_tag
 
 if TYPE_CHECKING:
@@ -55,10 +55,18 @@ of objects with "part" (1, 2, ...), "criteria" (the criterion numbers it takes),
 "title", "depends_on_parts" and "expected_files". Every criterion goes to exactly
 one part.
 
+{limits}
+
 Issue #{number}: {title}
 
 {body}
 """
+
+#: What the split brief says when the issue breaks no size limit (issue #4495).
+NO_LIMIT_BROKEN = (
+    "The issue breaks no size limit. If it is one piece of work, answer with one part "
+    "that takes every criterion, and the issue stays whole."
+)
 
 GROOM_BRIEF = """You prepare a GitHub issue that cannot be picked because it lacks
 these sections: {sections}. Write only the missing sections, each under its own
@@ -131,7 +139,10 @@ class GroomProposer:
             return False
         number = issue.external_id.removeprefix("GH-")
         if need.kind == "split":
-            answer = self._ask(SPLIT_BRIEF.format(number=number, title=issue.title, body=issue.body))
+            brief = SPLIT_BRIEF.format(
+                number=number, title=issue.title, body=issue.body, limits=limits_line(issue.body)
+            )
+            answer = self._ask(brief)
             data = split_data(answer)
             body = self.split.comment(data, issue=int(number), body=issue.body, tag=saved_tag(comments))
         else:
@@ -143,6 +154,14 @@ class GroomProposer:
             check_issue_text(issue.title, f"{issue.body}\n\n{answer}")
         self.board.add_issue_comment(issue.external_id, body)
         return True
+
+
+def limits_line(body: str) -> str:
+    """The brief's line on size: each limit the issue breaks and its count, so one part is not enough."""
+    faults = split_limit_faults(body)
+    if not faults:
+        return NO_LIMIT_BROKEN
+    return "One part is not enough, for the issue breaks these limits: " + "; ".join(faults) + "."
 
 
 def split_comment(answer: str, split: SplitSteps, *, tag: str = "") -> str:
