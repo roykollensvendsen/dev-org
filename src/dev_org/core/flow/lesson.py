@@ -6,7 +6,7 @@ wait on one blocker, and a relief that acts on that blocker records
 should happen on the board, judging only: nothing for a spell no longer than
 the limit or one a flow rule explains (``unexplained.py``: a relief acted on
 it, or only the owner can lift it); a comment on the lesson already open for
-the same blocker; or one new lesson issue. The flow's ``IdleLesson`` and the
+the same blocker; or one new lesson issue. The flow's ``UnexplainedIdle`` and the
 loop wiring's ``file_lesson`` carry a decision out with ``prio:1`` labels.
 """
 
