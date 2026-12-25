@@ -780,6 +780,17 @@ def test_the_loops_sweep_drafts_over_its_github() -> None:
     marked: list[str] = []
 
     class _Drafting:
+        def list_open_prs(self) -> list[dict[str, object]]:
+            return [{"number": "3616", "branch": "devorg/3325-x", "head_sha": "h"}]
+
+        def checks_in_progress(self, *, pr: str) -> bool:
+            del pr
+            return False
+
+        def failed_check_jobs(self, *, pr: str) -> list[dict[str, object]]:
+            del pr
+            return [{"name": "checks (3.14)", "head_sha": "h"}]
+
         def mark_pr_draft(self, pr: str) -> None:
             marked.append(pr)
 

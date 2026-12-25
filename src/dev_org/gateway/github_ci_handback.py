@@ -185,6 +185,23 @@ def red_prs_on(gateway: Callable[[], CiReader]) -> Callable[[], list[tuple[str, 
     return red_prs
 
 
+def still_red_drafted_on(gateway: Callable[[], CiReader]) -> Callable[[str], None]:
+    """Draft a pull request only if it is still red on its head right now (issue #4273).
+
+    On 25 Dec the sweep judged PR #4232 red on its old head, and drafted it at
+    13.28 UTC, after its delivery had pushed a new head that turned green.
+    Nothing took the green draft out of draft again.
+    """
+
+    def draft(pr: str) -> None:
+        github = gateway()
+        live = [p for p in github.list_open_prs() if str(p.get("number") or "") == pr]
+        if live and _red(github, live[0]) is not None:
+            github.mark_pr_draft(pr)
+
+    return draft
+
+
 class PartialReleaser(CiReader, Protocol):
     """What closing a red ``partial`` PR needs on top of reading its CI (issue #1504)."""
 
