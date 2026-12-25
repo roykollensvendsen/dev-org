@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 from dev_org.commands import who
-from dev_org.core import maintainers
+from dev_org.core import folder_files, maintainers
 from dev_org.core.expert_room import EXPERT_LIMIT
 
 if TYPE_CHECKING:
@@ -19,7 +19,7 @@ ROOT = maintainers.default_root()
 FOLDER = ROOT / "src" / "dev_org" / "loop_wiring"
 SECTIONS = (
     "What it is for",
-    "What is here",
+    "Its files",
     "The order they are used in one pass",
     "What it may use",
     "Skills it loads",
@@ -30,14 +30,6 @@ def _sections(guide: str) -> dict[str, str]:
     """The guide's text under each second-level heading."""
     parts = (part.partition("\n") for part in guide.split("\n## ")[1:])
     return {heading.strip(): body.strip() for heading, _, body in parts}
-
-
-def _unnamed_files(folder: Path) -> list[str]:
-    """Each Python file under ``folder`` that its guide's file list has no line for."""
-    guide = (folder / "AGENTS.md").read_text(encoding="utf-8")
-    listed = set(re.findall(r"^- `([^`]+)`:", _sections(guide)["What is here"], re.MULTILINE))
-    files = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*.py"))
-    return [name for name in files if name not in listed]
 
 
 def test_the_guide_is_short_and_answers_each_question() -> None:
@@ -60,15 +52,25 @@ def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[
     assert "module expert: src/dev_org/loop_wiring/AGENTS.md" in capsys.readouterr().out
 
 
-def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
-    assert _unnamed_files(FOLDER) == [], "add a line for each file under 'What is here' in the guide"
+def test_the_guide_keeps_no_list_of_files_by_hand() -> None:
+    assert not folder_files.keeps_own_list(FOLDER / "AGENTS.md")
 
 
-def test_a_file_the_guide_does_not_name_is_found(tmp_path: Path) -> None:
-    (tmp_path / "AGENTS.md").write_text(
-        "# X\n\n## What is here\n\n- `old.py`: calls `new.py`.\n\n## Rules\n\n`new.py`\n"
-    )
-    (tmp_path / "old.py").touch()
-    (tmp_path / "new.py").touch()
+def test_every_python_file_in_the_folder_opens_with_a_sentence() -> None:
+    assert folder_files.undescribed(FOLDER) == [], "open each file with a docstring sentence"
 
-    assert _unnamed_files(tmp_path) == ["new.py"]
+
+def test_a_file_without_a_first_sentence_is_named(tmp_path: Path) -> None:
+    (tmp_path / "said.py").write_text('"""Say what it does (issue #1).\n\nMore."""\n')
+    (tmp_path / "silent.py").write_text("VALUE = 1\n")
+
+    assert folder_files.undescribed(tmp_path) == ["silent.py"]
+    assert folder_files.file_lines(tmp_path)[0] == "- `said.py`: Say what it does."
+
+
+def test_the_brief_lists_the_folder_files_from_their_first_sentences() -> None:
+    picked = maintainers.pick(["src/dev_org/loop_wiring/merge_pass.py"], ROOT)
+    text = maintainers.brief(picked)
+
+    assert "The files in `src/dev_org/loop_wiring/`" in text
+    assert "- `tmux.py`: The loop's tmux tick and window commands." in text
