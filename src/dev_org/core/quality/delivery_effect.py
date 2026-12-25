@@ -7,7 +7,10 @@ those three facts up for the last 7 days and the 7 days before: the median
 number of modules a merged delivery touched, the share of pull requests whose
 first CI verdict was red, and the median attempts per merged issue. Each value
 carries how many deliveries it is read from; a week without any reads as
-``None``, never as 0.
+``None``, never as 0. The modules of a merged delivery are read from the
+``changed_files`` of its ``delivery.ended`` record, the whole branch's changes,
+so a record whose progress happened to name only tests is not mistaken for a
+delivery that changed no module (issue #4074).
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.deliveries import FILE_EVENTS, event_time, read_trace, source_module
+from dev_org.core.quality.deliveries import event_time, read_trace, source_module
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -41,10 +44,8 @@ class _Facts:
 
     def take(self, kind: str, task: str, p: dict[str, Any], when: float) -> None:
         pr = str(p.get("pr") or "")
-        if kind in FILE_EVENTS:
-            self.files[task].update(f for f in p.get("files") or [] if isinstance(f, str))
-        elif kind == "delivery.ended":
-            self._ended(task, pr)
+        if kind == "delivery.ended":
+            self._ended(task, pr, p)
         elif pr:
             self._pr_event(kind, pr, when)
 
@@ -54,8 +55,11 @@ class _Facts:
         elif kind in CI_VERDICTS:
             self.first_ci.setdefault(pr, (when, CI_VERDICTS[kind]))
 
-    def _ended(self, task: str, pr: str) -> None:
+    def _ended(self, task: str, pr: str, p: dict[str, Any]) -> None:
         self.attempts[task] += 1
+        changed = p.get("changed_files") or []
+        if isinstance(changed, list):
+            self.files[task].update(f for f in changed if isinstance(f, str))
         if pr:
             self.pr_task[pr] = task
 
@@ -75,7 +79,7 @@ def _merged_tasks(facts: _Facts, start: float, end: float) -> list[str]:
 
 def _week(facts: _Facts, module_of: Callable[[str], str | None], start: float, end: float) -> dict[str, Any]:
     tasks = _merged_tasks(facts, start, end)
-    touched = [len({module_of(f) for f in facts.files[t]} - {None}) for t in tasks if t in facts.files]
+    touched = [len({module_of(f) for f in facts.files[t]} - {None}) for t in tasks if facts.files[t]]
     reds = [red for at, red in facts.first_ci.values() if start <= at < end]
     return {
         "modules_per_merged_delivery": _median(touched),
