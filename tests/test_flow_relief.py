@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from dev_org.core.board import BoardIssue
-from dev_org.core.flow.ready_top_blocker import RULE, ReadyTopBlocker, no_relief_reason
+from dev_org.core.flow.ready_top_blocker import RULE, UNDO_HINT, ReadyTopBlocker, no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IDLE_LIMIT_S, IdleWatch
 from dev_org.loop_wiring.flow_watch import ready_blocker_watch
@@ -134,3 +134,25 @@ def test_replaying_issue_3606_marks_3325_ready_once(tmp_path: Path) -> None:
     assert marked == ["3325:ready"]
     assert ready_blocker_watch(trace, lambda: board, Board, emit).step() == []
     assert marked == ["3325:ready"]
+
+
+def test_the_wired_relief_records_rule_item_waiters_and_undo(tmp_path: Path) -> None:
+    """Issue #3980: the loop's watch writes one ``flow.relieved`` naming the rule, item, waiters and undo."""
+    board = [_blocker(), *_waiters()]
+    trace = tmp_path / "follow.jsonl"
+
+    class Board:
+        def add_issue_label(self, external_id: str, label: str) -> None:
+            del external_id, label
+
+    def emit(kind: str, payload: dict[str, object]) -> None:
+        with trace.open("a", encoding="utf-8") as out:
+            out.write(json.dumps({"event_type": kind, "payload": payload}) + "\n")
+
+    emit("flow.idle", _spell_from_trace(board))
+    ready_blocker_watch(trace, lambda: board, Board, emit).step()
+    records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    [relieved] = [r["payload"] for r in records if r["event_type"] == "flow.relieved"]
+    assert (relieved["rule"], relieved["item"]) == (RULE, "#3325")
+    assert sorted(relieved["frees"]) == sorted(WAITING_ON_3325)
+    assert relieved["evidence"]["undo"] == UNDO_HINT
