@@ -21,12 +21,12 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import slice_reasons
-from dev_org.core.flow.relief import release_rework_record
+from dev_org.core.flow.relief import idle_record, release_rework_record
 from dev_org.core.labels import NEEDS_SPLIT_LABEL
 from dev_org.core.released_split import for_rework
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
     from dev_org.core.board import BoardIssue
 
@@ -107,21 +107,44 @@ class ReworkRelief:
     undone: set[str] = field(default_factory=set)
 
     def __call__(
-        self, issues: list[BoardIssue], retry: object, emit: Callable[[str, dict[str, object]], None]
+        self,
+        issues: list[BoardIssue],
+        retry: object,
+        emit: Callable[[str, dict[str, object]], None],
+        running: Collection[str] = (),
     ) -> list[BoardIssue]:
-        """The look's issues, with each sent-back issue a split alone held through an idle spell released."""
+        """The look's issues, with each sent-back issue a split alone held through an idle spell released.
+
+        An issue in ``running`` already has its rework under way and is left alone (issue #4002).
+        """
         prs = sent_back_prs(retry)
         waiting = {
             issue.external_id
             for issue in issues
             if issue.external_id in prs
+            and issue.external_id not in running
             and not _withheld_elsewhere(retry, issue.external_id)
             and held_only_by_split(issue, issues)
         }
         self._forget_all_but(waiting)
+        self._name_spell(waiting, prs, emit)
         return [
             self._released(issue, prs, emit) if issue.external_id in waiting else issue for issue in issues
         ]
+
+    def _due(self, key: str, now: datetime) -> bool:
+        """Whether this waiting issue reaches its idle spell's end now and is not released yet."""
+        first = self.since.get(key, now)
+        return key not in self.relieved and key not in self.undone and now - first >= self.idle_after
+
+    def _name_spell(
+        self, waiting: set[str], prs: Mapping[str, int], emit: Callable[[str, dict[str, object]], None]
+    ) -> None:
+        """Write one ``flow.idle`` naming the sent-back pull requests about to be released (issue #4002)."""
+        now = self.clock()
+        due = sorted(key for key in waiting if self._due(key, now))
+        if due:
+            emit("flow.idle", idle_record(due, prs, now - min(self.since.get(key, now) for key in due)))
 
     def undo(self, external_id: str) -> None:
         """Take a release back: the issue waits for its split again, and is not released again."""
