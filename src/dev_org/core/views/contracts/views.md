@@ -39,3 +39,6 @@ Version 1.2 records that the log page has only its address inside the views
 module; the names this contract offers are unchanged (issue #2248).
 Version 1.3 adds `dev_org.core.views.idle_need`, new names that break no
 consumer (issue #3831).
+Version 1.4 records that `idle_need` now re-exports its names from the new
+reader `idle_owner`; the names this contract offers are unchanged, so it
+breaks no consumer.
