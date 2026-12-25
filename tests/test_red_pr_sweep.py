@@ -642,7 +642,8 @@ def test_with_the_note_overwritten_the_stall_of_18_16_comes_back(monkeypatch: py
     """The replay can fail: let the fresh hold note a rerun nobody asked and the recorded stall returns."""
 
     def overwrite(self: RedPrSweep, pr: str, *, asked: bool, otherwise: str) -> None:
-        self.register.note_red(pr, WAITING_RERUN if asked else otherwise)
+        del asked, otherwise  # a failed-again note now counts as on its way back (issue #3975)
+        self.register.note_red(pr, WAITING_RERUN)
 
     monkeypatch.setattr(RedPrSweep, "_note", overwrite)
     events = _replayed_sweep_after_handback(_SweptAfterHandbackGitHub(), monkeypatch)
