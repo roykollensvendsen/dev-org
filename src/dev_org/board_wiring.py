@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import functools
 import os
+import pathlib
 import shutil
+import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_auth, settings
+from dev_org import gh_auth, git_run, settings
 from dev_org.gateway import dependency_reads as _dependency_reads
 from dev_org.gateway.board_read import expert_reads as _expert_reads
 from dev_org.gateway.board_read import reads as _board_reads
@@ -44,6 +46,7 @@ __all__ = [
     "fetch_local_issues",
     "fetch_open_issues",
     "gh",
+    "install_hooks",
     "memory_journal",
     "open_prs",
     "show_board",
@@ -75,6 +78,23 @@ def closed_states_reader() -> Callable[[str, AbstractSet[str]], dict[str, str]]:
     return lambda repo, numbers: _dependency_reads.closed_dependency_states(
         shutil.which("gh") or "gh", repo, numbers, run=gh_auth.run_gh
     )
+
+
+def install_hooks() -> None:
+    """Point the checkout's ``core.hooksPath`` at the repository's own hooks.
+
+    This is how ``dev-org check`` installs the ``pre-commit`` hook that
+    refuses a commit in the main checkout (t-GH-260). A hooks path a user
+    already chose is respected; an unset one is set to ``.githooks``, which
+    is idempotent. Without git, or outside a repository, nothing changes.
+    """
+    here = pathlib.Path.cwd()
+    try:
+        code, _ = git_run.run_git(here, ["config", "--get", "core.hooksPath"])
+        if code != 0:  # no hooks path chosen yet; a chosen one is respected
+            git_run.run_git(here, ["config", "core.hooksPath", ".githooks"])
+    except OSError, RuntimeError, subprocess.TimeoutExpired:
+        return  # git is not available on this machine; nothing to configure
 
 
 def delivery_board(repo: str) -> GitHubAdapter:
