@@ -112,23 +112,38 @@ class IssueSelection:
                 self._emit("loop.skipped", {**named, "reason": reason})
         return [issue for issue in candidates if issue.external_id not in held]
 
-    def _inbox_standing(self) -> Mapping[str, str]:
-        """The inbox standing of each open issue, or an empty mapping when unwired.
+    def _inbox_standing(self) -> Mapping[str, str] | None:
+        """The inbox standing of each open issue, or None when unreadable.
 
         ``inbox`` is the caller's contract (ADR-DEV-012): it answers which
         open issues wait in the owner's inbox and what was decided about them
-        (epic #4283). None means the loop is not wired to an inbox and picks
-        as before. An unreadable source is read as empty, so a stranger's
-        issue can never be held back by a broken read; the owner is told.
+        (epic #4283). An unwired inbox is empty, so the loop picks as before.
+        An unreadable source fails the look closed, like the held issues: a
+        quiet cycle costs less than a stranger's issue reaching a lane.
         """
         if self.inbox is None:
             return {}
         try:
             mapping = self.inbox()
-        except Exception as error:  # noqa: BLE001 - an unreadable source never blocks the look
+        except (OSError, ValueError, LookupError, RuntimeError) as error:
             self._emit("loop.skipped", {"reason": f"the inbox could not be read: {error}"})
-            return {}
+            return None
         return dict(mapping) if mapping else {}
+
+    def _held_and_admitted(
+        self, candidates: list[BoardIssue]
+    ) -> tuple[Mapping[str, str], list[BoardIssue]] | None:
+        """The live-held issues and the candidates neither held nor kept in the inbox.
+
+        None when either source is unreadable, so the look fails closed.
+        """
+        held = self._held()
+        if held is None:
+            return None
+        standing = self._inbox_standing()
+        if standing is None:
+            return None
+        return held, self._filter_inbox(self._filter_held(candidates, held), standing)
 
     def _filter_inbox(self, candidates: list[BoardIssue], standing: Mapping[str, str]) -> list[BoardIssue]:
         """Leave out issues that wait in the inbox or that the owner turned down.
@@ -216,14 +231,13 @@ class IssueSelection:
         # is skipped with a reason naming its session. An unreadable held-issue
         # source fails the look closed, exactly like an unreadable board: both
         # come back as ``(None, None)`` so the caller leaves the look silent.
-        held = self._held()
-        if held is None:
-            return None, None
-        held_filtered = self._filter_held(candidates, held)
         # An issue that waits in the owner's inbox, or one the owner turned
-        # down, is left out of the pick (epic #4283): the first is skipped
-        # with its reason so the owner sees it, the second is never picked.
-        candidates = self._filter_inbox(held_filtered, self._inbox_standing())
+        # down, is left out too (epic #4283), and an unreadable inbox fails
+        # the look closed the same way.
+        looked = self._held_and_admitted(candidates)
+        if looked is None:
+            return None, None
+        held, candidates = looked
         # The selection judges the one-way interference gate against the open
         # board, not just the candidates (t-GH-574): a candidate blocked by
         # another issue's open PR or branch must not start. Those holders are
@@ -246,7 +260,7 @@ class IssueSelection:
 
         wait = self._board_wide_wait()
         if wait is not None:
-            for issue in held_filtered:
+            for issue in candidates:
                 report_skip(issue, wait)
             return candidates, None
 

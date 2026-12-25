@@ -107,6 +107,25 @@ def test_a_turned_down_issue_is_never_picked() -> None:
     assert not any(kind == "loop.skipped" for kind, _payload in events)  # the owner already saw it
 
 
+def _unreadable_inbox() -> dict[str, str]:
+    """An inbox source whose read fails."""
+    message = "journal gone"
+    raise OSError(message)
+
+
+def test_an_unreadable_inbox_picks_nothing() -> None:
+    """A broken inbox read fails the look closed, so no stranger slips through."""
+    delivered: list[str] = []
+    loop = BoardLoop(
+        fetch=lambda: [_SLICE],
+        deliver=lambda chosen: delivered.append(chosen.external_id),
+        inbox=_unreadable_inbox,
+    )
+
+    assert loop.run_once() is None
+    assert delivered == []
+
+
 def test_an_inbox_decision_is_journalled(tmp_path: pathlib.Path) -> None:
     """One inbox decision is one record with the issue, who decided and when (AC3)."""
     store = FileLogStore(tmp_path)
