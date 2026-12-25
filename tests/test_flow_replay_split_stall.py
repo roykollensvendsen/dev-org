@@ -22,8 +22,11 @@ from pathlib import Path
 from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_failing_split import HOLD_LABEL, RULE
+from dev_org.core.flow.owner_blocker import owner_blocker
+from dev_org.core.flow.ready_top_blocker import no_relief_reason
 from dev_org.core.flow.top_blocker import top_blocker
 from dev_org.core.stall.idle import IdleWatch
+from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch
 from dev_org.loop_wiring.groom_split import split_hold_watch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3534.jsonl"
@@ -86,6 +89,10 @@ class Board:
         old = self.issues[external_id]
         self.issues[external_id] = replace(old, labels=old.labels | {label})
 
+    def remove_issue_label(self, external_id: str, label: str) -> None:
+        old = self.issues[external_id]
+        self.issues[external_id] = replace(old, labels=old.labels - {label})
+
     def add_issue_comment(self, external_id: str, body: str) -> None:
         self.comments.append(external_id)
         del body
@@ -138,6 +145,30 @@ class Replay:
 
     def of(self, kind: str) -> list[tuple[datetime, dict[str, object]]]:
         return [(at, payload) for at, seen, payload in self.events if seen == kind]
+
+
+@dataclass
+class LoopReplay(Replay):
+    """The replay with every watch the board loop runs beside the hold, built as the loop builds them."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.idle = IdleWatch(
+            top_blocker=top_blocker,
+            no_relief=lambda top: no_relief_reason(top, self.board.listed()),
+            owner_blocker=owner_blocker,
+        )
+        listed, board = self.board.listed, lambda: self.board
+        self.others = (
+            split_lift_watch(self.trace, listed, board, self.emit),
+            ready_blocker_watch(self.trace, listed, board, self.emit),
+        )
+
+    def _read(self, kind: str, payload: dict[str, object]) -> None:
+        super()._read(kind, payload)
+        if kind == "loop.no_eligible":
+            for watch in self.others:
+                watch.step()
 
 
 @dataclass
@@ -211,6 +242,21 @@ def test_the_replay_holds_issue_863_and_the_groomer_reaches_the_four(tmp_path: P
     groomer = Groomer()
     assert groomer.passes(replay.board, len(WAITING)) == list(WAITING)
     assert BLOCKER not in groomer.asked
+
+
+def test_the_loops_other_reliefs_leave_the_hold_and_the_four_in_place(tmp_path: Path) -> None:
+    """With the lift and ready reliefs beside the hold, as the loop runs them, issue #863 stays held."""
+    replay = LoopReplay(tmp_path / "follow.jsonl").run()
+    [(_, spell)] = replay.of("flow.idle")
+    top = spell["top_blocker"]
+    assert isinstance(top, dict)
+    assert top["item"] == f"#{BLOCKER}"
+    [(at, relief)] = replay.of("flow.relieved")
+    assert (relief["rule"], relief["item"]) == (RULE, BLOCKER)
+    assert at - _first_failure() <= LIMIT
+    assert HOLD_LABEL in replay.board.issues[BLOCKER].labels
+    assert "ready" not in replay.board.issues[BLOCKER].labels
+    assert Groomer().passes(replay.board, len(WAITING)) == list(WAITING)
 
 
 def test_without_the_hold_the_groomer_keeps_asking_for_issue_863() -> None:
