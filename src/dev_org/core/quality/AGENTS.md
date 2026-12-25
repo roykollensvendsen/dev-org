@@ -4,8 +4,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder grades every module, layer and the whole system for code quality, keeps the history
-of those grades, and turns the worst finding into a cleanup issue. Its numbers decide whether a change is refused and which cleanup comes next, so the measure, the history and the grooming all live here.
+This folder grades every module, layer and the whole system for code quality, keeps the history of those grades, and turns the worst finding into a cleanup issue. Its numbers decide whether a change is refused and which cleanup comes next, so the measure, the history and the grooming all live here.
 
 ## What is here
 
