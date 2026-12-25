@@ -129,6 +129,7 @@ class AttemptStepsMixin:
             git=self._git,
             name=branch,
             test_changed=lambda test: self._test_changed_on_branch(branch, test) or self._only_moves(branch),
+            test_present=lambda test: evidence_reading.branch_holds_test(self._active_dir(), test),
         )
         junit = evidence_reading.read_junit_results(self._active_dir())
         lines = evidence_reading.criterion_evidence_lines(
