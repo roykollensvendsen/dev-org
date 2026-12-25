@@ -6,9 +6,12 @@ import ast
 import json
 import pathlib
 from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
 
 from dev_org import settings
-from dev_org.commands import places
+from dev_org.commands import engine_lanes_wiring, places
 from dev_org.commands.engine_lanes_wiring import SpendGate
 from dev_org.follow import engine_spend
 
@@ -72,6 +75,88 @@ def test_places_shows_the_opencode_spend_against_its_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "PROJECT_SETTINGS_FILE", config)
     monkeypatch.setattr(settings, "CONFIG_DIR", tmp_path)
     assert places.hub_opencode_line(NOW) == "  opencode spent 1.25 USD today, cap 2.00 USD a day"
+
+
+def _usage(attempt: str, at: datetime, tokens_out: int) -> dict[str, object]:
+    return {
+        "event_type": "session.usage",
+        "attempt_id": attempt,
+        "occurred_at": at.isoformat(),
+        "payload": {
+            "tokens_in": 10,
+            "tokens_out": tokens_out,
+            "price_per_million_in": "3",
+            "price_per_million_out": "7",
+        },
+    }
+
+
+def _large_trace(lines: int) -> list[dict[str, object]]:
+    """Many attempts on two engines, with yesterday's usage and noise between them."""
+    events: list[dict[str, object]] = []
+    for n in range(lines // 4):
+        attempt = f"a-{n % 50}"
+        events.append(
+            {
+                "event_type": "session.started",
+                "source": "opencode" if n % 3 else "claude",
+                "attempt_id": attempt,
+            }
+        )
+        events.append(_usage(attempt, NOW, 1000 + n))
+        events.append(_usage(attempt, datetime(2026, 12, 20, 12, 0, tzinfo=UTC), 500))
+        events.append({"event_type": "loop.tick", "n": n})
+    return events
+
+
+def _write(path: pathlib.Path, events: list[dict[str, object]], mode: str = "w") -> None:
+    with path.open(mode, encoding="utf-8") as handle:
+        handle.writelines(json.dumps(event) + "\n" for event in events)
+
+
+def test_a_look_over_30_issues_reads_the_trace_once_for_the_same_spend(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #3996 AC1, AC3: 30 candidate issues weighed on a large trace cost one full read, same spend."""
+    trace = tmp_path / "follow.jsonl"
+    events = _large_trace(40_000)
+    _write(trace, events)
+    monkeypatch.setattr(
+        engine_spend, "read_events", lambda _path: pytest.fail("the gate read the whole trace")
+    )
+    gate = engine_lanes_wiring.spend_gate({"usd_per_day": 1_000_000.0}, trace, lambda *_: None)
+    gate.now = lambda: NOW
+    lanes = engine_lanes_wiring.build_engine_lanes(
+        {"lanes": {"opencode": 2}}, gate, engine_lanes_wiring.Assignments()
+    )
+    assert lanes is not None
+    issues = [SimpleNamespace(labels=(), external_id=n) for n in range(30)]
+    assert all(lanes.has_lane(issue, []) for issue in issues)  # type: ignore[arg-type]
+    tally = gate.spent_today.__self__  # type: ignore[attr-defined]
+    assert tally.full_reads == 1
+    assert tally.spent("2026-12-21") == engine_spend.opencode_spend(events, "2026-12-21") > 0
+
+
+def test_the_tally_reads_only_added_lines_and_starts_over_on_a_new_day_or_shorter_file(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Issue #3996 AC2: new lines add to the running total; a new Oslo day or a shorter file restarts it."""
+    trace = tmp_path / "follow.jsonl"
+    events = _large_trace(400)
+    _write(trace, events)
+    tally = engine_spend.SpendTally(trace)
+    first = tally.spent("2026-12-21")
+    more = [_usage("a-1", NOW, 2_000_000)]
+    _write(trace, more, mode="a")
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write('{"event_type": "session.usage", "attempt_')  # a half-written line waits
+    assert tally.spent("2026-12-21") == engine_spend.opencode_spend(events + more, "2026-12-21") > first
+    assert tally.full_reads == 1
+    assert tally.spent("2026-12-20") == engine_spend.opencode_spend(events + more, "2026-12-20")
+    assert tally.full_reads == 2
+    _write(trace, _trace(1.5))
+    assert tally.spent("2026-12-21") == 1.5
+    assert tally.full_reads == 3
 
 
 def _imported_names(tree: ast.Module) -> set[str]:
