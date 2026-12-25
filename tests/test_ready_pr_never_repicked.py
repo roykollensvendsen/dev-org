@@ -492,3 +492,29 @@ def test_a_delivery_that_ends_ready_uses_up_a_release_given_while_it_ran() -> No
     for _ in range(3):
         loop.run_once()
     assert picked == ["3920"]
+
+
+def test_a_lane_delivery_that_ends_ready_uses_up_a_release_given_while_it_ran() -> None:
+    """The running loop's lanes, as on 25 December: issue #3920 is picked once over three cycles."""
+    picked: list[str] = []
+    board = [issue("3920")]
+    loop = BoardLoop(fetch=lambda: list(board), deliver=lambda _chosen: None, on_event=lambda *_: None)
+    loop.review_retry = ReviewRetry(source=lambda _issue: None)
+    sent = SentBack(pr="3931", review=Review(state="CI_FAILED", submitted_at=""), event="ci.handback")
+
+    def deliver(chosen: BoardIssue) -> dict[str, object]:
+        picked.append(chosen.external_id)
+        vars(loop)["_started"].discard(chosen.external_id)  # what a release beside the look leaves
+        assert loop.review_retry is not None
+        loop.review_retry.answered[chosen.external_id] = sent
+        board[0] = dataclasses.replace(chosen, has_open_pr=True, has_ready_pr=True)
+        return {"pr": "3931", "draft": False}
+
+    def lanes_finish(_seconds: float) -> None:
+        for thread in list(vars(loop)["_threads"].values()):
+            thread.join(timeout=10)
+
+    loop.deliver = deliver
+    loop.run(max_cycles=3, sleep=lanes_finish, interval_s=0)
+    lanes_finish(0)
+    assert picked == ["3920"]
