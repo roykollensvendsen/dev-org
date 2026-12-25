@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 1c45a1ce0 on 2026-12-25.
+Made from commit 2851a7bcb on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -317,7 +317,7 @@ flowchart BT
   n_tui_tui -.->|1| n_commands_cli_shell
   n_tui_tui -.->|2| n_commands_cli_view
   n_tui_tui -.->|4| n_commands_commands
-  n_tui_tui -.->|8| n_core_core
+  n_tui_tui -.->|9| n_core_core
   n_tui_tui -->|1| n_core_common_core
   n_tui_tui -->|8| n_service_follow
   n_tui_tui -->|2| n_service_settings
