@@ -17,6 +17,7 @@ from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
 from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.core.quality import delivery_effect as quality_delivery_effect
 from dev_org.core.quality import jobs as quality_jobs
 from dev_org.core.quality import measure as core_quality
 from dev_org.follow import module_work
@@ -26,6 +27,7 @@ from dev_org.tui.quality import rows as quality_rows
 from dev_org.tui.quality import screen as quality_tab
 from dev_org.tui.quality.screen import Explain, QualityTab
 from dev_org.tui.quality.table import QualityTable
+from dev_org.tui.tests import real_trace_fixture
 from dev_org.tui.tests.complexity_door import python_adapter
 from dev_org.tui.tests.key_rounds import best_of_rounds
 from dev_org.tui.tests.test_top_key_speed import LIMIT
@@ -590,3 +592,37 @@ def test_a_week_without_deliveries_shows_a_dash_and_never_zero() -> None:
         assert "better" not in line
         assert "worse" not in line
     assert effect.lines({}) is None  # a document without the block draws no lines
+
+
+@pytest.mark.speed
+def test_switching_to_the_quality_tab_with_the_delivery_effect_stays_inside_a_fifth_of_a_second() -> None:
+    doc = _doc()
+    trace = real_trace_fixture.full_trace()
+    doc["delivery_effect"] = quality_delivery_effect.delivery_effect(
+        trace, quality_deliveries.source_module, real_trace_fixture.NOW.timestamp()
+    )
+    keys = ["tab"] * 5 + ["shift+tab", "tab"]
+
+    async def run() -> list[float]:
+        took: list[float] = []
+
+        async def reader() -> dict[str, Any]:
+            return doc
+
+        view: Any = DevOrgTop(World())
+        view.quality_reader = reader
+        async with view.run_test(size=(140, 40)) as pilot:
+            view.speed = 0
+            await view.push_screen(screens.ProjectScreen("shop"))
+            await pilot.pause()
+            for i, key in enumerate(keys):
+                cpu = time.process_time()
+                await pilot.press(key)
+                await pilot.pause(quality_tab.READ_AFTER_S + 0.2 if i == 4 else None)
+                took.append(time.process_time() - cpu)
+            assert view.screen.query_one("#quality_effect").display
+        return took
+
+    best = best_of_rounds(run, LIMIT, skip={5})
+    slow = {f"{i}:{keys[i]}": round(t, 3) for i, t in enumerate(best) if t >= LIMIT and i != 5}
+    assert not slow, f"keys over {LIMIT} s: {slow}"
