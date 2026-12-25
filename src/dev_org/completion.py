@@ -64,6 +64,7 @@ COMMAND_HELP: dict[str, str] = {
     "inbox": "a session reads its own durable message inbox",
     "interrupt": "ask a running work --loop to stop gracefully at its next boundary",
     "issue-check": "check an issue body against the slice grammar, or sweep every open issue",
+    "issue-size": "which issue traits made deliveries end unfinished in the last 14 days",
     "iteration": "print one iteration's report from the board and the log",
     "knowledge": "share or query a durable knowledge item (experience memory)",
     "lessons": "list the written lessons by category, with counts",
@@ -362,6 +363,7 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
     "iteration": (
         Option(("--repo",), "the GitHub repository whose milestone to read", default=_REPO_DEFAULT),
     ),
+    "issue-size": (_REPO, Option(("--json",), "print the measure as JSON", action="store_true")),
     "issue-check": (
         _REPO,
         Option(

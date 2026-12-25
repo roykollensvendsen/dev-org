@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import board_wiring, cli_shell
 from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
+from dev_org.commands import issue_size
 from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice
 
 if TYPE_CHECKING:
@@ -93,7 +94,16 @@ def _check_issue(number: str, repo: str, *, as_json: bool) -> int:
         )
     concerns = _grammar_of_issue(target, issues)
     _report_one(number, concerns, as_json=as_json)
+    if not as_json:
+        _report_size(target.body, repo)
     return 0 if not concerns else 1
+
+
+def _report_size(body: str, repo: str) -> None:
+    """Print the issue's estimated minutes and size warnings; they never refuse it (issue #4441)."""
+    history = issue_size.load_history(repo)
+    for line in issue_size.size_advice(body, history, issue_size.module_reach(Path.cwd())):
+        cli_shell.result(line)
 
 
 def _grammar_of_issue(issue: BoardIssue, peers: list[BoardIssue]) -> list[str]:
