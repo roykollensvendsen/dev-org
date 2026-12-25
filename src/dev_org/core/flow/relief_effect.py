@@ -74,19 +74,22 @@ class ReliefEffect:
     _pending: _Relief | None = None
     #: The (rule, blocker) pairs found ineffective in the open spell.
     ineffective: set[tuple[str, str]] = field(default_factory=set)
+    #: Whether a ``flow.idle`` has named the spell; a relief before that has no round to compare.
+    _named: bool = False
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> dict[str, object] | None:
         """Read one loop event; return the ``flow.relief_ineffective`` payload it brings, if any."""
         if kind in _LIFTED:
-            self._pending = None
+            self._pending, self._named = None, False
             if kind == "flow.idle_ended":
                 self.ineffective = set()
             return None
         if kind == "flow.relieved":
-            self._pending = _pending(payload, at)
+            self._pending = _pending(payload, at) if self._named else None
             return None
-        if kind != "flow.idle" or self._pending is None:
+        if kind != "flow.idle":
             return None
+        self._named = True
         return self._next_round(payload, at)
 
     def _next_round(self, payload: Mapping[str, object], at: datetime) -> dict[str, object] | None:
