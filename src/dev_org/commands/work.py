@@ -73,6 +73,7 @@ from dev_org.loop_wiring.flow_watch import (
     ready_blocker_watch,
     rework_relief,
     same_test_hold_watch,
+    silent_rule_watch,
     split_lift_watch,
     stale_quality_watch,
     stopped_count_watch,
@@ -455,6 +456,8 @@ def _blockage_check(
     check = flow_rate.watched(check, stale_quality_watch(trace, on_event))
     # An issue whose last three attempts failed one test is held for a person (issue #3794).
     check = flow_rate.watched(check, same_test_hold_watch(trace, lambda: _groom_board(repo), on_event))
+    # A rule that met its situations and never acted files one lesson a day (issue #4446).
+    check = flow_rate.watched(check, silent_rule_watch(trace, lambda: _groom_board(repo), on_event))
     return flow_rate.watched(
         check,
         flow_rate.FlowWatch(
