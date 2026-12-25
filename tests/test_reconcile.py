@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from dev_org.core import stall_memory
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.reconcile import KINDS, Leftover, ReconcileOperation
 from dev_org.core.stall import watch as stall_watch
@@ -344,7 +345,7 @@ NAMED_AT = datetime(2026, 12, 25, 0, 45, 31, 458567, tzinfo=UTC)
 
 def _replay_3975(tmp_path, monkeypatch, engines: dict[str, list[int]]) -> list[tuple[str, dict]]:
     """Each merge pass from the issue's close to the stall: end what runs, mark the lanes, watch."""
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     attempt = STALLED_3975["attempt"]
     started = NAMED_AT - timedelta(seconds=STALLED_3975["attempt_age_seconds"])
     lane = {"issue": 3975, "attempt": attempt, "state": "running", "issue_state": "closed"}
@@ -363,7 +364,7 @@ def test_issue_3975_trace_names_no_stall_when_nothing_is_left_to_end(tmp_path, m
     """The attempt had no engine or check left after the close, so the watch names no stall (issue #3987)."""
     events = _replay_3975(tmp_path, monkeypatch, {})
     assert [p for e, p in events if e == "flow.stalled"] == []
-    assert stall_watch.open_stalls(NAMED_AT) == []
+    assert stall_memory.open_stalls(NAMED_AT) == []
 
 
 def test_issue_3975_attempt_with_a_process_left_is_still_named(tmp_path, monkeypatch):

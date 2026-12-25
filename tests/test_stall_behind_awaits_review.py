@@ -109,7 +109,7 @@ def replay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[..., Rep
     monkeypatch.setattr(settings, "read_key", lambda _name: "1")
     monkeypatch.setenv("DEVORG_MERGE_STATE", str(tmp_path / "merge.json"))
     monkeypatch.setattr(stall_watch, "datetime", _Clock)
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     monkeypatch.setattr(core_merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     ci_hold.HoldMemory().release(NUMBER, HEAD)  # the owner had let the workflow change go
     stalled: list[tuple[object, object]] = []

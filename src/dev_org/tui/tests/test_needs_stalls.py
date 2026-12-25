@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from textual.widgets import DataTable, Static
 
+from dev_org.core import stall_memory
 from dev_org.core.stall import watch as stall_watch
 from dev_org.follow import needs
 from dev_org.tui import command
@@ -27,9 +28,9 @@ if TYPE_CHECKING:
     from dev_org.tui.world import World
 
 START = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
-GREEN = stall_watch.Broken(stall_watch.GREEN_NOT_ARMED, "PR #1701")
-RED = stall_watch.Broken(stall_watch.RED_NOT_HANDED_BACK, "PR #1702")
-LANE = stall_watch.Broken(stall_watch.LANE_ON_CLOSED, "issue #1703")
+GREEN = stall_watch.Broken(stall_memory.GREEN_NOT_ARMED, "PR #1701")
+RED = stall_watch.Broken(stall_memory.RED_NOT_HANDED_BACK, "PR #1702")
+LANE = stall_watch.Broken(stall_memory.LANE_ON_CLOSED, "issue #1703")
 
 
 def _open_three_then_close_one(path: Path) -> tuple[datetime, list[tuple[str, dict[str, object]]]]:
@@ -119,7 +120,7 @@ def test_a_refresh_after_unstalled_drops_the_row_within_a_fifth_of_a_second(tmp_
 
 def _rules_without_words(words: dict[str, str]) -> list[str]:
     """Each rule the stall watch can open that ``words`` does not explain."""
-    return sorted({*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN} - set(words))
+    return sorted({*stall_watch.LIMITS, stall_memory.SKIPPED_AGAIN} - set(words))
 
 
 def test_every_stall_rule_has_plain_words(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,7 +131,7 @@ def test_every_stall_rule_has_plain_words(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_every_rule_reads_in_plain_words_and_an_issue_links_to_its_page() -> None:
-    assert set(needs.STALL_WHY) == {*stall_watch.LIMITS, stall_watch.SKIPPED_AGAIN}
+    assert set(needs.STALL_WHY) == {*stall_watch.LIMITS, stall_memory.SKIPPED_AGAIN}
     row = needs.stall_rows([{"rule": "new-rule", "subject": "PR #5", "age_minutes": 3}], project="dev-org")
     assert row == [("dev-org", "PR #5", "stalled: new-rule", 3)]
     assert needs.page_url("issue #1703", "o/r") == "https://github.com/o/r/issues/1703"

@@ -9,56 +9,40 @@ is named too (issue #2723), and so is one left in conflict with main (issue
 pass, over the snapshots the pass already holds, never changes a PR, and
 writes ``flow.stalled`` once when a rule stays broken past its limit and
 ``flow.unstalled`` when it holds again. The open stalls are kept in a small
-JSON memory that ``dev-org needs`` reads.
+JSON memory, in ``memory.py``, that ``dev-org needs`` reads (issue #4259).
 """
 
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import ci_hold, green_draft, merge_pass, red_pr_sweep
+from dev_org.core import ci_hold, green_draft, merge_pass, red_pr_sweep, stall_memory
 from dev_org.core.branches import is_own_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import relief as stall_relief
-from dev_org.state import forms
+from dev_org.core.stall_memory import (
+    CHECKS_UNFINISHED,
+    CONFLICT_LEFT,
+    CONFLICT_LEFT_LIMIT,
+    GREEN_BEHIND_BLOCKER,
+    GREEN_NOT_ARMED,
+    LANE_ON_CLOSED,
+    RED_NOT_HANDED_BACK,
+    RED_READY_PR,
+    RED_READY_PR_LIMIT,
+    SKIPPED_AGAIN,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
 _LOG = logging.getLogger(__name__)
-
-GREEN_NOT_ARMED = "green-not-armed"
-RED_NOT_HANDED_BACK = "red-not-handed-back"
-SKIPPED_AGAIN = "skipped-again"
-LANE_ON_CLOSED = "lane-on-closed-issue"
-#: A green, mergeable PR waits behind one that cannot merge (issue #1621):
-#: on 18 Dec PR #1597 waited behind PR #1187, which conflicted with main.
-GREEN_BEHIND_BLOCKER = "green-behind-blocker"
-#: A ready PR whose required check failed stays open (issue #1629): on 18 Dec
-#: PR #1573 sat red for three hours and nothing named the failing check.
-RED_READY_PR = "red-ready-pr"
-
-#: How long a ready PR may keep a failed required check before it is a stall.
-RED_READY_PR_LIMIT = timedelta(minutes=30)
-
-#: A ready PR whose required checks never finish is neither green nor red
-#: (issue #2723): a run hangs, or never starts, and no other rule names it.
-CHECKS_UNFINISHED = "checks-unfinished"
-
-#: A ready PR stays in conflict with main (issue #2763): the rule above for a
-#: green PR behind a blocker names only the one waiting, never the conflict itself.
-CONFLICT_LEFT = "conflict-left"
-#: How long a PR may stay in conflict before it is a stall. The merge pass sends
-#: it back to its engine up to three times, half an hour apart, then closes it;
-#: an hour named PR #3255 while that was still under way (issue #3271).
-CONFLICT_LEFT_LIMIT = timedelta(minutes=120)
 
 #: How long each time rule may stay broken before it is a stall.
 LIMITS = {
@@ -76,16 +60,6 @@ LIMITS = {
 
 #: How many passes in a row one issue may be skipped for the same reason.
 SKIP_LIMIT = 10
-
-#: Where the open and pending stalls are remembered between passes; None
-#: means the config folder, read when used so a test's folder applies.
-STATE_PATH: Path | None = None
-
-
-def _path(given: Path | None) -> Path:
-    """The memory's file: the one given, the override, or the config folder's."""
-    return given or STATE_PATH or forms.config_dir() / "stall-watch.json"
-
 
 _GREEN = {"SUCCESS", "PASSED", "GREEN", "CLEAN"}
 _RED = {"FAILURE", "FAILED", "RED", "ERROR"}
@@ -592,21 +566,22 @@ def tend(
     state_path: Path | None = None,
 ) -> list[dict[str, object]]:
     """Record each stall once and each recovery once; answer the open stalls."""
-    path = _path(state_path)
-    memory = _load(path)
+    path = stall_memory.path(state_path)
+    memory = stall_memory.load(path)
     for item in [b for b in broken if not b.unread]:
         _close_on_new_head(item, memory, record)
         age = _newly_stalled(item, memory, now)
         if age is not None:
             record("flow.stalled", _stall_payload(item, age, reason, now))
     _release(memory, {_key(item) for item in broken}, record)
-    _save(path, memory)
+    stall_memory.save(path, memory)
     return [e for e in memory.values() if e.get("stalled")]
 
 
 def _unread_lanes() -> list[Broken]:
     """Each remembered attempt on a closed issue, kept as it is while the attempts cannot be read."""
-    entries = [e for e in _load(_path(None)).values() if e.get("rule") == LANE_ON_CLOSED]
+    remembered = stall_memory.load(stall_memory.path(None))
+    entries = [e for e in remembered.values() if e.get("rule") == LANE_ON_CLOSED]
     return [Broken(LANE_ON_CLOSED, str(e.get("subject")), unread=True) for e in entries]
 
 
@@ -692,8 +667,8 @@ def relieved(
     state_path: Path | None = None,
 ) -> list[dict[str, object]]:
     """The pass's order with each stalled blocker passed over; ``flow.relieved`` once per blocker."""
-    path = _path(state_path)
-    memory = _load(path)
+    path = stall_memory.path(state_path)
+    memory = stall_memory.load(path)
     blocking = [b.blocker for b in _blocked_behind(snapshots)]
     shaped, behind = stall_relief.relieve(snapshots, list(memory.values()), blocking)
     fresh = False
@@ -705,43 +680,9 @@ def relieved(
             entry["relieved"] = fresh = True
         record("flow.relieved", {"rule": stall_relief.RULE, "blocker": blocker, "passed_over": greens})
     if fresh:
-        _save(path, memory)
+        stall_memory.save(path, memory)
     return shaped
 
 
 def _no_record(_event: str, _payload: dict[str, object]) -> None:
     """Drop an event when the merge service was given no sink."""
-
-
-def open_stalls(now: datetime, state_path: Path | None = None) -> list[dict[str, object]]:
-    """The open stalls for ``dev-org needs``: rule, subject and age in minutes."""
-    stalls: list[dict[str, object]] = []
-    for entry in _load(_path(state_path)).values():
-        if entry.get("stalled"):
-            since = datetime.fromisoformat(str(entry["since"]))
-            minutes = int((now - since).total_seconds() // 60)
-            stalls.append({"rule": entry["rule"], "subject": entry["subject"], "age_minutes": minutes})
-    return stalls
-
-
-def seen_red(state_path: Path | None = None) -> list[dict[str, object]]:
-    """Each red PR not handed back that the watch remembers, before its limit too (issue #3078)."""
-    return [e for e in _load(_path(state_path)).values() if e.get("rule") == RED_NOT_HANDED_BACK]
-
-
-def _load(path: Path) -> dict[str, dict[str, object]]:
-    """The memory; missing or unreadable starts empty."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        return {}
-    return {str(k): dict(v) for k, v in data.items() if isinstance(v, dict)} if isinstance(data, dict) else {}
-
-
-def _save(path: Path, memory: Mapping[str, object]) -> None:
-    """Write the memory; a failure is logged, never raised."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(memory, sort_keys=True), encoding="utf-8")
-    except OSError as error:
-        _LOG.warning("stall watch state not saved: %s", error)
