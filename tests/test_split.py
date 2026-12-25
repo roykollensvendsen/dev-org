@@ -781,7 +781,7 @@ def test_the_split_note_states_each_counted_ending_as_it_was(tmp_path):
     """Issue #2273 AC2: the note repeats each reason and claims no draft it did not see."""
     trace = _ended(
         tmp_path,
-        {"reason": "the engine stopped with criterion 2 open", "draft": True},
+        {"reason": "the engine stopped with criterion 2 open", "draft": True, "partial": True},
         {"reason": "the pull request body fails the pr-body check"},
         {"reason": "it ran out of time at 40 minutes", "partial": True},
     )

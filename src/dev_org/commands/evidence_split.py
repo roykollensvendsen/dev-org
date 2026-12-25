@@ -61,7 +61,9 @@ def delivery_ending_evidence(
 
     Reads every ``delivery.ended`` record (the one event every way a delivery
     can end reaches) and, newest last, builds one ending per issue. An ending
-    is unfinished when the delivery left the work in a draft or a partial;
+    is unfinished when the delivery recorded ``partial``; a draft that only
+    failed a check is a failed check, minus the tests main was red on then
+    (``main.red`` until ``main.green``, issue #4443);
     the record may also name the criteria still unmet (``unmet``) and those
     only the owner can reach (``owner_run``). It is finished when it opened a
     ready pull request. A failure before any pull request says nothing about
@@ -70,30 +72,69 @@ def delivery_ending_evidence(
     """
     records = follow_trace.read_trace_records(trace or settings.CONFIG_DIR / "follow.jsonl")
     endings: dict[str, list[split_evidence.AttemptEnding]] = {}
+    on_main: tuple[str, ...] = ()
     for record in records:
+        on_main = _main_red_after(record, on_main)
         external_id = str(record.get("external_id") or "").removeprefix("GH-")
         if record.get("event_type") != "delivery.ended" or not external_id.isdigit():
             continue
         payload = record.get("payload")
-        ending = _ending_of(payload if isinstance(payload, dict) else {})
+        ending = _ending_of(payload if isinstance(payload, dict) else {}, on_main)
         if ending is not None:
             endings.setdefault(external_id, []).append(ending)
     return endings
 
 
-def _ending_of(facts: Mapping[str, object]) -> split_evidence.AttemptEnding | None:
-    """One ``delivery.ended`` payload as an ending, or ``None`` when it says nothing about size."""
+def _main_red_after(record: Mapping[str, object], on_main: tuple[str, ...]) -> tuple[str, ...]:
+    """The tests main is red on after this record: set by ``main.red``, cleared by ``main.green``."""
+    kind = record.get("event_type")
+    if kind == "main.green":
+        return ()
+    payload = record.get("payload")
+    if kind != "main.red" or not isinstance(payload, dict):
+        return on_main
+    return _strs(payload.get("failing_tests"))
+
+
+def _ending_of(
+    facts: Mapping[str, object], on_main: Sequence[str] = ()
+) -> split_evidence.AttemptEnding | None:
+    """One ``delivery.ended`` payload as an ending, or ``None`` when it says nothing about size.
+
+    Only a delivery that recorded ``partial`` left its work unfinished; a draft
+    that finished but failed a check is a failed check (issue #4443), and one
+    that failed only tests main was red on at the time is finished.
+    """
     reason = str(facts.get("reason") or "")
-    unfinished = bool(facts.get("draft")) or bool(facts.get("partial"))
-    on_step = not unfinished and split_evidence.names_dev_org_step(reason)
-    if not (unfinished or on_step or facts.get("pr_opened")):
+    partial = bool(facts.get("partial"))
+    on_step = not partial and split_evidence.names_dev_org_step(reason)
+    if not (partial or on_step or facts.get("pr_opened")):
         return None
+    failing = _strs(facts.get("failing_tests"))
+    own = split_evidence.own_failures(failing, on_main)
+    failed_check = not (partial or on_step) and _held_draft(facts, failing, own)
     return split_evidence.AttemptEnding(
-        finished=not (unfinished or on_step),
+        finished=not (partial or on_step or failed_check),
         unmet=_ints(facts.get("unmet")),
         owner_run=_ints(facts.get("owner_run")),
         reason=reason,
+        failed_check=failed_check,
+        failing_tests=own,
     )
+
+
+def _held_draft(facts: Mapping[str, object], failing: Sequence[str], own: Sequence[str]) -> bool:
+    """Whether a finished draft is held against the issue: not when only main's tests failed."""
+    if not facts.get("draft"):
+        return False
+    return not failing or bool(own)
+
+
+def _strs(value: object) -> tuple[str, ...]:
+    """A JSON list of strings; anything else reads as empty."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str))
 
 
 def time_split_issues(

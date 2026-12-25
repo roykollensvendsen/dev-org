@@ -342,7 +342,7 @@ def test_the_trace_counts_drafts_as_unfinished_and_skips_early_failures(tmp_path
         "\n".join(
             [
                 ended("5", pr_opened=True, draft=False),
-                ended("7", pr_opened=True, draft=True),
+                ended("7", pr_opened=True, draft=True, partial=True),
                 ended("7", pr_opened=False, draft=False),
                 ended("7", pr_opened=True, draft=False, partial=True),
             ]
