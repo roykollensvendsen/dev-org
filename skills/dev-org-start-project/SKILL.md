@@ -18,7 +18,13 @@ money, privacy or scope alone. The reasons are in `docs/design/project-start.md`
    belongs to, so a new session asks the next unanswered question and never one
    already answered. Say in two sentences where things stand, then ask that
    next question. If no start is saved, begin one and add the topic list below
-   to its outline.
+   to its outline. From the dev-org checkout:
+
+   ```sh
+   uv run python -c 'from dev_org.state import project_start as p; print(p.next_question("shed"))'
+   uv run python -c 'from dev_org.state import project_start as p; p.new_start("shed", [("understand", "What was the last time this really happened?")])'
+   uv run python -c 'from dev_org.state import project_start as p; p.save_answer("shed", "What was the last time this really happened?", "A tiller went missing")'
+   ```
 2. Say what size you think this is: an evening, some weeks, or more. For an
    evening's work do steps 1, 2 and 6 only, and keep the text to half a page.
 3. Save every answer before you ask the next question. Mark it `said`,
