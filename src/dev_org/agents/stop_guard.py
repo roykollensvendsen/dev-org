@@ -35,6 +35,8 @@ criterion ended unfinished at 477 of 1320 seconds (issue #4066).
 A proven stop whose report prose the pull request body check would refuse is
 sent on while less than half the time is used, since an attempt stopped at 517
 of 1320 seconds and its pull request opened as a draft (issue #4117).
+A stop with no commit after such a prose rewrite is still sent on, since two
+attempts rewrote their prose and ended with no commit (issue #4170).
 """
 
 from __future__ import annotations
@@ -196,6 +198,7 @@ class StopGuard:
         self.blocked_at: str | None = None  # the head at the last blocked stop
         self.repeats = 0  # blocked stops in a row at that same head
         self.told_uncommitted = False  # the last blocked stop was for a missing commit
+        self.told_prose = False  # a stop was sent on to rewrite the report's prose (issue #4170)
 
     @classmethod
     def for_delivery(
@@ -271,6 +274,7 @@ class StopGuard:
         if loose:
             return _loose_reason(loose, left)
         prose = prose_faults(self.workspace)
+        self.told_prose = self.told_prose or bool(prose)
         return _prose_reason(prose, left) if prose else None
 
     def _uncommitted_reason(self, head: str, left: float) -> str | None:
@@ -282,10 +286,14 @@ class StopGuard:
         stopped again at 121 to 164 seconds saying the branch already held the
         change (issue #3546). So while early, such a stop is sent on again,
         up to ``EARLY_REPEATS`` times, asking for a commit that pins the change.
-        A stop sent on by another rule first is still sent on here only once.
+        A stop sent on by another rule first may end here, unless that rule only
+        asked for the report's prose to be rewritten: two attempts rewrote it,
+        made no commit, and ended unfinished at 157 and 510 of 1320 seconds
+        (issue #4170).
         """
         again = self.blocked_at is not None
-        if (again and not self.told_uncommitted) or head != self.start_head or not self._early(left):
+        gave_way = again and not self.told_uncommitted and not self.told_prose
+        if gave_way or head != self.start_head or not self._early(left):
             return None
         return _uncommitted_message(left, again=again)
 
