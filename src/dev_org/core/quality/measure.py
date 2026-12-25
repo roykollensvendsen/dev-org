@@ -36,7 +36,7 @@ from dev_org.core.runner import _git as runner_git
 from dev_org.state import forms
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
     from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
@@ -325,8 +325,13 @@ def measure(
     *,
     adapter: LanguageAdapter,
     profile: Profile = CLEAN,
+    changes: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
-    """Measure the tree at ``root`` with ``adapter``; ``coverage`` is coverage.py's ``files`` map."""
+    """Measure the tree at ``root`` with ``adapter``; ``coverage`` is coverage.py's ``files`` map.
+
+    ``changes`` is each module's commits on main in the counted days; the coupling
+    grade counts a zone-of-pain module only when it changes (issue #3652).
+    """
     tallies: dict[str, _Tally] = {}
     read: dict[str, list[FileFacts]] = defaultdict(list)
     for path in adapter.files(root):
@@ -344,19 +349,20 @@ def measure(
                 target = target_module(name, known, profile)
                 if target and target != mod:
                     graph.edges[(mod, target)] += 1
-    doc = _document(tallies, graph, _place(known, graph.adjacency(), profile), profile, read)
+    doc = _document(tallies, graph, profile, read, changes)
     return {**doc, "adapter": adapter.name, "profile": {"name": profile.name, "version": profile.version}}
 
 
 def _document(
     tallies: dict[str, _Tally],
     graph: _Graph,
-    place: _Placement,
     profile: Profile,
     read: dict[str, list[FileFacts]],
+    changes: Mapping[str, int] | None,
 ) -> dict[str, Any]:
     adjacency = graph.adjacency()
-    held = _stability(tallies, graph, read)
+    place = _place(set(tallies), adjacency, profile)
+    held = _stability(tallies, graph, read, changes)
     module_cycles = cycles(adjacency)
     in_cycle = {m for c in module_cycles for m in c}
     upward = graph.upward(place.rank())
@@ -452,11 +458,15 @@ def _layer_imports(graph: _Graph, place: _Placement) -> dict[str, list[dict[str,
 
 
 def _stability(
-    tallies: dict[str, _Tally], graph: _Graph, read: dict[str, list[FileFacts]]
+    tallies: dict[str, _Tally],
+    graph: _Graph,
+    read: dict[str, list[FileFacts]],
+    changes: Mapping[str, int] | None,
 ) -> dict[str, stability.Stability]:
     """Each module's stability, abstractness and SDP breaks (issue #2085)."""
     blind = {n for n, t in tallies.items() if "imports" in t.unmeasured}
-    return stability.measure({n: read.get(n, []) for n in tallies}, graph.adjacency(), graph.edges, blind)
+    files = {n: read.get(n, []) for n in tallies}
+    return stability.measure(files, graph.adjacency(), graph.edges, blind, changes)
 
 
 @dataclass
@@ -492,6 +502,7 @@ def _layer_links(names: list[str], links: _Links) -> dict[str, Any]:
     ups = sum(links.upward[n] for n in names)
     cyc = sum(n in links.in_cycle for n in names)
     pain = sum(links.held[n].in_pain for n in names)
+    painful = sum(links.held[n].painful for n in names)
     sdp = sum(links.held[n].sdp_clear for n in names)
     deps = sum(links.held[n].dependencies for n in names)
     return {
@@ -500,7 +511,7 @@ def _layer_links(names: list[str], links: _Links) -> dict[str, Any]:
         "in_pain": pain,
         "sdp_clear": sdp,
         "noqa": _total(links.held[n].noqa for n in names),
-        "_coupling": ups + cyc + pain + stability.sdp_points(sdp, deps),
+        "_coupling": ups + cyc + painful + stability.sdp_points(sdp, deps),
     }
 
 
@@ -519,8 +530,9 @@ def _system(
     extra["sdp_breaks"] = sum(s.sdp_violations or 0 for s in held.values())
     extra["noqa"] = _total(s.noqa for s in held.values())
     deps = sum(s.dependencies for s in held.values())
+    painful = sum(s.painful for s in held.values())
     coupling = (
-        None if "imports" in tally.unmeasured else ups + cyc + len(pain) + stability.sdp_points(sdp, deps)
+        None if "imports" in tally.unmeasured else ups + cyc + painful + stability.sdp_points(sdp, deps)
     )
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
 
