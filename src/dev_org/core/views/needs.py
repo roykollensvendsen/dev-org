@@ -487,6 +487,8 @@ IDLE_RELIEVED = "flow.relieved"
 IDLE_LESSONS = frozenset({"flow.lesson_filed", "flow.lesson_commented"})
 
 #: Words in a skip reason that say the item waits on the owner's own decision (issue #3826).
+#: The ``flow.idle`` field where the flow watch names why only the owner can lift the blocker (issue #3990).
+OWNER_BLOCKER = "owner_blocker"
 OWNER_WORDS = ("human decision", "needs:human", "protected", "proposed decision", "decision record")
 
 
@@ -535,7 +537,8 @@ def _opened_spell(record: Mapping[str, object], spell: dict[str, object] | None)
     return {
         "blocker": blocker,
         "count": count,
-        "owner": _waits_on_owner(group),
+        # The flow watch names an owner-only blocker itself (issue #3990); older records by their words.
+        "owner": bool(payload.get(OWNER_BLOCKER)) or _waits_on_owner(group),
         "since": _spell_start(record),
     }
 

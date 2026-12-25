@@ -91,6 +91,8 @@ def waits_on_owner(spell: Mapping[str, object], owner_items: Iterable[str] = ())
     top = _top(spell)
     if top is None:
         return False
+    if _payload(spell).get("owner_blocker"):
+        return True
     item = str(top["item"])
     if _number(item) in {_number(held) for held in owner_items}:
         return True
