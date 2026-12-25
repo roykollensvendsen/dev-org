@@ -29,6 +29,7 @@ ARGUMENTS = {
     "log": None,
     "keep_board": None,
     "held_issues": None,
+    "inbox": None,
     "check_checkout": None,
     "max_concurrent": 2,
     "places": None,
