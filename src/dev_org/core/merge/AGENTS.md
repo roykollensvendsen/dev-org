@@ -29,12 +29,12 @@ this folder (slice M1, issue #1637).
 - `partial_release.py`: `PartialRelease`, the service's step that releases a
   stale partial draft (a draft dev-org opened but did not finish): it tags the
   work, closes the draft and lets the issue be picked again (issue #2079).
-- `conflict_give_up.py`: counting how often the merge pass sends a pull
-  request back for the same conflict, and closing it after `RETURN_LIMIT`.
+- `conflict_give_up.py`: closing a pull request sent back `RETURN_LIMIT` times for one conflict.
 - `conflict_release.py`: releasing a conflicted pull request that holds files
   a ready issue needs.
 - `conflict_resolve.py`: handing a pull request the merge pass cannot update
   on to the conflict step, or back to its engine with the hunks.
+- `likeness_hold.py`: naming a long likeness-check wait once in the needs view (issue #3798).
 - `superseded.py`: closing an open pull request whose issue another merged
   pull request already delivered, with a comment naming it, its branch kept
   (issue #3261).

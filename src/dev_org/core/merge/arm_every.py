@@ -29,6 +29,8 @@ from dev_org.core.merge.conflict_give_up import (
 )
 from dev_org.core.merge.conflict_release import release_if_blocking
 from dev_org.core.merge.conflict_resolve import ENGINE_HAS_IT, ENGINE_STEP, NO_STEP, ask_owner, hand_on_any
+from dev_org.core.merge.likeness_hold import forget_ended, note_wait
+from dev_org.core.merge.model import HELD_FOR_LIKENESS
 from dev_org.core.merge.review_ask import ask_for_review
 from dev_org.core.rebase_wait import waits_for_rebase
 
@@ -54,6 +56,7 @@ class _Walk:
     passed_over: list[str] = field(default_factory=list)
     refused: dict[str, str] = field(default_factory=dict)
     armed: list[tuple[PullRequest, MergeDecision]] = field(default_factory=list)
+    likeness: list[str] = field(default_factory=list)
 
     def gated_out(self, pr: PullRequest, decision: MergeDecision) -> None:
         """Name a PR the gates refused; every PR looked at is named, not only a skipped one (issue #1604)."""
@@ -113,6 +116,7 @@ class ArmEvery:
             shadow = self._take(pr, decision, walk)
             if shadow is not None:
                 return shadow
+        forget_ended(self.state.likeness_since, walk.likeness, self._record)
         if not walk.armed:
             return self._none_armed(decisions, (waiting, stuck), walk.passed_over, walk.refused)
         return self._armed_answer(walk)
@@ -127,9 +131,7 @@ class ArmEvery:
         if pr.number in walk.stuck:
             return None
         if not decision.ok:
-            walk.gated_out(pr, decision)
-            if decision.needs_review:
-                self._ask_review(pr, decision)
+            self._gated(pr, decision, walk)
             return None
         status = self._merge_status(pr)
         if status is not None and status.stuck:
@@ -141,6 +143,26 @@ class ArmEvery:
             self._arm_one(pr, decision)
             walk.armed.append((pr, decision))
         return None
+
+    def _gated(self, pr: PullRequest, decision: MergeDecision, walk: _Walk) -> None:
+        """Name a PR the gates refused, and tend the holds that still need a step."""
+        walk.gated_out(pr, decision)
+        if decision.needs_review:
+            self._ask_review(pr, decision)
+        if decision.reason == HELD_FOR_LIKENESS:
+            self._held_for_likeness(pr, walk)
+
+    def _held_for_likeness(self, pr: PullRequest, walk: _Walk) -> None:
+        """Count the likeness wait, and hand back a conflict the hold must not hide (issue #3798).
+
+        PR #3771 waited for the likeness check and was in conflict; the pass
+        skipped it, so nothing handed the conflict back. The hold still stops the merge.
+        """
+        note_wait(self.state.likeness_since, pr, self._now(), self._record)
+        walk.likeness.append(pr.number)
+        status = self._merge_status(pr)
+        if status is not None and "conflict" in status.stuck:
+            walk.passed_over += self._stuck(pr, status.stuck, walk.main_sha, walk.refused)
 
     def _ask_review(self, pr: PullRequest, decision: MergeDecision) -> None:
         """Tell the owner that ``pr`` waits for a review, unless it could not merge anyway (issue #2679)."""

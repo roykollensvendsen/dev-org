@@ -146,6 +146,7 @@ class PullRequest:
     labels: frozenset[str] = frozenset()
     needs_human: bool = False
     likeness_wait: bool = False  # held only until a person compares the view with the demo
+    likeness_file: str = ""  # the view file that makes it wait for the likeness check (issue #3798)
     held_by_rule: bool = False  # the pass itself holds it (CI change, view check), whatever its labels say
     risk: str = "low"
     risk_rule: str = ""  # the rule that set the risk class, in words
@@ -369,6 +370,8 @@ class MergeState:
     conflict_returns: dict[str, str] = field(default_factory=dict)
     #: Which PRs the owner was asked to review, as ``<head>:<mark>`` (issue #2679).
     review_asked: dict[str, str] = field(default_factory=dict)
+    #: Since when each PR waits for the likeness check, as ``<since>|<file>|<named>`` (issue #3798).
+    likeness_since: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Keep the shadow budget sane."""
@@ -394,6 +397,7 @@ class MergeState:
             "clean_since": self.clean_since,
             "conflict_returns": self.conflict_returns,
             "review_asked": self.review_asked,
+            "likeness_since": self.likeness_since,
         }
 
     @classmethod
@@ -412,6 +416,7 @@ class MergeState:
             clean_since=_string_map(data.get("clean_since")),
             conflict_returns=_string_map(data.get("conflict_returns")),
             review_asked=_string_map(data.get("review_asked")),
+            likeness_since=_string_map(data.get("likeness_since")),
         )
 
 
@@ -595,6 +600,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         labels=frozenset(labels),
         needs_human=fields.flag(data, "needs_human", "is_held"),
         likeness_wait=fields.flag(data, "likeness_wait"),
+        likeness_file=fields.text(data, "likeness_file"),
         held_by_rule=fields.flag(data, "needs_human"),
         risk=fields.text(data, "risk", "risk_class", default="low"),
         risk_rule=fields.text(data, "risk_rule"),
