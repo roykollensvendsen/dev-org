@@ -33,6 +33,8 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
 - `same_test_hold.py`: holds an issue whose last three attempts or red CI runs failed one test (issues #3794, #4030).
 - `rule_check.py`: counts, per watched rule, the situations it met and the times it acted over a day (issue #4446).
+- `losses.py`: adds up the last 14 days' stops by cause, with hours, change and examples (issue #4500).
+- `losses_daily.py`: records that sum once a day as `flow.losses`.
 - `silent_rule.py`: one lesson a day for a rule that met its situations and never acted (issue #4446).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `owner_blocker.py`: says when an idle spell's top blocker waits on the owner alone (issue #3990).
@@ -46,8 +48,7 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 
 1. `FlowWatch` in `rate.py` writes one `flow.rate_dropped` after two low passes in a row.
 2. `commands/flow_lessons.py`, outside this folder, hands it to `FlowResponse` in `response.py`.
-3. `response.py` runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation.
-4. When the rate is clearly back, `rate.py` writes one `flow.rate_recovered`; the view modules stand outside that order.
+3. `response.py` runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation; once the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
 
 ## What it may use
 
@@ -55,5 +56,4 @@ Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the call
 
 ## Skills it loads
 
-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
