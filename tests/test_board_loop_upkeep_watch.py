@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import threading
 import time
 
@@ -85,3 +86,51 @@ def test_a_stop_asked_while_upkeep_runs_is_honoured_within_two_look_intervals():
         runner.join(timeout=5.0)
     assert took < 2 * _POLL_S + 0.5
     assert "loop.stopping" in [kind for kind, _ in events]
+
+
+class _FakeClock:
+    """A clock that moves only when a slow upkeep step says it took two minutes."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def slow_step(self) -> bool:
+        self.now += 120.0
+        return False
+
+
+def _merges_during_slow_upkeep(rounds: int) -> tuple[list[float], list]:
+    clock = _FakeClock()
+    events: list = []
+    merged_at: list[float] = []
+    loop = BoardLoop(
+        fetch=list,
+        deliver=lambda _chosen: None,
+        on_event=lambda kind, payload: events.append((kind, payload)),
+        merge_pass=lambda: merged_at.append(clock.now),
+        blockage_check=clock.slow_step,
+        propose_splits=clock.slow_step,
+        escalate=clock.slow_step,
+        clock=clock,
+        max_concurrent=1,
+    )
+    loop.upkeep_poll_s = _POLL_S
+    loop.run(max_cycles=rounds, sleep=lambda _s: None, interval_s=0)
+    return merged_at, events
+
+
+def test_no_gap_between_merge_passes_passes_five_minutes_while_upkeep_steps_are_slow():
+    merged_at, _events = _merges_during_slow_upkeep(rounds=3)
+    gaps = [later - earlier for earlier, later in itertools.pairwise(merged_at)]
+    assert len(merged_at) > 3  # the rounds' own passes and at least one between steps
+    assert max(gaps) <= 300.0
+
+
+def test_a_pass_between_upkeep_steps_is_journalled_as_a_merge():
+    merged_at, events = _merges_during_slow_upkeep(rounds=1)
+    merges = [kind for kind, _ in events if kind == "loop.merge"]
+    assert len(merged_at) == 2  # the round's own pass, and one after the slow escalation
+    assert len(merges) == len(merged_at)
