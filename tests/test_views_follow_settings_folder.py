@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org import service, settings
-from dev_org.commands import health
+from dev_org.commands import health, tmux
 
 if TYPE_CHECKING:
     import pathlib
@@ -52,3 +52,22 @@ def test_health_reads_the_trace_and_notice_in_the_settings_folder(
     out = capsys.readouterr().out
     assert "#13 t-GH-13" in out
     assert "BLOCKED:" in out
+
+
+def test_tmux_lists_the_deliveries_in_the_settings_folder_trace(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path
+) -> None:
+    read, other = tmp_path / "read", tmp_path / "other"
+    read.mkdir()
+    other.mkdir()
+    monkeypatch.setattr(settings, "CONFIG_DIR", read)
+    monkeypatch.setattr(service, "CONFIG_DIR", other)
+    record = {
+        "task_id": "t-GH-13",
+        "attempt_id": "a-13",
+        "event_type": "task.progress",
+        "occurred_at": datetime.now(UTC).isoformat(),
+    }
+    (read / "follow.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+    assert tmux.tmux(argparse.Namespace(apply=False)) == 0
+    assert "devorg-t-GH-13" in capsys.readouterr().out
