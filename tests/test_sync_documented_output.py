@@ -4,6 +4,9 @@ A delivery that added a use to a ``module.toml`` went red in CI until the note
 was edited by hand (PR #2126). These tests change a module's uses in a
 throwaway copy and show the documented comparison failing before the rewrite
 and passing after it.
+
+Since issue #4315 only main's upkeep runs the rewrite: a delivery that adds
+a use passes its checks with the note left as main has it.
 """
 
 import argparse
@@ -11,15 +14,16 @@ import pathlib
 import shutil
 import subprocess
 import sys
-
-import pytest
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 
 import sync_documented_output as sync_script
 
-from dev_org.cli_shell import CliError
 from dev_org.commands import check
+
+if TYPE_CHECKING:
+    import pytest
 
 ROOT = pathlib.Path(__file__).parent.parent
 PAGE = ROOT / "docs" / "design" / "module-map.md"
@@ -77,8 +81,9 @@ def test_the_rewrite_leaves_the_rest_of_the_page_alone(tmp_path: pathlib.Path) -
     _add_use(source, "dev_org.core.ready_pr_guard")
     sync_script.sync(page, source)
     after = page.read_text()
-    head = before.split(sync_script.COMMAND)[0]
-    tail = before.split(sync_script.COMMAND)[1].split("```", 1)[1]
+    line = f"\n{sync_script.COMMAND}\n"
+    head = before.split(line)[0]
+    tail = before.split(line)[1].split("```", 1)[1]
     assert after.startswith(head)
     assert after.endswith(tail)
 
@@ -104,24 +109,23 @@ def test_the_stale_check_names_the_rewrite_command(tmp_path: pathlib.Path) -> No
     assert sync_script.REWRITE in run.stdout
 
 
-def test_the_real_page_is_current() -> None:
-    assert sync_script.sync(check=True), f"run `{sync_script.REWRITE}`"
+def test_the_real_modules_are_read_but_the_page_is_left_to_main() -> None:
+    """A delivery's checks read every ``module.toml``, but never refuse a stale printed list (issue #4315)."""
+    assert sync_script.real_output(SOURCE)[0].startswith("MODULES ")
+    assert not [gate for gate in check.GENERATOR_GATES if "sync_documented_output" in gate]
 
 
-def test_dev_org_check_fails_on_a_stale_page_and_names_the_rewrite(
+def test_dev_org_check_passes_a_stale_page(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ran: list[str] = []
 
     def fake_run(gate: str, **_: object) -> subprocess.CompletedProcess[str]:
         ran.append(gate)
-        stale = gate == check.MODULE_MAP_GATE
-        said = f"out of date: run `{sync_script.REWRITE}`\n" if stale else ""
-        return subprocess.CompletedProcess(gate, int(stale), said, "")
+        return subprocess.CompletedProcess(gate, 0, "", "")
 
     monkeypatch.setattr(check.board_wiring, "install_hooks", lambda: None)
     monkeypatch.setattr(check.subprocess, "run", fake_run)
-    with pytest.raises(CliError):
-        check.check(argparse.Namespace())
-    assert check.MODULE_MAP_GATE in ran
-    assert sync_script.REWRITE in capsys.readouterr().out
+    assert check.check(argparse.Namespace()) == 0
+    assert not [gate for gate in ran if sync_script.REWRITE in gate]
+    assert "All checks passed!" in capsys.readouterr().out

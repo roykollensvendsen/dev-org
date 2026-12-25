@@ -361,6 +361,29 @@ What became of the issues that existed when the map was drawn:
 each use as an edge; add `--json` for the same graph as one document:
 
 ```console
+$ dev-org modules --help
+usage: dev-org modules [-h] [--json]
+
+The module graph: each module, the contracts it provides, and each use labelled with its contract.
+
+``--json`` prints the same graph as one ``dev-org.modules.v1`` document.
+Run in a Rust project, it reads that crate's modules instead of dev-org's own.
+
+options:
+  -h, --help  show this help message and exit
+  --json      print the module graph as one JSON document
+
+Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
+4 not allowed, 5 not built yet.
+```
+
+The graph it prints is copied below. That
+copy is redrawn on main by the upkeep of the loop
+(`uv run python scripts/layer_diagram.py --upkeep`), never by a delivery, so
+it may lag main by one upkeep pull request (issue #4315):
+
+<!-- not run: redrawn on main by the upkeep, so a delivery never compares it (issue #4315) -->
+```text
 $ dev-org modules
 MODULES 36
 dev_org.agents
