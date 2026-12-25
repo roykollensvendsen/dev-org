@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, quality_reading
+from dev_org.core import folder_files
 
 if TYPE_CHECKING:
     import argparse
@@ -232,12 +233,27 @@ def modules_root(checkout: Path) -> Path:
     return quality_reading.rust_source(checkout) if quality_reading.is_rust(checkout) else source_root()
 
 
+def print_files(folder: Path) -> int:
+    """Print a folder's files, each with its first sentence, the way the brief lists them (issue #4317)."""
+    if not folder.is_dir():
+        cli_shell.result(f"no folder {folder}")
+        return 1
+    cli_shell.result(f"FILES {folder.as_posix().rstrip('/')}/")
+    for line in folder_files.file_lines(folder):
+        cli_shell.result(line)
+    return 0
+
+
 def modules(args: argparse.Namespace) -> int:
     """The module graph: each module, the contracts it provides, and each use labelled with its contract.
 
     ``--json`` prints the same graph as one ``dev-org.modules.v1`` document.
     Run in a Rust project, it reads that crate's modules instead of dev-org's own.
+    With a folder, it lists that folder's files instead, as a delivery's brief does.
     """
+    folder = getattr(args, "folder", None)
+    if folder:
+        return print_files(Path(folder))
     found = read_modules(modules_root(Path.cwd()))
     if getattr(args, "json", False):
         cli_shell.result(json.dumps(graph_document(found)))
@@ -259,6 +275,7 @@ __all__ = [
     "modules",
     "modules_root",
     "parse_use",
+    "print_files",
     "read_module",
     "read_modules",
     "unprovided",

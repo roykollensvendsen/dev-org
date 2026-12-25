@@ -404,6 +404,10 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
             "help": "the shell to print a completion script for (default bash)",
         },
     ),
+    "modules": (
+        "folder",
+        {"nargs": "?", "default": None, "help": "a folder whose files to list, each with its first sentence"},
+    ),
     "who": (
         "target",
         {"nargs": "?", "default": ".", "help": "a path, or an issue whose expected files to look up"},

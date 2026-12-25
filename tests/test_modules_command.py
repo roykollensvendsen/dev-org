@@ -10,6 +10,7 @@ import pytest
 
 from dev_org import cli
 from dev_org.commands import modules as module_map
+from dev_org.core import maintainers
 
 TUI_FILE = pathlib.Path(__file__).parent.parent / "src" / "dev_org" / "tui" / "module.toml"
 
@@ -68,6 +69,22 @@ def test_a_use_of_a_contract_is_an_edge_labelled_with_its_contract_and_version(
         {"from": "dev_org.tui", "to": "dev_org.agents", "contract": "engine", "version": 1}
     ]
     assert module_map.graph_lines(found)[-1] == "  -> dev_org.agents [engine@1]"
+
+
+def test_a_folder_lists_the_same_files_the_brief_gives(capsys: pytest.CaptureFixture[str]) -> None:
+    """``dev-org modules FOLDER`` prints the folder's files as the brief lists them (issue #4317)."""
+    root = maintainers.default_root()
+    folder = root / "src" / "dev_org" / "loop_wiring"
+    assert cli.main(["modules", str(folder)]) == 0
+    printed = capsys.readouterr().out.splitlines()
+
+    picked = maintainers.pick(["src/dev_org/loop_wiring/tmux.py"], root)
+    assert [lines for _folder, lines in picked.file_lists] == [tuple(printed[1:])]
+    assert "- `tmux.py`: The loop's tmux tick and window commands." in printed
+
+
+def test_a_folder_that_does_not_exist_is_refused(tmp_path: pathlib.Path) -> None:
+    assert cli.main(["modules", str(tmp_path / "missing")]) == 1
 
 
 def test_a_contract_use_without_its_version_is_refused() -> None:
