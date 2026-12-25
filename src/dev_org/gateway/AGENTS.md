@@ -33,14 +33,14 @@ contracts in `protocol.py` and never learns which service answers.
 - `clock.py`: the time; real unless `DEVORG_CLOCK` sets it.
 - `local.py`: a small board in local files, for work without a hosted board.
 - `redmine.py`: the Redmine adapter; its only client so far is held in memory.
-- `a2a.py`: outside agents; it records messages and opens no connection yet.
+- `outside_agents/a2a.py`: outside agents; it records messages and opens no connection yet.
 
 ## Files both kinds share
 
 - `protocol.py`: the contract, promised in `contracts/gateway.md`.
 - `service.py`: `GatewayService`, which asks the policy before it acts.
 - `migration.py`: moves issues between boards, with a preview first.
-- `__init__.py`, `board_read/__init__.py`, `scenario/__init__.py`: the folders' public names, if any.
+- `__init__.py`, `board_read/__init__.py`, `scenario/__init__.py`, `outside_agents/__init__.py`: the folders' public names, if any.
 
 ## Rules for a change
 

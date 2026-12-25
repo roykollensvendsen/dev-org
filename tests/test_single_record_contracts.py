@@ -16,12 +16,17 @@ import pytest
 from dev_org.core.activation import ActivationService
 from dev_org.core.scheduler import Scheduler
 from dev_org.core.session_registry import SessionRegistry
-from dev_org.gateway.a2a import A2AAdapter, AgentCard
+from dev_org.gateway.outside_agents.a2a import A2AAdapter, AgentCard
 from dev_org.identity import IdentityDeniedError
 from dev_org.state.models import ClientSession, Event, Task
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org"
-SERVICES = ("core/scheduler.py", "core/session_registry.py", "core/activation.py", "gateway/a2a.py")
+SERVICES = (
+    "core/scheduler.py",
+    "core/session_registry.py",
+    "core/activation.py",
+    "gateway/outside_agents/a2a.py",
+)
 
 
 class OnlyTasks:
@@ -117,7 +122,7 @@ def test_the_a2a_gateway_needs_only_the_event_contract():
     adapter.answer(answer_id=answer_id, task_id="t-1", text="verified")
 
     assert [event.event_type for event in message_log.events] == ["a2a.task_sent", "a2a.answer"]
-    assert "InMemoryStore" not in _names_used(SOURCE / "gateway" / "a2a.py")
+    assert "InMemoryStore" not in _names_used(SOURCE / "gateway" / "outside_agents" / "a2a.py")
 
 
 def _names_used(path: Path) -> set[str]:
