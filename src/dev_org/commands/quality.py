@@ -23,7 +23,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli_shell, quality_backfill, quality_reading
-from dev_org.commands import self_review_line
 from dev_org.core import quality_door as quality
 from dev_org.core.runner import _git as runner_git
 
@@ -265,7 +264,6 @@ def quality_command(args: argparse.Namespace) -> int:
         _record(doc)
     else:
         print_lines(doc)
-        cli_shell.result(self_review_line.current_line())
     return 0
 
 
