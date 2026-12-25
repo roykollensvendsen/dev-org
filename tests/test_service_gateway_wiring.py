@@ -145,3 +145,16 @@ def test_the_fallback_journal_and_clock_come_from_the_wiring() -> None:
     """The wiring builds the in-memory journal and the one clock the service uses."""
     assert isinstance(board_wiring.memory_journal(), board_wiring.OperationJournal)
     assert callable(board_wiring.entry_clock())
+
+
+def test_the_entry_service_asks_the_wiring_for_its_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Building the REST and MCP entry service reads the clock from the wiring, so a swap there reaches it."""
+    clocks: list[str] = []
+
+    def entry_clock() -> object:
+        clocks.append("asked")
+        return lambda: None
+
+    monkeypatch.setattr(board_wiring, "entry_clock", entry_clock)
+    service.EntryService(store=object(), policy=object(), source="rest")  # type: ignore[arg-type]
+    assert clocks == ["asked"]
