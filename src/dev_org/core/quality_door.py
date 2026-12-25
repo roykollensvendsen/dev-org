@@ -84,10 +84,18 @@ WHOLE_STORE = _history.WHOLE_STORE
 
 
 def measure(
-    root: Path, coverage: dict[str, Any] | None = None, *, adapter: LanguageAdapter, profile: Profile = CLEAN
+    root: Path,
+    coverage: dict[str, Any] | None = None,
+    *,
+    adapter: LanguageAdapter,
+    profile: Profile = CLEAN,
+    changes: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
-    """Measure the tree at ``root`` with ``adapter``; ``coverage`` is coverage.py's ``files`` map."""
-    return _measure.measure(root, coverage, adapter=adapter, profile=profile)
+    """Measure the tree at ``root`` with ``adapter``; ``coverage`` is coverage.py's ``files`` map.
+
+    ``changes`` is each module's commits on main in the counted days, for the coupling grade.
+    """
+    return _measure.measure(root, coverage, adapter=adapter, profile=profile, changes=changes)
 
 
 def module_of(rel: Path, profile: Profile = CLEAN) -> str:
