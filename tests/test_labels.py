@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from dev_org import cli
@@ -96,7 +97,7 @@ def test_the_loop_start_creates_the_missing_labels(monkeypatch):
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     made = cli._ensure_loop_labels("owner/repo")  # noqa: SLF001 - the loop start's own step
 
@@ -118,7 +119,7 @@ def test_the_loop_start_leaves_the_labels_alone_when_the_board_is_unreadable(mon
         return type("R", (), {"returncode": 1, "stdout": "", "stderr": "no board"})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     assert cli._ensure_loop_labels("owner/repo") == ()  # noqa: SLF001
     assert cli._ensure_loop_labels("local:/tmp/board") == ()  # noqa: SLF001

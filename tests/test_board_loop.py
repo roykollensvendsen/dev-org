@@ -765,7 +765,7 @@ def test_fetch_open_issues_reads_more_than_thirty(monkeypatch) -> None:
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     assert len(issues) == 1
@@ -809,7 +809,7 @@ def test_fetch_open_issues_never_reads_a_prose_blocked_by_line(monkeypatch) -> N
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     by_number = {issue.external_id: issue for issue in issues}
@@ -1951,7 +1951,7 @@ def test_fetch_open_issues_resolves_the_depends_section(monkeypatch) -> None:
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     by_number = {issue.external_id: issue for issue in issues}
@@ -1993,7 +1993,7 @@ def test_fetch_open_issues_makes_one_pr_list_call_for_the_whole_board(monkeypatc
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     by_number = {issue.external_id: issue for issue in issues}
@@ -2032,7 +2032,7 @@ def test_fetch_open_issues_survives_a_pr_list_failure(monkeypatch) -> None:
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     assert len(issues) == 1
@@ -2060,7 +2060,7 @@ def test_fetch_open_issues_flag_is_false_when_no_branch_has_a_pr(monkeypatch) ->
         return type("R", (), {"returncode": 0, "stdout": stdout, "stderr": ""})()
 
     monkeypatch.setattr(cli, "_gh", fake_gh)
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     issues = cli._fetch_open_issues("owner/repo")  # noqa: SLF001 - direct helper test
     assert all(not issue.has_open_pr for issue in issues)
