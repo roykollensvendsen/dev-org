@@ -120,7 +120,7 @@ def test_the_bottleneck_line_names_the_zone_of_pain_and_sdp_like_the_demo(tmp_pa
     words = table_rows.coupling_words(doc["system"])
     assert words == (
         "0 imports up the layers, 0 modules in cycles, "
-        "1 in the zone of pain, 0 leaning on a less stable module"
+        "1 in the zone of pain (graded only when painful), 0 leaning on a less stable module"
     )
     doc["system"]["grades"] = {"coupling": "C", "complexity": "A"}
     assert "1 in the zone of pain" in table_rows.bottleneck(doc)
