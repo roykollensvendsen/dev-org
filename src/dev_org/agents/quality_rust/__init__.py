@@ -3,9 +3,9 @@
 It reads each ``.rs`` file as text into the neutral facts of
 :mod:`dev_org.core.adapter_contracts.language`: the file's lines, every ``fn`` with its
 length, body length, complexity and arguments as
-:mod:`dev_org.agents.quality_rust_functions` reads them (issue #3154), every ``struct``, ``enum``
+:mod:`dev_org.agents.quality_rust.functions` reads them (issue #3154), every ``struct``, ``enum``
 and ``trait`` (a trait counted as abstract), and the imports that stay inside
-the crate as dotted module names, read by :mod:`dev_org.agents.quality_rust_imports`
+the crate as dotted module names, read by :mod:`dev_org.agents.quality_rust.imports`
 so an import under ``#[cfg(test)]`` is no coupling (issue #3257). Comments and
 string literals are blanked first, so a brace or a keyword inside them is not counted.
 """
@@ -15,8 +15,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_rust_functions import read_functions
-from dev_org.agents.quality_rust_imports import module_path, rust_imports
+from dev_org.agents.quality_rust.functions import read_functions
+from dev_org.agents.quality_rust.imports import module_path, rust_imports
 from dev_org.core.adapter_contracts.language import ClassFacts, FileFacts
 from dev_org.core.adapter_contracts.move import NO_MOVER, MoveResult
 
