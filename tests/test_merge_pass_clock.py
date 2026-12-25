@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core import merge_pass_clock
@@ -71,6 +73,33 @@ def test_a_failed_pass_is_still_timed() -> None:
     assert [kind for kind, _ in events] == ["loop.merge_failed", "merge.pass_timed"]
     assert events[1][1]["seconds"] == 3.0
     assert events[1][1]["open_prs"] is None
+
+
+def test_every_pass_on_the_timers_own_thread_is_timed_from_its_start() -> None:
+    events: list[tuple[str, dict[str, object]]] = []
+    passes = threading.Semaphore(0)
+
+    def step() -> str:
+        merge_pass_clock.note_open_prs(3)
+        merge_pass_clock.timed("arm", lambda: None)()
+        passes.release()
+        return "armed"
+
+    before = datetime.now(UTC)
+    timer = MergeTimer(step, lambda kind, payload: events.append((kind, payload)), every_s=0.0)
+    timer.start(poll_s=0.01)
+    assert passes.acquire(timeout=5)
+    assert passes.acquire(timeout=5)
+    timer.stop()
+
+    timed = [payload for kind, payload in events if kind == "merge.pass_timed"]
+    assert len(timed) >= 2
+    started = datetime.fromisoformat(str(timed[0]["started_at"]))
+    assert before <= started <= datetime.now(UTC)
+    assert timed[0]["open_prs"] == 3
+    steps = timed[0]["steps"]
+    assert isinstance(steps, dict)
+    assert set(steps) == {"arm"}
 
 
 def test_a_timed_step_outside_a_pass_just_runs() -> None:
