@@ -118,6 +118,14 @@ Title: {title}
 
 _ROW = re.compile(r"^\|\s*([^|]+?)\s*\|\s*(src/[^|\s]+/)\s*\|\s*([^|]*?)\s*\|")
 
+#: A cited requirement, limit, example or decision of a project-start specification: ``R3``, ``L1``.
+#: A full identifier such as ``LOG-R3`` is not one, so the letter must not follow an uppercase prefix.
+_CITED = re.compile(r"(?<![A-Z]-)\b([RELD])(\d+)\b")
+#: The start of one specification block: ``**R3.**``, ``**E2 (R3).**``, ``**L1.**``, ``**D5 (open).**``.
+_BLOCK_ID = re.compile(r"^\s*(?:> )?\*\*([RELD])(\d+)(?: \(([^)]*)\))?\.\*\*")
+#: The requirement an example names in its caption, as in ``**E2 (R3).**``.
+_REF_OF = re.compile(r"\(([RELD]\d+)\)")
+
 
 def remaining_modules(module_map: str, exists: Callable[[str], bool]) -> list[str]:
     """The module map's proposed folders that main does not hold yet, one line each (issue #1544)."""
@@ -130,6 +138,103 @@ def remaining_modules(module_map: str, exists: Callable[[str], bool]) -> list[st
     return lines
 
 
+def cited_numbers(text: str) -> list[str]:
+    """The requirement numbers the text names, in the order they appear (issue #4310).
+
+    A project-start specification (docs/design/project-start.md) numbers its
+    requirements ``R<n>``, its limits ``L<n>``, its examples ``E<n>`` and its
+    decisions ``D<n>``. An epic's ``done when`` bullets name the ones it covers.
+    """
+    seen: list[str] = []
+    for letter, number in _CITED.findall(text):
+        ident = f"{letter}{number}"
+        if ident not in seen:
+            seen.append(ident)
+    return seen
+
+
+def _spec_blocks(spec: str) -> dict[str, str]:
+    """Each identifier block of a project-start specification, ``R3`` -> its full text."""
+    blocks: dict[str, str] = {}
+    current: str | None = None
+    buffer: list[str] = []
+    for line in spec.splitlines():
+        match = _BLOCK_ID.match(line)
+        if match:
+            if current is not None and buffer:
+                blocks[current] = "\n".join(buffer)
+            current = f"{match.group(1)}{match.group(2)}"
+            buffer = [line]
+        elif current is not None:
+            buffer.append(line)
+    if current is not None and buffer:
+        blocks[current] = "\n".join(buffer)
+    return blocks
+
+
+def _example_of(raw: str) -> str | None:
+    """The requirement an example's caption names, as ``R3`` for ``**E2 (R3).**``, or None."""
+    match = _REF_OF.search(raw.splitlines()[0])
+    return match.group(1) if match else None
+
+
+def _refs_in(text: str) -> set[str]:
+    """The requirement numbers a block names in its text, as ``{"R3", "D5"}``."""
+    return {f"{letter}{number}" for letter, number in _CITED.findall(text)}
+
+
+def spec_excerpt(spec: str, cited: Sequence[str]) -> tuple[str, tuple[str, ...]]:
+    """The cited requirements' full text, with their examples and the decisions they name (issue #4310).
+
+    Returns ``(text, missing)``: ``text`` is the blocks a draft can build on,
+    and ``missing`` the cited numbers the specification does not hold. A
+    requirement's block is followed by the examples whose caption names it and
+    by the decisions that name it or that it names. Nothing is made up for a
+    number the specification does not hold; it is only reported.
+    """
+    if not spec.strip():
+        return "", ()
+    blocks = _spec_blocks(spec)
+    if not blocks:
+        return "", tuple(cited)
+    examples_by, decisions_by, decisions = _spec_index(blocks)
+    chosen: list[str] = []
+    missing: list[str] = []
+    for ident in cited:
+        if ident not in blocks:
+            missing.append(ident)
+            continue
+        chosen.append(blocks[ident])
+        if ident[0] in "RL":
+            chosen.extend(blocks[ex] for ex in examples_by.get(ident, ()))
+            chosen.extend(blocks[d] for d in sorted(decisions_by.get(ident, ())))
+            chosen.extend(blocks[d] for d in sorted(_refs_in(blocks[ident]) & decisions))
+    seen: list[str] = []
+    for block in chosen:
+        if block not in seen:
+            seen.append(block)
+    return "\n\n".join(seen), tuple(missing)
+
+
+def _spec_index(
+    blocks: Mapping[str, str],
+) -> tuple[dict[str, list[str]], dict[str, set[str]], set[str]]:
+    """The examples by the requirement they name, the decisions by what they name, and the decisions."""
+    examples_by: dict[str, list[str]] = {}
+    decisions_by: dict[str, set[str]] = {}
+    decisions = {ident for ident in blocks if ident.startswith("D")}
+    for ident, raw in blocks.items():
+        if ident.startswith("E"):
+            requirement = _example_of(raw)
+            if requirement is not None and requirement in blocks:
+                examples_by.setdefault(requirement, []).append(ident)
+        elif ident.startswith("D"):
+            for ref in _refs_in(raw) & set(blocks):
+                if ref[0] in "RL":
+                    decisions_by.setdefault(ref, set()).add(ident)
+    return examples_by, decisions_by, decisions
+
+
 @dataclass(frozen=True)
 class Drafted:
     """What the source drafted: the slices to consider and those main already holds."""
@@ -138,6 +243,8 @@ class Drafted:
     already_done: tuple[Candidate, ...] = ()
     #: The top of the hotspot list the brief named, for a cleanup when the epics run dry (issue #2343).
     hotspots: tuple[Hotspot, ...] = ()
+    #: The requirement numbers the epics named that the specification does not hold (issue #4310).
+    spec_missing: tuple[str, ...] = ()
 
 
 def on_main(path: str) -> bool:
@@ -180,6 +287,8 @@ class RefillSource:
     exists_on_main: Callable[[str], bool] | None = None  # None reads origin/main
     #: The quality hotspot list, worst first; the caller reads it (issue #2343).
     hotspots: Callable[[], Sequence[Hotspot]] = tuple
+    #: The project's specification text, which the caller reads; empty when it is missing (issue #4310).
+    spec: Callable[[], str] = str
 
     def __call__(self, epics: Sequence[BoardIssue]) -> Drafted:
         """Draft slices for the epics, dropping one whose new target main already has.
@@ -187,6 +296,8 @@ class RefillSource:
         When every drafted slice is already done, the epics' own lists are
         used up: the engine is asked once more for the next parts, from the
         epics' goals and the module map's entries main lacks (issue #1544).
+        The brief carries the full text of the requirements the epics name,
+        so a draft rests on them and not on a guess (issue #4310).
         """
         listed = "\n\n".join(f"Epic #{e.external_id}: {e.title}\n\n{e.body}" for e in epics)
         module_map = self.module_map()
@@ -194,6 +305,9 @@ class RefillSource:
         brief = REFILL_BRIEF.format(
             module_map=module_map, epics=listed, hotspots=hotspot_lines(top), **TRIAGE_LIMITS
         )
+        spec_section, missing = self._spec_section(listed)
+        if spec_section:
+            brief += "\n\n" + spec_section
         kept, done = self._sort(self.ask(brief))
         if done and not kept:
             remaining = remaining_modules(module_map, self.exists_on_main or on_main)
@@ -202,11 +316,27 @@ class RefillSource:
                 remaining="\n".join(remaining) or "- (the module map names no missing folder)",
                 epics=listed,
             )
+            if spec_section:
+                brief += "\n\n" + spec_section
             done_titles = {c.title for c in done}
             more, more_done = self._sort(self.ask(brief))
             kept = [c for c in more if c.title not in done_titles]
             done += more_done
-        return Drafted(tuple(kept), tuple(done), top)
+        return Drafted(tuple(kept), tuple(done), top, tuple(missing))
+
+    def _spec_section(self, listed: str) -> tuple[str, tuple[str, ...]]:
+        """The cited requirements' text for the brief, and the numbers the spec does not hold (issue #4310).
+
+        With no specification, or none that the epics cite, the question to
+        the engine is the same as today: the section is empty.
+        """
+        spec = self.spec()
+        if not spec.strip():
+            return "", ()
+        excerpt, missing = spec_excerpt(spec, cited_numbers(listed))
+        if not excerpt:
+            return "", missing
+        return "The specification, the requirements these epics name:\n\n" + excerpt, missing
 
     def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
         """The engine's second draft of a slice the ready-check refused, or None (issue #2291)."""
@@ -272,7 +402,11 @@ class RefillStep:
         plan = plan_mended(
             issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=mend
         )
-        plan = replace(plan, sources=(source_note(EPIC_SOURCE, plan, len(drafted.candidates)),))
+        plan = replace(
+            plan,
+            sources=(source_note(EPIC_SOURCE, plan, len(drafted.candidates)),),
+            spec_missing=drafted.spec_missing,
+        )
         plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, mend)
         filed = refill(plan, self.file_issue, self._emit_with_pause, already_done=drafted.already_done)
         self._filed_last = bool(filed)

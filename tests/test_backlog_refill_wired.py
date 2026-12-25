@@ -23,6 +23,7 @@ from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.core.limits import parse_limits
 from dev_org.loop_wiring import merge_pass
+from dev_org.loop_wiring.refill_step import idle_refill_step
 
 if TYPE_CHECKING:
     import pytest
@@ -261,6 +262,46 @@ def test_the_command_hands_the_refill_every_open_issue(monkeypatch: pytest.Monke
     assert payload["passed_over"] == [
         {"epic": "7", "title": "Repeat", "why": "open issue #5 already covers its files"}
     ]
+
+
+def test_the_idle_refill_step_hands_the_engine_the_spec_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #4310: the specification the command reads reaches the brief the engine sees."""
+    briefs: list[str] = []
+    answer = json.dumps([{"epic": "7", "title": "Slice 1", "creates": [], "body": body("src/s1.py")}])
+    spec = "**R3.** Anyone can take a tool that still stands as taken by another person.\n"
+    epic_body = "Done when: R3.\n"
+    spec_epic = BoardIssue("7", "Borrowing", labels=frozenset({"type:epic"}), body=epic_body)
+
+    class Loop:
+        def __init__(self) -> None:
+            self.events: list[tuple[str, dict[str, object]]] = []
+
+        def on_event(self, kind: str, payload: dict[str, object]) -> None:
+            self.events.append((kind, payload))
+
+        max_concurrent = 1
+
+    class Board:
+        def __init__(self) -> None:
+            self.filed: list[Candidate] = []
+
+        def create_issue(self, **kwargs: object) -> str:
+            self.filed.append(kwargs["title"])
+            return "300"
+
+        def read_issue_raw(self, number: int) -> dict[str, object]:
+            return {"number": number}
+
+    monkeypatch.setattr(
+        groom_proposer, "claude_print", lambda brief: briefs.append(brief) or f"```json\n{answer}\n```"
+    )
+    step = idle_refill_step(
+        Loop(), Board, lambda: [spec_epic], (lambda: "map", lambda: spec, list)
+    )
+
+    assert step([spec_epic]) == ["300"]
+    assert "The specification, the requirements these epics name:" in briefs[0]
+    assert "Anyone can take a tool" in briefs[0]
 
 
 def test_an_unreadable_board_files_nothing() -> None:

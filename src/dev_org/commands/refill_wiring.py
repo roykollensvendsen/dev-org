@@ -16,13 +16,12 @@ from dev_org.commands.quality import documents_of
 from dev_org.core import quality_door as quality
 from dev_org.core.board import lane_files
 from dev_org.core.refill_hotspots import Hotspot
+from dev_org.settings import refill_paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.board import BoardIssue
-
-MODULE_MAP = Path("docs/design/module-map.md")
 
 
 def refilling(
@@ -74,7 +73,14 @@ def in_background(
 
 def module_map_text() -> str:
     """The design note's module list, which the refill step is handed; empty when it is missing."""
-    return MODULE_MAP.read_text(encoding="utf-8") if MODULE_MAP.exists() else ""
+    path = refill_paths()[0]
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def spec_text() -> str:
+    """The project's specification, which the refill step is handed; empty when it is missing."""
+    path = refill_paths()[1]
+    return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
 def hotspots_of(doc: dict[str, Any] | None) -> list[Hotspot]:
