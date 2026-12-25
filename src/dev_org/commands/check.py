@@ -44,8 +44,8 @@ CONTRACT_GATE = (
 
 #: Refuse a page whose generated block is out of date, naming the rewrite. The
 #: list is the delivery's own (issue #2164), so a new generated block needs one line.
+#: The module list and the layer diagram are drawn on main instead (issue #4315).
 GENERATOR_GATES = tuple(generator.check for generator in GENERATORS)
-MODULE_MAP_GATE = GENERATOR_GATES[0]
 
 
 def check(args: argparse.Namespace) -> int:
@@ -77,9 +77,7 @@ def _gates() -> list[str]:
     # still names, is refused here as in CI (MOD-R4, issue #1463); the
     # consumers' contract tests run in the suite below.
     gates.append(CONTRACT_GATE)
-    # The module-map note prints what `dev-org modules` says; a `uses` line
-    # added without it used to fail only deep in the suite (issue #2129).
-    # This gate names the one command that rewrites the block.
+    # A block a delivery keeps current is refused here when stale (issue #2164).
     gates.extend(GENERATOR_GATES)
     # When this command runs inside pytest (a documented-command test calls
     # it), running pytest again would recurse into the very test that called
