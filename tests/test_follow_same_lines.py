@@ -147,6 +147,20 @@ def test_follow_prints_the_same_lines_on_a_recorded_trace(
     assert _printed(capsys) == _DURABLE_LINES
 
 
+def test_a_refresh_without_the_durable_log_prints_the_trace_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One whole refresh with the durable log unreachable reads the trace and prints its row (issue #4188)."""
+    monkeypatch.setattr(follow_watch, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(follow_watch, "_open_event_log", lambda: None)
+    _recorded(tmp_path)
+    shown = vars(follow_watch)["_follow_once"](tmp_path / "follow-cursor.test")
+    printed = _printed(capsys)
+    assert shown == (False, None)
+    assert printed[-1] == _RECOVERY_LINES[-1]
+    assert any("durable log (PostgreSQL)" in line for line in printed[:-1])
+
+
 def _store_names(source: Path) -> set[str]:
     """The names one file takes from the record store's modules."""
     tree = ast.parse(source.read_text(encoding="utf-8"))
