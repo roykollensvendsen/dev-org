@@ -112,3 +112,9 @@ def test_the_three_renderers_take_at_most_five_arguments_without_a_noqa() -> Non
     counts = {name: _argument_count(functions[name]) for name in ("render", "_opening_lines", "event_lines")}
     assert max(counts.values()) <= 5, counts
     assert "PLR0913" not in SOURCE.read_text(encoding="utf-8")
+
+
+def test_no_view_switches_off_the_limit_on_arguments() -> None:
+    """The views' module holds no too-many-arguments noqa, so its count stays down (issue #4128)."""
+    texts = {path.name: path.read_text(encoding="utf-8") for path in SOURCE.parent.glob("*.py")}
+    assert [name for name, text in texts.items() if "PLR0913" in text] == []
