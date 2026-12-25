@@ -7,6 +7,7 @@ add one, nor raise any module's upward imports.
 
 from __future__ import annotations
 
+import ast
 import pathlib
 
 from dev_org import session_history_wiring
@@ -40,6 +41,42 @@ def test_the_wiring_hands_out_the_very_names_the_service_once_did() -> None:
     assert set(session_history_wiring.__all__) == set(expected)
     for name, adapter_object in expected.items():
         assert getattr(session_history_wiring, name) is adapter_object, name
+
+
+def _imported(tree: ast.Module) -> set[str]:
+    """Every dotted module name a parsed file imports, either import form."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            found.add(str(node.module))
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+    return found
+
+
+def _service_attributes(tree: ast.Module) -> set[str]:
+    """Every name a parsed file reaches as ``service.<name>``."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            found.add(f"{node.value.id}.{node.attr}")
+    return {name.removeprefix("service.") for name in found if name.startswith("service.")}
+
+
+def _parse(module: str) -> ast.Module:
+    """Parse one source module named by its dotted path under ``dev_org``."""
+    return ast.parse((SRC / f"{module.replace('.', '/')}.py").read_text(encoding="utf-8"))
+
+
+def test_no_reader_reaches_the_session_adapter_through_the_service() -> None:
+    """The service imports no session adapter in any form, and no command asks it for a moved name."""
+    adapters = {"dev_org.agents.session_history", "dev_org.agents.session_store"}
+    moved = set(session_history_wiring.__all__)
+
+    assert not _imported(_parse("service")) & adapters
+    for command in READERS[:4]:
+        assert not _service_attributes(_parse(command)) & moved, command
 
 
 def test_the_measure_counts_no_shortcut_or_upward_import_for_the_session_reader() -> None:
