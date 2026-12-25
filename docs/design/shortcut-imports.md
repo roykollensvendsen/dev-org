@@ -122,7 +122,7 @@ The quality command picked the language adapters itself. Its door is now
 | File | Line | Imported name | Layer |
 | --- | --- | --- | --- |
 | `src/dev_org/commands/quality.py` | 25 | agents.quality_python_jobs | agents (done, issue #3600) |
-| `src/dev_org/commands/quality.py` | 25 | agents.quality_rust_coverage | agents (done, issue #3600) |
+| `src/dev_org/commands/quality.py` | 25 | agents.quality_rust.coverage | agents (done, issue #3600) |
 | `src/dev_org/commands/quality.py` | 26 | agents.quality_python.PythonAdapter | agents (done, issue #3600) |
 | `src/dev_org/commands/quality.py` | 27 | agents.quality_rust.RustAdapter | agents (done, issue #3600) |
 | `src/dev_org/commands/quality.py` | 27 | agents.quality_rust.source_dir | agents (done, issue #3600) |
