@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import pathlib
 
 import pytest
@@ -47,3 +48,21 @@ def test_service_no_longer_holds_the_gate() -> None:
     assert not hasattr(service, "_gate_privileged")
     naming = [p.name for p in _SRC.rglob("*.py") if _OLD_NAME in p.read_text(encoding="utf-8")]
     assert naming == []
+
+
+def _imported_names(path: pathlib.Path) -> set[str]:
+    """Every module and imported name a source file's import lines name."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.ImportFrom):
+            names.add(node.module or "")
+            names.update(f"{node.module}.{alias.name}" for alias in node.names)
+        elif isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+    return names
+
+
+@pytest.mark.parametrize("command", ["steer", "login", "approve"])
+def test_gate_only_commands_no_longer_import_the_service(command: str) -> None:
+    """The three commands that needed the service only for the gate no longer import it."""
+    assert "dev_org.service" not in _imported_names(_SRC / "commands" / f"{command}.py")
