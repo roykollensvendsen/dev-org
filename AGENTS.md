@@ -83,12 +83,13 @@ violation is a red test, not a review comment.
   (GEN-R37): take a folder from `forms.state_dir()`/`forms.config_dir()`
   rather than working it out from `Path.home()` or an `XDG_*` folder.
   `tests/test_architecture_folders.py` fails a module that builds one itself.
-- **A changed `module.toml` rewrites the printed module list** (issue #2129):
-  the design note `docs/design/module-map.md` copies what `dev-org modules`
-  prints, so after adding, removing or renaming a module, a contract or a
-  `uses` line, run `uv run python scripts/sync_documented_output.py` and
-  commit the rewritten note with the change. `dev-org check` refuses a
-  stale copy and names that command.
+- **A page printed from the code is redrawn on main, never by a delivery**
+  (issue #4315, which withdraws the rule of issue #2129): the module list in
+  `docs/design/module-map.md` and the layer diagram in
+  `docs/architecture/layers-and-imports.md` are drawn by the loop's upkeep
+  (`uv run python scripts/layer_diagram.py --upkeep`) in one pull request.
+  A delivery that adds a module or changes an import leaves both pages
+  alone; the checks still refuse a broken layer rule or a wrong `module.toml`.
 
 Ask these questions before every change, and stop if any answer is unclear:
 
