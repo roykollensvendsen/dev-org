@@ -88,6 +88,31 @@ def test_the_memory_floor_still_holds_a_mend() -> None:
     assert _held_titles(events) == [MEND]
 
 
+def test_a_mend_starts_under_load_while_an_ordinary_delivery_runs() -> None:
+    """AC1: only another mend on a lane holds a mend back, never an ordinary delivery."""
+    board = [_titled("2", "Add a button")]
+    readings = [MachineLoad(free_memory=20 * _GIB, load_1m=1.0, cores=12)]
+    started: list[str] = []
+    events: Events = []
+    release = threading.Event()
+
+    def deliver(chosen: BoardIssue) -> None:
+        started.append(chosen.title)
+        if chosen.title == MEND:
+            release.set()
+            return
+        board.append(_titled("1", MEND))  # main turns red while the ordinary delivery runs
+        readings.append(BUSY)
+        release.wait(5)
+
+    loop = BoardLoop(fetch=lambda: list(board), deliver=deliver, on_event=lambda k, p: events.append((k, p)))
+    loop.machine_full = machine_guard(LIMITS, lambda: readings[-1])
+    loop.run(max_cycles=2, sleep=lambda _s: None, interval_s=0)
+    release.set()
+    assert started == ["Add a button", MEND]
+    assert MEND not in _held_titles(events)
+
+
 def test_a_second_mend_is_held_by_load_while_another_mend_runs() -> None:
     """AC1: the load guard passes a mend only while no other mend is running."""
     board = [_titled("1", MEND), _titled("3", "Main is red: lint fails", prio="prio:2")]
