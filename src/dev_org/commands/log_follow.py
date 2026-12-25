@@ -148,14 +148,16 @@ def follow_view(store: FileLogStore, records: Sequence[LogRecord], settings: Fol
     rows, _hidden = log_view.selection(records, issue=settings.issue, since=settings.since)
     for line in log_view.render(
         records,
-        project=settings.project,
-        read_at=settings.read_at,
-        issue=settings.issue,
-        since=settings.since,
-        narrow=settings.narrow,
-        color=settings.color,
-        utf8=settings.utf8,
-        kept_pending=kept_pending(store),
+        log_view.LogView(
+            project=settings.project,
+            read_at=settings.read_at,
+            issue=settings.issue,
+            since=settings.since,
+            narrow=settings.narrow,
+            color=settings.color,
+            utf8=settings.utf8,
+            kept_pending=kept_pending(store),
+        ),
     ):
         cli_shell.result(line)
     view = _FollowView(settings, rows, terminal=terminal)
@@ -171,11 +173,19 @@ class _FollowView:
         self.clock = settings.clock or _now
         self.terminal = terminal
         form_width = log_view.NARROW_WIDTH if settings.narrow else log_view.STANDARD_WIDTH
-        self.columns = log_view.issue_width(rows)
+        columns = log_view.issue_width(rows)
         gap = len(log_view.GAP)
-        text_column = log_view.TIME_WIDTH + gap + self.columns + gap + log_view.WORD_WIDTH + gap
-        self.room = max(form_width - text_column, 1)
-        self.indent = " " * text_column
+        text_column = log_view.TIME_WIDTH + gap + columns + gap + log_view.WORD_WIDTH + gap
+        room = max(form_width - text_column, 1)
+        self.form = log_view.EventForm(
+            read_at=settings.read_at,
+            issue_width=columns,
+            room=room,
+            indent=" " * text_column,
+            narrow=settings.narrow,
+            color=settings.color,
+            utf8=settings.utf8,
+        )
         self.day = self._last_day(rows)
         self.seen = 0
         self.group: list[LogRecord] = []
@@ -290,17 +300,7 @@ class _FollowView:
 
     def _event_lines(self, record: LogRecord) -> list[str]:
         """One event's lines in this view's form."""
-        settings = self.settings
-        return log_view.event_lines(
-            record,
-            read_at=settings.read_at,
-            issue_width=self.columns,
-            room=self.room,
-            indent=self.indent,
-            narrow=settings.narrow,
-            color=settings.color,
-            utf8=settings.utf8,
-        )
+        return log_view.event_lines(record, self.form)
 
     def _write(self, lines: Sequence[str]) -> None:
         """Print finished lines, clearing the live line first on a terminal."""
