@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit cb1079027 on 2026-12-25.
+Made from commit b19b94b4a on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 44 of 220 package edges (163 module pairs break a rule).
+Rule-breaking edges: 43 of 220 package edges (160 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -220,7 +220,7 @@ flowchart BT
   n_service_engine_choice -.->|1| n_agents_agents
   n_service_engine_facts -.->|16| n_agents_agents
   n_service_engine_facts -.->|4| n_service_follow
-  n_service_follow -.->|11| n_core_core
+  n_service_follow -->|11| n_core_core
   n_service_follow -->|3| n_core_common_core
   n_service_follow -->|2| n_service_gh_auth
   n_service_follow -->|1| n_service_settings
@@ -254,7 +254,7 @@ flowchart BT
   n_service_loop_wiring -->|3| n_agents_agents
   n_service_loop_wiring -->|93| n_core_core
   n_service_loop_wiring -->|16| n_core_common_core
-  n_service_loop_wiring -->|18| n_gateway_gateway
+  n_service_loop_wiring -->|19| n_gateway_gateway
   n_service_loop_wiring -->|2| n_service_follow
   n_service_loop_wiring -->|2| n_service_loop_control
   n_service_loop_wiring -->|7| n_service_reconcilers
@@ -330,5 +330,5 @@ flowchart BT
   n_tui_tui -->|1| n_state_state
   n_voice_voice -->|1| n_state_state
   n_voice_voice -->|1| n_support_identity
-  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,84,88,97,101,107,108,109,110,118,128,129,131,132,136,139,158,167,169,175,182,183,186,187,199,201,209,210,211,212,213 stroke:#d33,stroke-width:2px
+  linkStyle 0,1,8,21,25,26,29,41,44,46,49,64,67,69,84,88,97,101,107,108,109,118,128,129,131,132,136,139,158,167,169,175,182,183,186,187,199,201,209,210,211,212,213 stroke:#d33,stroke-width:2px
 ```
