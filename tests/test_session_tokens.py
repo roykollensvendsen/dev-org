@@ -7,7 +7,8 @@ import json
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import issued_tokens, service
+from dev_org import issued_tokens
+from dev_org.commands import durable_store
 from dev_org.commands import sessions as sessions_command
 from dev_org.state.store import InMemoryStore
 
@@ -25,7 +26,7 @@ def test_register_prints_a_token_once_keeps_its_hash_and_revoke_ends_it(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Register issues a random token, stores only its hash and expiry; revoke ends it."""
-    monkeypatch.setattr(service, "_durable_store", InMemoryStore)
+    monkeypatch.setattr(durable_store, "open_store", InMemoryStore)
     assert sessions_command.sessions_cmd(_sessions_args("register")) == 0
     out = capsys.readouterr().out
     token = out.rsplit(": ", 1)[1].strip()

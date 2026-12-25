@@ -13,9 +13,9 @@ import re
 import shlex
 from typing import TYPE_CHECKING, Any
 
-from dev_org import service
 from dev_org.cli import COMMANDS, build_parser, main
 from dev_org.cli_shell import Exit
+from dev_org.commands import durable_store
 from dev_org.commands import help as _help
 from dev_org.commands import sessions as sessions_command
 from dev_org.completion import COMMAND_OPTIONS
@@ -237,7 +237,7 @@ def test_sessions_takes_its_verb_as_a_word(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Issue #280: ``dev-org sessions register`` parses and runs, with no warning."""
-    monkeypatch.setattr(service, "_durable_store", InMemoryStore)
+    monkeypatch.setattr(durable_store, "open_store", InMemoryStore)
     args = build_parser().parse_args(["sessions", "register", "--actor", "roy", "--client", "mcp"])
     assert args.verb == "register"
     assert sessions_command.sessions_cmd(args) == Exit.OK
@@ -250,7 +250,7 @@ def test_the_old_sessions_action_option_still_works_and_warns(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Issue #280: ``--sessions-action list`` works for one generation and prints the old-name warning."""
-    monkeypatch.setattr(service, "_durable_store", InMemoryStore)
+    monkeypatch.setattr(durable_store, "open_store", InMemoryStore)
     args = build_parser().parse_args(["sessions", "--sessions-action", "list", "--actor", "nobody"])
     assert sessions_command.sessions_cmd(args) == Exit.OK
     captured = capsys.readouterr()

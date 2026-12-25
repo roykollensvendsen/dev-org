@@ -13,7 +13,8 @@ import contextlib
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_errors
+from dev_org.commands import durable_store
 from dev_org.policy.engine import PolicyEngine
 from dev_org.profile import ProfileError, resolve_profile
 from dev_org.rest.service import RestService
@@ -43,9 +44,9 @@ def api(args: argparse.Namespace) -> int:
             f"dev-org api: refused: only the operator's hub may serve the local API, not a {profile}." + "\n"
         )
         return 1
-    store = service._durable_store()
+    store = durable_store.open_store()
     if store is None:
-        raise service._log_unreadable()
+        raise cli_errors.log_unreadable()
     rest = RestService(store=store, policy=PolicyEngine(version="1.0", rules=[]))
     with LocalApiServer(socket_path, rest) as server:
         sys.stdout.write(f"dev-org api: serving on {server.socket_path} (mode 600); Ctrl-C stops." + "\n")

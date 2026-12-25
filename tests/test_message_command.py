@@ -11,7 +11,7 @@ import pytest
 from dev_org import cli, service
 from dev_org.agents.quality_python import complexity
 from dev_org.commands import answer as answer_command
-from dev_org.commands import message, message_wiring
+from dev_org.commands import durable_store, message, message_wiring
 from dev_org.state.models import Event, Task
 from dev_org.state.store import InMemoryStore
 
@@ -46,7 +46,7 @@ def channel(monkeypatch: pytest.MonkeyPatch) -> Channel:
     """A log that holds one task, and a session that takes what is sent to it."""
     double = Channel()
     double.store.save_task(Task(id=TASK, organization_id="o-1", project_id="p-1", title="A task"))
-    monkeypatch.setattr(service, "_durable_store", lambda: double.store)
+    monkeypatch.setattr(durable_store, "open_store", lambda: double.store)
     monkeypatch.setattr(message_wiring, "delivery_sink", lambda: double)
     return double
 
@@ -164,7 +164,7 @@ def test_a_message_that_cannot_be_sent_says_why_and_sends_nothing(
 ) -> None:
     """Each refusal keeps its words, its stream and its exit code, and leaves no message behind."""
     if not refusal.log_is_readable:
-        monkeypatch.setattr(service, "_durable_store", lambda: None)
+        monkeypatch.setattr(durable_store, "open_store", lambda: None)
 
     assert cli.main(["message", *refusal.arguments]) == refusal.code
 

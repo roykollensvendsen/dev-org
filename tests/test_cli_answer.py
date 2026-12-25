@@ -22,10 +22,10 @@ from typing import get_protocol_members
 
 import pytest
 
-from dev_org import cli, service
+from dev_org import cli
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.commands import answer as answer_command
-from dev_org.commands import message_wiring
+from dev_org.commands import durable_store, message_wiring
 from dev_org.commands import status as status_module
 from dev_org.core.message_channel import MessageEvents
 from dev_org.state.models import Event, Task
@@ -87,7 +87,7 @@ def _patch_log(
     monkeypatch: pytest.MonkeyPatch, store: InMemoryStore | SimpleNamespace, sink: _Sink | None = None
 ) -> None:
     """Wire the answer command to a given log and delivery sink."""
-    monkeypatch.setattr(service, "_durable_store", lambda: store)
+    monkeypatch.setattr(durable_store, "open_store", lambda: store)
     delivery = (lambda: sink) if sink is not None else _Sink
     monkeypatch.setattr(message_wiring, "delivery_sink", delivery)
     monkeypatch.setattr(status_module, "needs_you_count", lambda: 0)

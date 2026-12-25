@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import hub_log, service
+from dev_org import cli_errors, hub_log, service
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
@@ -58,11 +58,11 @@ def _open_log() -> psycopg.Connection:
     hub credentials this operator-recovery action refuses to connect at all.
     """
     if not service.hub_credentialed():
-        raise service._log_unreadable()
+        raise cli_errors.log_unreadable()
     try:
         return service.psycopg.connect(require_hub_dsn())
     except Exception:  # noqa: BLE001 - no durable log reachable
-        raise service._log_unreadable() from None
+        raise cli_errors.log_unreadable() from None
 
 
 def _add_missing_events(conn: psycopg.Connection, trace: pathlib.Path) -> tuple[int, int]:
@@ -75,7 +75,7 @@ def _add_missing_events(conn: psycopg.Connection, trace: pathlib.Path) -> tuple[
         events = _events_that_count(follow_trace.read_trace_records(trace))
         return store.reconstruct_events(events), len(events)
     except Exception:  # noqa: BLE001 - a reconstruction must never crash the CLI
-        raise service._log_unreadable() from None
+        raise cli_errors.log_unreadable() from None
     finally:
         conn.close()
 

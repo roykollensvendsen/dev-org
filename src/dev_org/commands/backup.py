@@ -24,8 +24,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, service
-from dev_org.profile import ProfileError, require_hub_dsn
+from dev_org import cli_shell, settings
+from dev_org.commands import durable_store
+from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
 from dev_org.state import BackupError, BackupService, forms
 from dev_org.state.models import Event
 
@@ -67,7 +68,7 @@ def backup(args: argparse.Namespace) -> int:
     hub credentials are not believable.
     """
     del args
-    if not service.hub_credentialed():
+    if not hub_credentialed():
         raise cli_shell.unreachable(
             "the durable log cannot be reached",
             why="backup is a hub operation and these credentials do not reach the store",
@@ -148,7 +149,7 @@ def _journal_backed_up(*, path: Path, size: int) -> None:
         "payload": {"file": path.name, "size": size},
     }
     _append_trace(record)
-    store = service._durable_store()
+    store = durable_store.open_store()
     if store is None:
         return
     try:
@@ -175,7 +176,7 @@ def _report_failure(error: BaseException) -> None:
         "payload": {"error": message},
     }
     _append_trace(record)
-    watch_log = service.CONFIG_DIR / "night-watch.log"
+    watch_log = settings.CONFIG_DIR / "night-watch.log"
     try:
         with watch_log.open("a", encoding="utf-8") as handle:
             handle.write(f"{datetime.now(UTC).strftime('%H:%M:%S')} backup failed: {message}\n")
@@ -185,7 +186,7 @@ def _report_failure(error: BaseException) -> None:
 
 def _append_trace(record: dict[str, object]) -> None:
     """Append one record to the ``follow.jsonl`` trace, best effort."""
-    trace = service.CONFIG_DIR / "follow.jsonl"
+    trace = settings.CONFIG_DIR / "follow.jsonl"
     try:
         with trace.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")

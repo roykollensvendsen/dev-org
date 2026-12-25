@@ -1,0 +1,111 @@
+"""Commands open the durable log store through their own door (issue #4060).
+
+A command that only needs the store, or the one error it gives when the store
+cannot be read, no longer imports the whole loop service for them. These
+tests pin the door's hub-only refusal, the shared error, and that no module
+outside the service reaches the service's private helpers.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+
+import psycopg
+import pytest
+
+from dev_org import cli_errors
+from dev_org.commands import durable_store
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "src" / "dev_org"
+_PRIVATE = re.compile(r"service\._(durable_store|log_unreadable)\b")
+
+#: The commands that imported the service only to open the store.
+STORE_ONLY = (
+    "answer",
+    "api",
+    "backup",
+    "compare",
+    "cooperate",
+    "doctor/checks",
+    "flow",
+    "inbox",
+    "knowledge",
+    "message",
+    "roles",
+    "send",
+    "status/show_gather",
+    "thread",
+    "workload",
+)
+
+
+def _clear(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("DEVORG_PG_DSN", "DEVORG_CTRL_TOKEN", "DEVORG_NODE_TOKEN", "DEVORG_SESSION_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+
+
+def _connect_spy(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    calls: list[object] = []
+
+    def spy(*args: object, **kwargs: object) -> object:
+        calls.append((args, kwargs))
+        msg = "test database is unreachable by design"
+        raise psycopg.OperationalError(msg)
+
+    monkeypatch.setattr(psycopg, "connect", spy)
+    return calls
+
+
+@pytest.mark.parametrize("token", ["DEVORG_SESSION_TOKEN", "DEVORG_NODE_TOKEN"])
+def test_the_command_door_refuses_a_session_and_a_node(monkeypatch: pytest.MonkeyPatch, token: str) -> None:
+    """Without hub credentials the door returns None before any connection."""
+    _clear(monkeypatch)
+    monkeypatch.setenv(token, "not-a-hub")
+    calls = _connect_spy(monkeypatch)
+    assert durable_store.open_store() is None
+    assert durable_store.open_store(read_only=True) is None
+    assert calls == []
+
+
+def test_the_hub_reaches_the_store_through_the_command_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A hub attempts the connection; an unreachable store still answers None."""
+    _clear(monkeypatch)
+    monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost port=5432 dbname=devorg")
+    monkeypatch.setenv("DEVORG_CTRL_TOKEN", "hub-secret")
+    calls = _connect_spy(monkeypatch)
+    assert durable_store.open_store(read_only=True) is None
+    assert calls
+
+
+def test_the_unreadable_log_error_is_one_answer_with_exit_three() -> None:
+    """The error lives with the other command errors and names doctor."""
+    error = cli_errors.log_unreadable()
+    assert error.exit == cli_errors.Exit.UNREACHABLE
+    assert (error.message, error.why, error.next) == (
+        "the log cannot be read",
+        "the durable log store is unreachable",
+        "dev-org doctor",
+    )
+
+
+def test_no_module_outside_the_service_calls_its_private_store_helpers() -> None:
+    """Only the service itself still reaches its own private opener."""
+    found = [
+        str(path.relative_to(SOURCE))
+        for path in sorted(SOURCE.rglob("*.py"))
+        if path.name != "service.py" and _PRIVATE.search(path.read_text(encoding="utf-8"))
+    ]
+    assert found == []
+
+
+def test_the_commands_that_only_open_the_store_do_not_import_the_service() -> None:
+    """These commands depend on the store door, not the whole service."""
+    service_import = re.compile(r"^from dev_org(?: import .*\bservice\b|\.service import)", re.MULTILINE)
+    found = [
+        name
+        for name in STORE_ONLY
+        if service_import.search((SOURCE / "commands" / f"{name}.py").read_text(encoding="utf-8"))
+    ]
+    assert found == []

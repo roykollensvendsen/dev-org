@@ -25,9 +25,9 @@ import psycopg
 import pytest
 from psycopg import conninfo
 
-from dev_org import cli_shell
-from dev_org import service as dev_org_service
+from dev_org import cli_shell, settings
 from dev_org.commands import backup as backup_command
+from dev_org.commands import durable_store
 from dev_org.state import BackupError, BackupService, PostgresStore
 from dev_org.state.backup import STORE_TABLES
 from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
@@ -429,9 +429,9 @@ def backup_command_isolation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     config = tmp_path / "config"
     config.mkdir(parents=True)
     monkeypatch.setattr(backup_command.forms, "state_dir", lambda: state)
-    monkeypatch.setattr(dev_org_service, "CONFIG_DIR", config)
-    monkeypatch.setattr(dev_org_service, "hub_credentialed", lambda: True)
-    monkeypatch.setattr(dev_org_service, "_durable_store", lambda **_: None)
+    monkeypatch.setattr(settings, "CONFIG_DIR", config)
+    monkeypatch.setattr(backup_command, "hub_credentialed", lambda: True)
+    monkeypatch.setattr(durable_store, "open_store", lambda **_: None)
     monkeypatch.setattr(backup_command, "BackupService", _FakeBackupService)
     # The source keeps no connection string (issue #270); the fake needs one.
     monkeypatch.setenv("DEVORG_PG_DSN", "host=localhost dbname=pilot user=postgres")

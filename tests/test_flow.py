@@ -355,7 +355,7 @@ def test_stages_renders_a_row_per_stage_and_names_the_oldest(monkeypatch, capsys
         del read_only
         return store
 
-    monkeypatch.setattr(flow_cmd.service, "_durable_store", avoid_real_store)
+    monkeypatch.setattr(flow_cmd.durable_store, "open_store", avoid_real_store)
     args = types.SimpleNamespace(json=False, stages=True, since="2021-12-01")
     assert flow_cmd.flow(args) == int(cli_shell.Exit.OK)
     lines = [line for line in capsys.readouterr().out.splitlines() if line]

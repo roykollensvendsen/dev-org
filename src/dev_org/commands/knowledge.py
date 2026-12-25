@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_errors
+from dev_org.commands import durable_store
+from dev_org.core.comm import SessionComms
+from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 
 if TYPE_CHECKING:
     import argparse
@@ -19,25 +22,25 @@ def knowledge(args: argparse.Namespace) -> int:
     knowledge for a worker, with the timeline's access rules — a project the
     worker is not authorized for is refused (A56), never partially leaked.
     """
-    store = service._durable_store()
+    store = durable_store.open_store()
     if store is None:
-        raise service._log_unreadable()
-    comm = service.SessionComms(store=store)
+        raise cli_errors.log_unreadable()
+    comm = SessionComms(store=store)
     if args.action == "share":
         return _share(comm, args)
     return _query(comm, args)
 
 
-def _share(comm: service.SessionComms, args: argparse.Namespace) -> int:
+def _share(comm: SessionComms, args: argparse.Namespace) -> int:
     """Store the typed lesson and say which record it became."""
     record = comm.share(proposal=_proposal(args))
     print(f"dev-org knowledge: shared {record.id} ({record.scope}) for task {record.task_id}.")  # noqa: T201
     return 0
 
 
-def _proposal(args: argparse.Namespace) -> service.KnowledgeProposal:
+def _proposal(args: argparse.Namespace) -> KnowledgeProposal:
     """The typed lesson, with a default for each value left out."""
-    return service.KnowledgeProposal(
+    return KnowledgeProposal(
         scope=(args.scope or "project"),
         problem=args.problem or "",
         approach=args.approach or "",
@@ -50,7 +53,7 @@ def _proposal(args: argparse.Namespace) -> service.KnowledgeProposal:
     )
 
 
-def _query(comm: service.SessionComms, args: argparse.Namespace) -> int:
+def _query(comm: SessionComms, args: argparse.Namespace) -> int:
     """Print the lessons the worker may see, or why the lookup is refused."""
     role = args.role or "worker"
     try:
@@ -59,7 +62,7 @@ def _query(comm: service.SessionComms, args: argparse.Namespace) -> int:
             project_id=args.project_id,
             authorized_projects=_authorized_projects(args.authorized_projects),
         )
-    except service.ScopeRefusedError as error:
+    except ScopeRefusedError as error:
         print(f"dev-org knowledge: {error}")  # noqa: T201
         return 1
     records = [*found.role_records, *found.project_records, *found.organization_records]

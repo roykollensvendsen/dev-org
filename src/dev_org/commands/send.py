@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
+from dev_org import cli_errors
+from dev_org.commands import durable_store
+from dev_org.core.comm import SessionComms, UnknownRoleError
 
 if TYPE_CHECKING:
     import argparse
@@ -28,14 +30,14 @@ def send(args: argparse.Namespace) -> int:
     text = args.text or ""
     reply_to = args.reply_to
     del args
-    store = service._durable_store()
+    store = durable_store.open_store()
     if store is None:
-        raise service._log_unreadable()
+        raise cli_errors.log_unreadable()
     task = store.get_task(task_id)
     if task is None:
         print(f"dev-org send: no task {task_id} in the durable log.")  # noqa: T201
         return 0
-    comm = service.SessionComms(store=store)
+    comm = SessionComms(store=store)
     try:
         event = comm.send(
             task=task,
@@ -45,7 +47,7 @@ def send(args: argparse.Namespace) -> int:
             text=text,
             reply_to=reply_to,
         )
-    except service.UnknownRoleError as error:
+    except UnknownRoleError as error:
         print(f"dev-org send: {error}")  # noqa: T201
         return 1
     print(f"dev-org send: {event.event_type} {event.id} to {to_address}.")  # noqa: T201
