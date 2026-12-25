@@ -107,6 +107,8 @@ STEPS: dict[str, tuple[str, ...]] = {
     "delivery.kept_aborted_work": ("workspace", "issue"),
     "rebase.handed_back": ("pr",),
     "commit_messages.handed_back": ("pr",),
+    # An issue held because one test kept failing goes to the failure diagnosis (issue #4403).
+    "flow.same_test_held": ("issue",),
 }
 
 

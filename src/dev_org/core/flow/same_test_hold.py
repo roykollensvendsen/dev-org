@@ -15,6 +15,12 @@ the issue's count again, so the watch holds it once more only after three
 new failures of one test. A hold that cannot be written records
 ``flow.lesson_failed`` and the watch carries on. Writing the label and the
 comment is the caller's job (ADR-DEV-012).
+
+A written hold also records one ``flow.same_test_held`` naming the test and
+its message; the failure diagnosis takes that up (issue #4403). On 25.12 the
+hold never fired: the red runs named no test until issue #4103 was fixed, and
+after that each rework's ``delivery.ended``, its own checks green and its
+pull request ready, broke the run between every two red CI runs.
 """
 
 from __future__ import annotations
@@ -43,6 +49,9 @@ OLD_RULE = "same-test-thrice"
 #: What a hold that could not be written records.
 FAILED_EVENT = "flow.lesson_failed"
 
+#: What a written hold records for the failure diagnosis, with the test and its message (issue #4403).
+HELD_EVENT = "flow.same_test_held"
+
 _FAILED = "ci.failed_again"
 _ENDED = "delivery.ended"
 _LINKS = ("ci.handback",)
@@ -62,6 +71,8 @@ class Attempt:
     tests: frozenset[str]
     #: The attempt id a ``delivery.ended`` names; empty for a red CI run.
     attempt: str = ""
+    #: Each failed test's one-line message, as a red CI run's log gives it (issue #4403).
+    messages: Mapping[str, str] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -71,6 +82,12 @@ class SameTest:
     external_id: str
     test: str
     attempts: tuple[Attempt, ...]
+
+    @property
+    def message(self) -> str:
+        """The newest message the test failed with; empty when no attempt gave one."""
+        given = [a.messages[self.test] for a in self.attempts if self.test in a.messages]
+        return given[-1] if given else ""
 
 
 @dataclass
@@ -92,10 +109,13 @@ def _names(tests: object) -> frozenset[str]:
     return frozenset(str(t) for t in tests) if isinstance(tests, list) else frozenset()
 
 
+def _messages(given: object) -> dict[str, str]:
+    return {str(test): str(text) for test, text in given.items()} if isinstance(given, dict) else {}
+
+
 def _attempt(payload: Mapping[str, object]) -> Attempt:
-    return Attempt(
-        _number(payload.get("pr")), str(payload.get("head_sha") or ""), _names(payload.get("tests"))
-    )
+    pr, head = _number(payload.get("pr")), str(payload.get("head_sha") or "")
+    return Attempt(pr, head, _names(payload.get("tests")), messages=_messages(payload.get("messages")))
 
 
 def _append(runs: _Runs, issue: str, attempt: Attempt) -> None:
@@ -111,15 +131,36 @@ def _add(runs: _Runs, payload: Mapping[str, object]) -> None:
         _append(runs, issue, attempt)
 
 
+def _awaits_ci(payload: Mapping[str, object]) -> bool:
+    """Whether an end passed its own checks and left a ready pull request for CI to judge (issue #4403)."""
+    return not payload.get("failing_tests") and bool(payload.get("pr_opened")) and not payload.get("draft")
+
+
 def _ended(runs: _Runs, record: Mapping[str, object], payload: Mapping[str, object]) -> None:
-    """Count one finished attempt; one that names no failing test breaks the issue's run."""
+    """Count one finished attempt; one that names no failing test breaks the issue's run.
+
+    An end that left a ready pull request for CI is not counted: its CI run's
+    ``ci.failed_again`` says whether the test passed. On 25.12 each rework of
+    PR #4090 ended so, and broke the run between every two red CI runs.
+    """
     issue = issue_of(record)
-    if issue is None:
+    if issue is None or _awaits_ci(payload):
         return
     name = str(record.get("attempt_id") or payload.get("attempt_id") or record.get("occurred_at") or "")
     _append(
         runs, str(issue), Attempt(_number(payload.get("pr")), "", _names(payload.get("failing_tests")), name)
     )
+
+
+def _links(records: Iterable[Mapping[str, object]]) -> dict[str, str]:
+    """Each pull request's issue, from every ``ci.handback`` in the trace, read first (issue #4403).
+
+    The loop writes a red run's ``ci.failed_again`` just before the
+    ``ci.handback`` that names its issue, so read in order the first red run
+    of a pull request had no issue yet and was not counted.
+    """
+    pairs = ((str(r.get("event_type") or ""), _payload(r)) for r in records)
+    return {_number(p.get("pr")): _number(p.get("external_id")) for kind, p in pairs if kind in _LINKS}
 
 
 def _note(runs: _Runs, record: Mapping[str, object]) -> None:
@@ -144,7 +185,8 @@ def _shared(issue: str, attempts: list[Attempt], limit: int) -> SameTest | None:
 
 def same_test_runs(records: Iterable[Mapping[str, object]], limit: int = ATTEMPTS) -> list[SameTest]:
     """Each issue whose newest ``limit`` attempts since its last hold all failed one test."""
-    runs = _Runs()
+    records = list(records)
+    runs = _Runs(pr_issue=_links(records))
     for record in records:
         _note(runs, record)
     found = (_shared(issue, attempts, limit) for issue, attempts in runs.attempts.items())
@@ -164,6 +206,8 @@ def hold_comment(run: SameTest) -> str:
     lead = f"The test `{run.test}` failed in each of the last {count} attempts at this issue,"
     lines = [lead, "so the flow watch holds it and the lane moves on:", ""]
     lines += [f"- {_where(a)}" for a in run.attempts]
+    if run.message:
+        lines += ["", f"It last failed with: `{run.message}`"]
     lines += ["", f"Say how the approach should pass this test, then remove `{HOLD_LABEL}`."]
     return "\n".join(lines)
 
@@ -176,6 +220,21 @@ def relieved_record(run: SameTest) -> dict[str, object]:
         "item": run.external_id,
         "frees": [],
         "evidence": {"test": run.test, "attempts": attempts},
+    }
+
+
+def held_record(run: SameTest) -> dict[str, object]:
+    """The ``flow.same_test_held`` payload the failure diagnosis takes up (issue #4403).
+
+    Its ``reason`` names the test and its message, so the diagnosis starts
+    from the failure instead of the held issue waiting for a person alone.
+    """
+    reason = f"`{run.test}` failed in each of the last {len(run.attempts)} attempts"
+    return {
+        "issue": run.external_id,
+        "test": run.test,
+        "message": run.message,
+        "reason": f"{reason}: {run.message}" if run.message else reason,
     }
 
 
@@ -199,6 +258,7 @@ class HoldSameTest:
             self.emit(FAILED_EVENT, {"rule": RULE, "item": run.external_id, "error": str(error)})
             return False
         self.emit(_RELIEVED, relieved_record(run))
+        self.emit(HELD_EVENT, held_record(run))
         return True
 
 
@@ -206,12 +266,14 @@ __all__ = [
     "ATTEMPTS",
     "EVENTS",
     "FAILED_EVENT",
+    "HELD_EVENT",
     "HOLD_LABEL",
     "OLD_RULE",
     "RULE",
     "Attempt",
     "HoldSameTest",
     "SameTest",
+    "held_record",
     "hold_comment",
     "relieved_record",
     "same_test_runs",
