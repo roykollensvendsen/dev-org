@@ -135,6 +135,33 @@ def holds_ready_pr[T](issue: BoardIssue, answered: MutableMapping[str, T]) -> bo
     return True
 
 
+def spend_releases[T](result: object, key: str, started: set[str], answered: MutableMapping[str, T]) -> bool:
+    """Whether a delivery that ended on a ready pull request used up its issue's releases.
+
+    On 25 December a red run on PR #3931 released issue #3920 at 02.06 UTC while
+    its delivery still ran; that delivery pushed and ended ready at 02.12, and the
+    standing release let the loop pick the issue again at 02.16 (issue #4067). One
+    hand-back allows one pick, so the issue goes back among the started ones and
+    its remembered release is dropped, as :func:`handed_back` reads it.
+    """
+    if not isinstance(result, dict) or not result.get("pr") or result.get("draft"):
+        return False
+    answered.pop(key, None)
+    started.add(key)
+    return True
+
+
+def drop_held_releases[T](held: Iterable[str], answered: MutableMapping[str, T]) -> None:
+    """Drop the release of every issue a live session holds: that session answers it (issue #4067).
+
+    At 02.06 UTC on 25 December a fresh loop released issue #3920 for PR #3931's
+    red run while the draining loop's delivery of it still ran; the release stood
+    after that delivery ended ready, and the fresh loop picked the issue at 02.16.
+    """
+    for key in held:
+        answered.pop(key, None)
+
+
 def ready_withheld(pr: str, state: str) -> str:
     """Why a send-back on ready pull request ``pr`` does not release its issue for a pick.
 

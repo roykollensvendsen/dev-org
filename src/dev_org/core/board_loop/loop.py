@@ -423,6 +423,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
             if work is not None:
                 payload["work"] = work
             self._emit("loop.delivered", payload)
+            self._spend_releases(chosen, result)  # issue #4067
             # A delivery that succeeded breaks any engine failure streak and
             # any checks-broken streak: it answered, so a later failure starts
             # over from one (t-GH-754; t-GH-846, DEL-R64).
