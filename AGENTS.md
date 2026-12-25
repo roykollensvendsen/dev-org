@@ -46,6 +46,7 @@ Over time the code should get easier to read and easier to change. The owner set
 - Use the [skill for shortening arguments](skills/dev-org-shorten-arguments/SKILL.md) when a function takes too many arguments or a flag: a parameter object, or two functions instead of the flag.
 - Use the [skill for terminal view responsiveness](skills/dev-org-tui-responsiveness/SKILL.md) before changing `src/dev_org/tui/` or setting `likeness:ok`: measure on the real trace, press Enter on every screen, and keep every key within 0.2 s.
 - Use the [skill for running a hub on another machine](skills/dev-org-hub-deploy/SKILL.md) to set up, upgrade, restart or check a hub that runs somewhere other than your own machine, until `dev-org deploy` and `dev-org upgrade` do it.
+- Use the [skill for starting a project](skills/dev-org-start-project/SKILL.md) when somebody has an idea for a new project, or a paused start must carry on: one question in each message, an early draft, a specification whose every requirement belongs to an epic, and a trial delivery before the loop starts.
 - Use the [skill for walking through the terminal view](skills/dev-org-tui-walkthrough/SKILL.md) after a view change lands or when the view confuses its reader: use it in a real terminal, look at pictures of the screen, and file what misleads as `ux-walk` issues whose PRs wait for the owner.
 
 ## Issues, commits and pull requests
