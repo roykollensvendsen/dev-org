@@ -81,11 +81,12 @@ class TransitSteps:
             return
 
     def _run_merge_pass(self) -> None:
-        """Run the caller's one-at-a-time merge pass, best-effort.
+        """Run the caller's merge pass, best-effort.
 
-        t-GH-462: the loop runs its own merge step each cycle — a green,
-        own, unprotected delivery is merged one PR at a time — instead of a
-        separate night-watch process. The pass is anonymous to the core so
+        t-GH-462: the loop runs its own merge step each cycle instead of a
+        separate night-watch process. Since issue #1376 one pass arms
+        auto-merge for every green, own, unprotected PR that clears the
+        gates. The pass is anonymous to the core so
         it knows only the contract and never the concrete gateway
         (ADR-DEV-012). A raising pass is journaled as ``loop.merge_failed``
         and the cycle carries on: merging is a promotion step, never a

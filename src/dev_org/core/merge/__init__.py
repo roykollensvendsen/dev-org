@@ -29,7 +29,7 @@ without arming anything, so the gates can prove themselves before they are
 allowed to act (section 9.2: shadow, then canary). One command turns the
 service off; the state is durable, so a restart cannot forget it.
 
-The core owns the decision and the one-at-a-time rhythm. It knows only the
+The core owns the decision and the pass that arms every gated PR at once. It knows only the
 ``MergeGateway`` contract; the GitHub implementation (auto-merge through
 ``gh pr merge --auto --rebase``, branch updates, PR reads) lives in the
 gateway layer (ADR-DEV-011/012).

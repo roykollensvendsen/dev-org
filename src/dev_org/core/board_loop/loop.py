@@ -227,8 +227,8 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
     must never stop a delivery (TMUX-R28).
 
     ``merge_pass`` is the loop's own merge step (t-GH-462): a plain
-    callable the caller wires to the promotion surface's one-at-a-time
-    merge pass, so the loop merges its own green deliveries instead of a
+    callable the caller wires to the promotion surface's merge pass, which
+    arms every gated PR in one pass (issue #1376), so the loop merges its own green deliveries instead of a
     separate night-watch process. It is anonymous to the core
     (ADR-DEV-012): the loop only knows the contract — run one merge pass
     now — and the caller's closure carries the concrete gateway. It runs

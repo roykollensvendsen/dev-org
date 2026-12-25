@@ -68,7 +68,7 @@ COMMAND_HELP: dict[str, str] = {
     "lessons": "list the written lessons by category, with counts",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
-    "merge": "arm gated auto-merge for one PR at a time, or switch it off",
+    "merge": "arm auto-merge for every PR that clears the gates, or switch it off",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
     "next": "what would be picked next, and why",
