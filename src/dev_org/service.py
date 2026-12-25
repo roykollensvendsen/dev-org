@@ -37,7 +37,7 @@ from dev_org.agents.session_history import (
 )
 from dev_org.agents.session_store import opencode_session_store
 from dev_org.attempts import run as _run
-from dev_org.attempts.records import issue_records, load_attempts
+from dev_org.attempts.records import issue_records
 from dev_org.core.board import (
     BoardIssue,
     eligible,
@@ -73,7 +73,6 @@ from dev_org.follow.watch import durable_events
 from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
-from dev_org.loop_control.start import AttemptParts
 from dev_org.loop_wiring import merge_pass as _merge_pass
 from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
 from dev_org.profile import (
@@ -564,10 +563,9 @@ _run_delivery = with_attempt_tmp(functools.partial(_run.run_delivery, sys.module
 _run_delivery_followed = functools.partial(_run.run_delivery_followed, sys.modules[__name__])
 
 
-#: The attempt parts loop control's start, restart and update run (issue
-#: #2493): the service hands them in, so loop control never imports attempts.
-#: The look wiring builds a seamed look's folder adapters (issue #3823).
-ATTEMPT_PARTS = AttemptParts(load=load_attempts, look=_look_wiring.seamed_look)
+#: The attempt parts now live beside the look they use (issue #4107); the
+#: service keeps this name for its own callers.
+ATTEMPT_PARTS = _look_wiring.ATTEMPT_PARTS
 
 
 __all__ = [
