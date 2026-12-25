@@ -81,13 +81,23 @@ def _protected(issue: BoardIssue, running: Collection[str]) -> bool:
     return held or issue.external_id in running
 
 
+def _repeats_one_of(issue: BoardIssue, group: list[BoardIssue]) -> bool:
+    """Whether the issue's title repeats the title of any issue in the group."""
+    return any(same_title(issue.title, other.title) for other in group)
+
+
+def _with_issue(groups: list[list[BoardIssue]], issue: BoardIssue) -> list[list[BoardIssue]]:
+    """The groups after the issue joins every group it repeats, merged into one."""
+    joined = [group for group in groups if _repeats_one_of(issue, group)]
+    merged = [other for group in joined for other in group] + [issue]
+    return [group for group in groups if group not in joined] + [sorted(merged, key=_number)]
+
+
 def _groups(issues: Sequence[BoardIssue]) -> list[list[BoardIssue]]:
     """Issues whose titles repeat each other, chained, oldest first in each group."""
     groups: list[list[BoardIssue]] = []
     for issue in sorted(issues, key=_number):
-        joined = [group for group in groups if any(same_title(issue.title, other.title) for other in group)]
-        merged = [other for group in joined for other in group] + [issue]
-        groups = [group for group in groups if group not in joined] + [sorted(merged, key=_number)]
+        groups = _with_issue(groups, issue)
     return [group for group in groups if len(group) > 1]
 
 
