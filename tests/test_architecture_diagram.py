@@ -61,10 +61,11 @@ def test_the_diagram_names_its_commit_date_and_rule_breaking_edges() -> None:
     assert diagram.body(page) == diagram.body(page.replace("abc1234", "fff0000"))
 
 
-def test_the_committed_layer_diagram_matches_the_code_and_is_linked() -> None:
+def test_the_committed_layer_diagram_is_linked_and_left_to_main() -> None:
+    """A delivery that changes imports passes without redrawing the page (issue #4315)."""
     script = _script()
     assert "(layers-and-imports.md)" in SYSTEM_DIAGRAMS.read_text()
-    assert script.fresh_enough(), f"this branch changes imports: run `{script.REWRITE}`"
+    assert script.PAGE.exists()
 
 
 def _git(root: pathlib.Path, *args: str) -> None:
@@ -179,3 +180,35 @@ def test_the_upkeep_redraws_a_stale_main_in_one_pull_request(tmp_path: pathlib.P
     assert diagram.body(pushed) == diagram.body(
         quality_reading.layer_diagram(tmp_path / "seed" / "src" / "dev_org", diagram.STAMP)
     )
+
+
+_STALE_LIST = "# Modules\n\n```console\n$ dev-org modules\nMODULES 0\n```\n"
+
+
+def test_the_upkeep_redraws_a_stale_module_list_on_main_in_one_pull_request(
+    tmp_path: pathlib.Path,
+) -> None:
+    """Criterion 2 of issue #4315: a stale module list on main is redrawn with the diagram."""
+    script = _script()
+    seed = tmp_path / "seed"
+    _two_branches(seed)
+    (seed / "src" / "dev_org" / "module.toml").write_text('[module]\nname = "dev_org"\nuses = []\n')
+    note = seed / "docs" / "design" / "module-map.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(_STALE_LIST)
+    _git(seed, "add", ".")
+    _git(seed, "commit", "-qm", "a module merged without its list")
+    subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(tmp_path / "origin")], check=True)
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "origin"), str(tmp_path / "loop")], check=True)
+    for key, value in (("user.email", "t@example.invalid"), ("user.name", "t")):
+        _git(tmp_path / "loop", "config", key, value)
+
+    assert script.redraw_main(tmp_path / "loop", gh=lambda _args: (0, "[]")) == "opened"
+
+    def pushed(path: str) -> str:
+        shown = ["git", "-C", str(tmp_path / "origin"), "show", f"{script.REDRAW_BRANCH}:{path}"]
+        return subprocess.run(shown, check=True, capture_output=True, text=True).stdout
+
+    assert "MODULES 1" in pushed("docs/design/module-map.md")
+    assert "dev_org\n" in pushed("docs/design/module-map.md")
+    assert pushed("docs/design/module-map.md") != _STALE_LIST

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import importlib.util
 import json
 import pathlib
 import re
@@ -36,19 +37,22 @@ BASE = "origin/main"
 _IMPORT = re.compile(r"^[+-]\s*(from\s+\S+\s+)?import\s")
 #: The one branch the upkeep's redraw is pushed to, so at most one pull request is open for it.
 REDRAW_BRANCH = "devorg/redraw-layer-diagram"
+#: The module list, the other page printed from the code that only main redraws (issue #4315).
+MODULE_LIST_SCRIPT = pathlib.Path(__file__).resolve().parent / "sync_documented_output.py"
 REDRAW_MESSAGE = (
-    "docs: Redraw the layer diagram for the code now on main\n\n"
-    "A merge changed imports, so the drawing no longer matched main.\n"
-    "It is drawn again from main as it is now.\n\nIssue: #4174\n"
+    "docs: Redraw the printed pages for the code now on main\n\n"
+    "A merge changed imports or modules, so a page printed from the code no longer matched main.\n"
+    "The layer diagram and the module list are drawn again from main as it is now.\n\nIssue: #4315\n"
 )
 REDRAW_PR = (
     "--title",
-    "docs: Redraw the layer diagram for the code now on main",
+    "docs: Redraw the printed pages for the code now on main",
     "--body",
     (
-        "## Intent\n\nA merge changed imports, so the drawing of the layers no longer matched main. "
-        "The loop's upkeep drew it again from main as it is now.\n\n"
-        "No issue: routine upkeep of a page written from the code (issue #4174).\n"
+        "## Intent\n\nA merge changed imports or modules, so the drawing of the layers or the "
+        "printed module list no longer matched main. The loop's upkeep drew both again from main "
+        "as it is now; no delivery redraws them (issue #4315).\n\n"
+        "No issue: routine upkeep of pages written from the code (issue #4174).\n"
     ),
 )
 
@@ -101,14 +105,35 @@ def _must(answer: tuple[int, str], step: str) -> str:
     return out
 
 
-def _redraw_in(work: pathlib.Path, git: Git, gh: Gh) -> str:
-    """Redraw the page in ``work``, push it to the one redraw branch, and open its PR if none is open."""
+def _redraw_module_list(work: pathlib.Path) -> list[pathlib.Path]:
+    """Rewrite the printed module list in ``work`` when it is stale; the page it wrote, if any."""
+    spec = importlib.util.spec_from_file_location("sync_documented_output", MODULE_LIST_SCRIPT)
+    if spec is None or spec.loader is None:
+        return []
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+    page = work / sync.PAGE.relative_to(ROOT)
+    if not page.exists() or sync.sync(page, work / SOURCE.relative_to(ROOT)):
+        return []
+    return [page]
+
+
+def _redraw_diagram(work: pathlib.Path) -> list[pathlib.Path]:
+    """Redraw the layer diagram in ``work`` when it is stale; the page it wrote, if any."""
     page = work / PAGE.relative_to(ROOT)
     source = work / SOURCE.relative_to(ROOT)
     if current(page, source):
-        return "current"
+        return []
     page.write_text(quality_reading.layer_diagram(source, stamp(work)))
-    _must(git(work, ("commit", "-q", "-m", REDRAW_MESSAGE, "--", str(page))), "commit")
+    return [page]
+
+
+def _redraw_in(work: pathlib.Path, git: Git, gh: Gh) -> str:
+    """Redraw both printed pages in ``work``, push them to the redraw branch, and open its PR if none is."""
+    written = [*_redraw_diagram(work), *_redraw_module_list(work)]
+    if not written:
+        return "current"
+    _must(git(work, ("commit", "-q", "-m", REDRAW_MESSAGE, "--", *map(str, written))), "commit")
     _must(git(work, ("push", "-q", "--force", "origin", f"HEAD:refs/heads/{REDRAW_BRANCH}")), "push")
     listed = _must(
         gh(("pr", "list", "--head", REDRAW_BRANCH, "--state", "open", "--json", "number")), "pr list"
@@ -120,10 +145,11 @@ def _redraw_in(work: pathlib.Path, git: Git, gh: Gh) -> str:
 
 
 def redraw_main(checkout: pathlib.Path = ROOT, git: Git = run_git, gh: Gh = _gh) -> str:
-    """Redraw the page from main as it is now, for the loop's upkeep (issue #4174).
+    """Redraw the layer diagram and the module list from main as it is now, for the loop's upkeep.
 
-    Main never goes red over a stale page; instead this keeps one pull
-    request open on one branch, pushed again with each redraw. Returns
+    Main never goes red over a stale page (issue #4174), and no delivery
+    redraws either page (issue #4315); instead this keeps one pull request
+    open on one branch, pushed again with each redraw. Returns
     ``current``, ``opened`` or ``updated``.
     """
     _must(git(checkout, ("fetch", "-q", "origin", "main")), "fetch")
@@ -154,10 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     """Rewrite the page when imports changed, or with ``--check`` exit 1 and name the rewrite when stale."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="only report a stale page, change nothing")
-    parser.add_argument("--upkeep", action="store_true", help="redraw main's page in one pull request")
+    parser.add_argument("--upkeep", action="store_true", help="redraw main's printed pages in one PR")
     args = parser.parse_args(argv)
     if args.upkeep:
-        sys.stdout.write(f"layer diagram: {redraw_main()}\n")
+        sys.stdout.write(f"printed pages: {redraw_main()}\n")
         return 0
     if args.check:
         if fresh_enough():
