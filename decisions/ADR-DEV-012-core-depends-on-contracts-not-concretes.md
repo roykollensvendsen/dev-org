@@ -11,8 +11,8 @@ Accepted. Decided by the project owner on 2026-11-29.
 [ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md), accepted on
 2026-12-24, replaces one part of this record: that the core imports its contracts from the
 adapter layers (`agents.protocol`, `gateway.protocol`). There the core defines
-them, and adapters import them from the core. For each contract that has not
-moved yet, that part stands as written.
+them, and adapters import them from the core. Every contract has now moved,
+so the allowance for protocol imports is withdrawn (issue #3986).
 
 The rest of this record is not replaced. The core never imports a concrete
 adapter, the caller chooses the adapter, and the module graph has no cycles.
@@ -48,9 +48,12 @@ core *imports*. So this mistake passed the guard.
 
 ## Decision
 
-The core imports adapter *protocols* (agents.protocol, gateway.protocol)
-but never a concrete adapter module (agents.acp, gateway.github,
-...). Choosing which engine or board adapter to run is a caller's job,
+The core never imports a concrete adapter module (agents.acp,
+gateway.github, ...). It once imported the adapter *protocols*
+(agents.protocol, gateway.protocol); since
+[ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md) it imports
+nothing from `agents/`, `gateway/` or `machines/`, protocols included, and
+takes each contract from `core/adapter_contracts/` instead. Choosing which engine or board adapter to run is a caller's job,
 never the core's. The module graph has no import cycles: each module
 depends only on lower layers (state lowest, then policy/agents/gateway/
 runtime, then core).
@@ -61,8 +64,10 @@ runtime, then core).
   only its adapter and the caller that selects it, not the core.
 - The core's git plumbing is only what the core owns (branch, rebase,
   push); engine-specific work lives in the adapter.
-- The rule is enforced mechanically: `tests/test_architecture.py` now
-  fails when core/ imports a concrete adapter, and when the module graph
+- The rule is enforced mechanically:
+  `tests/test_architecture_adapter_imports.py` fails when core/ imports any
+  adapter layer, naming the file, the line and the contract to import
+  instead, and `tests/test_architecture.py` fails when the module graph
   has a cycle. A future instance of this mistake is a red test, not a
   review comment.
 - What gets worse: the caller (CLI) now names the engine explicitly, so
