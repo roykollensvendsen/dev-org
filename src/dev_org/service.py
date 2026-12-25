@@ -1,7 +1,8 @@
-"""Application use cases shared by the command, REST, and MCP entries.
+"""Application use cases of the command-line entry.
 
-The entry use cases shared by the REST and MCP inbound entries (A77) live in
-:class:`EntryService`. The command-line use cases live below it: the command
+The use cases the REST and MCP entries share (A77) live in
+:mod:`dev_org.entry_service`, apart from this module, so those entries do not
+reach the loop and the database it wires (issue #4487). The command
 modules under :mod:`dev_org.commands` are thin argument/printing adapters over
 these functions, so the same delivery, observation, and communication logic is
 available to any entry without importing the CLI (issue t-GH-267).
@@ -16,9 +17,8 @@ from __future__ import annotations
 import functools
 import os
 import sys
-import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, NoReturn, Protocol
+from typing import TYPE_CHECKING, NoReturn
 
 import psycopg
 
@@ -53,8 +53,7 @@ from dev_org.core.delivery import (
 from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
 from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
-from dev_org.core.message_channel import MessageChannel, MessageEvents
-from dev_org.core.queue_insight import DelayRecords, QueueInsight
+from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.core.work_view import WorkView
@@ -62,7 +61,6 @@ from dev_org.follow import watch as _follow_watch
 from dev_org.follow.trace import RawTraceTail, load_trace, read_trace_records
 from dev_org.follow.watch import durable_events
 from dev_org.hub_store import open_hub_store
-from dev_org.identity import PrincipalContext
 from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.loop_control import start_loop, stop_loop
 from dev_org.loop_wiring import merge_pass as _merge_pass
@@ -78,7 +76,6 @@ from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.sinks.records import log_store
 from dev_org.state import PostgresOperationJournal, forms
 from dev_org.state import trace_file as _trace_file
-from dev_org.state.models import Event
 from dev_org.state.pg.pg_store import PostgresStore
 from dev_org.state.store import InMemoryStore
 
@@ -92,8 +89,6 @@ if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
 
     from dev_org.board_wiring import OperationJournal as MemoryJournal
-    from dev_org.identity import PrincipalContext
-    from dev_org.policy.engine import PolicyEngine
 
 
 #: The loop's board reads, under the names they had here before they moved to
@@ -139,138 +134,6 @@ _RUN_SEAMS = (
 #: The merge pass the loop's one look (``dev-org start --once``, issue #2303)
 #: reads off this module, which the start command hands in as its seams.
 _LOOK_SEAMS = (_merge_pass,)
-
-
-class EntryRecords(DelayRecords, MessageEvents, Protocol):
-    """The records every entry uses: what explains a queue delay, and the event log refusals go to."""
-
-
-class EntryService:
-    """The use cases a REST or MCP client can drive, evaluated once here.
-
-    ``queue_delay`` is read-only. ``perform_action`` evaluates the concrete
-    action with the caller's verified role against the same ``PolicyEngine``
-    the gateway and API use; every call is re-evaluated against current
-    policy, and a refusal is logged as an audit event tied to the caller.
-    ``source`` labels the entry that drove the call (``"mcp"`` or ``"rest"``)
-    so the append-only log records which boundary performed it.
-    """
-
-    def __init__(self, *, store: EntryRecords, policy: PolicyEngine, source: str) -> None:
-        """Bind the service to the store, the policy, its entry, and the program's one clock (GEN-R44)."""
-        self.store = store
-        self.policy = policy
-        self.source = source
-        self._insight = QueueInsight(store=store, clock=_board_wiring.entry_clock())
-
-    def queue_delay(self, *, principal: PrincipalContext, task_id: str) -> dict[str, Any]:
-        """The reason for a queue delay, within the client's project scope.
-
-        The insight use case reads the task from the store. A task outside the
-        client's project scope is treated as unknown rather than revealed.
-        """
-        task = self.store.get_task(task_id)
-        if task is None or not principal.in_scope(
-            organization_id=task.organization_id, project_id=task.project_id
-        ):
-            return {"task_id": task_id, "found": False, "reason": "task is not known in scope"}
-        return self._insight.delay_reason(task_id)
-
-    def perform_action(
-        self, *, principal: PrincipalContext, action: str, resource: str, task_id: str | None = None
-    ) -> dict[str, Any]:
-        """Evaluate one write action and refuse it when the client lacks mandate.
-
-        ``task_id`` is optional project scoping the resource; when given and
-        the task is known, the call is also checked against the task's project.
-        A denied action returns an ``allow=False`` result whose reason and
-        policy version come straight from the same ``PolicyEngine`` the API
-        client uses, and the refusal is appended to the audit log.
-        """
-        if task_id is not None:
-            task = self.store.get_task(task_id)
-            if task is not None and not principal.in_scope(
-                organization_id=task.organization_id, project_id=task.project_id
-            ):
-                return self._refuse(principal, task_id, "action is outside the client's project scope")
-
-        decision = self.policy.evaluate(
-            actor=principal.actor_id, role=principal.role, action=action, resource=resource
-        )
-        if decision.decision != "allow":
-            refusal = self._refuse(
-                principal,
-                task_id,
-                decision.rationale,
-                policy_version=decision.policy_version,
-                requires_approval=decision.decision == "requires approval",
-            )
-            self._audit(
-                principal,
-                {
-                    "event_type": "access.refused",
-                    "action": action,
-                    "resource": resource,
-                    "task_id": task_id,
-                    "decision": decision.decision,
-                    "policy_version": decision.policy_version,
-                },
-            )
-            return refusal
-
-        return {
-            "allow": True,
-            "action": action,
-            "resource": resource,
-            "rationale": decision.rationale,
-            "policy_version": decision.policy_version,
-        }
-
-    def _refuse(
-        self,
-        principal: PrincipalContext,
-        task_id: str | None,
-        reason: str,
-        *,
-        policy_version: str | None = None,
-        requires_approval: bool = False,
-    ) -> dict[str, Any]:
-        """A structured refusal with a reason tied to the active policy version."""
-        return {
-            "allow": False,
-            "requires_approval": requires_approval,
-            "reason": reason,
-            "policy_version": policy_version or self.policy.version,
-            "actor": principal.actor_id,
-            "task_id": task_id,
-        }
-
-    def _audit(
-        self,
-        principal: PrincipalContext,
-        record: dict[str, Any],
-    ) -> None:
-        """Append one identity-scoped action record to the append-only log.
-
-        ``record`` carries the event type and any event payload; the actor,
-        organization, and project always come from the verified context so a
-        record cannot misattribute itself, and the source is the entry that
-        drove the call.
-        """
-        event_type = str(record.pop("event_type"))
-        self.store.append_event(
-            Event(
-                id=f"ev-{uuid.uuid4().hex[:12]}",
-                event_type=event_type,
-                organization_id=principal.organization_id,
-                project_id=principal.project_id,
-                task_id=record.get("task_id"),
-                source=self.source,
-                occurred_at=datetime.now(UTC),
-                recorded_at=datetime.now(UTC),
-                payload={"actor": principal.actor_id, **record},
-            )
-        )
 
 
 #: dev-org's own config folder, read from the settings (issue #1038); the
@@ -541,8 +404,6 @@ __all__ = [
     "CheckoutStatus",
     "DeliveryError",
     "DeliveryRefusedError",
-    "EntryRecords",
-    "EntryService",
     "InMemoryStore",
     "IssueFacts",
     "KnowledgeProposal",
