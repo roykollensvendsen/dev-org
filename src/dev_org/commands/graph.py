@@ -80,16 +80,11 @@ def find_circles(*graphs: DependencyGraph) -> list[tuple[int, ...]]:
     circles: list[tuple[int, ...]] = []
     seen: set[frozenset[int]] = set()
     for graph in graphs:
-        for node in graph.nodes():
-            for target in graph.edges.get(node, ()):
-                back = (node,) if target == node else graph.path(target, node)
-                if back is None:
-                    continue
-                circle = (node, node) if target == node else (node, *back)
-                members = frozenset(circle)
-                if members not in seen:
-                    seen.add(members)
-                    circles.append(circle)
+        for circle in graph.cycles():
+            members = frozenset(circle)
+            if members not in seen:
+                seen.add(members)
+                circles.append(circle)
     return circles
 
 
