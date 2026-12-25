@@ -177,6 +177,7 @@ class GitHubConflictsMixin(GitHubPullsMixin):
             # branch's read of those files becomes the machine's, never a hand
             # resolution (t-GH-868 AC1). A stop in any other file aborts.
             rebase_taking_main(folder, frozenset(paths))
+            self._prepare_scripts(folder, needed=bool(commands))
             for command in commands:
                 self._run_shell_in(folder, command)
             if self._git_dirty_in(folder):
@@ -229,12 +230,24 @@ class GitHubConflictsMixin(GitHubPullsMixin):
             taken = rebase_taking_main(
                 folder, self._generated_files(), merged=KEYWISE_MERGED_FILES, mend=mend
             )
-            for command in dict.fromkeys(GENERATED_FILES[path] for path in sorted(taken)):
+            regenerate = tuple(dict.fromkeys(GENERATED_FILES[path] for path in sorted(taken)))
+            self._prepare_scripts(folder, needed=bool(regenerate))
+            for command in regenerate:
                 self._run_shell_in(folder, command)
             if self._git_dirty_in(folder):
                 self._run_git_in(folder, "add", "-A")
                 self._run_git_in(folder, "commit", "-m", _REGENERATE_COMMIT)
             self._run_git_in(folder, "push", "--force-with-lease", "origin", branch)
+
+    def _prepare_scripts(self, folder: str, *, needed: bool) -> None:
+        """Install the clone's packages, extras included, before a generating script runs.
+
+        A fresh clone has no environment. ``uv run`` alone builds one without
+        the extras, so a script that imports the database driver fails, and the
+        repair gave up without a word (PR #4299, issue #4205).
+        """
+        if needed:
+            self._run_shell_in(folder, "uv sync --all-extras --quiet")
 
     def _clone_branch(self, folder: str, branch: str) -> None:
         """Clone the repository into ``folder`` with ``branch`` checked out, committing as dev-org.
