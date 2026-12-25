@@ -58,7 +58,7 @@ class _RecordedGitHub(GitHubCiMixin):
     def _required_check_names(self) -> frozenset[str]:
         return frozenset()
 
-    def _job_log_tail(self, job_id: str) -> str:
+    def _job_log(self, job_id: str) -> str:
         return {"11": self.pr_log, "21": _MAIN_LOG}[job_id]
 
 

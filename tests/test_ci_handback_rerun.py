@@ -168,7 +168,7 @@ class MainOnGitHub(GitHubCiMixin):
         assert path == "/repos/o/r/actions/runs/5/jobs?per_page=100"
         return {"jobs": [{"id": 8, "conclusion": "failure"}, {"id": 9, "conclusion": "success"}]}
 
-    def _job_log_tail(self, job_id: str) -> str:
+    def _job_log(self, job_id: str) -> str:
         assert job_id == "8"
         return LOG
 

@@ -50,6 +50,18 @@ def failed_test_names(logs: Iterable[str]) -> set[str]:
     return names
 
 
+def brief_log(log: str) -> str:
+    """A job log's tail, led by the lines naming failed tests from anywhere in it (issue #4195).
+
+    The post-run steps after the pytest summary can push its ``FAILED``
+    lines out of the tail, so the whole log is searched for them first.
+    """
+    tail = log[-_LOG_TAIL:]
+    head = _COLOUR.sub("", log[:-_LOG_TAIL]) if len(log) > _LOG_TAIL else ""
+    named = [line for line in head.splitlines() if _FAILED_TEST.search(line)]
+    return "\n".join([*named, tail])
+
+
 def failures_were_mains(pr_failed: set[str], main_failed: set[str]) -> bool:
     """Whether a PR named failing tests and every one of them also failed on main (issue #2019)."""
     return bool(pr_failed) and pr_failed <= main_failed
@@ -149,11 +161,16 @@ class GitHubCiMixin(
 
     def _group_job(self, run: JSON, sha: str) -> dict[str, object]:
         """A failed job no rule requires, with its whole log: a test group behind CI's gate (issue #3483)."""
-        job = self._failed_job(run, sha)
-        return {**job, "required": False, "log": self._job_log(str(job["job_id"]))}
+        job, log = self._job_and_log(run, sha)
+        return {**job, "required": False, "log": log}
 
     def _failed_job(self, run: JSON, sha: str) -> dict[str, object]:
-        """One failed check run's job, with its failed steps and log tail."""
+        """One failed check run's job, with its failed steps and log tail led by its failed tests."""
+        job, log = self._job_and_log(run, sha)
+        return {**job, "log": brief_log(log)}
+
+    def _job_and_log(self, run: JSON, sha: str) -> tuple[dict[str, object], str]:
+        """One failed check run's job fields, and its whole log, read once."""
         job = self._api("GET", f"/repos/{self.repo}/actions/jobs/{run.get('id')}")
         job_id = str(job.get("id") or "")
         return {
@@ -163,8 +180,7 @@ class GitHubCiMixin(
             "run_attempt": job.get("run_attempt") or 1,
             "head_sha": sha,
             "failed_steps": _failed_step_names(job),
-            "log": self._job_log_tail(job_id),
-        }
+        }, self._job_log(job_id)
 
     def checks_in_progress(self, *, pr: str) -> bool:
         """Whether any check run on the PR's head has not finished yet (issue #1350)."""
