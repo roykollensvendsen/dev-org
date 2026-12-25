@@ -46,6 +46,9 @@ OLD_RULE = "same-test-thrice"
 #: What a hold that could not be written records.
 FAILED_EVENT = "flow.lesson_failed"
 
+#: What a written hold records for the failure diagnosis: the issue, the test and its message.
+HELD_EVENT = "flow.same_test_held"
+
 _FAILED = "ci.failed_again"
 _ENDED = "delivery.ended"
 _LINKS = ("ci.handback",)
@@ -65,6 +68,8 @@ class Attempt:
     tests: frozenset[str]
     #: The attempt id a ``delivery.ended`` names; empty for a red CI run.
     attempt: str = ""
+    #: Each failed test with the message its log gave, for a red CI run (issue #4403).
+    messages: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -74,6 +79,12 @@ class SameTest:
     external_id: str
     test: str
     attempts: tuple[Attempt, ...]
+
+    @property
+    def message(self) -> str:
+        """The newest message a log gave for ``test``; empty when none did."""
+        found = [text for a in self.attempts for name, text in a.messages if name == self.test and text]
+        return found[-1] if found else ""
 
 
 @dataclass
@@ -97,10 +108,13 @@ def _names(tests: object) -> frozenset[str]:
     return frozenset(str(t) for t in tests) if isinstance(tests, list) else frozenset()
 
 
+def _messages(raw: object) -> tuple[tuple[str, str], ...]:
+    return tuple((str(k), str(v)) for k, v in raw.items()) if isinstance(raw, dict) else ()
+
+
 def _attempt(payload: Mapping[str, object]) -> Attempt:
-    return Attempt(
-        _number(payload.get("pr")), str(payload.get("head_sha") or ""), _names(payload.get("tests"))
-    )
+    head, tests = str(payload.get("head_sha") or ""), _names(payload.get("tests"))
+    return Attempt(_number(payload.get("pr")), head, tests, messages=_messages(payload.get("messages")))
 
 
 def _append(runs: _Runs, issue: str, attempt: Attempt) -> None:
@@ -189,6 +203,8 @@ def hold_comment(run: SameTest) -> str:
     lead = f"The test `{run.test}` failed in each of the last {count} attempts at this issue,"
     lines = [lead, "so the flow watch holds it and the lane moves on:", ""]
     lines += [f"- {_where(a)}" for a in run.attempts]
+    lines += ["", f"The newest failure says: {run.message}"] if run.message else []
+    lines += ["", "The failure diagnosis looks for the cause of this failure."]
     lines += ["", f"Say how the approach should pass this test, then remove `{HOLD_LABEL}`."]
     return "\n".join(lines)
 
@@ -200,8 +216,17 @@ def relieved_record(run: SameTest) -> dict[str, object]:
         "rule": RULE,
         "item": run.external_id,
         "frees": [],
-        "evidence": {"test": run.test, "attempts": attempts},
+        "evidence": {"test": run.test, "message": run.message, "attempts": attempts},
     }
+
+
+def held_record(run: SameTest) -> dict[str, object]:
+    """The :data:`HELD_EVENT` payload, the failure the diagnosis reads (issue #4403).
+
+    ``reason`` is the outcome the diagnosis gives its session: the test and its message.
+    """
+    reason = f"{run.test} failed in {len(run.attempts)} attempts in a row: {run.message or '(no message)'}"
+    return {"issue": run.external_id, "test": run.test, "message": run.message, "reason": reason}
 
 
 @dataclass
@@ -224,6 +249,8 @@ class HoldSameTest:
             self.emit(FAILED_EVENT, {"rule": RULE, "item": run.external_id, "error": str(error)})
             return False
         self.emit(_RELIEVED, relieved_record(run))
+        # The loop's sink hands this failure to the failure diagnosis (issue #4403).
+        self.emit(HELD_EVENT, held_record(run))
         return True
 
 
@@ -231,12 +258,14 @@ __all__ = [
     "ATTEMPTS",
     "EVENTS",
     "FAILED_EVENT",
+    "HELD_EVENT",
     "HOLD_LABEL",
     "OLD_RULE",
     "RULE",
     "Attempt",
     "HoldSameTest",
     "SameTest",
+    "held_record",
     "hold_comment",
     "relieved_record",
     "same_test_runs",

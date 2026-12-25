@@ -37,7 +37,13 @@ from dev_org.core.ci_unreachable import (
     unreachable,
 )
 from dev_org.core.red_runs import MAX_TURNS, RedRun, give_up_comment, red_run
-from dev_org.core.repeated_red import REPEAT_HELD_EVENT, RepeatedRed, failure_lines, signature
+from dev_org.core.repeated_red import (
+    REPEAT_HELD_EVENT,
+    RepeatedRed,
+    assertion_messages,
+    failure_lines,
+    signature,
+)
 from dev_org.core.sent_back import Review, SentBack
 
 if TYPE_CHECKING:
@@ -489,13 +495,17 @@ def stop_after_merge(
 
 
 def _red_payload(red: RedRun) -> dict[str, object]:
+    """The red run as the trace keeps it; ``messages`` gives each failed test's text (issue #4403)."""
+    tests = list(failing_tests(red.log))
+    found = assertion_messages(_COLOUR.sub("", red.log))
     return {
         "pr": red.pr,
         "check": red.check,
         "head_sha": red.head_sha,
         "run_id": red.run_id,
         "attempt": red.attempt,
-        "tests": list(failing_tests(red.log)),
+        "tests": tests,
+        "messages": {test: found[test] for test in tests if test in found},
     }
 
 
