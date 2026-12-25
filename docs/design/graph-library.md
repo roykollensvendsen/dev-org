@@ -106,8 +106,10 @@ A cycle may already be there, so it is shown and not refused.
 | join two modules | merge two nodes | join modules that only make sense together |
 | divide a module | split a node | divide it by responsibility |
 
-Each named change says which new cycle or upward import it would cause, and
-what it does to propagation cost. The grades and their limits stay in
+Each named change says which new cycle or upward import it would cause. A cut
+also says what it does to propagation cost, measured again after each cut,
+because one cut changes what the next is worth. A join is not judged by that
+cost: it is a share of all modules, so having fewer of them can raise it. The grades and their limits stay in
 `core/quality/` too. Drawing stays in the commands and the terminal view.
 
 The two areas share the library and nothing else. A common "area" interface is
@@ -124,6 +126,9 @@ or change.
 
 A split needs one thing the graph cannot know: which arrows go to which half.
 The caller must say it.
+
+A prototype tried this on dev-org's own code and open issues on 25 December
+2026. It is on the branch `claude/graph-prototype`, with what it showed.
 
 ## What was considered and left out
 
@@ -156,12 +161,14 @@ work stops after step 1, the library should be taken out again.
 
 ## Not part of this plan
 
-Two gaps in the backlog graph came up while this was written. Each needs its
+Three gaps in the backlog graph came up while this was written. Each needs its
 own issue, and the second changes how the loop works:
 
 - Few open issues name what they wait for, so the graph has few arrows.
 - The loop picks work from the issue texts, not from the stored graph.
+- 18 open issues name their epic in a line the parser does not read, such as
+  one with a full stop at the end, so those arrows are missing without a word.
 
-A third gap is closed by step 6. The stored graph keeps the arrows of an issue
+One more gap is closed by step 6. The stored graph keeps the arrows of an issue
 that has left the open board, while section 3 of the specification says a
 delivered dependency's arrow is removed.
