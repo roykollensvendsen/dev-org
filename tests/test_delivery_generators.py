@@ -152,7 +152,8 @@ def test_a_delivery_that_changes_no_import_gets_no_diagram_commit(tmp_path, monk
 _REWRITE_MODE = 'add_argument("--check", action="store_true"'
 
 
-def test_every_script_with_a_rewrite_mode_is_a_generator():
+def test_every_script_with_a_check_flag_is_a_generator():
+    """A script whose plain ``--check`` flag guards a rewrite is listed among the generators."""
     with_rewrite = {
         str(path.relative_to(ROOT)) for path in ROOT.glob("scripts/*.py") if _REWRITE_MODE in path.read_text()
     }
