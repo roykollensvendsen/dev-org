@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from dev_org import cli_view, hub_repo, loop_control, service
+from dev_org import cli_view, hub_repo, loop_control, service, settings
 from dev_org.attempts import settle
 from dev_org.commands import durable_store
 from dev_org.core import status_door
@@ -69,7 +69,7 @@ def _seam(name: str) -> Callable[..., Any]:
 
 def _trace() -> Path:
     """The trace the overview's flow row is read from."""
-    return service.CONFIG_DIR / "follow.jsonl"
+    return settings.CONFIG_DIR / "follow.jsonl"
 
 
 # One issue, its newest attempt, and the state word its line two starts with.
