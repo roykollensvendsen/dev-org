@@ -65,6 +65,18 @@ def test_each_stall_rule_becomes_a_merge_side_finding_with_its_rule_pr_and_minut
     ]
 
 
+def test_a_stall_record_outside_the_window_is_not_reported() -> None:
+    """A stall written before the window's start never becomes a merge-side finding.
+
+    The diagnosis reads only the ``flow.stalled`` records inside its window
+    (epic #1605 AC1), so a stall that ended before the diagnosis began must
+    stay out of the findings instead of turning into a merge-<rule> cause.
+    """
+    before = _stalled("conflict-left", "PR #1187", DROP - timedelta(hours=3), 300)
+    found = _kinds([before])
+    assert not any(kind.startswith("merge-") for kind in found)
+
+
 def test_the_eighteenth_drop_names_pr_1187s_conflict_as_a_merge_side_finding() -> None:
     """Epic #1605 AC2: the replayed 18 December drop reads PR #1187's conflict.
 
