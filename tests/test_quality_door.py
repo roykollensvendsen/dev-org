@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pytest
 
 COMMANDS = Path(__file__).resolve().parents[1] / "src" / "dev_org" / "commands"
-DOOR_USERS = ("quality.py", "move.py", "refill_wiring.py")
+DOOR_USERS = ("quality.py", "move.py", "refill_wiring.py", "coupling_wiring.py")
 AREA = "dev_org.core.quality"
 
 
