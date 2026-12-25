@@ -269,7 +269,9 @@ class QualityTab(Vertical, can_focus=True):
             chart.update(quality_trend.body(self.doc, width - 2, max(height - 12, 10)))
         else:
             under = Text.from_markup(quality_rows.bottleneck(self.doc)).cell_len
-            room = height - quality_head.LINES - 1 - under // width
+            # The trend's own last line (the files that take the whole store) sits under the table,
+            # so it needs one line fewer than the room the head and the bottleneck leave (epic #1608).
+            room = height - quality_head.LINES - 2 - under // width
             chart.update(quality_coupling_trend.body(self.doc, width, room))
         return True
 
