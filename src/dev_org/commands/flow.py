@@ -17,6 +17,7 @@ stdout with ``"schema": "dev-org.flow.v1"``, and an error one
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -25,7 +26,7 @@ from dev_org import cli_errors, cli_shell, cli_view, settings
 from dev_org.commands import durable_store, flow_hourly, flow_pace
 from dev_org.commands.log import parse_time
 from dev_org.core.flow_door import FlowView
-from dev_org.core.limits import LimitsError, lanes_line
+from dev_org.core.limits import LimitsError, lanes_line, load_line
 from dev_org.loop_control import machine_room
 
 if TYPE_CHECKING:
@@ -76,6 +77,7 @@ def flow(args: argparse.Namespace) -> int:
     report["since"] = since.strftime("%Y-%m-%dT%H:%M:%SZ")
     report["period_word"] = _period_word_arg(since, now=now)
     report["lanes"] = _lanes()
+    report["load"] = _load()
     if as_stages:
         report["stages"] = view.stages(since)
     if as_json:
@@ -87,7 +89,17 @@ def flow(args: argparse.Namespace) -> int:
     for line in _six_rows(report):
         cli_shell.result(line)
     cli_shell.result(f"lanes: {report['lanes']}")
+    cli_shell.result(f"load: {report['load']}")
     return int(cli_shell.Exit.OK)
+
+
+def _load() -> str:
+    """The machine's 15-minute load beside its cores (issue #4113); unknown where it cannot be read."""
+    try:
+        load_15min = os.getloadavg()[2]
+    except OSError:
+        return "unknown"
+    return load_line(load_15min, os.cpu_count() or 1)
 
 
 def _lanes() -> str:

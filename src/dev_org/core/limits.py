@@ -41,6 +41,7 @@ __all__ = [
     "lane_refusal",
     "lanes_for",
     "lanes_line",
+    "load_line",
     "needs_split",
     "parse_duration",
     "parse_limits",
@@ -204,3 +205,13 @@ def test_workers_for(cores: int, lanes: int) -> int:
     of the cores, never below one process.
     """
     return max(1, cores // max(1, lanes))
+
+
+def load_line(load_15min: float, cores: int) -> str:
+    """Name the machine's 15-minute load beside its cores, for ``dev-org flow`` (issue #4113).
+
+    A load above the core count for 15 minutes is what made time-bound tests
+    fail for no fault of the change, so it is named as such.
+    """
+    line = f"load {load_15min:.1f} over 15 min on {cores} cores"
+    return f"{line}, above the cores" if load_15min > cores else line
