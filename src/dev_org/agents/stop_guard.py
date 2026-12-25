@@ -32,6 +32,9 @@ therefore loaded only when the hook table is built.
 A stop that leaves changes uncommitted in the working copy is sent on while
 less than half the time is used, since an attempt whose report proved every
 criterion ended unfinished at 477 of 1320 seconds (issue #4066).
+A proven stop whose report prose the pull request body check would refuse is
+sent on while less than half the time is used, since an attempt stopped at 517
+of 1320 seconds and its pull request opened as a draft (issue #4117).
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING, Final, cast
 
+from dev_org.agents.report_prose import MAX_SENTENCE_WORDS, prose_faults
 from dev_org.core.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
@@ -264,7 +268,10 @@ class StopGuard:
         if admitted is not None:
             return _admitted_reason(admitted, left)
         loose = self.loose(self.workspace)
-        return _loose_reason(loose, left) if loose else None
+        if loose:
+            return _loose_reason(loose, left)
+        prose = prose_faults(self.workspace)
+        return _prose_reason(prose, left) if prose else None
 
     def _uncommitted_reason(self, head: str, left: float) -> str | None:
         """Why a proven first stop with no commit at all may not end yet, or None (issue #3442).
@@ -331,6 +338,17 @@ def _loose_reason(paths: list[str], left: float) -> str:
         "minutes left, well over half your time. Uncommitted work is lost and the "
         "delivery ends unfinished. Finish that work, run its tests, and commit it "
         "with `git add <files>`; remove what does not belong. Stop with a clean tree."
+    )
+
+
+def _prose_reason(faults: list[str], left: float) -> str:
+    """The message for a proven report whose prose would make the pull request a draft (issue #4117)."""
+    shown = "; ".join(faults[:_SHOWN_PATHS]) + ("; and more" if len(faults) > _SHOWN_PATHS else "")
+    return (
+        f"Your report proves every criterion, but its prose would turn the pull request "
+        f"into a draft: {shown}. About {int(left // 60)} minutes are left, well over half "
+        "your time. Rewrite those strings in `.devorg/report.json`: one sentence per line, "
+        f"each under {MAX_SENTENCE_WORDS} words, then stop."
     )
 
 

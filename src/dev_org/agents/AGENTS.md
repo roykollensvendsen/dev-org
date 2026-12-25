@@ -22,7 +22,7 @@ how it works, so the core knows only the contract in `protocol.py`. OpenCode and
 - `delivery_tmp.py`: a delivery's own temporary folder in its work folder, removed when it ends.
 - `credential_guard.py`: refuses its first credential read, and ends the delivery on a repeat.
 - `stop_guard.py`: sends it, or an `acp/` engine, on when it stops early with criteria unproven.
-- `report_place.py`: keeps its report from recreating a workspace that is gone.
+- `report_place.py`, `report_prose.py`: keeps its report from recreating a gone workspace; finds report prose that would make a draft.
 - `codex_adapter.py`, `http_adapter.py`: Codex, and OpenCode over HTTP; neither is registered.
 - `scripted_engine.py`: applies a prepared change without a model, to exercise the loop quickly.
 - `brief.py`, `test_scope.py`, `report_shape.py`: text for every brief: rules, tests to run, report.
