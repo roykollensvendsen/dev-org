@@ -712,3 +712,67 @@ def test_the_engine_guards_read_the_engine_contract_from_the_core() -> None:
     sources = {name: _import_sources(agents / name) for name in ENGINE_GUARDS}
     assert not [name for name, found in sources.items() if "dev_org.agents.protocol" in found]
     assert all("dev_org.core.adapter_contracts.engine" in found for found in sources.values())
+
+
+def _git_head(workspace: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", workspace, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def _commit_everything(path: Path, message: str) -> None:
+    subprocess.run(["git", "-C", str(path), "add", "-A"], check=True)
+    identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(path), *identity, "commit", "-qm", message], check=True)
+
+
+def test_an_early_proven_stop_with_uncommitted_changes_is_told_to_continue(tmp_path: Path) -> None:
+    """Issue #4066: a proven report and a commit, but loose work left at 477 of 1320 seconds."""
+    _init_repo(tmp_path)
+    (tmp_path / "core.py").write_text("x = 1\n")
+    _commit_everything(tmp_path, "start")
+    guard = StopGuard.for_delivery(mandate=MANDATE, budget="1320s", workspace=str(tmp_path), head=_git_head)
+    _prove(tmp_path)
+    _commit_everything(tmp_path, "the proven change")
+    (tmp_path / "core.py").write_text("x = 2\n")  # the last step, never committed
+    blocked = _stop(guard)
+    assert blocked["decision"] == "block"
+    assert "core.py" in str(blocked["reason"])
+    assert "not committed" in str(blocked["reason"])
+
+
+def test_an_early_stop_no_longer_ends_as_a_draft_once_its_loose_work_is_committed(tmp_path: Path) -> None:
+    """Issue #4066: sent on, the engine commits its loose change, and only then may it end."""
+    _init_repo(tmp_path)
+    (tmp_path / "core.py").write_text("x = 1\n")
+    _commit_everything(tmp_path, "start")
+    guard = StopGuard.for_delivery(mandate=MANDATE, budget="1320s", workspace=str(tmp_path), head=_git_head)
+    _prove(tmp_path)
+    _commit_everything(tmp_path, "the proven change")
+    (tmp_path / "core.py").write_text("x = 2\n")
+    assert _stop(guard)["decision"] == "block"
+    _commit_everything(tmp_path, "the last step")
+    assert _stop(guard) == {}
+    status = subprocess.run(
+        ["git", "-C", str(tmp_path), "status", "--porcelain", "--untracked-files=no"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert status.stdout == ""  # the work is on the branch, not lost in a draft
+
+
+def test_a_late_stop_with_uncommitted_changes_may_still_end(tmp_path: Path) -> None:
+    heads = _Heads()
+    guard = StopGuard(
+        workspace=str(tmp_path),
+        criteria=criteria_numbers(MANDATE),
+        deadline=time.monotonic() + 400,
+        head=heads,
+        budget_s=1320,
+    )
+    guard.loose = lambda _workspace: ["core.py"]
+    _prove(tmp_path)
+    heads.commit()
+    assert _stop(guard) == {}

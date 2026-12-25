@@ -29,6 +29,9 @@ OpenCode and Hermes have no such hook: ``acp/carry_on.py`` asks this guard at
 the end of each of their turns instead, since an OpenCode attempt ended after
 238 of 1031 seconds with nothing done (issue #3367). The Claude library is
 therefore loaded only when the hook table is built.
+A stop that leaves changes uncommitted in the working copy is sent on while
+less than half the time is used, since an attempt whose report proved every
+criterion ended unfinished at 477 of 1320 seconds (issue #4066).
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ import importlib
 import json
 import pathlib
 import re
+import subprocess
 import time
 from typing import TYPE_CHECKING, Final, cast
 
@@ -77,6 +81,40 @@ def admitted_gap(last_words: str) -> str | None:
     """The phrase in which the engine's last message admits unproven work, or None."""
     match = _ADMITS_UNFINISHED.search(last_words)
     return match.group(0) if match else None
+
+
+#: Paths a session may leave uncommitted: its report and tool caches.
+_IGNORED = (".devorg", ".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__", ".venv")
+
+#: The width of the two status letters and the space before a path in ``git status --porcelain``.
+_STATUS_WIDTH: Final = 3
+
+#: How many uncommitted paths the message names before it says "and more".
+_SHOWN_PATHS: Final = 5
+
+
+def uncommitted_paths(workspace: str) -> list[str]:
+    """The tracked paths the working copy changed but did not commit (empty when unreadable).
+
+    Only a workspace with its own ``.git`` is read, never a repository above it.
+    """
+    if not (pathlib.Path(workspace) / ".git").exists():
+        return []
+    try:
+        done = subprocess.run(
+            ["/usr/bin/env", "git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return []
+    if done.returncode != 0:
+        return []
+    paths = [line[_STATUS_WIDTH:].strip() for line in done.stdout.splitlines() if len(line) > _STATUS_WIDTH]
+    return [p for p in paths if not any(part in _IGNORED for part in pathlib.PurePath(p).parts)]
 
 
 def criteria_numbers(mandate: str) -> list[str]:
@@ -143,6 +181,8 @@ class StopGuard:
     ) -> None:
         """Hold the delivery's facts; ``deadline`` is on :func:`time.monotonic`'s clock."""
         self.workspace = workspace
+        #: Lists the workspace's changes not yet committed (issue #4066).
+        self.loose: Callable[[str], list[str]] = uncommitted_paths
         self.criteria = criteria
         self.deadline = deadline
         self.head = head
@@ -218,8 +258,13 @@ class StopGuard:
         missing = open_criteria(self.workspace, self.criteria)
         if missing:
             return _open_reason(missing, left, stalled=stalled)
-        admitted = admitted_gap(last_words) if self._early(left) else None
-        return None if admitted is None else _admitted_reason(admitted, left)
+        if not self._early(left):
+            return None
+        admitted = admitted_gap(last_words)
+        if admitted is not None:
+            return _admitted_reason(admitted, left)
+        loose = self.loose(self.workspace)
+        return _loose_reason(loose, left) if loose else None
 
     def _uncommitted_reason(self, head: str, left: float) -> str | None:
         """Why a proven first stop with no commit at all may not end yet, or None (issue #3442).
@@ -275,6 +320,17 @@ def _admitted_reason(phrase: str, left: float) -> str:
         "point now: run or write the test that shows it, commit it, and update "
         "`.devorg/report.json`. Stop only when nothing you would call unproven "
         "remains, or say exactly why it cannot be proven here."
+    )
+
+
+def _loose_reason(paths: list[str], left: float) -> str:
+    """The message for a stop that leaves changes uncommitted early on (issue #4066)."""
+    shown = ", ".join(paths[:_SHOWN_PATHS]) + (" and more" if len(paths) > _SHOWN_PATHS else "")
+    return (
+        f"You stopped with changes not committed ({shown}) and about {int(left // 60)} "
+        "minutes left, well over half your time. Uncommitted work is lost and the "
+        "delivery ends unfinished. Finish that work, run its tests, and commit it "
+        "with `git add <files>`; remove what does not belong. Stop with a clean tree."
     )
 
 
