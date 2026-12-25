@@ -55,13 +55,16 @@ def file_lesson(
     decision: Mapping[str, object],
     board: Callable[[], object],
     record: Callable[[str, dict[str, object]], None],
+    *,
+    rule: str = RULE,
 ) -> None:
     """Carry out one lesson decision; a refused or timed-out board records ``flow.lesson_failed``.
 
     ``board`` opens the board only when a decision is due, so a loop that never
-    decides a lesson never reads the GitHub App key.
+    decides a lesson never reads the GitHub App key. ``rule`` names the watch
+    that decided it.
     """
-    facts: dict[str, object] = {"rule": RULE, "subject": decision.get("subject")}
+    facts: dict[str, object] = {"rule": rule, "subject": decision.get("subject")}
     try:
         opened = board()
         if not isinstance(opened, LessonBoard):

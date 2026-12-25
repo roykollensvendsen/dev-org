@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.stopped_count import COUNTED, GROWING, StoppedCountWatch
+from dev_org.loop_wiring.flow_watch import stopped_count_watch
 
 START = datetime(2026, 12, 25, 8, 0, tzinfo=UTC)
 
@@ -68,6 +69,39 @@ def test_the_board_is_read_once_a_quarter_hour_not_every_cycle() -> None:
         clock[0] = START + timedelta(minutes=minute)
         watch.step()
     assert reads == [START + timedelta(minutes=15), START + timedelta(minutes=31)]
+
+
+class _LessonBoard:
+    def __init__(self) -> None:
+        self.filed: list[tuple[str, tuple[str, ...]]] = []
+
+    def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
+        del label
+        return []
+
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        del body, milestone
+        self.filed.append((title, labels))
+        return "5000"
+
+    def add_issue_comment(self, external_id: str, body: str) -> None:
+        del external_id, body
+
+
+def test_the_loop_files_one_lesson_issue_when_the_stopped_count_grows_two_hours() -> None:
+    board, events, clock, count = _LessonBoard(), [], [START], [0]
+    watch = stopped_count_watch(
+        lambda: [BoardIssue(f"GH-{n}", "t", labels=frozenset({"stopped"})) for n in range(count[0])],
+        lambda: board,
+        lambda kind, _data: events.append(kind),
+        now=lambda: clock[0],
+    )
+    for minutes, stopped in ((15, 2), (75, 4), (135, 6)):
+        clock[0], count[0] = START + timedelta(minutes=minutes), stopped
+        watch.step()
+    [(title, _labels)] = board.filed
+    assert "two hours" in title
+    assert "flow.lesson_filed" in events
 
 
 def test_a_count_that_held_still_for_an_hour_raises_none() -> None:
