@@ -66,6 +66,7 @@ def test_a_failed_read_picks_from_the_kept_copy(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / "config"))
 
     good = reads.fetch_open_issues("o/r", run=_good_runner())
+    copy_age = time.time() - kept_copy.copy_path().stat().st_mtime
 
     picked = reads.fetch_open_issues("o/r", run=_failing_runner())
 
@@ -73,7 +74,9 @@ def test_a_failed_read_picks_from_the_kept_copy(tmp_path: Path, monkeypatch: pyt
     records = _trace(tmp_path / "config")
     read_from_copy = [r for r in records if r.get("event_type") == "board.read_from_copy"]
     assert read_from_copy, "a failed read must record board.read_from_copy"
-    assert "age_s" in read_from_copy[0]["payload"]
+    recorded = read_from_copy[0]["payload"]["age_s"]
+    assert isinstance(recorded, (int, float))
+    assert abs(recorded - copy_age) < 2.0, "the recorded age must be the copy's real age"
 
 
 def test_a_stale_copy_is_never_picked_from(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
