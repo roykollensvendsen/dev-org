@@ -518,3 +518,31 @@ def test_a_lane_delivery_that_ends_ready_uses_up_a_release_given_while_it_ran() 
     loop.run(max_cycles=3, sleep=lanes_finish, interval_s=0)
     lanes_finish(0)
     assert picked == ["3920"]
+
+
+#: Issue #3786's records on 25 December: PR #4156 ended ready, merged at 09.42 UTC,
+#: and the trace wrote the merge only after the 09.43 pick (issue #4172).
+_OPENED_4156 = ("09:16:48", "delivery.ended", {"step": "opened", "pr_opened": True, "pr": "4156"})
+_PICKED_3786 = ("09:43:07", "loop.picked", {"external_id": "3786"})
+_CLOSED_3786 = (
+    "09:43:57",
+    "delivery.ended",
+    {"reason": "no new PR for issue #GH-3786: the issue is closed; the work stays on its branch"},
+)
+_MERGED_4156 = ("09:44:57", "pr.merged", {"pr": 4156})
+
+
+def test_issue_3786s_pick_after_pr_4156_merged_unrecorded_is_not_a_re_pick() -> None:
+    """Issue #4172: a pick whose delivery found the PR merged is no re-pick of a ready PR."""
+    until = datetime(2026, 12, 25, 10, 3, 10, tzinfo=UTC)
+
+    def repicks(*events: tuple[str, str, Mapping[str, object]]) -> list[tuple[int, ...]]:
+        records = [
+            {"event_type": kind, "task_id": "t-GH-3786", "occurred_at": f"2026-12-25T{at}Z", "payload": p}
+            for at, kind, p in events
+        ]
+        found = diagnose(records, since=until - timedelta(hours=2), until=until).findings
+        return [f.issues for f in found if f.kind == "repicked-with-ready-pr"]
+
+    assert repicks(_OPENED_4156, _PICKED_3786, _CLOSED_3786, _MERGED_4156) == []
+    assert repicks(_OPENED_4156, _PICKED_3786) == [(3786,)]
