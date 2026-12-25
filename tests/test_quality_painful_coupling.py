@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from rich.console import Console
+
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import stability
+from dev_org.tui.quality import layers as quality_layers
+from dev_org.tui.quality import rows as quality_rows
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,6 +71,16 @@ def test_upward_imports_cycles_and_sdp_breaks_count_as_before(tmp_path: Path) ->
     # only store's zone of pain, unchanging, drops out
     assert calm["system"]["coupling_points"] == 2 + 2
     assert unknown["system"]["coupling_points"] == 2 + 2 + 1
+
+
+def test_the_quality_views_explain_that_only_painful_modules_count() -> None:
+    doc: dict[str, Any] = {"system": {"zone_of_pain": ["store", "labels"]}}
+    zone = dict(quality_layers.note_rows(doc))["zone of pain"]
+    assert zone.startswith("2 modules")
+    assert "only the painful ones, which keep changing, count in the grade" in zone
+    console = Console(width=200, record=True)
+    console.print(quality_rows.explain(doc))
+    assert "painful modules" in console.export_text()
 
 
 def test_the_painful_rule_is_the_one_the_quality_view_marks() -> None:

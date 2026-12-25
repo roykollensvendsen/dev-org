@@ -127,7 +127,8 @@ How the numbers are made, for any language and any view of quality, is
   to each grade stands what it counts, with its unit. Complexity shows the
   share of functions too big. Coupling shows imports up, modules in a
   cycle, modules in the zone of pain, and clear imports into a less stable
-  module. Responsibility shows extra jobs. The grades follow the project's
+  module. Of the zone of pain, only the painful modules, the ones that also
+  keep changing, count in the grade (issue #3652). Responsibility shows extra jobs. The grades follow the project's
   profile (ADR-DEV-040).
 - **TUI-13. Every table reads the same way.** A column header names its
   unit (`CC>10`, `up`, `cyc`, `extra`), never a short form of a module
