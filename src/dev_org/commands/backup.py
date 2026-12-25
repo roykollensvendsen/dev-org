@@ -14,6 +14,13 @@ explains the failure, instead of passing silently, so a lost night is a line
 somebody reads, not a gap nobody saw. The command is a hub-only operation: on
 a node or a session context without believable hub credentials it refuses
 before touching anything, exactly as the live store reads do (issue #211).
+
+``dev-org backup --check`` proves the newest dump restores (ADR-DEV-046): it
+restores the dump into a database of its own, reads back each table's row count
+(what the dump holds), removes that database again, and journals a
+``store.backup_checked`` event naming the dump, the restore time and the result.
+A dump that fails to restore, or a newest dump older than two days, exits 1 and
+is shown by ``dev-org doctor``.
 """
 
 from __future__ import annotations
@@ -27,7 +34,7 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, settings
 from dev_org.commands import durable_store
 from dev_org.profile import ProfileError, hub_credentialed, require_hub_dsn
-from dev_org.state import BackupError, BackupService, forms
+from dev_org.state import MAX_DUMP_AGE_DAYS, BackupCheck, BackupError, BackupService, CheckResult, forms
 from dev_org.state.models import Event
 
 if TYPE_CHECKING:
@@ -39,6 +46,8 @@ KEEP = 7
 BACKED_UP_EVENT = "store.backed_up"
 #: The event type this command writes (and the watch logs) on a failed backup.
 BACKUP_FAILED_EVENT = "store.backup_failed"
+#: The event type ``--check`` writes, naming the dump, the restore time and the result.
+BACKUP_CHECKED_EVENT = "store.backup_checked"
 #: The organization and project the loop's own bookkeeping events use (A28).
 _ORGANIZATION_ID = "o-1"
 _PROJECT_ID = "p-1"
@@ -67,6 +76,8 @@ def backup(args: argparse.Namespace) -> int:
     carried in a mode 600 password file. Exits 1 on failure and 3 when the
     hub credentials are not believable.
     """
+    if getattr(args, "check", False):
+        return _check()
     del args
     if not hub_credentialed():
         raise cli_shell.unreachable(
@@ -102,7 +113,77 @@ def backup(args: argparse.Namespace) -> int:
 
 def _backup_dir(root: Path | None = None) -> Path:
     """The folder dated dumps live in: under the shared state folder."""
-    return (root or forms.state_dir()) / _BACKUP_DIR
+    return forms.backup_dir(root)
+
+
+def _check() -> int:
+    """``dev-org backup --check``: prove the newest dump restores (ADR-DEV-046).
+
+    The newest dump is restored into a database of its own and its per-table row
+    counts read back (what the dump holds); the database is then removed, so the
+    real store is never written to. A dump that fails to restore, or a newest
+    dump older than :data:`~dev_org.state.backup_check.MAX_DUMP_AGE_DAYS` days,
+    exits 1 and journals a ``store.backup_checked`` event naming the failure, so
+    ``dev-org doctor`` shows it. Exits 3 when the hub credentials do not reach
+    the store.
+    """
+    if not hub_credentialed():
+        raise cli_shell.unreachable(
+            "the durable log cannot be reached",
+            why="the backup check is a hub operation and these credentials do not reach the store",
+            next_step="run backup --check on the hub",
+        )
+    directory = _backup_dir()
+    newest = BackupCheck.newest_dump(directory)
+    if newest is None:
+        _journal_backup_checked(file="", seconds=0.0, result="no dump", detail="no backup dump to check")
+        raise cli_shell.failed(
+            "the backup check found no dump",
+            why="no store dump exists yet",
+            next_step="dev-org backup",
+        )
+    age = BackupCheck.dump_age_days(newest, datetime.now(UTC))
+    if age > MAX_DUMP_AGE_DAYS:
+        _journal_backup_checked(
+            file=newest.name,
+            seconds=0.0,
+            result="stale",
+            detail=f"the newest dump is {age:.0f} days old",
+        )
+        raise cli_shell.failed(
+            "the newest backup dump is stale",
+            why=f"{newest.name} is {age:.0f} days old",
+            next_step="dev-org backup",
+        )
+    pgpass = directory / f".{newest.name}.pgpass"
+    try:
+        check_service = BackupCheck()
+        result = check_service.check(dsn=_dsn(), path=newest, pgpass_path=pgpass)
+    except (ProfileError, OSError) as error:
+        _remove_pgpass(pgpass)
+        _journal_backup_checked(file=newest.name, seconds=0.0, result="failed", detail=str(error))
+        raise cli_shell.failed(
+            "the backup check failed",
+            why=str(error),
+            next_step="dev-org doctor",
+        ) from None
+    finally:
+        _remove_pgpass(pgpass)
+    _write_check_state(result)
+    _journal_backup_checked(
+        file=result.dump,
+        seconds=result.seconds,
+        result="ok" if result.ok else "failed",
+        detail=result.detail,
+    )
+    if not result.ok:
+        raise cli_shell.failed(
+            "the backup check failed",
+            why=result.detail,
+            next_step="dev-org doctor",
+        )
+    cli_shell.result(f"checked {result.dump}: {result.detail} ({result.seconds:.1f}s)")
+    return int(cli_shell.Exit.OK)
 
 
 def _prune(directory: Path) -> None:
@@ -155,6 +236,49 @@ def _journal_backed_up(*, path: Path, size: int) -> None:
     try:
         store.append_event(_as_event(record))
     except Exception:  # noqa: BLE001 - a durable-log write never fails the backup
+        return
+
+
+def _journal_backup_checked(*, file: str, seconds: float, result: str, detail: str) -> None:
+    """Append the ``store.backup_checked`` event to the trace and the durable store.
+
+    Best-effort, exactly as ``_journal_backed_up`` is (A28): a trace or
+    durable-store write never fails the check that already did its work. The
+    event names the dump, the time the restore took and the result, so a report
+    and ``dev-org doctor`` can say the backup was proven.
+    """
+    record: dict[str, object] = {
+        "event_type": BACKUP_CHECKED_EVENT,
+        "task_id": "",
+        "title": "",
+        "source": "dev-org-backup-check",
+        "occurred_at": datetime.now(UTC).isoformat(),
+        "payload": {"file": file, "seconds": seconds, "result": result, "detail": detail},
+    }
+    _append_trace(record)
+    store = durable_store.open_store()
+    if store is None:
+        return
+    try:
+        store.append_event(_as_event(record))
+    except Exception:  # noqa: BLE001 - a durable-log write never fails the check
+        return
+
+
+def _write_check_state(result: CheckResult) -> None:
+    """Record the last check's outcome where ``dev-org doctor`` reads it (ADR-DEV-046)."""
+    payload: dict[str, object] = {
+        "checked_at": datetime.now(UTC).isoformat(),
+        "dump": result.dump,
+        "seconds": result.seconds,
+        "result": "ok" if result.ok else "failed",
+        "detail": result.detail,
+    }
+    path = forms.backup_check_result_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.write_text(json.dumps(payload), encoding="utf-8")
+    except OSError:
         return
 
 
@@ -217,4 +341,10 @@ def _as_event(record: dict[str, object]) -> Event:
     )
 
 
-__all__ = ["BACKED_UP_EVENT", "BACKUP_FAILED_EVENT", "KEEP", "backup"]
+__all__ = [
+    "BACKED_UP_EVENT",
+    "BACKUP_CHECKED_EVENT",
+    "BACKUP_FAILED_EVENT",
+    "KEEP",
+    "backup",
+]

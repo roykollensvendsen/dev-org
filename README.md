@@ -401,7 +401,7 @@ checkout, and doctor says so:
 
 ```console
 $ dev-org doctor
-all 14 in place, 1 note
+all 15 in place, 1 note
 roykollensvendsen/dev-org, checked 16:45 CET
 
   program     ok    version 1.0.0, installed, not a development checkout
@@ -414,6 +414,7 @@ roykollensvendsen/dev-org, checked 16:45 CET
   engine      ok    opencode 2.4.3
   model       ok    deepseek-v4-flash is set, and the engine uses it
   checks      ok    the project's check command is set
+  backup      ok    the newest dump restores; checked today
   log         ok    the log store answers
   tmux        ok    installed
   loop        ok    not running; no other loop on this hub

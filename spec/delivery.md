@@ -93,7 +93,7 @@ How to read it:
 <!-- not run: target example; the command does not exist yet -->
 ```text
 $ dev-org doctor
-all 14 in place, 1 note
+all 15 in place, 1 note
 example/shop, checked 08:59 CET
 
   program     ok    version 1.0.0, installed, not a development checkout
@@ -106,6 +106,7 @@ example/shop, checked 08:59 CET
   engine      ok    opencode 2.4.3, the version dev-org was tested with
   model       ok    deepseek-v4-flash answers, and the engine uses it
   checks      ok    the project's check command is set and starts
+  backup      ok    the newest dump restores; checked 08:58 CET
   log         ok    the log store answers
   tmux        ok    installed
   loop        ok    not running; no other loop on this hub
@@ -682,7 +683,7 @@ exists. Today: no command says it. See DEL-E2.
 and name each missing thing with the way to fix it. All are required for a
 delivery except `log`, `tmux`, `leftovers` and the `isolation` note; the
 `loop` line also checks the loop's service once it is set up. After the
-note it prints the two generation lines of GEN-R38, outside the 14 checks.
+note it prints the two generation lines of GEN-R38, outside the 15 checks.
 A `current` generation that is missing or broken, or whose record exists
 and is not `baseline` or `qualified`, is missing. Generation 1, before it
 writes its own record (GEN-R39), counts as in place. It exits 0 when nothing required is

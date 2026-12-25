@@ -101,3 +101,90 @@ def test_a_failed_backup_still_records_today(tmp_path: pathlib.Path) -> None:
     assert result["runs"] == "1"
     assert result["marker_after"] == TODAY
     assert "store backup failed" in result["log"]
+
+
+# --------------------------------------------------------------------------
+# The weekly backup check (ADR-DEV-046): the newest dump is proven to restore
+# --------------------------------------------------------------------------
+
+#: The fake "now" the pinned clock returns, a fixed epoch.
+NOW_EPOCH = 1_700_000_000
+
+
+def _drive_weekly(
+    tmp_path: pathlib.Path,
+    marker_epoch: int | None,
+    *,
+    interval_s: int,
+    check_exit: int,
+) -> dict[str, str]:
+    """Run ``run_weekly_backup_check`` once; return what it did as JSON.
+
+    The fake clock pins ``now_s`` to :data:`NOW_EPOCH`; the fake check command
+    counts its runs and then exits with ``check_exit``. ``marker_epoch`` is what
+    the interval marker holds before the call (None for none).
+    """
+    marker = tmp_path / "backup-check-last-run"
+    counter = tmp_path / "check-runs.count"
+    log = tmp_path / "watch.log"
+    counter.write_text("0", encoding="utf-8")
+    if marker_epoch is None:
+        marker.unlink(missing_ok=True)
+    else:
+        marker.write_text(str(marker_epoch), encoding="utf-8")
+    harness = tmp_path / "harness-weekly.sh"
+    harness.write_text(
+        "#!/usr/bin/env bash\n"
+        "set -u\n"
+        f"{WATCH_FUNCS}\n"
+        f'LOG="{log}"\n'
+        f'DEV_ORG_HOME="."\n'
+        f'BACKUP_CHECK_LAST_RUN="{marker}"\n'
+        f"BACKUP_CHECK_INTERVAL_S={interval_s}\n"
+        f"now_s() {{ echo {NOW_EPOCH}; }}\n"
+        f"BACKUP_CHECK_CMD='n=$(cat {counter} 2>/dev/null || echo 0); "
+        f"echo $((n + 1)) > {counter}; exit {check_exit}'\n"
+        "run_weekly_backup_check\n"
+        f'after=$(cat {marker} 2>/dev/null || echo "")\n'
+        f"runs=$(cat {counter})\n"
+        f"python3 -c 'import json,sys; print(json.dumps("
+        f'{{"runs": sys.argv[1], "marker_after": sys.argv[2], '
+        f'"log": sys.argv[3]}}))\' '
+        f'"$runs" "$after" "$(cat {log} 2>/dev/null)"\n',
+        encoding="utf-8",
+    )
+    harness.chmod(0o700)
+    done = subprocess.run([str(harness)], capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        detail = f"rc={done.returncode}\nstdout:\n{done.stdout}\nstderr:\n{done.stderr}"
+        raise AssertionError("the weekly check harness failed: " + detail)
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_weekly_check_runs_when_none_has_run_this_week(tmp_path: pathlib.Path) -> None:
+    """No marker yet: the check command runs once and now is recorded."""
+    result = _drive_weekly(tmp_path, None, interval_s=604800, check_exit=0)
+    assert result["runs"] == "1"
+    assert result["marker_after"] == str(NOW_EPOCH)
+
+
+def test_weekly_check_skips_within_the_week(tmp_path: pathlib.Path) -> None:
+    """The marker is recent: the check is not run again within the interval."""
+    result = _drive_weekly(tmp_path, NOW_EPOCH, interval_s=604800, check_exit=0)
+    assert result["runs"] == "0"
+    assert result["marker_after"] == str(NOW_EPOCH)
+
+
+def test_weekly_check_runs_again_after_the_week(tmp_path: pathlib.Path) -> None:
+    """The marker is older than the interval: the check runs once more."""
+    result = _drive_weekly(tmp_path, NOW_EPOCH - 604800 - 1, interval_s=604800, check_exit=0)
+    assert result["runs"] == "1"
+    assert result["marker_after"] == str(NOW_EPOCH)
+
+
+def test_a_failed_weekly_check_still_records_the_run(tmp_path: pathlib.Path) -> None:
+    """A failed check runs once and still records now for a next-week retry."""
+    result = _drive_weekly(tmp_path, None, interval_s=604800, check_exit=1)
+    assert result["runs"] == "1"
+    assert result["marker_after"] == str(NOW_EPOCH)
+    assert "store backup check failed" in result["log"]

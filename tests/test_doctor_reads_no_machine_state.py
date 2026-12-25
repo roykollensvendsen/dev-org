@@ -59,7 +59,7 @@ def test_doctor_reads_no_machine_state(
         monkeypatch.setattr(owner, name, _refuse)
     story.hold_story(monkeypatch)
     assert cli.main(["doctor"]) == 0
-    assert capsys.readouterr().out.splitlines()[0] == "all 14 in place, 1 note"
+    assert capsys.readouterr().out.splitlines()[0] == "all 15 in place, 1 note"
 
 
 def _make_machine_untidy(monkeypatch: pytest.MonkeyPatch, folder: pathlib.Path) -> None:
@@ -80,7 +80,7 @@ def test_the_untidy_machine_would_add_notes(
         monkeypatch.setattr(doctor_module, reader, getattr(checks_module, reader))
     assert cli.main(["doctor"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "all 14 in place, 3 notes"
+    assert lines[0] == "all 15 in place, 3 notes"
     assert any(line.startswith("  scratch ") for line in lines)
     assert any("4242" in line for line in lines)
 

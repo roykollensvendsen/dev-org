@@ -32,6 +32,7 @@ OWN_CHECKS = (
     "_check_main",
     "_check_clone",
     "_check_engine",
+    "_check_backup",
     "_check_log",
     "_check_tmux",
     "_check_loop",
@@ -67,7 +68,7 @@ def test_the_report_renders_rows_it_is_given_without_checking_anything() -> None
     rows[8] = checks.Row("model", "MISSING", "no model", fix="name one")
     kept = checks.Row("kept", "note", "one folder")
     lines = report.render(rows, [kept], datetime(2026, 12, 19, tzinfo=UTC))
-    assert lines[0] == "1 of 14 missing: model, 2 notes"
+    assert lines[0] == "1 of 15 missing: model, 2 notes"
     assert lines[1].startswith(f"{checks.REPO}, checked ")
     names = [line.split()[0] for line in lines[3:] if line.startswith("  ") and not line.startswith("   ")]
     assert names[-3:] == ["isolation", "kept", "model"]
@@ -135,7 +136,7 @@ def test_the_log_check_needs_only_an_answer_from_the_log(monkeypatch: pytest.Mon
     assert (row.name, row.state) == ("log", "ok")
     rows = [checks.Row(name=name, state="ok", found="fine") for name in checks.CHECK_NAMES if name != "log"]
     lines = report.render([*rows, row], [], datetime(2026, 12, 23, tzinfo=UTC))
-    assert lines[0] == "all 14 in place, 1 note"
+    assert lines[0] == "all 15 in place, 1 note"
     assert any(line.split()[:2] == ["log", "ok"] for line in lines)
 
 

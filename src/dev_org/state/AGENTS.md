@@ -28,6 +28,7 @@ may build on it, so a changed name or field here can reach all of them.
 - `messages.py`: a message inbox in memory that handles each message once.
 - `log_exporter.py`: exports the events with known secrets removed.
 - `backup.py`: backs up and restores the database; `STORE_TABLES` lists its tables.
+- `backup_check.py`: proves the newest dump restores into a database of its own (ADR-DEV-046).
 - `forms.py`: every folder, file and branch name dev-org keeps, defined once.
 - `trace_file.py`: safe writes to the loop's trace, `follow.jsonl`.
 - `generations.py`: the installed generations' folders and their record files.

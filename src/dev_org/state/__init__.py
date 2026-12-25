@@ -1,6 +1,7 @@
 """State and events module: durable state, checkpoints, and the event log."""
 
 from dev_org.state.backup import STORE_TABLES, BackupError, BackupService, RestoreResult
+from dev_org.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck, CheckResult
 from dev_org.state.log_exporter import ExportFailure, ExportReport, LogExporter
 from dev_org.state.messages import Message, MessageInbox
 from dev_org.state.models import (
@@ -27,11 +28,14 @@ from dev_org.state.store import (
 )
 
 __all__ = [
+    "MAX_DUMP_AGE_DAYS",
     "STORE_TABLES",
     "Attempt",
     "AttemptStore",
+    "BackupCheck",
     "BackupError",
     "BackupService",
+    "CheckResult",
     "Checkpoint",
     "CiWaitCondition",
     "Event",

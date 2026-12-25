@@ -176,7 +176,13 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
             action="store_true",
         ),
     ),
-    "backup": (),
+    "backup": (
+        Option(
+            ("--check",),
+            "restore the newest dump into a database of its own and prove it restores",
+            action="store_true",
+        ),
+    ),
     "backlog": (
         Option(("--json",), "print the entry as one document, as the backup stores it", action="store_true"),
     ),

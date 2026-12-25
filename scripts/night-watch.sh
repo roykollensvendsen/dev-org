@@ -964,6 +964,40 @@ run_daily_backup() {
     printf '%s\n' "$today" >"$BACKUP_LAST_RUN"
 }
 
+#: Where the watch records the last time it proved the backup restores, so the
+#: check runs once a week and not on every round (ADR-DEV-046).
+BACKUP_CHECK_LAST_RUN="${BACKUP_CHECK_LAST_RUN:-$HOME/.config/dev-org/backup-check-last-run}"
+#: The command that proves the newest dump restores, run from ``$DEV_ORG_HOME``;
+#: a regression test can repoint it at a fake so the watch never touches a real
+#: store under test. ``--check`` exits non-zero when the dump fails to restore or
+#: the newest dump is stale, and journals the ``store.backup_checked`` event.
+BACKUP_CHECK_CMD="${BACKUP_CHECK_CMD:-env -u OPENAI_API_KEY uv run dev-org backup --check}"
+#: How often the backup check runs: once a week (604800 seconds). A test can
+#: shrink it so a weekly cadence is proven in one call.
+BACKUP_CHECK_INTERVAL_S="${BACKUP_CHECK_INTERVAL_S:-604800}"
+
+#: Prove the newest backup restores, at most once a week (ADR-DEV-046).
+#: ``dev-org backup --check`` restores the newest dump into a database of its
+#: own, reads back each table's row count, removes that database, and journals a
+#: store.backup_checked event naming the dump, the restore time and the result;
+#: a failure (or a stale dump) exits non-zero and is journaled loudly. The epoch
+#: marker makes the weekly cadence explicit and idempotent: a watch restarted
+#: within the interval does not run it again. Return 0.
+run_weekly_backup_check() {
+    local now last
+    now=$(now_s)
+    last=$(cat "$BACKUP_CHECK_LAST_RUN" 2>/dev/null || echo 0)
+    [ "$last" -gt 0 ] && [ $(( now - last )) -lt "$BACKUP_CHECK_INTERVAL_S" ] && return 0
+    if (cd "$DEV_ORG_HOME" && timeout 900 bash -c "$BACKUP_CHECK_CMD" >>"$LOG" 2>&1); then
+        log "store backup checked"
+    else
+        log "store backup check failed (reason on the trace and this log)"
+    fi
+    # Mark the run whether it succeeded or not, so a failing check is retried
+    # next week, not every round; the failure is already logged loudly.
+    printf '%s\n' "$now" >"$BACKUP_CHECK_LAST_RUN"
+}
+
 #: Keep ``gh`` reachable before any board read or merge: probe within a bound, and
 #: on a hang self-heal once (write oauth_token from git-credentials), then retry.
 #: Only an answered ``gh`` lets the loop's board fetch and the watch's merge loop
@@ -1480,8 +1514,10 @@ if [ "${1:-}" = "--health" ]; then
     bounded_child "blockage" check_blockage || blocked=true
     # The store's daily backup also runs from a health call, so a night when
     # only the cron-driven check is up still backs the store up once a day
-    # (t-GH-276); the date marker keeps it to once per calendar day.
+    # (t-GH-276); the date marker keeps it to once per calendar day. The weekly
+    # backup check (ADR-DEV-046) runs the same way, bounded by its own interval.
     run_daily_backup
+    run_weekly_backup_check
 
     now=$(date '+%H:%M')
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1 || echo dead)
@@ -1540,7 +1576,10 @@ while true; do
     # the same file so the loop's open fd keeps hitting the named log (t-GH-791).
     trim_log
     # The store's daily backup: once a day, guarded by its date marker so a
-    # restarted watch does not rerun it the same day (t-GH-276).
+    # restarted watch does not rerun it the same day (t-GH-276). The weekly
+    # backup check (ADR-DEV-046) runs at most once a week, bounded by its own
+    # interval marker so a restarted watch does not rerun it within the week.
     run_daily_backup
+    run_weekly_backup_check
     sleep "$INTERVAL"
 done

@@ -418,7 +418,7 @@ How to read it: the third line of an approval says why dev-org may not merge alo
 <!-- not run: target example; the product has none of the three yet -->
 ```text
 $ dev-org doctor
-all 14 in place, 1 note
+all 15 in place, 1 note
 example/shop, checked 09:31 CET
 
   program     ok    version 1.0.0, installed, not a development checkout
@@ -724,7 +724,7 @@ Proof: `tests/test_cli_show.py::test_show_prints_the_issue_then_the_read_line_th
 **CLI-R23** `built` `transcript` prints the newest five entries of the newest attempt, oldest first, under a header that says whose account it is. It never shows a password, token, key or connection string: `[REDACTED]` stands in its place. It never shows the value of an environment variable, the content of a file, or another project's transcript. `--all` prints every entry of the attempt, and adds the engine's private reasoning, which the header's count leaves out. See CLI-E7.
 Proof: `tests/test_cli_show.py::test_transcript_prints_the_newest_five_of_the_newest_attempt_oldest_first`, `tests/test_cli_show.py::test_transcript_header_says_whose_account_it_is`, `tests/test_cli_show.py::test_transcript_redacts_every_secret`, `tests/test_cli_show.py::test_transcript_shows_no_environment_value_and_no_file_content`, `tests/test_cli_show.py::test_transcript_all_prints_every_entry_and_adds_the_reasoning`, `tests/test_cli_show.py::test_transcript_reads_only_the_attempt_own_session` and `tests/test_cli_show.py::test_transcript_of_an_issue_with_no_attempt_says_so_and_exits_zero`.
 
-**CLI-R24** `target` `doctor` makes the checks DEL-R32 names, one row each: name, state and what was found. The state is `ok`, `note` or `MISSING`, in a column as wide as the widest state shown, plus two. Rows come in the order of DEL-E2, then notes, then what is missing, with the way to fix it. The two generation lines of GEN-R38 follow, after a blank line. The first line is `all 14 in place` or `1 of 14 missing: model`, then `, 1 note` when there are notes. The exit code is 1 when a delivery needs what is missing. A source that is down is a finding here, so `doctor` never exits 3. A credential's place is named, never its value. `whoami` says who the caller is, how dev-org knows, and which action classes the caller may use. See CLI-E11 and CLI-E20.
+**CLI-R24** `target` `doctor` makes the checks DEL-R32 names, one row each: name, state and what was found. The state is `ok`, `note` or `MISSING`, in a column as wide as the widest state shown, plus two. Rows come in the order of DEL-E2, then notes, then what is missing, with the way to fix it. The two generation lines of GEN-R38 follow, after a blank line. The first line is `all 15 in place` or `1 of 15 missing: model`, then `, 1 note` when there are notes. The exit code is 1 when a delivery needs what is missing. A source that is down is a finding here, so `doctor` never exits 3. A credential's place is named, never its value. `whoami` says who the caller is, how dev-org knows, and which action classes the caller may use. See CLI-E11 and CLI-E20.
 Today: `doctor` exists and makes every check DEL-E2 shows, its rows proven by `tests/test_cli_show.py`; `whoami` does not exist yet.
 
 ### Commands that change something
@@ -983,7 +983,7 @@ NEEDS YOU 3
   add credit at the provider, then:
   dev-org start
 $ dev-org doctor
-1 of 14 missing: model, 1 note
+1 of 15 missing: model, 1 note
 example/shop, checked 09:34 CET
 
 ...

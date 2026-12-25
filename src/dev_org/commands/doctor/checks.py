@@ -15,6 +15,7 @@ import os
 import pathlib
 import shutil
 import subprocess
+from datetime import datetime
 
 from dev_org import checkout_staleness, hub_facts, loop_control, profile, settings
 from dev_org.commands import durable_store
@@ -23,6 +24,7 @@ from dev_org.core import hub_checks, keep, machine_door
 from dev_org.core import processes as proc
 from dev_org.core import tmux as tmux_core
 from dev_org.state import forms, generations
+from dev_org.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck
 
 #: The repository doctor checks, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
@@ -44,6 +46,7 @@ CHECK_NAMES: tuple[str, ...] = (
     "engine",
     "model",
     "checks",
+    "backup",
     "log",
     "tmux",
     "loop",
@@ -90,6 +93,7 @@ def _rows() -> list[Row]:
         _check_engine(),
         hub_checks.check_model(facts),
         hub_checks.check_checks(facts),
+        _check_backup(),
         _check_log(),
         _check_tmux(),
         _check_loop(),
@@ -302,6 +306,66 @@ def _check_log() -> Row:
         return Row("log", "ok", "the log store answers")
     problem, fix, command = profile.log_store_advice()  # a missing file names its fix (issue #270)
     return Row("log", "MISSING", problem, fix=fix, command=command)
+
+
+def _check_backup() -> Row:
+    """backup: the newest dump is recent and its restore has been tried (ADR-DEV-046).
+
+    A backup counts only when a restore of it has been tried. The row reads the
+    newest dump's age and the last ``backup --check`` outcome (written by the
+    check command to the state folder): no dump, a stale dump, or a failed last
+    check are all MISSING, so the doctor stops a delivery that would lean on an
+    unproven backup. A dump that has not been checked yet is a note, never a
+    blocker: the state may simply not have been proven today.
+    """
+    directory = forms.backup_dir()
+    newest = BackupCheck.newest_dump(directory)
+    if newest is None:
+        return Row(
+            "backup",
+            "MISSING",
+            "no store backup dump yet",
+            fix="take a backup, then prove it restores, then:",
+            command="dev-org backup --check",
+        )
+    age = BackupCheck.dump_age_days(newest, datetime.now().astimezone())
+    if age > MAX_DUMP_AGE_DAYS:
+        return Row(
+            "backup",
+            "MISSING",
+            f"the newest dump {newest.name} is {age:.0f} days old",
+            fix="take a fresh backup and prove it restores, then:",
+            command="dev-org backup --check",
+        )
+    last = _last_check_result()
+    if last is None:
+        return Row(
+            "backup",
+            "note",
+            f"the newest dump {newest.name} has not been checked yet",
+            fix="prove it restores, then:",
+            command="dev-org backup --check",
+        )
+    if last.get("result") != "ok":
+        return Row(
+            "backup",
+            "MISSING",
+            f"the backup check failed: {last.get('detail') or 'unknown'}",
+            fix="run the check again, then:",
+            command="dev-org backup --check",
+        )
+    checked = last.get("checked_at") or "unknown"
+    return Row("backup", "ok", f"the newest dump {newest.name} restores; checked {checked}")
+
+
+def _last_check_result() -> dict[str, object] | None:
+    """The last backup check's stored outcome, or None when none is recorded."""
+    path = forms.backup_check_result_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _check_tmux() -> Row:
