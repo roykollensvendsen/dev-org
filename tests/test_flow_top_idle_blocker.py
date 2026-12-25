@@ -16,9 +16,15 @@ from dev_org.core.stall.idle import IdleWatch, grouped
 def test_the_item_blocking_most_issues_is_named() -> None:
     """The item most issues wait on wins with its count and issues; a tie goes to the oldest item."""
     most = grouped({"1": "waits for #10 to merge", "2": "waits for #10 to merge", "3": "held by PR #9"})
-    assert top_blocker(most) == {"item": "#10", "count": 2, "issues": ["1", "2"]}
+    assert top_blocker(most) == {"item": "#10", "kind": "issue", "count": 2, "issues": ["1", "2"]}
     tie = grouped({"1": "waits for #12 to merge", "2": "its files are held by PR #11"})
-    assert top_blocker(tie) == {"item": "PR #11", "count": 1, "issues": ["2"]}
+    assert top_blocker(tie) == {
+        "item": "PR #11",
+        "kind": "pull request",
+        "count": 1,
+        "issues": ["2"],
+        "tied": ["#12"],
+    }
 
 
 def _idle_record(reasons: dict[str, str]) -> dict[str, object]:
@@ -34,7 +40,7 @@ def _idle_record(reasons: dict[str, str]) -> dict[str, object]:
 def test_flow_idle_carries_the_top_blocker() -> None:
     """``flow.idle`` names the top blocker, and records null when no issue waits on an item."""
     named = _idle_record({"1": "waits for #7 to merge", "2": "waits for #7 to merge"})
-    assert named["top_blocker"] == {"item": "#7", "count": 2, "issues": ["1", "2"]}
+    assert named["top_blocker"] == {"item": "#7", "kind": "issue", "count": 2, "issues": ["1", "2"]}
     assert _idle_record({"1": "no list of files"})["top_blocker"] is None
 
 
@@ -42,4 +48,4 @@ def test_the_3606_stall_names_3325() -> None:
     """Replaying the trace of the issue #3606 stall names issue #3325 as blocking seven issues."""
     reasons = _stall_reasons()
     blocker = top_blocker(grouped({key: reasons[key] for key in sorted(_ready(reasons))}))
-    assert blocker == {"item": "#3325", "count": 7, "issues": list(WAITING_ON_3325)}
+    assert blocker == {"item": "#3325", "kind": "issue", "count": 7, "issues": list(WAITING_ON_3325)}
