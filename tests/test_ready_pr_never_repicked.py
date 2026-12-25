@@ -441,3 +441,54 @@ def test_the_loop_refuses_issue_3307_while_pr_3390_is_open_and_ready() -> None:
     for ready in (True, True, False):
         _look_at_3307(ready=ready, picked=picked)
     assert picked == ["3307"]
+
+
+#: PR #3931's red run on 25 December, already rerun once, as the loop read it at 02.06 UTC.
+_RED_3931 = RedRun(pr="3931", check="checks (3.14)", run_id="51700980226", head_sha="592f1c4", attempt="2")
+
+
+def _picks_of_3920(held: list[dict[str, str]]) -> list[str]:
+    """The picks of issue #3920 over one look per ``held`` answer, with PR #3931 ready and red."""
+    picked: list[str] = []
+    answers = iter(held)
+    board = dataclasses.replace(issue("3920"), has_open_pr=True, has_ready_pr=True)
+    loop = BoardLoop(
+        fetch=lambda: [board],
+        deliver=lambda chosen: picked.append(chosen.external_id),
+        on_event=lambda *_: None,
+        held_issues=lambda: next(answers),
+    )
+    step = CiHandback(source=lambda _issue: _RED_3931, give_up=lambda _red: None, rerun=lambda _red: None)
+    loop.review_retry = ReviewRetry(source=step)
+    for _ in held:
+        loop.run_once()
+    return picked
+
+
+def test_issue_3920s_repick_after_a_release_given_while_a_session_held_it_is_refused() -> None:
+    """Issue #4067: the release given while the draining loop ran it no longer frees issue #3920."""
+    draining = {"3920": "draining loop 3917795"}
+    assert _picks_of_3920([draining, {}, {}]) == []
+    assert _picks_of_3920([{}]) == ["3920"]
+
+
+def test_a_delivery_that_ends_ready_uses_up_a_release_given_while_it_ran() -> None:
+    """The loop's own delivery of issue #3920 ends ready; a release from mid-run frees nothing after."""
+    picked: list[str] = []
+    board = [issue("3920")]
+    loop = BoardLoop(fetch=lambda: board, deliver=lambda _chosen: None, on_event=lambda *_: None)
+    loop.review_retry = ReviewRetry(source=lambda _issue: None)
+    sent = SentBack(pr="3931", review=Review(state="CI_FAILED", submitted_at=""), event="ci.handback")
+
+    def deliver(chosen: BoardIssue) -> dict[str, object]:
+        picked.append(chosen.external_id)
+        vars(loop)["_started"].discard(chosen.external_id)  # what a release beside the look leaves
+        assert loop.review_retry is not None
+        loop.review_retry.answered[chosen.external_id] = sent
+        board[0] = dataclasses.replace(chosen, has_open_pr=True, has_ready_pr=True)
+        return {"pr": "3931", "draft": False}
+
+    loop.deliver = deliver
+    for _ in range(3):
+        loop.run_once()
+    assert picked == ["3920"]
