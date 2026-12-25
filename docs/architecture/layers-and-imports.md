@@ -185,7 +185,7 @@ flowchart BT
   n_core_core -->|4| n_support_identity
   n_core_core -->|4| n_support_knowledge
   n_core_common_core -->|10| n_state_state
-  n_gateway_gateway -->|55| n_core_common_core
+  n_gateway_gateway -->|56| n_core_common_core
   n_gateway_gateway -->|3| n_policy_policy
   n_gateway_gateway -->|1| n_state_state
   n_machines_providers -->|4| n_core_common_core
