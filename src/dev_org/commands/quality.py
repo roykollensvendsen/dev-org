@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, quality_backfill, quality_reading
 from dev_org.core import quality_door as quality
 from dev_org.core.runner import _git as runner_git
+from dev_org.state import forms
 
 if TYPE_CHECKING:
     import argparse
@@ -264,7 +265,13 @@ def quality_command(args: argparse.Namespace) -> int:
         _record(doc)
     else:
         print_lines(doc)
+        cli_shell.result(self_review_line())
     return 0
+
+
+def self_review_line(now: datetime | None = None) -> str:
+    """How the deliveries' self-reviews ended over the last 14 days, from the rig's trace (issue #4282)."""
+    return quality.self_review_line(forms.config_dir() / "follow.jsonl", now or datetime.now(UTC))
 
 
 def _record(doc: dict[str, Any]) -> None:

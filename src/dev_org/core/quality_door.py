@@ -21,6 +21,7 @@ from dev_org.core.quality import measure as _measure
 from dev_org.core.quality import moved_upward as _moved_upward
 from dev_org.core.quality import profile as _profile
 from dev_org.core.quality import project_store as _project_store
+from dev_org.core.quality import self_reviews as _self_reviews
 from dev_org.core.quality import stability as _stability
 from dev_org.core.quality import sublevels as _sublevels
 from dev_org.core.quality.jobs import CHANGE_DAYS, JobInputs
@@ -65,6 +66,7 @@ __all__ = [
     "read_history",
     "recent_deliveries",
     "recent_delivery_effect",
+    "self_review_line",
     "source_root",
     "sublevels",
     "tab_sublevels",
@@ -118,6 +120,11 @@ def history_file() -> Path:
 def documents_folder() -> Path:
     """Where dev-org's own whole document of each measured commit is kept."""
     return _measure.documents_folder()
+
+
+def self_review_line(trace: Path, now: datetime) -> str:
+    """How the deliveries' self-reviews in ``trace`` ended over the last 14 days (issue #4282)."""
+    return _self_reviews.outcome_line(_self_reviews.read_rounds(trace), now)
 
 
 # Another project's store.

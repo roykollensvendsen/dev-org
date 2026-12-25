@@ -10,7 +10,8 @@ small fix inside the issue's expected files, or one proposed cleanup issue.
 
 A round has a time limit and never stops the delivery: a failed, late or
 unreadable answer is written down as ``failed`` and the pull request opens.
-Each round writes ``delivery.self_review`` to the trace.
+Each round writes ``delivery.self_review`` to the trace, and
+:mod:`dev_org.core.quality.self_reviews` counts how the rounds ended.
 """
 
 from __future__ import annotations
@@ -21,24 +22,19 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.delivery.pr_review import cut_diff
 
 if TYPE_CHECKING:
-    import pathlib
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Mapping
 
     from dev_org.core.delivery.pr_review import ReviewEngine
 
 EVENT = "delivery.self_review"
 #: The seconds one round may take before the delivery goes on without it.
 TIME_LIMIT_S = 180.0
-#: The outcomes a round can end in, in the order the stats show them.
-OUTCOMES = ("nothing", "fix", "fix_dropped", "cleanup", "cleanup_covered", "failed")
-#: The days the stats look back over.
-WINDOW_DAYS = 14
 
 _IMPORT = re.compile(r"^\+\s*(?:from|import)\s+(dev_org(?:\.\w+)*)")
 #: What a failed round may raise; each is written down as ``failed``.
@@ -280,49 +276,3 @@ def _emit(
             },
         }
     )
-
-
-def outcome_counts(
-    events: Iterable[Mapping[str, object]], now: datetime, days: int = WINDOW_DAYS
-) -> dict[str, int]:
-    """How often each outcome occurred in the ``delivery.self_review`` events of the last ``days``."""
-    since = now - timedelta(days=days)
-    counts = dict.fromkeys(OUTCOMES, 0)
-    for event in events:
-        if event.get("event_type") != EVENT or _when(event) < since:
-            continue
-        payload = event.get("payload")
-        outcome = str(payload.get("outcome")) if isinstance(payload, dict) else ""
-        counts[outcome] = counts.get(outcome, 0) + 1
-    return counts
-
-
-def read_rounds(trace: pathlib.Path) -> list[dict[str, object]]:
-    """The trace's ``delivery.self_review`` events; none when the trace cannot be read."""
-    try:
-        handle = trace.open("rb")
-    except OSError:
-        return []
-    with handle:
-        return [event for event in (_record(line) for line in handle if EVENT.encode() in line) if event]
-
-
-def _record(line: bytes) -> dict[str, object] | None:
-    try:
-        record = json.loads(line)
-    except ValueError:
-        return None
-    return record if isinstance(record, dict) else None
-
-
-def outcome_line(events: Iterable[Mapping[str, object]], now: datetime) -> str:
-    """``self-review 14d  nothing 3  fix 1 ...``: each outcome's count, as ``dev-org quality`` prints it."""
-    shown = "  ".join(f"{outcome} {count}" for outcome, count in outcome_counts(events, now).items())
-    return f"self-review {WINDOW_DAYS}d  {shown}"
-
-
-def _when(event: Mapping[str, object]) -> datetime:
-    try:
-        return datetime.fromisoformat(str(event.get("occurred_at")))
-    except ValueError:
-        return datetime.min.replace(tzinfo=UTC)
