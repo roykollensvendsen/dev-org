@@ -44,6 +44,13 @@ def test_the_service_imports_no_gateway_module() -> None:
         assert not hasattr(service, name), f"service still carries {name}"
 
 
+def test_the_service_names_no_gateway_module_even_as_a_string() -> None:
+    """A gateway module loaded by name, past the import finder, is refused too."""
+    text = SERVICE.read_text(encoding="utf-8")
+    named = [n for n, line in enumerate(text.splitlines(), 1) if "dev_org.gateway" in line]
+    assert named == [], f"service.py names a gateway module on lines {named}"
+
+
 def test_the_import_finder_names_the_line_of_a_gateway_import() -> None:
     """A gateway import is reported with its line, so the failure points at it."""
     source = "import os\nfrom dev_org.gateway.github import GitHubAdapter\nfrom dev_org import gateway\n"
