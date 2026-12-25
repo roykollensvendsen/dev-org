@@ -121,6 +121,14 @@ def test_create_issue_refuses_a_milestone_it_cannot_find(monkeypatch):
         adapter.create_issue(title="Rows", body="body", labels=(), milestone="Iteration 9")
 
 
+def test_fetch_changes_keeps_each_open_issues_labels(monkeypatch):
+    """The open issues carry their label names, so an epic is known without a read each (issue #4373)."""
+    adapter = make_adapter()
+    listed = [{"number": 4, "state": "open", "body": "ABC-R1", "labels": [{"name": "type:epic"}]}]
+    monkeypatch.setattr(adapter, "_api_list", lambda *_a, **_k: listed)
+    assert adapter.fetch_changes()[0]["labels"] == ["type:epic"]
+
+
 def test_add_issue_label_posts_one_label(monkeypatch):
     """The comment writer adds exactly its own label (t-GH-400, BOARD-R12)."""
     adapter = make_adapter()
