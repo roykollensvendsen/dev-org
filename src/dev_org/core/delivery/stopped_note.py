@@ -1,7 +1,9 @@
 """Tell the owner on the issue when its last allowed attempt has failed (issue #2783).
 
 Three counted failures on an issue stop dev-org (DEL-R14), and the owner must
-hear of it: one ``stopped`` note on the issue, with ``needs:human`` (BOARD-R23).
+hear of it: one ``stopped`` note on the issue (BOARD-R23), with the label
+``stopped`` that hands the issue to dev-org's groomer, never ``needs:human``
+(issue #4109).
 The words and their writer stand in :mod:`dev_org.core.comments`; this file
 decides whether an attempt that just ended is the one that calls for them.
 
