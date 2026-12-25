@@ -362,7 +362,7 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 36
+MODULES 37
 dev_org.agents
   provides engine@1 (protocol): dev_org.core.adapter_contracts.engine
   provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
@@ -425,6 +425,8 @@ dev_org.attempts
   -> dev_org.runtime.check_box [module]
   -> dev_org.state.forms [module]
   -> dev_org.state.models [module]
+dev_org.backlog
+  -> dev_org.state.forms [module]
 dev_org.core.board_loop
   -> dev_org.core.already_on_main [module]
   -> dev_org.core.attempt_count [module]
