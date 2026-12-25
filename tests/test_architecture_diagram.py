@@ -67,6 +67,23 @@ def test_the_committed_layer_diagram_matches_the_code_and_is_linked() -> None:
     assert script.fresh_enough(), f"this branch changes imports: run `{script.REWRITE}`"
 
 
+def test_the_rewrite_leaves_a_page_alone_when_its_check_passes(tmp_path: pathlib.Path) -> None:
+    """A delivery that changes no import gets no diagram commit (issue #4211)."""
+    script = _script()
+    page = tmp_path / "layers-and-imports.md"
+    page.write_text("an older drawing\n")
+    script.PAGE = page
+    script.ROOT = tmp_path
+    script.fresh_enough = lambda: True
+    assert script.main([]) == 0
+    assert page.read_text() == "an older drawing\n"
+    script.fresh_enough = lambda: False
+    assert script.main([]) == 0
+    assert diagram.body(page.read_text()) == diagram.body(
+        quality_reading.layer_diagram(script.SOURCE, diagram.STAMP)
+    )
+
+
 def _git(root: pathlib.Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
 

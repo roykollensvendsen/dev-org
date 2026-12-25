@@ -84,3 +84,9 @@ def test_a_project_without_the_generator_is_left_alone(tmp_path):
 def test_dev_org_check_runs_every_generators_check():
     assert tuple(generator.check for generator in GENERATORS) == check.GENERATOR_GATES
     assert f"uv run python {SCRIPT} --check" in check.GENERATOR_GATES
+
+
+def test_the_layer_diagram_is_redrawn_by_a_delivery_and_checked_by_dev_org_check():
+    """A branch that changes imports must not reach CI with a stale layer diagram (issue #4211)."""
+    assert "uv run python scripts/layer_diagram.py" in {generator.rewrite for generator in GENERATORS}
+    assert "uv run python scripts/layer_diagram.py --check" in check.GENERATOR_GATES

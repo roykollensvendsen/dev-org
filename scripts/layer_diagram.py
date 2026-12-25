@@ -3,7 +3,8 @@
 
 The page is drawn from the import graph the quality measure reads, so it is
 true for the code it was made from. Its stamp names that commit and the date.
-Run with no arguments to rewrite the page; ``--check`` only says whether a
+Run with no arguments to rewrite the page when the check would refuse it
+(issue #4211); ``--check`` only says whether a
 branch that changes imports left its diagram unlike its code, the stamp left
 out. An import merged by another branch never makes it fail (issue #4174).
 """
@@ -135,7 +136,7 @@ def redraw_main(checkout: pathlib.Path = ROOT, git: Git = run_git, gh: Gh = _gh)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Rewrite the page, or with ``--check`` exit 1 and name the rewrite when it is stale."""
+    """Rewrite a stale page, or with ``--check`` exit 1 and name the rewrite when it is stale."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="only report a stale page, change nothing")
     parser.add_argument("--upkeep", action="store_true", help="redraw main's page in one pull request")
@@ -148,6 +149,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         sys.stdout.write(f"this branch changes imports and {PAGE.name} is out of date: run `{REWRITE}`\n")
         return 1
+    if fresh_enough():  # a delivery without import changes gets no diagram commit (issue #4211)
+        sys.stdout.write(f"{PAGE.name} is current for this branch's imports\n")
+        return 0
     PAGE.write_text(quality_reading.layer_diagram(SOURCE, stamp()))
     sys.stdout.write(f"wrote {PAGE.relative_to(ROOT)}\n")
     return 0

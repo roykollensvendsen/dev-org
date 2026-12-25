@@ -51,7 +51,10 @@ class Generator:
 
 #: Every generator whose check has a rewrite mode. A new generated block is
 #: added here only; ``dev-org check`` and the delivery both read this list.
-GENERATORS: tuple[Generator, ...] = (Generator("scripts/sync_documented_output.py"),)
+GENERATORS: tuple[Generator, ...] = (
+    Generator("scripts/sync_documented_output.py"),
+    Generator("scripts/layer_diagram.py"),
+)
 
 
 def _changed(git: Callable[..., str]) -> set[str]:
