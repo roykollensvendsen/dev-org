@@ -18,11 +18,14 @@ or adapted.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, TypedDict, cast
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from dev_org.core.adapter_contracts.board import BoardAdapter
     from dev_org.state.models import BacklogTask
     from dev_org.state.store import BacklogStore
@@ -145,6 +148,27 @@ def export_work_v2(store: BacklogStore) -> WorkExportV2:
         "exported_at": datetime.now(UTC).isoformat(),
         "tasks": tasks,
     }
+
+
+def write_work_v2(store: BacklogStore, path: Path) -> Path:
+    """Write every stored task to ``path`` as a dev-org.work.v2 file.
+
+    The file is the export of :func:`export_work_v2`, as sorted, indented
+    JSON, so two exports of the same tasks differ only in their time.
+    Returns the path written.
+    """
+    text = json.dumps(export_work_v2(store), indent=2, sort_keys=True, ensure_ascii=True)
+    path.write_text(text + "\n", encoding="utf-8")
+    return path
+
+
+def read_work_v1(path: Path) -> WorkExport:
+    """Read a dev-org.work.v1 file back, refusing any other format."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("schema") != WORK_V1:
+        msg = f"{path} is not a {WORK_V1} file"
+        raise ValueError(msg)
+    return cast("WorkExport", data)
 
 
 def _exported_task(task: BacklogTask) -> ExportedTask:
@@ -274,4 +298,6 @@ __all__ = [
     "WorkExport",
     "WorkExportV2",
     "export_work_v2",
+    "read_work_v1",
+    "write_work_v2",
 ]
