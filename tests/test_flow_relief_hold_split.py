@@ -10,12 +10,18 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from dev_org import service
+from dev_org.commands import work
 from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.core.board import BoardIssue
 from dev_org.core.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_HOURS, RULE, held_issues
 from dev_org.core.stall.idle_relief import check_relieved
 from dev_org.loop_wiring.groom_split import TimedHoldProposals, hold_and_move_on_watch
+
+if TYPE_CHECKING:
+    import pytest
 
 TRACE = Path(__file__).parent / "data" / "split_failures" / "3534_863_fails_21dec.jsonl"
 BODY = (
@@ -102,3 +108,15 @@ def test_replaying_issue_3534_holds_863_and_the_next_groom_round_grooms_another(
     assert served is not None
     assert proposed == [served.issue.external_id]
     assert served.issue.external_id in WAITING
+
+
+def test_the_loops_own_groom_step_skips_the_issue_the_watch_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trace = _held(tmp_path, Events())
+    monkeypatch.setattr(service, "CONFIG_DIR", trace.parent)
+    failures = work.idle_groom_step("owner/repo").failures  # type: ignore[attr-defined]
+    failures.clock = lambda: NOW
+
+    assert failures.is_held(GroomNeed(_issue("863", "prio:1"), "split"))
+    assert not failures.is_held(GroomNeed(_issue(WAITING[0]), "split"))
