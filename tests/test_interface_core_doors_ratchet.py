@@ -165,6 +165,25 @@ def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib
     assert "commands/ship.py:6 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
 
 
+def test_a_type_checking_import_through_a_door_is_not_counted(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(repo, "checkout", "-q", "-b", "typed-door")
+    typed_door = TYPED.replace("dev_org.core.merge import", "dev_org.core.merge_door import")
+    _commit(repo, {"commands/ship.py": typed_door}, "a type-only import through the door")
+    assert _rises(repo, tmp_path / "cmp") == []
+
+
+def test_an_aliased_core_import_is_refused_too(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "aliased")
+    aliased = ON_MAIN + "import dev_org.core.merge as merging\n"
+    _commit(repo, {"commands/ship.py": aliased}, "an aliased core import")
+    assert _rises(repo, tmp_path / "cmp") == [("commands.ship", "core_imports", 1, 2)]
+    assert "commands/ship.py:3 imports dev_org.core.merge; use dev_org.core.merge_door" in _refusal(
+        repo, tmp_path / "refused"
+    )
+
+
 def test_a_removed_type_checking_import_lowers_the_bar(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
     """A type-only import that leaves main lowers the bar just as a runtime one does."""
     _commit(repo, {"commands/ship.py": TYPED}, "main also holds a type-only core import")
