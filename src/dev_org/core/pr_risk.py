@@ -98,12 +98,4 @@ def deciding_rule(paths: Sequence[str], labels: Sequence[str], body: str) -> str
     return f"its {'text' if declared else 'labels'} set risk class {risk}"
 
 
-def label_names(raw: object) -> list[str]:
-    """The label names of a pull request as the board lists them, strings or objects."""
-    if not isinstance(raw, list):
-        return []
-    names = (label.get("name") if isinstance(label, dict) else label for label in raw)
-    return [str(name) for name in names if name]
-
-
-__all__ = ["PrFileTexts", "decided_risk", "deciding_rule", "label_names", "risk_facts"]
+__all__ = ["PrFileTexts", "decided_risk", "deciding_rule", "risk_facts"]
