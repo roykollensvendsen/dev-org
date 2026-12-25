@@ -50,6 +50,7 @@ def hand_on(gateway: ConflictHandOff, pr: str, record: Record) -> str:
     """Send PR ``pr`` to the conflict step, or back to its engine; return the step's name."""
     if gateway.resolve_conflict(pr=pr):
         record("merge.conflict_handed", {"pr": pr, "step": "conflict"}, f"PR #{pr} handed to {CONFLICT_STEP}")
+        _record_mend_sides(gateway, pr, record)
         return CONFLICT_STEP
     # With no hunks found the engine still gets the refused update to redo: the
     # return limit and the same-head count bound the rounds now (issues #1956,
@@ -60,6 +61,15 @@ def hand_on(gateway: ConflictHandOff, pr: str, record: Record) -> str:
         record("merge.conflict_returned", {"pr": pr, "step": "engine", "hunks": list(hunks)}, message)
         return ENGINE_STEP
     return _unplaced(pr, record)
+
+
+def _record_mend_sides(gateway: object, pr: str, record: Record) -> None:
+    """Write which hunks of PR ``pr`` kept main's side because a mend wrote them (issue #4243)."""
+    kept = getattr(gateway, "mend_sides_kept", None)
+    hunks = list(kept(pr=pr)) if callable(kept) else []
+    if hunks:
+        message = f"PR #{pr} kept main's side of {len(hunks)} hunk(s) a mend wrote on main"
+        record("merge.conflict_mend_side", {"pr": pr, "hunks": hunks}, message)
 
 
 def _unplaced(pr: str, record: Record) -> str:
