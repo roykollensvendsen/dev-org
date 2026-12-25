@@ -1,7 +1,7 @@
 # The stall watch (epic #1605, issue #2021, ADR-DEV-036): the rules that name
 # a stuck pull request or issue, the relief that passes over a blocker, the
-# lesson issue for a stall that stayed broken, and the reading of merge-side
-# stalls from a trace. watch.py takes the unchanged green draft rule from
+# lesson issue for a stall that stayed broken. The reading of merge-side
+# stalls from a trace moved to dev_org.core.flow (issue #4259). watch.py takes the unchanged green draft rule from
 # dev_org.core.green_draft, and the likeness hold and waiting text from
 # dev_org.core.merge_pass and dev_org.core.ci_hold; lesson.py takes its folder from
 # dev_org.state.forms (issue #2141). watch.py keeps its memory and rule names in

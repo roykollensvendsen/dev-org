@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 015d60476 on 2026-12-25.
+Made from commit 25dca2692 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 42 of 221 package edges (159 module pairs break a rule).
+Rule-breaking edges: 42 of 221 package edges (158 module pairs break a rule).
 
 ```mermaid
 flowchart BT

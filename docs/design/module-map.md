@@ -502,7 +502,6 @@ dev_org.core.flow
   -> dev_org.core.ready_pr_guard [module]
   -> dev_org.core.released_split [module]
   -> dev_org.core.slice_parser [module]
-  -> dev_org.core.stall.merge_side [module]
   -> dev_org.core.verdicts [module]
   -> dev_org.core.waiting_blockers [module]
   -> dev_org.state.models [module]
