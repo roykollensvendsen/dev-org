@@ -10,6 +10,7 @@ path the loop start takes.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import subprocess
@@ -18,6 +19,9 @@ from pathlib import Path
 from dev_org import cli
 from dev_org.core import pr_risk
 from dev_org.core.labels import LABELS, ensure, label_names, missing, priority_label, type_labels
+from dev_org.core.quality.measure import measure
+from dev_org.core.quality.profile import load
+from dev_org.quality_reading import python_adapter
 
 ROOT = Path(__file__).parent.parent
 SPEC_PAGE = ROOT / "spec" / "surfaces" / "board-and-issues.md"
@@ -133,3 +137,23 @@ def test_label_names_live_in_the_labels_module_and_nowhere_in_the_merge_risk():
     assert label_names(raw) == ["ready", "needs:human"]
     assert label_names(None) == []
     assert not hasattr(pr_risk, "label_names")
+
+
+def test_the_hold_on_red_ci_reads_label_names_without_the_merge_risk():
+    """The hold on red CI imports the labels module, never the merge risk and its merge pass (issue #4204)."""
+    tree = ast.parse((ROOT / "src" / "dev_org" / "core" / "ci_hold.py").read_text())
+    imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+
+    assert "dev_org.core.labels" in imported
+    assert "dev_org.core.pr_risk" not in imported
+
+
+def test_a_change_to_the_merge_pass_no_longer_reaches_the_hold_on_red_ci():
+    """The coupling measure counts what the hold needs: the label rules, never the merge (issue #4204).
+
+    Before the move the hold reached the whole merge pass, over forty modules.
+    """
+    doc = measure(ROOT / "src" / "dev_org", adapter=python_adapter(), profile=load(ROOT))
+    row = next(row for row in doc["modules"] if row["module"] == "core.ci_hold")
+
+    assert row["reach"] <= 4
