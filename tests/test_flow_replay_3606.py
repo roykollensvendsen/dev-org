@@ -2,12 +2,11 @@
 
 On 24 December seven ready issues waited on issue #3325, which nobody had
 labelled ready, while lanes stood free. The kept excerpt under
-``tests/fixtures/flow/`` holds the board loop's own records of that morning:
-each pick pass skipped the same seven issues and ended with
-``loop.no_eligible``. It holds no names, paths or secrets, only issue numbers
-and skip reasons. Each pass repeats the first pass on record at the loop's 60-second pick
-interval. The replay feeds each pass to the idle watch on a fake clock taken
-from the records, then runs the ready relief the board loop runs, as
+``tests/fixtures/flow/`` holds the board beside one real pick pass of that
+morning: the same seven issues skipped, then ``loop.no_eligible``. It holds no
+paths or secrets. Each later pass repeats that pass at the loop's 60-second
+pick interval. The replay feeds each pass to the idle watch on a fake clock
+taken from the records, then runs the ready relief the board loop runs, as
 ``loop_wiring/flow_watch.py`` builds it.
 """
 
@@ -39,24 +38,28 @@ SLICE = (
 )
 
 
+#: The loop's pick interval, at which the real pass is repeated.
+INTERVAL = timedelta(seconds=60)
+
+
 def records() -> list[dict[str, object]]:
-    """The kept trace excerpt, in its order."""
+    """The kept trace records, in their order, without the board lines beside them."""
     lines = FIXTURE.read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    return [record for record in map(json.loads, filter(str.strip, lines)) if "event_type" in record]
 
 
 def _at(record: dict[str, object]) -> datetime:
     return datetime.fromisoformat(str(record["occurred_at"]))
 
 
+def _shifted(record: dict[str, object], by: timedelta) -> dict[str, object]:
+    return record | {"occurred_at": (_at(record) + by).isoformat()}
+
+
 def _passes(kept: list[dict[str, object]]) -> list[list[dict[str, object]]]:
-    """The excerpt cut into pick passes, each ending at its ``loop.no_eligible``."""
-    passes: list[list[dict[str, object]]] = [[]]
-    for record in kept:
-        passes[-1].append(record)
-        if record["event_type"] == "loop.no_eligible":
-            passes.append([])
-    return [one for one in passes if one]
+    """The kept pass, then that pass again at each pick interval until the limit has passed."""
+    repeats = int(LIMIT / INTERVAL) + 1
+    return [[_shifted(record, INTERVAL * n) for record in kept] for n in range(repeats + 1)]
 
 
 class Board:
@@ -136,8 +139,10 @@ def test_the_kept_excerpt_is_the_stall_with_nothing_private(tmp_path: Path) -> N
     assert skipped == set(WAITING)
     assert not _PRIVATE.search(FIXTURE.read_text(encoding="utf-8"))
     replay = Replay(tmp_path / "trace.jsonl").run()
-    assert replay.now == _at(kept[-1])
-    assert len(replay.trace.read_text(encoding="utf-8").splitlines()) == len(kept) + len(replay.events)
+    passes = _passes(kept)
+    assert replay.now - replay.start > LIMIT
+    fed = sum(map(len, passes))
+    assert len(replay.trace.read_text(encoding="utf-8").splitlines()) == fed + len(replay.events)
 
 
 def test_the_replay_names_issue_3325_within_15_minutes(tmp_path: Path) -> None:
