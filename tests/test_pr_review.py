@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from claude_agent_sdk import ResultMessage
 
-from dev_org.agents import claude_code
 from dev_org.agents.claude_code import ClaudeCodeAdapter
+from dev_org.agents.claude_code import adapter as claude_code
 from dev_org.core.delivery import pr_review
 from dev_org.core.delivery.pr_review import (
     DIFF_LIMIT,
