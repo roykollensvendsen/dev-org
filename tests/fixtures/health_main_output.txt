@@ -27,5 +27,7 @@ refused  #13: refused
    why:  a file is held
    next: wait
 
+backup  MISSED: no stored backup of the store on the trace
+
 models  failed and retried model calls in the last 12h:
   engy/x: 1 failed, 2 retried

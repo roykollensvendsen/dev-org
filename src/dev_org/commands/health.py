@@ -42,6 +42,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import cli_shell, cli_view, service
+from dev_org.commands.status.backup_line import backup_lines
 from dev_org.commands.status.health_gather import (
     REPO,
     ChainStatus,
@@ -117,7 +118,8 @@ def health(args: argparse.Namespace) -> int:
         merge=merge,
         refusal=refusal,
     )
-    for line in [*report, *model_call_lines(records, now=now)]:
+    extra = [*backup_lines(records, now=now), *model_call_lines(records, now=now)]
+    for line in [*report, *extra]:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
 
