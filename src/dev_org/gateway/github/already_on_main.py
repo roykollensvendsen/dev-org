@@ -56,6 +56,16 @@ class GitHubAlreadyOnMainMixin:
             body={"state": "closed", "state_reason": "duplicate"},
         )
 
+    def close_as_not_planned(self, external_id: str, comment: str) -> None:
+        """Comment on the issue, then close it as ``not planned``; a person may reopen it (issue #4083)."""
+        number = external_id.removeprefix("GH-")
+        self._api("POST", f"/repos/{self.repo}/issues/{number}/comments", body={"body": comment})
+        self._api(
+            "PATCH",
+            f"/repos/{self.repo}/issues/{number}",
+            body={"state": "closed", "state_reason": "not_planned"},
+        )
+
     def merged_pr_for_commit(self, sha: str) -> str | None:
         """The merged pull request that brought ``sha`` onto main, or None (issue #2335)."""
         pulls = self._api_list("GET", f"/repos/{self.repo}/commits/{sha}/pulls?per_page=10")

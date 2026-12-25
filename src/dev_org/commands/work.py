@@ -58,7 +58,7 @@ from dev_org.core.delivery_door import (
     sweep_old_trace_copies,
 )
 from dev_org.core.flow_door import rate as flow_rate
-from dev_org.core.groom_door import FailedProposals, file_guide_trims
+from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
 from dev_org.loop_wiring import escalation as loop_escalation
@@ -611,6 +611,8 @@ def idle_groom_step(repo: str) -> Callable[[GroomNeed], bool]:
     propose.failures = FailedProposals(holder(lambda: _groom_board(repo)))  # type: ignore[attr-defined]
     # A guide that alone keeps a ready issue waiting gets one trim issue (issue #3845).
     propose.trim = lambda issues, emit: file_guide_trims(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
+    # A newer issue that repeats an older one under its epic is closed (issue #4083).
+    propose.repeats = lambda issues, emit: close_repeats(issues, _groom_board(repo), emit)  # type: ignore[attr-defined]
     # A kept partial whose named tests pass on main opens as a PR, not a split (issue #3927).
     propose.kept = GitKeptPartial(lambda: _groom_board(repo), Path.cwd())  # type: ignore[attr-defined]
     return propose
