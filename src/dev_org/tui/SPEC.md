@@ -128,8 +128,8 @@ How the numbers are made, for any language and any view of quality, is
   share of functions too big. Coupling shows imports up, modules in a
   cycle, modules in the zone of pain, and clear imports into a less stable
   module. Only a painful module, one in the zone that also changes, adds to
-  the grade; the whole zone is still listed (issue #3652). Responsibility shows extra jobs. The grades follow the project's
-  profile (ADR-DEV-040).
+  the grade; the whole zone is still listed (issue #3652). Responsibility
+  shows extra jobs. The grades follow the project's profile (ADR-DEV-040).
 - **TUI-13. Every table reads the same way.** A column header names its
   unit (`CC>10`, `up`, `cyc`, `extra`), never a short form of a module
   name. `s` and `S` sort on the next or previous column, and the sorted
