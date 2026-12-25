@@ -275,8 +275,9 @@ def open_lessons(issues: Iterable[Mapping[str, object]]) -> dict[str, str]:
 
 
 def evidence_json(finding: Finding) -> str:
-    """A finding's evidence as indented JSON, the way a lesson quotes it."""
-    return json.dumps(dict(finding.evidence), indent=2, sort_keys=True, default=str)
+    """A finding's evidence as indented JSON, the way a lesson quotes it, with its trace lines."""
+    lines = {"trace_lines": list(finding.lines)} if finding.lines else {}
+    return json.dumps({**finding.evidence, **lines}, indent=2, sort_keys=True, default=str)
 
 
 def _covers(finding: Finding) -> str:

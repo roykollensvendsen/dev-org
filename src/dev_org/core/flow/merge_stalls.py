@@ -14,11 +14,15 @@ run of those messages, and each finding names the pull requests it covers:
 - ``merge-hold-put-back``: a PR held by the operator's hold label, then seen
   without it (the owner took it off), then held again.
 
+It also hands back the stall watch's own ``flow.stalled`` records as trace
+lines, so a finding can quote the line that shows it (issue #4333).
+
 The module only reads the records it is handed; it changes nothing.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -197,4 +201,22 @@ def merge_stalls(
     ]
 
 
-__all__ = ["RED_LIMIT_S", "MergeStall", "merge_stalls"]
+#: The most trace lines one stalled subject quotes; the oldest come first.
+LINES_MAX = 5
+
+
+def stall_lines(records: Iterable[Mapping[str, object]]) -> dict[tuple[str, str], tuple[str, ...]]:
+    """Each ``flow.stalled`` record as its trace line, by its rule and subject (issue #4333).
+
+    A finding quotes these lines so its lesson can be replayed from the trace.
+    """
+    lines: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for record in records:
+        payload = record.get("payload")
+        if record.get("event_type") == "flow.stalled" and isinstance(payload, Mapping):
+            key = (str(payload.get("rule") or "unknown"), str(payload.get("subject") or "?"))
+            lines[key].append(json.dumps(dict(record), sort_keys=True, default=str))
+    return {key: tuple(found[:LINES_MAX]) for key, found in lines.items()}
+
+
+__all__ = ["LINES_MAX", "RED_LIMIT_S", "MergeStall", "merge_stalls", "stall_lines"]
