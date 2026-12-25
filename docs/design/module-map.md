@@ -429,6 +429,7 @@ dev_org.core.board_loop
   -> dev_org.core.board_states [module]
   -> dev_org.core.decision_hold [module]
   -> dev_org.core.delivery_error [module]
+  -> dev_org.core.flow.owner_blocker [module]
   -> dev_org.core.flow.ready_top_blocker [module]
   -> dev_org.core.flow.top_blocker [module]
   -> dev_org.core.idle_groom_round [module]
