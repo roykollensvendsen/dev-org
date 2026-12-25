@@ -71,6 +71,19 @@ def test_the_delivery_board_is_built_by_the_wiring(monkeypatch: pytest.MonkeyPat
     assert service.delivery_gateway is board_wiring.GatewayService
 
 
+def test_the_service_re_exposes_only_the_wiring_s_own_seams() -> None:
+    """The service's delivery seams are the wiring's own objects, not copies it builds itself (issue #3920).
+
+    Taking the adapter "from the wiring" is only true while the service binds
+    the wiring's seam functions and class directly: a local re-declaration
+    would silently rebuild an adapter and break the core's contract-only view.
+    """
+    assert service.delivery_board is board_wiring.delivery_board
+    assert service.delivery_gateway is board_wiring.delivery_gateway
+    assert service.delivery_gateway is board_wiring.GatewayService
+    assert not hasattr(service, "_dependency_reads")
+
+
 #: A test that swaps a gateway class on the service, which no longer carries one.
 _SERVICE_PATCH = re.compile(
     r"setattr\(\s*service\s*,\s*\"(GitHubAdapter|GatewayService|OperationJournal|Clock)\""
