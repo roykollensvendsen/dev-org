@@ -18,17 +18,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, service, steer
+from dev_org import cli_shell, cli_view, steer
 from dev_org.commands import durable_store
 from dev_org.commands.status import show_gather as _show
 from dev_org.commands.status import show_render
+from dev_org.loop_wiring import session_wiring
 from dev_org.redaction import redact_strict
 
 if TYPE_CHECKING:
     import argparse
 
     from dev_org.core.board import BoardIssue
-    from dev_org.service import Entry
+    from dev_org.loop_wiring.session_wiring import Entry
     from dev_org.state.models import Attempt
 
 #: The repository the command reads, as ``status`` and ``next`` name it.
@@ -107,7 +108,7 @@ def _entries(session_id: str) -> list[Entry]:
     text ``says``, reasoning ``thinks`` and tool calls ``does``, each cut
     to one line that names what the tool touched and never its content.
     """
-    return service.transcript_entries(service.opencode_session_store(), session_id)
+    return session_wiring.entries(session_id)
 
 
 # --------------------------------------------------------------------------

@@ -20,15 +20,15 @@ stay in `core/`; `commands/work.py` hands the finished steps to the loop.
 - `merge_gateway.py`: the GitHub adapter and gateway for merges and lessons.
 - `handback.py`: the red-CI and sent-back hand-back, and the holds on red drafts.
 - `stall_facts.py`: the stall watch's checks, conflicts, holds and running attempts.
-- `escalation.py`: whether dev-org is stuck, read from its own log, and that
-  step's stored state and limits. When it is stuck, a repair session's start is
-  written to the trace; no live session is wired yet.
+- `escalation.py`: whether dev-org is stuck, read from its own log, with its stored
+  state and limits; when stuck it writes a repair session's start to the trace (none is live yet).
 - `flow_watch.py`: the flow watch's rework relief, split-hold lift, same-test hold and stale quality check.
 - `flow_lesson.py`: the flow watch's lesson decision, filed on the board.
 - `groom_split.py`: the core's split steps, handed to the engine that proposes
   splits in an idle lane, and the flow watch's hold of a split that keeps failing.
 - `kept_partial.py`: a kept partial tried on main, opened as a PR when its tests pass.
 - `refill_step.py`: the idle lane's refill step on the engine and the GitHub board.
+- `session_wiring.py`: the engine session's history and entries, for the commands.
 - `tmux.py`: the `devorg` windows and their commands: tick, delivery start, `dev-org tmux`.
 
 ## The order they are used in one pass
