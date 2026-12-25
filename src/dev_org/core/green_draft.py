@@ -162,6 +162,31 @@ def _queued_for_release(snapshot: Mapping[str, object]) -> bool:
     return has_issue and _is_partial_draft(snapshot) and not snapshot.get(DELIVERY_HELD)
 
 
+def _is_ready_draft(snapshot: Mapping[str, object]) -> bool:
+    """Whether a draft is dev-org's own work that is not partial, so it waits for its own flow (GIT-R20).
+
+    A non-partial draft dev-org opened is complete work waiting only on its own
+    un-draft/merge flow: the release backstop never takes it, so the stall watch
+    never names it. On 25 Dec PR #4232 was such a ready draft and was named.
+    """
+    if not (snapshot.get("draft") or snapshot.get("isDraft")) or _is_partial_draft(snapshot):
+        return False
+    return issue_number_from_branch(str(snapshot.get("branch") or "")) is not None
+
+
+def without_ready_drafts(
+    snapshots: Sequence[Mapping[str, object]],
+) -> list[Mapping[str, object]]:
+    """The snapshots without the ready drafts left for their own un-draft/merge flow (GIT-R20).
+
+    A non-partial own draft is complete work waiting on its own un-draft/merge
+    flow; the release backstop never takes it, so naming it as an unchanged
+    green draft is a false stall. This mirrors :func:`without_queued_releases`,
+    which leaves the partial drafts queued for the next release.
+    """
+    return [snap for snap in snapshots if not _is_ready_draft(snap)]
+
+
 def without_queued_releases(
     snapshots: Sequence[Mapping[str, object]], decision: object, *, asked: bool
 ) -> list[Mapping[str, object]]:
@@ -220,5 +245,6 @@ __all__ = [
     "unchanged_green_drafts",
     "with_held_deliveries",
     "without_queued_releases",
+    "without_ready_drafts",
     "without_released",
 ]

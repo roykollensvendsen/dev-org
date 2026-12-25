@@ -631,6 +631,7 @@ def watched_pass(
     open_drafts = green_draft.without_released(shaped, decision, _released(live))
     held = green_draft.with_held_deliveries(open_drafts, live.delivery_running)
     still_open = green_draft.without_queued_releases(held, decision, asked=live.delivery_running is not None)
+    still_open = green_draft.without_ready_drafts(still_open)
     still_open = armed_by_pass(still_open, decision)
     sink = record or _no_record
     stalls: list[dict[str, object]] = []
