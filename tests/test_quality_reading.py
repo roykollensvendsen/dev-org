@@ -20,7 +20,6 @@ QUALITY_ADAPTERS = {
     "dev_org.agents.quality_python",
     "dev_org.agents.quality_python_jobs",
     "dev_org.agents.quality_rust",
-    "dev_org.agents.quality_rust_coverage",
 }
 
 

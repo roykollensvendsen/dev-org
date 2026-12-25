@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents import quality_python_jobs, quality_rust_coverage
+from dev_org.agents import quality_python_jobs
 from dev_org.agents.move.python import PythonMover
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.agents.quality_python import complexity as python_complexity
-from dev_org.agents.quality_rust import RustAdapter, source_dir
+from dev_org.agents.quality_rust import RustAdapter, coverage, source_dir
 from dev_org.core.cargo_results import is_crate_checkout
 from dev_org.core.quality import diagram as quality_diagram
 from dev_org.core.quality import measure as quality_measure
@@ -68,7 +68,7 @@ def rust_source(checkout: Path) -> Path:
 
 def rust_coverage(checkout: Path) -> dict[str, Any] | None:
     """The coverage of the Rust crate at ``checkout``, from its ``cargo llvm-cov`` report."""
-    return quality_rust_coverage.read(checkout)
+    return coverage.read(checkout)
 
 
 def job_units(root: Path, paths: list[Path]) -> dict[str, list[Unit]]:
