@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from dev_org.core.stall.idle_relief import relieved
+from dev_org.core.stall.idle_sent_back import note_sent_back, sent_back_named
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -118,6 +119,8 @@ class IdleWatch:
     _spell: dict[str, object] | None = None
     #: The issue whose split proposal failed last and has not succeeded since (issue #3954).
     _failing_split: str | None = None
+    #: Each issue's last sent-back pull request, until it is picked (issue #4006).
+    _sent_back: dict[str, str] = field(default_factory=dict)
 
     def note(self, event_type: str, payload: Mapping[str, object]) -> list[Event]:
         """Remember a skip's reason or a pick, and return a ``flow.relieved`` the event brings.
@@ -129,6 +132,7 @@ class IdleWatch:
         elif event_type == "loop.skipped" and payload.get("external_id"):
             self._skipped[str(payload["external_id"])] = str(payload.get("reason") or "")
         self._failing_split = failing_split(self._failing_split, event_type, payload)
+        note_sent_back(self._sent_back, event_type, payload)
         if event_type == "flow.relieved" and self._relieves_spell(payload):
             self._spell = None  # already recorded by the rule that acted (issue #3681)
             return []
@@ -162,6 +166,7 @@ class IdleWatch:
         groups = grouped(waiting)
         self._named = str(groups[0]["item"])
         self._spell = _idle_payload(now - self._since, free_lanes, waiting, groups)
+        self._spell["sent_back"] = sent_back_named(self._sent_back, waiting)
         top = self.top_blocker(held_by_proposal(groups, self._failing_split))
         self._spell["top_blocker"] = top
         reason = self.no_relief(top)

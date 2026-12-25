@@ -37,6 +37,8 @@ class _Spell:
     named_at: datetime
     start: datetime
     records: list[dict[str, object]] = field(default_factory=list)
+    #: The sent-back pull requests the spell's issues wait on, bare (issue #4006).
+    sent_back: frozenset[str] = frozenset()
 
 
 def _bare(item: object) -> str:
@@ -49,6 +51,19 @@ def _relieved_items(payload: Mapping[str, object]) -> set[str]:
     spell = payload.get("spell")
     named = spell.get("blocker") if isinstance(spell, dict) else None
     return {_bare(item) for item in (named, payload.get("blocker")) if item}
+
+
+def _relieves(spell: _Spell, payload: Mapping[str, object]) -> bool:
+    """Whether a ``flow.relieved`` acts on the spell's item, or releases one of its sent-back PRs."""
+    pr = str(payload.get("pr") or "")
+    return _bare(spell.item) in _relieved_items(payload) or pr in spell.sent_back
+
+
+def _sent_back(payload: Mapping[str, object]) -> frozenset[str]:
+    """The bare numbers of the ``PR #N`` a ``flow.idle`` names as sent back."""
+    named = payload.get("sent_back")
+    items = named if isinstance(named, list) else []
+    return frozenset(str(item).removeprefix("PR #") for item in items)
 
 
 def _at(payload: Mapping[str, object], at: datetime) -> dict[str, object]:
@@ -75,7 +90,7 @@ class IdleLesson:
         if self._spell is None:
             return None
         if kind == "flow.relieved":
-            if _bare(self._spell.item) in _relieved_items(payload):
+            if _relieves(self._spell, payload):
                 self._spell = None
             return None
         if kind == "flow.idle_ended" or at - self._spell.named_at >= self._grace:
@@ -92,7 +107,7 @@ class IdleLesson:
             return
         idle_s = payload.get("idle_s")
         start = at - timedelta(seconds=float(idle_s) if isinstance(idle_s, int | float) else 0.0)
-        self._spell = _Spell(item, at, start, [_at(payload, at)])
+        self._spell = _Spell(item, at, start, [_at(payload, at)], _sent_back(payload))
 
     def _act(self, spell: _Spell, at: datetime) -> str | None:
         key = f"{spell.item}@{spell.start.isoformat()}"
