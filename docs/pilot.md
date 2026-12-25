@@ -87,7 +87,7 @@ The parts that need a real component are documented here and in the step-1
 registry as live tests:
 
 - **Claude Code end to end (A51, A17).** The Claude Code adapter
-  (`src/dev_org/agents/claude_code.py`) runs the unmodified CLI under the
+  (`src/dev_org/agents/claude_code/adapter.py`) runs the unmodified CLI under the
   user's native `claude.ai` login, verified live in
   `tests/test_agent_adapter_contract.py` (it runs a real turn and asserts no
   `ANTHROPIC_API_KEY`). OpenCode satisfies the same contract
