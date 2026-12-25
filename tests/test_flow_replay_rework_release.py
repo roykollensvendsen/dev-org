@@ -49,6 +49,12 @@ class _Retry:
     def as_answered(self, issues: list[BoardIssue]) -> list[BoardIssue]:
         return issues
 
+    def spend(self, result: object, key: str, started: set[str]) -> None:
+        """No release to use up here (issue #4067)."""
+
+    def drop_held(self, held: object) -> None:
+        """No release to drop here (issue #4067)."""
+
 
 @dataclass
 class _Clock:
