@@ -119,3 +119,20 @@ def test_protected_classes_for_names_the_matching_classes():
         "blueprints",
         "suite",
     ]
+
+
+def test_a_leading_double_star_also_matches_a_file_at_the_top():
+    assert pp.pattern_matches("**/secrets.toml", "secrets.toml")
+    assert pp.pattern_matches("**/secrets.toml", "conf/deep/secrets.toml")
+    assert not pp.pattern_matches("**/secrets.toml", "conf/secrets.toml.bak")
+
+
+def test_a_middle_double_star_also_matches_no_folder_at_all():
+    assert pp.pattern_matches("docs/**/rules.md", "docs/rules.md")
+    assert pp.pattern_matches("docs/**/rules.md", "docs/a/b/rules.md")
+    assert not pp.pattern_matches("docs/**/rules.md", "docsrules.md")
+
+
+def test_a_trailing_double_star_still_needs_something_inside_the_folder():
+    assert pp.pattern_matches("spec/**", "spec/generations.md")
+    assert not pp.pattern_matches("spec/**", "spec")

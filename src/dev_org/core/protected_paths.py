@@ -72,16 +72,22 @@ def _translate(pattern: str) -> re.Pattern[str]:
     ``spec/**`` matches ``spec/generations.md`` but not ``spec`` alone.
     """
     chunks = pattern.lstrip("/").split("/")
-    regex: list[str] = []
-    for chunk in chunks:
+    regex = ""
+    for index, chunk in enumerate(chunks):
+        last = index == len(chunks) - 1
+        if chunk == "**" and not last:
+            # ``**/`` is zero or more whole folders, so ``**/name`` also matches
+            # ``name`` at the top and ``a/**/b`` also matches ``a/b``.
+            regex += "(?:[^/]+/)*"
+            continue
         if chunk == "**":
-            regex.append("(?:[^/]+/)*[^/]*")
+            part = "(?:[^/]+/)*[^/]*"
         elif "*" in chunk:
-            regex.append(_star_chunk(chunk))
+            part = _star_chunk(chunk)
         else:
-            regex.append(re.escape(chunk))
-    joined = "/".join(regex)
-    return re.compile(rf"\A{joined}\Z")
+            part = re.escape(chunk)
+        regex += part if last else part + "/"
+    return re.compile(rf"\A{regex}\Z")
 
 
 def _star_chunk(chunk: str) -> str:
