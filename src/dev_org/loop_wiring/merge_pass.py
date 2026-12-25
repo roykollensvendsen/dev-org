@@ -140,6 +140,7 @@ def loop_merge_pass(
         snapshots = mark_awaited(snapshots, reviews_asked(service))
         lanes = stall_facts.running_lanes(attempts, adapter)
         end_closed_attempts(lanes, sink)
+        lanes = with_working(lanes, processes.attempt_processes)
         # Read after the pass, which reloads the state another pass may have saved meanwhile (issue #3707).
         live = stall_watch.LiveFacts(
             lanes=lanes, released_since=lambda: released_drafts(service), delivery_running=delivery_running
@@ -193,6 +194,25 @@ def end_closed_attempts(
         lanes=lanes, processes=processes.attempt_processes, kill=processes.kill
     )
     ReconcileOperation(reconcilers=[closed], on_event=record).run()
+
+
+def with_working(
+    lanes: Sequence[Mapping[str, object]] | None, find: Callable[[str], list[int]]
+) -> list[dict[str, object]] | None:
+    """Each lane on a closed issue marked with whether its attempt still has a process (issue #3987).
+
+    On 25 Dec the second attempt on issue #3975 had no engine or check left
+    once its issue closed, so nothing could be ended, and the watch named it.
+    """
+    if lanes is None:
+        return None
+    marked: list[dict[str, object]] = []
+    for lane in lanes:
+        copy = dict(lane)
+        if str(lane.get("issue_state") or "").lower() == "closed":
+            copy["working"] = bool(find(str(lane.get("attempt") or "")))
+        marked.append(copy)
+    return marked
 
 
 def loop_merge_snapshots(adapter: GitHubAdapter) -> list[dict[str, object]]:
