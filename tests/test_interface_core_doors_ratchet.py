@@ -14,6 +14,7 @@ import pytest
 from tests.test_quality_ratchet import SCOPE, SIMPLE, _commit, _git, base_of, check, measure_at, moved_modules
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import core_doors
 from dev_org.core.quality import measure as quality
 
 if TYPE_CHECKING:
@@ -98,6 +99,11 @@ def test_every_interface_folder_is_held_to_the_doors(
     _commit(repo, {f"{folder}/view.py": ONE_MORE}, "one more direct core import")
     assert [r[1:] for r in _rises(repo, tmp_path / "cmp")] == [("core_imports", 1, 2)]
     assert f"{folder}/view.py:4 imports dev_org.core.merge.run" in _refusal(repo, tmp_path / "refused")
+
+
+def test_the_count_is_one_of_the_measures_ci_refuses_a_rise_of() -> None:
+    assert core_doors.COUNT in quality.RATCHET_MEASURES
+    assert {"commands", "tui", "voice", "api"} == core_doors.INTERFACES
 
 
 def test_a_type_checking_import_counts_too(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
