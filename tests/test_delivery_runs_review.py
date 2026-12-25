@@ -109,7 +109,8 @@ def test_a_delivery_with_no_engine_report_opens_with_the_reviewed_body(workspace
     gateway, _ = _deliver(workspace, engine)
 
     assert engine.prompts, "the delivery never ran the review step"
-    assert PLACEHOLDERS[0] in engine.prompts[0]  # the drafted body did carry the placeholder
+    # The self-review round (issue #4282) asks first; the text review's prompt carries the draft.
+    assert any(PLACEHOLDERS[0] in prompt for prompt in engine.prompts)  # the draft had the placeholder
     body = str(gateway.opened[-1]["body"])
     assert REVIEWED_INTENT in body
     assert PLACEHOLDERS[0] not in body
