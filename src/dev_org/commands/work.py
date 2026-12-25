@@ -416,7 +416,7 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink) -> Fetch:
     # A red main holds every pick but the watch's own issue (t-GH-1310).
     # A kept draft gone red stays in front of the CI hand-back (issue #1485).
     # A main red for five minutes starts one fix-forward mend (issue #4176).
-    mend = loop_main_mend.main_mend(merge_gateway.board_adapter(repo))
+    mend = loop_main_mend.repo_main_mend(repo)
     return MainWatchStep(main_watch_gateway(repo), on_event, mend=mend).guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
         loop_handback.red_draft_hold(fetch, lambda: _groom_board(repo), on_event)

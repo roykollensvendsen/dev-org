@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.main_mend import MainMend
 from dev_org.core.main_watch import ISSUE_LABELS
+from dev_org.loop_wiring import merge_gateway
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -68,3 +69,8 @@ def main_mend(adapter: MendBoard) -> MainMend:
         )
 
     return MainMend(start, lambda: open_pr_texts(adapter))
+
+
+def repo_main_mend(repo: str) -> MainMend:
+    """The mend for ``repo``, on the GitHub board the loop's other steps read."""
+    return main_mend(merge_gateway.board_adapter(repo))
