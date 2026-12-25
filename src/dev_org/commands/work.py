@@ -58,6 +58,7 @@ from dev_org.core.delivery_door import (
     sweep_old_trace_copies,
 )
 from dev_org.core.flow_door import rate as flow_rate
+from dev_org.core.slice_parser import parse_slice
 from dev_org.core.groom_door import FailedProposals, close_repeats, file_guide_trims
 from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
 from dev_org.loop_control.machine_room import places as machine_places
@@ -475,7 +476,9 @@ def _build_loop(
     )
     fetch = hold.picking(fetch)
     loop = service.BoardLoop(
-        keep_board=GraphKeeper(graph_store, on_event) if graph_store is not None else None,
+        keep_board=(
+            GraphKeeper(graph_store, on_event, parse=parse_slice) if graph_store is not None else None
+        ),
         places=lanes.places,
         fetch=_guarded_fetch(args.repo, fetch, on_event) if getattr(args, "loop", False) else fetch,
         deliver=lanes.deliver,

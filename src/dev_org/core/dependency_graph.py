@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
     from dev_org.core.board import BoardIssue
+    from dev_org.core.slice_parser import SliceForm
     from dev_org.state.store import GraphStore
 
 
@@ -65,18 +66,25 @@ class DependencyGraph:
         return cls({node: tuple(targets) for node, targets in edges.items()})
 
     @classmethod
-    def from_issues(cls, issues: Iterable[BoardIssue]) -> DependencyGraph:
+    def from_issues(
+        cls,
+        issues: Iterable[BoardIssue],
+        *,
+        parse: Callable[[str], SliceForm] = parse_slice,
+    ) -> DependencyGraph:
         """The graph of the board: ``## Depends on`` items and epic membership.
 
         A slice that says ``Part of epic #E`` adds the edge ``E -> slice``:
-        the epic is done only when its parts are.
+        the epic is done only when its parts are. ``parse`` reads one issue's
+        body; it defaults to the grammar's ``parse_slice``, and a caller that
+        does not want this module to lean on the parser hands one in.
         """
         edges: dict[int, list[int]] = {}
         for issue in issues:
             number = _issue_number(issue)
             if number is None:
                 continue
-            form = parse_slice(issue.body)
+            form = parse(issue.body)
             targets = edges.setdefault(number, [])
             targets.extend(n for n in form.depends_on if n not in targets)
             if form.epic is not None:
@@ -171,11 +179,12 @@ class GraphKeeper:
 
     store: GraphStore
     emit: Callable[[str, dict[str, object]], None]
+    parse: Callable[[str], SliceForm] = parse_slice
 
     def __call__(self, issues: Iterable[BoardIssue]) -> None:
         """Take in this look's board and keep the result."""
         kept = DependencyGraph.from_edges(self.store.load_dependency_graph())
-        graph, refused = take_in(kept, DependencyGraph.from_issues(issues))
+        graph, refused = take_in(kept, DependencyGraph.from_issues(issues, parse=self.parse))
         if graph.edges != kept.edges:
             self.store.save_dependency_graph(graph.edges)
         for circle in refused:

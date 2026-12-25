@@ -8,15 +8,14 @@ do not change.
 
 The rules read an issue through ``FileHolder``, the four fields they need,
 so this module does not import the board's issue type and the two modules
-form no import cycle.
+form no import cycle. The two grammar reads an issue needs (the actual files
+of its branch and the grammar's expected-files list) are handed in as
+callables, so this module imports no other dev-org module (issue #4327).
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
-
-from dev_org.core.actual_files import actual_files
-from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import collections.abc
@@ -95,15 +94,18 @@ def expected_files(body: str) -> frozenset[str]:
     return frozenset()
 
 
-def lane_files(issue: FileHolder) -> frozenset[str]:
+def lane_files(
+    issue: FileHolder, *, actual_files_of: collections.abc.Callable[[str], collections.abc.Iterable[str]]
+) -> frozenset[str]:
     """The files an issue holds for the overlap check between lanes.
 
     While its pull request is open, the files its branch really changed (the
-    ``## Actual files`` dev-org wrote back); otherwise, or when none were
-    written, the ``## Expected files`` guess (issue #544).
+    ``## Actual files`` dev-org wrote back, read by ``actual_files_of``);
+    otherwise, or when none were written, the ``## Expected files`` guess
+    (issue #544).
     """
     if issue.has_open_pr:
-        actual = actual_files(issue.body)
+        actual = frozenset(actual_files_of(issue.body))
         if actual:
             return actual
     return expected_files(issue.body)
@@ -114,7 +116,12 @@ def _holds_claim(peer: FileHolder) -> bool:
     return peer.has_open_pr or peer.has_branch
 
 
-def overlap_partners(issue: FileHolder, peers: collections.abc.Iterable[FileHolder]) -> list[str]:
+def overlap_partners(
+    issue: FileHolder,
+    peers: collections.abc.Iterable[FileHolder],
+    *,
+    actual_files_of: collections.abc.Callable[[str], collections.abc.Iterable[str]],
+) -> list[str]:
     """The external ids of peers that hold a file this one wants.
 
     Two open deliveries must not touch the same file concurrently (issue
@@ -136,14 +143,18 @@ def overlap_partners(issue: FileHolder, peers: collections.abc.Iterable[FileHold
     for peer in peers:
         if peer.external_id == issue.external_id or not _holds_claim(peer):
             continue
-        if mine & lane_files(peer):
+        if mine & lane_files(peer, actual_files_of=actual_files_of):
             partners.append(peer.external_id)
     return partners
 
 
-def declared_files(issue: FileHolder) -> frozenset[str]:
+def declared_files(
+    issue: FileHolder,
+    *,
+    expected_files_of: collections.abc.Callable[[str], collections.abc.Iterable[str]],
+) -> frozenset[str]:
     """The expected files the grammar reads from an issue's body."""
-    return frozenset(parse_issue(issue.body).expected_files)
+    return frozenset(expected_files_of(issue.body))
 
 
 def _inside(path: str, folder: str) -> bool:

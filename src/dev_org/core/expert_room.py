@@ -12,10 +12,10 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.slice_parser import parse_issue
-
 if TYPE_CHECKING:
     import collections.abc
+
+    from dev_org.core.slice_parser import Criterion
 
 #: The most lines an expert may hold (MOD-R8); ``tests/test_agent_files.py`` reads it too.
 EXPERT_LIMIT = 60
@@ -23,10 +23,14 @@ EXPERT_LIMIT = 60
 _EXPERT_PATH = re.compile(r"\b(src/[\w./-]*AGENTS\.md|experts/[\w-]+\.md)")
 
 
-def named_experts(body: str) -> tuple[str, ...]:
-    """The expert files the issue's acceptance criteria name, in order, once each."""
+def named_experts(criteria: collections.abc.Iterable[Criterion]) -> tuple[str, ...]:
+    """The expert files the issue's acceptance criteria name, in order, once each.
+
+    ``criteria`` are the issue's read acceptance criteria; the caller (who
+    owns the body read) passes them, so this module imports no parser.
+    """
     found: dict[str, None] = {}
-    for criterion in parse_issue(body).criteria:
+    for criterion in criteria:
         found.update(dict.fromkeys(_EXPERT_PATH.findall(criterion.text)))
     return tuple(found)
 

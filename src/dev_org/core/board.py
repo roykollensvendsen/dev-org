@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.actual_files import actual_files
 from dev_org.core.board_files import (
     EXPECTED_FILES_MARKER,
     declared_files,
@@ -442,7 +443,7 @@ def read_slice(issue: BoardIssue, issues: collections.abc.Iterable[BoardIssue] =
     numbers = {_number(peer) for peer in peers}
     epic_numbers = {_number(peer) for peer in peers if "type:epic" in peer.labels}
     known = numbers | {_number(issue)} | {int(n) for n in issue.dependencies if n.isdigit()}
-    graph = DependencyGraph.from_issues(peers)
+    graph = DependencyGraph.from_issues(peers, parse=parse_slice)
     own = _number(issue)
     in_circle = any(graph.closing_circle(own, number) for number in parse_slice(issue.body).depends_on)
     return parse_issue(
@@ -580,7 +581,7 @@ def _occupied(running_files: collections.abc.Iterable[frozenset[str]]) -> list[f
 
 def _lane_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
     """Whether the issue's lane files meet a running delivery's, reporting it (issue #335)."""
-    mine = lane_files(issue)
+    mine = lane_files(issue, actual_files_of=actual_files)
     if not any(mine & files for files in occupied):
         return False
     _report(on_skip, issue, _IN_FLIGHT)
@@ -589,7 +590,7 @@ def _lane_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: 
 
 def _declared_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
     """Whether the issue shares a declared file with a running delivery (BOARD-R16)."""
-    mine = declared_files(issue)
+    mine = declared_files(issue, expected_files_of=lambda body: parse_issue(body).expected_files)
     if not any(files_overlap(mine, other) for other in occupied):
         return False
     _report(on_skip, issue, _IN_FLIGHT)
@@ -629,7 +630,7 @@ def _holders(issue: BoardIssue, peers: collections.abc.Iterable[BoardIssue]) -> 
 
     PR #3512 went back to its engine red on 23 December, and the ready PR #3390 held a shared file.
     """
-    return [] if issue.continues_own_pr else overlap_partners(issue, peers)
+    return [] if issue.continues_own_pr else overlap_partners(issue, peers, actual_files_of=actual_files)
 
 
 def _advanceable_holder(

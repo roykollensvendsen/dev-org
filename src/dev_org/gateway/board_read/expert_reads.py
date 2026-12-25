@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.expert_room import named_experts
+from dev_org.core.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     from dev_org.core.adapter_contracts.gateway import GhRunner
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 def expert_lines(gh: str, repo: str, body: str, *, run: GhRunner) -> dict[str, int]:
     """Each named expert's line count on the default branch; a file that cannot be read is left out."""
     counts: dict[str, int] = {}
-    for path in named_experts(body):
+    for path in named_experts(parse_issue(body).criteria):
         probe = run(
             [gh, "api", f"repos/{repo}/contents/{path}", "-H", "Accept: application/vnd.github.raw"],
             repo=repo,

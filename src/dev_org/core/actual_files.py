@@ -12,31 +12,13 @@ of the body, ``## Expected files`` included, stays as written.
 
 from __future__ import annotations
 
-import logging
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
-
-from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import collections.abc
 
 #: The heading of the section dev-org owns on a delivered issue.
 ACTUAL_FILES_HEADING = "## Actual files"
-
-_LOG = logging.getLogger(__name__)
-
-
-@runtime_checkable
-class IssueBodyGateway(Protocol):
-    """What writing the section needs: read an issue, rewrite its body."""
-
-    def read_issue(self, external_id: str) -> dict[str, object]:
-        """Read one issue's fields (its ``body`` among them)."""
-        ...
-
-    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
-        """Update the owned fields of one issue (here: its body)."""
-        ...
 
 
 def _is_heading(line: str) -> bool:
@@ -80,25 +62,3 @@ def with_actual_files(body: str, files: collections.abc.Iterable[str]) -> str:
             kept = kept[:-1]
         return "\n".join([*kept, "", *section]) if kept else "\n".join(section)
     return "\n".join([*lines[: span[0]], *section, *lines[span[1] :]]).rstrip("\n") + "\n"
-
-
-def record(gateway: object, external_id: str, files: collections.abc.Iterable[str]) -> bool:
-    """Write the branch's changed files onto the issue; best effort.
-
-    Returns whether the body was written. A gateway that cannot read and
-    rewrite an issue, an empty file list, or any failure on the way is
-    logged and returns False: the delivery never ends because of it.
-    """
-    names = sorted(set(files))
-    if not names or not isinstance(gateway, IssueBodyGateway):
-        return False
-    try:
-        body = str(gateway.read_issue(external_id).get("body") or "")
-        updated = with_actual_files(body, names)
-        if updated != body:
-            gateway.update_issue(external_id, {"body": updated})
-    except BoardWriteError, BoardUnreadableError, OSError, RuntimeError, ValueError:  # best effort
-        # The log carries the traceback, so the failure is seen, not swallowed.
-        _LOG.exception("could not write the actual files onto issue %s", external_id)
-        return False
-    return True
