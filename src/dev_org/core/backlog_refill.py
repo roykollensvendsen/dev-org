@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 from dev_org.core.board import BoardIssue, eligible, expected_files, lane_files, slice_reasons
 from dev_org.core.decision_hold import epic_body, hold_reason
 from dev_org.core.labels import TYPE_DELIVERY_LABEL
+from dev_org.core.refill_titles import title_repeat
 from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX, parse_body
 
 #: How many free ready issues the stock holds per lane.
@@ -146,8 +147,16 @@ class DraftMend:
         return hold_reason(texts, dict(self.decisions))
 
     def covering(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> str | None:
-        """The open issue the draft repeats, looked for in ``issues`` when no whole board was given."""
-        return covering_issue(candidate, self.open_issues or issues)
+        """Why an open issue already holds the draft, by its files or its title, or None.
+
+        The open issues are looked for in ``issues`` when no whole board was given.
+        """
+        board = self.open_issues or issues
+        by_files = covering_issue(candidate, board)
+        if by_files:
+            return f"open issue #{by_files} already covers its files"
+        by_title = title_repeat(candidate.epic, candidate.title, board)
+        return f"open issue #{by_title} already says this" if by_title else None
 
     def judge(self, candidate: Candidate, issues: Sequence[BoardIssue]) -> tuple[Candidate, list[str], str]:
         """The draft to judge, its ready-check reasons, and the first draft's fault when sent back.
@@ -331,7 +340,7 @@ def _blocked(candidate: Candidate, claims: _Claims, covering: str | None) -> str
     if held:
         return f"the triage would hold it: {held}"
     if covering:
-        return f"open issue #{covering} already covers its files"
+        return covering
     return next((f"its files overlap {holder}" for files, holder in claims if candidate.files & files), None)
 
 
