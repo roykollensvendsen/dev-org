@@ -2,14 +2,14 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 7b7b96b8b on 2026-12-25.
+Made from commit c59b9db9a on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
 A dotted red arrow holds an import that breaks the allowed paths between layers or the
 stable-dependencies rule.
 
-Rule-breaking edges: 45 of 220 package edges (164 module pairs break a rule).
+Rule-breaking edges: 45 of 220 package edges (165 module pairs break a rule).
 
 ```mermaid
 flowchart BT
@@ -136,13 +136,13 @@ flowchart BT
   n_commands_commands -->|20| n_commands_cli_view
   n_commands_commands -->|1| n_commands_completion
   n_commands_commands -.->|1| n_commands_quality_refresh
-  n_commands_commands -.->|207| n_core_core
+  n_commands_commands -.->|210| n_core_core
   n_commands_commands -->|11| n_core_common_core
   n_commands_commands -->|1| n_policy_policy
   n_commands_commands -.->|20| n_service_attempts
   n_commands_commands -->|13| n_service_board_wiring
   n_commands_commands -->|4| n_service_checkout_staleness
-  n_commands_commands -->|16| n_service_cli_errors
+  n_commands_commands -->|17| n_service_cli_errors
   n_commands_commands -->|1| n_service_delivery_work_wiring
   n_commands_commands -->|1| n_service_engine_choice
   n_commands_commands -->|6| n_service_engine_facts
@@ -179,9 +179,9 @@ flowchart BT
   n_commands_quality_refresh -->|3| n_commands_commands
   n_commands_quality_refresh -.->|3| n_core_core
   n_commands_quality_refresh -->|1| n_state_state
-  n_core_core -.->|296| n_core_common_core
+  n_core_core -.->|298| n_core_common_core
   n_core_core -->|7| n_policy_policy
-  n_core_core -->|44| n_state_state
+  n_core_core -->|45| n_state_state
   n_core_core -->|4| n_support_identity
   n_core_core -->|4| n_support_knowledge
   n_core_common_core -->|10| n_state_state
