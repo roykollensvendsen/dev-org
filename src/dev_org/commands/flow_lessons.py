@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, service
+from dev_org import board_wiring, session_history_wiring
 from dev_org.commands.diagnose import last_words, read_trace
 from dev_org.core.flow_door import DROPPED, FlowResponse, IdleLesson, LessonBoard
 from dev_org.core.issue_diagnosis import IssueDiagnosis
@@ -133,7 +133,7 @@ def diagnosing_deliver[T](
                         read=lambda: read_trace(trace),
                         board=_adapter(repo),
                         emit=emit,
-                        last_words=lambda issues: last_words(service.claude_code_projects_path(), issues),
+                        last_words=_last_words,
                     )
                 )
             watch[0].after_delivery(int(number))
@@ -142,6 +142,11 @@ def diagnosing_deliver[T](
         return result
 
     return run
+
+
+def _last_words(issues: set[int]) -> dict[str, str]:
+    """Each delivery transcript's last words, read from the Claude Code project folders."""
+    return last_words(session_history_wiring.claude_code_projects_path(), issues)
 
 
 def _adapter(repo: str) -> board_wiring.GitHubAdapter:
@@ -157,5 +162,5 @@ def _response(repo: str, trace: Path) -> FlowResponse:
         read=lambda: read_trace(trace),
         board=_adapter(repo),
         investigate=start_investigation,
-        last_words=lambda issues: last_words(service.claude_code_projects_path(), issues),
+        last_words=_last_words,
     )
