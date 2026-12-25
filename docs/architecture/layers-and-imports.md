@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 4bab4166b on 2026-12-25.
+Made from commit d035917c9 on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -22,6 +22,7 @@ flowchart BT
       n_support__version["_version"]
       n_support_access_levels["access_levels"]
       n_support_git_run["git_run"]
+      n_support_graph["graph"]
       n_support_hub_init["hub_init"]
       n_support_hub_repo["hub_repo"]
       n_support_identity["identity"]

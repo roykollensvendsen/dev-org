@@ -1,0 +1,18 @@
+# The graph library (docs/design/graph-library.md): questions about a directed
+# graph, for the backlog's dependencies and the code's imports alike. It sits
+# at the bottom of the layers and uses no other dev_org module.
+# tests/test_architecture.py refuses an import from this folder's code into any
+# dev_org module not listed under uses.
+
+[module]
+name = "dev_org.graph"
+uses = []
+tests = ["tests/test_graph_library.py"]
+# What it offers others (MOD-R9): the graph type and its two errors.
+provides = [
+    { contract = "graph", version = 1, form = "python", names = ["dev_org.graph.Digraph", "dev_org.graph.CycleError", "dev_org.graph.UnknownNodeError"], file = "contracts/graph.md" },
+]
+
+# Who looks after the library: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"
