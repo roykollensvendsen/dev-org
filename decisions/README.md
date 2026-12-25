@@ -74,6 +74,7 @@ decision nobody writes down.
 | [ADR-DEV-042](ADR-DEV-042-each-rented-delivery-has-its-own-machine.md) | Each delivery on a rented place rents its own machine, through the one path that delivers there (supersedes ADR-DEV-041) | Proposed |
 | [ADR-DEV-043](ADR-DEV-043-core-owns-adapter-contracts.md) | The core owns the contracts its adapters fulfil, in a folder of its own (amends ADR-DEV-012) | Accepted |
 | [ADR-DEV-044](ADR-DEV-044-adapters-plug-in-through-the-core-contracts.md) | Built-in and plugin adapters plug in through the same contracts, and only plugins switched on in the settings load | Proposed |
+| [ADR-DEV-045](ADR-DEV-045-coupling-graded-by-propagation-cost.md) | The system's coupling grade comes from propagation cost, capped at D by any upward import or cycle | Accepted |
 
 What is deliberately left undone, and what would make each worth doing, is
 [`deferred.md`](deferred.md). A thing left undone with no trigger is a thing

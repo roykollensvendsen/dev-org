@@ -9,6 +9,7 @@ the profile and their tests. The view's side is TUI-11 to TUI-17 in
 | Status | Accepted |
 | Decides | How dev-org measures and grades code quality so that the same Quality tab works on any project and any view of quality |
 | Decided by | The owner, with the supervisor, while shaping the demo on 18 December 2026 (epic #1608) |
+| Amended by | [ADR-DEV-045](ADR-DEV-045-coupling-graded-by-propagation-cost.md): the system's coupling grade comes from propagation cost (issue #4150) |
 
 ## Context
 

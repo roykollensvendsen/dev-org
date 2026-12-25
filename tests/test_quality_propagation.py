@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import Any
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.core.quality import history, propagation
 from dev_org.core.quality import measure as quality
-from dev_org.core.quality import propagation
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from dev_org.core.quality.profile import CLEAN
 
 #: a leans on b, b on c, d on c; e stands alone.
 FIVE = {
@@ -65,3 +64,25 @@ def test_an_import_cycle_caps_the_coupling_grade_at_d(tmp_path: Path) -> None:
 def test_the_cap_keeps_a_worse_letter() -> None:
     assert propagation.capped("E", 1) == "E"
     assert propagation.capped("A", 0) == "A"
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RECORD = ROOT / "decisions" / "ADR-DEV-045-coupling-graded-by-propagation-cost.md"
+
+
+def test_the_record_amends_adr_dev_040_with_the_measure_and_its_cuts() -> None:
+    text = RECORD.read_text()
+    assert "amends ADR-DEV-040" in text
+    for cut in ("3 %", "5 %", "8 %", "12 %"):
+        assert cut in text
+    assert CLEAN.cuts["propagation"] == (3.0, 5.0, 8.0, 12.0)
+    (older,) = (ROOT / "decisions").glob("ADR-DEV-040-*.md")
+    assert "ADR-DEV-045" in older.read_text()
+
+
+def test_the_history_keeps_the_new_grade_and_the_old_score_side_by_side(tmp_path: Path) -> None:
+    doc = _measure(tmp_path, FIVE) | {"commit": "abc", "measured_at": "2026-12-25T00:00:00+00:00"}
+    system = history.record(doc, [])["system"]
+    assert system["grades"]["coupling"] == "E"
+    assert system["propagation_cost"] == 36.0
+    assert system["coupling_points"] is not None
