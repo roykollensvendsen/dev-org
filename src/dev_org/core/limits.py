@@ -35,6 +35,7 @@ __all__ = [
     "LimitsError",
     "Places",
     "attempt_time_for",
+    "grooms_after_pick",
     "grooms_for",
     "keeps_running_to_time",
     "lane_refusal",
@@ -81,6 +82,16 @@ def grooms_for(places: Places | None, running_at_once: int, *, running: int) -> 
     for one, so the supply of ready work rises as fast as lanes stand free.
     """
     return max(0, lanes_for(places, running_at_once) - running)
+
+
+def grooms_after_pick(places: Places | None, running_at_once: int, *, running: int) -> bool:
+    """Whether a look that started deliveries left lanes idle for the groom (issue #4065).
+
+    On 25 December 8 lanes stood 47% busy while 74 issues waited for the ready
+    label: the groom ran only after a look that started nothing, so a look that
+    started one delivery left the other lanes idle and groomed nothing.
+    """
+    return grooms_for(places, running_at_once, running=running) > 0
 
 
 #: An attempt that used at least this share of its time ran to its time (issue #1478).
