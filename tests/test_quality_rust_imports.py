@@ -78,6 +78,15 @@ def test_a_string_that_goes_on_after_a_backslash_keeps_the_imports() -> None:
     assert found.import_lines == (1, 4)
 
 
+def test_the_imports_and_the_types_keep_no_blanking_of_their_own() -> None:
+    """Issue #4309 AC1 and AC3: the two other ways to blank a Rust text are gone, not kept beside it."""
+    old_imports = {"_clean", "_strip_block_comments", "_COMMENT_OR_STRING", "_UNCLOSED_STRING"}
+    old_imports |= {"_BLOCK_TOKEN", "_blank"}
+    old_adapter = {"_NOISE", "_blank"}
+    assert not old_imports & set(vars(imports))
+    assert not old_adapter & set(vars(adapter_module))
+
+
 def test_the_adapter_blanks_a_file_one_way_for_functions_types_and_imports(tmp_path: Path) -> None:
     """Issue #4309 AC1: one shared blanking function; the adapter reads all three facts through it."""
     assert vars(imports)["mask"] is functions.mask
