@@ -50,6 +50,14 @@ def test_the_skill_says_how_to_stop_and_how_to_carry_on() -> None:
     assert "## 0. Begin, or carry on" in text
 
 
+def test_the_design_note_reports_the_second_trial() -> None:
+    note = (ROOT / "docs" / "design" / "project-start.md").read_text(encoding="utf-8")
+    start = note.index("## The second trial")
+    trial = note[start : note.index("\n## ", start + 1)]
+    for heading in ("**What came out.**", "**What was missed.**", "**What went badly.**"):
+        assert heading in trial, f"the second trial does not report {heading}"
+
+
 def test_the_guide_for_agents_links_to_the_skill() -> None:
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "skills/dev-org-start-project/SKILL.md" in agents
