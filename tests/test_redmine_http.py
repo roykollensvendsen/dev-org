@@ -21,7 +21,7 @@ import pytest
 
 from dev_org import settings
 from dev_org.core.adapter_contracts.board import BoardAdapter
-from dev_org.gateway.redmine import InMemoryRedmine, RedmineAdapter
+from dev_org.gateway.redmine import InMemoryRedmine, RedmineAdapter, RedmineClient
 from dev_org.gateway.redmine_http import RedmineError, RedmineHttpClient
 
 if TYPE_CHECKING:
@@ -143,6 +143,11 @@ BOTH = pytest.mark.parametrize("make", [_in_memory, _over_http], ids=["in-memory
 
 
 # 1. The board contract, on the in-memory store and over REST ------------
+
+
+def test_the_rest_client_is_a_redmine_client():
+    """Criterion 1: the REST client is a ``RedmineClient`` the adapter accepts."""
+    assert isinstance(RedmineHttpClient(url="https://r.example", key=PLANTED_KEY), RedmineClient)
 
 
 @BOTH
