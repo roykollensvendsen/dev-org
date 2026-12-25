@@ -3,7 +3,9 @@
 Issue #3526 showed an issue spending a lane on every retry while one test
 kept failing. The trace says so: each ``ci.failed_again`` names a pull
 request, its head and the tests that failed, and a ``ci.handback`` ties the
-pull request to its issue. Once the newest :data:`ATTEMPTS` attempts of one
+pull request to its issue. Each ``delivery.ended`` names its issue, its
+attempt and the tests its local checks failed (issue #4030); an end that
+names no failing test breaks the run. Once the newest :data:`ATTEMPTS` attempts of one
 issue share a failing test, :class:`HoldSameTest` calls the caller's
 ``hold`` with a comment naming the test and the attempts, and records one
 ``flow.relieved`` with rule :data:`RULE`.
@@ -20,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.flow.ends import issue_of
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
 
 if TYPE_CHECKING:
@@ -32,26 +35,33 @@ ATTEMPTS = 3
 HOLD_LABEL = NEEDS_HUMAN_LABEL
 
 #: The rule ``flow.relieved`` names for this hold.
-RULE = "same-test-thrice"
+RULE = "same-test-keeps-failing"
+
+#: The rule name traces wrote for the same hold before issue #4030; it still starts the count again.
+OLD_RULE = "same-test-thrice"
 
 #: What a hold that could not be written records.
 FAILED_EVENT = "flow.lesson_failed"
 
 _FAILED = "ci.failed_again"
+_ENDED = "delivery.ended"
 _LINKS = ("ci.handback",)
 _RELIEVED = "flow.relieved"
+_RULES = frozenset({RULE, OLD_RULE})
 
 #: The trace kinds this watch reads.
-EVENTS = (_FAILED, *_LINKS, _RELIEVED)
+EVENTS = (_FAILED, _ENDED, *_LINKS, _RELIEVED)
 
 
 @dataclass(frozen=True)
 class Attempt:
-    """One red attempt: its pull request, its head, and the tests that failed."""
+    """One red attempt: its pull request, its head or attempt, and the tests that failed."""
 
     pr: str
     head: str
     tests: frozenset[str]
+    #: The attempt id a ``delivery.ended`` names; empty for a red CI run.
+    attempt: str = ""
 
 
 @dataclass(frozen=True)
@@ -78,30 +88,50 @@ def _payload(record: Mapping[str, object]) -> Mapping[str, object]:
     return payload if isinstance(payload, dict) else record
 
 
+def _names(tests: object) -> frozenset[str]:
+    return frozenset(str(t) for t in tests) if isinstance(tests, list) else frozenset()
+
+
 def _attempt(payload: Mapping[str, object]) -> Attempt:
-    tests = payload.get("tests")
-    names = frozenset(str(t) for t in tests) if isinstance(tests, list) else frozenset()
-    return Attempt(_number(payload.get("pr")), str(payload.get("head_sha") or ""), names)
+    return Attempt(
+        _number(payload.get("pr")), str(payload.get("head_sha") or ""), _names(payload.get("tests"))
+    )
+
+
+def _append(runs: _Runs, issue: str, attempt: Attempt) -> None:
+    seen = runs.attempts.setdefault(issue, [])
+    if all((a.pr, a.head, a.attempt) != (attempt.pr, attempt.head, attempt.attempt) for a in seen):
+        seen.append(attempt)
 
 
 def _add(runs: _Runs, payload: Mapping[str, object]) -> None:
     attempt = _attempt(payload)
     issue = runs.pr_issue.get(attempt.pr)
-    if not issue or not attempt.tests:
+    if issue and attempt.tests:
+        _append(runs, issue, attempt)
+
+
+def _ended(runs: _Runs, record: Mapping[str, object], payload: Mapping[str, object]) -> None:
+    """Count one finished attempt; one that names no failing test breaks the issue's run."""
+    issue = issue_of(record)
+    if issue is None:
         return
-    seen = runs.attempts.setdefault(issue, [])
-    if all((a.pr, a.head) != (attempt.pr, attempt.head) for a in seen):
-        seen.append(attempt)
+    name = str(record.get("attempt_id") or payload.get("attempt_id") or record.get("occurred_at") or "")
+    _append(
+        runs, str(issue), Attempt(_number(payload.get("pr")), "", _names(payload.get("failing_tests")), name)
+    )
 
 
 def _note(runs: _Runs, record: Mapping[str, object]) -> None:
     kind, payload = str(record.get("event_type") or ""), _payload(record)
     if kind in _LINKS:
         runs.pr_issue[_number(payload.get("pr"))] = _number(payload.get("external_id"))
-    elif kind == _RELIEVED and payload.get("rule") == RULE:
+    elif kind == _RELIEVED and payload.get("rule") in _RULES:
         runs.attempts.pop(_number(payload.get("item")), None)
     elif kind == _FAILED:
         _add(runs, payload)
+    elif kind == _ENDED:
+        _ended(runs, record, payload)
 
 
 def _shared(issue: str, attempts: list[Attempt], limit: int) -> SameTest | None:
@@ -121,19 +151,26 @@ def same_test_runs(records: Iterable[Mapping[str, object]], limit: int = ATTEMPT
     return [run for run in found if run is not None]
 
 
+def _where(attempt: Attempt) -> str:
+    """One attempt as the comment names it: its attempt id, or its pull request and head."""
+    if attempt.attempt:
+        return f"attempt `{attempt.attempt}`" + (f" (PR #{attempt.pr})" if attempt.pr else "")
+    return f"PR #{attempt.pr} at `{attempt.head[:12] or 'unknown head'}`"
+
+
 def hold_comment(run: SameTest) -> str:
     """The one comment that tells a person which test failed and in which attempts."""
     count = len(run.attempts)
     lead = f"The test `{run.test}` failed in each of the last {count} attempts at this issue,"
     lines = [lead, "so the flow watch holds it and the lane moves on:", ""]
-    lines += [f"- PR #{a.pr} at `{a.head[:12] or 'unknown head'}`" for a in run.attempts]
+    lines += [f"- {_where(a)}" for a in run.attempts]
     lines += ["", f"Say how the approach should pass this test, then remove `{HOLD_LABEL}`."]
     return "\n".join(lines)
 
 
 def relieved_record(run: SameTest) -> dict[str, object]:
     """The ``flow.relieved`` payload for one held issue."""
-    attempts = [{"pr": a.pr, "head_sha": a.head} for a in run.attempts]
+    attempts = [{"pr": a.pr, "head_sha": a.head, "attempt": a.attempt} for a in run.attempts]
     return {
         "rule": RULE,
         "item": run.external_id,
@@ -170,10 +207,12 @@ __all__ = [
     "EVENTS",
     "FAILED_EVENT",
     "HOLD_LABEL",
+    "OLD_RULE",
     "RULE",
     "Attempt",
     "HoldSameTest",
     "SameTest",
     "hold_comment",
+    "relieved_record",
     "same_test_runs",
 ]
