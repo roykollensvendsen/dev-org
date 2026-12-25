@@ -11,6 +11,7 @@ from dev_org import quality_reading
 from dev_org.core.quality import diagram
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from types import ModuleType
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -118,3 +119,50 @@ def test_two_branches_that_each_add_an_import_both_pass(tmp_path: pathlib.Path) 
     _git(tmp_path, "checkout", "-q", "b")
     (tmp_path / "src" / "dev_org" / "b.py").write_text("from dev_org import a as b\n")
     assert not script.fresh_enough(tmp_path, "main"), "b's own change, not redrawn, is still refused"
+
+
+def _origin_with_stale_page(tmp_path: pathlib.Path) -> pathlib.Path:
+    """A clone whose origin's main holds an import its committed page does not draw."""
+    _two_branches(tmp_path / "seed")
+    (tmp_path / "seed" / "src" / "dev_org" / "c.py").write_text("from dev_org import a as c\n")
+    _git(tmp_path / "seed", "add", ".")
+    _git(tmp_path / "seed", "commit", "-qm", "c")  # merged without a redraw
+    subprocess.run(
+        ["git", "clone", "-q", "--bare", str(tmp_path / "seed"), str(tmp_path / "origin")], check=True
+    )
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "origin"), str(tmp_path / "loop")], check=True)
+    for key, value in (("user.email", "t@example.invalid"), ("user.name", "t")):
+        _git(tmp_path / "loop", "config", key, value)
+    return tmp_path / "loop"
+
+
+def test_the_upkeep_redraws_a_stale_main_in_one_pull_request(tmp_path: pathlib.Path) -> None:
+    script = _script()
+    loop = _origin_with_stale_page(tmp_path)
+    asked: list[tuple[str, ...]] = []
+    open_prs = ["[]"]
+
+    def gh(args: Sequence[str]) -> tuple[int, str]:
+        asked.append(tuple(args[:2]))
+        return 0, open_prs[0] if args[:2] == ("pr", "list") else ""
+
+    assert script.redraw_main(loop, gh=gh) == "opened"
+    open_prs[0] = '[{"number": 7}]'
+    assert script.redraw_main(loop, gh=gh) == "updated", "a second stale look adds to the open pull request"
+    assert asked.count(("pr", "create")) == 1
+    pushed = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path / "origin"),
+            "show",
+            f"{script.REDRAW_BRANCH}:docs/architecture/layers-and-imports.md",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert "Made from commit " in pushed
+    assert diagram.body(pushed) == diagram.body(
+        quality_reading.layer_diagram(tmp_path / "seed" / "src" / "dev_org", diagram.STAMP)
+    )
