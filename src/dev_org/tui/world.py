@@ -195,6 +195,8 @@ LOGLINES = [
 class World:
     #: True for a world read from dev-org's own trace, so the view drops "(demo)" (issue #1338).
     real = False
+    #: Each started issue's flow for the Now tab (issue #1824); the reader fills it, never the dice.
+    flows: tuple = ()
 
     def __init__(self, seed: int = 11) -> None:
         """Build the world step by step, in a fixed order the demo's dice rely on."""
