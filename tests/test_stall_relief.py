@@ -85,7 +85,7 @@ def test_the_relief_writes_nothing_to_github(tmp_path: Path, monkeypatch) -> Non
     """Through the real hook: the relief calls no gateway operation at all."""
     path = tmp_path / "s.json"
     _stalled(path, [])
-    monkeypatch.setattr(stall_watch, "STATE_PATH", path)
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     calls: list[str] = []
 

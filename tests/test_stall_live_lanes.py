@@ -25,7 +25,7 @@ from tests.test_delivery import _make_runner
 from dev_org import settings
 from dev_org.agents.protocol import attempt_mark
 from dev_org.core import merge_pass as core_merge_pass
-from dev_org.core import processes
+from dev_org.core import processes, stall_memory
 from dev_org.core.delivery.errors import DeliveryError
 from dev_org.core.merge import front as merge_front
 from dev_org.core.stall import watch as stall_watch
@@ -42,7 +42,7 @@ Event = tuple[str, dict[str, object]]
 
 @pytest.fixture(autouse=True)
 def _own_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(stall_watch, "STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     monkeypatch.setattr(core_merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
 
 
@@ -186,7 +186,7 @@ def test_an_unreadable_fact_keeps_the_pass_and_the_open_stall(
     assert loop.run() == usual == "nothing to merge"
     assert loop.lanes[-1] is None
     assert _named(loop.events, "flow.unstalled") == []
-    assert [s["subject"] for s in stall_watch.open_stalls(NOW)] == ["issue #1600"]
+    assert [s["subject"] for s in stall_memory.open_stalls(NOW)] == ["issue #1600"]
 
     loop.board.down = False
     loop.trace.write_text(_started(1600) + _record("delivery.ended", 1600, NOW), encoding="utf-8")
@@ -276,7 +276,7 @@ def test_issue_2723_trace_ends_the_attempt_before_it_stalls(
     loop.ten_minutes_pass()
     loop.run()
     assert _named(loop.events, "flow.stalled") == []
-    assert stall_watch.open_stalls(now) == []
+    assert stall_memory.open_stalls(now) == []
 
 
 #: Issue #3004's trace excerpt: the stall that named issue #2953.
@@ -331,7 +331,7 @@ def test_issue_2953_trace_ends_the_checks_before_the_attempt_stalls(loop: Loop, 
     loop.ten_minutes_pass()
     loop.run()
     assert _named(loop.events, "flow.stalled") == []
-    assert stall_watch.open_stalls(now) == []
+    assert stall_memory.open_stalls(now) == []
 
 
 @pytest.mark.parametrize("down", [False, True])
