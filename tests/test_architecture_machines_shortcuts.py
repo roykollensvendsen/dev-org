@@ -17,15 +17,23 @@ from dev_org.core.quality import profile as quality_profile
 
 
 def test_the_quality_document_shows_no_command_shortcut_into_the_machines_layer() -> None:
-    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
+    profile = quality_profile.load(ROOT)
+    doc = quality.measure(SRC, adapter=PythonAdapter(), profile=profile)
     found = [
         line
         for module in doc["modules"]
         if module["layer"] == "commands"
         for line in module["shortcut_lines"]
-        if line["to"] == "machines"
+        if profile.layer_of(line["to"]) == "machines"
     ]
     assert not found, f"a command imports the machines layer past the core again: {found}"
+
+
+def test_a_shortcut_line_names_a_module_whose_layer_is_looked_up() -> None:
+    """A shortcut's ``to`` is a module such as ``providers``; its layer, not its name, is ``machines``."""
+    profile = quality_profile.load(ROOT)
+    assert profile.layer_of("providers") == "machines"
+    assert profile.layer_of("runtime") == "machines"
 
 
 def test_the_rented_room_command_asks_the_front_door() -> None:
