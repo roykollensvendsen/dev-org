@@ -11,10 +11,14 @@ import pathlib
 from typing import TYPE_CHECKING, cast
 
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands.status import show_object
 from dev_org.core import board_front
 from dev_org.core.quality import measure as quality
+from dev_org.gateway.local import LocalBoard
 
 if TYPE_CHECKING:
+    import pytest
+
     from dev_org.core.adapter_contracts.board import BoardAdapter
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
@@ -61,6 +65,20 @@ def test_no_command_imports_the_gateway() -> None:
         if name.startswith("dev_org.gateway")
     ]
     assert found == []
+
+
+def test_show_reads_a_real_local_board_through_the_door_unchanged(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DEVORG_GITHUB_DIR", raising=False)
+    directory = tmp_path / "board"
+    LocalBoard(directory).save_issue("5", {"external_id": "5", "labels": ["ready"]})
+    shown = show_object.issue_object(f"local:{directory}", "5")
+    assert shown is not None
+    assert (shown["schema"], shown["issue"], shown["labels"]) == ("dev-org.issue.v1", 5, ["ready"])
+    assert shown["marked_ready"] is True
+    assert "pull_request" not in shown
+    assert show_object.issue_object(f"local:{directory}", "6") is None
 
 
 def test_the_measure_counts_no_shortcut_left_on_the_system() -> None:
