@@ -32,8 +32,22 @@ class MendBoard(Protocol):
 MEND_MARK = "Mend red main"
 
 
+#: Where a mend starts when no failing test names a Python file, such as a bare workflow name.
+_NO_TEST_FILE = "tests/"
+
+
+def mend_files(tests: Sequence[str]) -> list[str]:
+    """The file of each failing ``path::name`` test, once each, in order.
+
+    The loop skips a slice with no expected files (BOARD-R4), so a mend
+    always lists at least the tests folder (issue #4412).
+    """
+    files = dict.fromkeys(test.split("::", 1)[0] for test in tests)
+    return [path for path in files if path.endswith(".py")] or [_NO_TEST_FILE]
+
+
 def mend_issue_body(brief: str, tests: Sequence[str]) -> str:
-    """The mend issue's body: the brief, then one criterion per failing test."""
+    """The mend issue's body: the brief, one criterion per failing test, and the tests' files."""
     criteria = [f"- [ ] {n}. `{test}` passes on main." for n, test in enumerate(tests, start=1)]
     return "\n".join(
         [
@@ -44,6 +58,10 @@ def mend_issue_body(brief: str, tests: Sequence[str]) -> str:
             "## Acceptance criteria",
             "",
             *criteria,
+            "",
+            "## Expected files",
+            "",
+            *[f"- {path}" for path in mend_files(tests)],
             "",
             "## Depends on",
             "",
