@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org.core import ci_hold, green_draft, merge_pass, red_pr_sweep
 from dev_org.core.branches import is_own_branch
 from dev_org.core.labels import NEEDS_HUMAN_LABEL
+from dev_org.core.stall import hold_put_back
 from dev_org.core.stall import lesson as stall_lesson
 from dev_org.core.stall import relief as stall_relief
 from dev_org.state import forms
@@ -38,6 +39,7 @@ GREEN_NOT_ARMED = "green-not-armed"
 RED_NOT_HANDED_BACK = "red-not-handed-back"
 SKIPPED_AGAIN = "skipped-again"
 LANE_ON_CLOSED = "lane-on-closed-issue"
+HOLD_PUT_BACK = hold_put_back.HOLD_PUT_BACK
 #: A green, mergeable PR waits behind one that cannot merge (issue #1621):
 #: on 18 Dec PR #1597 waited behind PR #1187, which conflicted with main.
 GREEN_BEHIND_BLOCKER = "green-behind-blocker"
@@ -72,6 +74,8 @@ LIMITS = {
     LANE_ON_CLOSED: timedelta(minutes=10),
     # the draft's own last commit already measured its 30 minutes (issue #1640)
     green_draft.GREEN_DRAFT_UNCHANGED: timedelta(0),
+    # a hold put back over the owner's own removal is wrong the moment it happens
+    hold_put_back.HOLD_PUT_BACK: timedelta(0),
 }
 
 #: How many passes in a row one issue may be skipped for the same reason.
@@ -107,6 +111,8 @@ class Broken:
     unread: bool = False
     #: The commit the rule judges, when a new one starts the wait afresh.
     head: str = ""
+    #: What shows the rule broken, in words, when the rule names it.
+    evidence: str = ""
 
 
 @dataclass(frozen=True)
@@ -469,6 +475,12 @@ def _rule_closed_lanes(facts: PassFacts) -> list[Broken]:
     return [b for b in map(_closed_running, facts.lanes) if b is not None]
 
 
+def _rule_hold_put_back(facts: PassFacts) -> list[Broken]:
+    """Each PR the CI hold labelled again after a person removed its label (issue #4200)."""
+    found = hold_put_back.put_back(facts.snapshots)
+    return [Broken(hold_put_back.HOLD_PUT_BACK, pr, evidence=why) for pr, why in found]
+
+
 def _rule_skipped_again(facts: PassFacts) -> list[Broken]:
     """Issues skipped for the same reason more than the limit allows."""
     return [Broken(SKIPPED_AGAIN, key, count) for key, count in facts.skips.items() if count > SKIP_LIMIT]
@@ -484,6 +496,7 @@ RULES: tuple[Callable[[PassFacts], list[Broken]], ...] = (
     _rule_green_drafts,
     _rule_pr_verdicts,
     _rule_closed_lanes,
+    _rule_hold_put_back,
     _rule_skipped_again,
 )
 
@@ -549,6 +562,8 @@ def _stall_payload(item: Broken, age: timedelta, reason: str, now: datetime) -> 
         payload["error"] = item.error
     if item.attempt:
         payload.update(_attempt_facts(item, now))
+    if item.evidence:
+        payload["evidence"] = item.evidence
     return payload
 
 
