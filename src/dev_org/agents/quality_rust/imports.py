@@ -14,13 +14,12 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-_COMMENT_OR_STRING = re.compile(r'//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'')
-_UNCLOSED_STRING = re.compile(r'"')
+from dev_org.agents.quality_rust.functions import mask
+
 _CFG_TEST = re.compile(r"#\[cfg\(test\)\]")
 _USE = re.compile(r"\buse\s+([^;]*);")
 _MOD = re.compile(r"\bmod\s+([A-Za-z_]\w*)\s*;")
 _ITEM_START = re.compile(r"[;{]")
-_BLOCK_TOKEN = re.compile(r"(/\*|\*/)")
 
 
 class RustImports(NamedTuple):
@@ -41,29 +40,6 @@ def module_path(relative: str) -> tuple[str, ...]:
     if stem in ("mod", "lib", "main"):
         return tuple(parts[:-1])
     return (*parts[:-1], stem)
-
-
-def _blank(match: re.Match[str]) -> str:
-    return re.sub(r"[^\n]", " ", match.group(0))
-
-
-def _strip_block_comments(text: str) -> str | None:
-    """Blank out ``/* */`` comments, which Rust lets nest; None when one never closes."""
-    out: list[str] = []
-    depth = 0
-    for token in _BLOCK_TOKEN.split(text):
-        opened = depth
-        depth = max(0, depth + {"/*": 1, "*/": -1}.get(token, 0))
-        out.append(re.sub(r"[^\n]", " ", token) if opened or depth else token)
-    return None if depth else "".join(out)
-
-
-def _clean(text: str) -> str | None:
-    """The text with comments and string literals blanked out, lines kept; None when one never closes."""
-    without_lines = _COMMENT_OR_STRING.sub(_blank, text)
-    if _UNCLOSED_STRING.search(without_lines):
-        return None
-    return _strip_block_comments(without_lines)
 
 
 def _block_end(text: str, start: int) -> int | None:
@@ -173,7 +149,7 @@ def _balanced(text: str) -> bool:
 
 def rust_imports(text: str, module: tuple[str, ...]) -> RustImports | None:
     """The crate imports of the Rust file at module path ``module``; None when its text cannot be read."""
-    cleaned = _clean(text)
+    cleaned = mask(text)
     if cleaned is None or not _balanced(cleaned):
         return None
     spans = _test_spans(cleaned)
