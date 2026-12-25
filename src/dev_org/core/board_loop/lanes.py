@@ -63,6 +63,7 @@ class LaneRunner:
     on_draining: Callable[[list[BoardIssue], list[str]], None] | None
     held_lanes: Callable[[], Collection[str]] | None
     engine_lanes: EngineLanes | None
+    _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
     _handing_off: bool
     _clock: Callable[[], float]
@@ -165,11 +166,28 @@ class LaneRunner:
     def _start_picked(self, chosen: BoardIssue) -> None:
         lane = self._free_lane()
         if self.engine_lanes is not None:  # the lane counts against its engine (issue #2498)
+            # The start asks the gate afresh, not the look's copy (issue #4053).
             engine = self.engine_lanes.assign(chosen, self._lane_engines.values())
-            self._lane_engines[lane] = engine or ""
+            if engine is None:  # a lane closed during the look: start nothing more this look
+                self._refuse_closed_lane(chosen)
+                return
+            self._lane_engines[lane] = engine
         self._note_lane_filled(lane)
         number, files = self._record_pick(chosen, lane=lane)
         self._start_lane(lane, chosen, number=number, files=files)
+
+    def _refuse_closed_lane(self, chosen: BoardIssue) -> None:
+        """Start nothing for ``chosen``: its engine's gate closed after the look asked it (issue #4053).
+
+        The rest of the look sees every engine closed, so it asks no gate
+        again; the next look asks each one afresh.
+        """
+        if self._look_lanes is not None:
+            self._look_lanes = self._look_lanes.closed()
+        reason = "the engine closed its lane after this look weighed the issue"
+        self._emit(
+            "loop.skipped", {"external_id": chosen.external_id, "title": chosen.title, "reason": reason}
+        )
 
     def _note_lane_filled(self, lane: str) -> None:
         """Trace how long this lane stood free before the fill (issue #2542)."""

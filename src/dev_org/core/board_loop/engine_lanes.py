@@ -11,11 +11,17 @@ knows only the engine's name, never how it works (ADR-DEV-012).
 engine, in the order the counts name them (issue #2545). ``may_start`` lets
 the caller close an engine for now, for example at a daily dollar cap, and
 ``on_assign`` tells the caller which engine a started issue got.
+
+The gate's answer depends on the engine and the moment, never on the issue,
+and it can be slow to reach. :meth:`EngineLanes.for_look` gives one look a
+copy that asks each engine's gate at most once, however many candidates the
+look weighs; :meth:`EngineLanes.assign` on the original still asks afresh
+when a delivery starts (issue #4053).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -26,6 +32,10 @@ if TYPE_CHECKING:
 
 def _always(_engine: str) -> bool:
     return True
+
+
+def _never(_engine: str) -> bool:
+    return False
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,26 @@ class EngineLanes:
             if busy.count(engine) < self.counts.get(engine, 0) and self.may_start(engine):
                 return engine
         return None
+
+    def for_look(self) -> EngineLanes:
+        """A copy for one look that asks each engine's gate at most once (issue #4053).
+
+        The copy tells the caller nothing on assign: a start goes through the
+        original, which asks the gate again.
+        """
+        answers: dict[str, bool] = {}
+        gate = self.may_start
+
+        def asked_once(engine: str) -> bool:
+            if engine not in answers:
+                answers[engine] = gate(engine)
+            return answers[engine]
+
+        return replace(self, may_start=asked_once, on_assign=None)
+
+    def closed(self) -> EngineLanes:
+        """A copy whose every engine is closed: no lane is free on it."""
+        return replace(self, may_start=_never, on_assign=None)
 
     def has_lane(self, issue: BoardIssue, running: Iterable[str]) -> bool:
         """Whether some engine allowed for ``issue`` has a free lane."""

@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from dev_org.core.board import AttemptText, BoardIssue
+    from dev_org.core.board_loop.engine_lanes import EngineLanes
 
 
 class RunState:
@@ -72,6 +73,8 @@ class RunState:
         self._last_look = self._clock()
         #: The open-board peers of the last look, reused to fill more lanes.
         self._last_peers: list[BoardIssue] = []
+        #: The last look's copy of the engine lanes, asking each gate once (issue #4053).
+        self._look_lanes: EngineLanes | None = None
         #: The idle spell of free lanes beside waiting ready issues (issue #3613).
         self._idle = IdleWatch(
             top_blocker=top_blocker,

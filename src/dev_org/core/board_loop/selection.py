@@ -36,6 +36,8 @@ class IssueSelection:
     #: The flow watch's rework relief: ``(issues, review_retry, emit)`` to what the pick sees (issue #3620).
     rework_relief: Callable[..., list[BoardIssue]] | None
     engine_lanes: EngineLanes | None
+    #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
+    _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
     _started: set[str]
     _round: int
@@ -131,7 +133,8 @@ class IssueSelection:
         if held_until is not None and self._round < held_until:
             return False
         # An issue whose engine has every lane busy waits for one (issue #2498).
-        lanes = self.engine_lanes
+        # The look's copy asks each engine's gate once, whatever the candidate count (issue #4053).
+        lanes = self._look_lanes or self.engine_lanes
         return lanes is None or lanes.has_lane(issue, self._lane_engines.values())
 
     def _select_candidate(self) -> tuple[list[BoardIssue] | None, BoardIssue | None]:
@@ -145,6 +148,7 @@ class IssueSelection:
         started this run is skipped, so a delivery that left no branch or PR is
         not re-started in a tight loop (t-GH-752); see :meth:`_pickable`.
         """
+        self._begin_look_lanes()
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
@@ -197,6 +201,11 @@ class IssueSelection:
         )
         self._report_waiting_reasons(issues, chosen=chosen, held=held)
         return candidates, chosen
+
+    def _begin_look_lanes(self) -> None:
+        """Give this look its own copy of the lanes, so a new look asks each gate again (issue #4053)."""
+        lanes = self.engine_lanes
+        self._look_lanes = None if lanes is None else lanes.for_look()
 
     def _relieved(self, issues: list[BoardIssue]) -> list[BoardIssue]:
         """The issues with each sent-back PR that only a pending split holds released (issue #3620)."""
