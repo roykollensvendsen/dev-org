@@ -17,6 +17,9 @@ One backup file, ``backlog-backups/backlog-<YYYY-MM-DD>.json``, holds::
       ]
     }
 
+An entry may carry ``url``, its own address, and ``links``, the tasks it
+names (issue #4377); :func:`describe` prints both when they are there.
+
 ``number`` and ``kind`` are the only fields the reader needs; every other
 field is the entry's own, and :func:`find` hands it back unchanged, so the
 command's ``--json`` prints the entry in exactly the shape the backup keeps.
@@ -114,10 +117,32 @@ def describe(entry: dict[str, Any], backup: Backup) -> list[str]:
         f"State: {entry.get('state', 'unknown')}",
         f"From the backup of {backup.taken}, not from GitHub.",
     ]
+    links = link_lines(entry)
+    if links:
+        lines += ["Links:", *(f"  {link}" for link in links)]
     body = str(entry.get("body") or "").strip()
     if body:
         lines += ["", body]
     return lines
+
+
+def link_lines(entry: dict[str, Any]) -> list[str]:
+    """The entry's own address and the tasks it links to, one line each.
+
+    ``url`` is the entry's address on the tracker; ``links`` is a list whose
+    items are either a plain address or ``{"relation": ..., "number": ...}``,
+    printed as ``closes #4372``.
+    """
+    own = [str(entry["url"])] if entry.get("url") else []
+    return own + [_link_line(link) for link in entry.get("links") or []]
+
+
+def _link_line(link: object) -> str:
+    """One link as a person reads it: a relation and a number, or the address itself."""
+    if not isinstance(link, dict):
+        return str(link)
+    relation = str(link.get("relation") or "links to")
+    return f"{relation} #{link.get('number')}"
 
 
 def _read(path: Path) -> Backup | None:
@@ -142,5 +167,6 @@ __all__ = [
     "describe",
     "find",
     "kind_name",
+    "link_lines",
     "newest_backup",
 ]
