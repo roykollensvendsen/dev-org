@@ -1,0 +1,100 @@
+"""Fill dev-org's stored backlog from the open issues the loop read (issue #4439).
+
+Epic #4283 moves the backlog into dev-org's own store. Step 2 of its plan
+(docs/design/own-backlog.md) says the store holds whole tasks, filled from
+GitHub at each look while GitHub still decides. This module turns one look's
+open issues into stored backlog tasks and saves each with its title, text,
+priority, status, labels, dependencies and its number in the tracker, so the
+store holds the whole task and keeps one change row for every edit. It reads
+no tracker and no disk itself: the caller hands in the issues and the store,
+and the store's own ``save_backlog_task`` records the change (issue #4286).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from dev_org.state.models import BacklogTask
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from datetime import datetime
+
+    from dev_org.state.models import BacklogChange
+    from dev_org.state.store import BacklogStore
+
+#: The tracker whose number a stored task remembers; keys ``tracker_numbers``.
+TRACKER = "github"
+#: The author a task filled from the tracker is attributed to, since the
+#: open-issue read the loop makes carries no author (issue #4439).
+AUTHOR = "github"
+#: A GitHub ``prio:N`` label's store-level priority (BOARD-R36: 1 is highest).
+_PRIORITY = {"prio:1": "P0", "prio:2": "P1", "prio:3": "P2"}
+#: The store's lowest priority, used when the issue has no ``prio:`` label.
+DEFAULT_PRIORITY = "P2"
+
+
+@dataclass(frozen=True)
+class StoredIssue:
+    """One open issue as the fill records it, without a tracker's shape.
+
+    ``number`` is the issue's number in the tracker; ``dependencies`` names
+    the tasks it waits on by their stored IDs, ``t-GH-<n>``.
+    """
+
+    number: int
+    title: str
+    text: str = ""
+    labels: tuple[str, ...] = ()
+    dependencies: tuple[str, ...] = ()
+    author: str = AUTHOR
+
+    @property
+    def id(self) -> str:
+        """The task's own ID, ``t-GH-<number>``, matching the loop's event ID."""
+        return f"t-GH-{self.number}"
+
+
+def task_for(issue: StoredIssue) -> BacklogTask:
+    """The stored task one open issue becomes, with its tracker number."""
+    return BacklogTask(
+        id=issue.id,
+        title=issue.title,
+        text=issue.text,
+        priority=_priority_of(issue.labels),
+        status="open",
+        labels=sorted(issue.labels),
+        dependencies=list(issue.dependencies),
+        author=issue.author,
+        tracker_numbers={TRACKER: issue.number},
+    )
+
+
+def fill(
+    store: BacklogStore, issues: Iterable[StoredIssue], *, at: datetime, by: str = AUTHOR
+) -> list[BacklogChange]:
+    """Save each issue as a stored task and return the change each save kept.
+
+    A save that changes nothing keeps no row, so filling the same issues again
+    adds no task and no change (criterion 2); only a field that differs adds
+    one change row, attributed to the filler ``by``.
+    """
+    changes: list[BacklogChange] = []
+    for issue in issues:
+        change = store.save_backlog_task(task_for(issue), by=by, at=at)
+        if change is not None:
+            changes.append(change)
+    return changes
+
+
+def _priority_of(labels: Iterable[str]) -> str:
+    """The issue's priority from its one ``prio:N`` label, or the default."""
+    for label in labels:
+        level = _PRIORITY.get(label)
+        if level is not None:
+            return level
+    return DEFAULT_PRIORITY
+
+
+__all__ = ["AUTHOR", "DEFAULT_PRIORITY", "TRACKER", "StoredIssue", "fill", "task_for"]
