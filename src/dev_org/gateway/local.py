@@ -130,6 +130,32 @@ class LocalBoardAdapter:
         owned.update({k: v for k, v in fields.items() if k in owned_names})
         self.board.save_issue(external_id, owned)
 
+    def create_issue(self, *, title: str, body: str, labels: tuple[str, ...], milestone: str | None) -> str:
+        """Create one issue with its labels and, when named, its milestone.
+
+        The local board numbers its issues from the files it holds, so a new
+        issue takes the next number past the largest one already stored and
+        reuses the same owned-field write as an update (A09, A72). A milestone
+        is stored as its title, as the board's read keeps it.
+        """
+        number = str(self._next_number())
+        fields: dict[str, object] = {"title": title, "body": body, "state": "Open"}
+        if labels:
+            fields["labels"] = list(labels)
+        self.update_issue(number, fields)
+        if milestone:
+            self.board.save_issue(number, {"milestone": milestone})
+        return number
+
+    def _next_number(self) -> int:
+        """The next issue number: one past the largest numeric id stored."""
+        highest = 0
+        for issue in self.board.list_issues():
+            external = str(issue.get("external_id") or "")
+            if external.isdigit() and int(external) > highest:
+                highest = int(external)
+        return highest + 1
+
     # -- MilestoneBoard contract (BOARD-R26) -------------------------------
 
     def milestone_issues(self, title: str) -> list[dict[str, object]]:

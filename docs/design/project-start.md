@@ -4,8 +4,10 @@ The owner has an idea. This note proposes the way from there to a project that
 dev-org delivers by itself: a conversation, a specification, a plan, and a
 first piece that runs. The findings it rests on are in
 [the research note](project-start-research.md). The skill it proposes is
-installed (issue #4311, part of epic #4310); the commands it names are not
-built. The rest of the work is ordered on the board, not here.
+installed (issue #4311, part of epic #4310). Of the commands it names,
+`dev-org epics-file` is now built (issue #4310; see
+[the command reference](../reference/commands.md)); the rest are not built.
+The rest of the work is ordered on the board, not here.
 
 ## The proposal in short
 

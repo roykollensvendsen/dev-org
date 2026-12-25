@@ -34,6 +34,7 @@ from dev_org.commands import deliver as _deliver
 from dev_org.commands import deploy as _deploy
 from dev_org.commands import diagnose as _diagnose
 from dev_org.commands import doctor as _doctor
+from dev_org.commands import epics_file as _epics_file
 from dev_org.commands import flow as _flow
 from dev_org.commands import follow as _follow
 from dev_org.commands import graph as _graph
@@ -107,6 +108,7 @@ COMMANDS: tuple[str, ...] = (
     "deploy",
     "diagnose",
     "doctor",
+    "epics-file",
     "follow",
     "flow",
     "graph",
@@ -174,6 +176,7 @@ _HANDLER: dict[str, Callable[[argparse.Namespace], int]] = {
     "deploy": _deploy.deploy,
     "diagnose": _diagnose.diagnose_cmd,
     "doctor": _doctor.doctor,
+    "epics-file": _epics_file.epics_file,
     "follow": _follow.follow,
     "flow": _flow.flow,
     "graph": _graph.graph,
@@ -458,6 +461,7 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
     "api": ("action", {"nargs": "?", "help": "serve: listen on the local API socket (hub only)"}),
     "ready-check": ("issue", {"nargs": "?", "help": "the issue number whose readiness to report"}),
     "issue-check": ("issue", {"nargs": "?", "help": "the issue number whose grammar to check"}),
+    "epics-file": ("file", {"nargs": "?", "help": "the markdown file that holds the epics to file"}),
     "show": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
     "transcript": ("issue", {"nargs": "?", "help": "the issue number to show or read"}),
     "follow": (

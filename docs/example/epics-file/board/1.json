@@ -1,0 +1,10 @@
+{
+  "body": "## Outcome\n\nA borrower takes and returns a tool from the shed's fixed list.\n\n## Done when\n\n- A tool shows who holds it.\n- A tool returns to the list when given back.\n",
+  "external_id": "1",
+  "labels": [
+    "type:epic"
+  ],
+  "revision": "0",
+  "state": "Open",
+  "title": "A borrower takes and returns a tool"
+}
