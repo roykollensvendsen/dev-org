@@ -534,11 +534,9 @@ def _system(
     extra |= {"zone_of_pain": pain, "sdp_clear": sdp}
     extra["sdp_breaks"] = sum(s.sdp_violations or 0 for s in held.values())
     extra["noqa"] = _total(s.noqa for s in held.values())
-    deps = sum(s.dependencies for s in held.values())
-    painful = sum(s.painful for s in held.values())
-    coupling = (
-        None if "imports" in tally.unmeasured else ups + cyc + painful + stability.sdp_points(sdp, deps)
-    )
+    # the whole system's sum is the one a layer of every module would have
+    total = _layer_links(sorted(tallies), links)["_coupling"]
+    coupling = None if "imports" in tally.unmeasured else total
     return _record(tally, coupling, {**extra, "module_cycles": module_cycles}, profile)
 
 
