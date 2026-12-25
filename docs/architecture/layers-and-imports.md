@@ -2,7 +2,7 @@
 
 <!-- Written by `uv run python scripts/layer_diagram.py`; do not edit by hand. -->
 
-Made from commit 3e0fca509 on 2026-12-25.
+Made from commit f5aea7dee on 2026-12-25.
 
 Each box is a layer of the quality profile, lowest rank at the bottom, holding its top-level
 packages. An arrow is the imports from one package to another, with their count.
@@ -123,7 +123,7 @@ flowchart BT
   n_api_rest -->|3| n_support_identity
   n_api_rest -->|1| n_support_issued_tokens
   n_commands_cli -->|1| n_commands_cli_shell
-  n_commands_cli -->|63| n_commands_commands
+  n_commands_cli -->|64| n_commands_commands
   n_commands_cli -->|3| n_commands_completion
   n_commands_cli -->|1| n_service_service
   n_commands_cli -->|1| n_support__version
@@ -132,7 +132,7 @@ flowchart BT
   n_commands_cli_shell -->|1| n_service_cli_errors
   n_commands_cli_view -->|14| n_support_text_fit
   n_commands_commands -.->|2| n_api_rest
-  n_commands_commands -->|78| n_commands_cli_shell
+  n_commands_commands -->|79| n_commands_cli_shell
   n_commands_commands -->|20| n_commands_cli_view
   n_commands_commands -->|1| n_commands_completion
   n_commands_commands -.->|1| n_commands_quality_refresh
@@ -140,7 +140,7 @@ flowchart BT
   n_commands_commands -->|11| n_core_common_core
   n_commands_commands -->|1| n_policy_policy
   n_commands_commands -.->|18| n_service_attempts
-  n_commands_commands -->|13| n_service_board_wiring
+  n_commands_commands -->|14| n_service_board_wiring
   n_commands_commands -->|4| n_service_checkout_staleness
   n_commands_commands -->|16| n_service_cli_errors
   n_commands_commands -->|1| n_service_delivery_work_wiring
