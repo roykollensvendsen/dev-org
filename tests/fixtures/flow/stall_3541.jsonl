@@ -1,0 +1,5 @@
+{"event_type": "loop.retry_after_review", "occurred_at": "2026-12-23T12:15:08.429078+00:00", "payload": {"external_id": "3303", "pr": "3345"}}
+{"event_type": "loop.retry_after_review", "occurred_at": "2026-12-23T12:16:55.149110+00:00", "payload": {"external_id": "3181", "pr": "3358"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T12:23:27.259852+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T12:23:27.613124+00:00", "payload": {"external_id": "3181", "reason": "it already has an open PR"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-23T12:23:28.000000+00:00", "payload": {}}
