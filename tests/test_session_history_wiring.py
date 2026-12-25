@@ -9,12 +9,21 @@ from __future__ import annotations
 
 import ast
 import pathlib
+from typing import TYPE_CHECKING
 
-from dev_org import session_history_wiring
+from tests.test_cli_show import NOW, hold_story
+
+from dev_org import cli, session_history_wiring
 from dev_org.agents import session_history, session_store
 from dev_org.agents.quality_python import PythonAdapter
+from dev_org.commands import transcript as transcript_command
 from dev_org.core.quality import measure
 
+if TYPE_CHECKING:
+    import pytest
+
+#: The command's own entry reader, kept before any test replaces it.
+REAL_ENTRIES = vars(transcript_command)["_entries"]
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 READERS = (
     "commands.session",
@@ -89,3 +98,24 @@ def test_the_measure_counts_no_shortcut_or_upward_import_for_the_session_reader(
     assert {name: m["upward_imports"] for name, m in records.items()} == dict.fromkeys(READERS, 0)
     assert [line for m in records.values() for line in m["shortcut_lines"]] == []
     assert records["session_history_wiring"]["layer"] == "service"
+
+
+def test_dev_org_transcript_prints_what_the_wiring_reads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The real ``dev-org transcript 13`` prints the entries the wiring hands it (issue #4035)."""
+    hold_story(monkeypatch)
+    monkeypatch.setattr(transcript_command, "_entries", REAL_ENTRIES)
+    store = object()
+    asked: list[tuple[object, str]] = []
+
+    def read(got: object, session_id: str) -> list[session_history.Entry]:
+        asked.append((got, session_id))
+        return [session_history.Entry(at=NOW, kind="says", text="read through the wiring")]
+
+    monkeypatch.setattr(session_history_wiring, "opencode_session_store", lambda: store)
+    monkeypatch.setattr(session_history_wiring, "transcript_entries", read)
+
+    assert cli.main(["transcript", "13"]) == 0
+    assert asked == [(store, "sess-13")]
+    assert "read through the wiring" in capsys.readouterr().out
