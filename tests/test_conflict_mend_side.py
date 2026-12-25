@@ -120,7 +120,11 @@ def test_a_hand_written_clash_with_no_mend_on_main_still_goes_to_its_engine(
     before = _git(tmp_path / "origin.git", "rev-parse", "work")
     record = _Recorder()
     assert hand_on(adapter, "4238", record) == ENGINE_STEP
-    assert [event for event, _ in record.events] == ["merge.conflict_returned"]
+    assert [event for event, _ in record.events] == [
+        "merge.conflict_repair_failed",
+        "merge.conflict_returned",
+    ]
+    assert record.events[0][1]["step"] == "rebase"
     assert _git(tmp_path / "origin.git", "rev-parse", "work") == before
 
 
