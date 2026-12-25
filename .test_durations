@@ -211,7 +211,7 @@
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_no_delivery_effect_kept_draws_nothing": 0.0007459358312189579,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_one_line_per_week_shows_the_three_measures_and_their_deliveries": 0.0010193567723035812,
     "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_summary_draws_the_weeks_under_the_bottleneck_line": 0.16350020421668887,
-    "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_tab_reads_the_delivery_effect_after_the_trace": 0.18393223313614726,
+    "src/dev_org/tui/tests/test_tui_delivery_effect.py::test_the_grades_do_not_wait_for_the_delivery_effect": 0.21,
     "src/dev_org/tui/tests/test_tui_quality.py::test_coming_back_to_the_quality_tab_draws_no_row_again": 3.7236287612468004,
     "src/dev_org/tui/tests/test_tui_quality.py::test_folding_out_every_layer_measures_no_cell_and_keeps_the_set_widths": 3.1255690190009773,
     "src/dev_org/tui/tests/test_tui_quality.py::test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second": 9.477921270765364,

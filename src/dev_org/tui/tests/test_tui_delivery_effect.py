@@ -10,6 +10,7 @@ its bottleneck line; a week without deliveries reads as a dash, never as 0.
 from __future__ import annotations
 
 import asyncio
+import threading
 from typing import TYPE_CHECKING, Any
 
 from textual.app import App, ComposeResult
@@ -134,30 +135,58 @@ def test_another_view_leaves_the_delivery_effect_out() -> None:
     assert "this week:" not in asyncio.run(go())
 
 
-def test_the_tab_reads_the_delivery_effect_after_the_trace(
+def _open_on_the_trace(monkeypatch: pytest.MonkeyPatch, doc: dict[str, Any], effect: Any) -> App[None]:
+    """A host whose Quality tab reads dev-org's own document, with every slow read faked."""
+    kept = dict(doc)
+
+    async def read() -> dict[str, Any]:
+        return kept
+
+    monkeypatch.setattr(quality_tab, "read_quality", read)
+    monkeypatch.setattr(quality_tab, "read_history", list)
+    monkeypatch.setattr("dev_org.core.quality.deliveries.recent", dict)
+    monkeypatch.setattr("dev_org.core.quality.delivery_effect.recent", effect)
+    monkeypatch.setattr("dev_org.follow.module_work.read", dict)
+
+    class Host(App[None]):
+        def compose(self) -> ComposeResult:
+            yield QualityTab()  # its own reader, so it reads the trace as on the real tab
+
+    return Host()
+
+
+async def _until(pilot: Any, tab: QualityTab, words: str) -> str:
+    """What the line under the view says once it holds ``words``, or after two seconds."""
+    for _ in range(40):
+        await pilot.pause(0.05)
+        if words in _shown(tab):
+            break
+    return _shown(tab)
+
+
+def test_the_grades_do_not_wait_for_the_delivery_effect(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Opening the tab pulls the delivery effect, as it already pulls the per-module deliveries."""
+    """Opening the tab reads the effect from the trace after the grades are drawn, not before."""
     doc = _doc()
-    read: dict[str, Any] = {"deliveries": {}, "delivery_effect": doc["delivery_effect"]}
+    effect: dict[str, Any] = doc.pop("delivery_effect")
+    let_go = threading.Event()
 
-    async def kept() -> dict[str, Any]:
-        return doc
+    def slow_effect() -> dict[str, Any]:
+        let_go.wait(5)
+        return effect
 
-    monkeypatch.setattr(quality_tab, "read_quality", kept)
-    monkeypatch.setattr("dev_org.core.quality.deliveries.recent", lambda: read["deliveries"])
-    monkeypatch.setattr("dev_org.core.quality.delivery_effect.recent", lambda: read["delivery_effect"])
-
-    async def go() -> str:
-        host = _host(doc)
+    async def go() -> tuple[str, str]:
+        host = _open_on_the_trace(monkeypatch, doc, slow_effect)
         async with host.run_test(size=(140, 40)) as pilot:
             tab = host.screen.query_one(QualityTab)
             tab.shown()
-            for _ in range(20):
-                await pilot.pause(0.05)
-                if "this week:" in _shown(tab):
-                    break
-            return _shown(tab)
+            before = await _until(pilot, tab, "bottleneck")
+            let_go.set()
+            return before, await _until(pilot, tab, "this week:")
 
-    why = asyncio.run(go())
-    assert "this week: 2.0 modules/delivery (3)" in why
+    before, after = asyncio.run(go())
+    assert "bottleneck" in before
+    assert "this week:" not in before
+    assert "this week: 2.0 modules/delivery (3)" in after
+    assert "last week: \u2013 modules/delivery (0)" in after

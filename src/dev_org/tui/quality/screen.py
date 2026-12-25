@@ -292,7 +292,6 @@ class QualityTab(Vertical, can_focus=True):
         own = bool(doc) and self.reader is read_quality and dev_orgs_own(doc)
         if own:
             doc["deliveries"] = await asyncio.to_thread(quality_deliveries.recent)
-            doc["delivery_effect"] = await asyncio.to_thread(quality_delivery_effect.recent)
         if own or (bool(doc) and self.reader is read_quality and _crate_history()):
             doc["history"] = await asyncio.to_thread(read_history)
             doc["history_first"] = quality_hotspots.first_day(doc["history"])
@@ -301,7 +300,14 @@ class QualityTab(Vertical, can_focus=True):
         self.draw_head()
         self.draw()
         if own:
+            await self._load_effect(doc)
             await self._load_work(doc)
+
+    async def _load_effect(self, doc: dict[str, Any]) -> None:
+        """The delivery effect, read after the grades: a second pass over the trace takes seconds."""
+        doc["delivery_effect"] = await asyncio.to_thread(quality_delivery_effect.recent)
+        if self.doc is doc:
+            self.draw_why()
 
     async def _load_work(self, doc: dict[str, Any]) -> None:
         """Who works on each module, read last: GitHub takes seconds, and the grades must not wait."""
@@ -447,6 +453,10 @@ class QualityTab(Vertical, can_focus=True):
             table.display = True
             if self.has_focus:
                 table.focus()
+        self.draw_why()
+
+    def draw_why(self) -> None:
+        """Update the line under the view, only when its words changed."""
         why = self.why_line()
         if why != self.why:
             # Folding a layer keeps the line; updating it anyway costs a layout pass per Enter.
