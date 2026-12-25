@@ -27,6 +27,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
 - `relief.py`: words that release as one `release-rework` action naming the PR and issue.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
+- `same_test_hold.py`: names each issue whose attempts keep failing the same test (issue #4030).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
 - `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
 - `owner_blocker.py`: says when an idle spell's top blocker waits on the owner alone (issue #3990).
