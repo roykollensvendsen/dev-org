@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -45,6 +46,29 @@ def test_the_guard_sees_a_store_taken_for_types_only(tmp_path: Path) -> None:
     )
 
     assert whole_store(loop_wiring_facts(root)) == ["loop_wiring/late.py"]
+
+
+def store_parameters(source: str) -> list[tuple[str, str]]:
+    """Each function in the source with the annotation of its ``store`` parameter (issue #4010)."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            params = node.args.args + node.args.kwonlyargs
+            found += [
+                (node.name, ast.unparse(a.annotation or ast.Name("?"))) for a in params if a.arg == "store"
+            ]
+    return found
+
+
+def test_every_loop_wiring_store_parameter_takes_only_the_lock_records() -> None:
+    found = [
+        hit
+        for path in sorted((PACKAGE / "loop_wiring").glob("*.py"))
+        for hit in store_parameters(path.read_text())
+    ]
+
+    assert found == [("reconcile_hook", "LockRecords | None"), ("compose_reconcilers", "LockRecords | None")]
+    assert store_parameters("def wide(store: Store) -> None: ...\n") == [("wide", "Store")]
 
 
 def test_the_composition_root_hands_its_one_store_to_the_lock_clean_up() -> None:
