@@ -12,7 +12,7 @@ contracts in `protocol.py` and never learns which service answers.
 
 - `github/`: the GitHub adapter; read [its own guide](github/AGENTS.md) first.
 - `gh_run.py`: runs one `gh` command, GitHub's command line tool.
-- `board_read/reads.py`: the loop's reads of open issues and pull requests.
+- `board_read/reads.py`, `board_read/kept_copy.py`: the loop's reads of open issues and the last good read it falls back to.
 - `board_read/expert_reads.py`: the line counts of the guides an issue names.
 - `dependency_reads.py`: the state of issues another issue depends on.
 - `github_sent_back.py`: whether a reviewer or a conflict sent a pull request back.
