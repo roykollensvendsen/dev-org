@@ -34,9 +34,10 @@ from dev_org.core.board import (
     pick,
     slice_reasons,
 )
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
+from dev_org.core.board_loop import BoardLoop, CheckoutStaleError
 from dev_org.core.board_states import BoardKeeper, IssueFacts
 from dev_org.core.board_states import stamp as board_stamp
+from dev_org.core.checkout_status import CheckoutStatus
 from dev_org.core.comm import SessionComms, UnknownRoleError
 from dev_org.core.delivery import (
     DeliveryError,
