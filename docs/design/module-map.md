@@ -934,8 +934,18 @@ imports from an interface straight into an adapter past the core (issue #3420,
 issue #3545). The message names the module, the measure, and the old and new value,
 as in `module core.a: over_10 rose from 0 to 1`. A rise in complexity adds
 the functions to split; a rise in `upward_imports` or `shortcuts` adds each new
-import, as in `(fix: state/__init__.py:4 imports core.b)`. A new module sets its own
-bar, and an improvement is the next branch's bar; no record file is shared
+import, as in `(fix: state/__init__.py:4 imports core.b)`. An improvement is
+the next branch's bar.
+
+The ratchet holds two measures of the whole system too (issue #4104), since
+coupling and complexity can grow where no single module gets worse. The
+system's `sdp_breaks`, its imports of a less stable module, may not rise; the
+refusal names each new break with both modules and their instability, as in
+`core.a (instability 0.33) imports core.b (instability 0.5)`. And a new module
+may not bring a function over complexity 10: a module absent at the
+merge-base no longer sets its own bar, and the refusal names the module, the
+function and its complexity. A function main already held over 10, moved or
+copied into the new module, is left out. No record file is shared
 between branches, as for the complexity ratchet (ADR-DEV-035). The test runs
 in the normal suite, so CI refuses a worsening with no job of its own.
 
