@@ -406,7 +406,8 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     try:
         dsn = require_hub_dsn()
         conn = psycopg.connect(dsn)
-        return PostgresStore(conn, read_only=read_only)
+        # A connection the server closed is reopened at the next look (issue #4119).
+        return PostgresStore(conn, read_only=read_only, reconnect=lambda: psycopg.connect(dsn))
     except Exception:  # noqa: BLE001 - no durable log reachable
         return None
 
