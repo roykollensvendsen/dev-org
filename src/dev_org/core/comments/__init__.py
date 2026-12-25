@@ -50,7 +50,7 @@ from dev_org.core.comments.sentences import (
     wrap_paragraph,
     wrap_words,
 )
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -326,13 +326,18 @@ def post_comment(
         msg = f"unknown comment kind {kind!r}"
         raise CommentFormatError(msg)
     _validate_body(body, kind)
+    result = _write(board, issue, body, kind=kind, added=ADDED_LABEL.get(kind))
+    for label in remove_labels:
+        board.remove_issue_label(str(issue), label)
+    return result
+
+
+def _write(board: CommentBoard, issue: int, body: str, *, kind: str, added: str | None) -> PostResult:
+    """Write a checked comment, then add the ``added`` label right after it."""
     number = str(issue)
     board.add_issue_comment(number, body)
-    added = ADDED_LABEL.get(kind)
     if added is not None:
         board.add_issue_label(number, added)
-    for label in remove_labels:
-        board.remove_issue_label(number, label)
     return PostResult(posted=True, kind=kind, body=body)
 
 
@@ -480,11 +485,13 @@ def post_attempts_failed(  # noqa: PLR0913 - the occasion's own facts; keyword-o
     branch: str | None = None,
     open_pr: bool = False,
 ) -> PostResult:
-    """Write the stopped note when every attempt has failed, adding ``needs:human``.
+    """Write the stopped note when every attempt has failed, adding ``stopped``.
 
-    While a pull request is open the stopped note belongs on the pull
-    request instead (BOARD-R23), so this writer refuses rather than
-    give the operator two notices for one stop.
+    A stop after failed attempts is dev-org's own work, not the owner's
+    decision (issue #4109): the ``stopped`` label hands it to the groomer,
+    and ``needs:human`` is never added here. While a pull request is open
+    the stopped note belongs on the pull request instead (BOARD-R23), so
+    this writer refuses rather than give two notices for one stop.
     """
     if open_pr:
         msg = "a stopped note goes on the open pull request, not on the issue (BOARD-R23)"
@@ -497,7 +504,8 @@ def post_attempts_failed(  # noqa: PLR0913 - the occasion's own facts; keyword-o
         attempt_notes=attempt_notes,
         branch=branch,
     )
-    return post_comment(board, issue, body, kind=STOPPED)
+    _validate_body(body, STOPPED)
+    return _write(board, issue, body, kind=STOPPED, added=STOPPED_LABEL)
 
 
 def post_operator_stopped(
