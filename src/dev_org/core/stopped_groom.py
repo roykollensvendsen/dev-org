@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.core.labels import READY_LABEL, STOPPED_LABEL
+from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -108,7 +108,9 @@ def _split(stopped: StoppedIssue) -> StoppedChoice:
         f"The attempts stopped with `{stopped.diagnosis}`, so the slice is too big for one attempt. "
         f"The groomer proposes a split. {_kept(stopped)}"
     )
-    return StoppedChoice(action="split", comment=comment, start_from=stopped.kept_work)
+    return StoppedChoice(
+        action="split", comment=comment, add_labels=(NEEDS_SPLIT_LABEL,), start_from=stopped.kept_work
+    )
 
 
 def rewritten_body(stopped: StoppedIssue) -> str:

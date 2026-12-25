@@ -57,6 +57,7 @@ def test_a_stopped_issue_that_ran_out_of_time_is_split() -> None:
     stopped = StoppedIssue(issue=_issue("stopped"), diagnosis="timeout", kept_work="partial/2094-3")
     choice = choose(stopped)
     assert choice.action == "split"
+    assert choice.add_labels == ("needs:split",)
     assert choice.start_from == "partial/2094-3"
     assert "`partial/2094-3`" in choice.comment
 
