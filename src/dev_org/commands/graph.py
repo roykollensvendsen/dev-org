@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from dev_org import cli_shell, cli_view, hub_repo
 from dev_org.commands import graph_detail
 from dev_org.commands import status as _status
-from dev_org.core.dependency_graph import DependencyGraph, circle_text
+from dev_org.core.graph_door import DependencyGraph, circle_text
 from dev_org.state.store import GraphStore
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
     from dev_org.commands.status.gather import StatusRecords
-    from dev_org.core.board import BoardIssue
+    from dev_org.core.graph_door import BoardIssue
 
 #: The graph's five states, each drawn with a mark of the shared vocabulary.
 WAITING = "waiting"
