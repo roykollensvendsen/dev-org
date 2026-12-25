@@ -88,6 +88,8 @@ _CLEAN_MEMBERS = {
     "delivery_work_wiring": "service",
     # Builds the folder adapters and scripted engine of one seamed look (issue #3823).
     "look_wiring": "service",
+    # Hands the commands the engine session history reader (issue #4035).
+    "session_history_wiring": "service",
     "commands": "commands",
     "cli": "commands",
     "cli_shell": "commands",
