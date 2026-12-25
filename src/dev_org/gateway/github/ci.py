@@ -55,6 +55,28 @@ def failures_were_mains(pr_failed: set[str], main_failed: set[str]) -> bool:
     return bool(pr_failed) and pr_failed <= main_failed
 
 
+def covering_runs(pr_failed: set[str], runs: Iterable[tuple[str, set[str]]]) -> str:
+    """The main runs, comma-joined, whose failures together cover every PR failure, or empty (issue #3659)."""
+    seen: set[str] = set()
+    ids: list[str] = []
+    for run_id, tests in runs:
+        mine = tests & (pr_failed - seen)
+        if mine:
+            ids.append(run_id)
+            seen |= mine
+    return ",".join(ids) if pr_failed and seen >= pr_failed else ""
+
+
+def runs_since(recent: list[JSON], sha: str) -> list[JSON]:
+    """Main's runs, newest first, down to the first one on ``sha`` (issue #3659)."""
+    since: list[JSON] = []
+    for run in recent:
+        if str(run.get("head_sha") or "") == sha:
+            break
+        since.append(run)
+    return since
+
+
 def _failed(item: object) -> TypeGuard[JSON]:
     """Whether a run or job GitHub returned is one that failed."""
     return isinstance(item, dict) and str(item.get("conclusion") or "") in _FAILED
@@ -198,30 +220,45 @@ class GitHubCiMixin(
         return self._failed_run_logs(latest.get("id"))
 
     def red_only_from_main(self, *, pr: str) -> bool:
-        """Whether every failing test of a PR's last checks also failed on main at its base (issue #2019).
+        """Whether every failing test of a PR's last checks also failed on main (issue #2019)."""
+        return bool(self.matching_main_run(pr=pr))
+
+    def matching_main_run(self, *, pr: str) -> str:
+        """The main runs whose failures cover every failing test of a PR, comma-joined, or empty.
 
         The PR's failures are read from its head's failed jobs; main's from
-        the finished push runs on the PR's base commit. A PR whose failed
-        jobs name no test (a lint job, a setup error) is never main's.
+        the finished push runs on the PR's base commit and every push run on
+        main since (issue #3659), so a PR tested on a red main still counts
+        as main's once main is green. A PR whose failed jobs name no test (a
+        lint job, a setup error) is never main's.
         """
         data = self._api("GET", f"/repos/{self.repo}/pulls/{pr}")
         base = data.get("base")
         base_sha = str(base.get("sha") or "") if isinstance(base, dict) else ""
         if not base_sha:
-            return False
+            return ""
         pr_failed = failed_test_names(str(job.get("log") or "") for job in self.failed_check_jobs(pr=pr))
         if not pr_failed:
-            return False
-        return failures_were_mains(pr_failed, failed_test_names(self._failed_logs_at(base_sha)))
+            return ""
+        return covering_runs(pr_failed, self._main_failures_since(base_sha))
 
-    def _failed_logs_at(self, sha: str) -> list[str]:
-        """The log tails of the failed jobs in main's finished push runs on one commit."""
+    def _main_failures_since(self, sha: str) -> list[tuple[str, set[str]]]:
+        """Each failed main push run on ``sha`` or after it, with the tests it failed."""
+        runs = [*self._main_runs("&head_sha=" + sha), *runs_since(self._main_runs("&per_page=30"), sha)]
+        return [
+            (str(run.get("id")), failed_test_names(self._failed_run_logs(run.get("id"))))
+            for run in runs
+            if _failed(run)
+        ]
+
+    def _main_runs(self, query: str) -> list[JSON]:
+        """Main's finished push runs, newest first, narrowed by ``query``."""
+        if "per_page" not in query:
+            query += "&per_page=20"
         data = self._api(
-            "GET",
-            f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed&head_sha={sha}&per_page=20",
+            "GET", f"/repos/{self.repo}/actions/runs?branch=main&event=push&status=completed{query}"
         )
-        failed_runs = [run for run in data.get("workflow_runs") or [] if _failed(run)]
-        return [log for run in failed_runs for log in self._failed_run_logs(run.get("id"))]
+        return [run for run in data.get("workflow_runs") or [] if isinstance(run, dict)]
 
     def _failed_run_logs(self, run_id: object) -> list[str]:
         """The log tails of the failed jobs in one workflow run."""

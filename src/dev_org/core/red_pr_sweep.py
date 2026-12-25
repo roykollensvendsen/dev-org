@@ -87,8 +87,9 @@ class RedPrSweep:
     clock: Callable[[], float] = time.monotonic
     #: Closes each red ``partial`` PR whose issue is ready, answering ``(issue, pr)`` (issue #1504).
     release: Callable[[], Iterable[tuple[str, str]]] | None = None
-    #: Answers whether every failure of a red PR is also main's, given ``(issue, pr)`` (issue #1816).
-    from_main: Callable[[str, str], bool] | None = None
+    #: Answers whether every failure of a red PR is also main's, given ``(issue, pr)`` (issue #1816);
+    #: a string answer names the main run it matched, for the trace (issue #3659).
+    from_main: Callable[[str, str], bool | str] | None = None
     #: Brings a red PR up to date with main, given ``(issue, pr)`` (issue #1816).
     update: Callable[[str, str], None] | None = None
     #: Asks for a newly held PR's first rerun, given its issue, so it waits for no lane (issue #3078).
@@ -123,10 +124,11 @@ class RedPrSweep:
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error)})
             return []
         for issue, pr in red:
+            if self._updated_from_main(str(issue), str(pr)):
+                self.register.release_handback(str(pr))
+                continue
             if str(issue) in held:
                 self._red_again(str(issue), str(pr), stalled)
-                continue
-            if self._updated_from_main(str(issue), str(pr)):
                 continue
             self.register.hold_for_handback(str(issue), str(pr))
             self.emit(SWEPT_EVENT, {"issue": str(issue), "pr": str(pr)})
@@ -232,17 +234,24 @@ class RedPrSweep:
         return asked
 
     def _updated_from_main(self, issue: str, pr: str) -> bool:
-        """Bring a PR red only from main up to date, answering whether it was (issue #1816)."""
+        """Bring a PR red only from main up to date, answering whether it was (issue #1816).
+
+        A PR already held is asked too: on 24 December PRs #3616, #3627 and
+        #3631 failed with main's error, and after main turned green they sat
+        red for an hour (issue #3659). The event names the main run matched.
+        """
         if self.from_main is None or self.update is None:
             return False
         try:
-            if not self.from_main(issue, pr):
+            matched = self.from_main(issue, pr)
+            if not matched:
                 return False
             self.update(issue, pr)
         except (RuntimeError, OSError) as error:  # an unknown answer hands the PR back as before
             self.emit(SWEEP_FAILED_EVENT, {"reason": str(error), "pr": pr})
             return False
-        self.emit(FROM_MAIN_EVENT, {"issue": issue, "pr": pr})
+        run = {"main_run": matched} if isinstance(matched, str) else {}
+        self.emit(FROM_MAIN_EVENT, {"issue": issue, "pr": pr, **run})
         return True
 
     def _release_partials(self) -> None:

@@ -51,6 +51,8 @@ class _RecordedGitHub(GitHubCiMixin):
         }
         if path.startswith("/repos/owner/repo/actions/runs?") and "head_sha=base1" in path:
             return {"workflow_runs": [{"id": 88, "conclusion": "failure"}]}
+        if path.startswith("/repos/owner/repo/actions/runs?"):
+            return {"workflow_runs": []}  # no main run since the base
         return answers[path]
 
     def _required_check_names(self) -> frozenset[str]:
