@@ -546,7 +546,7 @@ dev_org.core.split
   -> dev_org.core.verdicts [module]
 dev_org.core.stall
   -> dev_org.core.branches [module]
-  -> dev_org.core.ci_hold [module]
+  -> dev_org.core.ci_hold_text [module]
   -> dev_org.core.green_draft [module]
   -> dev_org.core.labels [module]
   -> dev_org.core.merge_pass [module]

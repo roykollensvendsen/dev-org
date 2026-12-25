@@ -184,8 +184,12 @@ def _modules_reached_from(start: str) -> set[str]:
 
 
 def test_the_stall_watch_no_longer_depends_on_the_merge_risk():
-    """The stall watch uses the hold on red CI, and so no longer pulls in the merge risk (issue #4204)."""
+    """The stall watch pulls in neither the merge risk (issue #4204) nor the hold on red CI (issue #4260).
+
+    It only words a hold, and the wording lives apart from the hold's decisions.
+    """
     reached = _modules_reached_from("core.stall")
 
-    assert "core.ci_hold" in reached
+    assert "core.ci_hold_text" in reached
+    assert "core.ci_hold" not in reached
     assert "core.pr_risk" not in reached
