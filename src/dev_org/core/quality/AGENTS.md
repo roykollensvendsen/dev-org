@@ -23,6 +23,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 - `diagram.py`: draws the layers, their packages and the imports between them, rule breaks apart, as a Mermaid page.
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
+- `edges.py`: the import edges whose removal alone lowers propagation cost most, and the names that cross each.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
 - `self_reviews.py`: how the deliveries' self-reviews of the last 14 days ended, from the trace.
@@ -35,8 +36,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 1. An adapter of `agents` reads each file and gives language facts.
 2. `measure.py` tallies functions, sizes, imports and coverage into one document of modules, layers and the system.
 3. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, unmeasured ones left out.
-4. `history.py` keeps a small record of each commit; `keep_document` in `measure.py` keeps the newest whole documents.
-5. `groom.py` takes the worst graded measure and files a cleanup issue for it, or closes one whose finding is gone.
+4. `history.py` keeps a small record of each commit, `keep_document` the newest documents; `groom.py` files a cleanup issue for the worst graded measure.
 
 ## Steps for adding a measure
 
