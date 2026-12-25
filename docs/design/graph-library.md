@@ -43,6 +43,9 @@ no new layer is added and every layer above may use it.
 Its one responsibility: answer questions about a directed graph. It knows
 nothing of issues, modules, files, GitHub or the store.
 
+It is a thin front over `networkx`, a well-tried Python package for graphs.
+The package does the hard algorithms; the front decides what dev-org sees.
+
 One type, `Digraph`, holds nodes and arrows and never changes after it is
 made. A node is any hashable value: an issue number or a module name. An
 arrow `a -> b` means "a depends on b", which is what both graphs mean by it
@@ -55,10 +58,9 @@ today.
 | `order()` | each node after all it depends on; refuses a graph with a cycle |
 | `levels()` | how deep each node lies; the nodes of one cycle share a level |
 | `reach(a)`, `reached_by(a)` | all that `a` depends on, and all that depends on `a` |
+| `reach_counts()` | how many nodes each node depends on, for the whole graph at once |
+| `connected_groups()` | the groups with no arrow between them, whichever way arrows point |
 | `without_edge`, `with_edge`, `merged`, `split` | a new graph with that one change |
-
-Answers come in a fixed order for the same input, so a view or a test never
-flickers.
 
 **A cycle is allowed in the graph, and never hidden.** A library that only
 accepted acyclic graphs could not show the cycle somebody has to remove.
@@ -69,6 +71,39 @@ does today.
 **Numbers on arrows stay with the caller.** The import graph counts imports
 per arrow. It keeps those counts in its own table, keyed by the pair of
 nodes. The library gets a field for them only when both users need it.
+
+## Rules for the front
+
+The front is what the rest of dev-org will lean on, so it is the part that is
+costly to get wrong.
+
+1. **Small, and each part has a caller.** A function enters when code that is
+   there needs it, never because `networkx` offers it (specification 3.3).
+2. **Nothing of the engine shows.** Callers hand in plain mappings and get
+   tuples, sets and dicts back, never a `networkx` object or error. A test
+   refuses an import of `networkx` anywhere outside this folder.
+3. **A graph is a value.** No call changes one, so a trial can never spoil the
+   graph it started from.
+4. **The same input gives the same answer, in the same order.** `networkx`
+   returns some groups as sets, so the front puts them in a fixed order. A
+   view or a test then never flickers.
+5. **Errors say what to look at.** A graph with a cycle names the ring, and an
+   unknown node names the node.
+6. **Fully typed**, for any type of node, and checked by `mypy`.
+7. **A written contract.** The module provides `graph`, version 1, described in
+   `contracts/graph.md` and listed in `module.toml` (MOD-R9). A later change
+   to it goes through the contract discussion (MOD-R10).
+8. **Tests ask only through the front.** Besides plain examples, answers for
+   many small random graphs are compared with a slow, obvious method. The same
+   tests then hold if the engine is replaced.
+
+There is no plug-in point for engines. One engine is in use, and the front is
+already the one place to change. A choice of engines would be an abstraction
+with one user.
+
+These skills guide the work: `dev-org-architecture` for where the folder sits,
+`dev-org-narrow-contract` for keeping the front small, and
+`dev-org-delivery-verification` for each pull request.
 
 ## The area modules on top
 
@@ -135,10 +170,18 @@ A prototype tried this on dev-org's own code and open issues on 25 December
 - **A repository of its own.** It would need releases, and two versions to
   keep in step, before anybody outside dev-org uses it. The empty `uses`
   list keeps the move cheap if that day comes.
-- **The `networkx` package.** It has all of this and far more. The parts
-  needed here are small and mostly written, so a new dependency buys little.
-  If the library starts to need harder algorithms, take `networkx` instead
-  of writing them.
+- **Writing the algorithms here.** This was the first plan. A trial that put
+  `networkx` in place of today's graph code removed 102 lines in five files,
+  gave an identical quality document and took the same time. A library of our
+  own would be longer than what it saves. The price of the package is 14 MB on
+  disk and about 0.12 seconds the first time a command loads it, so it is
+  loaded only when a graph is asked for.
+- **The `rustworkx` package.** It is far faster for the plain questions, but
+  our graphs have hundreds of nodes, not millions. It can replace `networkx`
+  behind the front if that changes.
+- **`networkx` for the reach of every node.** Asked once per node it took
+  6.21 ms on dev-org's code, against 0.67 ms for one pass written by hand. So
+  `reach_counts()` keeps its own few lines.
 - **Python's own `graphlib`.** It gives an order and finds one cycle, but not
   reach, levels or all cycles.
 
@@ -157,7 +200,8 @@ Step 3 touches files that issue #3652 and issue #4205 are changing now, so
 it waits for both.
 
 The library makes nothing better until step 2 removes the first copy. If the
-work stops after step 1, the library should be taken out again.
+work stops after step 1, the library should be taken out again. The gain in
+lines is small. The larger gain is one tested place for the hard parts.
 
 ## Not part of this plan
 
