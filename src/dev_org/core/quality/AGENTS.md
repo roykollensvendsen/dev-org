@@ -5,8 +5,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 ## What it is for
 
 This folder grades every module, layer and the whole system for code quality, keeps the history
-of those grades, and turns the worst finding into a cleanup issue. Its numbers decide whether a
-change is refused and which cleanup comes next, so the measure, the history and the grooming all live here.
+of those grades, and turns the worst finding into a cleanup issue. Its numbers decide whether a change is refused and which cleanup comes next, so the measure, the history and the grooming all live here.
 
 ## What is here
 
@@ -26,6 +25,7 @@ change is refused and which cleanup comes next, so the measure, the history and 
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
 - `deliveries.py`: what the deliveries that touched each module went through, from the trace.
+- `self_reviews.py`: how the deliveries' self-reviews of the last 14 days ended, from the trace.
 - `delivery_effect.py`: for the whole system, modules touched, first CI red and attempts per merged delivery, this week and last.
 - `groom.py`: files and closes the cleanup issues from the worst graded finding.
 - `module.toml`: what the folder may import, and that this page is its guide.

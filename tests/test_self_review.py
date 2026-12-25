@@ -10,18 +10,12 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery import self_review_step
+from dev_org.commands import quality as quality_command
+from dev_org.core.delivery import self_review, self_review_step
 from dev_org.core.delivery.open_pr import Opening, open_reviewed_pr
-from dev_org.core.delivery.self_review import (
-    EVENT,
-    FixHooks,
-    SelfReviewInput,
-    facts_of,
-    outcome_counts,
-    outcome_line,
-    read_rounds,
-    run_self_review,
-)
+from dev_org.core.delivery.self_review import EVENT, FixHooks, SelfReviewInput, facts_of, run_self_review
+from dev_org.core.quality import self_reviews
+from dev_org.core.quality.self_reviews import outcome_counts, outcome_line, read_rounds
 
 if TYPE_CHECKING:
     import pytest
@@ -206,3 +200,23 @@ def test_a_fix_whose_tests_run_too_long_is_dropped(
 
     monkeypatch.setattr(self_review_step, "run_check", run)
     assert not self_review_step.sandboxed_tests(tmp_path, limit=1)(["tests/test_a.py"])
+
+
+def test_dev_org_quality_prints_how_the_self_reviews_of_fourteen_days_ended(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2026, 12, 25, tzinfo=UTC)
+    rounds = [
+        {"event_type": EVENT, "occurred_at": (now - timedelta(days=d)).isoformat(), "payload": {"outcome": o}}
+        for o, d in (("nothing", 1), ("cleanup", 4), ("failed", 40))
+    ]
+    (tmp_path / "follow.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rounds))
+    monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path))
+    line = quality_command.self_review_line(now)
+    assert "nothing 1" in line
+    assert "cleanup 1" in line
+    assert "failed 0" in line
+
+
+def test_the_counter_reads_the_event_the_round_writes() -> None:
+    assert self_reviews.EVENT == self_review.EVENT
