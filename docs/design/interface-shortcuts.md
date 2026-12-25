@@ -15,6 +15,11 @@ Issue #4258 therefore asks for a measured answer per area: which module
 should own the call, and whether moving the import there lowers the commands'
 fan-out or only moves it. This note gives that answer. It changes no code.
 
+Two earlier notes proposed the doors: [shortcut-imports.md](shortcut-imports.md)
+(issue #3506) grouped the shortcuts by door, and
+[command-shortcuts.md](command-shortcuts.md) (issue #3856) sorted them by
+area. This note measures what those doors did once they were built.
+
 ## Where it was read
 
 - Before: commit `ee9fbef35` on main, 23 December 2026, with 61 shortcuts.
