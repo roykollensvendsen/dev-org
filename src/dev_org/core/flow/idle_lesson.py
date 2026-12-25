@@ -20,6 +20,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.lesson import GRACE, decide, open_idle_lessons
+from dev_org.core.flow.relief_effect import INEFFECTIVE, ReliefEffect, relief_lesson
 from dev_org.core.flow.response import LESSON_LABELS
 from dev_org.core.flow.unexplained import LESSON_LABEL
 
@@ -93,9 +94,20 @@ class IdleLesson:
         self.last: dict[str, str] = {}
         #: The bare items a relief already acted on, so a spell named after its relief is explained.
         self._relieved: set[str] = set()
+        #: Follows each relief to the next round (issue #4072).
+        self.effect = ReliefEffect()
+        #: Records for the caller to write, such as ``flow.relief_ineffective``.
+        self.records: list[tuple[str, dict[str, object]]] = []
 
     def on_event(self, kind: str, payload: Mapping[str, object], at: datetime) -> str | None:
         """Read one loop event at ``at``; return the issue filed or commented on, if any."""
+        ineffective = self.effect.on_event(kind, payload, at)
+        if ineffective is not None:
+            self.records.append((INEFFECTIVE, ineffective))
+            action, number = relief_lesson(self._board, ineffective)
+            self.last = {"action": action, "subject": str(ineffective["blocker"]), "issue": number}
+            self.last["rule"] = str(ineffective["rule"])
+            return number
         if kind == "flow.idle":
             self._named(payload, at)
             return None

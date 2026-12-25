@@ -20,6 +20,7 @@ recorded, and files a lesson issue (epic #1146). It never changes a check or a P
 - `merge_side.py`: a finished diagnosis as one row per stalled PR, for `dev-org diagnose`.
 - `response.py`: files or comments on a lesson per finding, or starts an investigation.
 - `idle_lesson.py`: one lesson issue per idle spell no relief rule explained.
+- `relief_effect.py`: a relief the next round finds left its blocker on top, and its one lesson (issue #4072).
 - `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.
 - `unexplained.py`: the rule that explains an idle spell, if any, and the spell's skip reasons.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
@@ -50,8 +51,7 @@ Each file has a line of its own. When the guide is full, shorten prose, never sh
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists (`tests/test_architecture.py`). The caller hands in the
-trace, the board and an investigation's start; a step without data says so, never guesses.
+Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
 
 ## Skills it loads
 
