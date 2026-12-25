@@ -163,3 +163,37 @@ def test_the_loops_own_groom_step_skips_the_issue_the_watch_held(
 
     assert failures.is_held(GroomNeed(_issue("863", "prio:1"), "split"))
     assert not failures.is_held(GroomNeed(_issue(WAITING[0]), "split"))
+
+
+def test_one_watch_round_holds_863_and_the_next_groom_round_grooms_another(
+    tmp_path: Path,
+) -> None:
+    """Pins all three criteria in one replay: the watch's hold record, then the groom walk.
+
+    Issue #3534's trace is read by the board loop's own watch function; one pass
+    must hold issue #863 and write a well-formed ``flow.relieved``. The next groom
+    round then skips the held issue and takes one of the four waiting ones.
+    """
+    events = Events()
+    trace = _held(tmp_path, events)
+
+    [(kind, relief)] = events
+    assert kind == "flow.relieved"
+    check_relieved(relief)
+    assert relief["rule"] == RULE
+    assert relief["item"] == "863"
+    assert relief["failures"] == 5 >= FAILURES_IN_A_ROW  # the trace's own count, at the limit
+    assert relief["held_until"] == (NOW + timedelta(hours=HOLD_HOURS)).isoformat()
+
+    proposed: list[str] = []
+
+    def propose(need: GroomNeed) -> bool:
+        proposed.append(need.issue.external_id)
+        return True
+
+    propose.failures = TimedHoldProposals(_no_hold, trace=trace, clock=lambda: NOW)  # type: ignore[attr-defined]
+    serve_groom_needs(_board(), propose, _ignore)
+
+    assert "863" not in proposed
+    assert proposed == [proposed[0]]
+    assert proposed[0] in WAITING
