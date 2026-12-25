@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import ast
+from pathlib import Path
 
+import dev_org
 from dev_org.commands.diagnosis_wiring import delivery_holder, diagnosing_sink, diagnosis_for
 from dev_org.core import attempt_claim
 from dev_org.core.failure_diagnosis import DEFERRED, DIAGNOSED
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 _Events = list[tuple[str, dict[str, object]]]
 
@@ -105,6 +104,32 @@ def test_a_deferred_session_is_told_to_comment_on_the_issue_and_open_no_pr(tmp_p
     assert "gh issue comment 4220" in sent
     assert "Do not open a pull request" in sent
     assert "PR #4222" in sent
+
+
+class _UnreadableBoard:
+    """A board host that cannot be reached."""
+
+    def open_pr_for_issue(self, external_id: str) -> dict[str, object] | None:
+        raise RuntimeError(external_id)
+
+
+def test_an_unreadable_board_still_lets_the_failure_be_diagnosed(tmp_path: Path) -> None:
+    holder = delivery_holder(_UnreadableBoard, tmp_path / "claims")
+    assert holder("4220") == ""
+
+
+def _delivering_lookups(tree: ast.Module) -> list[ast.Call]:
+    calls = (node for node in ast.walk(tree) if isinstance(node, ast.Call))
+    return [call for call in calls if ast.unparse(call.func) == "diagnosis_wiring.delivery_holder"]
+
+
+def test_the_work_loop_builds_its_diagnosis_with_the_delivery_lookup() -> None:
+    work = Path(dev_org.__file__).parent / "commands" / "work.py"
+    tree = ast.parse(work.read_text(encoding="utf-8"))
+    keywords = [kw for node in ast.walk(tree) if isinstance(node, ast.Call) for kw in node.keywords]
+    delivering = [kw for kw in keywords if kw.arg == "delivering"]
+    assert len(delivering) == 1
+    assert len(_delivering_lookups(tree)) == 1
 
 
 def test_an_issue_no_delivery_holds_still_gets_its_fix(tmp_path: Path) -> None:
