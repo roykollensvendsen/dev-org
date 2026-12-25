@@ -86,8 +86,14 @@ def grooms_for(places: Places | None, running_at_once: int, *, running: int) -> 
     On 24 December 8 lanes stood 46% busy while 48 issues waited for the ready
     label, and the groom prepared one issue a round. Each idle lane now asks
     for one, so the supply of ready work rises as fast as lanes stand free.
+
+    On 25 December 9 lanes stood 48% busy while 47 issues waited for the
+    ready label (issue #4169): a busy lane that finished found nothing ready,
+    since only the lanes idle at that moment had asked. While any lane is
+    idle, every lane now asks for its next issue, busy ones included.
     """
-    return max(0, lanes_for(places, running_at_once) - running)
+    lanes = lanes_for(places, running_at_once)
+    return lanes if running < lanes else 0
 
 
 def grooms_after_pick(places: Places | None, running_at_once: int, *, running: int) -> bool:
@@ -97,7 +103,7 @@ def grooms_after_pick(places: Places | None, running_at_once: int, *, running: i
     label: the groom ran only after a look that started nothing, so a look that
     started one delivery left the other lanes idle and groomed nothing.
     """
-    return grooms_for(places, running_at_once, running=running) > 0
+    return running < lanes_for(places, running_at_once)
 
 
 #: An attempt that used at least this share of its time ran to its time (issue #1478).
