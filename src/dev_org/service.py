@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import cli_errors, settings
 from dev_org import look_wiring as _look_wiring
+from dev_org import settings
 from dev_org.agents.session_history import (
     Entry,
     SessionHistory,
@@ -78,9 +78,7 @@ from dev_org.loop_wiring import merge_pass as _merge_pass
 from dev_org.loop_wiring.tmux import apply_tmux_view, record_session_start
 from dev_org.profile import (
     ProfileError,
-    allowed,
     hub_credentialed,
-    mandate_reason,
     require_hub_dsn,
     resolve_profile,
 )
@@ -402,30 +400,6 @@ def _last_check_time(trace: pathlib.Path) -> int | None:
     except OSError:
         return None
     return last_check_time_from(tail.splitlines())
-
-
-def _gate_privileged(command: str) -> None:
-    """Refuse a privileged command outside its mandate; raise when refused.
-
-    The profile mechanism (issue #211): the same program never grants a
-    privileged command to a context that lacks the mandate to hold it. A
-    session trying ``deliver`` or ``work``, or a node trying the hub's
-    durable-log recovery, is refused with the mandate reason naming the command
-    and the context, as a "not allowed" answer with exit code 4 (CLI-R6). An
-    unverifiable context (no explicit node/session token) is left to the
-    command's own store fallback, so the read views the documentation shows
-    keep their established degraded output; it is never treated as the hub.
-    """
-    try:
-        profile = resolve_profile()
-    except ProfileError:
-        return  # unverifiable: no explicit node/session mandate to gate on
-    if allowed(profile, command):
-        return
-    raise cli_errors.not_allowed(
-        mandate_reason(profile, command),
-        next_step="dev-org --help",
-    )
 
 
 def _resolved_context() -> str:

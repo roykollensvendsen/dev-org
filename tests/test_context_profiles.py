@@ -31,6 +31,7 @@ import pytest
 from dev_org import cli, issued_tokens
 from dev_org import profile as pf
 from dev_org.cli_shell import CliError, Exit
+from dev_org.commands import privilege
 from dev_org.core.message_channel import MessageChannel
 from dev_org.follow import watch as follow_watch
 from dev_org.sinks import records as sinks_records
@@ -256,7 +257,7 @@ def test_cli_refuses_privileged_command_under_session(monkeypatch: pytest.Monkey
     _clear(monkeypatch)
     monkeypatch.setenv("DEVORG_SESSION_TOKEN", _SESSION["DEVORG_SESSION_TOKEN"])
     with pytest.raises(CliError) as refusal:
-        cli._gate_privileged("deliver")  # noqa: SLF001
+        privilege.gate_privileged("deliver")
     assert refusal.value.exit == Exit.NOT_ALLOWED
     assert "outside the session context mandate" in refusal.value.message
     assert "deliver" in refusal.value.message
@@ -267,7 +268,7 @@ def test_hub_profile_is_not_refused_for_a_privileged_command(monkeypatch: pytest
     _clear(monkeypatch)
     monkeypatch.setenv("DEVORG_PG_DSN", _HUB["DEVORG_PG_DSN"])
     monkeypatch.setenv("DEVORG_CTRL_TOKEN", _HUB["DEVORG_CTRL_TOKEN"])
-    assert cli._gate_privileged("deliver") is None  # noqa: SLF001
+    assert privilege.gate_privileged("deliver") is None
 
 
 # ---------------------------------------------------------------------------

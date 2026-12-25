@@ -76,7 +76,7 @@ def database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Database:
     (tmp_path / "follow.jsonl").write_text("\n".join([*lines, "not a record"]), encoding="utf-8")
     fake = _Database()
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "hub_credentialed", lambda: True)
     monkeypatch.setattr(rebuild, "require_hub_dsn", lambda: "a database address")
     monkeypatch.setattr(service.psycopg, "connect", lambda _dsn: fake)

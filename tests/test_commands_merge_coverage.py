@@ -38,7 +38,7 @@ class FilesAdapter(FakeAdapter):
 @pytest.fixture
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep the command's state, trace and likeness memory in the test folder."""
-    monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
     monkeypatch.setattr(service, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness-state.json")
     return tmp_path

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, cli_shell, issued_tokens, service
-from dev_org.commands import durable_store
+from dev_org.commands import durable_store, privilege
 from dev_org.commands.help import old_option_warning
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ def sessions_cmd(args: argparse.Namespace) -> int:
     has separately revocable sessions. The privilege check comes first: a
     refused caller never reaches the store.
     """
-    service._gate_privileged("sessions")
+    privilege.gate_privileged("sessions")
     action = _chosen_action(args)
     registry = _open_registry()
     if action == "register":

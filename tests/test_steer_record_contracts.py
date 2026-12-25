@@ -11,7 +11,7 @@ from typing import Protocol, get_args, get_protocol_members, get_type_hints, is_
 
 import pytest
 
-from dev_org import cli, issued_tokens, service, steer
+from dev_org import cli, issued_tokens, steer
 from dev_org.agents.protocol import ATTEMPT_ENV
 from dev_org.state.models import Event
 from dev_org.state.pg.pg_store import PostgresStore
@@ -91,7 +91,7 @@ def _steerable(monkeypatch: pytest.MonkeyPatch) -> None:
     # The operator types this command; a delivery's own checks run inside a marked engine session.
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, token)
-    monkeypatch.setattr(service, "_gate_privileged", lambda _verb: None)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _verb: None)
     monkeypatch.setattr(steer, "SessionSteer", Engine)
     monkeypatch.setattr(steer, "durable_events", lambda: [started])
 

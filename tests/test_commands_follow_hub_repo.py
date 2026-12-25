@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, loop_control, service
+from dev_org import cli, loop_control
 from dev_org.commands import merge as merge_module
 from dev_org.commands import next as next_module
 from dev_org.commands import status as status_module
@@ -84,7 +84,7 @@ def test_merge_works_on_the_repository_the_hub_settings_name(
         adapters.append(repo)
 
     monkeypatch.setattr(merge_gateway, "merge_adapter", no_adapter)
-    monkeypatch.setattr(service, "_gate_privileged", lambda _command: None)
+    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: None)
     state = str(tmp_path / "merge-state.json")
     assert merge_module.merge(argparse.Namespace(off=True, state=state)) == 0
     assert adapters == [HUB_PROJECT]

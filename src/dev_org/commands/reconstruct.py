@@ -6,6 +6,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, hub_log, service
+from dev_org.commands import privilege
 from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
 from dev_org.follow import trace as follow_trace
 from dev_org.profile import require_hub_dsn
@@ -40,7 +41,7 @@ def reconstruct(args: argparse.Namespace) -> int:
     constructed-backlog journal (whose records carry no occurrence time) out of
     the operator's durable log even if one ever reaches the live trace.
     """
-    service._gate_privileged("reconstruct")
+    privilege.gate_privileged("reconstruct")
     if getattr(args, "from_copy", False):
         return reconstruct_from_copy()
     appended, total = _add_missing_events(_open_log(), service.CONFIG_DIR / "follow.jsonl")

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import service
 from dev_org import steer as _steer
 from dev_org.cli_shell import Exit, not_allowed, result, unreachable, usage
+from dev_org.commands import privilege
 
 if TYPE_CHECKING:
     import argparse
@@ -78,7 +78,7 @@ def steer(args: argparse.Namespace) -> int:
     # Steering is the operator's hub mandate (issue #211): a node can steer a
     # delivery it runs, but a session never can — refused with the mandate reason
     # before any session write.
-    service._gate_privileged("steer")
+    privilege.gate_privileged("steer")
     record = _steer._session_record_for_task(task_id, attempt_id or None)
     if not record or not record.get("session_id"):
         suffix = f" attempt {attempt_id} for" if attempt_id else "for"
