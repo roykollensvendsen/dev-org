@@ -4,7 +4,8 @@ The idle watch records ``flow.idle`` while lanes stand free and ready issues
 wait on one blocker, and a relief that acts on that blocker records
 ``flow.relieved``. :func:`decide` reads one spell's records and answers what
 should happen on the board, judging only: nothing for a spell no longer than
-the limit or one a relief acted on; a comment on the lesson already open for
+the limit or one a flow rule explains (``unexplained.py``: a relief acted on
+it, or only the owner can lift it); a comment on the lesson already open for
 the same blocker; or one new lesson issue. The flow's ``IdleLesson`` and the
 loop wiring's ``file_lesson`` carry a decision out with ``prio:1`` labels.
 """
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.response import TITLE_MAX
+from dev_org.core.flow.unexplained import explaining_rule, skip_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -66,19 +68,6 @@ def _kind(record: Mapping[str, object]) -> str:
     return str(record.get("event_type") or "")
 
 
-def _relieved(records: Iterable[Mapping[str, object]], blocker: str) -> bool:
-    """Whether a ``flow.relieved`` among the records acted on this blocker."""
-    for record in records:
-        if _kind(record) != "flow.relieved":
-            continue
-        payload = _payload(record)
-        spell = payload.get("spell")
-        named = spell.get("blocker") if isinstance(spell, dict) else None
-        if blocker in {str(named), str(payload.get("blocker"))}:
-            return True
-    return False
-
-
 def _start(idle: Sequence[Mapping[str, object]]) -> datetime:
     """When the spell began: the first record's time less the idle time it reports."""
     idle_s = _payload(idle[0]).get("idle_s")
@@ -95,6 +84,10 @@ def _evidence(idle: Sequence[Mapping[str, object]]) -> list[str]:
         f"- Spell started: {_start(idle).isoformat()}",
         f"- Free lanes: {last.get('free_lanes')}",
         f"- Waiting issues: {names or 'none named'}",
+        "",
+        "Skip reasons:",
+        "",
+        *(f"- {reason}" for reason in skip_reasons(idle) or ["none recorded"]),
         "",
         "The spell's `flow.idle` records:",
         "",
@@ -157,7 +150,7 @@ def decide(
     """
     idle = [record for record in records if _kind(record) == "flow.idle"]
     blocker = str(_payload(idle[-1]).get("blocker") or "") if idle else ""
-    if not blocker or _relieved(records, blocker):
+    if not blocker or explaining_rule(records, blocker) is not None:
         return None
     if (until or _at(idle[-1])) - _start(idle) < limit:
         return None
