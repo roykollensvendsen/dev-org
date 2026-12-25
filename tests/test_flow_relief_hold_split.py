@@ -84,6 +84,43 @@ def test_a_standing_hold_is_not_recorded_twice(tmp_path: Path) -> None:
     assert again == []
 
 
+def _failed_split(item: str) -> dict[str, object]:
+    return {
+        "event_type": "backlog.groom_failed",
+        "payload": {"external_id": item, "kind": "split", "error": "no parts"},
+    }
+
+
+def test_a_hold_that_ran_out_counts_afresh_and_holds_again_at_the_limit(tmp_path: Path) -> None:
+    trace = _held(tmp_path, Events())
+    again = Events()
+    watch = hold_and_move_on_watch(trace, _board, lambda kind, data: again.append((kind, data)))
+    later = NOW + timedelta(hours=HOLD_HOURS + 1)
+    watch.clock = lambda: later
+    records = _read(trace)
+
+    _write(trace, [*records, *[_failed_split("863")] * (FAILURES_IN_A_ROW - 1)])
+    assert watch.step() == []
+    _write(trace, [*records, *[_failed_split("863")] * FAILURES_IN_A_ROW])
+    assert watch.step() == ["863"]
+    [(_kind, relief)] = again
+    assert relief["held_until"] == (later + timedelta(hours=HOLD_HOURS)).isoformat()
+
+
+def test_a_failing_split_that_is_not_the_top_blocker_is_not_held(tmp_path: Path) -> None:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
+    events = Events()
+    board = [_issue(item, "prio:1") for item in WAITING]
+    watch = hold_and_move_on_watch(
+        trace, lambda: [*board, _issue("863", "prio:3")], lambda kind, data: events.append((kind, data))
+    )
+    watch.clock = lambda: NOW
+
+    assert watch.step() == []
+    assert events == []
+
+
 def test_fewer_failures_than_the_setting_hold_nothing(tmp_path: Path) -> None:
     trace = tmp_path / "follow.jsonl"
     trace.write_text(TRACE.read_text(encoding="utf-8"), encoding="utf-8")
