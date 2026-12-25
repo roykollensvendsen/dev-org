@@ -14,6 +14,7 @@ from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import quality as command
 from dev_org.core.quality import measure as quality
 from dev_org.core.quality import stability
+from dev_org.tui.quality import layers as quality_layers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -105,6 +106,21 @@ def test_the_weight_counts_painful_and_keeps_the_stability_breaks() -> None:
     calm = stability.Stability(in_pain=True, painful=False, sdp_clear=1, dependencies=2)
     hub = stability.Stability(in_pain=True, painful=True, sdp_clear=1, dependencies=2)
     assert (calm.weight(), hub.weight()) == (5, 6)
+
+
+def test_the_systems_coupling_grade_before_and_after_on_one_tree(tmp_path: Path) -> None:
+    # three modules in the zone count under the old rule: a sum of 3, a C
+    before = _measure(tmp_path, None)["system"]["grades"]["coupling"]
+    # calm never changes, so only base and hub count: a sum of 2, a B
+    after = _measure(tmp_path, CHANGES)["system"]["grades"]["coupling"]
+    assert (before, after) == ("C", "B")
+
+
+def test_the_views_explain_that_only_changing_modules_are_graded(tmp_path: Path) -> None:
+    doc = _measure(tmp_path, CHANGES)
+    notes = dict(quality_layers.note_rows(doc))
+    assert "the grade counts only those that keep changing" in notes["zone of pain"]
+    assert notes["zone of pain"].startswith("3 modules")
 
 
 def test_a_module_is_painful_from_the_change_threshold() -> None:
