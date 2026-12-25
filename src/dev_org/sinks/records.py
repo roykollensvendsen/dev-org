@@ -20,7 +20,7 @@ from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.follow.trace import _event_from_trace
 from dev_org.profile import hub_credentialed, require_hub_dsn
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
-from dev_org.state import AttemptStore, TaskStore, trace_file
+from dev_org.state import AttemptStore, EventStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
 from dev_org.state.pg.pg_store import PostgresStore
 
@@ -175,7 +175,23 @@ def durable_event_sink() -> Callable[[dict[str, object]], None] | None:
         conn = psycopg.connect(require_hub_dsn())
     if conn is None:
         return None
-    store = PostgresStore(conn)
+    return event_store_sink(PostgresStore(conn))
+
+
+class EventRecordStore(TaskStore, AttemptStore, EventStore, Protocol):
+    """The issues, the attempts at them and the event log, and nothing else.
+
+    This is all the durable sink writes to (issue #4198): any store, or a
+    stand-in, that offers exactly these three small contracts will do.
+    """
+
+
+def event_store_sink(store: EventRecordStore) -> Callable[[dict[str, object]], None]:
+    """A best-effort sink that appends each followed event to ``store``.
+
+    It first makes sure the event's issue and attempt are saved, then appends
+    the event; a failed write is swallowed, so it never fails the delivery.
+    """
 
     def sink(record: dict[str, object]) -> None:
         # A durable-log write never fails the delivery.
