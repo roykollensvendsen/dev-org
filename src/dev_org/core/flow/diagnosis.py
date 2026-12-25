@@ -31,6 +31,7 @@ from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
 from dev_org.core.flow.step_failures import STEP_FAILS, repeated, same_cause, step_of
 from dev_org.core.ready_pr_guard import GONE_EVENTS, READY_RELEASES, handed_back, ready_pr_at
+from dev_org.core.stall.merge_side import stall_lines
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -80,6 +81,8 @@ class Finding:
     subjects: tuple[str, ...] = ()
     #: The lane or merge time lost to it, in minutes; the findings rank on it.
     minutes: int = 0
+    #: The trace lines that show a merge-side finding, as the trace wrote them (issue #4333).
+    lines: tuple[str, ...] = ()
 
     @property
     def weight(self) -> int:
@@ -556,7 +559,10 @@ def _minutes_by_rule(
 
 
 def _rule_finding(
-    rule: str, stalled_minutes: Mapping[str, int], skipped: Mapping[str, tuple[str, int]]
+    rule: str,
+    stalled_minutes: Mapping[str, int],
+    skipped: Mapping[str, tuple[str, int]],
+    lines: Mapping[tuple[str, str], tuple[str, ...]],
 ) -> Finding:
     """The merge-side finding for one stall rule; skipped-again also names why each PR was passed over."""
     subjects = tuple(sorted(stalled_minutes))
@@ -567,7 +573,17 @@ def _rule_finding(
         evidence["reasons"] = {pr: why for pr, (why, _lost) in skipped.items()}
         summary += ": " + "; ".join(f'{pr} "{why}"' for pr, (why, _lost) in skipped.items())
     issues = tuple(sorted(int(s[7:]) for s in subjects if s.startswith("issue #") and s[7:].isdigit()))
-    return Finding(f"merge-{rule}", summary, issues, (), evidence, subjects, sum(stalled_minutes.values()))
+    lost = sum(stalled_minutes.values())
+    return Finding(
+        f"merge-{rule}", summary, issues, (), evidence, subjects, lost, _quoted(rule, subjects, lines)
+    )
+
+
+def _quoted(
+    rule: str, subjects: tuple[str, ...], lines: Mapping[tuple[str, str], tuple[str, ...]]
+) -> tuple[str, ...]:
+    """The stall watch's own trace lines for one rule's subjects, in subject order (issue #4333)."""
+    return tuple(line for subject in subjects for line in lines.get((rule, subject), ()))
 
 
 def _step_merge(
@@ -578,7 +594,8 @@ def _step_merge(
     minutes = _minutes_by_rule(every, window, until, skipped)
     if not minutes and not _of(window, "loop.merge"):
         return Step(8, "merge", "missing", "no stall and no merge pass in the window"), []
-    findings = [_rule_finding(rule, lost, skipped) for rule, lost in sorted(minutes.items())]
+    lines = stall_lines(window)
+    findings = [_rule_finding(rule, lost, skipped, lines) for rule, lost in sorted(minutes.items())]
     findings += [  # the queue's own stalls (issue #1750), with age and records (issue #2202)
         Finding(s.kind, s.summary, (), (), s.evidence, s.subjects, s.minutes)
         for s in merge_findings(window, until=until, moment=moment_of)
