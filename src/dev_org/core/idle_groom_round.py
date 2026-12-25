@@ -53,6 +53,7 @@ def groom_after_empty_look(
     skip names the true cause, such as a stop or a paused engine (issue #3628).
     """
     _file_trims(candidates, propose, emit)
+    _close_repeats(candidates, propose, emit)
     reason = _why_not(candidates, propose, lane_free=lane_free)
     if reason == NO_LANE:
         reason = no_lane or NO_LANE
@@ -93,6 +94,20 @@ def _file_trims(candidates: Sequence[BoardIssue], propose: Propose | None, emit:
         trim(candidates, emit)
     except (RuntimeError, OSError, ValueError) as error:  # a failed filing must not stop the loop
         emit("backlog.trim_failed", {"error": str(error)})
+
+
+def _close_repeats(candidates: Sequence[BoardIssue], propose: Propose | None, emit: Emit) -> None:
+    """Close the newer issues that repeat an older one under its epic (issue #4083).
+
+    The step's ``repeats`` callable closes them; a failing one is journaled and the round goes on.
+    """
+    repeats: Trim | None = getattr(propose, "repeats", None)
+    if repeats is None:
+        return
+    try:
+        repeats(candidates, emit)
+    except (RuntimeError, OSError, ValueError) as error:  # a failed close must not stop the loop
+        emit("groom.repeat_failed", {"error": str(error)})
 
 
 def _why_not(candidates: Sequence[BoardIssue], propose: Propose | None, *, lane_free: bool) -> str:

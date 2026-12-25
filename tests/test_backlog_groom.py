@@ -10,6 +10,8 @@ from dev_org.core.backlog_groom import (
     groomed_issue,
 )
 from dev_org.core.board import BoardIssue
+from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.core.repeated_issue import close_repeats
 
 FULL = (
     "## Why\n\nBecause.\n\n## Acceptance criteria\n\n- [ ] 1. It works.\n\n"
@@ -70,3 +72,49 @@ def test_a_section_that_still_fails_or_a_held_issue_is_left_alone() -> None:
     for label in ("needs:human", "needs:decision", "type:epic"):
         held = _issue(labels=frozenset({label}))
         assert groomed_issue(held, [good], [held]) is None
+
+
+class _StandInBoard:
+    """A board that keeps its open issues and closes one as GitHub would."""
+
+    def __init__(self, issues: list[BoardIssue]) -> None:
+        self.open = list(issues)
+        self.closed: list[tuple[str, str]] = []
+
+    def close_as_not_planned(self, external_id: str, comment: str) -> None:
+        self.closed.append((external_id, comment))
+        self.open = [issue for issue in self.open if issue.external_id != external_id]
+
+
+def _repeat_round(board: _StandInBoard, emit: object) -> None:
+    """One idle groom round whose step closes repeats on the stand-in board."""
+
+    def propose(_need: GroomNeed) -> bool:
+        return False
+
+    propose.repeats = lambda issues, emit: close_repeats(issues, board, emit)  # type: ignore[attr-defined]
+    groom_after_empty_look(list(board.open), propose, emit, lane_free=True)  # type: ignore[arg-type]
+
+
+def _copies(count: int) -> list[BoardIssue]:
+    title = "Needs you shows an idle spell only the owner can lift"
+    return [BoardIssue(str(3642 + n), title, body="Part of epic #3611") for n in range(count)]
+
+
+def test_the_groom_closes_a_repeat_with_a_comment_and_a_record() -> None:
+    board = _StandInBoard(_copies(2))
+    events, emit = _recorder()
+    _repeat_round(board, emit)
+    comment = "Closed as a repeat of issue #3642; reopen it if it says something that issue does not"
+    assert board.closed == [("3643", comment)]
+    assert ("groom.repeat_closed", {"external_id": "3643", "kept": "3642"}) in events
+
+
+def test_a_round_closes_at_most_three_and_again_nothing_more() -> None:
+    capped = _StandInBoard(_copies(6))
+    _repeat_round(capped, _recorder()[1])
+    assert [number for number, _ in capped.closed] == ["3643", "3644", "3645"]
+    board = _StandInBoard(_copies(4))
+    _repeat_round(board, _recorder()[1])
+    _repeat_round(board, _recorder()[1])
+    assert [number for number, _ in board.closed] == ["3643", "3644", "3645"]
