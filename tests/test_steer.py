@@ -20,7 +20,7 @@ def test_steer_takes_only_the_record_contracts_it_calls() -> None:
     assert quality_history.whole_store(facts) == []
     uses = tomllib.loads((ROOT / "steer" / "module.toml").read_text())["module"]["uses"]
     assert "dev_org.state" not in uses
-    assert {"dev_org.state.models", "dev_org.state.pg.pg_store"} <= set(uses)
+    assert {"dev_org.state.models", "dev_org.hub_store"} <= set(uses)
 
 
 MOVED = (

@@ -730,7 +730,7 @@ dev_org.sinks
   -> dev_org.core.log [module]
   -> dev_org.follow.trace [module]
   -> dev_org.hub_log [module]
-  -> dev_org.profile [module]
+  -> dev_org.hub_store [module]
   -> dev_org.settings [module]
   -> dev_org.state [module]
 dev_org.state
@@ -739,11 +739,10 @@ dev_org.steer
   -> dev_org.agents [session-steer@1]
   -> dev_org.cli_errors [module]
   -> dev_org.follow.watch [module]
+  -> dev_org.hub_store [module]
   -> dev_org.identity [module]
   -> dev_org.issued_tokens [module]
-  -> dev_org.profile [module]
   -> dev_org.state.models [module]
-  -> dev_org.state.pg.pg_store [module]
 dev_org.tui
   provides view@1 (command): dev_org.tui.command, dev_org.tui.shots
   -> dev_org.cli_shell [module]

@@ -126,10 +126,7 @@ def _keep_records_in(
     store: _AttemptRecordsOnly, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
     """Run the real delivery entry and its real event writer on this store; no hub, forge or engine."""
-    monkeypatch.setattr(sinks_records, "hub_credentialed", lambda: True)
-    monkeypatch.setattr(sinks_records, "require_hub_dsn", lambda: "unused")
-    monkeypatch.setattr("psycopg.connect", lambda _dsn: object())
-    monkeypatch.setattr(sinks_records, "PostgresStore", lambda _conn: store)
+    monkeypatch.setattr(sinks_records, "open_hub_store", lambda: store)
     keys = tmp_path / "keys.env"
     keys.write_text("TEST_API_KEY=sk-test\n", encoding="utf-8")
     monkeypatch.setattr(settings, "KEYS_FILE", keys)

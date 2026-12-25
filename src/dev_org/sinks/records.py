@@ -13,16 +13,13 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
-import psycopg
-
 from dev_org import hub_log, settings
 from dev_org.core.log import FileLogStore, LogError, LogRecord
 from dev_org.follow.trace import _event_from_trace
-from dev_org.profile import hub_credentialed, require_hub_dsn
+from dev_org.hub_store import open_hub_store
 from dev_org.sinks.record_builders import RECORD_BUILDERS, FollowedEvent
 from dev_org.state import AttemptStore, TaskStore, trace_file
 from dev_org.state.models import Attempt, Task
-from dev_org.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     import pathlib
@@ -167,15 +164,10 @@ def durable_event_sink() -> Callable[[dict[str, object]], None] | None:
     credentials no durable sink is built — event payloads fall back to the
     trace alone.
     """
-    if not hub_credentialed():
-        return None
-    conn = None
+    store = open_hub_store()
     # No durable log reachable leaves the sink unbuilt.
-    with contextlib.suppress(Exception):
-        conn = psycopg.connect(require_hub_dsn())
-    if conn is None:
+    if store is None:
         return None
-    store = PostgresStore(conn)
 
     def sink(record: dict[str, object]) -> None:
         # A durable-log write never fails the delivery.
