@@ -362,7 +362,7 @@ each use as an edge; add `--json` for the same graph as one document:
 
 ```console
 $ dev-org modules
-MODULES 35
+MODULES 36
 dev_org.agents
   provides engine@1 (protocol): dev_org.core.adapter_contracts.engine
   provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
@@ -394,6 +394,7 @@ dev_org.agents.acp
   -> dev_org.agents.test_scope [module]
   -> dev_org.core.adapter_contracts [module]
   -> dev_org.state [module]
+dev_org.agents.ssh
 dev_org.attempts
   -> dev_org.agents [engine@1]
   -> dev_org.agents [remote-engine@1]

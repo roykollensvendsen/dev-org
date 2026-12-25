@@ -1,0 +1,13 @@
+# The owner's own ssh machines and the loop's deliveries sent to them
+# (MOD-R2, issue #3722, docs/design/module-map.md). Its code imports no other
+# dev_org module; tests/test_architecture.py refuses an import from this
+# folder's code into any dev_org module not listed under uses.
+
+[module]
+name = "dev_org.agents.ssh"
+uses = []
+
+# Who looks after the ssh machine code: read by dev-org who and the delivery
+# brief.
+[maintainers]
+module_expert = "AGENTS.md"
