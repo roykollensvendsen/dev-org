@@ -18,7 +18,7 @@ and `attempts/run.py` put it to use.
   answer to "how many fit here"; it only passes on `dev_org.core.places`.
 - `capacity.py`: measures cores, memory and disk, and counts the deliveries
   that fit on this machine.
-- `disk_guard.py`: names the work or temporary folder whose disk is too full,
+- `disk_guard.py`: names the work, temporary or database folder whose disk is too full,
   so that the loop starts nothing.
 - `machine_load.py`: reads free memory and the one-minute load, so that a
   lane waits while the machine is full.

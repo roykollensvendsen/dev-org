@@ -11,18 +11,37 @@ writes ``disk.low``. How the disk is read stays here, outside ``core/``
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 _GIB = 1024**3
 #: Below this many free bytes on a watched disk the loop starts no delivery:
 #: the same 2 GB the start-up disk gate uses (t-GH-823 AC3).
 MIN_FREE_BYTES = 2 * _GIB
+#: The setting that names the folder the database keeps its files in (issue #4119).
+DATABASE_FOLDER_ENV = "DEVORG_PG_DATA"
+#: Where the database keeps its files when the setting is not given.
+DEFAULT_DATABASE_FOLDER = Path("/var/lib/postgres/data")
+
+
+def database_folder(environ: Mapping[str, str] | None = None) -> Path | None:
+    """The database's data folder to watch, or None when there is none here (issue #4119).
+
+    On 25.12 the root disk under the database filled while the work disk had
+    room, and the database crashed. The configured folder wins; otherwise the
+    usual folder is watched when this machine has it.
+    """
+    env = os.environ if environ is None else environ
+    named = env.get(DATABASE_FOLDER_ENV, "").strip()
+    if named:
+        return Path(named)
+    return DEFAULT_DATABASE_FOLDER if DEFAULT_DATABASE_FOLDER.parent.exists() else None
 
 
 def _free_bytes(folder: Path) -> int | None:
@@ -60,8 +79,10 @@ def low_disk(
     return None
 
 
-def disk_guard(work_folder: Path, temp_folder: Path | None = None) -> Callable[[], dict[str, object] | None]:
-    """A hook for the loop: the ``disk.low`` payload when the work or temporary disk is full."""
+def disk_guard(
+    work_folder: Path, temp_folder: Path | None = None, database: Path | None = None
+) -> Callable[[], dict[str, object] | None]:
+    """A hook for the loop: the ``disk.low`` payload when the work, temporary or database disk is full."""
     temp = temp_folder if temp_folder is not None else Path(tempfile.gettempdir())
-    folders = [work_folder] if temp == work_folder else [work_folder, temp]
+    folders = list(dict.fromkeys([work_folder, temp, *([database] if database is not None else [])]))
     return lambda: low_disk(folders)
