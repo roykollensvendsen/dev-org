@@ -5,12 +5,14 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 from pathlib import Path
-from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dev_org.core.main_mend import MEND_EVENT, MainMend
 from dev_org.core.main_watch import MainRun
 from dev_org.core.main_watch_step import MainWatchStep
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 T0 = dt.datetime(2026, 12, 25, 9, 48, tzinfo=dt.UTC)
 LOG = Path(__file__).parent / "fixtures" / "red_main_2026-12-25_1048.log"
