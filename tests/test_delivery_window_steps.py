@@ -155,7 +155,9 @@ def test_each_delivery_draws_its_exact_window(name: str) -> None:
     case = _CASES[name]
     expected = case.text.split("\n")
     drawn = delivery_window.render_delivery_window(
-        case.records, 13, width=case.width, height=len(expected), read_at=READ_AT
+        delivery_window.DeliveryInput(
+            records=case.records, issue=13, width=case.width, height=len(expected), read_at=READ_AT
+        )
     )
     assert drawn == expected
 

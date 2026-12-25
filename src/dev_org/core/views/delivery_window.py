@@ -374,56 +374,68 @@ def _log_groups(
     return groups
 
 
-def _row_one(  # noqa: PLR0913 - one argument per input the caller owns
-    facts: _Facts,
-    issue_records: Sequence[LogRecord],
-    issue: int,
-    *,
-    width: int,
-    read_at: datetime,
-    utf8: bool,
-    broken_since: datetime | None,
-) -> str:
+@dataclass(frozen=True)
+class _HeaderInput:
+    """What the delivery window's header rows draw from, before fitting.
+
+    ``facts`` and ``issue_records`` are derived once from the whole log by
+    :func:`render_delivery_window`; ``issue``, ``width``, ``read_at``,
+    ``utf8`` and ``broken_since`` are the caller-owned inputs the rows rest
+    on, gathered so a header row can be drawn without lining up a long
+    argument list (issue #4127).
+    """
+
+    facts: _Facts
+    issue_records: Sequence[LogRecord]
+    issue: int
+    width: int
+    read_at: datetime
+    utf8: bool
+    broken_since: datetime | None
+
+
+def _row_one(header: _HeaderInput) -> str:
     """Row 1: mark, ``#<issue>`` and state word, with since at the last column."""
-    if broken_since is not None:
-        left = f"#{issue} view broken"
-        right = f"since {_moment_short(broken_since, read_at)}"
+    facts = header.facts
+    if header.broken_since is not None:
+        left = f"#{header.issue} view broken"
+        right = f"since {_moment_short(header.broken_since, header.read_at)}"
     else:
-        mark = MARKS.get(facts.state, MARKS["ready"])[0 if utf8 else 1]
-        left = f"{mark} #{issue} {facts.state}"
-        change = _state_change_time(issue_records, facts, read_at)
-        right = f"since {_moment_short(change, read_at)}" if change is not None else ""
+        mark = MARKS.get(facts.state, MARKS["ready"])[0 if header.utf8 else 1]
+        left = f"{mark} #{header.issue} {facts.state}"
+        change = _state_change_time(header.issue_records, facts, header.read_at)
+        right = f"since {_moment_short(change, header.read_at)}" if change is not None else ""
     if not right:
-        return _cut_right(left, width, utf8=utf8)
-    if display_width(left) + 1 + display_width(right) <= width:
-        gap = width - display_width(left) - display_width(right)
+        return _cut_right(left, header.width, utf8=header.utf8)
+    if display_width(left) + 1 + display_width(right) <= header.width:
+        gap = header.width - display_width(left) - display_width(right)
         return left + " " * gap + right
-    room_left = max(width - display_width(right) - 1, 1)
-    return _cut_right(left, room_left, utf8=utf8) + " " + right
+    room_left = max(header.width - display_width(right) - 1, 1)
+    return _cut_right(left, room_left, utf8=header.utf8) + " " + right
 
 
-def _seen_checked_rows(  # noqa: PLR0913 - one argument per input the caller owns
-    issue_records: Sequence[LogRecord],
-    facts: _Facts,
-    *,
-    width: int,
-    read_at: datetime,
-    utf8: bool,
-    broken_since: datetime | None,
-) -> tuple[str, str]:
+def _seen_checked_rows(header: _HeaderInput) -> tuple[str, str]:
     """Rows 5 and 6: seen and checked, from different events, never copied."""
-    narrow = width < STANDARD_WIDTH
-    if broken_since is not None:
-        unknown = f"unknown since {_moment_short(broken_since, read_at)}"
+    narrow = header.width < STANDARD_WIDTH
+    if header.broken_since is not None:
+        unknown = f"unknown since {_moment_short(header.broken_since, header.read_at)}"
         return (
-            _cut_right(f"{'seen':<{LABEL_WIDTH}}{unknown}", width, utf8=utf8),
-            _cut_right(f"{'checked':<{LABEL_WIDTH}}{unknown}", width, utf8=utf8),
+            _cut_right(f"{'seen':<{LABEL_WIDTH}}{unknown}", header.width, utf8=header.utf8),
+            _cut_right(f"{'checked':<{LABEL_WIDTH}}{unknown}", header.width, utf8=header.utf8),
         )
-    seen_value, seen_is_path = _seen_row_value(issue_records, facts, read_at, narrow=narrow)
-    checked_value, checked_is_path = _checked_row_value(issue_records, facts, read_at, narrow=narrow)
+    seen_value, seen_is_path = _seen_row_value(
+        header.issue_records, header.facts, header.read_at, narrow=narrow
+    )
+    checked_value, checked_is_path = _checked_row_value(
+        header.issue_records, header.facts, header.read_at, narrow=narrow
+    )
     return (
-        _labelled_seen_checked("seen", seen_value, width=width, utf8=utf8, is_path=seen_is_path),
-        _labelled_seen_checked("checked", checked_value, width=width, utf8=utf8, is_path=checked_is_path),
+        _labelled_seen_checked(
+            "seen", seen_value, width=header.width, utf8=header.utf8, is_path=seen_is_path
+        ),
+        _labelled_seen_checked(
+            "checked", checked_value, width=header.width, utf8=header.utf8, is_path=checked_is_path
+        ),
     )
 
 
@@ -484,69 +496,87 @@ def _truth_prefix(reading: _LogReading) -> str:
     return f"-- log {reading.state}, read {reading.moment:%H:%M:%S} {zone}".rstrip()
 
 
-def render_delivery_window(  # noqa: PLR0913 - one argument per input the caller owns
-    records: Sequence[LogRecord],
-    issue: int,
-    *,
-    width: int,
-    height: int,
-    read_at: datetime,
-    last_good_read_at: datetime | None = None,
-    read_failed: bool = False,
-    failed_since: datetime | None = None,
-    log_error: str | None = None,
-    utf8: bool = True,
-) -> list[str]:
-    """The delivery window of one issue: exactly ``height`` rows, none wrapping.
+@dataclass(frozen=True)
+class DeliveryInput:
+    """What a caller tells the delivery window to draw, in one object.
 
     ``records`` is the whole log as last read; the window shows this issue's
-    own records only, besides the loop's pause and stop. ``read_at`` is the
-    moment of drawing in the zone the window names. ``last_good_read_at``
-    is the view's last good read of the log; ``read_failed`` and
-    ``failed_since`` say the read failed and since when, for a broken view
-    (TMUX-E16). The result is drawn again in place at the next drawing;
-    nothing here scrolls.
+    own records only, besides the loop's pause and stop. ``issue`` names the
+    delivery. ``width`` and ``height`` are the pane in columns and rows.
+    ``read_at`` is the moment of drawing in the zone the window names.
+    ``last_good_read_at`` is the view's last good read of the log;
+    ``read_failed`` and ``failed_since`` say the read failed and since when,
+    for a broken view (TMUX-E16); ``log_error`` is the failure's message.
+    ``utf8`` says whether the locale can draw the wide glyphs.
     """
-    width = max(width, 1)
-    height = max(height, 1)
-    issue_records = _issue_records(records, issue)
-    facts = _facts(records, issue_records, read_at=read_at)
 
-    if read_failed:
-        reading = _failed_reading(read_at, last_good_read_at, failed_since)
+    records: Sequence[LogRecord]
+    issue: int
+    width: int
+    height: int
+    read_at: datetime
+    last_good_read_at: datetime | None = None
+    read_failed: bool = False
+    failed_since: datetime | None = None
+    log_error: str | None = None
+    utf8: bool = True
+
+
+def render_delivery_window(window_input: DeliveryInput) -> list[str]:
+    """The delivery window of one issue: exactly ``height`` rows, none wrapping.
+
+    ``window_input`` holds the whole log as last read and the caller's size,
+    clock and failure inputs, gathered so the window can be drawn without
+    lining up a long argument list. The result is drawn again in place at the
+    next drawing; nothing here scrolls.
+    """
+    width = max(window_input.width, 1)
+    height = max(window_input.height, 1)
+    issue_records = _issue_records(window_input.records, window_input.issue)
+    facts = _facts(window_input.records, issue_records, read_at=window_input.read_at)
+
+    if window_input.read_failed:
+        reading = _failed_reading(
+            window_input.read_at, window_input.last_good_read_at, window_input.failed_since
+        )
     else:
-        reading = _good_reading(read_at, last_good_read_at)
+        reading = _good_reading(window_input.read_at, window_input.last_good_read_at)
     broken_since = reading.broken_since
-    seen_row, checked_row = _seen_checked_rows(
-        issue_records, facts, width=width, read_at=read_at, utf8=utf8, broken_since=broken_since
+    header = _HeaderInput(
+        facts=facts,
+        issue_records=issue_records,
+        issue=window_input.issue,
+        width=width,
+        read_at=window_input.read_at,
+        utf8=window_input.utf8,
+        broken_since=broken_since,
     )
+    seen_row, checked_row = _seen_checked_rows(header)
     if broken_since is not None:
-        next_value = f"unknown since {_moment_short(broken_since, read_at)}"
+        next_value = f"unknown since {_moment_short(broken_since, window_input.read_at)}"
     else:
-        next_value = _next_row(records, issue_records, facts, issue)
-    header: dict[int, str] = {
-        1: _row_one(
-            facts,
-            issue_records,
-            issue,
-            width=width,
-            read_at=read_at,
-            utf8=utf8,
-            broken_since=broken_since,
-        ),
-        2: _cut_right(_title_of(issue_records), width, utf8=utf8),
-        3: _cut_right(_attempt_row(facts, read_at), width, utf8=utf8),
-        4: _cut_right(_engine_row(facts), width, utf8=utf8),
+        next_value = _next_row(window_input.records, issue_records, facts, window_input.issue)
+    rows: dict[int, str] = {
+        1: _row_one(header),
+        2: _cut_right(_title_of(issue_records), width, utf8=window_input.utf8),
+        3: _cut_right(_attempt_row(facts, window_input.read_at), width, utf8=window_input.utf8),
+        4: _cut_right(_engine_row(facts), width, utf8=window_input.utf8),
         5: seen_row,
         6: checked_row,
-        7: _cut_right(f"{'next':<{LABEL_WIDTH}}{next_value}", width, utf8=utf8),
-        8: _bar(_truth_prefix(reading), width, utf8=utf8),
+        7: _cut_right(f"{'next':<{LABEL_WIDTH}}{next_value}", width, utf8=window_input.utf8),
+        8: _bar(_truth_prefix(reading), width, utf8=window_input.utf8),
     }
-    needs = _needs_for(facts, issue, broken_since=broken_since, log_error=log_error, read_at=read_at)
-    parts = _needs_parts(needs, issue, width=width, utf8=utf8)
-    groups = _log_groups(issue_records, read_at, width=width, utf8=utf8)
-    earlier = _cut_right(f"earlier: dev-org log {issue}", width, utf8=utf8)
-    window = _WindowParts(header=header, groups=groups, needs=parts, earlier=earlier, issue=issue)
+    needs = _needs_for(
+        facts,
+        window_input.issue,
+        broken_since=broken_since,
+        log_error=window_input.log_error,
+        read_at=window_input.read_at,
+    )
+    parts = _needs_parts(needs, window_input.issue, width=width, utf8=window_input.utf8)
+    groups = _log_groups(issue_records, window_input.read_at, width=width, utf8=window_input.utf8)
+    earlier = _cut_right(f"earlier: dev-org log {window_input.issue}", width, utf8=window_input.utf8)
+    window = _WindowParts(header=rows, groups=groups, needs=parts, earlier=earlier, issue=window_input.issue)
     return list(_assemble(window, height=height))
 
 
