@@ -16,7 +16,10 @@ class _Rig:
         self.now = START
         self.events: list[tuple[str, dict[str, object]]] = []
         self.watch = StoppedCountWatch(
-            self._issues, lambda kind, data: self.events.append((kind, data)), lambda: self.now
+            self._issues,
+            lambda kind, data: self.events.append((kind, data)),
+            lambda: self.now,
+            every=timedelta(0),
         )
 
     def _issues(self) -> list[BoardIssue]:
@@ -50,6 +53,21 @@ def test_a_count_that_grows_two_hours_in_a_row_raises_one_lesson() -> None:
     assert "two hours" in str(lesson["title"])
     rig.at(130, 7)
     assert len(rig.lessons()) == 1
+
+
+def test_the_board_is_read_once_a_quarter_hour_not_every_cycle() -> None:
+    reads: list[datetime] = []
+    clock = [START]
+
+    def issues() -> list[BoardIssue]:
+        reads.append(clock[0])
+        return []
+
+    watch = StoppedCountWatch(issues, lambda _kind, _data: None, lambda: clock[0])
+    for minute in (0, 5, 14, 15, 20, 31):
+        clock[0] = START + timedelta(minutes=minute)
+        watch.step()
+    assert reads == [START + timedelta(minutes=15), START + timedelta(minutes=31)]
 
 
 def test_a_count_that_held_still_for_an_hour_raises_none() -> None:
