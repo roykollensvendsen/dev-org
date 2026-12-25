@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from dev_org import service, settings
 from dev_org.agents.quality_python import PythonAdapter
 from dev_org.commands import flow as flow_command
-from dev_org.commands import health
+from dev_org.commands import health, stats
 from dev_org.commands.status import status as status_command
 from dev_org.core.quality import measure as quality
 
@@ -125,6 +125,26 @@ def test_status_reads_the_trace_from_the_settings_folder(
     args = argparse.Namespace(repo=None, json=False)
     status_command(args)
     assert seen == [read / "follow.jsonl"], (read, empty)
+
+
+def test_stats_counts_the_merges_in_the_settings_folder_trace(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    """The stats view counts a merge from the settings folder, not the service's copy."""
+    now = datetime.now(UTC)
+    read, empty = tmp_path / "read", tmp_path / "empty"
+    read.mkdir()
+    empty.mkdir()
+    monkeypatch.setattr(settings, "CONFIG_DIR", read)
+    monkeypatch.setattr(service, "CONFIG_DIR", empty)
+    merged = {"event_type": "pr.merged", "occurred_at": (now - timedelta(minutes=5)).isoformat()}
+    (read / "follow.jsonl").write_text(json.dumps(merged) + "\n", encoding="utf-8")
+    monkeypatch.setattr(stats, "read_github", lambda _since, _now: ([], []))
+
+    doc = stats.read_stats_document("24h", now=now)
+    merges = doc["merges"]
+    assert isinstance(merges, dict)
+    assert len(merges["at"]) == 1
 
 
 def test_the_views_that_only_needed_the_folder_drop_the_service() -> None:
