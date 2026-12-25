@@ -27,7 +27,7 @@ in place of the real ones (GEN-R44).
 - `steps.py`: the seamed look: starts an attempt, plays the engine's due
   steps and writes each to the log. `Seams` is what the caller hands in.
 - `finish.py`: the seamed ending: push, pull request, checks, merge, clean-up.
-- `records.py`: the seamed attempts' state, what dev-org made, the branch name.
+- `records.py`: what dev-org made, the branch name, a look's board issues.
 - `settle.py`: whether an attempt still runs, and the ending written for one
   that died; the status view calls it, neither path does.
 
@@ -43,7 +43,7 @@ Live, all driven by `run_delivery` in `run.py`:
 
 Seamed, one look at a time, from `start_once_seamed` in `steps.py`:
 
-1. Load the stored attempts (`records.py`) and move each on by its phase.
+1. Load the stored attempts (`dev_org/attempt_records.py`) and move each on by its phase.
 2. Phase `engine`: play the due steps; the last one pushes and opens the pull
    request (`finish.py`). Phase `checking`: merge when green, close, clean up.
 3. Start the next issue the board offers, then save the attempts.
