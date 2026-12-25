@@ -15,7 +15,7 @@ a module owns a folder with its code, tests, rules and this file.
 - `model.py`: where the view stands (level, cursor, filters), with no drawing.
 - `health.py`: when a machine or the hub counts as short of room or stalled.
 - `app.py`: drawing each screen and answering each key, as pure functions.
-- `command.py`: the command itself, reading the documents and running the loop; `dev_org/commands/top.py` only hands it on.
+- `command.py`: the command itself, reading the documents and running the loop; `dev_org/commands/top.py` only hands it on. `unchanged.py`: its refresh, building the world again only when what it reads changed.
 - `shots_views.py`: the text of each Quality view on the approved draft's numbers, for the likeness gate; `shots_demo.py`: the approved demo's views, beside them; `shots_stats.py`: each Stats chart.
 - `tests/`: the module's tests, and `tests/snapshots/` with its recorded screens.
 
