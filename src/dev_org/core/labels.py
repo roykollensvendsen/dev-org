@@ -98,6 +98,14 @@ def priority_label(labels: Iterable[str]) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+def label_names(raw: object) -> list[str]:
+    """The label names of a pull request as the board lists them, strings or objects."""
+    if not isinstance(raw, list):
+        return []
+    names = (label.get("name") if isinstance(label, dict) else label for label in raw)
+    return [str(name) for name in names if name]
+
+
 def missing(existing: Iterable[str]) -> tuple[LabelSpec, ...]:
     """The table's labels that do not exist yet, in table order.
 
@@ -141,6 +149,7 @@ __all__ = [
     "LabelSpec",
     "ensure",
     "is_known",
+    "label_names",
     "missing",
     "priority_label",
     "type_labels",

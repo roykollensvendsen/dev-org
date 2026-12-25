@@ -31,8 +31,7 @@ from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.pr_risk import label_names
+from dev_org.core.labels import NEEDS_HUMAN_LABEL, label_names
 from dev_org.follow.trace import _DELIVERY_ENDS
 
 if TYPE_CHECKING:
