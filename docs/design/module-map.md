@@ -661,6 +661,8 @@ dev_org.loop_wiring
   -> dev_org.core.escalation [module]
   -> dev_org.core.flow [module]
   -> dev_org.core.labels [module]
+  -> dev_org.core.main_mend [module]
+  -> dev_org.core.main_watch [module]
   -> dev_org.core.merge [module]
   -> dev_org.core.merge_timer [module]
   -> dev_org.core.pr_risk [module]
