@@ -2,7 +2,7 @@
 
 The real idle watch writes each spell with the flow's own owner rule as
 ``owner_blocker``, the way the board loop builds it. The Needs you reading
-(``open_needs`` through ``core/views/idle_spell.py`` and ``core/views/needs.py``)
+(``open_needs`` through ``core/views/idle_owner.py`` and ``core/views/needs.py``)
 and the printed IDLE ON YOU block turn those records into lines. A spell held
 under a proposed decision record shows its blocker, its waiting issues and its
 age; a spell dev-org can lift shows nothing; a spell the watch closes leaves on

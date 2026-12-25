@@ -23,7 +23,8 @@ delivery's tmux window. It is carried by:
   `overview_read_line`), moved out of `windows` by issue #1744.
 - `dev_org.core.views.idle_need`: `idle_needs`, `open_spell`,
   `waits_on_owner` and `OWNER_WORDS`, the open idle spell as a Needs you
-  line when its blocker waits on the owner (issue #3831).
+  line when its blocker waits on the owner (issue #3831). The reading lives
+  in `dev_org.core.views.idle_owner`; this name re-exports it.
 
 The log page has one address, `dev_org.core.views.log_view`: the file that
 passed its names on from outside the views module is gone (issue #2248).
