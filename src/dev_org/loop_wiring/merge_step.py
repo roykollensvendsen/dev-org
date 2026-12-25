@@ -32,6 +32,7 @@ from dev_org.gateway.github_ci_handback import (
     red_prs_on,
     red_run_source,
     rerun_on,
+    still_red_drafted_on,
 )
 from dev_org.gateway.service import GatewayService
 from dev_org.loop_control import StoppedHold
@@ -128,7 +129,8 @@ def loop_red_sweep(board: Callable[[], GitHubAdapter], on_event: Sink) -> RedPrS
         # and so does a PR it has just seen red, before that is a stall (issue #3078).
         stalls=lambda: [*stall_watch.open_stalls(datetime.now(UTC)), *stall_watch.seen_red()],
         # A PR still red 30 minutes after the sweep first saw it is drafted (issue #3676).
-        draft=lambda pr: board().mark_pr_draft(pr),
+        # ...but only if it is still red on its head when drafted (issue #4273).
+        draft=still_red_drafted_on(board),
     )
 
 
