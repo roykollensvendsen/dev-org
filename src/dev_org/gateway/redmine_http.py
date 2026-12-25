@@ -107,13 +107,27 @@ class RedmineHttpClient:
         if status >= HTTPStatus.BAD_REQUEST:
             msg = f"Redmine answered {status} to {where}"
             raise RedmineError(msg, status=status)
-        return json.loads(body) if body.strip() else {}
+        return _json_answer(body, where, status)
 
     def _connection(self) -> http.client.HTTPConnection:
         """A connection to the server, over TLS when the address says ``https``."""
         if self._scheme == "https":
             return http.client.HTTPSConnection(self._host, timeout=self._timeout)
         return http.client.HTTPConnection(self._host, timeout=self._timeout)
+
+
+def _json_answer(body: bytes, where: str, status: int) -> dict[str, Any]:
+    """The JSON object a server answered, or :class:`RedmineError` when it is not one."""
+    if not body.strip():
+        return {}
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict):
+        msg = f"Redmine answered {status} to {where} with something that is not a JSON object"
+        raise RedmineError(msg, status=status)
+    return answer
 
 
 def _work_model(issue: dict[str, Any]) -> dict[str, object]:
