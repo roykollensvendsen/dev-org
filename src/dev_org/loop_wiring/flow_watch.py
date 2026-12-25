@@ -20,6 +20,9 @@ from dev_org.core.flow.ready_top_blocker import ReadyTopBlocker
 from dev_org.core.flow.same_test_hold import EVENTS as SAME_TEST_EVENTS
 from dev_org.core.flow.same_test_hold import HOLD_LABEL as SAME_TEST_LABEL
 from dev_org.core.flow.same_test_hold import HoldSameTest
+from dev_org.core.flow.silent_rule import EVENTS as SILENT_EVENTS
+from dev_org.core.flow.silent_rule import SILENT as RULE_SILENT
+from dev_org.core.flow.silent_rule import SilentRuleWatch
 from dev_org.core.flow.stale_quality import StaleQualityWatch, moment
 from dev_org.core.flow.stopped_count import GROWING as STOPPED_GROWING
 from dev_org.core.flow.stopped_count import StoppedCountWatch
@@ -159,10 +162,34 @@ def stopped_count_watch(
     return StoppedCountWatch(issues=issues, emit=emit_and_file, now=now)
 
 
+def silent_rule_watch(
+    trace: Path,
+    board: Callable[[], object],
+    emit: Callable[[str, dict[str, object]], None],
+    *,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> SilentRuleWatch:
+    """The flow watch's check that its own rules act, with a lesson filed for a silent one (issue #4446)."""
+
+    def emit_and_file(kind: str, data: dict[str, object]) -> None:
+        emit(kind, data)
+        if kind == RULE_SILENT:
+            decision = {
+                "action": "file",
+                "title": data["title"],
+                "body": data["body"],
+                "subject": data["rule"],
+            }
+            file_lesson(decision, board, emit, rule=RULE_SILENT)
+
+    return SilentRuleWatch(read=lambda: read_flow_records(trace, SILENT_EVENTS), emit=emit_and_file, now=now)
+
+
 __all__ = [
     "ready_blocker_watch",
     "rework_relief",
     "same_test_hold_watch",
+    "silent_rule_watch",
     "split_lift_watch",
     "stale_quality_watch",
     "stopped_count_watch",
