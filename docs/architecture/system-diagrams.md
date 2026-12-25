@@ -2,6 +2,8 @@
 
 These diagrams show the system that runs today, named as its modules are, and mark plainly what [the system specification](../../dev-org-specification.md) still asks for but nobody has built. They are views, not a replacement for the specification, the module contracts or the [module map](../design/module-map.md). Update a diagram in the same change as the code or the specification that moves what it shows. Each diagram makes one flow clear; the detail is in the prose beside it.
 
+The drawings on this page are made by hand. [The layer and import diagram](layers-and-imports.md) is written from the code by `uv run python scripts/layer_diagram.py`: the layers of the quality profile, the packages in each, and the imports between them, with the imports that break a layer rule drawn apart. A test fails when the committed diagram differs from the code.
+
 ## Components and responsibilities
 
 ![Component overview of the running loop, its lanes, the engines, GitHub and the watches](system-overview.svg)
