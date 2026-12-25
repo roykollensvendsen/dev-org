@@ -13,7 +13,9 @@ from dev_org.core.places import (
     SIZE_KEYS,
     Limits,
     LimitsError,
+    MachineLoad,
     Places,
+    lane_hold,
     parse_duration,
     parse_limits,
 )
@@ -24,7 +26,9 @@ __all__ = [
     "SIZE_KEYS",
     "Limits",
     "LimitsError",
+    "MachineLoad",
     "Places",
+    "lane_hold",
     "parse_duration",
     "parse_limits",
 ]
