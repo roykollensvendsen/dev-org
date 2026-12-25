@@ -23,9 +23,10 @@ from dev_org import loop_control as _loop_control
 from dev_org import settings, workspace_wiring
 from dev_org.core import ci_hold, processes, spec_label, stale_review, workspace
 from dev_org.core import split as _split
+from dev_org.core.labels import label_names
 from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
 from dev_org.core.merge.review_ask import mark_awaited
-from dev_org.core.pr_risk import label_names, risk_facts
+from dev_org.core.pr_risk import risk_facts
 from dev_org.core.protected_paths import protected_classes_for
 from dev_org.core.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.review_facts import review_summary
