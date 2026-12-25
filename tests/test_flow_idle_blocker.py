@@ -50,7 +50,13 @@ def test_the_picker_names_the_item_kind_count_and_issues() -> None:
 def test_a_tie_goes_to_the_oldest_wait_and_a_pull_request_is_named_as_one() -> None:
     """Two items with as many waiting issues: the older, lower number wins, here a pull request."""
     groups = grouped({"1": "waits for #12 to merge", "2": "its files are held by PR #11"})
-    assert top_blocker(groups) == {"item": "PR #11", "kind": "pull request", "count": 1, "issues": ["2"]}
+    assert top_blocker(groups) == {
+        "item": "PR #11",
+        "kind": "pull request",
+        "count": 1,
+        "issues": ["2"],
+        "tied": ["#12"],
+    }
 
 
 def test_an_empty_input_names_nothing() -> None:

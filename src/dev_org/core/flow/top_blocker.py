@@ -7,7 +7,8 @@ pull request (``PR #N``), or the split proposal of an issue that keeps
 failing, which the idle watch hands in as a group's ``proposal``. A group
 whose reason names no item is never picked. A tie goes to the oldest wait,
 the item with the lowest number, since issues and pull requests share one
-sequence. This reads only the groups; it imports nothing.
+sequence, and the record lists the items it beat as ``tied`` (issue #4086).
+This reads only the groups; it imports nothing.
 """
 
 from __future__ import annotations
@@ -53,7 +54,18 @@ def top_blocker(groups: Iterable[Mapping[str, object]]) -> dict[str, object] | N
         return None
     item = min(held, key=lambda name: (-len(held[name][1]), _number(name)))
     kind, issues = held[item]
-    return {"item": item, "kind": kind, "count": len(issues), "issues": issues}
+    top: dict[str, object] = {"item": item, "kind": kind, "count": len(issues), "issues": issues}
+    tied = _tied(held, item)
+    if tied:
+        top["tied"] = tied
+    return top
+
+
+def _tied(held: Mapping[str, tuple[str, list[str]]], item: str) -> list[str]:
+    """The other items that hold as many issues as the named one, the older wait first (issue #4086)."""
+    count = len(held[item][1])
+    others = [name for name in held if name != item and len(held[name][1]) == count]
+    return sorted(others, key=lambda name: _number(name) or 0)
 
 
 __all__ = ["top_blocker"]
