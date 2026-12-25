@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dev_org.core import folder_files
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -156,6 +158,8 @@ class Picked:
     module_experts: tuple[str, ...]
     domain_experts: tuple[str, ...]
     skills: tuple[str, ...]
+    #: Per module folder whose guide keeps no list: the folder and one line per file.
+    file_lists: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def as_payload(self) -> dict[str, list[str]]:
         """The pick as a trace payload's ``experts`` field."""
@@ -181,7 +185,26 @@ def pick(paths: Iterable[str], root: Path) -> Picked:
         module_experts=_once(table.module_expert for table in found if table.module_expert),
         domain_experts=domain,
         skills=_once(skill for expert in domain for skill in expert_skills(root / expert)),
+        file_lists=tuple(_file_list(table, root) for table in found if _lists_its_files(table, root)),
     )
+
+
+def _lists_its_files(table: Maintainers, root: Path) -> bool:
+    """Whether the brief lists this module's files: its guide exists and keeps no list itself."""
+    if table.module_expert is None:
+        return False
+    guide = root / table.module_expert
+    return guide.is_file() and not folder_files.keeps_own_list(guide)
+
+
+def _file_list(table: Maintainers, root: Path) -> tuple[str, tuple[str, ...]]:
+    """A module's folder and one line per file in it, from each file's first sentence."""
+    return table.folder, tuple(folder_files.file_lines(root / table.folder))
+
+
+def file_list_brief(folder: str, lines: Iterable[str]) -> str:
+    """The brief's list of the files in one module folder."""
+    return f"\n\nThe files in `{folder}`, each with its first sentence:\n" + "\n".join(lines)
 
 
 def brief(picked: Picked) -> str:
@@ -199,6 +222,7 @@ def brief(picked: Picked) -> str:
         parts.append(f" Read the domain experts that cover them: {', '.join(picked.domain_experts)}.")
     if picked.skills:
         parts.append(f" Load these skills, each once: {', '.join(picked.skills)}.")
+    parts.extend(file_list_brief(folder, lines) for folder, lines in picked.file_lists)
     return "".join(parts)
 
 
@@ -214,6 +238,7 @@ __all__ = [
     "brief",
     "default_root",
     "expert_skills",
+    "file_list_brief",
     "modules_for",
     "normalise",
     "pick",
