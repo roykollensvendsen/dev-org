@@ -63,7 +63,12 @@ def test_an_import_loop_control_does_not_declare_is_refused(tmp_path: pathlib.Pa
 
 
 def test_loop_control_is_printed_and_shown_in_the_design_note(capsys: pytest.CaptureFixture[str]) -> None:
+    """The module list prints what loop control declares, and the drawn page names it.
+
+    The page is redrawn on main, never by a delivery (issue #4315), so only its
+    heading for loop control is held here, not each line under it.
+    """
     assert cli.main(["modules"]) == 0
     printed = printed_block(capsys.readouterr().out)
     assert printed[1:] == [f"  -> {use.module} [{use.label}]" for use in _declared().uses or ()]
-    assert printed_block(PAGE.read_text(encoding="utf-8")) == printed
+    assert printed_block(PAGE.read_text(encoding="utf-8"))[0] == NAME
