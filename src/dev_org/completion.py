@@ -69,6 +69,7 @@ COMMAND_HELP: dict[str, str] = {
     "lessons": "list the written lessons by category, with counts",
     "log": "the log page: what happened, one event per line, at any width",
     "login": "give the voice client its token, or take it back",
+    "lookup": "read an old issue or pull request from dev-org's own copy, without GitHub",
     "merge": "arm auto-merge for every PR that clears the gates, or switch it off",
     "message": "send a question, answer, or handover on a task's thread",
     "model": "show how a delivery's engine model is chosen",
@@ -381,6 +382,9 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         ),
     ),
     "login": (Option(("--revoke",), "take the voice client's token back", action="store_true"),),
+    "lookup": (
+        Option(("--json",), "print the task as one document, as the copy stores it", action="store_true"),
+    ),
     "message": (
         _TASK,
         Option(("--from",), "the sender's role", dest="from_role"),
