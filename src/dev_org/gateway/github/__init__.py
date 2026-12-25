@@ -59,6 +59,11 @@ def export_work_v1(raw_issues: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _label_names(issue: dict[str, Any]) -> list[str]:
+    """The names of an issue's labels, as GitHub lists them."""
+    return [str(label.get("name") or "") for label in (issue.get("labels") or []) if isinstance(label, dict)]
+
+
 def _priority_from_labels(labels: list[dict[str, Any]]) -> str:
     """The ``prio:N`` label as a P-priority, or the default P2 when absent."""
     for label in labels:
@@ -148,6 +153,7 @@ class GitHubAdapter(
                 "title": issue.get("title", ""),
                 "state": issue.get("state", ""),
                 "body": issue.get("body") or "",
+                "labels": _label_names(issue),
             }
             for issue in issues
         ]
@@ -167,11 +173,7 @@ class GitHubAdapter(
             "title": issue.get("title", ""),
             "state": issue.get("state", ""),
             "body": issue.get("body") or "",
-            "labels": [
-                str(label.get("name") or "")
-                for label in (issue.get("labels") or [])
-                if isinstance(label, dict)
-            ],
+            "labels": _label_names(issue),
             "milestone": str(milestone.get("title") or "") if isinstance(milestone, dict) else None,
         }
 
