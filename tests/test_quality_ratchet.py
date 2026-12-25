@@ -552,6 +552,27 @@ def test_keeping_or_lowering_the_whole_store_count_passes(repo: pathlib.Path, tm
     _whole_store(repo, tmp_path / "lowered")
 
 
+def test_every_new_whole_store_holder_is_named_in_one_refusal(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(repo, "checkout", "-q", "-b", "two-wider")
+    _commit(repo, {"core/x.py": WIDE, "core/y.py": WIDE}, "two files take the whole store")
+    with pytest.raises(AssertionError) as refused:
+        _whole_store(repo, tmp_path)
+    named = "src/dev_org/core/x.py:3 takes Store, src/dev_org/core/y.py:3 takes Store"
+    expected = f"whole_store rose from 0 to 2 ({named})"
+    assert expected in str(refused.value)
+
+
+def test_composition_roots_taking_the_whole_store_are_no_new_holders(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    _git(repo, "checkout", "-q", "-b", "roots")
+    _commit(repo, {"service.py": WIDE, "rest/service.py": WIDE, "mcp/service.py": WIDE}, "the roots")
+    assert whole_store_holders(repo / SCOPE) == []
+    _whole_store(repo, tmp_path)
+
+
 def test_the_module_map_says_the_ratchet_holds_whole_store() -> None:
     note = (ROOT / "docs/design/module-map.md").read_text(encoding="utf-8")
     section = note.split("The quality ratchet (issue #1651", 1)[1].split("\n## ", 1)[0]
