@@ -13,8 +13,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.core.board_loop.bounded_step import ENDED, SPLIT_BOUND_S, BoundedStep
+from dev_org.core.branches import MEND_TITLE_MARK
 from dev_org.core.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
-from dev_org.core.limits import grooms_for, lane_refusal
+from dev_org.core.limits import grooms_for, lane_refusal, lanes_for
 from dev_org.core.loop_cycle import guarded_cycle
 from dev_org.core.review_retry import ReviewRetry, reopened
 
@@ -48,6 +49,7 @@ class TransitSteps:
     places: Callable[[], Places] | None
     max_concurrent: int
     _threads: dict[str, threading.Thread]
+    _lane_issues: dict[str, BoardIssue]
     _sent_back_board: list[BoardIssue] | None
     _upkeep_reads_sent_back: bool
     _started: set[str]
@@ -58,6 +60,7 @@ class TransitSteps:
     _last_merge: float | None
     split_bound_s: float = SPLIT_BOUND_S  # how long the split proposal may run (issue #3174)
     machine_full: Callable[[], dict[str, object] | None] | None = None  # no start while full (issue #4114)
+    _mend_alone: bool = False  # a mend passed the load guard, so the look starts it alone (issue #4417)
 
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
@@ -282,10 +285,37 @@ class TransitSteps:
         numbers, and the next look reads the machine again (issue #4114).
         """
         held = None if self.machine_full is None else self.machine_full()
-        if held is None:
+        self._mend_alone = held is not None and self._mend_passes_load(named, held)
+        if held is None or self._mend_alone:
             return False
         self._emit("loop.lane_held", {**named, **held})
         return True
+
+    def _mend_passes_load(self, named: Mapping[str, object], held: Mapping[str, object]) -> bool:
+        """Whether a red-main mend starts despite a high load (issue #4417).
+
+        Nothing else can merge until the mend lands, so only a short memory
+        or a second mend already running holds it.
+        """
+        if not str(named.get("title", "")).startswith(MEND_TITLE_MARK):
+            return False
+        if _memory_short(held):
+            return False
+        return not any(issue.title.startswith(MEND_TITLE_MARK) for issue in self._lane_issues.values())
+
+    def _free_lanes(self, places: Places | None) -> int:
+        """How many lanes this look may fill: only the mend's own while the load would hold the rest."""
+        if self._mend_alone:
+            return 1
+        return lanes_for(places, self.max_concurrent) - len(self._threads)
+
+
+def _memory_short(held: Mapping[str, object]) -> bool:
+    """Whether a ``loop.lane_held`` payload names free memory under its floor."""
+    free, floor = held.get("free_memory"), held.get("free_memory_floor")
+    if not isinstance(free, int) or not isinstance(floor, int):
+        return True  # a payload without both numbers is read as short, so it still holds
+    return free < floor
 
 
 __all__ = ["TransitSteps"]
