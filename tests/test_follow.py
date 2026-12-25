@@ -291,6 +291,28 @@ def _whole_store_file() -> FileFacts:
     return quality_python.facts(tree, Path("follow/wide.py"), "dev_org", 1)
 
 
+def test_no_follow_module_names_the_whole_store() -> None:
+    """No file under ``follow/`` says ``Store``, as an import, a name or an attribute (issue #4003)."""
+    root = Path(follow_watch.__file__).parent
+    named = {f.name: _store_names(ast.parse(f.read_text())) for f in sorted(root.rglob("*.py"))}
+    assert set(named.values()) == {0}, named
+    assert _store_names(ast.parse("from dev_org.state import store\nstore.Store()\n")) == 1
+
+
+def _store_names(tree: ast.Module) -> int:
+    """How often the tree names ``Store``: an imported alias, a bare name or an attribute."""
+    return sum(1 for node in ast.walk(tree) if _says_store(node))
+
+
+def _says_store(node: ast.AST) -> bool:
+    """Whether one node names ``Store`` itself, not a smaller contract such as ``EventStore``."""
+    if isinstance(node, ast.alias):
+        return node.name == "Store"
+    if isinstance(node, ast.Name):
+        return node.id == "Store"
+    return isinstance(node, ast.Attribute) and node.attr == "Store"
+
+
 def test_follow_reads_nothing_without_hub_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     """No hub credentials opens no durable log, so both reads fall back (issue #211)."""
     monkeypatch.setattr(follow_watch, "hub_credentialed", lambda: False)
