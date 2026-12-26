@@ -31,6 +31,7 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from dev_org.backlog import archive
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -92,16 +93,23 @@ def newest_backup(directory: Path | None = None) -> Backup | None:
 def find(number: int, directory: Path | None = None) -> tuple[dict[str, Any], Backup]:
     """The entry with ``number`` in the newest backup, and that backup.
 
-    Raises :class:`NotInBackupError` when there is no backup, or the newest
-    one does not hold the number.
+    A number the backup lacks is looked for in the records of closed tasks
+    (issue #4681). Raises :class:`NotInBackupError` when neither holds it.
     """
     backup = newest_backup(directory)
-    if backup is None:
-        raise NotInBackupError(number, None)
-    for entry in backup.entries:
-        if entry.get("number") == number:
-            return entry, backup
-    raise NotInBackupError(number, backup.taken)
+    entry = _entry_in(backup, number)
+    if entry is not None and backup is not None:
+        return entry, backup
+    kept = archive.find_kept(number)
+    if kept is not None:
+        return kept, Backup(taken=f"closed tasks, closed {kept.get('closed_at')}", path=archive.archive_dir())
+    raise NotInBackupError(number, backup.taken if backup else None)
+
+
+def _entry_in(backup: Backup | None, number: int) -> dict[str, Any] | None:
+    """The entry with ``number`` in ``backup``, or None."""
+    entries = backup.entries if backup else []
+    return next((entry for entry in entries if entry.get("number") == number), None)
 
 
 def kind_name(entry: dict[str, Any]) -> str:

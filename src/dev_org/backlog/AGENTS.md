@@ -12,6 +12,7 @@ reads them without GitHub (epic #4283).
 - `__init__.py`: what the folder is for.
 - `lookup.py`: finds one issue or pull request in the newest backlog backup by its number.
 - `fill.py`: turns the open issues the loop read into whole stored tasks, filling the store from the tracker at each look, and closes the tasks whose issue has closed.
+- `archive.py`: keeps each closed issue and pull request once, as its own record, and notes which numbers the last complete board read saw open.
 - `export.py`: writes every stored task, with its dependencies and state, to one versioned JSON file, and imports that file into an empty store.
 
 ## Rules
@@ -22,4 +23,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py`
+`uv run python -m pytest tests/test_backlog_lookup.py tests/test_backlog_fill.py tests/test_backlog_close.py tests/test_backlog_close_criteria.py tests/test_backlog_export.py tests/test_backlog_archive.py`
