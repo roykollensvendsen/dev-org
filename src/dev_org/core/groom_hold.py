@@ -11,6 +11,9 @@ with a comment quoting the last error, and writes ``backlog.groom_held``. A
 held issue is passed over from then on, even before the board is read again,
 so the next idle pass takes the next issue in priority order. Writing the
 label and the comment is the caller's job (ADR-DEV-012).
+
+The caller may also hand in ``paused``: it names an issue another rule holds
+for a time, and the lane passes that one over for as long (issue #3955).
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from dev_org.core.backlog_groom import Emit, GroomNeed
+    from dev_org.core.board import BoardIssue
 
 #: How many failed proposals for one issue the lane tries before a person takes it.
 MAX_FAILURES = 2
@@ -41,6 +45,10 @@ def hold_comment(need: GroomNeed, error: str) -> str:
     )
 
 
+def _never_paused(_issue: BoardIssue) -> bool:
+    return False
+
+
 @dataclass
 class FailedProposals:
     """Count failed proposals per issue, and hold an issue at the second."""
@@ -50,10 +58,12 @@ class FailedProposals:
     held: set[str] = field(default_factory=set)
     #: The errors of each issue's failed proposals, the evidence of its hold (issue #3622).
     errors: dict[str, list[str]] = field(default_factory=dict)
+    #: Whether another rule holds the issue for a time, asked anew each round (issue #3955).
+    paused: Callable[[BoardIssue], bool] = _never_paused
 
     def is_held(self, need: GroomNeed) -> bool:
-        """Whether this issue was already handed to a person."""
-        return need.issue.external_id in self.held
+        """Whether this issue was already handed to a person, or is held for a time."""
+        return need.issue.external_id in self.held or self.paused(need.issue)
 
     def failed(self, need: GroomNeed, error: str, emit: Emit) -> None:
         """Count one failure; at the limit, hold the issue and journal it."""
