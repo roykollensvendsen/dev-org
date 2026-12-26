@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 DEVORG_LOGINS = frozenset({"dev-org-app[bot]", "app/dev-org-app", "dev-org-app"})
 
 #: The skip reason of an issue from outside that the owner has not accepted.
-INBOX_REASON = "waits in the inbox for the owner"
+INBOX_REASON = "waits for the owner in the inbox"
 
 
 def waits_in_inbox(author: str, labels: collections.abc.Iterable[str], *, owner: str) -> bool:
