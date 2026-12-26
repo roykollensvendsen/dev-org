@@ -12,8 +12,8 @@ a module owns a folder with its code, tests, rules and this file.
 
 ## What is here
 
-- `model.py`: where the view stands (level, cursor, filters), with no drawing.
-- `health.py`: when a machine or the hub counts as short of room or stalled.
+- `model.py`: where the view stands (level, cursor, filters), with no drawing; `health.py`: when a machine or the hub is short of room or stalled.
+- `now_flow.py`: the Now tab's rows of started issues and the flow Enter opens (issue #1824).
 - `app.py`: drawing each screen and answering each key, as pure functions.
 - `command.py`: the command itself, reading the documents and running the loop; `dev_org/commands/top.py` only hands it on.
 - `shots_views.py`: the text of each Quality view on the approved draft's numbers, for the likeness gate; `shots_demo.py`: the approved demo's views, beside them; `shots_stats.py`: each Stats chart.
@@ -28,7 +28,7 @@ a module owns a folder with its code, tests, rules and this file.
 - `dev_org.follow.module_work`: which issues work on each module, for Hotspots.
 - `dev_org.state.forms`, only for the folder dev-org keeps its state in.
 - `dev_org.settings`, only `load_limits`, for the loop's `running_at_once` lanes.
-- `dev_org.core.flow.hourly`, only its pure counting, as `flow --hourly` (issue #1239).
+- `dev_org.core.flow.hourly`, only its pure counting (issue #1239), and `dev_org.core.flow.issue_flow`, for Now (issue #1824).
 
 Nothing else may be imported here: `tests/test_architecture.py` refuses an
 import [module.toml](module.toml) does not name. Only `dev_org/commands/top.py`

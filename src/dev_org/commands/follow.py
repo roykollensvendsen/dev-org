@@ -92,8 +92,13 @@ def follow_document(tail: trace_tail.TraceTail, now: datetime) -> dict[str, obje
 
 def follow_reader(trace: Path | None = None) -> Callable[[datetime], dict[str, object]]:
     """A reader of the follow document that remembers how far it has read the loop's trace."""
-    tail = trace_tail.TraceTail(trace or forms.config_dir() / "follow.jsonl")
+    tail = trace_tail.TraceTail(trace or trace_path())
     return lambda now: follow_document(tail, now)
+
+
+def trace_path() -> Path:
+    """Where the loop writes its trace, for the view that hands it to the flow reader (issue #1824)."""
+    return forms.config_dir() / "follow.jsonl"
 
 
 def _issue_from_task(task_id: object) -> int | None:

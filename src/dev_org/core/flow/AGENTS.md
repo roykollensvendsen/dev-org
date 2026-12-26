@@ -1,11 +1,9 @@
 # The merge-rate measure and its diagnosis
 
 ## What it is for
-
 Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it. This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
 
 ## What is here
-
 - `__init__.py`: re-exports the names of `events.py`, and nothing else.
 - `rate.py`: merges per hour and the draft share, over two hours and a day; the fall watch; the status line.
 - `lanes.py`: lane use, the best-day baseline, skip reasons, the supply finding.
@@ -25,6 +23,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `lesson.py`: decides, from one idle spell's records, to file a lesson, comment, or do nothing.
 - `unexplained.py`: the rule that explains an idle spell, if any, and the spell's skip reasons.
 - `events.py`: the queue, lead time, check and conflict totals `dev-org flow` prints.
+- `issue_flow.py`: each started issue's way through queue, work, checks, merge and main, with its moves back and their reasons (issue #1824).
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load, lanes per hour, implied work in progress.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
