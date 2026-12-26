@@ -21,6 +21,8 @@ dependencies is refused with `BacklogCircleError`, which names its tasks.
 - `graph.py`: `BacklogGraph`, built from the store's narrow `BacklogStore`
   contract, never the whole `Store`, with the open tasks in order and what
   each waits for.
+- `lookup.py`: `task_for_issue`, the backlog task an issue number stands for,
+  so `show` can answer while GitHub cannot be read.
 - `module.toml`: the module's name and the modules its code may import.
 
 ## What it may use
