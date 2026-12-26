@@ -219,7 +219,7 @@ def deliver_on_chosen_engine(
         if engine is None
         else engine_lanes_wiring.lane_args(args, issue, engine, on_event)
     )
-    code = service._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
+    code = delivery_wiring._run_delivery(lane_args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
     outcome = holder[0] if holder else code
     engine_facts.record_engine_attempt(
         engine_facts.engine_attempts_ledger(),

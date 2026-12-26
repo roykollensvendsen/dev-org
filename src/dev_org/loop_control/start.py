@@ -18,7 +18,14 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, delivery_work_wiring, loop_events, settings, workspace_wiring
+from dev_org import (
+    board_wiring,
+    delivery_wiring,
+    delivery_work_wiring,
+    loop_events,
+    settings,
+    workspace_wiring,
+)
 from dev_org.core import loop_lock as _loop_lock
 from dev_org.core.limits import LimitsError
 from dev_org.core.live_sessions import live_engine_session_from_trace
@@ -179,7 +186,7 @@ def _start_once_default(
         def _capture(result: dict[str, object]) -> None:
             holder.append(result)
 
-        run = service._run_delivery  # noqa: SLF001 - the service's delivery run
+        run = delivery_wiring._run_delivery  # noqa: SLF001 - the delivery run
         code = run(args, external_id=f"GH-{issue.external_id}", _delivered=_capture)
         return holder[0] if holder else code
 
