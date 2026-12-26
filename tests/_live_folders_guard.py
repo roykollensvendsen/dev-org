@@ -22,6 +22,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import live_state_writes
 import pytest
 
 from dev_org.state import forms
@@ -137,12 +138,21 @@ def changes(before: dict[str, Stamp], after: dict[str, Stamp]) -> list[str]:
     return sorted(lines, key=lambda line: line.split(" ", 1)[1])
 
 
+def report_changes(test: str, before: dict[str, Stamp], after: dict[str, Stamp]) -> list[str]:
+    """What changed, each change also added to the session report (DEL-R38)."""
+    found = changes(before, after)
+    for line in found:
+        event, path = line.split(" ", 1)
+        live_state_writes.record_outside(event, path, test)
+    return found
+
+
 @pytest.fixture(autouse=True)
 def dev_orgs_own_folders_are_left_alone(request: pytest.FixtureRequest) -> Iterator[None]:
     """Fail the test that created, changed or removed a file in dev-org's real folders."""
     before = snapshot()
     yield
-    found = changes(before, snapshot())
+    found = report_changes(request.node.nodeid, before, snapshot())
     if found:
         pytest.fail(
             f"{request.node.nodeid} touched dev-org's real folders (DEL-R38, BOX-R7): "
