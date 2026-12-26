@@ -64,6 +64,8 @@ _CLEAN_MEMBERS = {
     "engine_choice": "service",
     # The one door the lane and place commands ask about engines (issue #3386).
     "engine_facts": "service",
+    # Sums from the trace what the OpenCode deliveries spent today (issue #2545).
+    "engine_spend": "service",
     # Picks the runtime and the providers behind the core's machines door (issue #3502).
     "machines_choice": "service",
     # Picks the SSH adapter the deploy command reaches another machine by (issue #3596).

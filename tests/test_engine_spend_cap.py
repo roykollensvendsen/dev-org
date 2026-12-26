@@ -13,7 +13,7 @@ import pytest
 from dev_org import settings
 from dev_org.commands import engine_lanes_wiring, places
 from dev_org.commands.engine_lanes_wiring import SpendGate
-from dev_org.follow import engine_spend
+from dev_org import engine_spend
 
 COMMANDS = pathlib.Path(__file__).resolve().parent.parent / "src" / "dev_org" / "commands"
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
