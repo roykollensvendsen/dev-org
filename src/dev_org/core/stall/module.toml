@@ -21,6 +21,7 @@ name = "dev_org.core.stall"
 uses = [
     "dev_org.core.branches",
     "dev_org.core.ci_hold",
+    "dev_org.core.flow.last_look",
     "dev_org.core.flow.lesson_returns",
     "dev_org.core.green_draft",
     "dev_org.core.labels",

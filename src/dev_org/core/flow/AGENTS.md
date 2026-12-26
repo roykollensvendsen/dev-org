@@ -1,7 +1,6 @@
 # The merge-rate measure and its diagnosis
 
 ## What it is for
-
 Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it. This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate.
 
 ## What is here
@@ -28,6 +27,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `hourly.py`: merges and attempt ends per hour or half hour, drawn as bars.
 - `pace.py`: issues started, merges, lead time, load, lanes per hour, implied work in progress.
 - `idle_relief.py`: lets a free lane rework a sent-back PR that only a split held.
+- `last_look.py`: the rule that acts at the last look inside a limit, shared with the idle watch (issues #4725 and #4726).
 - `relief.py`: words that release as one `release-rework` action naming the PR and issue.
 - `hold_failing_split.py`: holds an issue whose split keeps failing (issues #3638 and #3726).
 - `lift_held_split.py`: lifts that hold once the issue's body or labels change (issues #3688 and #3726).
@@ -49,7 +49,6 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 - `unrecorded.py`: finds pull requests that ended unrecorded, by the first merge pass that drops them.
 
 ## The order a falling rate passes through
-
 `FlowWatch` in `rate.py` writes one `flow.rate_dropped` after two low passes in a row; `commands/flow_lessons.py`, outside this folder, hands it to `FlowResponse` in `response.py`. That runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation; once the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
 
 ## What it may use
