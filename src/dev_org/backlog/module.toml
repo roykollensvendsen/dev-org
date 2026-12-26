@@ -2,7 +2,8 @@
 # records of its issues and pull requests, read without GitHub. It finds
 # one entry in the newest backlog backup by its number (issue #4372) and
 # fills the store with whole tasks from the issues the loop read (issue #4439),
-# and closes a stored task whose issue has closed (issue #4615).
+# closes a stored task whose issue has closed (issue #4615), and edits one
+# task on the board and in the store (issue #4667).
 # tests/test_architecture.py refuses an import from this folder's code into any
 # dev_org module not listed under uses.
 
@@ -18,6 +19,7 @@ tests = [
     "tests/test_backlog_fill.py",
     "tests/test_backlog_close.py",
     "tests/test_backlog_close_criteria.py",
+    "tests/test_backlog_edit.py",
 ]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.
