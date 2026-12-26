@@ -21,8 +21,9 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, cli_view
+from dev_org import cli_errors
 from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.text_fit import colour_allowed, duration
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -156,7 +157,7 @@ class Spinner:
         self._done = False
         self._threaded = threaded
         self._environment = environ if environ is not None else os.environ
-        self._colour = cli_view.colour_allowed(stream=self._stream, environ=self._environment)
+        self._colour = colour_allowed(stream=self._stream, environ=self._environment)
         # The indicator is only for a person at a terminal; a piped stream gets
         # nothing, so ``dev-org … | cat`` stays byte-identical to no spinner.
         # Colour (and with it the escape codes) additionally respect ``NO_COLOR``,
@@ -249,7 +250,7 @@ class Spinner:
     def _finish(self, message: str) -> None:
         """Print the journaled duration of one finished wait (idempotent by done)."""
         elapsed = self._clock() - self._started
-        when = cli_view.duration(elapsed)
+        when = duration(elapsed)
         # RULE: a finished wait journals its elapsed time
         self._write(f"… {message} done in {when}")
 

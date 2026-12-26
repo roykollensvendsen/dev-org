@@ -26,6 +26,33 @@ STANDARD_WIDTH = 80
 #: The narrow form: the same view, drawn for a phone.
 NARROW_WIDTH = 40
 
+MINUTE = 60
+HOUR = 60 * MINUTE
+
+
+def colour_allowed(*, stream: TextIO | None = None, environ: Mapping[str, str] | None = None) -> bool:
+    """Colour only on a terminal, and never when ``NO_COLOR`` is set (CLI-R15)."""
+    env = os.environ if environ is None else environ
+    if "NO_COLOR" in env:
+        return False
+    target = sys.stdout if stream is None else stream
+    try:
+        return bool(target.isatty())
+    except AttributeError:
+        return False
+
+
+def duration(seconds: float) -> str:
+    """A duration with its two largest units: ``38s``, ``9m 58s``, ``1h 05m``."""
+    whole = max(int(seconds), 0)
+    hours, rest = divmod(whole, HOUR)
+    minutes, secs = divmod(rest, MINUTE)
+    if hours:
+        return f"{hours}h {minutes:02d}m"
+    if minutes:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
 
 def view_width(
     *,
