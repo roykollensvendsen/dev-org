@@ -105,3 +105,43 @@ def test_the_reader_reads_only_new_whole_lines(tmp_path: Path) -> None:
     trace.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert reader.read(now)[0].visits()["queue"] == 10
     assert FlowReader(tmp_path / "none.jsonl").read(now) == []
+
+
+def _pass(minute: int, *open_prs: int) -> dict[str, object]:
+    """One merge pass, which names every open pull request."""
+    named = "; ".join(f"passed over #{pr}" for pr in open_prs)
+    return {"event_type": "loop.merge", "occurred_at": _at(minute), "payload": {"pass": named}}
+
+
+def _delivered(n: int, pr: int) -> list[dict[str, object]]:
+    return [_picked(n, 0), _pr("pr.opened", str(pr), 20), _ended(n, 20, "opened a pull request", str(pr))]
+
+
+def _read(tmp_path: Path, records: list[dict[str, object]]) -> FlowReader:
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    reader = FlowReader(trace)
+    reader.read(START + timedelta(hours=1))
+    return reader
+
+
+def test_a_merge_the_trace_never_recorded_still_reaches_main(tmp_path: Path) -> None:
+    """PR #4521 (issue #3798) merged with no record of it, and stood in the merge queue for ever."""
+    records = [*_delivered(3798, 4521), _pr("merge.armed", "4521", 25), _pass(26, 4521, 9)]
+    assert _read(tmp_path, records).book.flows[3798].step == "merge"
+    assert _read(tmp_path, [*records, _pass(30, 9)]).book.flows[3798].step == "main"
+
+
+def test_a_pull_request_closed_unmerged_sends_its_issue_back_with_the_reason(tmp_path: Path) -> None:
+    records = [*_delivered(7, 70), _pr("ci.red_partial_released", "70", 30)]
+    flow = _read(tmp_path, records).book.flows[7]
+    assert flow.step == "queue"
+    assert flow.backs() == [("checks", "queue", "checks failed", 1)]
+    # A lane that took the issue up again keeps it, whatever happens to the old pull request.
+    again = [*records[:-1], _picked(7, 25), records[-1]]
+    assert _read(tmp_path, again).book.flows[7].step == "work"
+
+
+def test_an_issue_another_pull_request_delivered_is_in_main(tmp_path: Path) -> None:
+    records = [*_delivered(8, 80), _pr("merge.superseded_closed", "80", 30)]
+    assert _read(tmp_path, records).book.flows[8].step == "main"
