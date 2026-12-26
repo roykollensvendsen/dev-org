@@ -9,14 +9,14 @@ never one already answered.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
 from dev_org.state import forms, project_start
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 OUTLINE = [
     ("understand", "What was the last time this really happened?"),
@@ -60,6 +60,23 @@ def test_a_resumed_start_asks_only_the_next_question():
     assert next_q.text == OUTLINE[1][1]
     assert next_q.answer is None
     assert next_q.text not in [q.text for q in project_start.answers("shed")]
+
+
+SKILL = Path(__file__).resolve().parents[1] / "skills" / "dev-org-start-project" / "SKILL.md"
+SKILL_COMMAND = re.compile(r"uv run python -c '([^']*)'")
+
+
+@pytest.mark.usefixtures("state")
+def test_the_skill_commands_save_and_resume_a_start():
+    """The start skill's own commands reach this module: begin, answer, and resume."""
+    commands = SKILL_COMMAND.findall(SKILL.read_text(encoding="utf-8"))
+    assert len(commands) == 3
+    for command in commands:
+        subprocess.run([sys.executable, "-c", command], check=True, capture_output=True)
+
+    kept = project_start.answers("shed")
+    assert [(q.step, q.answer) for q in kept] == [("understand", "A tiller went missing")]
+    assert project_start.next_question("shed") is None
 
 
 @pytest.mark.usefixtures("state")
