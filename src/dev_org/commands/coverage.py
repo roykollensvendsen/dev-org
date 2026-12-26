@@ -6,9 +6,11 @@ in a project's specification belongs to an epic. ``dev-org coverage --spec
 files, and lists each requirement id with the epics that name it, the ones no
 epic names placed last with their count. ``--json`` prints the same facts as
 one ``dev-org.requirement-coverage.v1`` object. It exits 1 when any
-requirement is uncovered and 0 when every one belongs to an epic. It reads the
-given files only, so it is safe to run while the loop works and easy to run on
-a new project before its board is set up.
+requirement is uncovered and 0 when every one belongs to an epic. With
+``--epic`` it reads the given files only, which suits a new project before its
+board is set up. Without ``--epic`` it reads the open ``type:epic`` issues of
+the ``--repo`` board through the board contract (issue #4851), and exits 3
+when that board cannot be read.
 """
 
 from __future__ import annotations
@@ -18,11 +20,13 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.core import requirement_coverage
+from dev_org import board_wiring, cli_shell, hub_repo
+from dev_org.core import requirement_coverage, requirement_epics
 
 if TYPE_CHECKING:
     import argparse
+
+    from dev_org.core.adapter_contracts.board import BoardAdapter
 
 
 def coverage(args: argparse.Namespace) -> int:
@@ -35,7 +39,8 @@ def coverage(args: argparse.Namespace) -> int:
             next_step="dev-org coverage --spec spec --epic epic.md",
         )
     spec_text = _spec_text(spec)
-    epics = [(path, _read(path)) for path in (getattr(args, "epics", None) or [])]
+    paths = getattr(args, "epics", None) or []
+    epics = [(path, _read(path)) for path in paths] if paths else _board_epics(args)
     result = requirement_coverage.cover(spec_text, epics)
     if getattr(args, "json", False):
         sys.stdout.write(
@@ -47,6 +52,28 @@ def coverage(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     uncovered = requirement_coverage.uncovered_count(result)
     return int(cli_shell.Exit.FAILED) if uncovered else int(cli_shell.Exit.OK)
+
+
+def _board_epics(args: argparse.Namespace) -> list[tuple[str, str]]:
+    """The open epics of the project's board, or an exit-3 error when it cannot be read."""
+    repo = str(getattr(args, "repo", None) or hub_repo.hub_repository())
+    try:
+        return requirement_epics.named_epics(_board(repo))
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        raise cli_shell.unreachable(
+            f"the board {repo} cannot be read",
+            why=str(error)[:200],
+            next_step="dev-org doctor, or give the epics as files with --epic",
+        ) from None
+
+
+def _board(repo: str) -> BoardAdapter:
+    """The board of ``repo`` the board wiring chose, or an error when none is set up here."""
+    board = board_wiring.show_board(repo)
+    if board is None:
+        msg = "the GitHub App id or key is missing"
+        raise RuntimeError(msg)
+    return board
 
 
 def _spec_text(spec: str) -> str:
