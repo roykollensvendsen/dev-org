@@ -13,6 +13,7 @@ import argparse
 import difflib
 import re
 import sys
+import textwrap
 import types
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -346,6 +347,20 @@ class _Parser(argparse.ArgumentParser):
 _INVALID_COMMAND = re.compile(r"^argument <command>: invalid choice: '([^']+)'")
 
 
+class _HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """A help formatter that keeps one schema name on one line (issue #4648).
+
+    argparse's own formatter breaks a long hyphenated option help, such as a
+    ``dev-org.<name>.v1`` schema name, across lines at a hyphen. The
+    documented-help contract says an option's help must appear whole in
+    ``--help``, so keep the hyphens unbroken and let the token overflow the
+    column instead of splitting it.
+    """
+
+    def _split_lines(self, text: str, width: int) -> list[str]:
+        return textwrap.wrap(text, width, break_on_hyphens=False)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The dev-org argument parser: one subparser per command (t-GH-202).
 
@@ -359,7 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="dev-org",
         description=_help.plain_words(__doc__ or ""),
         epilog=_workflow_epilog(),
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        formatter_class=_HelpFormatter,
     )
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     subparsers = parser.add_subparsers(dest="command", title="commands", metavar="<command>")
@@ -370,7 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
             help=help_text,
             description=_help.plain_words(_HANDLER[name].__doc__ or help_text),
             epilog=fixed,
-            formatter_class=argparse.RawDescriptionHelpFormatter,
+            formatter_class=_HelpFormatter,
         )
         _positionals(subparser, name)
         for option in COMMAND_OPTIONS[name]:
