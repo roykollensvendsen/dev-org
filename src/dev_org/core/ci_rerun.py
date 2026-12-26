@@ -14,13 +14,17 @@ is reported as before. A new push starts at attempt 1 again.
 The core only knows the contract: a gateway that offers
 ``failed_check_jobs(pr=...)`` and ``rerun_failed_jobs(run_id=...)``. A gateway
 without them keeps the old behaviour.
+
+A required check that was cancelled is rerun once for each head commit too
+(issue #4597), through ``cancelled_check_jobs(pr=...)`` and
+``rerun_whole_run(run_id=...)``. The merge state remembers that rerun.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 
@@ -134,6 +138,71 @@ def _record_rerun(
         "the job (image pull or runner), not in a test"
     )
     record("merge.ci_rerun", {"pr": pr, "head_sha": head, "checks": checks, "runs": run_ids}, message)
+
+
+#: What became of a PR whose required checks are red: ``rerun`` when its cancelled
+#: checks run again, ``twice`` when the rerun was cancelled too, ``failed`` otherwise.
+CancelledOutcome = Literal["rerun", "twice", "failed"]
+
+
+def rerun_cancelled_checks(
+    gateway: object,
+    *,
+    pr: str,
+    failed: Sequence[str],
+    asked: MutableMapping[str, str],
+    record: Callable[[str, dict[str, object], str], None],
+) -> CancelledOutcome:
+    """Rerun a PR's required checks once per head when all that is wrong is that they were cancelled.
+
+    ``failed`` names every red required check, cancelled ones included; one
+    that is not among the gateway's cancelled jobs really failed (issue #4597).
+    ``asked`` remembers, for each PR, the head and the run attempts already
+    rerun. Attempts it knows are waited for, since GitHub may still show them;
+    any other cancelled attempt on that head is the rerun, cancelled again.
+    """
+    rerun = getattr(gateway, "rerun_whole_run", None)
+    jobs = _only_cancelled(gateway, pr, failed)
+    if not jobs or not callable(rerun):
+        return "failed"
+    head = str(jobs[0].get("head_sha") or "")
+    asked_head, _, attempts = asked.get(pr, "").partition(":")
+    if asked_head == head:
+        return "rerun" if _attempts(jobs).issubset(attempts.split(",")) else "twice"
+    accepted = _accepted_runs(rerun, pr, jobs)
+    if not accepted:
+        return "failed"
+    again = [job for job in jobs if str(job.get("run_id")) in accepted]
+    asked[pr] = f"{head}:{','.join(sorted(_attempts(again)))}"
+    checks = sorted(str(job.get("name")) for job in again)
+    payload = {"pr": pr, "head_sha": head, "checks": checks, "runs": accepted, "cancelled": True}
+    record("merge.ci_rerun", payload, f"reran PR #{pr} once: {', '.join(checks)} was cancelled, not failed")
+    return "rerun"
+
+
+def _only_cancelled(gateway: object, pr: str, failed: Sequence[str]) -> list[Mapping[str, object]]:
+    """The PR's cancelled required jobs, or none when a check in ``failed`` is not among them."""
+    read = getattr(gateway, "cancelled_check_jobs", None)
+    jobs = _read_failed_jobs(read, pr) if callable(read) else []
+    return jobs if {str(job.get("name")) for job in jobs}.issuperset(failed) else []
+
+
+def _attempts(jobs: Sequence[Mapping[str, object]]) -> set[str]:
+    """The run attempts the jobs belong to, each as ``<run>/<attempt>``."""
+    return {f"{job.get('run_id')}/{job.get('run_attempt')}" for job in jobs}
+
+
+def _accepted_runs(rerun: Callable[..., object], pr: str, jobs: Sequence[Mapping[str, object]]) -> list[str]:
+    """Ask for each job's run again; the runs GitHub took, since it refuses one still going."""
+    accepted: list[str] = []
+    for run_id in sorted({str(job.get("run_id")) for job in jobs if job.get("run_id")}):
+        try:
+            rerun(run_id=run_id)
+        except (RuntimeError, OSError) as error:
+            _LOG.warning("cancelled run %s of PR #%s was not rerun: %s", run_id, pr, error)
+        else:
+            accepted.append(run_id)
+    return accepted
 
 
 #: How long a required check may stay unfinished before it counts as hung.

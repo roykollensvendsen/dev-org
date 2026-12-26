@@ -10,10 +10,11 @@ from __future__ import annotations
 import inspect
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
 
-from dev_org.core.ci_rerun import rerun_setup_failure
+from dev_org.core.ci_rerun import rerun_cancelled_checks, rerun_setup_failure
 from dev_org.core.dead_draft import drop_dead_drafts
 from dev_org.core.merge.arm_every import ArmEvery, no_candidate_reason
 from dev_org.core.merge.auto_merged import record_auto_merged
@@ -336,8 +337,23 @@ class MergeService(Gates, ConflictPass, ArmEvery, PartialRelease):
             raw = MergeStatus(state=str(raw.get("state") or "unknown").lower(), failed_checks=failed)
         if not isinstance(raw, MergeStatus):
             return None
-        rerun = raw.failed_checks and rerun_setup_failure(self.gateway, pr=pr.number, record=self._record)
-        return MergeStatus(state=raw.state) if rerun else raw  # a setup failure is rerun once (issue #1076)
+        return self._after_rerun(pr, raw) if raw.failed_checks else raw
+
+    def _after_rerun(self, pr: PullRequest, red: MergeStatus) -> MergeStatus:
+        """A red PR's status once its checks had their one rerun, if the change is not to blame.
+
+        A cancelled check (issue #4597) and a failure in setting up a job
+        (issue #1076) are rerun; the PR then waits for its checks again.
+        """
+        asked = self.state.cancelled_reruns
+        outcome = rerun_cancelled_checks(
+            self.gateway, pr=pr.number, failed=red.failed_checks, asked=asked, record=self._record
+        )
+        if outcome == "twice":
+            return replace(red, cancelled_twice=True)
+        if outcome == "rerun" or rerun_setup_failure(self.gateway, pr=pr.number, record=self._record):
+            return MergeStatus(state=red.state)
+        return red
 
     def _tend_armed(self, pr: PullRequest) -> MergeDecision | None:
         """Keep an armed PR moving; None when it was disarmed as stuck.
