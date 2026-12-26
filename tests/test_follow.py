@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli, loop_events
+from dev_org import cli, loop_events, service
 from dev_org.agents import quality_python
 from dev_org.core import log as log_core
 from dev_org.core.log import LOG_DIR_ENV
@@ -357,6 +357,45 @@ def test_the_system_whole_store_count_stays_at_zero() -> None:
     listed = quality_history.whole_store(facts)
     assert listed is not None
     assert listed == []
+
+
+class _LookbackOnly(_OnlyEvents):
+    """The two event reads a backward look calls, and nothing else."""
+
+    def events_for_task(self, task_id: str) -> list[Event]:
+        """Every event of one delivery, in order."""
+        return [event for event in self.events if event.task_id == task_id]
+
+
+class _AlsoOtherRecords(_LookbackOnly):
+    """The same events behind a store that also offers another kind of record, as the hub's does."""
+
+    def get_task(self, task_id: str) -> None:
+        """No issue is kept; follow must never ask for one."""
+        raise AssertionError(task_id)
+
+
+def _lookback_lines(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], store: object
+) -> str:
+    """What the service's backward look prints for one delivery and for the whole log on ``store``."""
+    monkeypatch.setattr(service, "_durable_store", lambda **_: store)
+    look = vars(service)["_follow_lookback"]
+    assert look(task="t-GH-2", since=None, until=None) == 0
+    assert look(task=None, since=None, until=None) == 0
+    return capsys.readouterr().out
+
+
+def test_follow_prints_the_same_on_narrow_contracts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The service hands follow only the event reads, and it prints the same lines (issue #4813)."""
+    events = _event_log(3).events
+    narrow = _lookback_lines(monkeypatch, capsys, _LookbackOnly(events))
+    wide = _lookback_lines(monkeypatch, capsys, _AlsoOtherRecords(events))
+    assert narrow == wide
+    assert "t-GH-2" in narrow
+    assert "t-GH-3" in narrow
 
 
 def test_the_follow_tests_need_no_whole_store_double() -> None:
