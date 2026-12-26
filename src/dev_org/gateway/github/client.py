@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -32,6 +33,9 @@ if TYPE_CHECKING:
 #: GitHub's REST API returns dynamically shaped JSON; internally we treat it
 #: as Any and shape it into the contract's dict[str, object] at the edge.
 JSON = dict[str, Any]
+
+#: The most rows GitHub gives in one page of a list.
+PAGE_ROWS = 100
 
 #: How many rebase steps a conflict repair walks before it gives up.
 _REBASE_STEP_LIMIT = 500
@@ -297,6 +301,22 @@ class GitHubClient:
             msg = f"expected a JSON list from {path}, got {type(result).__name__}"
             raise TypeError(msg)
         return result
+
+    def _api_pages(self, path: str) -> list[JSON]:
+        """Every row of a GitHub list, read page by page.
+
+        GitHub answers 30 rows unless asked for more, and never over 100. A
+        reader that stops at the first page takes the rest for missing: on 25
+        December the open lesson #4171 was filed again as #4382 (issue #4481).
+        """
+        joiner = "&" if "?" in path else "?"
+        rows: list[JSON] = []
+        for page in count(1):
+            answer = self._api_list("GET", f"{path}{joiner}per_page={PAGE_ROWS}&page={page}")
+            rows += answer
+            if len(answer) < PAGE_ROWS:
+                break
+        return rows
 
     def _call_raw(self, req: urllib.request.Request) -> Any:
         """Perform the HTTP call and return the decoded JSON of any shape."""
