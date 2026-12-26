@@ -152,8 +152,9 @@ def test_places_shows_the_lanes_asked_for_those_running_and_their_machines(
     _ask_lanes()
     starts: list[dict[str, object]] = []
     vars(rig)["started"] = starts
-    monkeypatch.setattr(work.service, "record_session_start", lambda start, **_: starts.append(start))
-    monkeypatch.setattr(work.service, "apply_tmux_view", lambda **_: None)
+    seam = "dev_org.delivery_wiring.record_session_start"
+    monkeypatch.setattr(seam, lambda start, **_: starts.append(start))
+    monkeypatch.setattr("dev_org.delivery_wiring.apply_tmux_view", lambda **_: None)
     seen: list[list[str]] = []
     real = test_trajrl_place.trajrl_place.PaidSandbox.end
 
