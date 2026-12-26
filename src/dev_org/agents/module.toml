@@ -17,6 +17,7 @@ uses = [
     "dev_org.core.refill_spec",
     "dev_org.core.released_split",
     "dev_org.core.slice_parser",
+    "dev_org.core.spec_coverage",
     "dev_org.providers.contracts",
     "dev_org.providers.sandbox_io",
     "dev_org.providers.trajrl",
