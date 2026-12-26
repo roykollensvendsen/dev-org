@@ -270,6 +270,13 @@ def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
     return PostgresOperationJournal(store=store)
 
 
+# The run reads these wiring helpers off the seams, so it never imports the
+# wiring that imports it back (issue #4897).
+delivery_clone_remote = _delivery_wiring.delivery_clone_remote
+refuse_delivery = _delivery_wiring.refuse_delivery
+last_check_time = _delivery_wiring.last_check_time
+refused_exit = _delivery_wiring.refused_exit
+
 # The engine run of a delivery is defined in the attempts module (issue #2209);
 # the service hands itself in as the seams that run reads at call time, and
 # the run keeps its attempt's own temporary folder. A delivery outside the
