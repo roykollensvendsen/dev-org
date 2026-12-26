@@ -30,9 +30,12 @@ def _main(*argv: str) -> int:
     return scenario_cmd.scenario(build_parser().parse_args(list(argv)))
 
 
-def _case(key: str, outcome: str, *times: float | None) -> dict[str, object]:
+def _case(key: str, outcome: str, *times: float | None, expected: str | None = None) -> dict[str, object]:
     steps = ("pick_to_pr", "pr_to_green", "green_to_merge")
-    return {"key": key, "outcome": outcome, **dict(zip(steps, times, strict=True))}
+    case: dict[str, object] = {"key": key, "outcome": outcome, **dict(zip(steps, times, strict=True))}
+    if expected is not None:
+        case["expected"] = expected
+    return case
 
 
 def _keep(started: str, *cases: dict[str, object], scenario: str = "synthetic") -> None:
@@ -90,8 +93,13 @@ def test_compare_prints_one_json_object(capsys: pytest.CaptureFixture[str]) -> N
                 "old_outcome": "merged",
                 "new_outcome": "timed-out",
                 "seconds": {"pick_to_pr": -1.5, "pr_to_green": 15.0, "green_to_merge": None},
+                "expected": "?",
+                "reached_earlier": False,
+                "reached_newest": False,
+                "worse": False,
             }
         ],
+        "worse": [],
         "added": ["fresh"],
         "removed": ["gone"],
     }
@@ -124,9 +132,13 @@ def test_compare_prints_the_same_as_json(capsys: pytest.CaptureFixture[str]) -> 
             "old_outcome": "merged",
             "new_outcome": "timed-out",
             "seconds": {"pick_to_pr": -1.5, "pr_to_green": 15.0, "green_to_merge": None},
+            "expected": "?",
+            "reached_earlier": False,
+            "reached_newest": False,
+            "worse": False,
         }
     ]
-    assert (printed["added"], printed["removed"]) == (["fresh"], ["gone"])
+    assert (printed["added"], printed["removed"], printed["worse"]) == (["fresh"], ["gone"], [])
 
 
 def test_compare_without_an_earlier_run_says_so_and_starts_nothing(
@@ -148,3 +160,51 @@ def test_compare_without_an_earlier_run_says_so_and_starts_nothing(
     assert _main(*asked) == 0
     reason = "there is no earlier run of scenario synthetic to compare with"
     assert capsys.readouterr().out == f"dev-org scenario: {reason}\n"
+
+
+def test_compare_exits_1_and_names_a_case_that_got_worse(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _keep("1", _case("easy", "merged", 12.0, 40.0, 5.0, expected="merged"))
+    _keep("2", _case("easy", "timed-out", 10.5, 55.0, None, expected="merged"))
+    assert _main(*COMPARE) == 1
+    assert "  easy: merged -> timed-out;" in capsys.readouterr().out
+    assert _main(*COMPARE, "--json") == 1
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["worse"] == ["easy"]
+    assert printed["changes"][0]["worse"] is True
+
+
+def test_compare_exits_0_and_names_no_case_when_none_got_worse(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _keep("1", _case("easy", "merged", 12.0, 40.0, 5.0, expected="merged"))
+    _keep("2", _case("easy", "merged", 10.5, 55.0, 5.0, expected="merged"))
+    assert _main(*COMPARE) == 0
+    assert "WORSE" not in capsys.readouterr().out
+    assert _main(*COMPARE, "--json") == 0
+    assert json.loads(capsys.readouterr().out)["worse"] == []
+
+
+def test_compare_exits_0_for_a_repair_and_does_not_name_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _keep("1", _case("easy", "timed-out", 10.5, None, None, expected="merged"))
+    _keep("2", _case("easy", "merged", 12.0, 40.0, 5.0, expected="merged"))
+    assert _main(*COMPARE) == 0
+    assert "WORSE" not in capsys.readouterr().out
+    assert _main(*COMPARE, "--json") == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed["worse"], printed["changes"][0]["worse"]) == ([], False)
+
+
+def test_compare_exits_0_when_the_kept_runs_hold_no_expected_outcome(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A run kept before this change has no expected field, so its cases are not judged."""
+    _keep("1", _case("easy", "merged", 12.0, 40.0, 5.0))
+    _keep("2", _case("easy", "timed-out", 10.5, 55.0, None))
+    assert _main(*COMPARE) == 0
+    assert "WORSE" not in capsys.readouterr().out
+    assert _main(*COMPARE, "--json") == 0
+    assert json.loads(capsys.readouterr().out)["worse"] == []

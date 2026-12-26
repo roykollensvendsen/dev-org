@@ -168,6 +168,7 @@ def test_run_history_and_comparison_read_the_same_through_the_door(
     kept = json.loads(out)
     first, second = (record["started"] for record in kept)
     steps = {"outcome": "merged", "pick_to_pr": 10, "green_to_merge": 10}
+    expected = {"easy": "merged", "too-big": "split"}
     assert (code, kept) == (
         0,
         [
@@ -175,7 +176,10 @@ def test_run_history_and_comparison_read_the_same_through_the_door(
                 "scenario": "two",
                 "commit": "abc1234",
                 "started": started,
-                "cases": [{"key": key, "pr_to_green": green, **steps} for key in ("easy", "too-big")],
+                "cases": [
+                    {"key": key, "expected": expected[key], "pr_to_green": green, **steps}
+                    for key in ("easy", "too-big")
+                ],
             }
             for started, green in ((first, 20), (second, 35))
         ],
@@ -196,13 +200,20 @@ def test_run_history_and_comparison_read_the_same_through_the_door(
     code, out = _printed(capsys, "--compare", "--json")
     seconds = {"pick_to_pr": 0, "pr_to_green": 15, "green_to_merge": 0}
     outcomes = {"old_outcome": "merged", "new_outcome": "merged"}
+    judged = {
+        "easy": {"expected": "merged", "reached_earlier": True, "reached_newest": True, "worse": False},
+        "too-big": {"expected": "split", "reached_earlier": False, "reached_newest": False, "worse": False},
+    }
     assert (code, json.loads(out)) == (
         0,
         {
             "missing": "",
             "earlier": {"scenario": "two", "commit": "abc1234", "started": first},
             "newest": {"scenario": "two", "commit": "abc1234", "started": second},
-            "changes": [{"key": key, **outcomes, "seconds": seconds} for key in ("easy", "too-big")],
+            "changes": [
+                {"key": key, **outcomes, "seconds": seconds, **judged[key]} for key in ("easy", "too-big")
+            ],
+            "worse": [],
             "added": [],
             "removed": [],
         },

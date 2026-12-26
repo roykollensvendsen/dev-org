@@ -81,8 +81,9 @@ def show_history(args: argparse.Namespace) -> int:
     for warning in kept.warnings:
         sys.stderr.write(f"{_PREFIX} warning: {warning}\n")
     if getattr(args, "compare", False):
-        _print_comparison(args, compare_newest(kept.runs))
-        return 0
+        compared = compare_newest(kept.runs)
+        _print_comparison(args, compared)
+        return 1 if any(change.worse for change in compared.changes) else 0
     if getattr(args, "json", False):
         sys.stdout.write(json.dumps(kept.runs) + "\n")
     elif not kept.runs:
