@@ -13,7 +13,7 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.released_split import named_tests, saved_tag
-from dev_org.core.stopped_groom import TOO_BIG, StoppedChoice, StoppedIssue
+from dev_org.core.stopped_groom import TOO_BIG, SetAside, StoppedChoice, StoppedIssue, set_aside_of
 from dev_org.git_run import run_git
 
 if TYPE_CHECKING:
@@ -30,6 +30,7 @@ UNKNOWN = "attempts-failed"
 _KIND = re.compile(r"`([a-z]+(?:-[a-z]+)+)`")
 _BRANCH = re.compile(r"Its branch `([^`]+)` is pushed")
 _NOTE_OPENING = "**Needs you"
+_LESSON = re.compile(r"lesson issue #(\d+)")
 
 
 class StoppedBoard(Protocol):
@@ -79,6 +80,12 @@ def kept_work(comments: Sequence[str]) -> str:
     return branches[-1] if branches else ""
 
 
+def waits_for(comments: Sequence[str]) -> str:
+    """The newest lesson issue a comment says the stop waits for, or ""."""
+    found = [match.group(1) for comment in comments for match in _LESSON.finditer(comment)]
+    return found[-1] if found else ""
+
+
 class BoardStopped:
     """Read a stopped issue's facts and write the groomer's choice, in the checkout ``root``."""
 
@@ -110,7 +117,22 @@ class BoardStopped:
             last_report=last_report(comments),
             kept_work=kept_work(comments),
             evidence_on_main=self.evidence(issue),
+            waits_for=waits_for(comments),
+            set_aside=self.set_aside(comments),
         )
+
+    def is_closed(self, number: str) -> bool:
+        """Whether issue ``number`` is closed; False when the board cannot say."""
+        read = getattr(self.board(), "read_issue", None)
+        return read is not None and read(number).get("state") == "closed"
+
+    def set_aside(self, comments: Sequence[str]) -> SetAside | None:
+        """The set-aside the comments leave the issue under, with whether its awaited issue closed."""
+        found = set_aside_of(comments)
+        if found is None:
+            return None
+        base, waits = found
+        return SetAside(base=base, waits_for=waits, waits_for_closed=bool(waits) and self.is_closed(waits))
 
     def write_stopped(self, issue: BoardIssue, choice: StoppedChoice) -> None:
         """Carry the choice out: comment, body, labels, and the close when it is done."""
@@ -127,4 +149,13 @@ class BoardStopped:
             board.update_issue(number, {"state": "closed"})
 
 
-__all__ = ["KINDS", "UNKNOWN", "BoardStopped", "StoppedBoard", "diagnosis", "kept_work", "last_report"]
+__all__ = [
+    "KINDS",
+    "UNKNOWN",
+    "BoardStopped",
+    "StoppedBoard",
+    "diagnosis",
+    "kept_work",
+    "last_report",
+    "waits_for",
+]
