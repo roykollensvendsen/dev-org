@@ -12,6 +12,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 - `__init__.py`: names the parts and the folder's job; callers import what they need from its own file.
 - `profile.py`: the layers, ranks, limits and grade cuts a measurement reads.
 - `measure.py`: reads source facts and turns them into a quality document.
+- `ci_coverage.py`: fills a measured document's coverage from the per-module figures CI kept, or says why it stays empty.
 - `functions.py`: the most complex, the longest and the widest functions, for the Complexity view.
 - `history.py`: the small per-module history, thinned to the last commit of each old day.
 - `project_store.py`: where another project's documents and history are kept, apart from dev-org's.
@@ -36,8 +37,7 @@ of those grades, and turns the worst finding into a cleanup issue. Its numbers d
 
 1. An adapter of `agents` reads each file and gives language facts.
 2. `measure.py` tallies functions, sizes, imports and coverage into one document of modules, layers and the system.
-3. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, unmeasured ones left out.
-4. `history.py` keeps a small record of each commit, `keep_document` the newest documents; `groom.py` files a cleanup issue for the worst graded measure.
+3. Each measure is graded A to E against `profile.py`'s cuts; the overall grade is their mean, unmeasured ones left out. `history.py` keeps a small record of each commit, `keep_document` the newest documents; `groom.py` files a cleanup issue for the worst graded measure.
 
 ## Steps for adding a measure
 
