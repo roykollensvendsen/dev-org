@@ -104,7 +104,7 @@ def hold_comment(run: FailingSplit) -> str:
     quoted = "\n".join(f"> {line}" for line in run.error.splitlines() or [""])
     return (
         f"The split proposal for this issue failed {run.failures} times in a row while other "
-        "issues waited for the idle lane, so the flow watch holds it and the lane moves on. "
+        f"issues waited for the idle lane (`{RULE}`), so the flow watch holds it and the lane moves on. "
         f"The last error was:\n\n{quoted}\n\n"
         f"Remove `{HOLD_LABEL}` to let the idle lane try again."
     )

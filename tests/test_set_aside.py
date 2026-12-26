@@ -27,7 +27,7 @@ from dev_org.core.stopped_groom import (
     choose,
     regroom_stopped,
 )
-from dev_org.loop_wiring.stopped_step import BoardStopped
+from dev_org.loop_wiring.stopped_step import BoardStopped, diagnosis
 
 if TYPE_CHECKING:
     import pytest
@@ -65,6 +65,22 @@ def test_every_give_up_path_adds_stopped_and_never_needs_human() -> None:
         assert "NEEDS_HUMAN_LABEL" not in source, module.__name__
         assert "HUMAN_LABEL" not in source, module.__name__
         assert '"needs:human"' not in source, module.__name__
+
+
+def test_each_hold_names_the_cause_the_set_aside_records() -> None:
+    """Acceptance 2: the groomer reads a real cause from each hold's comment, not a vague one."""
+    issue = BoardIssue(external_id="863", title="t", labels=frozenset({"ready"}))
+    attempt = same_test_hold.Attempt("12", "abc", frozenset({"test_one"}))
+    split = hold_failing_split.FailingSplit("863", 3, "no parts")
+    comments = {
+        "split-keeps-failing": groom_hold.hold_comment(GroomNeed(issue=issue, kind="split"), "no parts"),
+        "groom-keeps-failing": groom_hold.hold_comment(GroomNeed(issue=issue, kind="groom"), "no parts"),
+        "same-test-fails": same_test_hold.hold_comment(
+            same_test_hold.SameTest("863", "test_one", (attempt,))
+        ),
+    }
+    assert {cause: diagnosis([comment]) for cause, comment in comments.items()} == {c: c for c in comments}
+    assert diagnosis([hold_failing_split.hold_comment(split)]) == "split-keeps-failing"
 
 
 BODY = "## Why\n\nA coupling.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n"
