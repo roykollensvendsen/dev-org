@@ -5,7 +5,8 @@ in a project's specification belongs to an epic. Today nothing reads the
 specification next to the board, so a requirement can be left out of every
 epic without anyone noticing. This module compares the numbered requirement
 ids a specification holds against the ones its epics name, as a pure function
-with no board or engine call, so a later command can call it.
+with no board or engine call, so a later command can call it. It also names,
+for a change of mind, the epic texts a requirement touches.
 """
 
 from __future__ import annotations
@@ -35,6 +36,27 @@ class SpecCoverage:
 
     uncovered: tuple[str, ...]
     unknown: tuple[str, ...]
+
+
+def covers(text: str, requirement: str) -> bool:
+    r"""Whether ``text`` names ``requirement`` as a whole word.
+
+    ``\b`` on each side stops a short id such as ``R7`` from matching inside
+    ``R75``, while a bare ``R7`` still matches within a prefixed ``CLI-R7``
+    because the hyphen is not a word character.
+    """
+    return re.search(rf"\b{re.escape(requirement)}\b", text) is not None
+
+
+def touching_epics(epic_texts: Iterable[str], requirement: str) -> tuple[str, ...]:
+    """The epic texts that name ``requirement``, in the order they were given.
+
+    A look-up for a change of mind (issue #4440, the project start page): from
+    a requirement id, name the epics built on it, so the ones not begun can be
+    rewritten. ``requirement`` is matched as a whole word, so ``R7`` finds an
+    epic that names ``R7`` but not one that names only ``R75``.
+    """
+    return tuple(epic for epic in epic_texts if covers(epic, requirement))
 
 
 def requirement_ids(spec_text: str) -> tuple[str, ...]:
@@ -67,6 +89,8 @@ def check_spec_coverage(spec_text: str, epic_bodies: Iterable[str]) -> SpecCover
 __all__ = [
     "SpecCoverage",
     "check_spec_coverage",
+    "covers",
     "named_by_epics",
     "requirement_ids",
+    "touching_epics",
 ]

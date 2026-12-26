@@ -721,7 +721,6 @@ UNWIRED_CORE: dict[str, str] = {
             "scorecard",
             "slice_merge",
             "slicing",
-            "spec_coverage",
             "task_set",
             "tolerance",
             "version",

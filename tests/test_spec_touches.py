@@ -10,7 +10,7 @@ import pytest
 
 from dev_org import cli
 from dev_org.backlog import lookup
-from dev_org.core import spec_touches
+from dev_org.core import spec_coverage, spec_touches
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -224,3 +224,66 @@ def test_criterion_3_uncovered_is_named_and_the_board_is_unchanged(
     out = capsys.readouterr().out
     assert "uncovered: no epic covers this requirement" in out
     assert backup_file.read_bytes() == before  # the look-up changes nothing on the board
+
+
+# --------------------------------------------------------------------------
+# The change-of-mind look-up from specification and epic files
+# --------------------------------------------------------------------------
+
+
+def test_touches_lists_each_epic_naming_the_requirement() -> None:
+    epics = [
+        "## Outcome\nAnyone can take a tool.\n## Done when\n- R3 works",
+        "## Outcome\nThe keeper sees what is late.\n## Done when\n- R5 works",
+        "## Outcome\nThe keeper sees a broken tool.\n## Done when\n- R7 works",
+    ]
+    assert spec_coverage.touching_epics(epics, "R7") == (epics[2],)
+    assert spec_coverage.touching_epics(epics, "R3") == (epics[0],)
+
+
+def test_touches_keeps_the_epics_in_the_order_given() -> None:
+    epics = ["- R7 first", "- R7 second", "- R7 third"]
+    assert spec_coverage.touching_epics(epics, "R7") == tuple(epics)
+
+
+#: A specification the look-up can read, holding R3 and R7 as whole ids.
+SPEC_FILE = (
+    "## Requirements\n"
+    "**R3.** `target` Anyone can take a tool.\n"
+    "**R7.** `target` The keeper sees that a tool is broken.\n"
+)
+
+
+def _write(folder: Path, name: str, text: str) -> str:
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_spec_check_touches_prints_the_epics(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    spec = _write(tmp_path, "spec.md", SPEC_FILE)
+    epic_a = _write(tmp_path, "epic-a.md", "## Outcome\nTake a tool.\n## Done when\n- R3 works\n")
+    epic_b = _write(tmp_path, "epic-b.md", "## Outcome\nSee a broken tool.\n## Done when\n- R7 works\n")
+    assert cli.main(["spec-check", spec, epic_a, epic_b, "--touches", "R7"]) == 0
+    out = capsys.readouterr().out
+    assert "R7:" in out
+    assert epic_b in out
+    assert epic_a not in out
+
+
+def test_spec_check_touches_json_prints_the_epics_as_a_list(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec = _write(tmp_path, "spec.md", SPEC_FILE)
+    epic_a = _write(tmp_path, "epic-a.md", "- R7 first")
+    epic_b = _write(tmp_path, "epic-b.md", "- R7 second")
+    assert cli.main(["spec-check", spec, epic_a, epic_b, "--touches", "R7", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == [epic_a, epic_b]
+
+
+def test_touches_refuses_an_unknown_requirement(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    spec = _write(tmp_path, "spec.md", SPEC_FILE)
+    epic = _write(tmp_path, "epic.md", "## Done when\n- GEN-R99 works")
+    assert cli.main(["spec-check", spec, epic, "--touches", "GEN-R99"]) == 1
+    assert "does not hold GEN-R99" in capsys.readouterr().err

@@ -498,6 +498,13 @@ _POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, A
         "issue",
         {"nargs": "?", "help": "the issue number whose events to show (the whole log when absent)"},
     ),
+    "spec-check": [
+        (
+            "spec",
+            {"nargs": "?", "help": "a specification file to read, before the epic files"},
+        ),
+        ("epics", {"nargs": "*", "help": "the epic files to search for the requirements"}),
+    ],
     "lookup": [
         (
             "kind",
