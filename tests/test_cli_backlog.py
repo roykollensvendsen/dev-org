@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -16,13 +16,16 @@ from dev_org.state import forms
 from dev_org.state.models import BacklogTask
 from dev_org.state.store import InMemoryStore
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 ISSUES = [
     BoardIssue("5", "Agrees", frozenset({"prio:2"}), body="Five."),
     BoardIssue("6", "New title", frozenset({"prio:2", "ready"}), body="Six."),
     BoardIssue("7", "Never stored"),
 ]
 
-NO_AGREEMENT = "no comparison has found the stored tasks agreeing with the board"
+NO_AGREEMENT = "there is no agreement to count: no recent look found the stored tasks and the board alike"
 
 #: A day, as the records' agreement run measures it (issue #4616).
 DAY = timedelta(hours=24)
@@ -45,14 +48,14 @@ def _record(kind: str, when: datetime, **payload: object) -> dict[str, Any]:
     return {"event_type": kind, "occurred_at": when.isoformat(), "payload": payload}
 
 
-def _write_trace(tmp_path: pytest.TempPathFactory, records: list[dict[str, Any]]) -> None:
+def _write_trace(tmp_path: Path, records: list[dict[str, Any]]) -> None:
     (tmp_path / "follow.jsonl").write_text(
         "".join(json.dumps(record) + "\n" for record in records), encoding="utf-8"
     )
 
 
 @pytest.fixture(autouse=True)
-def board(monkeypatch: pytest.MonkeyPatch, tmp_path: pytest.TempPathFactory) -> list[BoardIssue]:
+def board(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[BoardIssue]:
     """A board with three open issues, and a store that holds the first two."""
     store = InMemoryStore()
     for task in (_task(5, "Agrees", "Five."), _task(6, "Old title", "Six.")):
@@ -97,25 +100,30 @@ def test_json_prints_the_same_as_one_document_with_both_counts(
 
 
 def test_diff_prints_since_and_names_the_same_time_in_json(
-    capsys: pytest.CaptureFixture[str], tmp_path: pytest.TempPathFactory
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    now = datetime(2026, 12, 26, 12, tzinfo=UTC)
+    now = datetime.now(UTC)
     _write_trace(tmp_path, [_agree(now - DAY), _agree(now - 2 * DAY), _agree(now)])
     assert cli.main(["backlog", "diff"]) == 0
-    assert f"the stored tasks have agreed with the board since {(now - 2 * DAY).isoformat()}" in (
-        capsys.readouterr().out
+    assert (
+        f"every look has found the stored tasks and the board alike since {(now - 2 * DAY).isoformat()}"
+        in (capsys.readouterr().out)
     )
     assert cli.main(["backlog", "diff", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["agreed_since"] == (now - 2 * DAY).isoformat()
 
 
-def test_a_newest_differing_record_leaves_no_agreement_to_count(
-    capsys: pytest.CaptureFixture[str], tmp_path: pytest.TempPathFactory
+@pytest.mark.parametrize("newest_differs", [False, True], ids=["no records", "newest differs"])
+def test_no_agreement_to_count_is_said_and_is_null_in_json(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, *, newest_differs: bool
 ) -> None:
-    now = datetime(2026, 12, 26, 12, tzinfo=UTC)
-    _write_trace(tmp_path, [_agree(now - DAY), _differ(now)])
+    now = datetime.now(UTC)
+    if newest_differs:
+        _write_trace(tmp_path, [_agree(now - DAY), _differ(now)])
     assert cli.main(["backlog", "diff"]) == 0
     assert NO_AGREEMENT in capsys.readouterr().out
+    assert cli.main(["backlog", "diff", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["agreed_since"] is None
 
 
 def test_an_unreachable_store_exits_3_and_never_says_that_nothing_differs(
