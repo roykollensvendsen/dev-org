@@ -46,6 +46,11 @@ def spec_check(args: argparse.Namespace) -> int:
         )
     if spec_path:
         return _structure(spec_path, as_json=getattr(args, "json", False))
+    return _backlog_reach(requirements, as_json=getattr(args, "json", False))
+
+
+def _backlog_reach(requirements: list[str], *, as_json: bool) -> int:
+    """Print what the requirements reach on the newest backlog backup."""
     if not requirements:
         raise cli_errors.usage(
             "no requirement given",
@@ -57,7 +62,7 @@ def spec_check(args: argparse.Namespace) -> int:
         raise cli_errors.failed("no backlog backup yet, so nothing can be looked up")
     records = service.read_trace_records(forms.config_dir() / "follow.jsonl")
     facts = spec_touches.reach(requirements, backup.entries, spec_touches.in_work_numbers(records))
-    if getattr(args, "json", False):
+    if as_json:
         sys.stdout.write(json.dumps(spec_touches.document(facts), ensure_ascii=False, default=str) + "\n")
     else:
         for line in spec_touches.lines(facts):
