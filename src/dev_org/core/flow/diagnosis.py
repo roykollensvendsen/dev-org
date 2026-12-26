@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.flow.ends import End, end_of, issue_of, moment_of, payload_of
+from dev_org.core.flow.engine_time import LATE_SHARE, finished_in_time
 from dev_org.core.flow.merge_findings import merge_findings
 from dev_org.core.flow.merge_stalls import stall_lines, stalls_in, stalls_open_at
 from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL, Cause, FailedCall, failed_calls
@@ -49,9 +50,6 @@ DEFAULT_BUDGET_S = 22 * 60
 
 #: A draft or empty end under this share of the budget stopped early.
 EARLY_SHARE = 0.4
-
-#: A draft or empty end over this share of the budget ran out of time.
-LATE_SHARE = 0.9
 
 #: Issues failing on one test before it counts as the test's fault, not theirs.
 SEVERAL = 2
@@ -156,12 +154,17 @@ def _durations(records: list[Mapping[str, object]], ends: list[End]) -> dict[str
 
 
 def issue_durations(records: Iterable[Mapping[str, object]], issue: int) -> list[int]:
-    """How long each unfinished attempt of one issue ran, in seconds, oldest first (issue #1539)."""
+    """How long each unfinished attempt of one issue ran, in seconds, oldest first (issue #1539).
+
+    An attempt whose engine finished inside its own time counts 0: what made it
+    long was dev-org's checks and reviews, so more time would not help it (issue #4642).
+    """
     every = list(records)
     ends = [e for r in _of(every, "delivery.ended") if (e := end_of(r)) and e.issue == issue]
     unfinished = sorted((e for e in ends if e.outcome in {"draft", "no-pr"}), key=lambda e: e.at)
     durations = _durations(every, unfinished)
-    return [durations[e.attempt] for e in unfinished if e.attempt in durations]
+    in_time = finished_in_time(every)
+    return [0 if e.attempt in in_time else durations[e.attempt] for e in unfinished if e.attempt in durations]
 
 
 def _step_durations(
@@ -176,10 +179,13 @@ def _step_durations(
     if not durations:
         return _untimed(unfinished), _evidence_refused(refused)
     early = _timed_within(unfinished, durations, below=budget_s * EARLY_SHARE)
-    late = _timed_within(unfinished, durations, at_least=budget_s * LATE_SHARE)
+    long = _timed_within(unfinished, durations, at_least=budget_s * LATE_SHARE)
+    in_time = finished_in_time(records)
+    late = [e for e in long if e.attempt not in in_time]
+    own_end = [e for e in long if e.attempt in in_time]  # its verdict, not its time, stopped it
     findings = [
         *_evidence_refused(refused),
-        *_refused_on_criteria([e for e in early if e.verdict]),
+        *_refused_on_criteria([e for e in [*early, *own_end] if e.verdict]),
         *_stopped_early(early, durations, budget_s, transcripts.words),
         *_ran_out_of_time(late, durations, budget_s),
     ]
@@ -307,7 +313,7 @@ def _evidence_refused(refused: list[End]) -> list[Finding]:
 
 
 def _refused_on_criteria(refused: list[End]) -> list[Finding]:
-    """Attempts ended early on criteria a verdict refused: one finding per verdict kind."""
+    """Attempts whose engine ended in time on criteria a verdict refused: one finding per verdict kind."""
     by_kind: dict[str, list[End]] = defaultdict(list)
     for end in refused:
         by_kind[end.verdict].append(end)
