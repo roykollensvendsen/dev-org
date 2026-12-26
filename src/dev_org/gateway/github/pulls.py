@@ -46,6 +46,13 @@ _BASE_MOVED = "base branch was modified"
 _NOTHING_ARMED = "can't disable auto-merge for this pull request"
 
 
+class PartialTagNotConfirmedError(RuntimeError):
+    """GitHub did not show a tag holding the head, so nothing was closed (GIT-R32)."""
+
+    def __init__(self, *, pr: str, tag: str, found: str) -> None:
+        super().__init__(f"PR #{pr} left open: tag {tag} not confirmed at its head ({found})")
+
+
 class GitHubPullsMixin(GitHubClient):
     """The pull request half of the ``GitPrAdapter`` contract, mixed into ``GitHubAdapter``."""
 
@@ -483,11 +490,15 @@ class GitHubPullsMixin(GitHubClient):
         if not head_sha:
             head_sha = self._head_sha_of_pr(pr)
         tag = self._partial_tag_name(issue=issue)
+        if not head_sha:
+            raise PartialTagNotConfirmedError(pr=pr, tag=tag, found="no head sha")
         last_error: Exception | None = None
         for attempt in range(1, self._PARTIAL_RELEASE_ATTEMPTS + 1):
             # a transient API error must not strand the issue (t-GH-606)
             try:
                 self._create_tag_if_absent(tag, sha=head_sha)
+                # GIT-R32: nothing closes until GitHub shows the tag at the head.
+                self._confirm_tag_holds(pr=pr, tag=tag, sha=head_sha)
                 # Close the draft PR; a closed PR stops counting as the issue's open PR.
                 self._api("PATCH", f"/repos/{self.repo}/pulls/{pr}", body={"state": "closed"})
                 # Remove the branch claim that also marks the issue held.
@@ -538,6 +549,17 @@ class GitHubPullsMixin(GitHubClient):
         except RuntimeError as exc:
             if "already exists" not in str(exc).lower() and "Reference already exists" not in str(exc):
                 raise
+
+    def _confirm_tag_holds(self, *, pr: str, tag: str, sha: str) -> None:
+        """Read ``refs/tags/<tag>`` back and refuse unless it points at ``sha``."""
+        try:
+            ref = self._api("GET", f"/repos/{self.repo}/git/ref/tags/{tag}")
+        except RuntimeError as exc:
+            raise PartialTagNotConfirmedError(pr=pr, tag=tag, found="no tag") from exc
+        target = ref.get("object") if isinstance(ref, dict) else None
+        found = str(target.get("sha") or "") if isinstance(target, dict) else ""
+        if found != sha:
+            raise PartialTagNotConfirmedError(pr=pr, tag=tag, found=found or "no tag")
 
     def _base_sha(self, base: str) -> str:
         ref = self._api("GET", f"/repos/{self.repo}/git/ref/heads/{base}")
