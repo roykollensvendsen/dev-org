@@ -16,6 +16,7 @@ modules, so the story is the reference story of the command-line page:
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -24,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.narrow_records import StatusOnly
 
-from dev_org import cli, loop_control, service
+from dev_org import cli, loop_control, service, settings
 from dev_org.commands import next as next_cmd_module
 from dev_org.commands import status as status_module
 from dev_org.commands.status import gather
@@ -646,3 +647,23 @@ def test_the_overview_reads_and_settles_through_the_status_records_alone(
     blocks = vars(gather)["_classify"](issues, records, now=NOW)
     assert [entry[0].external_id for entry in blocks["running"]] == ["13"]
     assert records.attempts_for_task("t-GH-15")[0].status != "running"
+
+
+def _write_comparisons(*days: int) -> None:
+    """One clean ``backlog.differs`` look on each day of December, in the trace status reads."""
+    rows = [
+        {"event_type": "backlog.differs", "occurred_at": f"2026-12-{day:02d}T08:00:00+00:00", "payload": {}}
+        for day in days
+    ]
+    (settings.CONFIG_DIR / "follow.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def test_status_and_its_document_say_how_many_days_the_copy_matched(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Both forms of ``status`` carry the run of matching days, read from the trace (issue #4296)."""
+    _write_comparisons(1, 2)
+    assert "BACKLOG COPY  matched GitHub 2 day(s) in a row; no difference seen" in _run_status(capsys)
+    assert cli.main(["status", "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["backlog_agreement"]["days"] == 2

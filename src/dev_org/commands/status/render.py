@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view
+from dev_org import cli_view, settings
 from dev_org.attempts.settle import DIED_NO_ENDING
 from dev_org.commands.status import health_gather as _health
 from dev_org.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
@@ -249,6 +249,15 @@ def _block(
     return lines
 
 
+def _agreement(overview: Overview) -> backlog_agreement.Agreement:
+    """How many days the backlog copy has matched GitHub, read from the trace (issue #4296).
+
+    Read from the trace file itself, as the FLOW row is, so the document form
+    (which reads no trace records) carries the same run as the text form.
+    """
+    return backlog_agreement.agreement_from_trace(settings.CONFIG_DIR / "follow.jsonl", overview.now)
+
+
 def overview_lines(overview: Overview) -> list[str]:
     """The overview as a person reads it, drawn from the view model."""
     now, blocks, view = overview.now, overview.blocks, overview.view
@@ -275,7 +284,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
     counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
     lines.extend(_block("TODAY", counts, blocks["today"], view))
-    lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(overview.agreement()), ""])
+    lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])
     lines.extend(needs_you_lines(overview))
 
     # The most recent refused delivery, read from the same trace the health
@@ -355,7 +364,7 @@ def overview_document(overview: Overview) -> dict[str, object]:
         },
         "needs_you": needs_body(overview),
         "flow": overview.flow_document(),
-        "backlog_agreement": backlog_agreement.agreement_document(overview.agreement()),
+        "backlog_agreement": backlog_agreement.agreement_document(_agreement(overview)),
     }
     return cli_view.view_document("status", read_at=overview.now, body=body)
 
