@@ -71,3 +71,10 @@ def test_today_states_the_remaining_gap_as_the_child_that_is_not_python() -> Non
     assert "a child that is not Python, such as `git` or a shell script" in today
     assert "a Python one or one that is not Python" not in today
     assert "No slice yet closes this gap" in today
+
+
+def test_today_says_the_snapshot_fails_the_running_test_not_the_maker() -> None:
+    """The snapshot blames the test that was running, not the one that wrote (issue #4913)."""
+    today = _del_r38_today()
+    assert "A test's Python child process carries the same hook" in today
+    assert "it fails the test that was running when the change appeared" in today
