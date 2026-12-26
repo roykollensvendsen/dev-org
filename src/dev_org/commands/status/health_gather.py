@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from dev_org import board_wiring, cli_view, settings
 from dev_org.core import status_door
+from dev_org.follow.recovery import RecoveryStore
 from dev_org.follow.trace import TraceRecords, load_trace
-from dev_org.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -73,13 +73,13 @@ def _trace_rows() -> list[dict[str, object]]:
     """The durable-log work rows.
 
     Reads the same ``follow.jsonl`` the watch and the blockage script read,
-    into an in-memory store, and takes the work view over it (issue #112):
-    one row per delivery run, with its status, its last real event's age and
-    the engine's own last reported progress. An unreadable or absent trace
-    yields no rows, never a fabricated answer.
+    into the narrow in-memory records it needs, and takes the work view over
+    them (issue #112): one row per delivery run, with its status, its last
+    real event's age and the engine's own last reported progress. An
+    unreadable or absent trace yields no rows, never a fabricated answer.
     """
     trace = settings.CONFIG_DIR / "follow.jsonl"
-    return _work_rows(InMemoryStore(), trace, now=datetime.now(UTC))
+    return _work_rows(RecoveryStore(), trace, now=datetime.now(UTC))
 
 
 def _work_rows(records: HealthRecords, trace: Path, *, now: datetime) -> list[dict[str, object]]:
