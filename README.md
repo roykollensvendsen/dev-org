@@ -199,14 +199,20 @@ the last 5 of 43 entries; for all of them:
 ```
 
 
-`dev-org init` is the engine-independent startup operation described in the
-specification; it is not implemented yet:
+`dev-org init` maps the repository it runs in: it names each of the pieces a
+project needs (a licence, a specification, a CI workflow, an issue form and the
+project's check commands) as found or missing, says how to add each missing
+one, and exits 0 only when nothing is missing. It writes nothing, so running it
+again gives the same answer. `dev-org init --hub DIR` sets one project hub up
+in `DIR` instead. In a repository that has everything, it answers:
 
 ```console
 $ dev-org init
-error: "init" is not built yet
-  why:  the specification names it; this generation does not have it
-  next: dev-org --help
+licence: found
+specification: found
+CI workflow: found
+issue form: found
+check commands: found
 ```
 
 `dev-org deliver` runs one live delivery: it takes a real issue, has the
