@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 
 from dev_org import cli_errors, service
 from dev_org.backlog import lookup
+from dev_org.commands import spec_touches_files
 from dev_org.core import spec_structure, spec_touches
 from dev_org.state import forms
 
@@ -37,9 +38,14 @@ if TYPE_CHECKING:
 def spec_check(args: argparse.Namespace) -> int:
     """Check a specification's structure, or print what the given requirements reach."""
     spec_path = getattr(args, "spec", None)
+    requirements = [requirement for requirement in (getattr(args, "touches", None) or []) if requirement]
+    epic_paths = getattr(args, "epics", None) or []
+    if spec_path and requirements:
+        return spec_touches_files.print_touches(
+            spec_path, epic_paths, requirements, as_json=getattr(args, "json", False)
+        )
     if spec_path:
         return _structure(spec_path, as_json=getattr(args, "json", False))
-    requirements = [requirement for requirement in (getattr(args, "touches", None) or []) if requirement]
     if not requirements:
         raise cli_errors.usage(
             "no requirement given",
