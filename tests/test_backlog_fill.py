@@ -248,6 +248,22 @@ def test_after_one_look_no_stored_task_differs_from_its_issue() -> None:
     assert [payload for kind, payload in events if kind == DIFFED] == [{"compared": 2, "differ": 0}]
     numbers = {task.id: task.tracker_numbers for task in store.all_backlog_tasks()}
     assert numbers == {"t-GH-4439": {"github": NUMBER}, "t-GH-7": {"github": 7}}
+    task = store.backlog_tasks["t-GH-4439"]
+    assert (task.title, task.text, task.priority) == ("Fill the store", body, "P1")
+    assert task.labels == ["prio:2", "type:delivery"]
+    assert sorted(task.dependencies) == ["t-GH-1", "t-GH-2"]
+
+
+def test_an_unchanged_look_adds_no_row_and_a_new_title_adds_one_with_only_the_title() -> None:
+    """Through whole looks: the same board keeps nothing new, and an edited title keeps the title alone."""
+    store = InMemoryStore()
+    _look_with(store, [_issue(), _ready("7")])
+    before = store.backlog_changes()
+    _look_with(store, [_issue(), _ready("7")])
+    assert store.backlog_changes() == before
+    _look_with(store, [_issue(title="A new title"), _ready("7")])
+    [change] = store.backlog_changes()[len(before) :]
+    assert (change.task_id, change.changed) == ("t-GH-4439", {"title": "A new title"})
 
 
 class _RefusingStore(InMemoryStore):
