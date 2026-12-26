@@ -15,6 +15,7 @@ from dev_org import (
     board_wiring,
     checkout_staleness,
     cli_shell,
+    delivery_wiring,
     delivery_work_wiring,
     engine_choice,
     engine_facts,
@@ -121,14 +122,14 @@ def disk_has_room() -> bool:
     (t-GH-823 AC2/AC3): the engine starts and the checks write under the
     work folder, so a full mount must stop work before it spends a budget.
     """
-    service._loop_startup_cleanup()
+    delivery_wiring.loop_startup_cleanup()
     # Test runs older than three hours leave the temporary disk too (issues #1882, #3437).
     runs, freed = sweep_old_pytest_runs()
     copies, copied = sweep_old_trace_copies()
     runs, freed = runs + copies, freed + copied
     if runs:
         sys.stdout.write(f"dev-org work: removed {runs} old test folders, {freed // 1024**2} MB\n")
-    pause = service._loop_disk_pause_reason()
+    pause = delivery_wiring.loop_disk_pause_reason()
     if pause is not None:
         print(f"dev-org work: {pause}")  # noqa: T201
         return False

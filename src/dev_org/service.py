@@ -14,16 +14,15 @@ nothing under a layer imports it back, so the module graph stays acyclic.
 from __future__ import annotations
 
 import functools
-import os
 import sys
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING
 
 import psycopg
 
 from dev_org import board_wiring as _board_wiring
-from dev_org import cli_errors, settings, stuck_pr_wiring
+from dev_org import delivery_wiring as _delivery_wiring
 from dev_org import look_wiring as _look_wiring
+from dev_org import settings, stuck_pr_wiring
 from dev_org.attempts import run as _run
 from dev_org.attempts.records import issue_records
 from dev_org.core import attempt_claim
@@ -42,16 +41,13 @@ from dev_org.core.delivery import (
     DeliveryError,
     DeliveryRefusedError,
     DeliveryRunner,
-    clean_scratch,
     default_workspace,
     default_worktrees_root,
     ensure_delivery_workspace,
     make_policy,
-    scratch_pause_reason,
 )
-from dev_org.core.delivery.checks import last_check_time_from
 from dev_org.core.delivery.git_auth import PUSH_FAILED
-from dev_org.core.delivery.workspace import attempt_tmp_path, sweep_attempt_tmp, with_attempt_tmp
+from dev_org.core.delivery.workspace import attempt_tmp_path, with_attempt_tmp
 from dev_org.core.message_channel import MessageChannel
 from dev_org.core.session_registry import SessionRegistry
 from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
@@ -66,12 +62,9 @@ from dev_org.loop_control import start_loop, stop_loop
 from dev_org.profile import (
     ProfileError,
     hub_credentialed,
-    mandate_refusal,
     resolve_profile,
 )
 from dev_org.settings import load_limits as _load_limits
-from dev_org.settings import scratch_dir as _scratch_dir
-from dev_org.sinks import loop_journal as _loop_journal
 from dev_org.sinks.records import log_store
 from dev_org.state import PostgresOperationJournal, forms
 from dev_org.state import trace_file as _trace_file
@@ -84,7 +77,6 @@ _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
 
 if TYPE_CHECKING:
     import argparse
-    import pathlib
     from collections.abc import Callable
     from collections.abc import Set as AbstractSet
 
@@ -209,27 +201,6 @@ def _work_dry_run(repo: str) -> int:
     return 0
 
 
-#: How much of the trace's end is read for the checks' last measured time: the
-#: trace grows to many megabytes, and the newest record is near its end.
-_CHECK_TIME_TAIL_BYTES = 8 * 1024 * 1024
-
-
-def _last_check_time(trace: pathlib.Path) -> int | None:
-    """The local checks' last measured time from the end of the trace, or None (t-GH-931).
-
-    None (nothing measured, or an unreadable trace) makes the runner keep its
-    ten-minute fallback for the checks.
-    """
-    try:
-        with trace.open("rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            handle.seek(max(0, handle.tell() - _CHECK_TIME_TAIL_BYTES))
-            tail = handle.read().decode("utf-8", errors="replace")
-    except OSError:
-        return None
-    return last_check_time_from(tail.splitlines())
-
-
 def _resolved_context() -> str:
     """The resolved context profile as text, or the concrete refusal reason.
 
@@ -299,105 +270,11 @@ def _durable_operation_journal() -> MemoryJournal | PostgresOperationJournal:
     return PostgresOperationJournal(store=store)
 
 
-def _refuse_delivery(labels: tuple[str, ...], refusal: object) -> NoReturn:
-    """Raise a refused delivery so the caller carries its diagnosis onward.
-
-    The three refusal classes an operator can act on (project settings, the
-    model/provider, the engine key — t-GH-615) raise a
-    :class:`DeliveryRefusedError` instead of printing and returning a bare exit
-    code, so the diagnosis is carried as data to the caller: the loop journals
-    the error/why/next on ``loop.failed`` and a one-shot command prints and
-    journals them. ``labels`` is the tuple that names the refusal's fields
-    (for the writer); ``refusal`` is the :class:`DeliveryRefusedError` to raise.
-    This lets the caller own what a refusal means, while the delivery entry
-    never prints the diagnosis only to the loop's stdout log.
-    """
-    del labels  # the refusal's fields are its own dataclass, not a label list
-    if isinstance(refusal, DeliveryRefusedError):
-        raise refusal
-    raise DeliveryError(str(refusal)) from None
-
-
-def _loop_startup_cleanup() -> None:
-    """Remove dead attempts' scratch at loop start and say how much it freed.
-
-    A scratch folder whose owner process is gone is removed (t-GH-823 AC2), as is
-    every ``tmp/<attempt>`` no running attempt holds (``tmp.swept``, issue #1803);
-    the freed bytes go to the follow trace. Best-effort like every trace write.
-    """
-    swept = sweep_attempt_tmp(
-        lambda kind, data: _loop_journal.journal_trace_record({"event_type": kind, "payload": data})
-    )
-    freed = clean_scratch(_scratch_dir()) + swept[1]
-    if freed <= 0:
-        return
-    _loop_journal.journal_trace_record(
-        {
-            "event_type": "loop.cleaned_scratch",
-            "source": "dev-org-loop",
-            "occurred_at": datetime.now(UTC).isoformat(),
-            "payload": {"freed_bytes": freed},
-        }
-    )
-
-
-def _loop_disk_pause_reason() -> str | None:
-    """Why the loop should pause instead of starting a delivery, or None.
-
-    t-GH-823 AC3: when the work folder's disk or /tmp has less than two
-    gigabytes free, a delivery must not start — the engine starts and the
-    checks write there. The loop asks this before the first delivery and
-    pauses with the reason when it is not None.
-    """
-    return scratch_pause_reason(_scratch_dir())
-
-
-def _delivery_clone_remote(repo: str) -> str:
-    """The git URL the shared delivery checkout is cloned from (t-GH-848).
-
-    The checkout is a clone of the target repository on the hosting site; the
-    entry builds the URL the way the hand-made clone was built. It is one
-    function so a test can point it at a local repository and never reach the
-    network.
-    """
-    return f"https://github.com/{repo}.git"
-
-
-def _refused_exit(refusal: DeliveryRefusedError) -> int:
-    """Print and journal one refused delivery; return the refusal exit code (1).
-
-    The one-shot ``dev-org deliver`` path surfaces a refused delivery by
-    printing the three lines the entry always formatted (``error:``/``why:``/
-    ``next:``) to the operator's terminal, and journals the same three fields
-    to the follow trace (t-GH-615) so a later ``dev-org status``/``health``
-    sees the cause. Returns 1, the refusal exit code.
-    """
-    r = refusal.refusal
-    print(f"error: {r.error}")  # noqa: T201
-    print(f"  why:  {r.why}")  # noqa: T201
-    print(f"  next: {r.next}")  # noqa: T201
-    _loop_journal.journal_loop_failed(refusal)
-    return 1
-
-
 # The engine run of a delivery is defined in the attempts module (issue #2209);
 # the service hands itself in as the seams that run reads at call time, and
 # the run keeps its attempt's own temporary folder. A delivery outside the
 # operator's hub mandate is refused before any of that (issue #211).
-def _within_deliver_mandate[**P](run: Callable[P, int]) -> Callable[P, int]:
-    """Refuse ``deliver`` outside the hub mandate, before the run writes anything (issue #211)."""
-
-    @functools.wraps(run)
-    def gated(*args: P.args, **kwargs: P.kwargs) -> int:
-        refusal = mandate_refusal("deliver")
-        if refusal is not None:
-            raise cli_errors.not_allowed(refusal, next_step="dev-org --help")
-        return run(*args, **kwargs)
-
-    return gated
-
-
-_run_delivery = _within_deliver_mandate(
+_run_delivery = _delivery_wiring.within_deliver_mandate(
     with_attempt_tmp(functools.partial(_run.run_delivery, sys.modules[__name__]))
 )
 
