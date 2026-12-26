@@ -160,9 +160,8 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     "init": {
         "purpose": "map the repo, CI, board, and resources; establish project links",
         "examples": ("dev-org init",),
-        "exit": "5 not built yet",
+        "exit": "0 nothing is missing; 1 something is missing; --hub sets one hub up",
         "see_also": ("dev-org doctor", "dev-org check"),
-        "not_built": True,
     },
 }  # fmt: skip
 
