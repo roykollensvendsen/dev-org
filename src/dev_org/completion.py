@@ -191,7 +191,10 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         Option(("--add-label",), "edit: a label to add; may be given more than once", action="append"),
         Option(("--remove-label",), "edit: a label to remove; may be given more than once", action="append"),
         Option(("--by",), "edit: who makes the change (default: this user)"),
-        Option(("--file",), "export: the file to write every task to; import: the file to read into an empty store"),
+        Option(
+            ("--file",),
+            "export: the file to write every task to; import: the file to read into an empty store",
+        ),
     ),
     "check": (),
     "commands": (Option(("--json",), "print one dev-org.commands.v1 document", action="store_true"),),

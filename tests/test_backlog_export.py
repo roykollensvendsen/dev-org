@@ -101,9 +101,7 @@ def test_an_exported_backlog_imports_whole_into_an_empty_dev_org(
     target: BacklogStore = InMemoryStore()
     monkeypatch.setattr(durable_store, "open_store", lambda **_: target)
     assert cli.main(["backlog", "import", "--file", str(path)]) == 0
-    assert _without_time(backlog_export.export(target)) == _without_time(
-        backlog_export.read_export(path)
-    )
+    assert _without_time(backlog_export.export(target)) == _without_time(backlog_export.read_export(path))
 
 
 def test_a_graph_written_to_one_file_imports_equal_from_a_temporary_state_folder(

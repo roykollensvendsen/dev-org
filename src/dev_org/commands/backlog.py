@@ -175,9 +175,7 @@ def _export(file: str | None) -> int:
     nothing else is read or written.
     """
     if not file:
-        raise cli_errors.usage(
-            "no export file was named", next_step="dev-org backlog export --file <path>"
-        )
+        raise cli_errors.usage("no export file was named", next_step="dev-org backlog export --file <path>")
     path = Path(file)
     store = durable_store.open_store(read_only=True)
     if store is None:

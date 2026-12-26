@@ -47,10 +47,7 @@ class NotEmptyError(ValueError):
 
     def __init__(self, task_count: int) -> None:
         """Name the empty-store rule the import refused, with how many tasks it holds."""
-        message = (
-            f"import refused: the store already holds {task_count} task"
-            f"{'' if task_count == 1 else 's'}"
-        )
+        message = f"import refused: the store already holds {task_count} task{'' if task_count == 1 else 's'}"
         super().__init__(message)
         self.task_count = task_count
 
