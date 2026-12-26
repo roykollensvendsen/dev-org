@@ -59,6 +59,12 @@ def _reason(configured: str, label: str, labels: set[str], attempts: Sequence[Ma
     return "" if f"engine:{configured}" in labels else _evidence(configured, attempts)
 
 
+def strongest_label() -> str:
+    """The label that runs an attempt on the strongest declared engine, or "" when none is (issue #4496)."""
+    capped = engine_registry.capped_engine()
+    return f"engine:{capped.name}" if capped is not None else ""
+
+
 def choose_engine(
     *,
     labels: Iterable[str],
