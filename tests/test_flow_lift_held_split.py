@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, failing_splits, relieved_record
-from dev_org.core.flow.lift_held_split import LiftHeldSplit, held_splits
+from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, RULE, failing_splits, relieved_record
+from dev_org.core.flow.lift_held_split import LIFT_EVENTS, LiftHeldSplit, held_digests, held_splits
 from dev_org.core.stall.idle_relief import check_relieved
 from dev_org.loop_wiring.flow_watch import split_lift_watch
 
@@ -130,3 +130,15 @@ def test_a_lifted_issue_counts_its_failed_splits_from_zero(tmp_path: Path) -> No
 
     assert failing_splits(after) == []
     assert [run.failures for run in failing_splits(after, limit=1)] == [1]
+
+
+def test_an_old_split_hold_never_lifts_a_set_aside_issue() -> None:
+    """Once the groomer took the issue back, its split hold is over and ``stopped`` stays on."""
+    held = {
+        "event_type": "flow.relieved",
+        "payload": {"rule": RULE, "item": "2094", "evidence": {"body": "old"}},
+    }
+    groomed = {"event_type": "backlog.stopped_groomed", "payload": {"external_id": "GH-2094"}}
+    assert set(held_digests([held])) == {"2094"}
+    assert held_digests([held, groomed]) == {}
+    assert groomed["event_type"] in LIFT_EVENTS
