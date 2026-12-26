@@ -58,8 +58,11 @@ def restart_or_set_aside(gateway: object, pr: PullRequest, record: Record) -> st
     release = getattr(gateway, "release_partial_pr", None)
     if not is_delivery_branch(pr.branch) or issue is None or not callable(release):
         return None
+    try:
+        tag = str(release(pr=pr.number, branch=pr.branch, head_sha=pr.head_sha, issue=issue))
+    except RuntimeError:  # a gateway with no release operation leaves the PR to the other steps
+        return None
     again = RESTART_MARKER in "\n".join(_comments(gateway, issue))
-    tag = str(release(pr=pr.number, branch=pr.branch, head_sha=pr.head_sha, issue=issue))
     _comment(gateway, pr.number, pr_note(tag, issue, again=again))
     if again:
         return _set_aside(gateway, pr, issue, tag, record)
