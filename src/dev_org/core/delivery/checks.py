@@ -62,6 +62,24 @@ CHECKS_MEASURED_EVENT = "delivery.checks_measured"
 #: killed; only a process that left the group could still hold its pipes.
 _REAP_GRACE_S = 30
 
+#: The line ``dev-org check`` opens a failed gate's report with, naming the gate.
+GATE_FAILED = "gate failed:"
+
+#: How many last lines a check keeps when its output holds no failed gate's report.
+TAIL_LINES = 6
+
+
+def kept_tail(printed: str) -> list[str]:
+    """The lines a check result keeps: from the last failed gate's report on, else the last six.
+
+    ``dev-org check`` puts the lines that name a failure (a ruff rule and its
+    file, a failed test) right after the gate's name. The last six lines alone
+    cut them off, and the engine's hand-back could not see what failed (issue #4713).
+    """
+    lines = printed.strip().splitlines()
+    starts = [index for index, line in enumerate(lines) if line.startswith(GATE_FAILED)]
+    return lines[starts[-1] :] if starts else lines[-TAIL_LINES:]
+
 
 def last_check_time_from(lines: Iterable[str]) -> int | None:
     """The newest measured time of the whole suite's check among trace lines, or None.
@@ -458,7 +476,7 @@ class ChecksMixin:
                 "passed": done.returncode == 0,
                 "elapsed_s": round(time.monotonic() - started),
                 "budget_s": self.verify_budget_s,
-                "tail": printed.strip().splitlines()[-6:],
+                "tail": kept_tail(printed),
             }
             | machine_load()
             | ({FIRST_LINES: first_lines(printed)} if tried else {})
