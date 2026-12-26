@@ -172,6 +172,7 @@ def test_a_finished_run_is_kept_as_one_history_line(
     assert kept["cases"][0] == {
         "key": "easy",
         "outcome": "merged",
+        "expected": "merged",
         "pick_to_pr": 10,
         "pr_to_green": 20,
         "green_to_merge": 10,
