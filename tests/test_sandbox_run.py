@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import service
+from dev_org import delivery_wiring
 from dev_org.agents.quality_python import complexity, noqa_count
 from dev_org.attempts import sandbox_job
 from dev_org.commands import sandbox as sandbox_cmd
@@ -317,7 +317,7 @@ def wired(monkeypatch: pytest.MonkeyPatch, repo: Path) -> tuple[_Sandbox, _Journ
         "PROVIDERS",
         {"fake": sandbox_cmd.SandboxBackend(open=lambda: fake, rate_usd_per_hour=RATE, image="i", size="s")},
     )
-    monkeypatch.setattr(service, "_durable_operation_journal", lambda: journal)
+    monkeypatch.setattr(delivery_wiring, "_durable_operation_journal", lambda: journal)
     monkeypatch.chdir(repo)
     for name in (GO_SWITCH, CAP_SETTING):
         monkeypatch.delenv(name, raising=False)
