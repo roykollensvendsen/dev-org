@@ -1,0 +1,35 @@
+{"event_type": "loop.retry_after_review", "occurred_at": "2026-12-23T16:54:12.188109+00:00", "payload": {"external_id": "3181", "pr": "3358"}}
+{"event_type": "loop.retry_after_review", "occurred_at": "2026-12-23T17:50:28.251469+00:00", "payload": {"external_id": "3303", "pr": "3345"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T17:51:00.408420+00:00", "payload": {"external_id": "3181"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:19:19.947861+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:19:19.985614+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T18:19:20.622344+00:00", "payload": {"external_id": "3501"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:20:14.824759+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:20:14.855146+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-23T18:20:15.440248+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:21:10.991292+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:21:11.031962+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T18:21:11.651750+00:00", "payload": {"external_id": "3377"}}
+{"event_type": "loop.retry_after_review", "occurred_at": "2026-12-23T18:21:40.156986+00:00", "payload": {"external_id": "3303", "pr": "3345"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:22:06.041364+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:22:06.085720+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T18:22:06.724986+00:00", "payload": {"external_id": "3412"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T18:22:10.440907+00:00", "payload": {"external_id": "3307"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:32:24.323621+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:32:24.406274+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T18:32:25.448540+00:00", "payload": {"external_id": "3503"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:32:56.415399+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:32:56.470219+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-23T18:32:57.235872+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:33:51.043115+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:33:51.070687+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-23T18:33:51.433244+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:34:14.785188+00:00", "payload": {"external_id": "3303", "reason": "it is not labelled ready"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:34:14.820072+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.picked", "occurred_at": "2026-12-23T18:34:15.404329+00:00", "payload": {"external_id": "3505"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:35:09.164950+00:00", "payload": {"external_id": "3303", "reason": "PR #3345's review was already sent back; it awaits a push"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:35:09.198515+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-23T18:35:09.645128+00:00", "payload": {}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:36:05.140854+00:00", "payload": {"external_id": "3303", "reason": "PR #3345's review was already sent back; it awaits a push"}}
+{"event_type": "loop.skipped", "occurred_at": "2026-12-23T18:36:05.189672+00:00", "payload": {"external_id": "3181", "reason": "it must be split first"}}
+{"event_type": "loop.no_eligible", "occurred_at": "2026-12-23T18:36:05.781452+00:00", "payload": {}}
