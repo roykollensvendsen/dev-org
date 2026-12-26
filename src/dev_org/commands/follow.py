@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING
 from dev_org import cli_shell, cli_view
 from dev_org.commands import log as _log
 from dev_org.commands.help import old_name_warning
-from dev_org.core.issue_flow import FlowReader
 from dev_org.core.log_door import LogError, log_view
 from dev_org.follow import trace_tail
 from dev_org.sinks.records import log_store
@@ -93,13 +92,13 @@ def follow_document(tail: trace_tail.TraceTail, now: datetime) -> dict[str, obje
 
 def follow_reader(trace: Path | None = None) -> Callable[[datetime], dict[str, object]]:
     """A reader of the follow document that remembers how far it has read the loop's trace."""
-    tail = trace_tail.TraceTail(trace or forms.config_dir() / "follow.jsonl")
+    tail = trace_tail.TraceTail(trace or trace_path())
     return lambda now: follow_document(tail, now)
 
 
-def flow_reader(trace: Path | None = None) -> FlowReader:
-    """A reader of each started issue's flow over the loop's whole trace (issue #1824)."""
-    return FlowReader(trace or forms.config_dir() / "follow.jsonl")
+def trace_path() -> Path:
+    """Where the loop writes its trace, for the view that hands it to the flow reader (issue #1824)."""
+    return forms.config_dir() / "follow.jsonl"
 
 
 def _issue_from_task(task_id: object) -> int | None:
