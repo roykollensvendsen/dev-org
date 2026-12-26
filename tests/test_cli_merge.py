@@ -58,6 +58,12 @@ def test_no_merge_command_imports_the_gateway_layer() -> None:
         assert not [name for name in names if name.startswith("dev_org.gateway")], module.__name__
 
 
+def test_the_merge_command_imports_no_adapter_layer_at_all() -> None:
+    """Issue #4684, criterion 1: no import from the gateway or the agents layer."""
+    adapters = ("dev_org.gateway", "dev_org.agents")
+    assert not [name for name in _imported(merge_command) if name.startswith(adapters)]
+
+
 def test_the_merge_command_asks_the_core_merge_door_for_its_adapter() -> None:
     """Criterion 1: the command reaches the core through the door, not around it."""
     names = _imported(merge_command)
@@ -85,6 +91,11 @@ def test_the_quality_measure_counts_no_shortcut_in_either_merge_command(head: di
         record = next(m for m in head["modules"] if m["module"] == module_name)
         assert record["shortcuts"] == 0, module_name
         assert record["shortcut_lines"] == [], module_name
+
+
+def test_the_system_shortcut_count_is_zero_so_the_ratchet_bar_is_zero(head: dict[str, Any]) -> None:
+    """Issue #4684, criterion 3: the system count the ratchet keeps as its bar."""
+    assert head["system"]["shortcuts"] == 0
 
 
 @pytest.fixture
