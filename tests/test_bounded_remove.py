@@ -93,9 +93,7 @@ def test_no_shutil_rmtree_call_remains_in_the_three_bounded_files() -> None:
     turns CI red instead of deleting a folder dev-org did not make.
     """
     repo = pathlib.Path(__file__).parent.parent
-    offenders = [
-        rel for rel in _BOUNDED_FILES if "shutil.rmtree" in (repo / rel).read_text(encoding="utf-8")
-    ]
+    offenders = [rel for rel in _BOUNDED_FILES if "shutil.rmtree" in (repo / rel).read_text(encoding="utf-8")]
     assert not offenders, (
         "a raw shutil.rmtree call bypasses the bounded check: "
         + ", ".join(offenders)
