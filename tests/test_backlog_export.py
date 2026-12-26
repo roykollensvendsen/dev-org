@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org.backlog import export as backlog_export
+from dev_org.gateway import migration
 from dev_org.state import InMemoryStore
 from dev_org.state.models import BacklogTask
 
@@ -92,6 +93,21 @@ def test_a_graph_written_to_one_file_imports_equal_from_a_temporary_state_folder
     target: BacklogStore = InMemoryStore()
     assert backlog_export.import_file(path, target) == ids
     assert _dumped(target) == _dumped(source)
+
+
+def test_the_board_migrations_v2_file_imports_equal_into_an_empty_store(tmp_path: Path) -> None:
+    """The work file the board migration writes is the same format, so it imports equal."""
+    source, ids = _graph()
+    path = migration.write_work_v2(source, tmp_path / "work.json")
+    target: BacklogStore = InMemoryStore()
+    assert backlog_export.import_file(path, target) == ids
+    assert _dumped(target) == _dumped(source)
+
+
+def test_the_document_holds_the_three_fields_of_the_format_only() -> None:
+    """The envelope is the pinned v2 layout, so no second shape of the format exists."""
+    store, _ids = _graph()
+    assert set(backlog_export.export(store)) == {"schema", "exported_at", "tasks"}
 
 
 def test_import_refuses_an_unknown_schema_and_leaves_the_store_empty() -> None:

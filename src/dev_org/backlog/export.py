@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 #: The versioned format an export carries (docs/design/own-backlog.md). It
 #: adds to today's ``dev-org.work.v1`` what that lacks: the dependencies and
-#: the kept change history.
+#: the state of every stored task, closed ones too.
 SCHEMA = "dev-org.work.v2"
 #: The author a task imported back is attributed to, since the import saves
 #: each task as it stands rather than rewriting the original change rows.
@@ -48,15 +48,16 @@ class NotEmptyError(ValueError):
 def export(store: BacklogStore) -> dict[str, Any]:
     """Every task in the backlog graph, with dependencies and state, as one document.
 
-    The document carries the versioned schema, when it was taken, the whole
-    tasks (each with its ``dependencies`` and ``status``), and the kept change
-    history, so it is a copy to keep and a move to another dev-org.
+    The document carries the versioned schema, when it was taken, and the whole
+    tasks (each with its ``dependencies`` and ``status``), so it is a copy to
+    keep and a move to another dev-org. It holds those three fields only, the
+    layout ``tests/test_work_export_v2.py`` pins, and asks the store for its
+    tasks alone.
     """
     return {
         "schema": SCHEMA,
         "exported_at": datetime.now(UTC).isoformat(),
         "tasks": [task.model_dump(mode="json") for task in store.all_backlog_tasks()],
-        "changes": [change.model_dump(mode="json") for change in store.backlog_changes()],
     }
 
 
