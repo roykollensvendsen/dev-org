@@ -129,6 +129,29 @@ def test_only_areas_owned_by_the_cores_common_part_are_worth_doing() -> None:
             assert "core-common" in row[3], row[0]
 
 
+def _owner_layers(cell: str) -> dict[str, str]:
+    """Each owner named in a fan-out row, with the layer the note gives it."""
+    owners: dict[str, str] = {}
+    waiting: list[str] = []
+    for match in re.finditer(r"`([\w.]+)`|\b(service|core-common)\b", cell):
+        if match.group(1):
+            waiting.append(match.group(1))
+            continue
+        owners.update(dict.fromkeys(waiting, match.group(2)))
+        waiting = []
+    return owners
+
+
+def test_each_owners_layer_in_the_note_is_its_measured_layer() -> None:
+    """The verdicts lean on the owner's layer, so the note must name it as measured."""
+    layers = {module["module"]: module["layer"] for module in _document()["modules"]}
+    for row in _rows("Fan-out before and after, by area"):
+        owners = _owner_layers(row[3])
+        assert owners, row[0]
+        wrong = {name: layer for name, layer in owners.items() if layers.get(name) != layer}
+        assert not wrong, (row[0], wrong)
+
+
 def test_each_areas_now_fan_out_is_the_sum_of_its_commands_on_the_checkout() -> None:
     fan_out = _fan_out()
     for row in _rows("Fan-out before and after, by area"):
