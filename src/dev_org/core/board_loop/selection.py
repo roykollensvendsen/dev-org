@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core import maintainers
 from dev_org.core.board import AttemptText, BoardIssue, declared_files, held_reason, slice_reasons
+from dev_org.core.board_loop.open_pr_limit import DEFAULT_OPEN_PR_LIMIT, limit_to_mending, open_pr_count
 from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.core.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
@@ -36,6 +37,8 @@ class IssueSelection:
     #: The flow watch's rework relief: ``(issues, review_retry, emit)`` to what the pick sees (issue #3620).
     rework_relief: Callable[..., list[BoardIssue]] | None
     engine_lanes: EngineLanes | None
+    #: At this many open, non-draft pull requests a free lane only mends one (issue #4671).
+    open_pr_limit: int = DEFAULT_OPEN_PR_LIMIT
     #: This look's copy of ``engine_lanes``, asking each engine's gate once (issue #4053).
     _look_lanes: EngineLanes | None
     _lane_engines: dict[str, str]
@@ -155,6 +158,7 @@ class IssueSelection:
         issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
+        open_prs = open_pr_count(issues)  # counted before a send-back frees its issue's PR
         issues = self._relieved(self._with_sent_back(issues))
         self._notice_edits(issues)
         age = self._count_round(issues)
@@ -195,6 +199,8 @@ class IssueSelection:
                 report_skip(issue, wait)
             return candidates, None
 
+        # At the open pull request limit a lane mends a sent-back PR, never starts new work (issue #4671).
+        candidates = limit_to_mending(candidates, open_prs, self.open_pr_limit, report_skip)
         chosen = self.select_fn(
             candidates,
             running_files=self._running_files,
