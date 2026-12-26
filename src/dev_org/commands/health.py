@@ -39,7 +39,7 @@ and how it draws in :mod:`dev_org.commands.status.health_render`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from dev_org import cli_shell, cli_view, service
 from dev_org.commands.status.backup_line import backup_lines
@@ -64,7 +64,8 @@ from dev_org.commands.status.health_gather import (
     last_refusal,
     next_pick,
 )
-from dev_org.commands.status.health_render import _Style, render
+from dev_org.commands.status.health_render import HealthFacts, _Style
+from dev_org.commands.status.health_render import render as _render
 from dev_org.core.model_failures import model_call_lines
 
 if TYPE_CHECKING:
@@ -105,23 +106,35 @@ def health(args: argparse.Namespace) -> int:
     # retried model calls per model (t-GH-835), read from the same trace.
     records = service.read_trace_records(service.CONFIG_DIR / "follow.jsonl")
     refusal = last_refusal(records, now=now)
-    report = render(
-        sessions=sessions,
-        issues=issues,
-        live=live,
-        loop_running=loop_running,
-        board_ok=board_ok,
-        blocked=blocked,
-        repo=REPO,
-        now=now,
-        style=style,
-        merge=merge,
-        refusal=refusal,
+    report = _render(
+        HealthFacts(
+            sessions=sessions,
+            issues=issues,
+            live=live,
+            loop_running=loop_running,
+            board_ok=board_ok,
+            blocked=blocked,
+            repo=REPO,
+            now=now,
+            style=style,
+            merge=merge,
+            refusal=refusal,
+        )
     )
     extra = [*backup_lines(records, now=now), *model_call_lines(records, now=now)]
     for line in [*report, *extra]:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
+
+
+def render(**facts: object) -> list[str]:
+    """The one-screen report, drawn from the health facts it holds.
+
+    The command builds one :class:`HealthFacts` record and draws from it; a
+    caller that still holds the facts one by one passes them by name and the
+    record is built here, so the old callers' lines are unchanged.
+    """
+    return _render(HealthFacts(**cast("dict[str, Any]", facts)))
 
 
 __all__ = [
