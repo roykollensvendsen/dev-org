@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.graph import CycleError, Digraph, UnknownNodeError
+from dev_org.graph import CycleError, Digraph, UnknownNodeError, UnplacedArrowError
 
 SRC = Path(__file__).parents[1] / "src" / "dev_org"
 DIAMOND = Digraph.of({"top": ["left", "right"], "left": ["base"], "right": ["base"]})
@@ -184,3 +184,21 @@ def test_the_library_uses_no_other_part_of_dev_org():
             named |= {a.name for a in node.names} if isinstance(node, ast.Import) else set()
             named |= {"." * node.level + (node.module or "")} if isinstance(node, ast.ImportFrom) else set()
     assert {n for n in named if n.startswith((".", "dev_org"))} == {"dev_org.graph._engine"}
+
+
+def test_each_change_gives_a_new_graph_and_leaves_the_first_unchanged():
+    first = Digraph.of({"a": ["b", "c"], "b": ["c"], "d": ["a"]})
+    before = dict(first.arrows)
+    assert first.without_edge("a", "b").arrows == {"a": ("c",), "b": ("c",), "c": (), "d": ("a",)}
+    assert first.with_edge("c", "e").arrows["c"] == ("e",)
+    assert first.merged("a", "b", "ab").arrows == {"ab": ("c",), "c": (), "d": ("ab",)}
+    parts = first.split("a", {"a1": ["b", "d"], "a2": ["c"]})
+    assert parts.arrows == {"a1": ("b",), "a2": ("c",), "b": ("c",), "c": (), "d": ("a1",)}
+    assert first.arrows == before
+
+
+def test_a_split_that_leaves_an_arrow_without_a_half_names_it():
+    graph = Digraph.of({"a": ["b", "c"], "d": ["a"]})
+    with pytest.raises(UnplacedArrowError, match="d -> a") as caught:
+        graph.split("a", {"a1": ["b"], "a2": ["c"]})
+    assert caught.value.arrow == ("d", "a")

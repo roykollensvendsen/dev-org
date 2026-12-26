@@ -8,7 +8,7 @@ This folder answers questions about a directed graph.
 
 ## What is here
 
-- `__init__.py`: `Digraph`, the graph with its questions, and the two errors.
+- `__init__.py`: `Digraph`, the graph with its questions and changes, and the three errors.
 - `_engine.py`: the one file that imports `networkx`; only `__init__.py` uses it.
 - `contracts/graph.md`: what callers may rely on.
 
