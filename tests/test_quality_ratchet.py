@@ -141,9 +141,33 @@ def new_module_complexity(
     ]
 
 
+#: What a refused upward rise asks for (issue #4882).
+UPWARD_ADVICE = "  place a new module in its layer in src/dev_org/core/quality/profile.py, or cut the import"
+
+
+def _upward(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    return [line for m in doc["modules"] for line in m.get("upward_lines", ())]
+
+
+def _upward_line(e: dict[str, Any]) -> str:
+    return f"  upward: {e['file']}:{e['line']} imports {e['to']} ({e['from_layer']} -> {e['to_layer']})"
+
+
+def upward_rise(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
+    """A rise of the system's upward imports or a worse coupling grade, naming the new upward imports."""
+    was, now = len(_upward(base)), len(_upward(head))
+    old, new = base["system"]["grades"].get("coupling"), head["system"]["grades"].get("coupling")
+    worse_grade = bool(old and new and new > old)
+    if now <= was and not worse_grade:
+        return []
+    held = {(e["file"], e["to"]) for e in _upward(base)}
+    fresh = [_upward_line(e) for e in _upward(head) if (e["file"], e["to"]) not in held]
+    return [f"system: upward imports {was} -> {now}, coupling grade {old} -> {new}", *fresh, UPWARD_ADVICE]
+
+
 def check_system(base: dict[str, Any], head: dict[str, Any], moved: dict[str, str] | None = None) -> None:
-    """Fail when the system got worse than ``base``: more SDP breaks, or a new module's complex function."""
-    found = sdp_rise(base, head) + new_module_complexity(base, head, moved)
+    """Fail when the system got worse than ``base``: SDP breaks, upward imports, or a new complex function."""
+    found = sdp_rise(base, head) + upward_rise(base, head) + new_module_complexity(base, head, moved)
     assert not found, "the system got worse than on main:\n" + "\n".join(found)
 
 
@@ -262,6 +286,23 @@ def test_a_refused_upward_import_names_its_file_line_and_target(
     message = _refusal(repo, tmp_path)
     rose = "module state: upward_imports rose from 1 to 2"
     assert f"{rose} (fix: state/__init__.py:4 imports core.b)" in message
+
+
+def test_a_new_module_left_out_of_its_layer_is_refused_by_the_system_check(
+    repo: pathlib.Path, tmp_path: pathlib.Path
+) -> None:
+    """A new module the layer map misses falls to the bottom, and its imports up are refused (issue #4882)."""
+    _git(repo, "checkout", "-q", "-b", "unplaced")
+    _commit(repo, {"fresh_entry.py": "from dev_org.core import a\n"}, "a module with no layer")
+    base = measure_at(repo, "main", tmp_path / "main")
+    head = quality.measure(repo / SCOPE, adapter=PythonAdapter())
+    assert check(base, head) is None
+    with pytest.raises(AssertionError) as refused:
+        check_system(base, head)
+    message = str(refused.value)
+    assert "system: upward imports 0 -> 1" in message
+    assert "upward: fresh_entry.py:1 imports core.a (support -> core)" in message
+    assert UPWARD_ADVICE in message
 
 
 def test_an_import_cycle_is_a_worsening(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
