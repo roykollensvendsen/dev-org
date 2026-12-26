@@ -731,6 +731,10 @@ UNWIRED_CORE: dict[str, str] = {
         ["dev_org.core.backlog_graph", "dev_org.core.backlog_graph.graph"],
         "the loop reads the stored backlog graph in a later step of epic #4283 (issue #4295)",
     ),
+    "dev_org.core.inbox": (
+        "the board read holds a stranger's issue already; journalling the "
+        "owner's accept or turn-down waits on who added the label (issue #4376)"
+    ),
     "dev_org.core.spec_epics": (
         "the reach look-up already serves the spec command through the stored "
         "backlog; this text-only twin waits on epic #4310 (issue #4669)"
