@@ -195,7 +195,7 @@ class ProjectScreen(Base):
         """The Now tab: every started issue until it is in main (issue #1824)."""
         flows = list(self.app.world.flows)
         fill(self.query_one("#now_t", DataTable), now_flow.columns(w), now_flow.rows(flows, w))
-        self.query_one("#now_more", Static).update(now_flow.note(flows))
+        self.query_one("#now_more", Static).update(now_flow.note(flows, read=self.app.read_done))
 
     def fill_flow(self, h: Hub, w: int) -> None:
         """The Flow tab: what holds issues back, then the steps of today's deliveries."""

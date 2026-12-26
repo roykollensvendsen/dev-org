@@ -86,6 +86,28 @@ def test_now_lists_every_started_issue_with_its_five_marks() -> None:
 RED_TRY = "try 9"
 
 
+def test_now_says_it_is_reading_until_the_first_read_has_finished() -> None:
+    """An empty list before the first read looked like no issue had started."""
+    app = DevOrgTop(World(), refresh=_world)
+    app.tick = lambda: None  # type: ignore[method-assign]  # hold the first read back
+
+    async def run() -> tuple[str, str]:
+        async with app.run_test(size=(120, 30)) as pilot:
+            screen = ProjectScreen("dev-org")
+            app.push_screen(screen)
+            await pilot.pause(0.3)
+            note = app.screen.query_one("#now_more", Static)
+            before = str(note.render())
+            app.reload()
+            screen.refresh_all()
+            await pilot.pause()
+            return before, str(note.render())
+
+    before, after = asyncio.run(run())
+    assert "reading" in before
+    assert "4 started" in after
+
+
 def test_the_title_takes_the_spare_width_also_after_a_resize() -> None:
     app = DevOrgTop(_world())
 
