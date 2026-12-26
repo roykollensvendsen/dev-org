@@ -112,11 +112,13 @@ How the numbers are made, for any language and any view of quality, is
   The views lie side by
   side, and Left and Right move between them: Summary, Hotspots, Coupling
   hotspots, Modules, Complexity, Layers & cycles, Responsibility, Coverage,
-  Ratchet & trend, Coupling trend (issue #3095; epic #1608). Coupling hotspots ranks the
+  Ratchet & trend, Coupling trend (issue #3095). Coupling hotspots ranks the
   modules at least three others use by users times changes in 30 days,
-  highest first. The Coupling trend draws the propagation cost the coupling
-  grade rests on per day, on its own scale, and marks the limit of the next
-  better grade, read from the quality profile, and how far away it is. The last line
+  highest first. The Coupling trend draws the propagation cost, the number the
+  coupling grade rests on, per day on its own scale; a day that did not measure
+  it leaves a gap. A line marks the limit of the next better grade, read from
+  the project's quality profile, and the view says how far away it is
+  (issue #4471). The last line
   always gives the system's grade and its bottleneck, the worst grade, in
   words. Started in another project's checkout, the tab draws the document
   `dev-org quality --record` kept for its commit. What a language's adapter
