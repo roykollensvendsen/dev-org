@@ -12,15 +12,23 @@ says so in one line when nothing differs; ``--json`` prints the same as one
 ``dev-org.task-diff.v1`` document (issue #4558). It also says since when the
 two have agreed, from the comparison records the looks already wrote
 (issue #4616).
+
+``dev-org backlog edit <number>`` changes a task's title, text, priority or
+labels on the board and in the store in one step, keeping who did it
+(issue #4667).
 """
 
 from __future__ import annotations
 
+import getpass
 import json
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
 from dev_org.backlog import lookup
+from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
 from dev_org.commands import durable_store
 from dev_org.core.task_diff import DiffRecorder, task_diff
 from dev_org.core.task_diff_days import agreed_since_from_trace
@@ -28,8 +36,8 @@ from dev_org.core.task_diff_days import agreed_since_from_trace
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable
-    from datetime import datetime
 
+    from dev_org.backlog.edit import IssueBoard
     from dev_org.core.board import BoardIssue
     from dev_org.state.models import BacklogTask
     from dev_org.state.store import BacklogStore
@@ -42,6 +50,8 @@ TRACKER = "github"
 
 #: What a store that cannot be read, or holds a broken task, raises.
 UNREADABLE_STORE: tuple[type[Exception], ...] = (*hub_store.UNREACHABLE, ValueError)
+#: The priorities ``backlog edit --priority`` takes, the store's own levels (BOARD-R36).
+PRIORITIES = ("P0", "P1", "P2")
 
 
 def backlog(args: argparse.Namespace) -> int:
@@ -54,9 +64,15 @@ def backlog(args: argparse.Namespace) -> int:
 
     ``dev-org backlog diff`` names each open issue whose stored task differs,
     and the fields that do; a board or a store it cannot read exits 3.
+
+    ``dev-org backlog edit <number>`` changes the task on the board and in
+    the store; a number the store lacks or an inbox issue exits 1.
     """
-    if getattr(args, "action", None) == "diff":
+    action = getattr(args, "action", None)
+    if action == "diff":
         return _diff(as_json=bool(getattr(args, "json", False)))
+    if action == "edit":
+        return _edit(args)
     return print_entry(args, command="backlog show", find=_find)
 
 
@@ -111,6 +127,68 @@ def _stored_tasks() -> list[BacklogTask]:
         raise cli_shell.unreachable(
             "the stored tasks cannot be read", why=str(error)[:200], next_step="dev-org doctor"
         ) from None
+
+
+def _edit(args: argparse.Namespace) -> int:
+    """Make the typed edit on the board and in the store, or say why it was refused (issue #4667)."""
+    wanted = _edit_from(args)
+    board = _board()
+    store = durable_store.open_store()
+    if store is None:
+        raise cli_errors.log_unreadable()
+    stamp = Stamp(by=str(getattr(args, "by", None) or getpass.getuser()), at=datetime.now(UTC))
+    try:
+        change = edit_task(store, board, wanted, stamp, in_inbox=_in_inbox(_open_issues(), wanted.number))
+    except EditRefusedError as refused:
+        number = refused.number
+        raise cli_errors.wrong_state(
+            f"#{number} was not edited", why=refused.reason, next_step=f"dev-org show {number}"
+        ) from None
+    if change is None:
+        cli_shell.result(f"#{wanted.number} already reads so; nothing was changed")
+    else:
+        fields = ", ".join(sorted(change.changed))
+        cli_shell.result(f"#{wanted.number} edited by {change.changed_by}: {fields}")
+    return int(cli_shell.Exit.OK)
+
+
+def _edit_from(args: argparse.Namespace) -> Edit:
+    """The edit the typed options ask for, or the usage error for a wrong one."""
+    number = cli_shell.issue_arg(getattr(args, "number", None), command="backlog edit")
+    priority = getattr(args, "priority", None)
+    if priority is not None and priority not in PRIORITIES:
+        raise cli_errors.usage(f'"{priority}" is not a priority', why="a priority is P0, P1 or P2")
+    return Edit(
+        number,
+        title=getattr(args, "title", None),
+        text=_body(getattr(args, "body_file", None)),
+        priority=priority,
+        add_labels=tuple(getattr(args, "add_label", None) or ()),
+        remove_labels=tuple(getattr(args, "remove_label", None) or ()),
+    )
+
+
+def _body(path: str | None) -> str | None:
+    """The new text read from ``--body-file``, or None when none was named."""
+    if path is None:
+        return None
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        raise cli_errors.usage(f"{path} cannot be read", why=str(error)) from None
+
+
+def _board() -> IssueBoard:
+    """The hub's board, as the reading commands open it, or the error for none."""
+    board = board_wiring.show_board(hub_repo.hub_repository())
+    if board is None:
+        raise cli_errors.unreachable("the board cannot be written", why="no GitHub App is set up here")
+    return board
+
+
+def _in_inbox(issues: list[BoardIssue], number: int) -> bool:
+    """Whether the open issue with this number still waits for the owner's acceptance."""
+    return any(issue.in_inbox for issue in issues if issue.external_id.removeprefix("GH-") == str(number))
 
 
 def comparing(
