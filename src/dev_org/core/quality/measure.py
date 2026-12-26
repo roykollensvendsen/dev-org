@@ -33,6 +33,7 @@ from dev_org.core.quality import propagation, shortcuts, stability
 from dev_org.core.quality import upward as upward_import
 from dev_org.core.quality.profile import CLEAN, Profile
 from dev_org.core.runner import _git as runner_git
+from dev_org.graph import Digraph
 from dev_org.state import forms
 
 if TYPE_CHECKING:
@@ -72,47 +73,9 @@ def target_module(name: str, known: set[str], profile: Profile = CLEAN) -> str |
 
 
 def cycles(graph: dict[str, set[str]]) -> list[list[str]]:
-    """The groups of two or more modules that import each other round (Tarjan, iterative)."""
-    index: dict[str, int] = {}
-    low: dict[str, int] = {}
-    stack: list[str] = []
-    out: list[list[str]] = []
-
-    def visit(root: str) -> None:
-        work = [(root, iter(sorted(graph.get(root, ()))))]
-        index[root] = low[root] = len(index)
-        stack.append(root)
-        while work:
-            node, children = work[-1]
-            child = next(children, None)
-            if child is None:
-                work.pop()
-                if work:
-                    low[work[-1][0]] = min(low[work[-1][0]], low[node])
-                if low[node] == index[node]:
-                    _pop_component(node, stack, out)
-            elif child not in index:
-                index[child] = low[child] = len(index)
-                stack.append(child)
-                work.append((child, iter(sorted(graph.get(child, ())))))
-            elif child in stack:
-                low[node] = min(low[node], index[child])
-
-    for root in sorted(graph):
-        if root not in index:
-            visit(root)
-    return sorted(out)
-
-
-def _pop_component(node: str, stack: list[str], out: list[list[str]]) -> None:
-    comp = []
-    while True:
-        member = stack.pop()
-        comp.append(member)
-        if member == node:
-            break
-    if len(comp) > 1:
-        out.append(sorted(comp))
+    """The groups of two or more modules that import each other round, each and all sorted."""
+    rings = Digraph.of({m: sorted(graph[m]) for m in sorted(graph)}).cycles()
+    return sorted(sorted(ring) for ring in rings if len(ring) > 1)
 
 
 def derived_levels(modules: set[str], graph: dict[str, set[str]]) -> dict[str, int]:
@@ -120,29 +83,8 @@ def derived_levels(modules: set[str], graph: dict[str, set[str]]) -> dict[str, i
 
     Modules in one cycle share a level, so the levels always form an order.
     """
-    group = {m: m for m in modules}
-    for comp in cycles(graph):
-        group |= dict.fromkeys(comp, comp[0])
-    down: dict[str, set[str]] = defaultdict(set)
-    for a, targets in graph.items():
-        down[group[a]] |= {group[t] for t in targets} - {group[a]}
-    level: dict[str, int] = {}
-    for start in sorted(set(group.values())):
-        _level_from(start, down, level)
-    return {m: level[group[m]] for m in modules}
-
-
-def _level_from(start: str, down: dict[str, set[str]], level: dict[str, int]) -> None:
-    """Fill ``level`` for ``start`` and all it reaches: one above the highest it imports."""
-    work = [start]
-    while work:
-        node = work[-1]
-        pending = [t for t in down[node] if t not in level]
-        if pending:
-            work.extend(pending)
-            continue
-        work.pop()
-        level[node] = 1 + max((level[t] for t in down[node]), default=-1)
+    levels = Digraph.of({m: sorted(graph.get(m, ())) for m in sorted(modules)}).levels()
+    return {m: levels[m] for m in modules}
 
 
 @dataclass
