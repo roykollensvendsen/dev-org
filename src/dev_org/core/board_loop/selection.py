@@ -300,13 +300,19 @@ class IssueSelection:
                 self._emit("loop.skipped", skipped_payload(self.review_retry, issue, reasons))
 
     def _unpicked_reason(self, issue: BoardIssue) -> str:
-        """Why an issue this run started or holds for a retry is left out (issue #1213)."""
+        """Why an issue this run started, holds for a retry or has no lane for is left out (issue #1213)."""
         key = issue.external_id
         if key not in self._started:
-            return retry_hold_reason(self._retry_at.get(key), self._round) or "held before a retry"
+            held = retry_hold_reason(self._retry_at.get(key), self._round)
+            return held or self._lane_wait(issue) or "held before a retry"
         running = issue_number(issue) in self._running_issues
         attempts = self._failed_attempts.get(key)  # None: no attempt of it failed this run
         return started_reason(running=running, attempts=attempts, reasons=self._failure_reasons.get(key, []))
+
+    def _lane_wait(self, issue: BoardIssue) -> str | None:
+        """Why no engine lane takes the issue at this look, or None when one would (issue #4473)."""
+        lanes = self._look_lanes or self.engine_lanes
+        return None if lanes is None else lanes.wait_reason(issue, self._lane_engines.values())
 
     def _record_pick(
         self, chosen: BoardIssue, *, lane: str | None = None
