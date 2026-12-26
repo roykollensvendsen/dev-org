@@ -33,7 +33,7 @@ AUTHOR = "github"
 #: The store's one priority level, checked by the model (BOARD-R36).
 Priority = Literal["P0", "P1", "P2"]
 #: A GitHub ``prio:N`` label's store-level priority (BOARD-R36: 1 is highest).
-_PRIORITY: dict[str, Priority] = {"prio:1": "P0", "prio:2": "P1", "prio:3": "P2"}
+PRIORITY_LABELS: dict[str, Priority] = {"prio:1": "P0", "prio:2": "P1", "prio:3": "P2"}
 #: The store's lowest priority, used when the issue has no ``prio:`` label.
 DEFAULT_PRIORITY: Priority = "P2"
 
@@ -65,7 +65,7 @@ def task_for(issue: StoredIssue) -> BacklogTask:
         id=issue.id,
         title=issue.title,
         text=issue.text,
-        priority=_priority_of(issue.labels),
+        priority=priority_of(issue.labels),
         status="open",
         labels=sorted(issue.labels),
         dependencies=list(issue.dependencies),
@@ -114,14 +114,24 @@ def close_missing(
     return changes
 
 
-def _priority_of(labels: Iterable[str]) -> Priority:
+def priority_of(labels: Iterable[str]) -> Priority:
     """The issue's priority from its one ``prio:N`` label, or the default.
 
     Two priority labels give the default, as in the comparison with the
     tracker: labels come in no order, so picking one could differ each run.
     """
-    levels = [_PRIORITY[label] for label in labels if label in _PRIORITY]
+    levels = [PRIORITY_LABELS[label] for label in labels if label in PRIORITY_LABELS]
     return levels[0] if len(levels) == 1 else DEFAULT_PRIORITY
 
 
-__all__ = ["AUTHOR", "DEFAULT_PRIORITY", "TRACKER", "StoredIssue", "close_missing", "fill", "task_for"]
+__all__ = [
+    "AUTHOR",
+    "DEFAULT_PRIORITY",
+    "PRIORITY_LABELS",
+    "TRACKER",
+    "StoredIssue",
+    "close_missing",
+    "fill",
+    "priority_of",
+    "task_for",
+]
