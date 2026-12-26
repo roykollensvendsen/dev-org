@@ -69,6 +69,7 @@ uses = [
     "dev_org.git_run",
     "dev_org.gateway:merge-step@1",
     "dev_org.hub_repo",
+    "dev_org.hub_store",
     "dev_org.loop_control",
     "dev_org.reconcilers",
     "dev_org.settings",
