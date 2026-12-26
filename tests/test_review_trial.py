@@ -55,15 +55,15 @@ def test_engine_may_only_read() -> None:
 def test_reading_a_change_only_reads_github_and_leaves_out_the_writers_text(monkeypatch) -> None:
     calls: list[list[str]] = []
     answers = {
-        "view": json.dumps({"baseRefOid": "abc123", "closingIssuesReferences": [{"number": 4480}]}),
-        "issue": "Count the repairs\n\nCriteria",
-        "diff": "+line",
+        ("pr", "view"): json.dumps({"baseRefOid": "abc123", "closingIssuesReferences": [{"number": 4480}]}),
+        ("issue", "view"): "Count the repairs\n\nCriteria",
+        ("pr", "diff"): "+line",
     }
 
     def run(command: list[str], timeout: float = 120) -> str:
         del timeout
         calls.append(command)
-        return answers["view" if command[1:3] == ["pr", "view"] else command[2]]
+        return answers[command[1], command[2]]
 
     monkeypatch.setattr(trial, "_run", run)
     change = trial.read_change(3540)
