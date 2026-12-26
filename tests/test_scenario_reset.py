@@ -125,6 +125,7 @@ def test_scenario_cases_carry_the_fault_they_name(loaded):
 REFUSED_CASES = [
     ("missing-why", "does not say why"),
     ("missing-criteria", "no acceptance criteria"),
+    ("missing-depends", "no Depends on list"),
 ]
 
 
