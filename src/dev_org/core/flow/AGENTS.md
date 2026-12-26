@@ -48,8 +48,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## The order a falling rate passes through
 
-1. `FlowWatch` in `rate.py` writes one `flow.rate_dropped` after two low passes in a row; `commands/flow_lessons.py`, outside this folder, hands it to `FlowResponse` in `response.py`.
-2. `response.py` runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation; once the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
+`FlowWatch` in `rate.py` writes one `flow.rate_dropped` after two low passes in a row; `commands/flow_lessons.py`, outside this folder, hands it to `FlowResponse` in `response.py`. That runs `diagnose` (`diagnosis.py`) over two hours, then files lessons or one investigation; once the rate is clearly back, `rate.py` writes one `flow.rate_recovered`.
 
 ## What it may use
 
