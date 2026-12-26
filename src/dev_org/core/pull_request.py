@@ -13,15 +13,18 @@ dev-org's own record. A value dev-org could not read is ``null`` or
 ``unknown`` — never ``0``, ``false``, or an empty list — so a program can tell
 "not known" from "no".
 
-The core knows only the normalised values this module is given; the adapter
-that reads GitHub and the caller that holds dev-org's own record decide which
-source fills each field (ADR-DEV-011/012). This module is the contract for
-that object, so the CLI, a scheduled watch and a test double all produce the
-same shape.
+The two owners are two frozen objects: :class:`PullRequestGitHub` holds the
+facts GitHub owns and :class:`PullRequestRecord` holds dev-org's own record,
+so the signature shows which fact each owner supplies. The core knows only the
+normalised values this module is given; the adapter that reads GitHub and the
+caller that holds dev-org's own record decide which source fills each field
+(ADR-DEV-011/012). This module is the contract for that object, so the CLI, a
+scheduled watch and a test double all produce the same shape.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -36,59 +39,88 @@ MAKER_OTHER = "other"
 _LAST_LINE_MARKERS = {"closes": None, "stays_open": None}
 
 
-def pull_request_object(  # noqa: PLR0913 - one object carries every GIT-R26 field; keyword-only callers
+@dataclass(frozen=True)
+class PullRequestRecord:
+    """The pull-request facts dev-org records itself (GIT-R26).
+
+    Every field defaults to its not-known value: ``null`` where dev-org could
+    not decide it, ``""`` for the two free-text fields a program may not read.
+    ``number``, ``issue`` and ``read_at`` are always known, so they carry no
+    default.
+    """
+
+    number: int | str
+    issue: int | str
+    read_at: str
+    maker: str = MAKER_OTHER
+    opened_at: str | None = None
+    title: str = ""
+    branch: str = ""
+    protected: list[str] | None = None
+    outcome: str | None = None
+    last_line: str | None = None
+    needs_you: dict[str, object] | None = None
+    criteria: list[Mapping[str, object]] | None = None
+    local_checks: Mapping[str, object] | None = None
+    commits: list[Mapping[str, object]] | None = None
+
+
+@dataclass(frozen=True)
+class PullRequestGitHub:
+    """The pull-request facts GitHub owns (GIT-R26).
+
+    GitHub-read fields default to their not-known value — ``null``, or
+    ``unknown`` for a state — and ``status`` to ``"unreachable"``, so an
+    object built without any GitHub facts tells a program "not known" from
+    "no" exactly as today.
+    """
+
+    status: str = "unreachable"
+    author: str | None = None
+    draft: bool | None = None
+    labels: list[str] | None = None
+    checks: Mapping[str, object] | None = None
+    merge: Mapping[str, object] | None = None
+
+
+def pull_request_object(
     *,
-    number: int | str,
-    issue: int | str,
-    read_at: str,
-    github: str = "ok",
-    maker: str = MAKER_OTHER,
-    author: str | None = None,
-    opened_at: str | None = None,
-    title: str = "",
-    branch: str = "",
-    protected: list[str] | None = None,
-    outcome: str | None = None,
-    draft: bool | None = None,
-    labels: list[str] | None = None,
-    last_line: str | None = None,
-    needs_you: dict[str, object] | None = None,
-    criteria: list[Mapping[str, object]] | None = None,
-    local_checks: Mapping[str, object] | None = None,
-    checks: Mapping[str, object] | None = None,
-    merge: Mapping[str, object] | None = None,
-    commits: list[Mapping[str, object]] | None = None,
+    record: PullRequestRecord,
+    github: PullRequestGitHub | None = None,
 ) -> dict[str, object]:
     """Build one ``dev-org.pull-request.v1`` object (GIT-E16/E17, GIT-R26).
 
-    Every field a caller does not supply overrides to its not-known value:
-    ``null`` for a value GitHub alone reads, ``unknown`` for a state dev-org
-    could not decide. The caller (the adapter or the command) decides each
-    field's owner: GitHub-read fields fall back to ``null``/``unknown`` when
+    ``record`` carries dev-org's own facts and ``github`` the facts GitHub
+    owns. Every fact the caller does not supply overrides to its not-known
+    value: ``null`` for a value GitHub alone reads, ``unknown`` for a state
+    dev-org could not decide, and ``"unreachable"`` for the GitHub status when
+    no GitHub facts stand. The caller (the adapter or the command) decides each
+    field's owner: GitHub-read fields fall back to their not-known value when
     GitHub is unreachable, while dev-org's own record stays known.
     """
+    github = github or PullRequestGitHub()
     return {
         "schema": PULL_REQUEST_SCHEMA,
-        "read_at": read_at,
-        "github": github,
-        "number": int(number),
-        "issue": int(issue),
-        "opened_at": opened_at,
-        "title": title,
-        "branch": branch,
-        "maker": maker,
-        "author": author,
-        "protected": _protected_value(protected),
-        "outcome": outcome,
-        "draft": draft,
-        "labels": labels,
-        "last_line": _last_line_value(last_line),
-        "needs_you": needs_you,
-        "criteria": _criteria(criteria),
-        "local_checks": _state_object(local_checks, "passed"),
-        "checks": _checks(checks),
-        "merge": _merge(merge),
-        "commits": _commits(commits),
+        "read_at": record.read_at,
+        "github": github.status,
+        "number": int(record.number),
+        "issue": int(record.issue),
+        "opened_at": record.opened_at,
+        "title": record.title,
+        "branch": record.branch,
+        "maker": record.maker,
+        "author": github.author,
+        "protected": _protected_value(record.protected),
+        "outcome": record.outcome,
+        "draft": github.draft,
+        "labels": github.labels,
+        "last_line": _last_line_value(record.last_line),
+        "needs_you": record.needs_you,
+        "criteria": _criteria(record.criteria),
+        "local_checks": _state_object(record.local_checks, "passed"),
+        "checks": _checks(github.checks),
+        "merge": _merge(github.merge),
+        "commits": _commits(record.commits),
     }
 
 
@@ -224,6 +256,8 @@ __all__ = [
     "MAKER_DEVORG",
     "MAKER_OTHER",
     "PULL_REQUEST_SCHEMA",
+    "PullRequestGitHub",
+    "PullRequestRecord",
     "check_object",
     "merge_object",
     "pull_request_object",
