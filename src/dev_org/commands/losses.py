@@ -2,7 +2,8 @@
 
 Reads the trace and prints each cause with its stops, the hours the work
 stood still, the change since the 14 days before, and one example message.
-``--json`` prints the same sum that the loop records daily as ``flow.losses``.
+``--json`` prints the same sum that the loop records daily as ``flow.losses``,
+with each fixed cause's stops before and after its fix (issue #4502).
 """
 
 from __future__ import annotations
@@ -13,8 +14,8 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org import service
+from dev_org.core.flow import fix_effect, losses_daily
 from dev_org.core.flow import losses as flow_losses
-from dev_org.core.flow import losses_daily
 
 if TYPE_CHECKING:
     import argparse
@@ -40,14 +41,23 @@ def summed(trace: Path, now: datetime | None = None) -> flow_losses.Losses:
     return flow_losses.losses(losses_daily.read_records(trace), now or datetime.now(UTC))
 
 
+def as_json(trace: Path, now: datetime | None = None) -> dict[str, object]:
+    """The sum as JSON, with the fixed causes and how many of the last fixes helped."""
+    records = losses_daily.read_records(trace)
+    found = flow_losses.losses(records, now or datetime.now(UTC))
+    return {**found.as_dict(), "fixed": fix_effect.summary(records)}
+
+
 def losses(args: argparse.Namespace) -> int:
     """What stopped work over the last 14 days, by cause; ``--json`` prints the sum as JSON."""
-    found = summed(service.CONFIG_DIR / _TRACE, getattr(args, "now", None))
+    trace = service.CONFIG_DIR / _TRACE
     if getattr(args, "json", False):
-        sys.stdout.write(json.dumps(found.as_dict(), ensure_ascii=False) + "\n")
+        as_dict = as_json(trace, getattr(args, "now", None))
+        sys.stdout.write(json.dumps(as_dict, ensure_ascii=False) + "\n")
         return 0
+    found = summed(trace, getattr(args, "now", None))
     sys.stdout.write("\n".join(lines(found)) + "\n")
     return 0
 
 
-__all__ = ["lines", "losses", "summed"]
+__all__ = ["as_json", "lines", "losses", "summed"]
